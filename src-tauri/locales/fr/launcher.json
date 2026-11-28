@@ -141,5 +141,21 @@
   "Could not keep {file}: {error}. The files are not usable until Get NVIDIA's files runs again.": "Impossible de conserver {file} : {error}. Les fichiers sont inutilisables tant que Obtenir les fichiers de NVIDIA n’a pas été relancé.",
   "Getting NVIDIA's files stopped unexpectedly: nothing kept.": "L’obtention des fichiers de NVIDIA s’est arrêtée de façon inattendue : rien n’a été conservé.",
   "LOCALAPPDATA is not set, so there is no folder to keep NVIDIA's files in.": "LOCALAPPDATA n’est pas défini : il n’y a donc aucun dossier où conserver les fichiers de NVIDIA.",
-  "{name}: the system folder is not known": "{name} : le dossier système est inconnu"
+  "{name}: the system folder is not known": "{name} : le dossier système est inconnu",
+  "Could not download {source}: {error}": "Impossible de télécharger {source} : {error}",
+  "Could not update {source}: {error}": "Impossible de mettre à jour {source} : {error}",
+  "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.": "Réduit la mémoire vidéo et la mémoire privée sans rien changer à l’image. Sur la RTX 5080 16 Go de l’auteur : mémoire vidéo d’environ 12,6 Go ramenée à 8,55 Go, validation privée d’environ 26 Go ramenée à environ 20,5 Go.",
+  "Install the project first.": "Installez d’abord le projet.",
+  "Memory stack": "Optimisation mémoire",
+  "The add-on's patches do not apply to this project, so nothing was changed. Git said: {error}": "Les correctifs du module complémentaire ne s’appliquent pas à ce projet : rien n’a été modifié. Git a répondu : {error}",
+  "The add-on's patches do not apply to this project, so nothing was changed. To port them by hand, read {guide} in {source}. Git said: {error}": "Les correctifs du module complémentaire ne s’appliquent pas à ce projet : rien n’a été modifié. Pour les adapter à la main, lisez {guide} dans {source}. Git a répondu : {error}",
+  "The branch {branch} exists without the add-on's commits. Delete it, then turn the add-on on again.": "La branche {branch} existe sans les commits du module complémentaire. Supprimez-la, puis réactivez le module complémentaire.",
+  "The project has uncommitted changes on the add-on's branch. Save or discard them before turning the add-on off.": "Le projet a des modifications non validées sur la branche du module complémentaire. Enregistrez-les ou abandonnez-les avant de désactiver le module complémentaire.",
+  "The project has uncommitted changes. Save or discard them before turning on an add-on.": "Le projet a des modifications non validées. Enregistrez-les ou abandonnez-les avant d’activer un module complémentaire.",
+  "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off.": "Le projet n’est pas sur {branch} actuellement, donc le module complémentaire reste activé. Repassez le projet sur {branch} pour le désactiver.",
+  "There is no add-on {id}.": "Il n’existe aucun module complémentaire {id}.",
+  "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Désactivez {addons} avant de mettre à jour ce projet : une mise à jour réinitialise son code, et les correctifs du module complémentaire seraient perdus.",
+  "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Activer cette option enregistre les correctifs de l’optimisation mémoire en commits sur une branche vilauncher/memory-stack de ce projet, puis fait basculer le projet sur cette branche. Ils ne s’appliquent que si le projet est proche de la base de l’optimisation (e94251a). Les forks plus éloignés ne reçoivent pas les correctifs : le lanceur le signale et ne modifie rien. Le premier lancement après l’activation recompile les shaders (quelques minutes sans certains rendus). La désactivation revient à la branche propre au projet.",
+  "{source} has no commit {commit}: {error}": "{source} n’a pas de commit {commit} : {error}",
+  "{warning} Confirm to turn it on.": "{warning} Confirmez pour l’activer."
 }
