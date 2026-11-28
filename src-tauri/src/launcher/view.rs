@@ -208,6 +208,12 @@ struct SettingsView {
     game_dir: String,
     workspace: String,
     install_dir_custom: bool,
+    /// Where the shader and pipeline caches are (one folder per build inside).
+    cache_dir: String,
+    cache_dir_custom: bool,
+    /// Where builds play their saves from: the shared folder, or `<workspace>\data` (one per build).
+    saves_dir: String,
+    saves_shared: bool,
     warm_before_play: bool,
     warm_pipelines: bool,
     launch_args: String,
@@ -416,6 +422,13 @@ impl App {
                 mac_runner: self.mac_runner_view(),
                 workspace: workspace().display().to_string(),
                 install_dir_custom: !self.saved.install_dir.is_empty(),
+                cache_dir: cache_root().display().to_string(),
+                cache_dir_custom: !self.saved.cache_dir.is_empty(),
+                saves_dir: shared_saves()
+                    .unwrap_or_else(|| workspace().join("data"))
+                    .display()
+                    .to_string(),
+                saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),

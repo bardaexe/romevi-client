@@ -134,7 +134,10 @@ fn extract_contents(zip: &mut zip::ZipArchive<File>, destination: &Path) -> io::
     crate::platform::clear_quarantine(destination);
     let mut victory = executables.iter().filter(|path| is_victory(path));
     let chosen = match (victory.next(), victory.next(), executables.as_slice()) {
-        (Some(exe), None, _) | (None, None, [exe]) => Ok(Extracted::Program(exe.clone())),
+        (Some(exe), None, _) => Ok(Extracted::Program(exe.clone())),
+        // A lone program that is not victory, in a source tree, is one of its scripts (a git
+        // hook): the tree is built, not that script run.
+        (None, None, [exe]) if !manifest => Ok(Extracted::Program(exe.clone())),
         (None, None, []) if bundles.len() == 1 => Ok(Extracted::Program(bundles[0].clone())),
         // A source tree has its own scripts (git hooks, build helpers) that look like
         // programs; it is built rather than run, so it is not refused for them.
@@ -341,6 +344,21 @@ mod tests {
         writer.finish().unwrap();
         assert_eq!(
             extract(&source, &root.join("source")).unwrap(),
+            Extracted::Source
+        );
+
+        // One script alone (a git hook) does not make a source tree a program.
+        let hooked = root.join("hooked.zip");
+        let mut writer = zip::ZipWriter::new(File::create(&hooked).unwrap());
+        writer.start_file("neo-src/Cargo.toml", options).unwrap();
+        writer.write_all(b"[workspace]\n").unwrap();
+        writer
+            .start_file("neo-src/.githooks/pre-commit", options)
+            .unwrap();
+        writer.write_all(b"#!/bin/sh\n").unwrap();
+        writer.finish().unwrap();
+        assert_eq!(
+            extract(&hooked, &root.join("hooked")).unwrap(),
             Extracted::Source
         );
 

@@ -173,6 +173,12 @@ export interface Snapshot {
     game_dir: string
     workspace: string
     install_dir_custom: boolean
+    /** Where the shader and pipeline caches are; each build has its own folder inside. */
+    cache_dir: string
+    cache_dir_custom: boolean
+    /** Where builds play their saves from: the shared folder, or the install folder's data (one per build). */
+    saves_dir: string
+    saves_shared: boolean
     warm_before_play: boolean
     warm_pipelines: boolean
     launch_args: string
@@ -395,8 +401,12 @@ export type Action =
   | { type: "detected_preset"; repo: string }
   | { type: "choose_install_dir"; path: string }
   | { type: "use_default_install_dir" }
+  | { type: "choose_cache_dir"; path: string }
+  | { type: "use_default_cache_dir" }
+  | { type: "choose_saves_dir"; path: string }
+  | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   | { type: "download_update" }

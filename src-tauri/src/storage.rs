@@ -18,7 +18,7 @@ pub(crate) struct ProjectUse {
     pub(crate) builds: u64,
     /// `previous\<slug>`: the build kept for rollback.
     pub(crate) previous: u64,
-    /// `cache\<slug>`: the shader cache.
+    /// `cache\<slug>`, or `<shader cache folder>\<slug>`: the shader cache.
     pub(crate) cache: u64,
     /// `data\<slug>`: saves and profiles. Never cleared.
     pub(crate) saves: u64,
@@ -62,10 +62,13 @@ pub(crate) fn dir_size(path: &Path) -> u64 {
     total
 }
 
-/// Sizes every project in `slugs` and the workspace as a whole.
+/// Sizes every project in `slugs` and the workspace as a whole. `cache_root` is where the
+/// shader caches are (`<workspace>\cache` unless the player chose another folder); one
+/// outside the workspace is added to the total.
 /// `free_bytes` is left empty; the launcher fills it from the drive.
-pub(crate) fn scan(workspace: &Path, slugs: &[String]) -> StorageView {
-    let total_bytes = dir_size(workspace);
+pub(crate) fn scan(workspace: &Path, cache_root: &Path, slugs: &[String]) -> StorageView {
+    let outside_cache = !cache_root.starts_with(workspace);
+    let mut total_bytes = dir_size(workspace);
     let mut projects_total = 0u64;
     let projects = slugs
         .iter()
@@ -78,14 +81,17 @@ pub(crate) fn scan(workspace: &Path, slugs: &[String]) -> StorageView {
                 sources: folder("repos"),
                 builds: folder("target"),
                 previous: folder("previous"),
-                cache: folder("cache"),
+                cache: dir_size(&cache_root.join(slug)),
                 saves: folder("data"),
             };
             projects_total +=
                 project.sources + project.builds + project.previous + project.cache + project.saves;
             project
         })
-        .collect();
+        .collect::<Vec<_>>();
+    if outside_cache {
+        total_bytes += projects.iter().map(|p| p.cache).sum::<u64>();
+    }
     StorageView {
         total_bytes,
         other_bytes: total_bytes.saturating_sub(projects_total),
@@ -158,7 +164,7 @@ mod tests {
         write(&ws.join("checkpoints").join("note.txt"), 9);
 
         let slugs = vec!["a_b".to_string(), "missing_proj".to_string()];
-        let view = scan(&ws, &slugs);
+        let view = scan(&ws, &ws.join("cache"), &slugs);
 
         assert_eq!(view.total_bytes, 100 + 200 + 30 + 4 + 50 + 11 + 9);
         assert_eq!(view.other_bytes, 11 + 9);
