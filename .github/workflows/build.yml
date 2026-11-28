@@ -53,6 +53,9 @@ jobs:
       - name: Type-check the UI
         run: pnpm exec tsc -b
 
+      - name: Test the UI logic
+        run: pnpm test:ui
+
       # Every language has every message, and no English is left in the UI code (docs/I18N.md).
       - name: Check the translations
         run: pnpm i18n:check
@@ -60,6 +63,15 @@ jobs:
       # The Rust crate embeds dist/ at compile time, so the UI is built before the tests.
       - name: Build the UI
         run: pnpm exec vite build
+
+      # Warnings fail the build, so new ones cannot come back (CONTRIBUTING.md).
+      - name: Check the Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Lint the launcher
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test the launcher
         working-directory: src-tauri
@@ -147,8 +159,20 @@ jobs:
       - name: Type-check the UI
         run: pnpm exec tsc -b
 
+      - name: Test the UI logic
+        run: pnpm test:ui
+
       - name: Build the UI
         run: pnpm exec vite build
+
+      # Warnings fail the build, so new ones cannot come back (CONTRIBUTING.md).
+      - name: Check the Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Lint the launcher
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test the launcher
         working-directory: src-tauri
@@ -211,8 +235,20 @@ jobs:
       - name: Type-check the UI
         run: pnpm exec tsc -b
 
+      - name: Test the UI logic
+        run: pnpm test:ui
+
       - name: Build the UI
         run: pnpm exec vite build
+
+      # Warnings fail the build, so new ones cannot come back (CONTRIBUTING.md).
+      - name: Check the Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Lint the launcher
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test the launcher
         working-directory: src-tauri

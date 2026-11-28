@@ -408,7 +408,11 @@ impl App {
                 game_dir: self.saved.game_dir.clone(),
                 nvidia: self.nvidia_view(),
                 fsr_dll: self.saved.fsr_dll.clone(),
-                fsr_ok: self.saved.fsr_dll.as_ref().is_none_or(|path| std::path::Path::new(path).is_file()),
+                fsr_ok: self
+                    .saved
+                    .fsr_dll
+                    .as_ref()
+                    .is_none_or(|path| std::path::Path::new(path).is_file()),
                 mac_runner: self.mac_runner_view(),
                 workspace: workspace().display().to_string(),
                 install_dir_custom: !self.saved.install_dir.is_empty(),
@@ -508,7 +512,8 @@ impl App {
             bottles: crate::runner::bottles(),
             found_wine: crate::runner::found_wine().map(|wine| wine.display().to_string()),
             streamline_ok: !choice.streamline_dir.trim().is_empty()
-                && crate::streamline::present(streamline, &crate::streamline::needed(false, true)).is_none(),
+                && crate::streamline::present(streamline, &crate::streamline::needed(false, true))
+                    .is_none(),
             choice,
         }
     }
@@ -519,7 +524,8 @@ impl App {
         NvidiaView {
             busy: fetch.busy,
             status: localize_opt(fetch.status.as_deref()),
-            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true)).is_none(),
+            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true))
+                .is_none(),
             got_mb: fetch.got >> 20,
             total_mb: fetch.total >> 20,
             dir: dir.display().to_string(),
