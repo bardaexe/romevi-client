@@ -184,6 +184,20 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: pnpm tauri build --bundles appimage,deb
 
+      # Tauri bundles the WebKitGTK it was built against, but WebKit's helper processes
+      # load the player's own copy: two versions that do not talk to each other, so the
+      # window stays white (#55, #60, #62). The .deb depends on the system's copy; so does
+      # the AppImage once the bundled one is taken out.
+      - name: Leave WebKitGTK to the system in the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          for appimage in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            APPIMAGETOOL="$RUNNER_TEMP/appimagetool" scripts/appimage-system-webkit.sh "$appimage"
+          done
+
       - name: Print the SHA-256 digests
         run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb
 

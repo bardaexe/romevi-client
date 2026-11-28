@@ -2,6 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 1.2.1
+
+### Fixed
+- **Linux AppImage:** the window no longer stays white or black on some distributions (CachyOS, Fedora and others). The AppImage now uses the system's WebKitGTK, as the .deb does, instead of bundling a copy that its helper processes could not match (#55, #60, #62).
+- **Windows builds:** with Visual Studio installed, a build no longer fails with "linker `link.exe` not found". The launcher gives cargo the Visual Studio developer environment (#61).
+
 ## 1.2.0
 
 ### New
