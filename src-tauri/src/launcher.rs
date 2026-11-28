@@ -4439,10 +4439,35 @@ fn run_with_output(
     }
     drop(j);
     let status = status?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("{:?} ended with {status}", c.get_program()))
+    if status.success() {
+        return Ok(());
+    }
+    // A build that fails because the project uses Windows-only libraries says so in the
+    // log, where the player reads why it failed.
+    let mut j = job.lock().unwrap();
+    let recent: Vec<String> = j.log.iter().rev().take(400).cloned().collect();
+    if let Some(hint) = windows_only_hint(&recent, cfg!(windows)) {
+        j.log.push(hint.to_string());
+    }
+    drop(j);
+    Err(format!("{:?} ended with {status}", c.get_program()))
+}
+
+/// The line the log gets when a build failed because the project's code uses a crate
+/// that only builds for Windows (`windows_sys`): the games are Windows-only, so the
+/// project cannot be built on this system. None on Windows, or when the log does not
+/// show that error.
+fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
+    if windows {
+        return None;
+    }
+    let names_windows_crate = lines.iter().any(|line| {
+        line.contains("`windows_sys`")
+            && (line.contains("cannot find") || line.contains("unresolved"))
+    });
+    names_windows_crate.then_some(
+        "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.",
+    )
 }
 
 impl App {
@@ -4578,5 +4603,25 @@ impl App {
                 self.check_repo(ctx, &p);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod windows_only_hint_tests {
+    use super::windows_only_hint;
+
+    #[test]
+    fn a_windows_only_crate_error_explains_the_failed_build_off_windows() {
+        // The log from the Linux reports: the project uses windows_sys without a Windows guard.
+        let lines = vec![
+            "error[E0433]: cannot find module or crate `windows_sys` in this scope".to_string(),
+            "error: could not compile `victory-loader` (lib) due to 8 previous errors".to_string(),
+        ];
+        assert!(windows_only_hint(&lines, false).is_some());
+        // On Windows the same text is not a hint; the build fails for another reason.
+        assert!(windows_only_hint(&lines, true).is_none());
+        // An ordinary build failure gets no hint.
+        let other = vec!["error[E0425]: cannot find function `host_resource`".to_string()];
+        assert!(windows_only_hint(&other, false).is_none());
     }
 }
