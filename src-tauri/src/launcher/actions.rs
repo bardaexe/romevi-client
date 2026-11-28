@@ -233,6 +233,16 @@ pub(crate) enum Action {
         path: String,
     },
     UseDefaultInstallDir,
+    /// Settings: Shader cache folder. Each build keeps its own folder inside.
+    ChooseCacheDir {
+        path: String,
+    },
+    UseDefaultCacheDir,
+    /// Settings: Saves folder, shared by every build.
+    ChooseSavesDir {
+        path: String,
+    },
+    UseDefaultSavesDir,
     /// The answer to "move the installed projects?": "move", "keep" or "cancel".
     ConfirmMove {
         answer: String,
@@ -570,7 +580,7 @@ impl App {
                 let ws = workspace();
                 let projects = self.all_projects();
                 let slugs: Vec<String> = projects.iter().map(|p| slug(&p.repo)).collect();
-                let mut view = crate::storage::scan(&ws, &slugs);
+                let mut view = crate::storage::scan(&ws, &cache_root(), &slugs);
                 for (row, p) in view.projects.iter_mut().zip(&projects) {
                     row.repo = p.repo.clone();
                     row.label = p.name.clone();
@@ -894,6 +904,30 @@ impl App {
                 self.choose_install_dir(default_workspace());
                 Value::Null
             }
+            Action::ChooseCacheDir { path } => {
+                refuse_while_job(self.job_running().0)?;
+                self.saved.cache_dir = path.trim().to_string();
+                set_cache_dir(&self.saved.cache_dir);
+                Value::Null
+            }
+            Action::UseDefaultCacheDir => {
+                refuse_while_job(self.job_running().0)?;
+                self.saved.cache_dir.clear();
+                set_cache_dir("");
+                Value::Null
+            }
+            Action::ChooseSavesDir { path } => {
+                refuse_while_job(self.job_running().0)?;
+                self.saved.saves_dir = path.trim().to_string();
+                set_saves_dir(&self.saved.saves_dir);
+                Value::Null
+            }
+            Action::UseDefaultSavesDir => {
+                refuse_while_job(self.job_running().0)?;
+                self.saved.saves_dir.clear();
+                set_saves_dir("");
+                Value::Null
+            }
             Action::ConfirmMove { answer } => {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
@@ -921,6 +955,8 @@ impl App {
                     }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
+                    ("cache", _) => cache_root(),
+                    ("saves", _) => shared_saves().unwrap_or_else(|| workspace().join("data")),
                     ("update", _) => match &self.updater.state {
                         updater::State::Downloaded(update) => update
                             .path
@@ -1019,7 +1055,7 @@ impl App {
                 Value::Null
             }
             Action::DeleteSave { path } => {
-                saves::delete_save(&workspace(), Path::new(&path))
+                saves::delete_save(&workspace(), shared_saves().as_deref(), Path::new(&path))
                     .map_err(|error| msg!("Could not delete the save: {error}"))?;
                 Value::Null
             }
@@ -1042,9 +1078,19 @@ impl App {
         if self.job_running().0 {
             return Err(msg_str!("Wait until the current job finishes.").into());
         }
-        let ws = workspace();
-        let dir = ws.join(part).join(slug(&p.repo));
-        if !crate::storage::may_clear(&ws, &dir) {
+        // The shader cache can be in a folder of its own (Settings: Shader cache folder).
+        let root = if part == "cache" {
+            cache_root()
+        } else {
+            workspace().join(part)
+        };
+        let dir = root.join(slug(&p.repo));
+        let inside = if part == "cache" {
+            crate::shader_cache::is_inside(&root, &dir)
+        } else {
+            crate::storage::may_clear(&workspace(), &dir)
+        };
+        if !inside {
             return Err(msg_str!("That folder is outside the install folder.").into());
         }
         if !dir.exists() {
@@ -1062,6 +1108,8 @@ impl App {
             std::env::var("USERNAME").unwrap_or_default(),
             std::env::var("USERPROFILE").unwrap_or_default(),
             self.saved.install_dir.clone(),
+            self.saved.cache_dir.clone(),
+            self.saved.saves_dir.clone(),
             self.saved.game_dir.clone(),
         ]);
         private.retain(|s| !s.trim().is_empty());
@@ -1374,8 +1422,10 @@ fn reveal(path: &Path) -> Result<(), String> {
 /// The saves a project can start from: this build's, other builds' and the favourites.
 fn saves_list(project: &Project) -> Value {
     let ws = workspace();
+    // Builds' own saves stay in `<workspace>\data`; with a shared saves folder this
+    // build plays from that one, and the builds' own saves are offered to copy from.
     let data = ws.join("data");
-    let project_data = data.join(slug(&project.repo));
+    let project_data = project_data(&project.repo);
     let checkpoint_root = ws.join("checkpoints");
     let current = saves::save_folder(&project_data);
     // The details, and the titles the launcher makes itself, in the player's language.

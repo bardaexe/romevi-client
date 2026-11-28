@@ -5,16 +5,28 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SAVE_PATH: &str = "7952987A/saves";
 
-pub fn delete_save(workspace: &Path, source: &Path) -> io::Result<PathBuf> {
+/// Moves a save folder (or a checkpoint) to `<workspace>\deleted-saves`; nothing is deleted.
+/// It must be in the workspace, or in the shared saves folder (`shared`) when one is set;
+/// those are kept under `deleted-saves\<id>\shared-saves\...`.
+pub fn delete_save(workspace: &Path, shared: Option<&Path>, source: &Path) -> io::Result<PathBuf> {
     let workspace = workspace.canonicalize()?;
     let source = source.canonicalize()?;
-    let relative = source.strip_prefix(&workspace).map_err(|_| {
-        io::Error::new(
-            ErrorKind::InvalidInput,
-            msg_str!("The save is outside VILauncher’s workspace."),
-        )
-    })?;
-    let save_folder = relative.starts_with("data") && relative.ends_with(SAVE_PATH);
+    let in_shared = shared
+        .and_then(|dir| dir.canonicalize().ok())
+        .and_then(|dir| source.strip_prefix(dir).ok().map(Path::to_path_buf))
+        .filter(|rel| rel.ends_with(SAVE_PATH))
+        .map(|rel| Path::new("shared-saves").join(rel));
+    let relative = match &in_shared {
+        Some(rel) => rel.as_path(),
+        None => source.strip_prefix(&workspace).map_err(|_| {
+            io::Error::new(
+                ErrorKind::InvalidInput,
+                msg_str!("The save is outside VILauncher’s workspace."),
+            )
+        })?,
+    };
+    let save_folder =
+        (in_shared.is_some() || relative.starts_with("data")) && relative.ends_with(SAVE_PATH);
     let checkpoint = relative.parent() == Some(Path::new("checkpoints"))
         && relative
             .file_name()
@@ -41,8 +53,15 @@ pub fn delete_save(workspace: &Path, source: &Path) -> io::Result<PathBuf> {
     let backup = deleted.join(format!("{}-{id}", std::process::id()));
     fs::create_dir(&backup)?;
     let destination = backup.join(relative);
-    let result = fs::create_dir_all(destination.parent().unwrap())
-        .and_then(|()| fs::rename(source, &destination));
+    // A shared saves folder can be on another drive, where a rename fails: copy, then remove.
+    let result = fs::create_dir_all(destination.parent().unwrap()).and_then(|()| {
+        fs::rename(&source, &destination).or_else(|error| {
+            if in_shared.is_none() {
+                return Err(error);
+            }
+            copy_tree(&source, &destination).and_then(|()| fs::remove_dir_all(&source))
+        })
+    });
     if let Err(error) = result {
         let _ = fs::remove_dir_all(&backup);
         return Err(error);
@@ -218,10 +237,36 @@ mod tests {
             let checkpoint = root.join("checkpoints/Checkpoint - Example");
             fs::create_dir_all(&checkpoint)?;
             fs::write(checkpoint.join("manifest"), b"example")?;
-            assert!(delete_save(&root, &root.join("checkpoints")).is_err());
-            let deleted = delete_save(&root, &checkpoint)?;
+            assert!(delete_save(&root, None, &root.join("checkpoints")).is_err());
+            let deleted = delete_save(&root, None, &checkpoint)?;
             assert!(!checkpoint.exists());
             assert_eq!(fs::read(deleted.join("manifest"))?, b"example");
+            Ok(())
+        })();
+        fs::remove_dir_all(root)?;
+        result
+    }
+
+    #[test]
+    fn deleting_a_shared_save_keeps_it_in_the_workspace() -> io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-shared-saves-{}", std::process::id()));
+        let workspace = root.join("workspace");
+        let shared = root.join("shared");
+        fs::create_dir_all(&workspace)?;
+        let result = (|| {
+            let save = shared.join(SAVE_PATH);
+            fs::create_dir_all(&save)?;
+            fs::write(save.join("slot"), b"shared")?;
+            // Without the shared folder named, it is outside the workspace and refused.
+            assert!(delete_save(&workspace, None, &save).is_err());
+            // A folder in the shared folder that is not a save is refused too.
+            assert!(delete_save(&workspace, Some(&shared), &shared.join("7952987A")).is_err());
+            let deleted = delete_save(&workspace, Some(&shared), &save)?;
+            assert!(!save.exists());
+            assert!(deleted.starts_with(workspace.canonicalize()?.join("deleted-saves")));
+            assert!(deleted.ends_with(Path::new("shared-saves").join(SAVE_PATH)));
+            assert_eq!(fs::read(deleted.join("slot"))?, b"shared");
             Ok(())
         })();
         fs::remove_dir_all(root)?;

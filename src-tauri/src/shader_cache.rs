@@ -11,10 +11,7 @@ use std::path::{Component, Path};
 /// `..`, not a link). A `dir` that is gone already clears nothing. Returns the bytes of
 /// files removed.
 pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
-    let inside = dir.starts_with(root)
-        && dir != root
-        && !dir.components().any(|c| matches!(c, Component::ParentDir));
-    if !inside {
+    if !is_inside(root, dir) {
         return Err(format!(
             "{} is not inside the cache folder {}; nothing was deleted.",
             dir.display(),
@@ -44,6 +41,13 @@ pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
         ));
     }
     Ok(freed)
+}
+
+/// Whether `dir` is a folder strictly inside `root`, not through a `..`.
+pub(crate) fn is_inside(root: &Path, dir: &Path) -> bool {
+    dir.starts_with(root)
+        && dir != root
+        && !dir.components().any(|c| matches!(c, Component::ParentDir))
 }
 
 fn read(dir: &Path) -> Result<fs::ReadDir, String> {
