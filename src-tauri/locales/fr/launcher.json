@@ -157,5 +157,12 @@
   "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Désactivez {addons} avant de mettre à jour ce projet : une mise à jour réinitialise son code, et les correctifs du module complémentaire seraient perdus.",
   "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Activer cette option enregistre les correctifs de l’optimisation mémoire en commits sur une branche vilauncher/memory-stack de ce projet, puis fait basculer le projet sur cette branche. Ils ne s’appliquent que si le projet est proche de la base de l’optimisation (e94251a). Les forks plus éloignés ne reçoivent pas les correctifs : le lanceur le signale et ne modifie rien. Le premier lancement après l’activation recompile les shaders (quelques minutes sans certains rendus). La désactivation revient à la branche propre au projet.",
   "{source} has no commit {commit}: {error}": "{source} n’a pas de commit {commit} : {error}",
-  "{warning} Confirm to turn it on.": "{warning} Confirmez pour l’activer."
+  "{warning} Confirm to turn it on.": "{warning} Confirmez pour l’activer.",
+  "Choose a CrossOver bottle in Settings.": "Choisissez une bouteille CrossOver dans les réglages.",
+  "Choose a Wine prefix folder in Settings.": "Choisissez le dossier de préfixe Wine dans les réglages.",
+  "Choose the Wine program in Settings.": "Choisissez le programme Wine dans les réglages.",
+  "CrossOver was not found in Applications.": "CrossOver est introuvable dans Applications.",
+  "The CrossOver bottle {bottle} was not found.": "La bouteille CrossOver {bottle} est introuvable.",
+  "The Wine program {wine} is not there.": "Le programme Wine {wine} est introuvable.",
+  "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS.": "{program} est un programme Windows. Choisissez un runner (CrossOver ou Wine) dans les réglages, sous « Fichiers Windows sur ce Mac », ou compilez le projet depuis les sources sous macOS."
 }
