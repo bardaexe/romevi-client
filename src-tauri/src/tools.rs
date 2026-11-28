@@ -157,7 +157,10 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     }
     let base_path = msvc
         .as_ref()
-        .and_then(|vars| vars.iter().find(|(key, _)| key.eq_ignore_ascii_case("PATH")))
+        .and_then(|vars| {
+            vars.iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+        })
         .map(|(_, value)| std::ffi::OsString::from(value))
         .or_else(|| std::env::var_os("PATH"));
     let mut value = if dirs.is_empty() {
@@ -391,7 +394,10 @@ mod tests {
                 .map(|(_, value)| value.to_lowercase())
                 .unwrap_or_default()
         };
-        assert!(value("path").contains("hostx64"), "PATH has no linker folder");
+        assert!(
+            value("path").contains("hostx64"),
+            "PATH has no linker folder"
+        );
         assert!(!value("lib").is_empty(), "LIB is not set");
     }
 

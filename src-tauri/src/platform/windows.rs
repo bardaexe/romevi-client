@@ -188,7 +188,10 @@ pub(super) fn build_tools_installed() -> bool {
 
 /// The `vcvars64.bat` of a Visual Studio install.
 fn vcvars(root: &Path) -> PathBuf {
-    root.join("VC").join("Auxiliary").join("Build").join("vcvars64.bat")
+    root.join("VC")
+        .join("Auxiliary")
+        .join("Build")
+        .join("vcvars64.bat")
 }
 
 /// The environment of a developer prompt for the 64-bit C++ tools (`vcvars64.bat`),
