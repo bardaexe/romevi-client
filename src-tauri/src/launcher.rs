@@ -3933,6 +3933,53 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
     Some(native)
 }
 
+/// The file the F1 menu of `victory play` saves its choices in: `victory-settings.txt` in
+/// `VICTORY_HOME`, else in `%LOCALAPPDATA%\victory` (the runtime's own home).
+fn victory_menu_file() -> Option<PathBuf> {
+    // Tests never read the player's own file.
+    if cfg!(test) {
+        return None;
+    }
+    let home = std::env::var_os("VICTORY_HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("victory"))
+        })?;
+    Some(home.join("victory-settings.txt"))
+}
+
+/// Drops from `switches` every one the F1 menu's file (`menu`) holds, with a value or
+/// empty (empty: the player turned it off there).
+fn without_f1_saved(switches: &mut std::collections::BTreeMap<&str, &str>, menu: &str) {
+    for (name, _) in f1_menu_switches(menu) {
+        switches.remove(name.as_str());
+    }
+}
+
+#[test]
+fn switches_saved_in_f1_are_left_to_the_menu() {
+    let mut switches: std::collections::BTreeMap<&str, &str> = [
+        ("VICTORY_RELAY", "2"),
+        ("VICTORY_AMBIENT_SPECULAR", "1"),
+        ("VICTORY_CARD_CPU_HEAP", "1"),
+        ("VICTORY_FULLSCREEN", "1"),
+    ]
+    .into_iter()
+    .collect();
+    let menu = "# Saved by the F1 menu
+VICTORY_RELAY=0
+VICTORY_AMBIENT_SPECULAR=
+VICTORY_FULLSCREEN=1
+not a switch
+";
+    without_f1_saved(&mut switches, menu);
+    assert_eq!(
+        switches.into_iter().collect::<Vec<_>>(),
+        vec![("VICTORY_CARD_CPU_HEAP", "1")]
+    );
+}
+
 fn native_nvidia_command(
     exe: &Path,
     root: &Path,
@@ -3977,6 +4024,12 @@ fn native_nvidia_command(
             }
         }
     }
+    // `victory play` puts `--set` over what the F1 menu saved, so a switch the player
+    // chose in F1 would be undone at every start: those are left to the menu.
+    let saved = victory_menu_file()
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .unwrap_or_default();
+    without_f1_saved(&mut switches, &saved);
     command
         .env("VICTORY_GAME_DIR", &l.game_dir)
         .env("VICTORY_DATA_DIR", project_data(&p.repo))
