@@ -2,7 +2,7 @@
 
 The release notes for each tag are taken from the section for that version.
 
-## Unreleased
+## 1.2.0
 
 ### New
 - **macOS:** the launcher runs natively on Apple silicon and Intel, as one universal app with a `.dmg` on each release. It finds the tools when started from Finder, installs Xcode Command Line Tools, Git (with Homebrew) and Rust, keeps its folders in Application Support, has the standard app menu (Cmd+C, Cmd+V, Cmd+Q), clears the quarantine flag on unpacked builds and offers Fix and verify when Gatekeeper still blocks one, and updates itself by replacing the whole app. See [docs/MACOS.md](docs/MACOS.md).
@@ -12,6 +12,7 @@ The release notes for each tag are taken from the section for that version.
 - **Windows builds on a Mac, through Metal:** Settings › Windows builds on this Mac picks a compatibility runner, CrossOver (a bottle) or a Wine build such as Apple's Game Porting Toolkit (a prefix folder). Play, the shader warm-up and Stop then go through it, and its D3DMetal turns the builds' DirectX 12 into Metal. **DLSS through MetalFX** lets a game's DLSS upscaling run on Apple's MetalFX (CrossOver's per-bottle DLSS setting), with NVIDIA's Streamline files from the player's own folder. Frame generation stays off. See [docs/MACOS.md](docs/MACOS.md#windows-builds-and-metal).
 
 ### Thanks
+- **@yasserxb**: the French translation.
 - **@Dolo22**: the macOS port (Dolo22/vilauncher-for-MAC-OS).
 - **@Sym3d**: the storage folders, the F1 menu switches that are left to the menu, and building a source ZIP whose only script is a git hook (Sym3d/vilauncher).
 
