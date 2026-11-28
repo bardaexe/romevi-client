@@ -139,6 +139,10 @@ pub(crate) struct Saved {
     output: OutputResolution,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
+    /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
+    cache_dir: String,
+    /// One saves folder every build plays from (empty: each build its own, `<install folder>\data\<build>`).
+    saves_dir: String,
     /// Updates put off with "Later": (repo, the new version's commit).
     later: Vec<(String, String)>,
     /// The branch a git project is built from when the player chose one (repo, branch).
@@ -1275,6 +1279,53 @@ fn set_install_dir(dir: &str) {
     *INSTALL_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
 }
 
+/// The shader cache folder the player chose, if any (Settings: Shader cache folder).
+static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The shared saves folder the player chose, if any (Settings: Saves folder).
+static SAVES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn set_cache_dir(dir: &str) {
+    let d = dir.trim();
+    *CACHE_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
+}
+
+fn set_saves_dir(dir: &str) {
+    let d = dir.trim();
+    *SAVES_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
+}
+
+/// Where every build's shader and pipeline cache lives: the chosen folder, else
+/// `<workspace>\cache`. Each build has its own folder inside ([`project_cache`]).
+fn cache_root() -> PathBuf {
+    CACHE_DIR
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(|| workspace().join("cache"))
+}
+
+/// The build's shader cache (`VICTORY_CACHE_DIR`).
+fn project_cache(repo: &str) -> PathBuf {
+    cache_root().join(slug(repo))
+}
+
+/// The shared saves folder, when the player chose one.
+fn shared_saves() -> Option<PathBuf> {
+    SAVES_DIR.lock().unwrap().clone()
+}
+
+/// The folder a build plays from (`VICTORY_DATA_DIR`, its save profiles): the shared
+/// saves folder when one is set, else the build's own `<workspace>\data\<build>`.
+fn project_data(repo: &str) -> PathBuf {
+    shared_saves().unwrap_or_else(|| project_state(repo))
+}
+
+/// The launcher's own notes on a build (`last-run.txt`): always `<workspace>\data\<build>`,
+/// so builds that share a saves folder still keep their own.
+fn project_state(repo: &str) -> PathBuf {
+    workspace().join("data").join(slug(repo))
+}
+
 /// The parts of an install folder that belong to projects.
 const PROJECT_PARTS: &[&str] = &[
     "repos",
@@ -1738,6 +1789,8 @@ impl App {
             }
         }
         set_install_dir(&app.saved.install_dir);
+        set_cache_dir(&app.saved.cache_dir);
+        set_saves_dir(&app.saved.saves_dir);
         app.updater.check(&ctx);
         app.refresh_projects(&ctx);
         let (system, system_ctx) = (app.system.clone(), ctx.clone());
@@ -1958,14 +2011,9 @@ impl App {
             let last: Vec<String> =
                 if j.log.is_empty() || j.repo.as_deref() != Some(p.repo.as_str()) {
                     // After a restart, the last run's output is read from where the crash saved it.
-                    std::fs::read_to_string(
-                        workspace()
-                            .join("data")
-                            .join(slug(&p.repo))
-                            .join("last-run.txt"),
-                    )
-                    .map(|text| text.lines().map(str::to_owned).collect())
-                    .unwrap_or_default()
+                    std::fs::read_to_string(project_state(&p.repo).join("last-run.txt"))
+                        .map(|text| text.lines().map(str::to_owned).collect())
+                        .unwrap_or_default()
                 } else {
                     j.log.iter().rev().take(800).rev().cloned().collect()
                 };
@@ -2237,9 +2285,8 @@ fn install(
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
     if let Ok(exe) = project_exe(p) {
-        let ws = workspace();
-        let data = ws.join("data").join(slug(&p.repo));
-        let cache = ws.join("cache").join(slug(&p.repo));
+        let data = project_data(&p.repo);
+        let cache = project_cache(&p.repo);
         let check = diagnose::Check {
             exe: &exe,
             game_dir: &l.game_dir,
@@ -2390,11 +2437,10 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
         return Err("this build was not installed by VILauncher".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
-    let ws = workspace();
     for dir in [
         repo_dir(&p.repo),
         target_dir(&p.repo),
-        ws.join("cache").join(slug(&p.repo)),
+        project_cache(&p.repo),
     ] {
         if dir.exists() {
             job.lock()
@@ -2723,11 +2769,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
             c.env("VICTORY_OUTPUT", size);
         }
     }
-    let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
+    let data = project_data(&p.repo);
     let _ = std::fs::create_dir_all(&data);
     c.env("VICTORY_DATA_DIR", &data);
-    c.env("VICTORY_CACHE_DIR", ws.join("cache").join(slug(&p.repo)));
+    c.env("VICTORY_CACHE_DIR", project_cache(&p.repo));
     for line in l.extra.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
@@ -3423,8 +3468,8 @@ fn clear_shader_cache_job(
 
 /// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names) and checks it.
 fn clear_shader_cache(p: &Project) -> Result<String, String> {
-    let root = workspace().join("cache");
-    let dir = root.join(slug(&p.repo));
+    let root = cache_root();
+    let dir = project_cache(&p.repo);
     let bytes = crate::shader_cache::clear(&root, &dir)?;
     Ok(format!(
         "Cleared {:.1} MB from {} and checked it is empty; the next Play fills it again.",
@@ -3434,7 +3479,7 @@ fn clear_shader_cache(p: &Project) -> Result<String, String> {
 }
 
 fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
-    let dir = workspace().join("cache").join(slug(&p.repo));
+    let dir = project_cache(&p.repo);
     if !dir.exists() {
         return Ok("The cache folder was already gone.".into());
     }
@@ -3498,9 +3543,8 @@ fn fix_exec_bit(exe: &Path) -> Result<String, String> {
 
 /// Clears read-only flags and proves both folders can be written.
 fn fix_permissions(p: &Project) -> Result<String, String> {
-    let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
-    let cache = ws.join("cache").join(slug(&p.repo));
+    let data = project_data(&p.repo);
+    let cache = project_cache(&p.repo);
     clear_read_only(&data);
     clear_read_only(&cache);
     if !diagnose::writable(&data) {
@@ -3525,7 +3569,7 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
     let before = free_bytes(&ws);
     let keep = slug(&p.repo);
     let mut freed = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(ws.join("cache")) {
+    if let Ok(entries) = std::fs::read_dir(cache_root()) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name == keep || name == "agility" || !entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -3747,8 +3791,8 @@ fn run_fixes(
 ) -> Result<(), String> {
     let exe = project_exe(p)?;
     let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
-    let cache = ws.join("cache").join(slug(&p.repo));
+    let data = project_data(&p.repo);
+    let cache = project_cache(&p.repo);
     let last_log = job.lock().unwrap().last_log.clone();
     let check = diagnose::Check {
         exe: &exe,
@@ -3933,11 +3977,10 @@ fn native_nvidia_command(
             }
         }
     }
-    let ws = workspace();
     command
         .env("VICTORY_GAME_DIR", &l.game_dir)
-        .env("VICTORY_DATA_DIR", ws.join("data").join(slug(&p.repo)))
-        .env("VICTORY_CACHE_DIR", ws.join("cache").join(slug(&p.repo)));
+        .env("VICTORY_DATA_DIR", project_data(&p.repo))
+        .env("VICTORY_CACHE_DIR", project_cache(&p.repo));
     let streamline = root.join("nvidia-sdk/Streamline/bin/x64");
     if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none()
         && streamline.join("sl.interposer.dll").is_file()
@@ -4019,12 +4062,7 @@ fn play(
         stage(job, ctx, msg_str!("Playing"));
         job.lock().unwrap().stoppable = true;
         job.lock().unwrap().last_log.clear();
-        let _ = std::fs::remove_file(
-            workspace()
-                .join("data")
-                .join(slug(&p.repo))
-                .join("last-run.txt"),
-        );
+        let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
@@ -4100,7 +4138,7 @@ fn play(
         victory_env(&mut command, p, l);
         command
     };
-    let project_data = workspace().join("data").join(slug(&p.repo));
+    let project_data = project_data(&p.repo);
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
     if data != project_data {
@@ -4109,12 +4147,7 @@ fn play(
     let fullscreen = l.fullscreen;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
-    let _ = std::fs::remove_file(
-        workspace()
-            .join("data")
-            .join(slug(&p.repo))
-            .join("last-run.txt"),
-    );
+    let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let result = run_until_f1_restart(job, ctx, &mut c, l, |pid| {
         record_play_spawn(job, p, pid);
         if p.local_exe.is_none() {
@@ -4148,7 +4181,7 @@ fn play(
 fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
     let mut j = job.lock().unwrap();
     let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
-    let data = workspace().join("data").join(slug(&p.repo));
+    let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), tail.join("\n")));
     if let Err(error) = kept {
