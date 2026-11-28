@@ -412,6 +412,19 @@ pub(crate) fn build_tools_installed() -> bool {
     }
 }
 
+/// The developer environment for the C++ tools (Windows): what `vcvars64.bat` sets, read once.
+/// None elsewhere, and on Windows when no Visual Studio install has the linker.
+pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {
+    #[cfg(windows)]
+    {
+        windows::msvc_env()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Whether `path` is something that can be started: a file, or a `.app` bundle.
 pub(crate) fn is_program(path: &Path) -> bool {
     path.is_file() || (path.extension().is_some_and(|ext| ext == "app") && path.is_dir())
