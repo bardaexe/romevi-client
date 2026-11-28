@@ -44,10 +44,11 @@ pub enum Locale {
     En,
     ZhTw,
     ZhCn,
+    Fr,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 3] = [Locale::En, Locale::ZhTw, Locale::ZhCn];
+    pub const ALL: [Locale; 4] = [Locale::En, Locale::ZhTw, Locale::ZhCn, Locale::Fr];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
     pub fn tag(self) -> &'static str {
@@ -55,6 +56,7 @@ impl Locale {
             Locale::En => "en",
             Locale::ZhTw => "zh-TW",
             Locale::ZhCn => "zh-CN",
+            Locale::Fr => "fr",
         }
     }
 
@@ -73,6 +75,7 @@ impl Locale {
         let mut parts = tag.split('-');
         match parts.next()? {
             "en" => Some(Locale::En),
+            "fr" => Some(Locale::Fr),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -152,6 +155,21 @@ const CATALOG_FILES: &[(Locale, &str, &str)] = &[
         Locale::ZhCn,
         "zh-CN/services.json",
         include_str!("../locales/zh-CN/services.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/core.json",
+        include_str!("../locales/fr/core.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/launcher.json",
+        include_str!("../locales/fr/launcher.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/services.json",
+        include_str!("../locales/fr/services.json"),
     ),
 ];
 
@@ -393,13 +411,16 @@ mod tests {
         assert_eq!(resolve(Some("zh-TW"), &["en-US".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("zh-cn"), &[]), Locale::ZhCn);
         assert_eq!(
-            resolve(None, &["fr-FR".into(), "zh-Hant-HK".into()]),
+            resolve(None, &["de-DE".into(), "zh-Hant-HK".into()]),
             Locale::ZhTw
         );
         assert_eq!(resolve(None, &["zh-SG".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh_TW".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("klingon"), &["de".into()]), Locale::En);
+        assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
+        assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
+        assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 
