@@ -4546,6 +4546,10 @@ fn play(
     // (a tool install, a rebuild) are left to Fix and verify.
     stage(job, ctx, msg_str!("Checking known problems"));
     run_fixes(job, ctx, p, l, false)?;
+    // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
+    if let Some(problem) = game_program_problem(&l.game_dir) {
+        return Err(problem);
+    }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
@@ -4558,9 +4562,6 @@ fn play(
         }
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
-    if let Some(problem) = game_program_problem(&l.game_dir) {
-        return Err(problem);
-    }
     stage(job, ctx, msg_str!("Playing"));
     let root = repo_dir(&p.repo);
     let root = cargo_workspace(&root).unwrap_or(root);

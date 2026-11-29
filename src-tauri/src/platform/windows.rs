@@ -22,12 +22,23 @@ pub(super) fn commit_charge() -> Option<super::CommitCharge> {
     super::commit_from_pages(info.CommitLimit, info.CommitTotal, info.PageSize)
 }
 
-/// The main display's size in pixels (the launcher is DPI aware, so these are real pixels).
+/// The main display's size in real pixels. Read from its display mode, which does not depend on
+/// whether this process is DPI aware: the window is, but `--fix` runs without one, and there
+/// `GetSystemMetrics` would give a scaled size (2560x1440 for a 4K screen at 150%).
 pub(super) fn primary_screen() -> Option<(u32, u32)> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
-    // SAFETY: GetSystemMetrics only reads a system value.
-    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    (width > 0 && height > 0).then_some((width as u32, height as u32))
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+    };
+    // SAFETY: DEVMODEW is plain data; dmSize tells the call which version of it is passed, and a
+    // null device name means the display the system calls primary.
+    let mode = unsafe {
+        let mut mode: DEVMODEW = std::mem::zeroed();
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        (EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) != 0)
+            .then_some(mode)
+    }?;
+    let (width, height) = (mode.dmPelsWidth, mode.dmPelsHeight);
+    (width > 0 && height > 0).then_some((width, height))
 }
 
 /// Free bytes on the volume holding `dir`, read with `fsutil`.
