@@ -38,6 +38,7 @@ mod storage;
 mod streamline;
 mod system;
 mod tools;
+mod update_notes;
 mod updater;
 
 pub(crate) use launcher::{default_workspace, hide_window};
@@ -91,6 +92,22 @@ fn log(from: usize, repo: Option<String>, state: tauri::State<'_, Shared>) -> la
         .lock()
         .unwrap()
         .project_log_from(repo.as_deref(), from)
+}
+
+#[tauri::command]
+async fn project_update_notes(
+    repo: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<update_notes::Notes, String> {
+    let key = state
+        .app
+        .lock()
+        .unwrap()
+        .update_notes_key(&repo)
+        .ok_or("unavailable")?;
+    tauri::async_runtime::spawn_blocking(move || update_notes::get(key))
+        .await
+        .map_err(|_| "unavailable".to_string())?
 }
 
 fn main() {
@@ -184,7 +201,12 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, act, log])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            act,
+            log,
+            project_update_notes
+        ])
         .run(tauri::generate_context!())
         .expect("VILauncher could not start");
 }
