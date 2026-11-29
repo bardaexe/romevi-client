@@ -4280,19 +4280,12 @@ fn fix_known_problems(
     run_fixes(job, ctx, p, l, true)
 }
 
-fn nvidia_overlay_source(root: &Path) -> bool {
+/// Whether a build's `play --help` is the play command of VIctory-NVIDIA and the forks with its
+/// code: the one that applies the F1 menu's `victory-settings.txt` at every start and restarts the
+/// game for it. Told from the program itself, so a build from git, a ZIP or one beside the game
+/// is played the same way.
+fn has_native_play(help: &str) -> bool {
     [
-        "Get-NVIDIA-DLSS.cmd",
-        "scripts/play-foxhound.ps1",
-        "apps/victory/src/play.rs",
-    ]
-    .iter()
-    .all(|file| root.join(file).is_file())
-}
-
-fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
-    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
-    if ![
         "--series-s",
         "--res",
         "--dlss",
@@ -4300,45 +4293,72 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
         "--no-framegen-ready",
     ]
     .into_iter()
-    .all(supports)
-    {
-        return None;
-    }
+    .all(|flag| help.split_whitespace().any(|word| word == flag))
+}
+
+/// The `victory play` arguments for this start, and notes for the log. Err: a launch argument
+/// `play` does not take, so the start goes through `run`, where the F1 menu's choices do not apply.
+fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
+    let mut notes = Vec::new();
+    let mut given: Vec<String> = Vec::new();
     let mut args = l.args.iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = arg
             .split_once('=')
-            .map_or((arg.as_str(), false), |(flag, _)| (flag, true));
-        if !supports(flag) {
-            return None;
+            .map_or((arg.as_str(), None), |(flag, value)| (flag, Some(value)));
+        // `run`'s console choice, as `play` says it.
+        if flag == "--console" {
+            let value = inline.map(str::to_owned).or_else(|| args.next().cloned());
+            match value.as_deref() {
+                Some("series-s") => given.push("--series-s".into()),
+                Some("series-x") => {}
+                _ => return Err(format!("{arg} names no console")),
+            }
+            continue;
         }
+        if !supports(flag) {
+            return Err(format!(
+                "the launch argument {flag} is one `play` does not take"
+            ));
+        }
+        given.push(arg.clone());
         match flag {
-            "--series-s" | "--no-framegen-ready" | "--preload" if !inline => (),
+            "--series-s" | "--no-framegen-ready" | "--framegen-ready" | "--preload"
+                if inline.is_none() => {}
             "--res" | "--dlss" | "--framegen" | "--fg-type" | "--fps" | "--set" => {
-                if !inline && args.next().is_none_or(|value| value.starts_with("--")) {
-                    return None;
+                if inline.is_none() {
+                    match args.next() {
+                        Some(value) if !value.starts_with("--") => given.push(value.clone()),
+                        _ => return Err(format!("the launch argument {flag} has no value")),
+                    }
                 }
             }
-            _ => return None,
+            _ => {
+                return Err(format!(
+                    "the launch argument {arg} is one `play` does not take"
+                ))
+            }
         }
     }
-    let has = |flag| l.args.iter().any(|arg| arg.split('=').next() == Some(flag));
-    let series_s = l.series_s || has("--series-s");
+    let has = |flag: &str| given.iter().any(|arg| arg.split('=').next() == Some(flag));
     let mut native = Vec::new();
     if l.series_s && !has("--series-s") {
         native.push("--series-s".into());
     }
     if !has("--res") {
+        // The F1 menu's own picture size wins over this one; it is only the first start's.
         match l.output {
+            OutputResolution::Default | OutputResolution::P1440 => {}
             OutputResolution::P1080 => native.extend(["--res".into(), "1080to1440".into()]),
             OutputResolution::P2160 => native.extend(["--res".into(), "4k".into()]),
-            OutputResolution::P936 => return None,
-            OutputResolution::P720 if !series_s => return None,
-            _ => (),
+            other => notes.push(format!(
+                "this build's play has no {other:?} output: it uses its own picture size (F1 menu, else 1440p)"
+            )),
         }
     }
-    native.extend(l.args.iter().cloned());
-    Some(native)
+    native.extend(given);
+    Ok((native, notes))
 }
 
 /// The file the F1 menu of `victory play` saves its choices in: `victory-settings.txt` in
@@ -4465,7 +4485,8 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
     launch.foxhound_preset = true;
     launch.extra = "VICTORY_DLSS=quality\nVICTORY_AMBIENT=0.6".into();
     let help = "--series-s --res --dlss --set --no-framegen-ready";
-    let args = native_nvidia_args(&launch, help).unwrap();
+    assert!(has_native_play(help) && !has_native_play("--series-s --res"));
+    let (args, _) = native_nvidia_args(&launch, help).unwrap();
     let command = native_nvidia_command(
         &root.join("victory.exe"),
         &root,
@@ -4484,8 +4505,27 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
         .iter()
         .any(|arg| arg.starts_with("VICTORY_DLSS=")));
     launch.args = vec!["--strict".into()];
-    assert!(native_nvidia_args(&launch, help).is_none());
-    assert!(native_nvidia_args(&launch, "").is_none());
+    assert!(native_nvidia_args(&launch, help)
+        .unwrap_err()
+        .contains("--strict"));
+    // `run`'s console flag is said the `play` way, and no output refuses `play`.
+    launch.series_s = false;
+    launch.args = vec!["--console".into(), "series-s".into()];
+    for output in [
+        OutputResolution::P720,
+        OutputResolution::P936,
+        OutputResolution::Screen,
+    ] {
+        launch.output = output;
+        let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+        assert_eq!(args, ["--series-s"]);
+        assert_eq!(notes.len(), 1, "{output:?}");
+    }
+    launch.args = vec!["--console=series-x".into(), "--dlss".into(), "dlaa".into()];
+    launch.output = OutputResolution::P1080;
+    let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+    assert_eq!(args, ["--res", "1080to1440", "--dlss", "dlaa"]);
+    assert!(notes.is_empty());
     std::fs::remove_file(script).unwrap();
     std::fs::remove_dir(root.join("scripts")).unwrap();
     std::fs::remove_dir(root).unwrap();
@@ -4563,15 +4603,29 @@ fn play(
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
     stage(job, ctx, msg_str!("Playing"));
+    // The build's folder: its repo for a build made here, else the program's own folder.
     let root = repo_dir(&p.repo);
-    let root = cargo_workspace(&root).unwrap_or(root);
-    let native = if p.local_exe.is_none() && p.archive_exe.is_none() && nvidia_overlay_source(&root)
-    {
-        victory_help(&exe, "play")
-            .and_then(|help| native_nvidia_args(l, &help))
-            .map(|args| native_nvidia_command(&exe, &root, p, l, &args))
+    let root = if root.is_dir() {
+        cargo_workspace(&root).unwrap_or(root)
     } else {
-        None
+        exe.parent().map_or(root, Path::to_path_buf)
+    };
+    // A build whose own `play` applies the F1 menu's saved choices is started through it: through
+    // `run`, those choices would never apply, and its "save and restart" could not restart.
+    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+        None => None,
+        Some(help) => match native_nvidia_args(l, &help) {
+            Ok((args, notes)) => {
+                job.lock().unwrap().log.extend(notes);
+                Some(native_nvidia_command(&exe, &root, p, l, &args))
+            }
+            Err(reason) => {
+                job.lock().unwrap().log.push(format!(
+                    "Not starting through this build's own play, so the F1 menu's saved choices do not apply this time: {reason}. Remove it from Launch options to use them."
+                ));
+                None
+            }
+        },
     };
     let mut c = if let Some(command) = native {
         job.lock()
