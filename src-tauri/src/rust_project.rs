@@ -33,14 +33,26 @@ fn binaries(package: &Value) -> impl Iterator<Item = &str> {
         })
 }
 
-/// Whether the workspace has the `victory` package with its `victory` program: the one
-/// the launcher builds by name (`cargo build -p victory`).
-pub fn has_victory_program(metadata: &Value) -> bool {
-    metadata["packages"].as_array().is_some_and(|packages| {
-        packages.iter().any(|package| {
-            package["name"] == "victory" && binaries(package).any(|name| name == "victory")
-        })
-    })
+/// The program of the workspace's `victory` package: the one the launcher builds by name
+/// (`cargo build -p victory`). It is `victory`, or the package's only program when a fork
+/// renamed it (Valhalla's `valhalla`) and kept the layer's own crates.
+pub fn victory_program(metadata: &Value) -> Option<&str> {
+    let packages = metadata["packages"].as_array()?;
+    let package = packages
+        .iter()
+        .find(|package| package["name"] == "victory")?;
+    if binaries(package).any(|name| name == "victory") {
+        return Some("victory");
+    }
+    let mut programs = binaries(package);
+    let only = programs.next()?;
+    (programs.next().is_none() && has_layer_crates(packages)).then_some(only)
+}
+
+fn has_layer_crates(packages: &[Value]) -> bool {
+    packages
+        .iter()
+        .any(|package| package["name"] == "victory-hle" || package["name"] == "victory-loader")
 }
 
 /// Whether a custom project is a VIctory build: the program, plus the layer's own folders
@@ -49,13 +61,11 @@ pub fn is_victory(workspace: &Path, metadata: &Value) -> bool {
     let Some(packages) = metadata["packages"].as_array() else {
         return false;
     };
-    has_victory_program(metadata)
+    victory_program(metadata).is_some()
         && (["apps/victory", "crates/victory", "victory"]
             .iter()
             .any(|path| workspace.join(path).join("Cargo.toml").is_file())
-            || packages.iter().any(|package| {
-                package["name"] == "victory-hle" || package["name"] == "victory-loader"
-            }))
+            || has_layer_crates(packages))
 }
 
 pub fn select_executable<'a>(metadata: &Value, artifacts: &'a [Value]) -> Option<&'a str> {
@@ -96,14 +106,42 @@ fn a_listed_project_without_the_victory_package_is_not_built_by_name() {
             "targets": [{ "kind": ["bin"], "name": "anyxboxx" }]
         }]
     });
-    assert!(!has_victory_program(&without));
+    assert_eq!(victory_program(&without), None);
     let with = serde_json::json!({
         "packages": [{
             "name": "victory",
             "targets": [{ "kind": ["bin"], "name": "victory" }]
         }]
     });
-    assert!(has_victory_program(&with));
+    assert_eq!(victory_program(&with), Some("victory"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_renamed_victory_program_is_still_the_victory_package() {
+    // SlaktarnVI (#69, #88): the `victory` package's only program is `valhalla`.
+    let hle = serde_json::json!({
+        "name": "victory-hle", "targets": [{ "kind": ["lib"], "name": "victory_hle" }]
+    });
+    let app = |bins: &[&str]| {
+        let targets: Vec<_> = bins
+            .iter()
+            .map(|name| serde_json::json!({ "kind": ["bin"], "name": name }))
+            .collect();
+        serde_json::json!({ "name": "victory", "targets": targets })
+    };
+    let workspace = |packages: &[&Value]| serde_json::json!({ "packages": packages });
+    let renamed = workspace(&[&app(&["valhalla"]), &hle]);
+    assert_eq!(victory_program(&renamed), Some("valhalla"));
+    // Its own name wins; another package called victory, or one of several programs, is no guess.
+    let both = workspace(&[&app(&["other", "victory"]), &hle]);
+    assert_eq!(victory_program(&both), Some("victory"));
+    assert_eq!(victory_program(&workspace(&[&app(&["valhalla"])])), None);
+    assert_eq!(
+        victory_program(&workspace(&[&app(&["a", "b"]), &hle])),
+        None
+    );
+    assert_eq!(victory_program(&workspace(&[&app(&[]), &hle])), None);
 }
 
 #[test]

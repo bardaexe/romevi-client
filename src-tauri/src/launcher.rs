@@ -100,7 +100,7 @@ impl Project {
         self.archive_exe
             .as_deref()
             .is_some_and(|exe| !build_zip::is_victory(exe))
-            || rust_install(&self.repo).is_some()
+            || rust_install(&self.repo).is_some_and(|install| !install.victory)
     }
 
     fn web_url(&self) -> String {
@@ -1095,10 +1095,22 @@ fn slug(repo: &str) -> String {
 #[derive(Serialize, Deserialize)]
 struct RustInstall {
     executable: Option<PathBuf>,
+    /// The program is a VIctory build under its own name (`valhalla`): played as one.
+    #[serde(default)]
+    victory: bool,
 }
 
 fn rust_install_file(repo: &str) -> PathBuf {
     target_dir(repo).join("mandyhub-rust.json")
+}
+
+fn record_rust_install(repo: &str, install: &RustInstall) -> Result<(), String> {
+    let marker = rust_install_file(repo);
+    let temporary = marker.with_extension("tmp");
+    let record = serde_json::to_vec(install).map_err(|error| error.to_string())?;
+    std::fs::write(&temporary, record)
+        .and_then(|_| std::fs::rename(&temporary, &marker))
+        .map_err(|error| format!("Could not record the installed Rust project: {error}"))
 }
 
 fn rust_install(repo: &str) -> Option<RustInstall> {
@@ -2460,7 +2472,11 @@ fn install(
     }
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
-    if let Ok(exe) = project_exe(p) {
+    // Other Rust programs need none of that.
+    let runtime = project_exe(p)
+        .ok()
+        .filter(|exe| !p.runs_standalone() || diagnose::exe_names_agility(exe));
+    if let Some(exe) = runtime {
         let data = project_data(&p.repo);
         let cache = project_cache(&p.repo);
         let check = diagnose::Check {
@@ -2531,14 +2547,12 @@ fn build_project(
 ) -> Result<(), String> {
     let workspace = cargo_workspace(dir)?;
     let metadata = rust_project::metadata(&workspace)?;
-    // A listed project is built by name only when its workspace has the `victory` program;
-    // otherwise the whole workspace is built and its program found from Cargo's output.
-    let victory = if p.custom {
-        rust_project::is_victory(&workspace, &metadata)
-    } else {
-        rust_project::has_victory_program(&metadata)
-    };
-    let profile = if victory {
+    // A listed project is built by name only when its workspace has the `victory` program
+    // (under any name); otherwise the whole workspace is built and its program found from
+    // Cargo's output.
+    let victory = rust_project::victory_program(&metadata)
+        .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
+    let profile = if victory.is_some() {
         detect_build_profile(&workspace)
     } else {
         "release"
@@ -2551,18 +2565,33 @@ fn build_project(
         cargo.arg("--locked");
     }
     cargo.current_dir(&workspace);
-    if victory {
+    if let Some(program) = victory {
+        let renamed = program != "victory";
         cargo.args(["-p", "victory"]);
-        if documented_scarlet_script(&workspace).is_some() {
-            cargo.args(["--bin", "victory"]);
+        if renamed || documented_scarlet_script(&workspace).is_some() {
+            cargo.args(["--bin", program]);
         }
         run(job, ctx, &mut cargo)?;
-        let executable = victory_program(&target.join(profile));
+        let dir = target.join(profile);
+        let executable = if renamed {
+            dir.join(crate::platform::exe_name(program))
+        } else {
+            victory_program(&dir)
+        };
         if !executable.is_file() {
             return Err(format!("the build made no {}", executable.display()));
         }
         let marker = rust_install_file(&p.repo);
-        if marker.exists() {
+        if renamed {
+            let executable = Path::new(profile).join(crate::platform::exe_name(program));
+            record_rust_install(
+                &p.repo,
+                &RustInstall {
+                    executable: Some(executable),
+                    victory: true,
+                },
+            )?;
+        } else if marker.exists() {
             std::fs::remove_file(marker).map_err(|error| error.to_string())?;
         }
     } else {
@@ -2590,13 +2619,13 @@ fn build_project(
             .map(|exe| Path::new(exe).strip_prefix(target).map(Path::to_owned))
             .transpose()
             .map_err(|_| "Cargo reported an executable outside the install folder")?;
-        let marker = rust_install_file(&p.repo);
-        let temporary = marker.with_extension("tmp");
-        let record =
-            serde_json::to_vec(&RustInstall { executable }).map_err(|error| error.to_string())?;
-        std::fs::write(&temporary, record)
-            .and_then(|_| std::fs::rename(&temporary, &marker))
-            .map_err(|error| format!("Could not record the installed Rust project: {error}"))?;
+        record_rust_install(
+            &p.repo,
+            &RustInstall {
+                executable,
+                victory: false,
+            },
+        )?;
     }
     Ok(())
 }
@@ -2901,12 +2930,13 @@ fn runnable(path: PathBuf) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The victory program `p` runs with: its build, or a build already on this PC.
+/// The program `p` runs with: its build (under whatever name the project gives it), or a
+/// build already on this PC.
 fn project_exe(p: &Project) -> Result<PathBuf, String> {
     let exe = p
         .archive_program()
         .or_else(|| p.local_exe.as_ref().map(PathBuf::from))
-        .unwrap_or_else(|| built_exe(&p.repo));
+        .unwrap_or_else(|| installed_exe(&p.repo));
     if crate::platform::is_program(&exe) {
         Ok(exe)
     } else {
@@ -3850,8 +3880,8 @@ fn fix_build(
     stage(job, ctx, msg_str!("Rebuilding the missing program"));
     install(job, ctx, p, project_installed(&p.repo), l)?;
     // The build just ran, so a missing program is not "not installed": the file is gone
-    // (antivirus often removes a new victory.exe) or the build left it elsewhere.
-    let expected = built_exe(&p.repo);
+    // (antivirus often removes a new program) or the build left it elsewhere.
+    let expected = installed_exe(&p.repo);
     let found = project_exe(p).map_err(|_| {
         format!(
             "The build finished, but its program is not at {}. Check whether antivirus removed it, then press Fix and verify again.",
@@ -4316,8 +4346,13 @@ fn run_fixes(
             ));
             continue;
         }
-        // A standalone program can run without the game folder; the others cannot.
-        if p.runs_standalone() && finding.fix == Some(diagnose::FIX_GAME_FILES) {
+        // A standalone program can run without the game folder, and without the Agility
+        // SDK when it does not name it; the others cannot.
+        if p.runs_standalone()
+            && (finding.fix == Some(diagnose::FIX_GAME_FILES)
+                || (finding.fix == Some(diagnose::FIX_AGILITY)
+                    && !diagnose::exe_names_agility(&exe)))
+        {
             continue;
         }
         tried += 1;

@@ -65,6 +65,17 @@ fn two_installs_and_an_update_overlap() {
     first.lock().unwrap().running = false;
     let prior = repo_state(update).built.unwrap();
     assert!(installed_exe(&update.repo).is_file());
+    // The program is not called `victory`: Play and Fix and verify must still find it, and a
+    // program that does not load the Agility SDK gets no D3D12 folder (#69, #88).
+    let program = project_exe(update).unwrap();
+    assert_eq!(program, installed_exe(&update.repo));
+    assert_eq!(
+        program.file_name().unwrap(),
+        std::ffi::OsStr::new(&crate::platform::exe_name("fixture_update"))
+    );
+    assert!(!program.with_file_name("D3D12").exists());
+    assert!(update.runs_standalone());
+    renamed_victory_is_installed(&root, &ctx);
 
     for name in names {
         let source = root.join(name);
@@ -119,6 +130,59 @@ fn two_installs_and_an_update_overlap() {
         previous::previous_commit(&previous_dir(&update.repo)).as_deref(),
         Some(prior.as_str())
     );
+}
+
+/// A fork that renamed the `victory` package's program, beside a helper program named as its
+/// package (SlaktarnVI's `valhalla` and `xtask`): the renamed one is recorded and played as a
+/// VIctory build.
+fn renamed_victory_is_installed(root: &Path, ctx: &Ctx) {
+    let dir = root.join("renamed_victory");
+    let write = |path: &str, text: &str| {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    let package =
+        |name: &str| format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n");
+    write(
+        "Cargo.toml",
+        "[workspace]\nresolver = '2'\nmembers = ['apps/victory', 'victory-hle', 'xtask']\n",
+    );
+    write(
+        "apps/victory/Cargo.toml",
+        &format!(
+            "{}[[bin]]\nname = 'valhalla'\npath = 'src/main.rs'\n",
+            package("victory")
+        ),
+    );
+    write("apps/victory/src/main.rs", "fn main() {}\n");
+    write("victory-hle/Cargo.toml", &package("victory-hle"));
+    write("victory-hle/src/lib.rs", "");
+    write("xtask/Cargo.toml", &package("xtask"));
+    write("xtask/src/main.rs", "fn main() {}\n");
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-qm", "Initial fixture"]);
+    for custom in [true, false] {
+        let project = Project {
+            name: "renamed".into(),
+            custom,
+            repo: url::Url::from_directory_path(&dir).unwrap().to_string(),
+            ..test_project()
+        };
+        let job = Arc::new(Mutex::new(Job::default()));
+        let target = target_dir(&project.repo);
+        build_project(&job, ctx, &project, &dir, &target)
+            .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().log.join("\n")));
+        assert_eq!(
+            project_exe(&project).unwrap(),
+            target
+                .join("release")
+                .join(crate::platform::exe_name("valhalla"))
+        );
+        assert!(!project.runs_standalone());
+        assert!(project_installed(&project.repo));
+    }
 }
 
 fn make_project(root: &Path, name: &str) -> Project {
