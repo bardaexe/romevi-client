@@ -15,6 +15,7 @@ The release notes for each tag are taken from the section for that version.
 - **Keyboard keys for the controller skip builds with their own mouse and keyboard:** VIctory-NVIDIA from v2026.11.29.01 has mouse and keyboard controls of its own (F1, MOUSE AND KEYBOARD; keys in `bindings.ini`), so the launcher's keys leave it alone and are never remapped twice. Every other fork still reads the fixed keyboard table, and keeps the launcher's keys. The launcher tells the builds apart from the program itself.
 
 ### Fixed
+- **Launcher update:** pressing Update no longer makes the update card disappear with nothing happening. The card now stays through the download and shows **Restart now** when the new version is ready; before, the window lost the version's name once the download started, so that button never appeared. A failed download says why and offers Try again and the download page.
 - **F1 menu on VIctory-NVIDIA:** the launcher no longer closes the game whenever the F1 menu saves a choice. That build applies its choices and restarts itself for those that need it; the launcher's own watcher closed it even for choices applied at once.
 - **Fewer `--help` runs:** the launcher asks a build what it offers once per program file, not before every check and start (seconds each through Wine or CrossOver).
 - **Agent tool:** `status` said a VIctory-NVIDIA build was not installed. The project has a `diag` profile, and the tool looked for the program there; the launcher builds `release`, as the tool now does too.

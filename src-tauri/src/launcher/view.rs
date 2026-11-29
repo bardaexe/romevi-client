@@ -568,14 +568,17 @@ impl App {
     }
 
     fn updater_view(&self) -> UpdaterView {
+        // The release being installed, while it downloads, once it is ready and after a failure:
+        // the window shows the update card only for a release it can name.
+        let found = || self.updater.release.as_ref().map(|r| r.tag_name.clone());
         let (state, tag, error) = match &self.updater.state {
             UpdaterState::Idle => ("idle", None, None),
             UpdaterState::Checking => ("checking", None, None),
             UpdaterState::Current => ("current", None, None),
             UpdaterState::Available(release) => ("available", Some(release.tag_name.clone()), None),
-            UpdaterState::Downloading => ("downloading", None, None),
-            UpdaterState::Downloaded(_) => ("downloaded", None, None),
-            UpdaterState::Failed(error) => ("failed", None, Some(localize(error))),
+            UpdaterState::Downloading => ("downloading", found(), None),
+            UpdaterState::Downloaded(_) => ("downloaded", found(), None),
+            UpdaterState::Failed(error) => ("failed", found(), Some(localize(error))),
         };
         UpdaterView {
             state,

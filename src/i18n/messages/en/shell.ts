@@ -71,5 +71,7 @@ export default {
     downloading: "Downloading {tag}",
     ready: "{tag} is ready",
     restart: "Restart now",
+    failed: "Could not update to {tag}",
+    page: "Download page",
   },
 } as const
