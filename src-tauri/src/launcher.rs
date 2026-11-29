@@ -3518,7 +3518,16 @@ fn fix_build(
     }
     stage(job, ctx, msg_str!("Rebuilding the missing program"));
     install(job, ctx, p, project_installed(&p.repo), l)?;
-    let (exe, _) = crate::platform::program_for(&project_exe(p)?);
+    // The build just ran, so a missing program is not "not installed": the file is gone
+    // (antivirus often removes a new victory.exe) or the build left it elsewhere.
+    let expected = built_exe(&p.repo);
+    let found = project_exe(p).map_err(|_| {
+        format!(
+            "The build finished, but its program is not at {}. Check whether antivirus removed it, then press Fix and verify again.",
+            expected.display()
+        )
+    })?;
+    let (exe, _) = crate::platform::program_for(&found);
     let mut c = Command::new(&exe);
     c.arg("--version");
     hide_window(&mut c);
