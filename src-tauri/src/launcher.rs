@@ -186,10 +186,9 @@ pub(crate) struct Saved {
     skip_update_warning: bool,
     /// Let AI agents read logs and, when the player confirms each step, apply patches. Off by default.
     agent_access: bool,
-    /// Keyboard keys drive the game's controller controls (controller_keys.rs). Off by default.
-    controller_keys_on: bool,
-    /// The key the player chose for a controller control, by control id; absent: the layer's own.
-    controller_key_bindings: std::collections::BTreeMap<String, u16>,
+    // The keyboard-as-controller hook (`controller_keys_on`, `controller_key_bindings`) is gone:
+    // VIctory-NVIDIA reads mouse and keyboard itself (F1, MOUSE AND KEYBOARD; bindings.ini) and
+    // pads of every kind. Settings files that still have those fields read as before.
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
     /// The window's language as a tag ("en", "zh-TW", "zh-CN"); none: the system's.
@@ -1917,7 +1916,6 @@ impl App {
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
-        crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
         if saved.render_scale <= 0.0 {
             saved.render_scale = 0.5;
         }
@@ -2470,7 +2468,7 @@ fn install(
             data: &data,
             cache: &cache,
             last_log: &[],
-            switches: &l.extra,
+            switches: &check_switches(l, starts_native(&exe, l)),
             installed: true,
             game_ok: game_files_ok(&l.game_dir),
             unplugged: !drive_connected(&l.game_dir),
@@ -4209,7 +4207,7 @@ fn run_fixes(
         data: &data,
         cache: &cache,
         last_log: &last_log,
-        switches: &l.extra,
+        switches: &check_switches(l, starts_native(&exe, l)),
         installed: true,
         game_ok: game_files_ok(&l.game_dir),
         unplugged: !drive_connected(&l.game_dir),
@@ -4408,6 +4406,116 @@ not a switch
     );
 }
 
+/// The memory saver on VIctory-NVIDIA (`victory play`). That build sizes its own pools for a
+/// PC under 24 GB of RAM and a card of 8 GB or less, so the launcher only adds what its
+/// docs/windows-memory.md measured against the crashes the saver is for:
+/// - Light and up: two pipeline workers. Each compile asks the driver for commit; a 32 GB PC
+///   with 8 workers' worth of compiles reached the Windows commit limit and closed, with two
+///   it loaded past that point (the default is up to 8 on a PC with 32 GB or less).
+/// - Very light: the VRAM kept for render targets that may come later, lowered from its
+///   2,560 MiB (8 GB card) default to 768 MiB and given back once the targets settle (8 s):
+///   with the default it was never given back on Series S, where targets stay under 1.5 GiB.
+fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'static str)] {
+    match memory {
+        MemorySaver::Normal => &[],
+        MemorySaver::Light => &[("VICTORY_PIPELINE_WORKERS", "2")],
+        MemorySaver::VeryLight => &[
+            ("VICTORY_PIPELINE_WORKERS", "2"),
+            ("VICTORY_CARD_ROOM_FOR_TARGETS_MB", "768"),
+            ("VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS", "8000"),
+        ],
+    }
+}
+
+#[test]
+fn memory_saver_on_native_play_sends_switches_the_build_reads() {
+    let root =
+        std::env::temp_dir().join(format!("vilauncher-nvidia-memory-{}", std::process::id()));
+    let mut launch = test_launch(root.clone());
+    let set = |launch: &Launch| -> Vec<String> {
+        let command = native_nvidia_command(
+            &root.join("victory.exe"),
+            &root,
+            &test_project(),
+            launch,
+            &[],
+        );
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .filter(|arg| arg.starts_with("VICTORY_"))
+            .collect()
+    };
+    launch.graphics.memory = MemorySaver::Normal;
+    assert!(!set(&launch)
+        .iter()
+        .any(|a| a.starts_with("VICTORY_PIPELINE_WORKERS")));
+    launch.graphics.memory = MemorySaver::Light;
+    let light = set(&launch);
+    assert!(light.contains(&"VICTORY_PIPELINE_WORKERS=2".to_string()));
+    assert!(!light
+        .iter()
+        .any(|a| a.starts_with("VICTORY_CARD_ROOM_FOR_TARGETS")));
+    launch.graphics.memory = MemorySaver::VeryLight;
+    let very = set(&launch);
+    assert!(very.contains(&"VICTORY_CARD_ROOM_FOR_TARGETS_MB=768".to_string()));
+    // The player's own value wins.
+    launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
+    let own = set(&launch);
+    assert!(own.contains(&"VICTORY_PIPELINE_WORKERS=4".to_string()));
+    assert!(!own.contains(&"VICTORY_PIPELINE_WORKERS=2".to_string()));
+}
+
+/// Whether a start of `exe` with `l` goes through the build's own `victory play`, as [`play`]
+/// decides it: the build offers it, and `play` takes this start's launch arguments.
+fn starts_native(exe: &Path, l: &Launch) -> bool {
+    victory_help(exe, "play")
+        .filter(|help| has_native_play(help))
+        .is_some_and(|help| native_nvidia_args(l, &help).is_ok())
+}
+
+/// The switches a start sends, as the checks read them: the player's and the fixes' lines,
+/// and, on a start through `victory play` (`native`), the memory saver's that only that start
+/// sends, so advice already in effect is not offered and advice that is not still is.
+fn check_switches(l: &Launch, native: bool) -> String {
+    let mut text = l.extra.clone();
+    if native {
+        for (key, value) in native_memory_switches(l.graphics.memory) {
+            text.push_str(&format!("\n{key}={value}"));
+        }
+    }
+    text
+}
+
+#[test]
+fn advice_the_memory_saver_already_sends_is_not_offered() {
+    let mut launch = test_launch(std::env::temp_dir());
+    launch.graphics.memory = MemorySaver::Light;
+    let manifest = crate::known_problems::shipped().unwrap();
+    let hardware = crate::known_problems::Hardware {
+        gpus: vec![(Some("nvidia"), "NVIDIA GeForce RTX 4060".into())],
+        ram_gb: Some(16.0),
+        os_build: None,
+        windows: true,
+    };
+    let offered = |switches: &str| {
+        crate::known_problems::advice_for(&manifest, "owner_VIctory-NVIDIA", &hardware, switches)
+            .iter()
+            .any(|entry| entry.id == "victory-nvidia-commit-pipeline-workers")
+    };
+    // Through `victory play` the saver sends it: not offered.
+    assert!(!offered(&check_switches(&launch, true)));
+    // Through `run` (no native play, or a launch argument it does not take) it is not sent.
+    assert!(offered(&check_switches(&launch, false)));
+    launch.graphics.memory = MemorySaver::Normal;
+    assert!(offered(&check_switches(&launch, true)));
+    // A program that is not there has no native play.
+    assert!(!starts_native(
+        &std::env::temp_dir().join("no-such-victory.exe"),
+        &launch
+    ));
+}
+
 fn native_nvidia_command(
     exe: &Path,
     root: &Path,
@@ -4451,6 +4559,11 @@ fn native_nvidia_command(
                 switches.insert(key, value);
             }
         }
+    }
+    // The memory saver's own switches are mostly KLBF Lab's, which this build does not read.
+    // These are the ones it does read for the same need; a player's own value wins.
+    for (key, value) in native_memory_switches(l.graphics.memory) {
+        switches.entry(key).or_insert(value);
     }
     // `victory play` puts `--set` over what the F1 menu saved, so a switch the player
     // chose in F1 would be undone at every start: those are left to the menu.

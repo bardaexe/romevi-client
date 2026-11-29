@@ -7,7 +7,7 @@ import { Input, Textarea } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/graphics-tab"
-import { ControllerKeysGroup } from "@/features/settings/controller-keys"
+import { ModsGroups } from "@/features/settings/mods"
 import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
@@ -191,7 +191,8 @@ export function SettingsView() {
           </>
         )}
 
-        <ControllerKeysGroup />
+        {/* VIctory-NVIDIA's mods folder and controls: a Windows folder, so none elsewhere. */}
+        <ModsGroups />
 
         <Group title={t("settings.agents.title")}>
           <Row label={t("settings.agents.access")} hint={t("settings.agents.hint")}>

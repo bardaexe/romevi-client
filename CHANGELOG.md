@@ -2,6 +2,19 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Mods for VIctory-NVIDIA** (*Settings → Mods & controls*, Windows): VIctory-NVIDIA v2026.11.29.01 loads every DLL in `%LOCALAPPDATA%\victory\mods` at each start (its PR #1892). The launcher lists them, adds a DLL, turns one off (renamed to `.dll.off`, which the game skips) or on again, removes one, and opens the folder. It never downloads or runs a mod itself, and never overwrites one.
+- **Memory saver on VIctory-NVIDIA:** most of its switches are KLBF Lab's, which this build does not read. On a `victory play` start it now also sends the ones the build does read for the same need, from its docs/windows-memory.md: two pipeline workers (Light and up), and a smaller VRAM reserve for later render targets, given back once they settle (Very light). A value of your own wins.
+- **Short of Windows memory, told apart:** when the game's memory guard reports the commit limit (RAM and page file) and the driver refuses pipelines with `0x8007000E`, Fix and verify now says the PC is short, not the card, and how to let Windows manage the page file. For VIctory-NVIDIA on 16 GB of RAM, two pipeline workers is offered as a possible setting.
+
+### Changed
+- **Keyboard-as-controller keys removed:** VIctory-NVIDIA now reads generic USB pads beside Xbox and PlayStation ones, and has its own mouse and keyboard controls (F1, MOUSE AND KEYBOARD; keys in `bindings.ini`). The launcher's keyboard hook would have sent keys twice, so it is gone; *Mods & controls* shows where the game's own keys are. Saved settings from before still load.
+
+### Fixed
+- **Agent tool:** `status` said a VIctory-NVIDIA build was not installed. The project has a `diag` profile, and the tool looked for the program there; the launcher builds `release`, as the tool now does too.
+
 ## 1.2.2
 
 ### New

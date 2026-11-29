@@ -1193,10 +1193,30 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             advice: None,
         });
     }
-    if has(&["out of memory", "0x8007000E"]) {
+    // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
+    // commit (RAM and page file together) under its floor, and the driver refuses one with
+    // 0x8007000E when there is none: then the PC is short, not the card, and the refused
+    // pipelines stay unmade, their draws missing (freezes, a black picture).
+    // The guard's line alone is a compile put off and made later; with a refusal, or an
+    // allocation that found no commit left (the runtime's abort), the PC ran short.
+    let refused = has(&["out of memory", "0x8007000E", "0x8007000e"]);
+    let commit =
+        has(&["left to commit"]) || refused && has(&["the commit left would fall under its floor"]);
+    if commit || refused {
+        let (title, detail) = if commit {
+            (
+                msg_str!("Windows ran short of memory for the game (RAM and page file)."),
+                msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify also turns on the memory saver, which on VIctory-NVIDIA makes two shaders at a time instead of up to eight."),
+            )
+        } else {
+            (
+                "The game ran out of memory.",
+                "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.",
+            )
+        };
         found.push(Finding {
-            title: "The game ran out of memory.".to_string(),
-            detail: "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.".to_string(),
+            title: title.to_string(),
+            detail: detail.to_string(),
             fix: Some(FIX_GRAPHICS_MEMORY),
             heavy: false,
             data: None,
@@ -1534,6 +1554,30 @@ mod tests {
         // A real rejection still is.
         let bad = vec!["victory_gpu::pipeline::library: pipeline library rejected".to_string()];
         assert!(from_log(&bad).iter().any(|f| f.fix == Some(FIX_CACHE)));
+    }
+
+    #[test]
+    fn short_commit_is_told_from_a_full_card() {
+        // VIctory-NVIDIA v2026.11.29.01 on an RTX 4060 with 16 GB of RAM: the memory guard and
+        // the driver's refusals, 1137 pipelines never made.
+        let commit = vec![
+            r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
+            r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
+        ];
+        let found = from_log(&commit);
+        let memory: Vec<_> = found
+            .iter()
+            .filter(|f| f.fix == Some(FIX_GRAPHICS_MEMORY))
+            .collect();
+        assert_eq!(memory.len(), 1, "one finding, so the fix runs once");
+        assert!(memory[0].title.contains("page file"));
+        // The guard's line alone is a compile made later: no finding.
+        assert!(from_log(&commit[..1]).is_empty());
+        // A refusal alone (the card's own memory) keeps the plain finding.
+        let card = vec![commit[1].clone()];
+        let found = from_log(&card);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "The game ran out of memory.");
     }
 
     #[test]

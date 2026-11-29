@@ -272,13 +272,10 @@ async function readBuilt(targetDir) {
   }
 }
 
-async function readCargoProfile(repoDir) {
-  try {
-    const text = await readFile(join(repoDir, "Cargo.toml"), "utf8");
-    return text.includes("[profile.diag]") ? "diag" : "release";
-  } catch {
-    return "release";
-  }
+// Mirrors launcher.rs detect_build_profile(): players always get the release build, even when
+// the project also has a `diag` profile (VIctory-NVIDIA does), so its program is under release.
+async function readCargoProfile(_repoDir) {
+  return "release";
 }
 
 // Mirrors launcher.rs project_installed(): the recorded Rust install, else the victory program under the profile.
