@@ -1,0 +1,18 @@
+{
+  "Unknown language: {tag}": "Неизвестный язык: {tag}",
+  "Installed {when}": "Установлено {when}",
+  "Updated {when}": "Обновлено {when}",
+  "just now": "только что",
+  "1 minute ago": "1 минуту назад",
+  "{minutes} minutes ago": "{minutes} мин. назад",
+  "1 hour ago": "1 час назад",
+  "{hours} hours ago": "{hours} ч. назад",
+  "1 day ago": "1 день назад",
+  "{days} days ago": "{days} дн. назад",
+  "New install · Not run yet": "Новая установка · Ещё не запускалась",
+  "Updated · Not run yet": "Обновлено · Ещё не запускалось",
+  "C++ build tools": "инструменты сборки C++",
+  "Xcode Command Line Tools": "инструменты командной строки Xcode",
+  "C compiler": "компилятор C",
+  "VIPortLive team": "команды VIPortLive"
+}
