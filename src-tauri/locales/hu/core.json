@@ -14,5 +14,6 @@
   "C++ build tools": "C++ fordítóeszközök",
   "Xcode Command Line Tools": "Xcode parancssori eszközök",
   "C compiler": "C-fordító",
-  "VIPortLive team": "A VIPortLive csapata"
+  "VIPortLive team": "A VIPortLive csapata",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Telepítsd a Gitet és egy C fordítót a rendszer csomagkezelőjével, majd nyomd meg újra a Javítás és ellenőrzés gombot: Debianon és Ubuntun `sudo apt install git build-essential curl`, Fedorán `sudo dnf install git gcc curl`, Archon `sudo pacman -S git base-devel curl`."
 }

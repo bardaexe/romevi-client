@@ -407,7 +407,10 @@ mod tests {
         let hint = by_hand_hint(&["Rust"]);
         assert!(hint.contains("Rust from https://rustup.rs"), "{hint}");
         assert!(hint.contains("press Fix again"));
-        assert!(by_hand_hint(&["Git", "Rust"]).contains("git-scm.com"));
+        // On Linux, Git comes from the system's package manager instead (#79).
+        if !cfg!(all(unix, not(target_os = "macos"))) {
+            assert!(by_hand_hint(&["Git", "Rust"]).contains("git-scm.com"));
+        }
     }
 
     /// Where Visual Studio is installed, the developer environment puts the linker on the
