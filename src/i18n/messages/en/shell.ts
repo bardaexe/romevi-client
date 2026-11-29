@@ -54,6 +54,7 @@ export default {
     badgeDown: "DOWN",
     badgeUpdate: "UPDATE",
     takenDown: "Taken down · open on VIPortLive",
+    keptCopy: "Taken down · installed copy kept",
     update: "Update available",
     imported: "Imported build",
     installedByLink: "Installed · added by link",

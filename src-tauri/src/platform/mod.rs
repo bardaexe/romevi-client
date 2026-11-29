@@ -174,6 +174,19 @@ pub(crate) fn commit_charge() -> Option<CommitCharge> {
     }
 }
 
+/// The main display's size in pixels, when the system says. Windows only for now; elsewhere
+/// a "fit the screen" output falls back to 1080p.
+pub(crate) fn primary_screen() -> Option<(u32, u32)> {
+    #[cfg(windows)]
+    {
+        windows::primary_screen()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Commit pages of `page_bytes` each, as gigabytes to one decimal. None for an empty limit.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn commit_from_pages(
@@ -409,6 +422,19 @@ pub(crate) fn build_tools_installed() -> bool {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         linux::build_tools_installed()
+    }
+}
+
+/// The developer environment for the C++ tools (Windows): what `vcvars64.bat` sets, read once.
+/// None elsewhere, and on Windows when no Visual Studio install has the linker.
+pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {
+    #[cfg(windows)]
+    {
+        windows::msvc_env()
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
 

@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup } from "@/features/settings/controller-keys"
+import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
@@ -32,6 +33,8 @@ export function SettingsView() {
   const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
   const busy = snap.job.running || snap.active_builds > 0
   const u = snap.updater
+  // On a Mac, Windows builds run through a runner (CrossOver or Wine) and DLSS goes through MetalFX.
+  const mac = snap.brand.platform === "macos"
   return (
     <div className="h-full overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6" />
@@ -90,15 +93,24 @@ export function SettingsView() {
               <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
             </div>
 
-            <Group title={t("settings.upscaling.title")} description={t("settings.upscaling.description")}>
-              <Row
-                label={t("settings.nvidia.title")}
-                hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
-              >
-                <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
-                  {t("settings.nvidia.get")}
-                </Button>
-              </Row>
+            {mac && <MacRunnerGroup runner={s.mac_runner} />}
+
+            <Group
+              title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
+              description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
+            >
+              {mac ? (
+                <MetalfxRows runner={s.mac_runner} />
+              ) : (
+                <Row
+                  label={t("settings.nvidia.title")}
+                  hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
+                >
+                  <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
+                    {t("settings.nvidia.get")}
+                  </Button>
+                </Row>
+              )}
               <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
                 <div className="flex gap-2">
                   <Button
@@ -153,6 +165,16 @@ export function SettingsView() {
               <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>
                 <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }) }}>{t("common.change")}</Button>
                 {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_install_dir" })}>{t("settings.storage.useDefault")}</Button>}
+              </Row>
+              <Row label={t("settings.storage.cacheFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.cache_dir}</span><br />{t("settings.storage.cacheHint")}</>}>
+                <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "cache" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+                <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.cachePickTitle")); if (d) void run({ type: "choose_cache_dir", path: d }) }}>{t("common.change")}</Button>
+                {s.cache_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_cache_dir" })}>{t("settings.storage.useDefault")}</Button>}
+              </Row>
+              <Row label={t("settings.storage.savesFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.saves_dir}</span><br />{s.saves_shared ? t("settings.storage.savesSharedHint") : t("settings.storage.savesOwnHint")}</>}>
+                <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "saves" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+                <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run({ type: "choose_saves_dir", path: d }) }}>{t("common.change")}</Button>
+                {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_saves_dir" })}>{t("settings.storage.savesOwn")}</Button>}
               </Row>
               <Row label={t("settings.storage.backgrounds")} hint={t("settings.storage.backgroundsHint")}>
                 <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>

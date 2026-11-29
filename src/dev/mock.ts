@@ -4,7 +4,7 @@
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, Graphics, LogView, Project, ResponsibilityId, Snapshot, StageKind, StorageView } from "@/lib/types"
+import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -30,7 +30,7 @@ const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
 const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
-const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default" }
+const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
 const state = {
   selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
   gpu: 0,
@@ -49,6 +49,9 @@ const state = {
   graphics,
   overrides: new Map<string, Graphics>(),
   keepGame: new Set<string>(),
+  // Add-ons turned on, per project.
+  addons: new Map<string, Set<string>>(),
+  branches: new Map<string, string>(),
   notes: new Map<string, string>(),
   warm: false,
   notice: params.get("notice") !== "0",
@@ -57,6 +60,7 @@ const state = {
   controllerKeysOn: false,
   controllerBindings: {} as Record<string, number>,
   acknowledged: [] as ResponsibilityId[],
+  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "" } as MacRunnerChoice,
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
@@ -95,6 +99,8 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     custom: false,
     kind: index === 3 ? "zip" : "git",
     binary: index === 3 ? (platform === "macos" ? "windows" : "native") : "native",
+    branch: state.branches.get(s.repo) ?? (index === 4 ? "main" : null),
+    branch_chosen: state.branches.has(s.repo),
     web_url: `https://github.com/${s.repo}`,
     installed,
     checking: false,
@@ -119,7 +125,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
 }
 
 /** The team's name as the launcher sends it: translated, from each language's core.json in src-tauri/locales. */
-const TEAM: Record<string, string> = { en: "VIPortLive team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队" }
+const TEAM: Record<string, string> = { en: "VIPortLive team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", es: "el equipo de VIPortLive", ru: "команды VIPortLive" }
 
 // The mocked PC follows the previewed platform, so both states look real.
 const system: Snapshot["system"] =
@@ -141,6 +147,10 @@ function snapshot(): Snapshot {
       game_dir: state.gameDir,
       workspace: "C:\\Users\\you\\AppData\\Local\\VILauncher",
       install_dir_custom: false,
+      cache_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\cache",
+      cache_dir_custom: false,
+      saves_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\data",
+      saves_shared: false,
       warm_before_play: state.warm,
       warm_pipelines: false,
       launch_args: "",
@@ -149,6 +159,7 @@ function snapshot(): Snapshot {
       nvidia: { busy: false, status: null, ready: false, got_mb: 0, total_mb: 0, dir: "C:\\Users\\you\\AppData\\Local\\Neptune\\streamline" },
       fsr_dll: null,
       fsr_ok: true,
+      mac_runner: macRunnerView(),
       gpu_filter: state.gpu,
       show_nuked: state.showNuked ?? false,
       list_sort: state.listSort ?? 0,
@@ -304,10 +315,43 @@ async function act(a: Action): Promise<unknown> {
     case "set_default_graphics":
       state.graphics = a.graphics
       break
+    case "set_project_branch":
+      if (a.value && /^[A-Za-z0-9._/-]+$/.test(a.value) && !a.value.startsWith("-") && !a.value.includes("..")) state.branches.set(a.repo, a.value.trim())
+      else if (!a.value) state.branches.delete(a.repo)
+      else throw new Error("That is not a branch name.")
+      break
     case "set_project_keep_game_settings":
       if (a.value) state.keepGame.add(a.repo)
       else state.keepGame.delete(a.repo)
       break
+    case "addons": {
+      // The second sample "fits" (its history has the base), the others don't, as most forks.
+      const installed = state.installed.has(a.repo)
+      const view: AddonView[] = [
+        {
+          id: "memory-stack",
+          name: "Memory stack",
+          summary: "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.",
+          warning: "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.",
+          source: "https://github.com/skornuta/victory-memory-stack",
+          source_url: "https://github.com/skornuta/victory-memory-stack/tree/85c86c17f7dd129350a815be92432293e9c6b409",
+          guide_url: "https://github.com/skornuta/victory-memory-stack/blob/85c86c17f7dd129350a815be92432293e9c6b409/AGENTS.md",
+          base: "e94251a",
+          switches: ["VICTORY_GPU_DETILE=1", "VICTORY_SLOT_EVICT=1", "VICTORY_BINDLESS_FEEDBACK=1"],
+          on: state.addons.get(a.repo)?.has("memory-stack") ?? false,
+          fits: installed ? a.repo === SAMPLE[1]?.repo : null,
+        },
+      ]
+      return view
+    }
+    case "addon_set": {
+      if (a.on && !a.confirmed) throw new Error("Confirm to turn it on.")
+      const on = state.addons.get(a.repo) ?? new Set<string>()
+      if (a.on) on.add(a.id)
+      else on.delete(a.id)
+      state.addons.set(a.repo, on)
+      break
+    }
     case "set_project_graphics":
       if (a.graphics) state.overrides.set(a.repo, a.graphics)
       else state.overrides.delete(a.repo)
@@ -370,6 +414,9 @@ async function act(a: Action): Promise<unknown> {
       }
       return view
     }
+    case "set_mac_runner":
+      state.macRunner = a.runner
+      break
     case "clear_cache":
     case "clear_previous":
     case "get_nvidia_files":
@@ -388,4 +435,20 @@ export const mockBackend = {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
+}
+
+// The previewed Mac has CrossOver with two bottles and the Game Porting Toolkit's wine64; off macOS
+// the section is empty, as the launcher sends it.
+function macRunnerView(): MacRunner {
+  const c = state.macRunner
+  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false }
+  const problem =
+    c.kind === "crossover" && !c.bottle
+      ? "Choose a CrossOver bottle in Settings."
+      : c.kind === "wine" && !c.wine
+        ? "Choose the Wine program in Settings."
+        : c.kind === "wine" && !c.prefix
+          ? "Choose a Wine prefix folder in Settings."
+          : null
+  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir }
 }

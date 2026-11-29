@@ -19,9 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
-mod presets;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
+mod presets;
 mod reported;
 mod view;
 
@@ -133,16 +133,30 @@ pub(crate) struct Saved {
     defaults_set: bool,
     /// The FSR upscaler DLL the player chose (Settings › Graphics), for the title's FidelityFX path.
     fsr_dll: Option<String>,
+    /// Windows builds on a Mac: the compatibility runner and MetalFX (runner.rs).
+    mac_runner: crate::runner::Choice,
     /// Play in borderless fullscreen (off: a normal window). Off by default.
     fullscreen: bool,
     /// Default output resolution for projects without their own graphics settings.
     output: OutputResolution,
+    /// Default memory saver for projects without their own graphics settings.
+    memory: MemorySaver,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
+    /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
+    cache_dir: String,
+    /// One saves folder every build plays from (empty: each build its own, `<install folder>\data\<build>`).
+    saves_dir: String,
     /// Updates put off with "Later": (repo, the new version's commit).
     later: Vec<(String, String)>,
+    /// The branch a git project is built from when the player chose one (repo, branch).
+    /// Without one, the project's own branch from the feed is used.
+    branches: Vec<(String, String)>,
     selected: Option<String>,
     custom: Vec<Project>,
+    /// Installed projects as the list last had them, kept after VIPortLive drops or takes them down.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    kept: Vec<Project>,
     series_s: bool,
     render_scale: f32,
     extra_env: String,
@@ -183,7 +197,7 @@ pub(crate) struct Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 1;
+pub(crate) const NOTICE_VERSION: u32 = 2;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {
@@ -246,6 +260,80 @@ pub(crate) struct GraphicsSettings {
     fullscreen: bool,
     #[serde(default)]
     output: OutputResolution,
+    #[serde(default)]
+    memory: MemorySaver,
+}
+
+/// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by
+/// vix0e0e, GPL-3.0, as KLBF Lab's "Memory Light" carries it). Each switch is set under both names
+/// a fork may read it by: `VICTORY_` (VIctory-LITE and the forks with its code) and `KLBF_`
+/// (KLBF Lab's port). A fork without them ignores them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum MemorySaver {
+    #[default]
+    Normal,
+    /// For 16 GB of RAM: idle memory given back sooner. Mostly against out-of-memory crashes.
+    Light,
+    /// For 8 GB of video memory too: also fewer slots and smaller texture uploads, and textures
+    /// capped at 512 pixels (a softer picture).
+    VeryLight,
+}
+
+impl MemorySaver {
+    /// The switches, without a prefix ([`Self::lines`] adds both).
+    fn switches(self) -> &'static [(&'static str, &'static str)] {
+        // LITE's POOL_BLOCK_MB=4 is left out: KLBF Lab found Light crashing with it at the first
+        // uploads on an RX 9070 XT.
+        const LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "2500"),
+            ("SEND_SPARE_MB", "32"),
+        ];
+        const VERY_LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "1500"),
+            ("SEND_SPARE_MB", "16"),
+            ("DYNAMIC_SLOTS", "262144"),
+            ("TEXTURE_STAGE_MB", "64"),
+            ("CARD_BUFFERS_MB", "128"),
+            ("TEXTURE_MAX_DIM", "512"),
+            ("TEXTURE_MAX_DIM_AUX", "256"),
+            ("TEXTURE_PRESSURE_CAP", "1"),
+        ];
+        match self {
+            Self::Normal => &[],
+            Self::Light => LIGHT,
+            Self::VeryLight => VERY_LIGHT,
+        }
+    }
+
+    /// The switches as Launch options lines, each under both prefixes.
+    fn lines(self) -> String {
+        self.switches()
+            .iter()
+            .flat_map(|(name, value)| {
+                crate::script_preset::SWITCH_PREFIXES
+                    .iter()
+                    .map(move |prefix| format!("\n{prefix}{name}={value}"))
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -257,19 +345,73 @@ pub(crate) enum OutputResolution {
     P1080,
     P1440,
     P2160,
+    /// 16:9 at the main display's height, no wider than it: the whole height used, no stretching
+    /// (5120x1440 gives 2560x1440). 1920x1080 when the display is not known.
+    Screen,
 }
 
 impl OutputResolution {
-    fn dimensions(self) -> Option<&'static str> {
+    fn dimensions(self) -> Option<String> {
         match self {
             Self::Default => None,
-            Self::P720 => Some("1280x720"),
-            Self::P936 => Some("1664x936"),
-            Self::P1080 => Some("1920x1080"),
-            Self::P1440 => Some("2560x1440"),
-            Self::P2160 => Some("3840x2160"),
+            Self::P720 => Some("1280x720".into()),
+            Self::P936 => Some("1664x936".into()),
+            Self::P1080 => Some("1920x1080".into()),
+            Self::P1440 => Some("2560x1440".into()),
+            Self::P2160 => Some("3840x2160".into()),
+            Self::Screen => {
+                let (width, height) = screen_16_9(crate::platform::primary_screen());
+                Some(format!("{width}x{height}"))
+            }
         }
     }
+
+    /// The output's height in pixels, `None` for the game's own.
+    fn height(self) -> Option<u32> {
+        let size = self.dimensions()?;
+        size.split_once('x')?.1.parse().ok()
+    }
+}
+
+/// A 16:9 size at the screen's height, no wider than the screen (KLBF Lab's choice for its
+/// presets): 2560x1080 gives 1920x1080, 1920x1200 gives 1920x1080. No screen: 1920x1080.
+fn screen_16_9(screen: Option<(u32, u32)>) -> (u32, u32) {
+    let Some((width, height)) = screen.filter(|(w, h)| *w > 0 && *h > 0) else {
+        return (1920, 1080);
+    };
+    let mut out = ((height as f64 * 16.0 / 9.0).round() as u32, height);
+    if out.0 > width {
+        out = (width, (width as f64 * 9.0 / 16.0).round() as u32);
+    }
+    // Even sizes: some upscalers refuse odd ones.
+    (out.0 & !1, out.1 & !1)
+}
+
+#[cfg(test)]
+#[test]
+fn screen_output_fits_the_screen_height_at_16_9() {
+    assert_eq!(screen_16_9(Some((1920, 1080))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((5120, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((3440, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((1920, 1200))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((1366, 768))), (1364, 768));
+    assert_eq!(screen_16_9(None), (1920, 1080));
+}
+
+#[cfg(test)]
+#[test]
+fn the_memory_saver_sets_each_switch_under_both_names() {
+    assert!(MemorySaver::Normal.lines().is_empty());
+    let light = MemorySaver::Light.lines();
+    assert!(light.contains("\nVICTORY_EXACT_TRIM=1") && light.contains("\nKLBF_EXACT_TRIM=1"));
+    assert!(!light.contains("POOL_BLOCK_MB"));
+    assert!(!light.contains("TEXTURE_MAX_DIM"));
+    let very = MemorySaver::VeryLight.lines();
+    assert!(
+        very.contains("\nVICTORY_TEXTURE_MAX_DIM=512")
+            && very.contains("\nKLBF_WINDOW_IDLE_MS=1500")
+    );
+    assert!(MemorySaver::Light < MemorySaver::VeryLight);
 }
 
 impl Saved {
@@ -281,6 +423,7 @@ impl Saved {
             bright_shadows: self.bright_shadows,
             fullscreen: self.fullscreen,
             output: self.output,
+            memory: self.memory,
         }
     }
 
@@ -291,6 +434,7 @@ impl Saved {
         self.bright_shadows = graphics.bright_shadows;
         self.fullscreen = graphics.fullscreen;
         self.output = graphics.output;
+        self.memory = graphics.memory;
     }
 
     fn graphics_for(&self, repo: &str) -> GraphicsSettings {
@@ -314,6 +458,7 @@ impl Saved {
         if graphics.bright_shadows {
             extra.push_str("\nVICTORY_AMBIENT=0.6");
         }
+        extra.push_str(&graphics.memory.lines());
         if let Some(switches) = switches {
             extra.push('\n');
             extra.push_str(switches);
@@ -364,7 +509,11 @@ fn default_graphics_round_trip_and_respect_project_overrides() {
         assert!(saved.graphics_for("Owner/Custom") == local);
     }
 
-    saved.project_launch.get_mut("owner/custom").unwrap().graphics = None;
+    saved
+        .project_launch
+        .get_mut("owner/custom")
+        .unwrap()
+        .graphics = None;
     assert!(saved.graphics_for("owner/custom") == graphics);
 }
 
@@ -374,7 +523,10 @@ fn the_game_program_must_start_like_a_windows_program() {
     let root = std::env::temp_dir().join(format!("vl-game-magic-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    assert!(game_program_problem(&root).is_none(), "a missing file is not this check's");
+    assert!(
+        game_program_problem(&root).is_none(),
+        "a missing file is not this check's"
+    );
     std::fs::write(root.join(EXE_NAME), b"PKzip archive").unwrap();
     let problem = game_program_problem(&root).expect("a zip under the game's name");
     assert!(problem.contains("not a Windows program"));
@@ -398,10 +550,14 @@ fn keeping_the_game_settings_leaves_the_render_variables_unset() {
             .map(|(key, _)| key.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
     };
-    assert!(names(&launch).iter().any(|key| key == "VICTORY_RENDER_SCALE"));
+    assert!(names(&launch)
+        .iter()
+        .any(|key| key == "VICTORY_RENDER_SCALE"));
     launch.keep_game_settings = true;
     let kept = names(&launch);
-    assert!(!kept.iter().any(|key| key == "VICTORY_RENDER_SCALE" || key == "VICTORY_OUTPUT" || key == "VICTORY_OWN_UPSCALER"));
+    assert!(!kept.iter().any(|key| key == "VICTORY_RENDER_SCALE"
+        || key == "VICTORY_OUTPUT"
+        || key == "VICTORY_OWN_UPSCALER"));
 }
 
 #[cfg(test)]
@@ -414,6 +570,42 @@ fn a_repo_with_no_rust_source_says_so() {
     std::fs::write(root.join("program.exe"), b"MZ").unwrap();
     let error = cargo_workspace(&root).unwrap_err();
     assert!(error.contains("no Rust source"), "{error}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn a_chosen_branch_must_be_a_plain_git_branch_name() {
+    for good in [
+        "dev",
+        "main",
+        "feat/auto-vram",
+        "release-1.2",
+        "v2026.11.27",
+    ] {
+        assert!(valid_branch(good), "{good}");
+    }
+    for bad in [
+        "", "-x", "a..b", "a//b", "/a", "a/", "a.lock", "a b", "a;rm", "a$b", "x.", "é",
+    ] {
+        assert!(!valid_branch(bad), "{bad}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_program_without_victory_symbols_is_not_a_victory_fork() {
+    // RAZDA4A_XEN.exe exports D3D12SDKVersion and D3D12SDKPath and has a `run` command; a
+    // program without them (or one that is not a program at all) is run as it always was.
+    let root = std::env::temp_dir().join(format!("vl-fork-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let plain = root.join("game.exe");
+    std::fs::write(&plain, b"MZ\x90\x00 no symbols").unwrap();
+    assert!(!is_victory_fork(&plain));
+    let symbols = root.join("fork.exe");
+    std::fs::write(&symbols, b"MZ\x90\x00D3D12SDKVersion\0D3D12SDKPath\0").unwrap();
+    assert!(!is_victory_fork(&symbols));
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -485,6 +677,8 @@ pub(crate) struct Job {
     stoppable: bool,
     /// The player pressed Stop.
     stopped: bool,
+    /// The program runs through a runner on a Mac (runner.rs), so Stop can end it in its bottle.
+    through_runner: bool,
     /// The last job's output, for a finding that is fixed before the next Play.
     last_log: Vec<String>,
     /// A game folder the fixer found: the window moves the setting to it.
@@ -502,6 +696,8 @@ struct Launch {
     game_dir: PathBuf,
     /// The player's FSR upscaler DLL, if one is set (see [`set_streamline_switches`]).
     fsr_dll: Option<PathBuf>,
+    /// On a Mac through a runner with MetalFX on: the player's Streamline folder, for DLSS through MetalFX.
+    metalfx: Option<PathBuf>,
     series_s: bool,
     scale: f32,
     output: OutputResolution,
@@ -599,9 +795,14 @@ mod tests {
 
         // DLSS asked, NVIDIA's files not there: off, and the note names the missing file.
         let dlss = menu("VICTORY_DLSS=1\nVICTORY_DLSS_MODE=quality\n");
-        let (env, notes) = streamline_switches(&dlss, "", &rtx40, true, true, &dir);
+        let (env, notes) = streamline_switches(&dlss, "", &rtx40, true, true, false, &dir);
         assert!(env.is_empty());
-        assert!(notes.iter().any(|n| n.contains("sl.interposer.dll is not in")), "{notes:?}");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("sl.interposer.dll is not in")),
+            "{notes:?}"
+        );
 
         // With the files: DLSS on, with the menu's mode.
         let files = crate::streamline::needed(true, true);
@@ -609,7 +810,7 @@ mod tests {
             std::fs::write(dir.join(file), b"").unwrap();
         }
         crate::streamline::record_for_tests(&dir, &files);
-        let (env, _) = streamline_switches(&dlss, "", &rtx40, true, true, &dir);
+        let (env, _) = streamline_switches(&dlss, "", &rtx40, true, true, false, &dir);
         assert!(env.contains(&("VICTORY_DLSS".to_string(), "1".to_string())));
         assert!(env.contains(&("VICTORY_DLSS_MODE".to_string(), "quality".to_string())));
         assert!(env.iter().any(|(name, _)| name == "VICTORY_STREAMLINE_DIR"));
@@ -617,28 +818,87 @@ mod tests {
 
         // Frame generation needs draw threads; without them it is off.
         let frames = menu("VICTORY_FRAMEGEN=1\nVICTORY_FRAMEGEN_X=3\n");
-        let (env, notes) = streamline_switches(&frames, "", &rtx40, true, true, &dir);
+        let (env, notes) = streamline_switches(&frames, "", &rtx40, true, true, false, &dir);
         assert!(env.is_empty());
-        assert!(notes.iter().any(|n| n.contains("Extra draw threads")), "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.contains("Extra draw threads")),
+            "{notes:?}"
+        );
 
         // With draw threads, an RTX 40 card gets 2x (3x needs RTX 50).
-        let (env, notes) = streamline_switches(&frames, "VICTORY_THIN=1", &rtx40, true, true, &dir);
+        let (env, notes) =
+            streamline_switches(&frames, "VICTORY_THIN=1", &rtx40, true, true, false, &dir);
         assert!(env.contains(&("VICTORY_FRAMEGEN".to_string(), "1".to_string())));
         assert!(env.contains(&("VICTORY_FRAMEGEN_X".to_string(), "2".to_string())));
-        assert!(notes.iter().any(|n| n.contains("more than 2x needs an RTX 50")), "{notes:?}");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("more than 2x needs an RTX 50")),
+            "{notes:?}"
+        );
 
         // No NVIDIA card, or the player's own Launch options name the switches: nothing is set.
         let amd = [(Some("amd"), "AMD Radeon RX 7900 XT".to_string())];
-        let (env, notes) = streamline_switches(&dlss, "", &amd, true, true, &dir);
+        let (env, notes) = streamline_switches(&dlss, "", &amd, true, true, false, &dir);
         assert!(env.is_empty());
-        assert!(notes.iter().any(|n| n.contains("no NVIDIA RTX card")), "{notes:?}");
-        let (env, _) = streamline_switches(&dlss, "VICTORY_DLSS=0", &rtx40, true, true, &dir);
+        assert!(
+            notes.iter().any(|n| n.contains("no NVIDIA RTX card")),
+            "{notes:?}"
+        );
+        let (env, _) =
+            streamline_switches(&dlss, "VICTORY_DLSS=0", &rtx40, true, true, false, &dir);
         assert!(env.is_empty());
 
         // The menu's DLSS off and frame generation off: nothing to do, no note.
         let off = menu("VICTORY_DLSS=0\nVICTORY_FRAMEGEN=0\n");
-        let (env, notes) = streamline_switches(&off, "", &rtx40, true, true, &dir);
+        let (env, notes) = streamline_switches(&off, "", &rtx40, true, true, false, &dir);
         assert!(env.is_empty() && notes.is_empty());
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn dlss_runs_through_metalfx_on_a_mac_with_the_players_own_files() {
+        use super::streamline_switches;
+        let apple = [(Some("apple"), "Apple M5 (Unified Memory)".to_string())];
+        let menu = |text: &str| super::f1_menu_switches(text);
+        let dir = std::env::temp_dir().join(format!("vl-metalfx-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dlss = menu("VICTORY_DLSS=1\nVICTORY_DLSS_MODE=balanced\nVICTORY_FRAMEGEN=1\n");
+
+        // Without MetalFX, a Mac gets nothing (NVIDIA's files are checked on Windows only).
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, false, &dir);
+        assert!(env.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("checked on Windows only")),
+            "{notes:?}"
+        );
+
+        // With MetalFX but an empty folder: off, and the note names the missing file.
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, true, &dir);
+        assert!(env.is_empty());
+        assert!(notes.iter().any(|n| n.contains("is not in")), "{notes:?}");
+
+        // With the files there (no record needed): DLSS on with the menu's mode; frame generation off.
+        for file in crate::streamline::needed(false, true) {
+            std::fs::write(dir.join(file), b"").unwrap();
+        }
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, true, &dir);
+        assert!(env.contains(&("VICTORY_DLSS".to_string(), "1".to_string())));
+        assert!(env.contains(&("VICTORY_DLSS_MODE".to_string(), "balanced".to_string())));
+        assert!(!env.iter().any(|(name, _)| name == "VICTORY_FRAMEGEN"));
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("frame generation does not run through MetalFX")),
+            "{notes:?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("through MetalFX, with the Streamline files")),
+            "{notes:?}"
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -682,6 +942,8 @@ pub(crate) struct App {
     unplugged: bool,
     /// When the game files were last looked at.
     files_checked: Option<Instant>,
+    /// Whether the kept installs were checked against the list that is loaded now.
+    kept_synced: bool,
     /// The drive search: `None` idle, `Some(None)` searching, `Some(Some(r))` done.
     finding: FindingSlot,
     /// What is known about each project's install, by repo.
@@ -695,6 +957,8 @@ pub(crate) struct App {
     pub(crate) ctx: Ctx,
     /// Which projects are on disk, and when that was looked at.
     installed_cache: Mutex<std::collections::HashMap<String, (Instant, bool)>>,
+    /// The memory each project's text reports, with a hash of that text: read again only when it changes.
+    reported_cache: Mutex<std::collections::HashMap<String, (u64, reported::Reported)>>,
     /// The player's PC, once it was looked at (in the background at start).
     pub(crate) system: Arc<Mutex<Option<crate::system::SystemInfo>>>,
     /// The system's languages in order of preference, as the window reported them.
@@ -791,6 +1055,21 @@ pub(crate) enum Kind {
     ClearCache,
     /// Swap the installed build with the previous one (previous.rs).
     Rollback,
+}
+
+/// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
+/// rules for branch names (no `..`, no empty parts, no leading `-`), checked before git sees it.
+pub(crate) fn valid_branch(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with(['-', '/'])
+        && !name.ends_with(['/', '.'])
+        && !name.ends_with(".lock")
+        && !name.contains("..")
+        && !name.contains("//")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
 }
 
 fn project_key(repo: &str) -> String {
@@ -961,24 +1240,9 @@ fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     let Ok(text) = std::fs::read_to_string(&script) else {
         return Vec::new();
     };
-    let mut vars = Vec::new();
-    // Parse PowerShell hashtable lines like: VICTORY_FOO = '1'; VICTORY_BAR = '2'
-    // They appear inside $settings = @{ ... } and in conditional blocks.
-    for line in text.lines() {
-        let line = line.trim().trim_end_matches(';').trim();
-        // Match lines containing VICTORY_ assignments with single-quoted values.
-        for part in line.split(';') {
-            let part = part.trim();
-            if let Some((k, v)) = part.split_once('=') {
-                let k = k.trim().trim_start_matches("$settings.");
-                let v = v.trim().trim_matches('\'').trim_matches('"');
-                if k.starts_with("VICTORY_") && !k.contains(' ') {
-                    vars.push((k.to_string(), v.to_string()));
-                }
-            }
-        }
-    }
-    vars
+    // Only what the script sets when run with no arguments: not both sides of `if ($Safe)`,
+    // and never a value it fills from a variable (`VICTORY_GAME_DIR = $Game`).
+    script_preset::default_settings(&text)
 }
 /// The commit an installed build was made from, written after a build.
 fn built_file(repo: &str) -> PathBuf {
@@ -1039,13 +1303,46 @@ fn repo_state(p: &Project) -> RepoState {
         built: std::fs::read_to_string(built_file(&p.repo))
             .ok()
             .map(|s| s.trim().to_string()),
-        remote: if p.is_source_archive() {
+        // A taken-down project is not fetched from its repo again: its copy stays as it is.
+        remote: if p.is_source_archive() || p.listing.nuked.is_some() {
             None
         } else {
             remote_head(p)
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
     }
+}
+
+/// The note on a kept install the list no longer carries. Settings only; the window shows its own wording.
+const REMOVED_NOTE: &str = "Removed from VIPortLive. The installed copy is kept.";
+
+/// The installs to keep, given the list: each installed project the list has, as it has it now;
+/// and each earlier kept project the list no longer has, while it is still installed (marked removed).
+/// A project that is no longer installed is dropped.
+fn keep_installed(
+    previous: &[Project],
+    list: &[Project],
+    installed: impl Fn(&str) -> bool,
+) -> Vec<Project> {
+    let mut kept: Vec<Project> = list
+        .iter()
+        .filter(|p| installed(&p.repo))
+        .cloned()
+        .collect();
+    for old in previous {
+        let key = project_key(&old.repo);
+        let listed = list.iter().any(|p| project_key(&p.repo) == key);
+        let already = kept.iter().any(|k| project_key(&k.repo) == key);
+        if listed || already || !installed(&old.repo) {
+            continue;
+        }
+        let mut gone = old.clone();
+        if gone.listing.nuked.is_none() {
+            gone.listing.nuked = Some(REMOVED_NOTE.into());
+        }
+        kept.push(gone);
+    }
+    kept
 }
 
 /// A folder from what the player typed or picked: quotes and spaces off, and
@@ -1152,6 +1449,53 @@ static INSTALL_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 fn set_install_dir(dir: &str) {
     let d = dir.trim();
     *INSTALL_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
+}
+
+/// The shader cache folder the player chose, if any (Settings: Shader cache folder).
+static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The shared saves folder the player chose, if any (Settings: Saves folder).
+static SAVES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn set_cache_dir(dir: &str) {
+    let d = dir.trim();
+    *CACHE_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
+}
+
+fn set_saves_dir(dir: &str) {
+    let d = dir.trim();
+    *SAVES_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
+}
+
+/// Where every build's shader and pipeline cache lives: the chosen folder, else
+/// `<workspace>\cache`. Each build has its own folder inside ([`project_cache`]).
+fn cache_root() -> PathBuf {
+    CACHE_DIR
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(|| workspace().join("cache"))
+}
+
+/// The build's shader cache (`VICTORY_CACHE_DIR`).
+fn project_cache(repo: &str) -> PathBuf {
+    cache_root().join(slug(repo))
+}
+
+/// The shared saves folder, when the player chose one.
+fn shared_saves() -> Option<PathBuf> {
+    SAVES_DIR.lock().unwrap().clone()
+}
+
+/// The folder a build plays from (`VICTORY_DATA_DIR`, its save profiles): the shared
+/// saves folder when one is set, else the build's own `<workspace>\data\<build>`.
+fn project_data(repo: &str) -> PathBuf {
+    shared_saves().unwrap_or_else(|| project_state(repo))
+}
+
+/// The launcher's own notes on a build (`last-run.txt`): always `<workspace>\data\<build>`,
+/// so builds that share a saves folder still keep their own.
+fn project_state(repo: &str) -> PathBuf {
+    workspace().join("data").join(slug(repo))
 }
 
 /// The parts of an install folder that belong to projects.
@@ -1511,8 +1855,9 @@ impl App {
                 let executable = match build_zip::extract(&input, &folder)? {
                     build_zip::Extracted::Program(exe) => Some(exe),
                     build_zip::Extracted::Source => {
-                        let is_victory = cargo_workspace(&folder)
-                            .is_ok_and(|workspace| workspace.join("apps/victory/Cargo.toml").is_file());
+                        let is_victory = cargo_workspace(&folder).is_ok_and(|workspace| {
+                            workspace.join("apps/victory/Cargo.toml").is_file()
+                        });
                         if !is_victory {
                             let _ = std::fs::remove_dir_all(&folder);
                             return Err(msg_str!("The ZIP contains no program.").into());
@@ -1590,6 +1935,7 @@ impl App {
             empty: false,
             unplugged: false,
             files_checked: None,
+            kept_synced: false,
             finding: Arc::new(Mutex::new(None)),
             repos: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_auto_check: None,
@@ -1597,6 +1943,7 @@ impl App {
             find_error: None,
             ctx: ctx.clone(),
             installed_cache: Mutex::new(std::collections::HashMap::new()),
+            reported_cache: Mutex::new(std::collections::HashMap::new()),
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
         };
@@ -1614,6 +1961,8 @@ impl App {
             }
         }
         set_install_dir(&app.saved.install_dir);
+        set_cache_dir(&app.saved.cache_dir);
+        set_saves_dir(&app.saved.saves_dir);
         app.updater.check(&ctx);
         app.refresh_projects(&ctx);
         let (system, system_ctx) = (app.system.clone(), ctx.clone());
@@ -1633,6 +1982,7 @@ impl App {
 
     fn refresh_projects(&mut self, ctx: &Ctx) {
         *self.projects.lock().unwrap() = None;
+        self.kept_synced = false;
         let (slot, ctx) = (self.projects.clone(), ctx.clone());
         std::thread::spawn(move || {
             let r = fetch_projects();
@@ -1685,11 +2035,49 @@ impl App {
     }
 
     fn all_projects(&self) -> Vec<Project> {
+        let guard = self.projects.lock().unwrap();
+        let list: &[Project] = match &*guard {
+            Some(Ok(list)) => list,
+            _ => &[],
+        };
         let mut v: Vec<Project> = self.saved.custom.clone();
-        if let Some(Ok(list)) = &*self.projects.lock().unwrap() {
-            v.extend(list.iter().cloned());
+        v.extend(list.iter().cloned());
+        v.extend(self.kept_missing(list));
+        // A branch the player chose replaces the feed's, for install, update and the version check.
+        for p in v.iter_mut().filter(|p| p.is_git()) {
+            if let Some(chosen) = self.chosen_branch(&p.repo) {
+                p.branch = Some(chosen.to_owned());
+            }
         }
         v
+    }
+
+    /// Takes the installs the list has now into `saved.kept`, as the list has them.
+    fn sync_kept(&mut self, list: &[Project]) {
+        self.saved.kept = keep_installed(&self.saved.kept, list, project_installed);
+    }
+
+    /// Kept installs the list does not carry (dropped, or taken down and left out).
+    fn kept_missing(&self, list: &[Project]) -> Vec<Project> {
+        self.saved
+            .kept
+            .iter()
+            .filter(|k| {
+                !list
+                    .iter()
+                    .any(|p| project_key(&p.repo) == project_key(&k.repo))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The branch the player chose for `repo`, if any.
+    fn chosen_branch(&self, repo: &str) -> Option<&str> {
+        self.saved
+            .branches
+            .iter()
+            .find(|(saved, _)| project_key(saved) == project_key(repo))
+            .map(|(_, branch)| branch.as_str())
     }
 
     /// Looks again at `p`'s install and the newest version online.
@@ -1795,14 +2183,9 @@ impl App {
             let last: Vec<String> =
                 if j.log.is_empty() || j.repo.as_deref() != Some(p.repo.as_str()) {
                     // After a restart, the last run's output is read from where the crash saved it.
-                    std::fs::read_to_string(
-                        workspace()
-                            .join("data")
-                            .join(slug(&p.repo))
-                            .join("last-run.txt"),
-                    )
-                    .map(|text| text.lines().map(str::to_owned).collect())
-                    .unwrap_or_default()
+                    std::fs::read_to_string(project_state(&p.repo).join("last-run.txt"))
+                        .map(|text| text.lines().map(str::to_owned).collect())
+                        .unwrap_or_default()
                 } else {
                     j.log.iter().rev().take(800).rev().cloned().collect()
                 };
@@ -1862,6 +2245,10 @@ impl App {
             gpu_vendor,
             hardware: self.hardware(),
             fsr_dll: self.saved.fsr_dll.as_ref().map(PathBuf::from),
+            metalfx: {
+                crate::runner::apply(&self.saved.mac_runner);
+                crate::runner::metalfx_dir()
+            },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         std::thread::spawn(move || {
@@ -1964,7 +2351,14 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
         job,
         ctx,
         tools::git()
-            .args(["submodule", "update", "--init", "--recursive", "--depth", "1"])
+            .args([
+                "submodule",
+                "update",
+                "--init",
+                "--recursive",
+                "--depth",
+                "1",
+            ])
             .current_dir(dir),
     )
 }
@@ -2042,7 +2436,11 @@ fn install(
         run(job, ctx, &mut c)?;
         init_submodules(job, ctx, &dir)?;
     }
-    stage(job, ctx, msg_str!("Building (the first time takes several minutes)"));
+    stage(
+        job,
+        ctx,
+        msg_str!("Building (the first time takes several minutes)"),
+    );
     let target = target_dir(&p.repo);
     // An update keeps the build it replaces, so a failed build can be put back (previous.rs).
     let previous = previous_dir(&p.repo);
@@ -2063,9 +2461,8 @@ fn install(
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
     if let Ok(exe) = project_exe(p) {
-        let ws = workspace();
-        let data = ws.join("data").join(slug(&p.repo));
-        let cache = ws.join("cache").join(slug(&p.repo));
+        let data = project_data(&p.repo);
+        let cache = project_cache(&p.repo);
         let check = diagnose::Check {
             exe: &exe,
             game_dir: &l.game_dir,
@@ -2216,11 +2613,10 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
         return Err("this build was not installed by VILauncher".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
-    let ws = workspace();
     for dir in [
         repo_dir(&p.repo),
         target_dir(&p.repo),
-        ws.join("cache").join(slug(&p.repo)),
+        project_cache(&p.repo),
     ] {
         if dir.exists() {
             job.lock()
@@ -2277,6 +2673,41 @@ fn uninstall_removes_read_only_files_too() {
 }
 
 #[cfg(test)]
+fn listed_project(repo: &str) -> Project {
+    Project {
+        custom: false,
+        repo: repo.into(),
+        ..test_project()
+    }
+}
+
+#[test]
+fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
+    let installed = |repo: &str| repo != "owner/uninstalled";
+    let list = [
+        listed_project("owner/kept"),
+        listed_project("owner/uninstalled"),
+    ];
+    // First look: only the installed one is kept, as the list has it.
+    let first = keep_installed(&[], &list, installed);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].repo, "owner/kept");
+    assert!(first[0].listing.nuked.is_none());
+    // VIPortLive drops it: the copy stays, marked removed, so it can be played but not updated.
+    let dropped = keep_installed(&first, &[], installed);
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].repo, "owner/kept");
+    assert_eq!(dropped[0].listing.nuked.as_deref(), Some(REMOVED_NOTE));
+    // It is listed again: the list's own entry replaces the copy.
+    let back = keep_installed(&dropped, &[listed_project("owner/kept")], installed);
+    assert_eq!(back.len(), 1);
+    assert!(back[0].listing.nuked.is_none());
+    // Uninstalled: nothing is kept any more.
+    let gone = keep_installed(&dropped, &[], |_| false);
+    assert!(gone.is_empty());
+}
+
+#[cfg(test)]
 fn test_project() -> Project {
     Project {
         listing: Listing::default(),
@@ -2319,10 +2750,12 @@ fn test_launch(dir: PathBuf) -> Launch {
             bright_shadows: true,
             fullscreen: false,
             output: OutputResolution::Default,
+            memory: MemorySaver::Normal,
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
         fsr_dll: None,
+        metalfx: None,
     }
 }
 
@@ -2446,10 +2879,11 @@ fn runnable(path: PathBuf) -> Result<PathBuf, String> {
     if !bundle {
         if crate::platform::binary_kind(&path) == crate::platform::Binary::Windows
             && cfg!(target_os = "macos")
+            && crate::runner::current().is_none()
         {
-            return Err(format!(
-                "{} is a Windows program and this Mac cannot run it directly. Build the project from source on macOS, or run it with a compatibility runner such as CrossOver or Whisky.",
-                path.display()
+            let program = path.display();
+            return Err(msg!(
+                "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS."
             ));
         }
         crate::platform::make_executable(&path);
@@ -2491,6 +2925,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
                 for (key, value) in build_zip::launch_defaults(directory) {
                     c.env(key, value);
                 }
+                // A fork's own launch .bat (RAZDA4A XEN.bat) carries its tuned settings.
+                for (key, value) in build_zip::batch_defaults(directory) {
+                    c.env(key, value);
+                }
             }
         }
     }
@@ -2510,15 +2948,15 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
             c.env("VICTORY_OUTPUT", size);
         }
     }
-    let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
+    let data = project_data(&p.repo);
     let _ = std::fs::create_dir_all(&data);
     c.env("VICTORY_DATA_DIR", &data);
-    c.env("VICTORY_CACHE_DIR", ws.join("cache").join(slug(&p.repo)));
+    c.env("VICTORY_CACHE_DIR", project_cache(&p.repo));
     for line in l.extra.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
-            if k.starts_with("VICTORY_") {
+            // KLBF Lab's own switches (KLBF_FPS_CAP, KLBF_DSTORAGE_CACHE_MB...) as well as VICTORY_ ones.
+            if script_preset::has_switch_prefix(k) && k != script_preset::OWN_STARTER_ONLY {
                 c.env(k, v.trim());
             }
         }
@@ -2529,7 +2967,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
 /// launcher reads it the same way (`%LOCALAPPDATA%\ProjectNeptune\menu.txt`).
 fn f1_menu_file() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
-        .map(|dir| PathBuf::from(dir).join("ProjectNeptune").join("menu.txt"))
+        .map(PathBuf::from)
+        // On a Mac the game runs in a runner's bottle or prefix, and keeps the file there.
+        .or_else(|| crate::runner::current().and_then(|runner| runner.local_app_data()))
+        .map(|dir| dir.join("ProjectNeptune").join("menu.txt"))
 }
 
 fn f1_menu_text() -> Option<String> {
@@ -2556,12 +2997,20 @@ fn rtx_generation(name: &str) -> u32 {
     let Some(at) = lower.find("rtx") else {
         return 0;
     };
-    if lower[..at].chars().last().is_some_and(|c| c.is_ascii_alphanumeric()) {
+    if lower[..at]
+        .chars()
+        .last()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+    {
         return 0;
     }
     let rest = lower[at + 3..].trim_start();
     let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if rest[digits.len()..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) {
+    if rest[digits.len()..]
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+    {
         return 0;
     }
     let b = digits.as_bytes();
@@ -2588,16 +3037,26 @@ fn streamline_switches(
     gpus: &[(Option<&str>, String)],
     windows: bool,
     series_s: bool,
+    metalfx: bool,
     dir: &Path,
 ) -> (Vec<(String, String)>, Vec<String>) {
     let mut notes = Vec::new();
     let names_own = ["VICTORY_STREAMLINE_DIR", "VICTORY_DLSS", "VICTORY_FRAMEGEN"]
         .iter()
-        .any(|name| extra.lines().any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == *name)));
+        .any(|name| {
+            extra
+                .lines()
+                .any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == *name))
+        });
     if names_own {
         return (Vec::new(), notes);
     }
-    let value = |name: &str| menu.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    let value = |name: &str| {
+        menu.iter()
+            .rev()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
     let dlss = value("VICTORY_DLSS") == Some("1");
     let mut frames: u32 = if value("VICTORY_FRAMEGEN") == Some("1") {
         value("VICTORY_FRAMEGEN_X")
@@ -2617,7 +3076,16 @@ fn streamline_switches(
         .max()
         .unwrap_or(0);
     let mut why: Option<String> = None;
-    if !windows {
+    if metalfx {
+        // A Mac through a runner: its D3DMetal runs DLSS upscaling on MetalFX, on any Apple GPU.
+        if frames > 0 {
+            notes.push("frame generation does not run through MetalFX: off".into());
+            frames = 0;
+        }
+        if !dlss {
+            why = Some("nothing left to turn on".into());
+        }
+    } else if !windows {
         why = Some("NVIDIA's files are checked on Windows only".into());
     } else if gen < 20 {
         why = Some("no NVIDIA RTX card found".into());
@@ -2630,9 +3098,13 @@ fn streamline_switches(
             notes.push("more than 2x needs an RTX 50 card: 2x".into());
             frames = 1;
         }
-        let draw_threads = extra_sets(extra, "VICTORY_THIN", "1") || extra_sets(extra, "VICTORY_ASYNC_SUBMIT", "1");
+        let draw_threads = extra_sets(extra, "VICTORY_THIN", "1")
+            || extra_sets(extra, "VICTORY_ASYNC_SUBMIT", "1");
         if frames > 0 && !draw_threads {
-            notes.push("frame generation needs Extra draw threads (VICTORY_THIN=1 in Launch options): off".into());
+            notes.push(
+                "frame generation needs Extra draw threads (VICTORY_THIN=1 in Launch options): off"
+                    .into(),
+            );
             frames = 0;
         }
         if frames > 0 && !dlss && !series_s {
@@ -2644,13 +3116,22 @@ fn streamline_switches(
         }
     }
     if why.is_none() {
-        why = crate::streamline::missing(dir, &crate::streamline::needed(frames > 0, dlss));
+        let files = crate::streamline::needed(frames > 0, dlss);
+        // The player's own folder on a Mac has no Windows signature check behind it: the files must be there.
+        why = if metalfx {
+            crate::streamline::present(dir, &files)
+        } else {
+            crate::streamline::missing(dir, &files)
+        };
     }
     if let Some(why) = why {
         notes.push(format!("DLSS and frame generation off: {why}"));
         return (Vec::new(), notes);
     }
-    let mut env = vec![("VICTORY_STREAMLINE_DIR".to_string(), dir.display().to_string())];
+    let mut env = vec![(
+        "VICTORY_STREAMLINE_DIR".to_string(),
+        dir.display().to_string(),
+    )];
     if frames > 0 {
         env.push(("VICTORY_FRAMEGEN".into(), "1".into()));
         env.push(("VICTORY_FRAMEGEN_FRAMES".into(), frames.to_string()));
@@ -2662,7 +3143,18 @@ fn streamline_switches(
             env.push(("VICTORY_DLSS_MODE".into(), mode.to_string()));
         }
     }
-    let frame_gen = if frames > 0 { format!("{}x", frames + 1) } else { "off".into() };
+    if metalfx {
+        notes.push(format!(
+            "DLSS upscaling through MetalFX, with the Streamline files in {}; the runner's DLSS setting must be on (in CrossOver: the bottle's DLSS)",
+            dir.display()
+        ));
+        return (env, notes);
+    }
+    let frame_gen = if frames > 0 {
+        format!("{}x", frames + 1)
+    } else {
+        "off".into()
+    };
     notes.push(format!(
         "using NVIDIA's Streamline: DLSS upscaling {}, frame generation {frame_gen}, NVIDIA's files in {}",
         if dlss { "on" } else { "off" },
@@ -2673,20 +3165,31 @@ fn streamline_switches(
 
 /// Sets this run's Streamline switches on `c` from the F1 menu's file `menu` (see [`streamline_switches`]),
 /// logs why any are off, and returns the names it set so the next start can clear them.
-fn set_streamline_switches(c: &mut Command, job: &Arc<Mutex<Job>>, l: &Launch, menu: &str) -> Vec<String> {
-    let dir = crate::streamline::default_dir();
+fn set_streamline_switches(
+    c: &mut Command,
+    job: &Arc<Mutex<Job>>,
+    l: &Launch,
+    menu: &str,
+) -> Vec<String> {
+    let dir = l
+        .metalfx
+        .clone()
+        .unwrap_or_else(crate::streamline::default_dir);
     let (mut env, notes) = streamline_switches(
         &f1_menu_switches(menu),
         &l.extra,
         &l.hardware.gpus,
         l.hardware.windows,
         l.series_s,
+        l.metalfx.is_some(),
         &dir,
     );
     // The FSR upscaler DLL (Settings › Graphics): only when DLSS upscaling is off, as in Neptune's launcher,
     // and not when the player's own Launch options name it. The runtime does not say when its DLL is
     // missing, so the launcher does.
-    let dlss_on = env.iter().any(|(name, value)| name == "VICTORY_DLSS" && value == "1")
+    let dlss_on = env
+        .iter()
+        .any(|(name, value)| name == "VICTORY_DLSS" && value == "1")
         || extra_sets(&l.extra, "VICTORY_DLSS", "1");
     let names_fsr = l
         .extra
@@ -2766,7 +3269,7 @@ fn run_until_f1_restart(
                 }
             })
         };
-        let result = run_with(job, ctx, c, |pid| spawned(pid));
+        let result = run_with(job, ctx, c, &spawned);
         // The process has exited: no pid is left for the watcher to end.
         job.lock().unwrap().pid = None;
         finished.store(true, Ordering::Relaxed);
@@ -2792,12 +3295,19 @@ fn run_until_f1_restart(
 fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
     let mut command = Command::new(exe);
     command.args([subcommand, "--help"]);
+    crate::runner::adapt(&mut command);
     hide_window(&mut command);
     let output = command.output().ok()?;
     output
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Whether a program is a VIctory fork under any name: it exports the Agility SDK symbols
+/// and its `run` command answers `--help`. Only then is it started with `run`.
+fn is_victory_fork(exe: &Path) -> bool {
+    crate::diagnose::exe_names_agility(exe) && victory_help(exe, "run").is_some()
 }
 
 /// Some forks open their pipeline bookkeeping files even before the first game run.
@@ -2931,6 +3441,188 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
         result?;
     }
     Ok(())
+}
+
+/// The mark of the last translation ahead, in the project's cache: the [`shader_stamp`] it was made for.
+const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
+/// The pipelines runs wrote down (`VICTORY_PIPELINE_BOOK=1`), and the mark of the last `victory warm`
+/// that made them, both in the cache's `pipelines` folder (where `victory warm` keeps its own files).
+const PIPELINE_BOOK: &str = "known-pipelines.bin";
+const PIPELINES_WARMED_MARK: &str = "warmed.txt";
+
+/// The preparation KLBF Lab's play.ps1 does before each start, for any build that offers its commands:
+/// the game's shaders translated ahead once per translator (`victory shaders`), then the pipelines earlier
+/// runs wrote down made ahead into the driver's cache (`victory warm`), only when runs wrote down new ones.
+/// Without it the game translates and compiles while it plays: stutter, and on KLBF Lab black screens.
+/// A step that fails or is missing is logged and Play goes on; the player's Stop stops Play.
+fn prepare_ahead(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+) -> Result<(), String> {
+    let cache = project_cache(&p.repo);
+    let rpf = l.game_dir.join("shaders.rpf");
+    // The player's own warm-up (Settings) translated them already for this Play.
+    if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
+        let mut command = Command::new(exe);
+        command.arg("shaders").arg(&rpf);
+        victory_env(&mut command, p, l);
+        let stamp = shader_stamp(exe, &command);
+        let mark = cache.join(SHADERS_AHEAD_MARK);
+        let have = std::fs::read_to_string(&mark).unwrap_or_default();
+        if stamp.as_deref() != Some(have.trim()) {
+            stage(
+                job,
+                ctx,
+                msg_str!("Preparing the game's shaders for this build (once per build)"),
+            );
+            match run_stoppable(job, ctx, &mut command)? {
+                Ok(()) => {
+                    if let Some(stamp) = stamp {
+                        let _ = std::fs::create_dir_all(&cache);
+                        let _ = std::fs::write(&mark, stamp);
+                    }
+                }
+                Err(error) => job.lock().unwrap().log.push(format!(
+                    "Translating the shaders ahead failed ({error}); they are translated while playing instead."
+                )),
+            }
+        }
+    }
+    let pipelines = cache.join("pipelines");
+    if warm_needed(
+        &pipelines.join(PIPELINE_BOOK),
+        &pipelines.join(PIPELINES_WARMED_MARK),
+    ) && victory_help(exe, "warm").is_some()
+    {
+        stage(
+            job,
+            ctx,
+            msg_str!("Preparing the pipelines of earlier runs (only new ones)"),
+        );
+        let mut command = Command::new(exe);
+        command.arg("warm");
+        victory_env(&mut command, p, l);
+        prepare_pipeline_cache(&command)?;
+        match run_stoppable(job, ctx, &mut command)? {
+            Ok(()) => {
+                // Only its time counts (warm_needed).
+                let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
+            }
+            Err(error) => job.lock().unwrap().log.push(format!(
+                "Making the pipelines ahead stopped early ({error}); the rest are made while playing."
+            )),
+        }
+    }
+    Ok(())
+}
+
+/// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
+/// there); the inner one is the step's own failure.
+fn run_stoppable(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    command: &mut Command,
+) -> Result<Result<(), String>, String> {
+    job.lock().unwrap().stoppable = true;
+    let result = run_with(job, ctx, command, |pid| job.lock().unwrap().pid = Some(pid));
+    let stopped = {
+        let mut j = job.lock().unwrap();
+        j.stoppable = false;
+        j.pid = None;
+        j.stopped
+    };
+    if stopped {
+        return Err("stopped".into());
+    }
+    Ok(result)
+}
+
+/// What the translations ahead depend on, as KLBF Lab's play.ps1 keys them: the build's translator
+/// (`victory shader-fingerprint` where the build has it, else the program's size and time), and the two
+/// switches that change what is translated. `None` when the program cannot be read.
+fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
+    let translator = victory_output(exe, &["shader-fingerprint"])
+        .map(|out| out.trim().to_owned())
+        .filter(|id| {
+            (1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(|id| format!("translator|{id}"))
+        .or_else(|| {
+            let meta = std::fs::metadata(exe).ok()?;
+            let modified = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            Some(format!("{}|{}", meta.len(), modified.as_nanos()))
+        })?;
+    let switch = |name: &str| {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    Some(format!(
+        "{translator}|probe={}|rays={}",
+        switch("VICTORY_PROBE_RAYS"),
+        switch("VICTORY_BVH_BUILDER")
+    ))
+}
+
+/// Whether `victory warm` has work: runs wrote down pipelines (`book`) after the last warm (`mark`).
+fn warm_needed(book: &Path, mark: &Path) -> bool {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|meta| meta.modified());
+    match (modified(book), modified(mark)) {
+        (Err(_), _) => false,
+        (Ok(_), Err(_)) => true,
+        (Ok(book), Ok(mark)) => book > mark,
+    }
+}
+
+/// The output of `exe args`, when it ran and succeeded. No window.
+fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new(exe);
+    command.args(args).stdin(Stdio::null());
+    crate::runner::adapt(&mut command);
+    hide_window(&mut command);
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
+    let dir = std::env::temp_dir().join(format!("vilauncher-warm-needed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (book, mark) = (dir.join(PIPELINE_BOOK), dir.join(PIPELINES_WARMED_MARK));
+    assert!(!warm_needed(&book, &mark), "no book: nothing to make");
+    std::fs::write(&book, b"1").unwrap();
+    assert!(warm_needed(&book, &mark), "a book never warmed");
+    std::fs::write(&mark, b"1").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(&mark)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    assert!(!warm_needed(&book, &mark), "warmed after the book");
+    std::fs::File::options()
+        .write(true)
+        .open(&book)
+        .unwrap()
+        .set_modified(later + std::time::Duration::from_secs(60))
+        .unwrap();
+    assert!(warm_needed(&book, &mark), "runs wrote new pipelines since");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Every required game file is in `dir`.
@@ -3128,7 +3820,16 @@ fn fix_build(
     }
     stage(job, ctx, msg_str!("Rebuilding the missing program"));
     install(job, ctx, p, project_installed(&p.repo), l)?;
-    let (exe, _) = crate::platform::program_for(&project_exe(p)?);
+    // The build just ran, so a missing program is not "not installed": the file is gone
+    // (antivirus often removes a new victory.exe) or the build left it elsewhere.
+    let expected = built_exe(&p.repo);
+    let found = project_exe(p).map_err(|_| {
+        format!(
+            "The build finished, but its program is not at {}. Check whether antivirus removed it, then press Fix and verify again.",
+            expected.display()
+        )
+    })?;
+    let (exe, _) = crate::platform::program_for(&found);
     let mut c = Command::new(&exe);
     c.arg("--version");
     hide_window(&mut c);
@@ -3169,8 +3870,8 @@ fn clear_shader_cache_job(
 
 /// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names) and checks it.
 fn clear_shader_cache(p: &Project) -> Result<String, String> {
-    let root = workspace().join("cache");
-    let dir = root.join(slug(&p.repo));
+    let root = cache_root();
+    let dir = project_cache(&p.repo);
     let bytes = crate::shader_cache::clear(&root, &dir)?;
     Ok(format!(
         "Cleared {:.1} MB from {} and checked it is empty; the next Play fills it again.",
@@ -3180,7 +3881,7 @@ fn clear_shader_cache(p: &Project) -> Result<String, String> {
 }
 
 fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
-    let dir = workspace().join("cache").join(slug(&p.repo));
+    let dir = project_cache(&p.repo);
     if !dir.exists() {
         return Ok("The cache folder was already gone.".into());
     }
@@ -3244,9 +3945,8 @@ fn fix_exec_bit(exe: &Path) -> Result<String, String> {
 
 /// Clears read-only flags and proves both folders can be written.
 fn fix_permissions(p: &Project) -> Result<String, String> {
-    let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
-    let cache = ws.join("cache").join(slug(&p.repo));
+    let data = project_data(&p.repo);
+    let cache = project_cache(&p.repo);
     clear_read_only(&data);
     clear_read_only(&cache);
     if !diagnose::writable(&data) {
@@ -3271,7 +3971,7 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
     let before = free_bytes(&ws);
     let keep = slug(&p.repo);
     let mut freed = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(ws.join("cache")) {
+    if let Ok(entries) = std::fs::read_dir(cache_root()) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name == keep || name == "agility" || !entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -3377,9 +4077,11 @@ fn fix_graphics(
     let mut g = before;
     if memory {
         g.render_scale = g.render_scale.min(0.25);
-        if matches!(g.output, OutputResolution::P1440 | OutputResolution::P2160) {
+        if g.output.height().is_some_and(|height| height > 1080) {
             g.output = OutputResolution::P1080;
         }
+        // The memory saver gives idle memory back sooner: what out-of-memory crashes need.
+        g.memory = g.memory.max(MemorySaver::Light);
     } else {
         g.render_scale = (g.render_scale - 0.15).max(0.25);
     }
@@ -3402,10 +4104,14 @@ fn fix_graphics(
         l.extra
             .push_str("\nVICTORY_TEXTURE_DROP_MIPS=2\nVICTORY_NULL_COLOR=grey");
     }
+    if g.memory != before.memory {
+        // This run's switches were made from the old level: add the new one's (later lines win).
+        l.extra.push_str(&g.memory.lines());
+    }
     job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
     Ok(format!(
-        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}; saved for the next Play.",
-        before.render_scale, g.render_scale, g.output
+        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}, memory saver {:?}; saved for the next Play.",
+        before.render_scale, g.render_scale, g.output, g.memory
     ))
 }
 
@@ -3493,8 +4199,8 @@ fn run_fixes(
 ) -> Result<(), String> {
     let exe = project_exe(p)?;
     let ws = workspace();
-    let data = ws.join("data").join(slug(&p.repo));
-    let cache = ws.join("cache").join(slug(&p.repo));
+    let data = project_data(&p.repo);
+    let cache = project_cache(&p.repo);
     let last_log = job.lock().unwrap().last_log.clone();
     let check = diagnose::Check {
         exe: &exe,
@@ -3574,19 +4280,12 @@ fn fix_known_problems(
     run_fixes(job, ctx, p, l, true)
 }
 
-fn nvidia_overlay_source(root: &Path) -> bool {
+/// Whether a build's `play --help` is the play command of VIctory-NVIDIA and the forks with its
+/// code: the one that applies the F1 menu's `victory-settings.txt` at every start and restarts the
+/// game for it. Told from the program itself, so a build from git, a ZIP or one beside the game
+/// is played the same way.
+fn has_native_play(help: &str) -> bool {
     [
-        "Get-NVIDIA-DLSS.cmd",
-        "scripts/play-foxhound.ps1",
-        "apps/victory/src/play.rs",
-    ]
-    .iter()
-    .all(|file| root.join(file).is_file())
-}
-
-fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
-    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
-    if ![
         "--series-s",
         "--res",
         "--dlss",
@@ -3594,45 +4293,119 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
         "--no-framegen-ready",
     ]
     .into_iter()
-    .all(supports)
-    {
-        return None;
-    }
+    .all(|flag| help.split_whitespace().any(|word| word == flag))
+}
+
+/// The `victory play` arguments for this start, and notes for the log. Err: a launch argument
+/// `play` does not take, so the start goes through `run`, where the F1 menu's choices do not apply.
+fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
+    let mut notes = Vec::new();
+    let mut given: Vec<String> = Vec::new();
     let mut args = l.args.iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = arg
             .split_once('=')
-            .map_or((arg.as_str(), false), |(flag, _)| (flag, true));
-        if !supports(flag) {
-            return None;
+            .map_or((arg.as_str(), None), |(flag, value)| (flag, Some(value)));
+        // `run`'s console choice, as `play` says it.
+        if flag == "--console" {
+            let value = inline.map(str::to_owned).or_else(|| args.next().cloned());
+            match value.as_deref() {
+                Some("series-s") => given.push("--series-s".into()),
+                Some("series-x") => {}
+                _ => return Err(format!("{arg} names no console")),
+            }
+            continue;
         }
+        if !supports(flag) {
+            return Err(format!(
+                "the launch argument {flag} is one `play` does not take"
+            ));
+        }
+        given.push(arg.clone());
         match flag {
-            "--series-s" | "--no-framegen-ready" | "--preload" if !inline => (),
+            "--series-s" | "--no-framegen-ready" | "--framegen-ready" | "--preload"
+                if inline.is_none() => {}
             "--res" | "--dlss" | "--framegen" | "--fg-type" | "--fps" | "--set" => {
-                if !inline && args.next().is_none_or(|value| value.starts_with("--")) {
-                    return None;
+                if inline.is_none() {
+                    match args.next() {
+                        Some(value) if !value.starts_with("--") => given.push(value.clone()),
+                        _ => return Err(format!("the launch argument {flag} has no value")),
+                    }
                 }
             }
-            _ => return None,
+            _ => {
+                return Err(format!(
+                    "the launch argument {arg} is one `play` does not take"
+                ))
+            }
         }
     }
-    let has = |flag| l.args.iter().any(|arg| arg.split('=').next() == Some(flag));
-    let series_s = l.series_s || has("--series-s");
+    let has = |flag: &str| given.iter().any(|arg| arg.split('=').next() == Some(flag));
     let mut native = Vec::new();
     if l.series_s && !has("--series-s") {
         native.push("--series-s".into());
     }
     if !has("--res") {
+        // The F1 menu's own picture size wins over this one; it is only the first start's.
         match l.output {
+            OutputResolution::Default | OutputResolution::P1440 => {}
             OutputResolution::P1080 => native.extend(["--res".into(), "1080to1440".into()]),
             OutputResolution::P2160 => native.extend(["--res".into(), "4k".into()]),
-            OutputResolution::P936 => return None,
-            OutputResolution::P720 if !series_s => return None,
-            _ => (),
+            other => notes.push(format!(
+                "this build's play has no {other:?} output: it uses its own picture size (F1 menu, else 1440p)"
+            )),
         }
     }
-    native.extend(l.args.iter().cloned());
-    Some(native)
+    native.extend(given);
+    Ok((native, notes))
+}
+
+/// The file the F1 menu of `victory play` saves its choices in: `victory-settings.txt` in
+/// `VICTORY_HOME`, else in `%LOCALAPPDATA%\victory` (the runtime's own home).
+fn victory_menu_file() -> Option<PathBuf> {
+    // Tests never read the player's own file.
+    if cfg!(test) {
+        return None;
+    }
+    let home = std::env::var_os("VICTORY_HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("victory"))
+        })?;
+    Some(home.join("victory-settings.txt"))
+}
+
+/// Drops from `switches` every one the F1 menu's file (`menu`) holds, with a value or
+/// empty (empty: the player turned it off there).
+fn without_f1_saved(switches: &mut std::collections::BTreeMap<&str, &str>, menu: &str) {
+    for (name, _) in f1_menu_switches(menu) {
+        switches.remove(name.as_str());
+    }
+}
+
+#[test]
+fn switches_saved_in_f1_are_left_to_the_menu() {
+    let mut switches: std::collections::BTreeMap<&str, &str> = [
+        ("VICTORY_RELAY", "2"),
+        ("VICTORY_AMBIENT_SPECULAR", "1"),
+        ("VICTORY_CARD_CPU_HEAP", "1"),
+        ("VICTORY_FULLSCREEN", "1"),
+    ]
+    .into_iter()
+    .collect();
+    let menu = "# Saved by the F1 menu
+VICTORY_RELAY=0
+VICTORY_AMBIENT_SPECULAR=
+VICTORY_FULLSCREEN=1
+not a switch
+";
+    without_f1_saved(&mut switches, menu);
+    assert_eq!(
+        switches.into_iter().collect::<Vec<_>>(),
+        vec![("VICTORY_CARD_CPU_HEAP", "1")]
+    );
 }
 
 fn native_nvidia_command(
@@ -3679,11 +4452,16 @@ fn native_nvidia_command(
             }
         }
     }
-    let ws = workspace();
+    // `victory play` puts `--set` over what the F1 menu saved, so a switch the player
+    // chose in F1 would be undone at every start: those are left to the menu.
+    let saved = victory_menu_file()
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .unwrap_or_default();
+    without_f1_saved(&mut switches, &saved);
     command
         .env("VICTORY_GAME_DIR", &l.game_dir)
-        .env("VICTORY_DATA_DIR", ws.join("data").join(slug(&p.repo)))
-        .env("VICTORY_CACHE_DIR", ws.join("cache").join(slug(&p.repo)));
+        .env("VICTORY_DATA_DIR", project_data(&p.repo))
+        .env("VICTORY_CACHE_DIR", project_cache(&p.repo));
     let streamline = root.join("nvidia-sdk/Streamline/bin/x64");
     if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none()
         && streamline.join("sl.interposer.dll").is_file()
@@ -3707,7 +4485,8 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
     launch.foxhound_preset = true;
     launch.extra = "VICTORY_DLSS=quality\nVICTORY_AMBIENT=0.6".into();
     let help = "--series-s --res --dlss --set --no-framegen-ready";
-    let args = native_nvidia_args(&launch, help).unwrap();
+    assert!(has_native_play(help) && !has_native_play("--series-s --res"));
+    let (args, _) = native_nvidia_args(&launch, help).unwrap();
     let command = native_nvidia_command(
         &root.join("victory.exe"),
         &root,
@@ -3726,8 +4505,27 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
         .iter()
         .any(|arg| arg.starts_with("VICTORY_DLSS=")));
     launch.args = vec!["--strict".into()];
-    assert!(native_nvidia_args(&launch, help).is_none());
-    assert!(native_nvidia_args(&launch, "").is_none());
+    assert!(native_nvidia_args(&launch, help)
+        .unwrap_err()
+        .contains("--strict"));
+    // `run`'s console flag is said the `play` way, and no output refuses `play`.
+    launch.series_s = false;
+    launch.args = vec!["--console".into(), "series-s".into()];
+    for output in [
+        OutputResolution::P720,
+        OutputResolution::P936,
+        OutputResolution::Screen,
+    ] {
+        launch.output = output;
+        let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+        assert_eq!(args, ["--series-s"]);
+        assert_eq!(notes.len(), 1, "{output:?}");
+    }
+    launch.args = vec!["--console=series-x".into(), "--dlss".into(), "dlaa".into()];
+    launch.output = OutputResolution::P1080;
+    let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+    assert_eq!(args, ["--res", "1080to1440", "--dlss", "dlaa"]);
+    assert!(notes.is_empty());
     std::fs::remove_file(script).unwrap();
     std::fs::remove_dir(root.join("scripts")).unwrap();
     std::fs::remove_dir(root).unwrap();
@@ -3741,7 +4539,10 @@ fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
-    if p.runs_standalone() {
+    // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
+    // not run bare: it exports the Agility symbols and has a `run` command.
+    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
+    if p.runs_standalone() && !fork {
         let raw = if let Some(exe) = p.archive_program() {
             exe
         } else {
@@ -3762,12 +4563,7 @@ fn play(
         stage(job, ctx, msg_str!("Playing"));
         job.lock().unwrap().stoppable = true;
         job.lock().unwrap().last_log.clear();
-        let _ = std::fs::remove_file(
-            workspace()
-                .join("data")
-                .join(slug(&p.repo))
-                .join("last-run.txt"),
-        );
+        let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
@@ -3790,6 +4586,10 @@ fn play(
     // (a tool install, a rebuild) are left to Fix and verify.
     stage(job, ctx, msg_str!("Checking known problems"));
     run_fixes(job, ctx, p, l, false)?;
+    // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
+    if let Some(problem) = game_program_problem(&l.game_dir) {
+        return Err(problem);
+    }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
@@ -3801,19 +4601,31 @@ fn play(
                 .push(format!("Warm-up failed: {e}. Starting the game anyway."));
         }
     }
-    if let Some(problem) = game_program_problem(&l.game_dir) {
-        return Err(problem);
-    }
+    prepare_ahead(job, ctx, p, l, &exe)?;
     stage(job, ctx, msg_str!("Playing"));
+    // The build's folder: its repo for a build made here, else the program's own folder.
     let root = repo_dir(&p.repo);
-    let root = cargo_workspace(&root).unwrap_or(root);
-    let native = if p.local_exe.is_none() && p.archive_exe.is_none() && nvidia_overlay_source(&root)
-    {
-        victory_help(&exe, "play")
-            .and_then(|help| native_nvidia_args(l, &help))
-            .map(|args| native_nvidia_command(&exe, &root, p, l, &args))
+    let root = if root.is_dir() {
+        cargo_workspace(&root).unwrap_or(root)
     } else {
-        None
+        exe.parent().map_or(root, Path::to_path_buf)
+    };
+    // A build whose own `play` applies the F1 menu's saved choices is started through it: through
+    // `run`, those choices would never apply, and its "save and restart" could not restart.
+    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+        None => None,
+        Some(help) => match native_nvidia_args(l, &help) {
+            Ok((args, notes)) => {
+                job.lock().unwrap().log.extend(notes);
+                Some(native_nvidia_command(&exe, &root, p, l, &args))
+            }
+            Err(reason) => {
+                job.lock().unwrap().log.push(format!(
+                    "Not starting through this build's own play, so the F1 menu's saved choices do not apply this time: {reason}. Remove it from Launch options to use them."
+                ));
+                None
+            }
+        },
     };
     let mut c = if let Some(command) = native {
         job.lock()
@@ -3832,18 +4644,18 @@ fn play(
             .iter()
             .take_while(|arg| arg.as_str() != "--")
             .any(|arg| arg == "--console" || arg.starts_with("--console="));
-        if !explicit_console && (l.series_s || l.output != OutputResolution::Default) {
-            command.args([
-                "--console",
-                if l.series_s { "series-s" } else { "series-x" },
-            ]);
+        // A fork's own launch .bat runs it as Series S; the player's output choice still wins.
+        let fork_series_s = fork && l.output == OutputResolution::Default;
+        let series_s = l.series_s || fork_series_s;
+        if !explicit_console && (series_s || l.output != OutputResolution::Default) {
+            command.args(["--console", if series_s { "series-s" } else { "series-x" }]);
         }
         // The player's own: more `run` flags, and after `--` the game's.
         command.args(&l.args);
         victory_env(&mut command, p, l);
         command
     };
-    let project_data = workspace().join("data").join(slug(&p.repo));
+    let project_data = project_data(&p.repo);
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
     if data != project_data {
@@ -3852,12 +4664,7 @@ fn play(
     let fullscreen = l.fullscreen;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
-    let _ = std::fs::remove_file(
-        workspace()
-            .join("data")
-            .join(slug(&p.repo))
-            .join("last-run.txt"),
-    );
+    let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let result = run_until_f1_restart(job, ctx, &mut c, l, |pid| {
         record_play_spawn(job, p, pid);
         if p.local_exe.is_none() {
@@ -3891,7 +4698,7 @@ fn play(
 fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
     let mut j = job.lock().unwrap();
     let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
-    let data = workspace().join("data").join(slug(&p.repo));
+    let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), tail.join("\n")));
     if let Err(error) = kept {
@@ -3946,6 +4753,14 @@ fn run_with_output(
     spawned: impl FnOnce(u32),
     filter: impl Fn(String) -> Option<String> + Send + Sync + 'static,
 ) -> Result<(), String> {
+    if let Some(runner) = crate::runner::adapt(c) {
+        let mut j = job.lock().unwrap();
+        j.through_runner = true;
+        j.log.push(format!(
+            "Starting the Windows program through {}.",
+            runner.describe()
+        ));
+    }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
     let mut child = c
@@ -3997,10 +4812,35 @@ fn run_with_output(
     }
     drop(j);
     let status = status?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("{:?} ended with {status}", c.get_program()))
+    if status.success() {
+        return Ok(());
+    }
+    // A build that fails because the project uses Windows-only libraries says so in the
+    // log, where the player reads why it failed.
+    let mut j = job.lock().unwrap();
+    let recent: Vec<String> = j.log.iter().rev().take(400).cloned().collect();
+    if let Some(hint) = windows_only_hint(&recent, cfg!(windows)) {
+        j.log.push(hint.to_string());
+    }
+    drop(j);
+    Err(format!("{:?} ended with {status}", c.get_program()))
+}
+
+/// The line the log gets when a build failed because the project's code uses a crate
+/// that only builds for Windows (`windows_sys`): the games are Windows-only, so the
+/// project cannot be built on this system. None on Windows, or when the log does not
+/// show that error.
+fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
+    if windows {
+        return None;
+    }
+    let names_windows_crate = lines.iter().any(|line| {
+        line.contains("`windows_sys`")
+            && (line.contains("cannot find") || line.contains("unresolved"))
+    });
+    names_windows_crate.then_some(
+        "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.",
+    )
 }
 
 impl App {
@@ -4136,5 +4976,25 @@ impl App {
                 self.check_repo(ctx, &p);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod windows_only_hint_tests {
+    use super::windows_only_hint;
+
+    #[test]
+    fn a_windows_only_crate_error_explains_the_failed_build_off_windows() {
+        // The log from the Linux reports: the project uses windows_sys without a Windows guard.
+        let lines = vec![
+            "error[E0433]: cannot find module or crate `windows_sys` in this scope".to_string(),
+            "error: could not compile `victory-loader` (lib) due to 8 previous errors".to_string(),
+        ];
+        assert!(windows_only_hint(&lines, false).is_some());
+        // On Windows the same text is not a hint; the build fails for another reason.
+        assert!(windows_only_hint(&lines, true).is_none());
+        // An ordinary build failure gets no hint.
+        let other = vec!["error[E0425]: cannot find function `host_resource`".to_string()];
+        assert!(windows_only_hint(&other, false).is_none());
     }
 }

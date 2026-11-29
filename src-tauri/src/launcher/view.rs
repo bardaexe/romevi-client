@@ -135,6 +135,10 @@ pub(crate) struct ProjectView {
     highlights: Vec<String>,
     /// What still stops it, from the tracker.
     blockers: Vec<String>,
+    /// The branch a git project is built from (the player's choice, else the feed's).
+    branch: Option<String>,
+    /// Whether the player chose `branch` (otherwise it is the feed's).
+    branch_chosen: bool,
     /// Possible settings for this PC (known_problems.rs). Shown with Apply; never set by themselves.
     advice: Vec<AdviceView>,
     /// The memory the author says it uses, read from the words above.
@@ -204,6 +208,12 @@ struct SettingsView {
     game_dir: String,
     workspace: String,
     install_dir_custom: bool,
+    /// Where the shader and pipeline caches are (one folder per build inside).
+    cache_dir: String,
+    cache_dir_custom: bool,
+    /// Where builds play their saves from: the shared folder, or `<workspace>\data` (one per build).
+    saves_dir: String,
+    saves_shared: bool,
     warm_before_play: bool,
     warm_pipelines: bool,
     launch_args: String,
@@ -214,6 +224,8 @@ struct SettingsView {
     /// The FSR upscaler DLL the player chose, and whether that file is still there.
     fsr_dll: Option<String>,
     fsr_ok: bool,
+    /// Windows builds on a Mac (runner.rs); empty elsewhere.
+    mac_runner: MacRunnerView,
     gpu_filter: usize,
     show_nuked: bool,
     list_sort: usize,
@@ -228,6 +240,21 @@ struct SettingsView {
     acknowledged: Vec<String>,
     /// The player's language choice; none: the system's.
     language: Option<String>,
+}
+
+#[derive(Serialize, Default)]
+struct MacRunnerView {
+    #[serde(flatten)]
+    choice: crate::runner::Choice,
+    /// Why the chosen runner cannot start anything (translated), or none.
+    problem: Option<String>,
+    /// CrossOver is installed, and its bottles.
+    crossover: bool,
+    bottles: Vec<String>,
+    /// A Wine program found in the usual places, to offer first.
+    found_wine: Option<String>,
+    /// The chosen Streamline folder has the files DLSS needs.
+    streamline_ok: bool,
 }
 
 #[derive(Serialize)]
@@ -340,11 +367,20 @@ impl App {
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
         let projects = self.projects.lock().unwrap().clone();
-        let (status, error, listed) = match projects {
+        if let Some(Ok(list)) = &projects {
+            if !self.kept_synced {
+                self.sync_kept(list);
+                self.kept_synced = true;
+            }
+        }
+        let (status, error, mut listed) = match projects {
             None => ("loading", None, Vec::new()),
             Some(Err(e)) => ("error", Some(e), Vec::new()),
             Some(Ok(list)) => ("ready", None, list),
         };
+        // Installed projects the list does not carry (or not yet, while it loads) stay in the list.
+        let kept = self.kept_missing(&listed);
+        listed.extend(kept);
         let items = listed.iter().map(|p| self.project_view(p)).collect();
         let custom = self
             .saved
@@ -378,9 +414,21 @@ impl App {
                 game_dir: self.saved.game_dir.clone(),
                 nvidia: self.nvidia_view(),
                 fsr_dll: self.saved.fsr_dll.clone(),
-                fsr_ok: self.saved.fsr_dll.as_ref().is_none_or(|path| std::path::Path::new(path).is_file()),
+                fsr_ok: self
+                    .saved
+                    .fsr_dll
+                    .as_ref()
+                    .is_none_or(|path| std::path::Path::new(path).is_file()),
+                mac_runner: self.mac_runner_view(),
                 workspace: workspace().display().to_string(),
                 install_dir_custom: !self.saved.install_dir.is_empty(),
+                cache_dir: cache_root().display().to_string(),
+                cache_dir_custom: !self.saved.cache_dir.is_empty(),
+                saves_dir: shared_saves()
+                    .unwrap_or_else(|| workspace().join("data"))
+                    .display()
+                    .to_string(),
+                saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
@@ -465,13 +513,32 @@ impl App {
         .unwrap_or_default()
     }
 
+    fn mac_runner_view(&self) -> MacRunnerView {
+        if !cfg!(target_os = "macos") {
+            return MacRunnerView::default();
+        }
+        let choice = self.saved.mac_runner.clone();
+        let streamline = std::path::Path::new(choice.streamline_dir.trim());
+        MacRunnerView {
+            problem: localize_opt(crate::runner::resolve(&choice).err().as_deref()),
+            crossover: crate::runner::crossover_wine().is_some(),
+            bottles: crate::runner::bottles(),
+            found_wine: crate::runner::found_wine().map(|wine| wine.display().to_string()),
+            streamline_ok: !choice.streamline_dir.trim().is_empty()
+                && crate::streamline::present(streamline, &crate::streamline::needed(false, true))
+                    .is_none(),
+            choice,
+        }
+    }
+
     fn nvidia_view(&self) -> NvidiaView {
         let fetch = self.streamline.lock().unwrap().clone();
         let dir = crate::streamline::default_dir();
         NvidiaView {
             busy: fetch.busy,
             status: localize_opt(fetch.status.as_deref()),
-            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true)).is_none(),
+            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true))
+                .is_none(),
             got_mb: fetch.got >> 20,
             total_mb: fetch.total >> 20,
             dir: dir.display().to_string(),
@@ -552,10 +619,7 @@ impl App {
         let owner = (kind == "git" && !p.repo.contains("://"))
             .then(|| p.repo.split('/').next().unwrap_or_default().to_owned());
         let web = p.web_url();
-        let reported = reported::parse(
-            std::iter::once(p.summary.as_str())
-                .chain(p.highlights.iter().chain(&p.blockers).map(String::as_str)),
-        );
+        let reported = self.reported(p);
         // Commit pressure: the PC's commit limit against the author's peak commit (Windows
         // only; None when either is not known, so the window shows "unknown").
         let commit_short = self
@@ -583,6 +647,8 @@ impl App {
             summary: p.summary.clone(),
             highlights: p.highlights.clone(),
             blockers: p.blockers.clone(),
+            branch: p.branch.clone(),
+            branch_chosen: self.chosen_branch(&p.repo).is_some(),
             advice: self.advice_for(&p.repo, &effective),
             reported,
             commit_short,
@@ -621,6 +687,28 @@ impl App {
         }
     }
 
+    /// The memory `p`'s summary and lists report. Reading the text is about half of
+    /// a snapshot's cost, and the text changes only with the project list.
+    fn reported(&self, p: &Project) -> reported::Reported {
+        use std::hash::{Hash, Hasher};
+        let texts = || {
+            std::iter::once(p.summary.as_str())
+                .chain(p.highlights.iter().chain(&p.blockers).map(String::as_str))
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        texts().for_each(|t| t.hash(&mut hasher));
+        let key = hasher.finish();
+        let mut cache = self.reported_cache.lock().unwrap();
+        if let Some((hash, found)) = cache.get(&p.repo) {
+            if *hash == key {
+                return *found;
+            }
+        }
+        let found = reported::parse(texts());
+        cache.insert(p.repo.clone(), (key, found));
+        found
+    }
+
     /// Whether `p` is installed, from disk, looked up again every 2 seconds.
     fn installed_on_disk(&self, p: &Project) -> bool {
         let mut cache = self.installed_cache.lock().unwrap();
@@ -643,6 +731,7 @@ impl App {
     /// What background work finished since the last look.
     fn tick(&mut self) {
         self.updater.poll();
+        crate::runner::apply(&self.saved.mac_runner);
         let builds: Vec<_> = self.builds.0.values().cloned().collect();
         for job in builds {
             self.apply_job_results(&job);

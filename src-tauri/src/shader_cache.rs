@@ -11,10 +11,7 @@ use std::path::{Component, Path};
 /// `..`, not a link). A `dir` that is gone already clears nothing. Returns the bytes of
 /// files removed.
 pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
-    let inside = dir.starts_with(root)
-        && dir != root
-        && !dir.components().any(|c| matches!(c, Component::ParentDir));
-    if !inside {
+    if !is_inside(root, dir) {
         return Err(format!(
             "{} is not inside the cache folder {}; nothing was deleted.",
             dir.display(),
@@ -44,6 +41,13 @@ pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
         ));
     }
     Ok(freed)
+}
+
+/// Whether `dir` is a folder strictly inside `root`, not through a `..`.
+pub(crate) fn is_inside(root: &Path, dir: &Path) -> bool {
+    dir.starts_with(root)
+        && dir != root
+        && !dir.components().any(|c| matches!(c, Component::ParentDir))
 }
 
 fn read(dir: &Path) -> Result<fs::ReadDir, String> {
@@ -91,10 +95,8 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "vilauncher-shader-{name}-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-shader-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         root
@@ -118,8 +120,15 @@ mod tests {
         assert_eq!(clear(&cache, &project), Ok(150));
         assert!(project.is_dir(), "the folder itself is kept, now empty");
         assert_eq!(fs::read_dir(&project).unwrap().count(), 0);
-        assert!(other.join("keep.bin").is_file(), "another project's cache is untouched");
-        assert_eq!(fs::read(&outside).unwrap(), b"saves", "nothing outside the cache is touched");
+        assert!(
+            other.join("keep.bin").is_file(),
+            "another project's cache is untouched"
+        );
+        assert_eq!(
+            fs::read(&outside).unwrap(),
+            b"saves",
+            "nothing outside the cache is touched"
+        );
         fs::remove_dir_all(base).unwrap();
     }
 
@@ -141,8 +150,14 @@ mod tests {
         fs::create_dir_all(&data).unwrap();
         fs::write(data.join("save.dat"), b"keep").unwrap();
 
-        assert!(clear(&cache, &data).is_err(), "a data folder beside the cache is refused");
-        assert!(clear(&cache, &cache).is_err(), "the whole cache folder is refused");
+        assert!(
+            clear(&cache, &data).is_err(),
+            "a data folder beside the cache is refused"
+        );
+        assert!(
+            clear(&cache, &cache).is_err(),
+            "the whole cache folder is refused"
+        );
         assert!(clear(&cache, &cache.join("..").join("data").join("owner_victory")).is_err());
         assert_eq!(fs::read(data.join("save.dat")).unwrap(), b"keep");
         fs::remove_dir_all(base).unwrap();

@@ -187,22 +187,16 @@ pub(crate) struct SummaryFacts<'a> {
     pub private: Vec<String>,
 }
 
-/// The `VICTORY_NAME=value` lines of a launch, names and values only. A value that is not
-/// a plain token (anything with a slash, a colon or a space) is replaced by a note, so a
-/// path never reaches the summary.
+/// The `VICTORY_NAME=value` and `KLBF_NAME=value` lines of a launch, names and values only.
+/// A value that is not a plain token (anything with a slash, a colon or a space) is replaced
+/// by a note, so a path never reaches the summary.
 fn switch_lines(extra: &str) -> Vec<String> {
     extra
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("VICTORY_"))
         .filter_map(|line| {
             let (name, value) = line.split_once('=').unwrap_or((line, ""));
-            let rest = name.strip_prefix("VICTORY_")?;
-            let name_ok = !rest.is_empty()
-                && rest
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-            if !name_ok {
+            if !crate::script_preset::is_switch_name(name) {
                 return None;
             }
             if value.is_empty() {
@@ -391,7 +385,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("{marker} out of order:\n{text}"));
             at += found + marker.len();
         }
-        assert!(text.contains("driver: not recorded; video memory: 8 GB"), "{text}");
+        assert!(
+            text.contains("driver: not recorded; video memory: 8 GB"),
+            "{text}"
+        );
         assert!(text.contains("  VICTORY_A=1\n  VICTORY_B=2"), "{text}");
         assert!(text.ends_with("frame 1\n"));
     }
@@ -414,7 +411,10 @@ mod tests {
         assert!(text.contains("Memory: not found"));
         assert!(text.contains("Log: no log yet"));
         // Only the VICTORY_ line is shown, and without a value it shows the name alone.
-        assert!(text.contains("Switches:\n  VICTORY_ONLY\nGraphics:"), "{text}");
+        assert!(
+            text.contains("Switches:\n  VICTORY_ONLY\nGraphics:"),
+            "{text}"
+        );
         assert!(!text.contains("PATH"));
     }
 

@@ -145,11 +145,29 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     }
     // The found tools first, then whatever the system had, then the standard
     // tool folders (macOS needs the last: a GUI app inherits a short `PATH`).
+    // On Windows with Visual Studio, the developer environment's own variables and PATH
+    // (its linker folder, and the library folders in LIB) come first.
+    let msvc = platform::msvc_env();
+    if let Some(vars) = &msvc {
+        for (key, value) in vars {
+            if !key.eq_ignore_ascii_case("PATH") {
+                c.env(key, value);
+            }
+        }
+    }
+    let base_path = msvc
+        .as_ref()
+        .and_then(|vars| {
+            vars.iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+        })
+        .map(|(_, value)| std::ffi::OsString::from(value))
+        .or_else(|| std::env::var_os("PATH"));
     let mut value = if dirs.is_empty() {
-        std::env::var_os("PATH")
+        base_path
     } else {
-        if let Some(path) = std::env::var_os("PATH") {
-            dirs.extend(std::env::split_paths(&path));
+        if let Some(path) = &base_path {
+            dirs.extend(std::env::split_paths(path));
         }
         std::env::join_paths(dirs).ok()
     };
@@ -362,6 +380,26 @@ mod tests {
         assert!(by_hand_hint(&["Git", "Rust"]).contains("git-scm.com"));
     }
 
+    /// Where Visual Studio is installed, the developer environment puts the linker on the
+    /// PATH and the Windows SDK's library folders in LIB. Without them cargo cannot link.
+    #[cfg(windows)]
+    #[test]
+    fn the_developer_environment_puts_the_linker_on_the_path() {
+        let Some(vars) = platform::msvc_env() else {
+            return; // No Visual Studio on this PC: nothing to check.
+        };
+        let value = |name: &str| {
+            vars.iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .map(|(_, value)| value.to_lowercase())
+                .unwrap_or_default()
+        };
+        assert!(
+            value("path").contains("hostx64"),
+            "PATH has no linker folder"
+        );
+        assert!(!value("lib").is_empty(), "LIB is not set");
+    }
 
     #[test]
     fn winget_nothing_to_upgrade_counts_as_installed() {

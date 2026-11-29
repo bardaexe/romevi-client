@@ -1,6 +1,9 @@
 // The launcher's snapshot, as src-tauri/src/launcher/view.rs sends it.
 
-export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160"
+export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160" | "Screen"
+
+/** How hard the game is asked to give memory back (src-tauri/src/launcher.rs MemorySaver). */
+export type MemorySaver = "Normal" | "Light" | "VeryLight"
 
 export interface Graphics {
   series_s: boolean
@@ -9,6 +12,7 @@ export interface Graphics {
   bright_shadows: boolean
   fullscreen: boolean
   output: OutputResolution
+  memory: MemorySaver
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -80,6 +84,10 @@ export interface Project {
   highlights: string[]
   /** What still stops it, from the tracker. */
   blockers: string[]
+  /** The branch a git project is built from: the player's choice, else the feed's. */
+  branch: string | null
+  /** Whether the player chose `branch`. */
+  branch_chosen: boolean
   /** Possible settings for this PC (known_problems.rs); only Apply sets one. */
   advice: AdviceItem[]
   listing: {
@@ -130,6 +138,32 @@ export interface Project {
   }
 }
 
+/** Which compatibility runner starts Windows builds on a Mac. */
+export type RunnerKind = "none" | "crossover" | "wine"
+
+/** The player's runner settings, as the launcher saves them (runner.rs). */
+export interface MacRunnerChoice {
+  kind: RunnerKind
+  /** CrossOver: the bottle's name. */
+  bottle: string
+  /** Wine: its program and prefix folder. */
+  wine: string
+  prefix: string
+  /** Let the game's DLSS run through the runner's MetalFX. */
+  metalfx: boolean
+  /** NVIDIA's Streamline files for that DLSS path, from the player's own download. */
+  streamline_dir: string
+}
+
+export interface MacRunner extends MacRunnerChoice {
+  /** Why the chosen runner cannot start anything, or null. */
+  problem: string | null
+  crossover: boolean
+  bottles: string[]
+  found_wine: string | null
+  streamline_ok: boolean
+}
+
 export interface Snapshot {
   version: string
   /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
@@ -143,6 +177,12 @@ export interface Snapshot {
     game_dir: string
     workspace: string
     install_dir_custom: boolean
+    /** Where the shader and pipeline caches are; each build has its own folder inside. */
+    cache_dir: string
+    cache_dir_custom: boolean
+    /** Where builds play their saves from: the shared folder, or the install folder's data (one per build). */
+    saves_dir: string
+    saves_shared: boolean
     warm_before_play: boolean
     warm_pipelines: boolean
     launch_args: string
@@ -151,6 +191,8 @@ export interface Snapshot {
     nvidia: { busy: boolean; status: string | null; ready: boolean; got_mb: number; total_mb: number; dir: string }
     fsr_dll: string | null
     fsr_ok: boolean
+    /** Windows builds on a Mac: the compatibility runner and MetalFX. Empty off macOS. */
+    mac_runner: MacRunner
     gpu_filter: number
     show_nuked: boolean
     /** 0 VIPortLive's order, 1 name, 2 frame rate, 3 stars, 4 recent commits. */
@@ -280,6 +322,26 @@ export interface StorageView {
   }[]
 }
 
+/** An add-on for a project, as the `addons` action lists it (src-tauri/src/launcher/actions.rs, AddonView). */
+export interface AddonView {
+  id: string
+  name: string
+  summary: string
+  /** What turning it on changes, shown before the player confirms. */
+  warning: string
+  source: string
+  source_url: string | null
+  /** The porting guide, for a project the patches don't fit. */
+  guide_url: string | null
+  /** The commit the patches were cut against. */
+  base: string | null
+  /** `NAME=value` lines. */
+  switches: string[]
+  on: boolean
+  /** Whether the project's history has `base`; null when that can't be told (not installed). */
+  fits: boolean | null
+}
+
 /** The warnings a player must accept before a risky step. Mirrors the Rust whitelist. */
 export type ResponsibilityId = "import-repo" | "agent-access" | "agent-patch"
 
@@ -326,9 +388,12 @@ export type Action =
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }
   | { type: "set_project_keep_game_settings"; repo: string; value: boolean }
   | { type: "set_project_args"; repo: string; value: string | null }
+  | { type: "set_project_branch"; repo: string; value: string | null }
   | { type: "set_project_switches"; repo: string; value: string | null }
   | { type: "apply_advice"; repo: string; id: string }
   | { type: "set_script_option"; repo: string; option: keyof ScriptOptions; enabled: boolean }
+  | { type: "addons"; repo: string }
+  | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }
   | { type: "save_preset"; repo: string; name: string; include_switches: boolean }
   | { type: "apply_preset"; repo: string; name: string | null }
@@ -340,8 +405,12 @@ export type Action =
   | { type: "detected_preset"; repo: string }
   | { type: "choose_install_dir"; path: string }
   | { type: "use_default_install_dir" }
+  | { type: "choose_cache_dir"; path: string }
+  | { type: "use_default_cache_dir" }
+  | { type: "choose_saves_dir"; path: string }
+  | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   | { type: "download_update" }
@@ -356,6 +425,7 @@ export type Action =
   | { type: "clear_cache"; repo: string }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
+  | { type: "set_mac_runner"; runner: MacRunnerChoice }
   | { type: "clear_previous"; repo: string }
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }

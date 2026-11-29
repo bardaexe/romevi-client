@@ -44,10 +44,20 @@ pub enum Locale {
     En,
     ZhTw,
     ZhCn,
+    Fr,
+    Es,
+    Ru,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 3] = [Locale::En, Locale::ZhTw, Locale::ZhCn];
+    pub const ALL: [Locale; 6] = [
+        Locale::En,
+        Locale::ZhTw,
+        Locale::ZhCn,
+        Locale::Fr,
+        Locale::Es,
+        Locale::Ru,
+    ];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
     pub fn tag(self) -> &'static str {
@@ -55,6 +65,9 @@ impl Locale {
             Locale::En => "en",
             Locale::ZhTw => "zh-TW",
             Locale::ZhCn => "zh-CN",
+            Locale::Fr => "fr",
+            Locale::Es => "es",
+            Locale::Ru => "ru",
         }
     }
 
@@ -73,6 +86,9 @@ impl Locale {
         let mut parts = tag.split('-');
         match parts.next()? {
             "en" => Some(Locale::En),
+            "fr" => Some(Locale::Fr),
+            "es" => Some(Locale::Es),
+            "ru" => Some(Locale::Ru),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -123,12 +139,81 @@ pub fn localize_opt(text: Option<&str>) -> Option<String> {
 /// The catalog files, per language. Each area of the code keeps its own file
 /// so that changes in one area don't touch the others.
 const CATALOG_FILES: &[(Locale, &str, &str)] = &[
-    (Locale::ZhTw, "zh-TW/core.json", include_str!("../locales/zh-TW/core.json")),
-    (Locale::ZhTw, "zh-TW/launcher.json", include_str!("../locales/zh-TW/launcher.json")),
-    (Locale::ZhTw, "zh-TW/services.json", include_str!("../locales/zh-TW/services.json")),
-    (Locale::ZhCn, "zh-CN/core.json", include_str!("../locales/zh-CN/core.json")),
-    (Locale::ZhCn, "zh-CN/launcher.json", include_str!("../locales/zh-CN/launcher.json")),
-    (Locale::ZhCn, "zh-CN/services.json", include_str!("../locales/zh-CN/services.json")),
+    (
+        Locale::ZhTw,
+        "zh-TW/core.json",
+        include_str!("../locales/zh-TW/core.json"),
+    ),
+    (
+        Locale::ZhTw,
+        "zh-TW/launcher.json",
+        include_str!("../locales/zh-TW/launcher.json"),
+    ),
+    (
+        Locale::ZhTw,
+        "zh-TW/services.json",
+        include_str!("../locales/zh-TW/services.json"),
+    ),
+    (
+        Locale::ZhCn,
+        "zh-CN/core.json",
+        include_str!("../locales/zh-CN/core.json"),
+    ),
+    (
+        Locale::ZhCn,
+        "zh-CN/launcher.json",
+        include_str!("../locales/zh-CN/launcher.json"),
+    ),
+    (
+        Locale::ZhCn,
+        "zh-CN/services.json",
+        include_str!("../locales/zh-CN/services.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/core.json",
+        include_str!("../locales/fr/core.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/launcher.json",
+        include_str!("../locales/fr/launcher.json"),
+    ),
+    (
+        Locale::Fr,
+        "fr/services.json",
+        include_str!("../locales/fr/services.json"),
+    ),
+    (
+        Locale::Es,
+        "es/core.json",
+        include_str!("../locales/es/core.json"),
+    ),
+    (
+        Locale::Es,
+        "es/launcher.json",
+        include_str!("../locales/es/launcher.json"),
+    ),
+    (
+        Locale::Es,
+        "es/services.json",
+        include_str!("../locales/es/services.json"),
+    ),
+    (
+        Locale::Ru,
+        "ru/core.json",
+        include_str!("../locales/ru/core.json"),
+    ),
+    (
+        Locale::Ru,
+        "ru/launcher.json",
+        include_str!("../locales/ru/launcher.json"),
+    ),
+    (
+        Locale::Ru,
+        "ru/services.json",
+        include_str!("../locales/ru/services.json"),
+    ),
 ];
 
 fn catalog(locale: Locale) -> Option<&'static Catalog> {
@@ -361,22 +446,30 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn catalog_of(entries: &[(&str, &str)]) -> Catalog {
-        Catalog::new(
-            entries
-                .iter()
-                .map(|(a, b)| (a.to_string(), b.to_string())),
-        )
+        Catalog::new(entries.iter().map(|(a, b)| (a.to_string(), b.to_string())))
     }
 
     #[test]
     fn languages_follow_the_choice_then_the_system() {
         assert_eq!(resolve(Some("zh-TW"), &["en-US".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("zh-cn"), &[]), Locale::ZhCn);
-        assert_eq!(resolve(None, &["fr-FR".into(), "zh-Hant-HK".into()]), Locale::ZhTw);
+        assert_eq!(
+            resolve(None, &["de-DE".into(), "zh-Hant-HK".into()]),
+            Locale::ZhTw
+        );
         assert_eq!(resolve(None, &["zh-SG".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh_TW".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("klingon"), &["de".into()]), Locale::En);
+        assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
+        assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
+        assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
+        assert_eq!(resolve(Some("es"), &["en-US".into()]), Locale::Es);
+        assert_eq!(resolve(None, &["es-MX".into(), "en".into()]), Locale::Es);
+        assert_eq!(resolve(None, &["es_ES".into()]), Locale::Es);
+        assert_eq!(resolve(Some("ru"), &["en-US".into()]), Locale::Ru);
+        assert_eq!(resolve(None, &["ru-RU".into(), "en".into()]), Locale::Ru);
+        assert_eq!(resolve(None, &["ru_RU".into()]), Locale::Ru);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 
@@ -394,18 +487,27 @@ mod tests {
         assert_eq!(c.localize("Unknown text", 0), "Unknown text");
         // A placeholder takes as little as it can: the path stops at the first ": ".
         assert_eq!(
-            c.localize("Could not open C:\\a\\c.txt: os error 5: Access is denied.", 0),
+            c.localize(
+                "Could not open C:\\a\\c.txt: os error 5: Access is denied.",
+                0
+            ),
             "無法開啟 C:\\a\\c.txt：os error 5: Access is denied."
         );
         assert_eq!(c.localize("Install failed: Stopped", 0), "安裝失敗：已停止");
         assert_eq!(c.localize("Updated 3 days ago", 0), "3 天前更新");
         assert_eq!(c.localize("{literal} x", 0), "{字面} x");
-        assert_eq!(c.localize("Stopped\nInstall failed: x", 0), "已停止\n安裝失敗：x");
+        assert_eq!(
+            c.localize("Stopped\nInstall failed: x", 0),
+            "已停止\n安裝失敗：x"
+        );
     }
 
     #[test]
     fn placeholders_are_spelled_one_way() {
-        assert_eq!(normalize("a {size:.1} b {} {} {name:?} {{x}}").unwrap(), "a {size} b {0} {1} {name} {{x}}");
+        assert_eq!(
+            normalize("a {size:.1} b {} {} {name:?} {{x}}").unwrap(),
+            "a {size} b {0} {1} {name} {{x}}"
+        );
         assert!(pieces("open {brace").is_none());
     }
 
@@ -513,7 +615,8 @@ mod tests {
         }
         // The shipped known problems' summaries reach the window inside a message
         // ("Known problem reported for this project: {summary}"), so each is a message too.
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("known-problems/known-problems.json");
+        let manifest =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("known-problems/known-problems.json");
         let text = std::fs::read_to_string(&manifest).unwrap();
         let json: serde_json::Value = serde_json::from_str(&text).unwrap();
         for entry in json["entries"].as_array().into_iter().flatten() {
@@ -521,6 +624,26 @@ mod tests {
             let normalized = normalize(summary)
                 .unwrap_or_else(|| panic!("known-problems.json: unclosed brace in {summary:?}"));
             found.insert(normalized, "known-problems/known-problems.json".to_owned());
+        }
+        // The shipped add-ons' name, summary and warning reach the window translated
+        // (the Launch tab's add-ons), so each is a message too.
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("addons");
+        let mut manifests: Vec<PathBuf> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|e| e == "json"))
+            .collect();
+        manifests.sort();
+        for manifest in manifests {
+            let name = format!("addons/{}", manifest.file_name().unwrap().to_string_lossy());
+            let json: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+            for field in ["name", "summary", "warning"] {
+                let text = json[field].as_str().unwrap_or_default();
+                let normalized =
+                    normalize(text).unwrap_or_else(|| panic!("{name}: unclosed brace in {text:?}"));
+                found.insert(normalized, name.clone());
+            }
         }
         found
     }
@@ -542,11 +665,17 @@ mod tests {
         let mut problems = Vec::new();
         for (message, file) in &messages {
             let p = pieces(message).unwrap();
-            if p.windows(2).any(|w| matches!(w, [Piece::Slot(_), Piece::Slot(_)])) {
-                problems.push(format!("{file}: two placeholders side by side in {message:?}"));
+            if p.windows(2)
+                .any(|w| matches!(w, [Piece::Slot(_), Piece::Slot(_)]))
+            {
+                problems.push(format!(
+                    "{file}: two placeholders side by side in {message:?}"
+                ));
             }
             if matches!(p.as_slice(), [Piece::Slot(_)]) {
-                problems.push(format!("{file}: {message:?} is only a placeholder, not a message"));
+                problems.push(format!(
+                    "{file}: {message:?} is only a placeholder, not a message"
+                ));
             }
         }
         for locale in Locale::ALL.into_iter().filter(|l| *l != Locale::En) {
@@ -555,8 +684,10 @@ mod tests {
                 if *file_locale != locale {
                     continue;
                 }
-                let entries: BTreeMap<String, String> = serde_json::from_str(text)
-                    .unwrap_or_else(|e| panic!("locales/{file} is not a JSON object of strings: {e}"));
+                let entries: BTreeMap<String, String> =
+                    serde_json::from_str(text).unwrap_or_else(|e| {
+                        panic!("locales/{file} is not a JSON object of strings: {e}")
+                    });
                 for (english, translated) in entries {
                     let Some(key) = normalize(&english) else {
                         problems.push(format!("locales/{file}: unclosed brace in key {english:?}"));
@@ -585,15 +716,25 @@ mod tests {
             }
             for (message, file) in &messages {
                 if !merged.contains_key(message) {
-                    problems.push(format!("{}: {file}: no translation for {message:?}", locale.tag()));
+                    problems.push(format!(
+                        "{}: {file}: no translation for {message:?}",
+                        locale.tag()
+                    ));
                 }
             }
             for (key, (_, file)) in &merged {
                 if !messages.contains_key(key) {
-                    problems.push(format!("locales/{file}: {key:?} is no longer a message in the code"));
+                    problems.push(format!(
+                        "locales/{file}: {key:?} is no longer a message in the code"
+                    ));
                 }
             }
         }
-        assert!(problems.is_empty(), "{} catalog problems:\n{}", problems.len(), problems.join("\n"));
+        assert!(
+            problems.is_empty(),
+            "{} catalog problems:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
     }
 }

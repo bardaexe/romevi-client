@@ -13,13 +13,20 @@ export default {
   },
   /** Graphics modes (MODES in src/lib/format.ts). */
   mode: {
-    fast: { label: "Fast", detail: "Half resolution, scaled up" },
-    balanced: { label: "Balanced", detail: "Three quarters, scaled up" },
-    best: { label: "Best quality", detail: "Full resolution" },
+    fast: { label: "Fast", detail: "Series S at half scale, memory saver on: for 8 GB cards or 16 GB of RAM" },
+    balanced: { label: "Balanced", detail: "Series S at three quarters, fit to your screen" },
+    best: { label: "Best quality", detail: "Series X at full resolution, fit to your screen" },
   },
   /** Output resolutions (OUTPUTS); the others are written as numbers ("1080p"). */
   output: {
     default: "Game default",
+    screen: "Fit screen (16:9)",
+  },
+  /** Memory saver levels (MEMORY_SAVERS in src/lib/format.ts). */
+  memory: {
+    Normal: "Normal",
+    Light: "Light (16 GB of RAM)",
+    VeryLight: "Very light (softer textures)",
   },
   /** The launcher's looks (THEMES in src/lib/theme.ts). */
   theme: {

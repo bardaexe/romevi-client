@@ -28,7 +28,7 @@ export function LibraryView() {
   const project = useSelected()
   // Nothing picked: an installed project, else the best listed one.
   useEffect(() => {
-    if (project) return
+    if (project || snap.list.status === "loading") return
     const all = allProjects(snap)
     const pick = all.find((p) => p.installed) ?? snap.list.items[0] ?? all[0]
     if (pick) void run({ type: "select", repo: pick.repo })

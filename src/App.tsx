@@ -14,8 +14,9 @@ import { scheduleRefresh, useStore } from "@/lib/store"
 
 export function App() {
   const t = useT()
-  const snap = useStore((s) => s.snap)
-  const mac = (snap?.brand.platform ?? platformName()) === "macos"
+  // Only whether a snapshot came and the platform: the window's frame is not drawn again for every snapshot.
+  const ready = useStore((s) => s.snap !== null)
+  const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const view = useStore((s) => s.view)
   useEffect(() => {
     let off: (() => void) | undefined
@@ -43,11 +44,11 @@ export function App() {
             <TopNav onArt={view === "library"} />
           </div>
           {view === "library" ? (
-            snap ? <LibraryView /> : <LibrarySkeleton />
+            ready ? <LibraryView /> : <LibrarySkeleton />
           ) : (
             // Other pages scroll below the nav, not under it.
             <div className="h-full border-t-0 pt-[80px]">
-              <div className="h-full border-t border-line">{!snap ? null : view === "mods" ? <ModsView /> : <SettingsView />}</div>
+              <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : <SettingsView />}</div>
             </div>
           )}
         </main>

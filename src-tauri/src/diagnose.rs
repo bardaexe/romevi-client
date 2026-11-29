@@ -194,6 +194,14 @@ fn hashes_near(lines: &[&str], start: usize, window: usize) -> Vec<String> {
     found
 }
 
+/// The file types a project's Agility version or hash may sit in: source, scripts,
+/// build manifests (MSBuild, CMake, Cargo), config and docs.
+const PROJECT_TEXT_EXTENSIONS: &[&str] = &[
+    "rs", "ps1", "cmd", "bat", "sh", "py", "js", "ts", "cs", "cpp", "cc", "c", "h", "hpp", "lua",
+    "toml", "json", "yml", "yaml", "ini", "cfg", "xml", "props", "targets", "csproj", "vcxproj",
+    "sln", "cmake", "md", "txt",
+];
+
 /// A project's own text files (source, scripts, manifests), capped so a large repo is
 /// still cheap to scan.
 fn project_text_files(repo: &Path) -> Vec<PathBuf> {
@@ -217,10 +225,15 @@ fn project_text_files(repo: &Path) -> Vec<PathBuf> {
                 ) {
                     walk(&path, depth - 1, left, files);
                 }
-            } else if matches!(
-                path.extension().and_then(|e| e.to_str()),
-                Some("rs" | "ps1" | "cmd" | "bat" | "toml" | "json" | "txt")
-            ) {
+            } else if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|ext| {
+                    PROJECT_TEXT_EXTENSIONS
+                        .iter()
+                        .any(|known| ext.eq_ignore_ascii_case(known))
+                })
+            {
                 *left -= 1;
                 files.push(path);
             }
@@ -446,8 +459,7 @@ fn resolve_package(
         .ok_or("The expected Agility files name no D3D12Core.dll.")?
         .1;
     let dir = cache.join("D3D12");
-    if cached_core(cache)
-        .is_some_and(|cached| core_shas.contains(&cached))
+    if cached_core(cache).is_some_and(|cached| core_shas.contains(&cached))
         && agility_folder_ok(&dir, agility)
     {
         log(format!("Using the checked copy in {}.", dir.display()));
@@ -506,8 +518,11 @@ fn resolve_package(
             actual.push((name.clone(), vec![got]));
             write_verified(&dir.join(name), &bytes, &sha256(&bytes), log)?;
         }
-        std::fs::write(cache.join("package.txt"), format!("{core_hash}\n{version}\n"))
-            .map_err(|error| format!("Could not record the package: {error}"))?;
+        std::fs::write(
+            cache.join("package.txt"),
+            format!("{core_hash}\n{version}\n"),
+        )
+        .map_err(|error| format!("Could not record the package: {error}"))?;
         if !agility_folder_ok(&dir, &actual) {
             return Err("The downloaded D3D12 Agility SDK files did not pass the check.".into());
         }
@@ -538,25 +553,28 @@ fn resolve_package(
     }
 
     // Fall back to Microsoft's list, newest first, when the project named no version
-    // or the one it named is gone.
+    // or the one it named is gone. Every version is tried: the project's hash may belong
+    // to an older package than the newest few.
     log("Reading Microsoft's package versions for the project's files.".to_string());
-    let mut scanned = 0;
     for version in package_versions()? {
-        if scanned >= 40 {
-            break;
-        }
         if version.is_empty() || tried.contains(&version) {
             continue;
         }
-        scanned += 1;
         tried.push(version.clone());
         if let Some(result) = attempt(&version)? {
             return Ok(result);
         }
     }
+    let wanted: Vec<String> = core_shas
+        .iter()
+        .map(|sha| sha.chars().take(12).collect())
+        .collect();
     Err(format!(
-        "No Microsoft D3D12 Agility SDK package among the {} tried holds the project's files.",
-        tried.len()
+        "No Microsoft D3D12 Agility SDK package among the {} tried has a D3D12Core.dll \
+         matching the project's hash ({}). The project's build may name a version the \
+         launcher cannot read; ask its maker for the Microsoft.Direct3D.D3D12 version.",
+        tried.len(),
+        wanted.join(" or ")
     ))
 }
 
@@ -969,9 +987,10 @@ pub(crate) fn preflight(check: &Check) -> Vec<Finding> {
             ) {
                 let name = entry.switch_name();
                 let named = found.iter().any(|f| {
-                    f.data
-                        .as_deref()
-                        .is_some_and(|data| data.lines().any(|line| line.split('=').next() == Some(name)))
+                    f.data.as_deref().is_some_and(|data| {
+                        data.lines()
+                            .any(|line| line.split('=').next() == Some(name))
+                    })
                 });
                 if named {
                     continue;
@@ -1003,7 +1022,9 @@ pub(crate) fn preflight(check: &Check) -> Vec<Finding> {
             check.repo_dir.file_name().and_then(|name| name.to_str()),
             crate::known_problems::shipped(),
         ) {
-            for entry in crate::known_problems::advice_for(&manifest, slug, hardware, check.switches) {
+            for entry in
+                crate::known_problems::advice_for(&manifest, slug, hardware, check.switches)
+            {
                 let Some(advice) = &entry.advice else {
                     continue;
                 };
@@ -1124,6 +1145,18 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             advice: None,
         });
     }
+    // KLBF Lab (v26.11.9 on) refuses a `run` its own launcher did not start, by its author's
+    // choice. The launcher respects that and does not start it as its own launcher would.
+    if has(&["starts only from its own launcher"]) {
+        found.push(Finding {
+            title: "This build starts only from its own launcher.".to_string(),
+            detail: "Its author made it refuse other launchers, so VILauncher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        });
+    }
     // The game's own crash reporter prints this when its code stops on an exception before
     // or while the title starts. The usual cause is an experimental switch.
     if has(&["VIctory: unhandled exception"]) {
@@ -1163,7 +1196,7 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
     if has(&["out of memory", "0x8007000E"]) {
         found.push(Finding {
             title: "The game ran out of memory.".to_string(),
-            detail: "Fix and verify lowers the render scale, turns on the texture fix and lowers a 1440p or 4K output to 1080p.".to_string(),
+            detail: "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.".to_string(),
             fix: Some(FIX_GRAPHICS_MEMORY),
             heavy: false,
             data: None,
@@ -1383,7 +1416,10 @@ mod tests {
             versions_in("Microsoft.Direct3D.D3D12 1.614.1, D3D12Core.dll 1.614.1.0"),
             vec!["1.614.1"]
         );
-        assert_eq!(versions_in("param([string]$Version = '1.620.2')"), vec!["1.620.2"]);
+        assert_eq!(
+            versions_in("param([string]$Version = '1.620.2')"),
+            vec!["1.620.2"]
+        );
         assert!(versions_in("Windows 11 22H2 build 22623, D3D12 1.0.0").is_empty());
 
         let root = temp("versions");
@@ -1397,6 +1433,61 @@ mod tests {
         // A stray version that names neither the package nor a DLL is not picked up.
         std::fs::write(root.join("notes.txt"), "built against runtime 1.700.0\n").unwrap();
         assert_eq!(pinned_versions(&root), vec!["1.614.1"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn victory_nvidia_fetch_script_is_read_with_its_version_and_dll_hash_first() {
+        // scripts/get-d3d12.ps1 of trustno1-coder/VIctory-NVIDIA (df2daaf and later): the
+        // DLL's hash must come first after its name, and the package's version must be
+        // read so the launcher tries Microsoft's 1.614.1 package before the newest list.
+        let root = temp("victory-nvidia");
+        std::fs::write(
+            root.join("get-d3d12.ps1"),
+            "param(\n\
+             \x20   [string]$Version = '1.614.1',\n\
+             \x20   [string]$To = ''\n\
+             )\n\
+             # The SHA-256 of the copies tested: D3D12Core.dll 1.614.1.0 first, since launchers take the first hash after\n\
+             # that name as the DLL's (VILauncher's \"Fix and verify\" took the package's and then refused every package).\n\
+             $core = '8A23D826B25B4329522FF451CB52B7F2B34D7F2913CFEB878371CE8BD765FE2D'\n\
+             # The package it comes in, Microsoft.Direct3D.D3D12 1.614.1.\n\
+             $package = '9880AA91602DD51DD6CF7911A2BCA7A2323513B15338573CDE014B3356EEAFF2'\n\
+             $url = \"https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/$Version/microsoft.direct3d.d3d12.$Version.nupkg\"\n",
+        )
+        .unwrap();
+        assert_eq!(pinned_versions(&root), vec!["1.614.1"]);
+        let agility = agility_from_project(&root);
+        assert_eq!(agility.len(), 1);
+        assert_eq!(agility[0].0, "D3D12Core.dll");
+        let core = "8a23d826b25b4329522ff451cb52b7f2b34d7f2913cfeb878371ce8bd765fe2d";
+        let package = "9880aa91602dd51dd6cf7911a2bca7a2323513b15338573cde014b3356eeaff2";
+        assert_eq!(agility[0].1[0], core);
+        assert!(agility[0].1.iter().any(|sha| sha == package));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_version_in_an_msbuild_or_source_file_is_read() {
+        // A Visual Studio project names its package in a .csproj or .props file, and a
+        // C++ build may name it in a header; neither extension was scanned before.
+        let root = temp("msbuild");
+        std::fs::write(
+            root.join("Game.vcxproj"),
+            "<PackageReference Include=\"Microsoft.Direct3D.D3D12\" Version=\"1.616.0\" />\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("d3d12.h"),
+            "// Microsoft.Direct3D.D3D12 1.617.2 is the one built against.\n",
+        )
+        .unwrap();
+        // A binary-looking file type is still ignored.
+        std::fs::write(root.join("art.png"), "Microsoft.Direct3D.D3D12 1.999.0\n").unwrap();
+        // The order of the files is not fixed, so compare the set.
+        let mut found = pinned_versions(&root);
+        found.sort();
+        assert_eq!(found, vec!["1.616.0", "1.617.2"]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1695,7 +1786,23 @@ mod tests {
         assert_eq!(hint.fix, Some(FIX_AGILITY));
         // Unrelated log lines do not raise it.
         let other = vec!["shader model 6.5 compiled".to_string()];
-        assert!(!from_log(&other).iter().any(|f| f.title.contains("shader model 6.6")));
+        assert!(!from_log(&other)
+            .iter()
+            .any(|f| f.title.contains("shader model 6.6")));
+    }
+
+    #[test]
+    fn a_build_that_refuses_other_launchers_is_named_without_a_fix() {
+        // KLBF Lab v26.11.9's text on stderr when `run` has no KLBF_LAUNCHER.
+        let lines = vec![
+            "KLBF Lab starts only from its own launcher: it prepares the shaders and settings the game needs.".to_string(),
+        ];
+        let found = from_log(&lines);
+        let hint = found
+            .iter()
+            .find(|f| f.title.contains("its own launcher"))
+            .expect("an own-launcher finding");
+        assert_eq!(hint.fix, None);
     }
 
     #[test]
@@ -1708,7 +1815,9 @@ mod tests {
             .expect("an unhandled exception finding");
         assert_eq!(hint.fix, None);
         assert!(hint.detail.contains("Launch options"));
-        assert!(!from_log(&["all good".to_string()]).iter().any(|f| f.title.contains("unhandled exception")));
+        assert!(!from_log(&["all good".to_string()])
+            .iter()
+            .any(|f| f.title.contains("unhandled exception")));
     }
 
     #[test]
@@ -1786,7 +1895,9 @@ mod tests {
                 && f.title.contains("does not load the D3D12 Agility SDK")),
             cfg!(windows)
         );
-        assert!(!preflight(&check).iter().any(|f| f.title.contains("missing or not the expected")));
+        assert!(!preflight(&check)
+            .iter()
+            .any(|f| f.title.contains("missing or not the expected")));
         std::fs::remove_dir_all(root).unwrap();
     }
 

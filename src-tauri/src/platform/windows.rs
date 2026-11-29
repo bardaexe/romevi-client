@@ -22,6 +22,25 @@ pub(super) fn commit_charge() -> Option<super::CommitCharge> {
     super::commit_from_pages(info.CommitLimit, info.CommitTotal, info.PageSize)
 }
 
+/// The main display's size in real pixels. Read from its display mode, which does not depend on
+/// whether this process is DPI aware: the window is, but `--fix` runs without one, and there
+/// `GetSystemMetrics` would give a scaled size (2560x1440 for a 4K screen at 150%).
+pub(super) fn primary_screen() -> Option<(u32, u32)> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+    };
+    // SAFETY: DEVMODEW is plain data; dmSize tells the call which version of it is passed, and a
+    // null device name means the display the system calls primary.
+    let mode = unsafe {
+        let mut mode: DEVMODEW = std::mem::zeroed();
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        (EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) != 0)
+            .then_some(mode)
+    }?;
+    let (width, height) = (mode.dmPelsWidth, mode.dmPelsHeight);
+    (width > 0 && height > 0).then_some((width, height))
+}
+
 /// Free bytes on the volume holding `dir`, read with `fsutil`.
 pub(super) fn free_bytes(dir: &Path) -> Option<u64> {
     let drive: String = dir
@@ -120,13 +139,11 @@ pub(super) fn drive_connected(dir: &Path) -> bool {
     }
 }
 
-/// Whether a Visual Studio install (any edition, Build Tools too) has the
-/// 64-bit C++ linker.
-pub(super) fn build_tools_installed() -> bool {
+/// Every Visual Studio install folder: the installer's own list, else the usual folders.
+fn vs_roots() -> Vec<PathBuf> {
     fn env_path(var: &str) -> Option<PathBuf> {
         std::env::var_os(var).map(PathBuf::from)
     }
-    // Every Visual Studio install, from the installer's own list, else the usual folders.
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Some(pf86) = env_path("ProgramFiles(x86)") {
         let vswhere = pf86
@@ -163,20 +180,69 @@ pub(super) fn build_tools_installed() -> bool {
             }
         }
     }
-    roots.iter().any(|root| {
-        std::fs::read_dir(root.join("VC").join("Tools").join("MSVC"))
+    roots
+}
+
+/// Whether a Visual Studio install has the 64-bit C++ linker in it.
+fn has_linker(root: &Path) -> bool {
+    std::fs::read_dir(root.join("VC").join("Tools").join("MSVC"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|v| {
+            v.path()
+                .join("bin")
+                .join("Hostx64")
+                .join("x64")
+                .join("link.exe")
+                .is_file()
+        })
+}
+
+/// Whether a Visual Studio install (any edition, Build Tools too) has the
+/// 64-bit C++ linker.
+pub(super) fn build_tools_installed() -> bool {
+    vs_roots().iter().any(|root| has_linker(root))
+}
+
+/// The `vcvars64.bat` of a Visual Studio install.
+fn vcvars(root: &Path) -> PathBuf {
+    root.join("VC")
+        .join("Auxiliary")
+        .join("Build")
+        .join("vcvars64.bat")
+}
+
+/// The environment of a developer prompt for the 64-bit C++ tools (`vcvars64.bat`),
+/// read once. Rust links through `link.exe` on the `PATH` and needs the Windows SDK's
+/// library folders in `LIB`; a program started from a plain shell has neither, so the
+/// build fails with "linker `link.exe` not found" even though Visual Studio is there.
+pub(super) fn msvc_env() -> Option<Vec<(String, String)>> {
+    static ENV: std::sync::OnceLock<Option<Vec<(String, String)>>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| {
+        let root = vs_roots()
             .into_iter()
-            .flatten()
-            .flatten()
-            .any(|v| {
-                v.path()
-                    .join("bin")
-                    .join("Hostx64")
-                    .join("x64")
-                    .join("link.exe")
-                    .is_file()
-            })
+            .find(|root| has_linker(root) && vcvars(root).is_file())?;
+        let bat = vcvars(&root);
+        use std::os::windows::process::CommandExt;
+        let mut c = Command::new("cmd");
+        c.raw_arg(format!("/d /c \"call \"{}\" >nul && set\"", bat.display()))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        hide_window(&mut c);
+        let output = c.output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let vars: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .filter(|(key, _)| !key.is_empty() && !key.starts_with('='))
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        (vars.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"))).then_some(vars)
     })
+    .clone()
 }
 
 /// Unused on Windows but kept so both modules have the same helpers.

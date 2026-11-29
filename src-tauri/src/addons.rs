@@ -99,7 +99,8 @@ impl Addon {
                 return Err(format!("{} has no {what}", self.id));
             }
         }
-        if !self.source.repo.starts_with("https://") || self.source.repo.contains(char::is_whitespace)
+        if !self.source.repo.starts_with("https://")
+            || self.source.repo.contains(char::is_whitespace)
         {
             return Err(format!("{}: the source must be an https address", self.id));
         }
@@ -137,8 +138,15 @@ impl Addon {
                 return Err(format!("{}: \"{key}\" is not a VICTORY_* switch", self.id));
             }
         }
-        if self.args.iter().any(|arg| arg.is_empty() || arg.contains(['\n', '\r'])) {
-            return Err(format!("{}: launch arguments must be single words", self.id));
+        if self
+            .args
+            .iter()
+            .any(|arg| arg.is_empty() || arg.contains(['\n', '\r']))
+        {
+            return Err(format!(
+                "{}: launch arguments must be single words",
+                self.id
+            ));
         }
         Ok(())
     }
@@ -205,10 +213,18 @@ pub fn switch_value(text: &str, key: &str) -> Option<String> {
 pub fn restore_switches(current: &str, prior: &BTreeMap<String, Option<String>>) -> String {
     let mut lines: Vec<String> = current
         .lines()
-        .filter(|line| !line.split_once('=').is_some_and(|(key, _)| prior.contains_key(key.trim())))
+        .filter(|line| {
+            !line
+                .split_once('=')
+                .is_some_and(|(key, _)| prior.contains_key(key.trim()))
+        })
         .map(str::to_owned)
         .collect();
-    lines.extend(prior.iter().filter_map(|(key, value)| value.as_ref().map(|v| format!("{key}={v}"))));
+    lines.extend(
+        prior
+            .iter()
+            .filter_map(|(key, value)| value.as_ref().map(|v| format!("{key}={v}"))),
+    );
     lines.join("\n")
 }
 
@@ -276,18 +292,47 @@ pub fn fetch_source(addon: &Addon, cache: &Path) -> Result<PathBuf, String> {
                 .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
         }
         let mut c = tools::git();
-        c.args(["clone", "--quiet", "--"]).arg(&addon.source.repo).arg(cache);
-        git_output(c).map_err(|error| format!("could not download {}: {error}", addon.source.repo))?;
+        c.args(["clone", "--quiet", "--"])
+            .arg(&addon.source.repo)
+            .arg(cache);
+        let source = &addon.source.repo;
+        git_output(c).map_err(|error| msg!("Could not download {source}: {error}"))?;
     }
+    let source = &addon.source.repo;
     git(cache, &["fetch", "--quiet", "origin"])
-        .map_err(|error| format!("could not update {}: {error}", addon.source.repo))?;
-    git(cache, &["checkout", "--quiet", "--detach", &addon.source.reference]).map_err(|error| {
-        format!(
-            "{} has no commit {}: {error}",
-            addon.source.repo, addon.source.reference
-        )
+        .map_err(|error| msg!("Could not update {source}: {error}"))?;
+    git(
+        cache,
+        &["checkout", "--quiet", "--detach", &addon.source.reference],
+    )
+    .map_err(|error| {
+        let commit = &addon.source.reference;
+        msg!("{source} has no commit {commit}: {error}")
     })?;
     Ok(cache.to_path_buf())
+}
+
+/// Whether the add-on's patches were made for this project: its history has the commit
+/// the patches were cut against. None when that cannot be told (no patches or no base,
+/// or the project is not a Git checkout yet). A project without the base almost never
+/// takes the series: `git am` finds neither the context nor the blobs for a three-way merge.
+pub fn fits(repo: &Path, addon: &Addon) -> Option<bool> {
+    let base = addon.patches.as_ref()?.base.as_deref()?;
+    if !repo.join(".git").exists() {
+        return None;
+    }
+    Some(git(repo, &["cat-file", "-e", &format!("{base}^{{commit}}")]).is_ok())
+}
+
+/// A web page for a file of the source at the pinned commit, when the source is on GitHub.
+pub fn source_page(addon: &Addon, path: Option<&str>) -> Option<String> {
+    let repo = addon.source.repo.strip_prefix("https://github.com/")?;
+    let repo = repo.trim_end_matches('/').trim_end_matches(".git");
+    let reference = &addon.source.reference;
+    Some(match path {
+        Some(path) => format!("https://github.com/{repo}/blob/{reference}/{path}"),
+        None => format!("https://github.com/{repo}/tree/{reference}"),
+    })
 }
 
 /// The branch the project is on, or its commit when it is detached.
@@ -324,10 +369,10 @@ fn patch_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 /// An add-on with no patches only records where the project was.
 pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, String> {
     if has_changes(repo)? {
-        return Err(
+        return Err(msg_str!(
             "The project has uncommitted changes. Save or discard them before turning on an add-on."
-                .into(),
-        );
+        )
+        .into());
     }
     let original = current_ref(repo)?;
     let Some(patches) = &addon.patches else {
@@ -338,12 +383,25 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
     };
     let files = patch_files(&source.join(&patches.dir))?;
     let branch = format!("vilauncher/{}", addon.id);
-    if git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
+    if git(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok()
+    {
         // Our branch from an earlier turn-on: keep what is on it (the player may have
         // committed there), as long as it still has the add-on's commits on the original.
-        let ahead = git(repo, &["rev-list", "--count", &format!("{original}..{branch}")])?;
+        let ahead = git(
+            repo,
+            &["rev-list", "--count", &format!("{original}..{branch}")],
+        )?;
         if ahead == "0" {
-            return Err(format!(
+            return Err(msg!(
                 "The branch {branch} exists without the add-on's commits. Delete it, then turn the add-on on again."
             ));
         }
@@ -376,14 +434,15 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
             let _ = git(repo, &["am", "--abort"]);
             let _ = git(repo, &["checkout", "--quiet", &original]);
             let _ = git(repo, &["branch", "-D", &branch]);
-            let guide = addon
-                .guide
-                .as_deref()
-                .map(|guide| format!(" To port it by hand, read {guide} in {}.", addon.source.repo))
-                .unwrap_or_default();
-            Err(format!(
-                "The add-on's patches do not apply to this project, so nothing was changed ({error}).{guide}"
-            ))
+            let source = &addon.source.repo;
+            Err(match addon.guide.as_deref() {
+                Some(guide) => msg!(
+                    "The add-on's patches do not apply to this project, so nothing was changed. To port them by hand, read {guide} in {source}. Git said: {error}"
+                ),
+                None => msg!(
+                    "The add-on's patches do not apply to this project, so nothing was changed. Git said: {error}"
+                ),
+            })
         }
     }
 }
@@ -395,15 +454,15 @@ pub fn remove(repo: &Path, applied: &Applied) -> Result<(), String> {
         return Ok(());
     }
     if has_changes(repo)? {
-        return Err(
+        return Err(msg_str!(
             "The project has uncommitted changes on the add-on's branch. Save or discard them before turning the add-on off."
-                .into(),
-        );
+        )
+        .into());
     }
     if current_ref(repo)? != applied.branch {
-        return Err(format!(
-            "The project is not on {} now, so the add-on stays on. Switch the project back to {} to turn it off.",
-            applied.branch, applied.branch
+        let branch = &applied.branch;
+        return Err(msg!(
+            "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off."
         ));
     }
     git(repo, &["checkout", "--quiet", &applied.original]).map(|_| ())
@@ -422,7 +481,9 @@ mod tests {
 
     fn run_git(dir: &Path, args: &[&str]) -> String {
         let mut c = Command::new("git");
-        c.current_dir(dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
+        c.current_dir(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args);
         git_output(c).unwrap()
     }
 
@@ -488,7 +549,10 @@ mod tests {
         .into();
         let applied = with_switches("VICTORY_GLOBAL=1\nVICTORY_A=40", &on, true);
         assert_eq!(switch_value(&applied, "VICTORY_A").as_deref(), Some("60"));
-        assert_eq!(restore_switches(&applied, &prior), "VICTORY_GLOBAL=1\nVICTORY_A=40");
+        assert_eq!(
+            restore_switches(&applied, &prior),
+            "VICTORY_GLOBAL=1\nVICTORY_A=40"
+        );
     }
 
     #[test]
@@ -518,7 +582,17 @@ mod tests {
         run_git(&source, &["commit", "-qam", "Add a line"]);
         let patch_dir = source.join("patches");
         std::fs::create_dir_all(&patch_dir).unwrap();
-        run_git(&source, &["format-patch", "-q", "-1", "HEAD", "-o", patch_dir.to_str().unwrap()]);
+        run_git(
+            &source,
+            &[
+                "format-patch",
+                "-q",
+                "-1",
+                "HEAD",
+                "-o",
+                patch_dir.to_str().unwrap(),
+            ],
+        );
         run_git(&source, &["add", "patches"]);
         run_git(&source, &["commit", "-q", "-m", "Patches for the add-on"]);
         let pinned = run_git(&source, &["rev-parse", "HEAD"]);
@@ -537,13 +611,19 @@ mod tests {
         let applied = apply(&project, &addon, &source_cache).unwrap();
         assert_eq!(applied.original, "main");
         assert_eq!(applied.branch, "vilauncher/test-addon");
-        assert_eq!(run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]), "vilauncher/test-addon");
+        assert_eq!(
+            run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
+            "vilauncher/test-addon"
+        );
         // Git on Windows may write CRLF line endings; compare the text, not the bytes.
         let text = |path: PathBuf| std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         assert_eq!(text(project.join("engine.txt")), "one\ntwo\n");
 
         remove(&project, &applied).unwrap();
-        assert_eq!(run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+        assert_eq!(
+            run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
+            "main"
+        );
         assert_eq!(text(project.join("engine.txt")), "one\n");
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -554,25 +634,47 @@ mod tests {
         let source = root.join("source");
         std::fs::create_dir_all(&source).unwrap();
         run_git(&source, &["init", "-q", "-b", "main"]);
-        std::fs::write(source.join("engine.txt"), "one
-").unwrap();
+        std::fs::write(
+            source.join("engine.txt"),
+            "one
+",
+        )
+        .unwrap();
         run_git(&source, &["add", "."]);
         run_git(&source, &["commit", "-q", "-m", "base"]);
-        std::fs::write(source.join("engine.txt"), "one
+        std::fs::write(
+            source.join("engine.txt"),
+            "one
 two
-").unwrap();
+",
+        )
+        .unwrap();
         run_git(&source, &["commit", "-qam", "Add a line"]);
         let patch_dir = source.join("patches");
         std::fs::create_dir_all(&patch_dir).unwrap();
-        run_git(&source, &["format-patch", "-q", "-1", "HEAD", "-o", patch_dir.to_str().unwrap()]);
+        run_git(
+            &source,
+            &[
+                "format-patch",
+                "-q",
+                "-1",
+                "HEAD",
+                "-o",
+                patch_dir.to_str().unwrap(),
+            ],
+        );
         run_git(&source, &["add", "patches"]);
         run_git(&source, &["commit", "-q", "-m", "Patches for the add-on"]);
         let pinned = run_git(&source, &["rev-parse", "HEAD"]);
         let project = root.join("project");
         std::fs::create_dir_all(&project).unwrap();
         run_git(&project, &["init", "-q", "-b", "main"]);
-        std::fs::write(project.join("engine.txt"), "one
-").unwrap();
+        std::fs::write(
+            project.join("engine.txt"),
+            "one
+",
+        )
+        .unwrap();
         run_git(&project, &["add", "."]);
         run_git(&project, &["commit", "-q", "-m", "base"]);
 
@@ -582,12 +684,19 @@ two
 
         let first = apply(&project, &addon, &source_cache).unwrap();
         // The player works on the add-on's branch and commits there.
-        std::fs::write(project.join("mine.txt"), "mine
-").unwrap();
+        std::fs::write(
+            project.join("mine.txt"),
+            "mine
+",
+        )
+        .unwrap();
         run_git(&project, &["add", "mine.txt"]);
         run_git(&project, &["commit", "-q", "-m", "Player work"]);
         remove(&project, &first).unwrap();
-        assert_eq!(run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+        assert_eq!(
+            run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
+            "main"
+        );
 
         // Turning it on again reuses the branch: the player's commit is still there.
         let again = apply(&project, &addon, &source_cache).unwrap();
@@ -598,6 +707,40 @@ two
             "Player work"
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_project_fits_only_when_its_history_has_the_patch_base() {
+        let root = temp("fits");
+        run_git(&root, &["init", "-q", "-b", "main"]);
+        std::fs::write(root.join("engine.txt"), "one\n").unwrap();
+        run_git(&root, &["add", "."]);
+        run_git(&root, &["commit", "-q", "-m", "base"]);
+        let base = run_git(&root, &["rev-parse", "HEAD"]);
+        let mut addon = parse(&manifest(Some("patches"), &base, &[])).unwrap();
+        addon.patches.as_mut().unwrap().base = Some(base[..10].to_string());
+        assert_eq!(fits(&root, &addon), Some(true));
+        addon.patches.as_mut().unwrap().base = Some("0123456789abcdef".into());
+        assert_eq!(fits(&root, &addon), Some(false));
+        addon.patches.as_mut().unwrap().base = None;
+        assert_eq!(fits(&root, &addon), None);
+        assert_eq!(fits(&root.join("not-a-repo"), &addon), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn source_pages_point_at_the_pinned_commit_on_github() {
+        let mut addon = parse(&manifest(None, "85c86c1", &[])).unwrap();
+        assert_eq!(source_page(&addon, Some("AGENTS.md")), None);
+        addon.source.repo = "https://github.com/someone/stack.git".into();
+        assert_eq!(
+            source_page(&addon, Some("AGENTS.md")).as_deref(),
+            Some("https://github.com/someone/stack/blob/85c86c1/AGENTS.md")
+        );
+        assert_eq!(
+            source_page(&addon, None).as_deref(),
+            Some("https://github.com/someone/stack/tree/85c86c1")
+        );
     }
 
     #[test]
@@ -613,7 +756,17 @@ two
         run_git(&source, &["commit", "-qam", "Add a line"]);
         let patch_dir = source.join("patches");
         std::fs::create_dir_all(&patch_dir).unwrap();
-        run_git(&source, &["format-patch", "-q", "-1", "HEAD", "-o", patch_dir.to_str().unwrap()]);
+        run_git(
+            &source,
+            &[
+                "format-patch",
+                "-q",
+                "-1",
+                "HEAD",
+                "-o",
+                patch_dir.to_str().unwrap(),
+            ],
+        );
         run_git(&source, &["add", "patches"]);
         run_git(&source, &["commit", "-q", "-m", "Patches for the add-on"]);
         let pinned = run_git(&source, &["rev-parse", "HEAD"]);
@@ -632,7 +785,10 @@ two
 
         let error = apply(&project, &addon, &source_cache).unwrap_err();
         assert!(error.contains("PORT.md"), "{error}");
-        assert_eq!(run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+        assert_eq!(
+            run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
+            "main"
+        );
         assert!(run_git(&project, &["branch", "--list", "vilauncher/*"]).is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
