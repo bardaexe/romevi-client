@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **Brazilian Portuguese and Hungarian:** the window now speaks Português (Brasil) and Magyar, chosen from the system language or under *Settings → Appearance → Language*. Any `pt` system language uses Brazilian Portuguese (#91, thanks @ySKELLETONX; #93, thanks @akosd127).
 - **Mods for VIctory-NVIDIA** (*Settings → Mods & controls*, Windows): VIctory-NVIDIA v2026.11.29.01 loads every DLL in `%LOCALAPPDATA%ictorymods` at each start (its PR #1892). The launcher lists them, adds a DLL, turns one off (renamed to `.dll.off`, which the game skips) or on again, removes one, and opens the folder. It never downloads or runs a mod itself, and never overwrites one. Screenshot mode hides the folder's path.
 - **Memory saver on VIctory-NVIDIA:** most of its switches are KLBF Lab's, which this build does not read. On a `victory play` start it now also sends the ones the build does read for the same need, from its docs/windows-memory.md: two pipeline workers (Light and up), and a smaller VRAM reserve for later render targets, given back once they settle (Very light). A value of your own always wins.
 - **Short of Windows memory, told apart:** when the game's memory guard reports the commit limit (RAM and page file) and the driver refuses pipelines with `0x8007000E`, Fix and verify says the PC is short, not the card, and how to let Windows manage the page file. Its fix turns on Series S and the memory saver, and leaves the render scale and output alone. For VIctory-NVIDIA on 16 GB of RAM, two pipeline workers is offered as a possible setting when a start does not already send it.
@@ -19,6 +20,11 @@ The release notes for each tag are taken from the section for that version.
 - **F1 menu on VIctory-NVIDIA:** the launcher no longer closes the game whenever the F1 menu saves a choice. That build applies its choices and restarts itself for those that need it; the launcher's own watcher closed it even for choices applied at once.
 - **Fewer `--help` runs:** the launcher asks a build what it offers once per program file, not before every check and start (seconds each through Wine or CrossOver).
 - **Agent tool:** `status` said a VIctory-NVIDIA build was not installed. The project has a `diag` profile, and the tool looked for the program there; the launcher builds `release`, as the tool now does too.
+- **VIctory builds whose program has another name:** a fork whose `victory` package builds a program under its own name (SlaktarnVI's `valhalla`) is now built, recorded and played as a VIctory build. Before, Play said it was not installed and Fix and verify blamed antivirus (#69, #88; #92, thanks @ySKELLETONX).
+
+### Thanks
+- **@ySKELLETONX**: the Brazilian Portuguese translation (#91), and playing VIctory builds whose program has another name (#92).
+- **@akosd127**: the Hungarian translation (#93).
 
 ## 1.2.2
 
