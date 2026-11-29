@@ -76,5 +76,7 @@ export default {
     downloading: "Загрузка {tag}",
     ready: "{tag} готов к установке",
     restart: "Перезапустить сейчас",
+    failed: "Не удалось обновиться до {tag}",
+    page: "Страница загрузки",
   },
 } as const

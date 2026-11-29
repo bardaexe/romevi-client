@@ -69,5 +69,7 @@ export default {
     downloading: "正在下载 {tag}",
     ready: "{tag} 已就绪",
     restart: "立即重启",
+    failed: "无法更新到 {tag}",
+    page: "下载页面",
   },
 } satisfies Translation<typeof en>

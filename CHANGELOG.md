@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### Fixed
+- **Launcher update:** pressing Update no longer makes the update card disappear with nothing happening. The card now stays through the download and shows **Restart now** when the new version is ready; before, the window lost the version's name once the download started, so that button never appeared. A failed download says why and offers Try again and the download page.
 - **Fix and verify after a rebuild:** when the build finishes but its program is missing, the launcher says where it expected it and suggests checking antivirus, instead of telling you to press Install.
 - **Linux builds of Windows-only games:** a build that fails because the project uses Windows-only libraries now says so in the log, instead of only showing the compiler's error.
 

@@ -66,8 +66,22 @@ export function LauncherUpdate() {
     return (
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.ready", { tag })}</p>
+        {u.restart_error && <p className="mt-1 text-caption text-fg-3">{u.restart_error}</p>}
         <div className="mt-2">
           <Button size="sm" variant="primary" onClick={() => void run({ type: "restart_to_update" })}>{t("shell.update.restart")}</Button>
+        </div>
+      </Card>
+    )
+  }
+  // A download that failed says why, and can be tried again or fetched from the Releases page.
+  if (u.state === "failed") {
+    return (
+      <Card>
+        <p className="text-caption text-fg-2">{t("shell.update.failed", { tag })}</p>
+        {u.error && <p className="mt-1 text-caption text-fg-3">{u.error}</p>}
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <Button size="sm" variant="primary" onClick={() => void run({ type: "download_update" })}>{t("common.retry")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("shell.update.page")}</Button>
         </div>
       </Card>
     )
