@@ -32,6 +32,8 @@
   "could not remove {path}: {error}": "no se pudo eliminar {path}: {error}",
   "Warming up shaders and pipelines (this can take hours)": "Precompilando shaders y pipelines (esto puede tardar horas)",
   "Warming up shaders (the first time takes minutes)": "Precompilando shaders (la primera vez tarda minutos)",
+  "Preparing the game's shaders for this build (once per build)": "Preparando los shaders del juego para esta compilación (una vez por compilación)",
+  "Preparing the pipelines of earlier runs (only new ones)": "Preparando los pipelines de partidas anteriores (solo los nuevos)",
   "Installing {what} (this can take a while)": "Instalando {what} (esto puede tardar un rato)",
   "Waiting for the Command Line Tools installer": "Esperando al instalador de las herramientas de línea de comandos",
   "the {what} installer was not finished (its window may still be open). Run Install missing tools again when it is.": "el instalador de {what} no terminó (su ventana puede seguir abierta). Vuelve a ejecutar Instalar herramientas faltantes cuando termine.",

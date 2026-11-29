@@ -1145,6 +1145,18 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             advice: None,
         });
     }
+    // KLBF Lab (v26.11.9 on) refuses a `run` its own launcher did not start, by its author's
+    // choice. The launcher respects that and does not start it as its own launcher would.
+    if has(&["starts only from its own launcher"]) {
+        found.push(Finding {
+            title: "This build starts only from its own launcher.".to_string(),
+            detail: "Its author made it refuse other launchers, so VILauncher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        });
+    }
     // The game's own crash reporter prints this when its code stops on an exception before
     // or while the title starts. The usual cause is an experimental switch.
     if has(&["VIctory: unhandled exception"]) {
@@ -1184,7 +1196,7 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
     if has(&["out of memory", "0x8007000E"]) {
         found.push(Finding {
             title: "The game ran out of memory.".to_string(),
-            detail: "Fix and verify lowers the render scale, turns on the texture fix and lowers a 1440p or 4K output to 1080p.".to_string(),
+            detail: "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.".to_string(),
             fix: Some(FIX_GRAPHICS_MEMORY),
             heavy: false,
             data: None,
@@ -1777,6 +1789,20 @@ mod tests {
         assert!(!from_log(&other)
             .iter()
             .any(|f| f.title.contains("shader model 6.6")));
+    }
+
+    #[test]
+    fn a_build_that_refuses_other_launchers_is_named_without_a_fix() {
+        // KLBF Lab v26.11.9's text on stderr when `run` has no KLBF_LAUNCHER.
+        let lines = vec![
+            "KLBF Lab starts only from its own launcher: it prepares the shaders and settings the game needs.".to_string(),
+        ];
+        let found = from_log(&lines);
+        let hint = found
+            .iter()
+            .find(|f| f.title.contains("its own launcher"))
+            .expect("an own-launcher finding");
+        assert_eq!(hint.fix, None);
     }
 
     #[test]

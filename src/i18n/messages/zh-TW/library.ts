@@ -153,6 +153,10 @@ export default {
     brightShadowsHint: "在沒有光線追蹤的地方提供穩定的環境光。",
     fullscreen: "無邊框全螢幕",
     fullscreenHint: "遊戲視窗會蓋滿整個螢幕，沒有邊框。",
+    memory: "記憶體節省",
+    memoryHint: "更早把閒置記憶體還給系統，避免 16 GB 電腦因記憶體不足而當機；不會提高影格率。極輕也會限制材質大小，適合 8 GB 顯示卡。不支援這些開關的版本會忽略它們。",
+    recommended: "此電腦推薦：{preset}。",
+    recommendedHere: "此電腦推薦。",
   },
   notes: {
     hint: "只保存在這台電腦上，屬於這個專案。輸入時會自動儲存。",

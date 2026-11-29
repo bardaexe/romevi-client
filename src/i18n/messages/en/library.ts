@@ -158,6 +158,10 @@ export default {
     brightShadowsHint: "A steady ambient light where ray tracing doesn't run.",
     fullscreen: "Borderless fullscreen",
     fullscreenHint: "The game's window covers its whole monitor, with no frame.",
+    memory: "Memory saver",
+    memoryHint: "Gives idle memory back to the system sooner, against out-of-memory crashes on 16 GB PCs; it does not raise the frame rate. Very light also caps textures, for 8 GB cards. Builds without these switches ignore them.",
+    recommended: "Recommended for this PC: {preset}.",
+    recommendedHere: "Recommended for this PC.",
   },
   notes: {
     hint: "Kept on this PC, for this project. Saved as you type.",

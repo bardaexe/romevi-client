@@ -13,12 +13,19 @@ export default {
     playing: "Jugando",
   },
   mode: {
-    fast: { label: "Rápido", detail: "Media resolución, reescalado" },
-    balanced: { label: "Equilibrado", detail: "Tres cuartos, reescalado" },
-    best: { label: "Máxima calidad", detail: "Resolución completa" },
+    fast: { label: "Rápido", detail: "Series S a media escala, ahorro de memoria activado: para tarjetas de 8 GB o 16 GB de RAM" },
+    balanced: { label: "Equilibrado", detail: "Series S a tres cuartos, ajustado a tu pantalla" },
+    best: { label: "Máxima calidad", detail: "Series X a resolución completa, ajustado a tu pantalla" },
   },
   output: {
     default: "Predeterminada del juego",
+    screen: "Ajustar a la pantalla (16:9)",
+  },
+  /** Memory saver levels (MEMORY_SAVERS in src/lib/format.ts). */
+  memory: {
+    Normal: "Normal",
+    Light: "Ligero (16 GB de RAM)",
+    VeryLight: "Muy ligero (texturas más suaves)",
   },
   theme: {
     dark: "Oscuro",

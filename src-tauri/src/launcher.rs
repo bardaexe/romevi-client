@@ -139,6 +139,8 @@ pub(crate) struct Saved {
     fullscreen: bool,
     /// Default output resolution for projects without their own graphics settings.
     output: OutputResolution,
+    /// Default memory saver for projects without their own graphics settings.
+    memory: MemorySaver,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
@@ -258,6 +260,80 @@ pub(crate) struct GraphicsSettings {
     fullscreen: bool,
     #[serde(default)]
     output: OutputResolution,
+    #[serde(default)]
+    memory: MemorySaver,
+}
+
+/// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by
+/// vix0e0e, GPL-3.0, as KLBF Lab's "Memory Light" carries it). Each switch is set under both names
+/// a fork may read it by: `VICTORY_` (VIctory-LITE and the forks with its code) and `KLBF_`
+/// (KLBF Lab's port). A fork without them ignores them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum MemorySaver {
+    #[default]
+    Normal,
+    /// For 16 GB of RAM: idle memory given back sooner. Mostly against out-of-memory crashes.
+    Light,
+    /// For 8 GB of video memory too: also fewer slots and smaller texture uploads, and textures
+    /// capped at 512 pixels (a softer picture).
+    VeryLight,
+}
+
+impl MemorySaver {
+    /// The switches, without a prefix ([`Self::lines`] adds both).
+    fn switches(self) -> &'static [(&'static str, &'static str)] {
+        // LITE's POOL_BLOCK_MB=4 is left out: KLBF Lab found Light crashing with it at the first
+        // uploads on an RX 9070 XT.
+        const LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "2500"),
+            ("SEND_SPARE_MB", "32"),
+        ];
+        const VERY_LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "1500"),
+            ("SEND_SPARE_MB", "16"),
+            ("DYNAMIC_SLOTS", "262144"),
+            ("TEXTURE_STAGE_MB", "64"),
+            ("CARD_BUFFERS_MB", "128"),
+            ("TEXTURE_MAX_DIM", "512"),
+            ("TEXTURE_MAX_DIM_AUX", "256"),
+            ("TEXTURE_PRESSURE_CAP", "1"),
+        ];
+        match self {
+            Self::Normal => &[],
+            Self::Light => LIGHT,
+            Self::VeryLight => VERY_LIGHT,
+        }
+    }
+
+    /// The switches as Launch options lines, each under both prefixes.
+    fn lines(self) -> String {
+        self.switches()
+            .iter()
+            .flat_map(|(name, value)| {
+                crate::script_preset::SWITCH_PREFIXES
+                    .iter()
+                    .map(move |prefix| format!("\n{prefix}{name}={value}"))
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -269,19 +345,73 @@ pub(crate) enum OutputResolution {
     P1080,
     P1440,
     P2160,
+    /// 16:9 at the main display's height, no wider than it: the whole height used, no stretching
+    /// (5120x1440 gives 2560x1440). 1920x1080 when the display is not known.
+    Screen,
 }
 
 impl OutputResolution {
-    fn dimensions(self) -> Option<&'static str> {
+    fn dimensions(self) -> Option<String> {
         match self {
             Self::Default => None,
-            Self::P720 => Some("1280x720"),
-            Self::P936 => Some("1664x936"),
-            Self::P1080 => Some("1920x1080"),
-            Self::P1440 => Some("2560x1440"),
-            Self::P2160 => Some("3840x2160"),
+            Self::P720 => Some("1280x720".into()),
+            Self::P936 => Some("1664x936".into()),
+            Self::P1080 => Some("1920x1080".into()),
+            Self::P1440 => Some("2560x1440".into()),
+            Self::P2160 => Some("3840x2160".into()),
+            Self::Screen => {
+                let (width, height) = screen_16_9(crate::platform::primary_screen());
+                Some(format!("{width}x{height}"))
+            }
         }
     }
+
+    /// The output's height in pixels, `None` for the game's own.
+    fn height(self) -> Option<u32> {
+        let size = self.dimensions()?;
+        size.split_once('x')?.1.parse().ok()
+    }
+}
+
+/// A 16:9 size at the screen's height, no wider than the screen (KLBF Lab's choice for its
+/// presets): 2560x1080 gives 1920x1080, 1920x1200 gives 1920x1080. No screen: 1920x1080.
+fn screen_16_9(screen: Option<(u32, u32)>) -> (u32, u32) {
+    let Some((width, height)) = screen.filter(|(w, h)| *w > 0 && *h > 0) else {
+        return (1920, 1080);
+    };
+    let mut out = ((height as f64 * 16.0 / 9.0).round() as u32, height);
+    if out.0 > width {
+        out = (width, (width as f64 * 9.0 / 16.0).round() as u32);
+    }
+    // Even sizes: some upscalers refuse odd ones.
+    (out.0 & !1, out.1 & !1)
+}
+
+#[cfg(test)]
+#[test]
+fn screen_output_fits_the_screen_height_at_16_9() {
+    assert_eq!(screen_16_9(Some((1920, 1080))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((5120, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((3440, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((1920, 1200))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((1366, 768))), (1364, 768));
+    assert_eq!(screen_16_9(None), (1920, 1080));
+}
+
+#[cfg(test)]
+#[test]
+fn the_memory_saver_sets_each_switch_under_both_names() {
+    assert!(MemorySaver::Normal.lines().is_empty());
+    let light = MemorySaver::Light.lines();
+    assert!(light.contains("\nVICTORY_EXACT_TRIM=1") && light.contains("\nKLBF_EXACT_TRIM=1"));
+    assert!(!light.contains("POOL_BLOCK_MB"));
+    assert!(!light.contains("TEXTURE_MAX_DIM"));
+    let very = MemorySaver::VeryLight.lines();
+    assert!(
+        very.contains("\nVICTORY_TEXTURE_MAX_DIM=512")
+            && very.contains("\nKLBF_WINDOW_IDLE_MS=1500")
+    );
+    assert!(MemorySaver::Light < MemorySaver::VeryLight);
 }
 
 impl Saved {
@@ -293,6 +423,7 @@ impl Saved {
             bright_shadows: self.bright_shadows,
             fullscreen: self.fullscreen,
             output: self.output,
+            memory: self.memory,
         }
     }
 
@@ -303,6 +434,7 @@ impl Saved {
         self.bright_shadows = graphics.bright_shadows;
         self.fullscreen = graphics.fullscreen;
         self.output = graphics.output;
+        self.memory = graphics.memory;
     }
 
     fn graphics_for(&self, repo: &str) -> GraphicsSettings {
@@ -326,6 +458,7 @@ impl Saved {
         if graphics.bright_shadows {
             extra.push_str("\nVICTORY_AMBIENT=0.6");
         }
+        extra.push_str(&graphics.memory.lines());
         if let Some(switches) = switches {
             extra.push('\n');
             extra.push_str(switches);
@@ -1107,24 +1240,9 @@ fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     let Ok(text) = std::fs::read_to_string(&script) else {
         return Vec::new();
     };
-    let mut vars = Vec::new();
-    // Parse PowerShell hashtable lines like: VICTORY_FOO = '1'; VICTORY_BAR = '2'
-    // They appear inside $settings = @{ ... } and in conditional blocks.
-    for line in text.lines() {
-        let line = line.trim().trim_end_matches(';').trim();
-        // Match lines containing VICTORY_ assignments with single-quoted values.
-        for part in line.split(';') {
-            let part = part.trim();
-            if let Some((k, v)) = part.split_once('=') {
-                let k = k.trim().trim_start_matches("$settings.");
-                let v = v.trim().trim_matches('\'').trim_matches('"');
-                if k.starts_with("VICTORY_") && !k.contains(' ') {
-                    vars.push((k.to_string(), v.to_string()));
-                }
-            }
-        }
-    }
-    vars
+    // Only what the script sets when run with no arguments: not both sides of `if ($Safe)`,
+    // and never a value it fills from a variable (`VICTORY_GAME_DIR = $Game`).
+    script_preset::default_settings(&text)
 }
 /// The commit an installed build was made from, written after a build.
 fn built_file(repo: &str) -> PathBuf {
@@ -2632,6 +2750,7 @@ fn test_launch(dir: PathBuf) -> Launch {
             bright_shadows: true,
             fullscreen: false,
             output: OutputResolution::Default,
+            memory: MemorySaver::Normal,
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
@@ -2836,7 +2955,8 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     for line in l.extra.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
-            if k.starts_with("VICTORY_") {
+            // KLBF Lab's own switches (KLBF_FPS_CAP, KLBF_DSTORAGE_CACHE_MB...) as well as VICTORY_ ones.
+            if script_preset::has_switch_prefix(k) && k != script_preset::OWN_STARTER_ONLY {
                 c.env(k, v.trim());
             }
         }
@@ -3323,6 +3443,188 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
     Ok(())
 }
 
+/// The mark of the last translation ahead, in the project's cache: the [`shader_stamp`] it was made for.
+const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
+/// The pipelines runs wrote down (`VICTORY_PIPELINE_BOOK=1`), and the mark of the last `victory warm`
+/// that made them, both in the cache's `pipelines` folder (where `victory warm` keeps its own files).
+const PIPELINE_BOOK: &str = "known-pipelines.bin";
+const PIPELINES_WARMED_MARK: &str = "warmed.txt";
+
+/// The preparation KLBF Lab's play.ps1 does before each start, for any build that offers its commands:
+/// the game's shaders translated ahead once per translator (`victory shaders`), then the pipelines earlier
+/// runs wrote down made ahead into the driver's cache (`victory warm`), only when runs wrote down new ones.
+/// Without it the game translates and compiles while it plays: stutter, and on KLBF Lab black screens.
+/// A step that fails or is missing is logged and Play goes on; the player's Stop stops Play.
+fn prepare_ahead(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+) -> Result<(), String> {
+    let cache = project_cache(&p.repo);
+    let rpf = l.game_dir.join("shaders.rpf");
+    // The player's own warm-up (Settings) translated them already for this Play.
+    if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
+        let mut command = Command::new(exe);
+        command.arg("shaders").arg(&rpf);
+        victory_env(&mut command, p, l);
+        let stamp = shader_stamp(exe, &command);
+        let mark = cache.join(SHADERS_AHEAD_MARK);
+        let have = std::fs::read_to_string(&mark).unwrap_or_default();
+        if stamp.as_deref() != Some(have.trim()) {
+            stage(
+                job,
+                ctx,
+                msg_str!("Preparing the game's shaders for this build (once per build)"),
+            );
+            match run_stoppable(job, ctx, &mut command)? {
+                Ok(()) => {
+                    if let Some(stamp) = stamp {
+                        let _ = std::fs::create_dir_all(&cache);
+                        let _ = std::fs::write(&mark, stamp);
+                    }
+                }
+                Err(error) => job.lock().unwrap().log.push(format!(
+                    "Translating the shaders ahead failed ({error}); they are translated while playing instead."
+                )),
+            }
+        }
+    }
+    let pipelines = cache.join("pipelines");
+    if warm_needed(
+        &pipelines.join(PIPELINE_BOOK),
+        &pipelines.join(PIPELINES_WARMED_MARK),
+    ) && victory_help(exe, "warm").is_some()
+    {
+        stage(
+            job,
+            ctx,
+            msg_str!("Preparing the pipelines of earlier runs (only new ones)"),
+        );
+        let mut command = Command::new(exe);
+        command.arg("warm");
+        victory_env(&mut command, p, l);
+        prepare_pipeline_cache(&command)?;
+        match run_stoppable(job, ctx, &mut command)? {
+            Ok(()) => {
+                // Only its time counts (warm_needed).
+                let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
+            }
+            Err(error) => job.lock().unwrap().log.push(format!(
+                "Making the pipelines ahead stopped early ({error}); the rest are made while playing."
+            )),
+        }
+    }
+    Ok(())
+}
+
+/// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
+/// there); the inner one is the step's own failure.
+fn run_stoppable(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    command: &mut Command,
+) -> Result<Result<(), String>, String> {
+    job.lock().unwrap().stoppable = true;
+    let result = run_with(job, ctx, command, |pid| job.lock().unwrap().pid = Some(pid));
+    let stopped = {
+        let mut j = job.lock().unwrap();
+        j.stoppable = false;
+        j.pid = None;
+        j.stopped
+    };
+    if stopped {
+        return Err("stopped".into());
+    }
+    Ok(result)
+}
+
+/// What the translations ahead depend on, as KLBF Lab's play.ps1 keys them: the build's translator
+/// (`victory shader-fingerprint` where the build has it, else the program's size and time), and the two
+/// switches that change what is translated. `None` when the program cannot be read.
+fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
+    let translator = victory_output(exe, &["shader-fingerprint"])
+        .map(|out| out.trim().to_owned())
+        .filter(|id| {
+            (1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(|id| format!("translator|{id}"))
+        .or_else(|| {
+            let meta = std::fs::metadata(exe).ok()?;
+            let modified = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            Some(format!("{}|{}", meta.len(), modified.as_nanos()))
+        })?;
+    let switch = |name: &str| {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    Some(format!(
+        "{translator}|probe={}|rays={}",
+        switch("VICTORY_PROBE_RAYS"),
+        switch("VICTORY_BVH_BUILDER")
+    ))
+}
+
+/// Whether `victory warm` has work: runs wrote down pipelines (`book`) after the last warm (`mark`).
+fn warm_needed(book: &Path, mark: &Path) -> bool {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|meta| meta.modified());
+    match (modified(book), modified(mark)) {
+        (Err(_), _) => false,
+        (Ok(_), Err(_)) => true,
+        (Ok(book), Ok(mark)) => book > mark,
+    }
+}
+
+/// The output of `exe args`, when it ran and succeeded. No window.
+fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new(exe);
+    command.args(args).stdin(Stdio::null());
+    crate::runner::adapt(&mut command);
+    hide_window(&mut command);
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
+    let dir = std::env::temp_dir().join(format!("vilauncher-warm-needed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (book, mark) = (dir.join(PIPELINE_BOOK), dir.join(PIPELINES_WARMED_MARK));
+    assert!(!warm_needed(&book, &mark), "no book: nothing to make");
+    std::fs::write(&book, b"1").unwrap();
+    assert!(warm_needed(&book, &mark), "a book never warmed");
+    std::fs::write(&mark, b"1").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(&mark)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    assert!(!warm_needed(&book, &mark), "warmed after the book");
+    std::fs::File::options()
+        .write(true)
+        .open(&book)
+        .unwrap()
+        .set_modified(later + std::time::Duration::from_secs(60))
+        .unwrap();
+    assert!(warm_needed(&book, &mark), "runs wrote new pipelines since");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Every required game file is in `dir`.
 /// The game's program must be a Windows program, which starts with "MZ". A damaged copy, or
 /// another file under the game's name, does not; the game's loader then fails with
@@ -3775,9 +4077,11 @@ fn fix_graphics(
     let mut g = before;
     if memory {
         g.render_scale = g.render_scale.min(0.25);
-        if matches!(g.output, OutputResolution::P1440 | OutputResolution::P2160) {
+        if g.output.height().is_some_and(|height| height > 1080) {
             g.output = OutputResolution::P1080;
         }
+        // The memory saver gives idle memory back sooner: what out-of-memory crashes need.
+        g.memory = g.memory.max(MemorySaver::Light);
     } else {
         g.render_scale = (g.render_scale - 0.15).max(0.25);
     }
@@ -3800,10 +4104,14 @@ fn fix_graphics(
         l.extra
             .push_str("\nVICTORY_TEXTURE_DROP_MIPS=2\nVICTORY_NULL_COLOR=grey");
     }
+    if g.memory != before.memory {
+        // This run's switches were made from the old level: add the new one's (later lines win).
+        l.extra.push_str(&g.memory.lines());
+    }
     job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
     Ok(format!(
-        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}; saved for the next Play.",
-        before.render_scale, g.render_scale, g.output
+        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}, memory saver {:?}; saved for the next Play.",
+        before.render_scale, g.render_scale, g.output, g.memory
     ))
 }
 
@@ -4238,6 +4546,10 @@ fn play(
     // (a tool install, a rebuild) are left to Fix and verify.
     stage(job, ctx, msg_str!("Checking known problems"));
     run_fixes(job, ctx, p, l, false)?;
+    // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
+    if let Some(problem) = game_program_problem(&l.game_dir) {
+        return Err(problem);
+    }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
@@ -4249,9 +4561,7 @@ fn play(
                 .push(format!("Warm-up failed: {e}. Starting the game anyway."));
         }
     }
-    if let Some(problem) = game_program_problem(&l.game_dir) {
-        return Err(problem);
-    }
+    prepare_ahead(job, ctx, p, l, &exe)?;
     stage(job, ctx, msg_str!("Playing"));
     let root = repo_dir(&p.repo);
     let root = cargo_workspace(&root).unwrap_or(root);
