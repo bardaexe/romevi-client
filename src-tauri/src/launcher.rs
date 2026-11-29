@@ -2571,7 +2571,7 @@ fn build_project(
         if renamed || documented_scarlet_script(&workspace).is_some() {
             cargo.args(["--bin", program]);
         }
-        run(job, ctx, &mut cargo)?;
+        run(job, ctx, &mut cargo).map_err(|error| explain_build_failure(job, error))?;
         let dir = target.join(profile);
         let executable = if renamed {
             dir.join(crate::platform::exe_name(program))
@@ -2613,7 +2613,8 @@ fn build_project(
                 }
                 message["message"]["rendered"].as_str().map(str::to_owned)
             },
-        )?;
+        )
+        .map_err(|error| explain_build_failure(job, error))?;
         let artifacts = artifacts.lock().unwrap();
         let executable = rust_project::select_executable(&metadata, &artifacts)
             .map(|exe| Path::new(exe).strip_prefix(target).map(Path::to_owned))
@@ -2628,6 +2629,36 @@ fn build_project(
         )?;
     }
     Ok(())
+}
+
+/// A failed build's error, or what to do when its log shows a known cause: the linker could
+/// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
+fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
+    let log = &job.lock().unwrap().log;
+    if windows_sdk_missing(log) {
+        msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.").to_string()
+    } else {
+        error
+    }
+}
+
+/// Whether a build log has the linker's LNK1181 error for `kernel32.lib`.
+fn windows_sdk_missing(log: &[String]) -> bool {
+    log.iter()
+        .any(|line| line.contains("LNK1181") && line.to_ascii_lowercase().contains("kernel32.lib"))
+}
+
+#[cfg(test)]
+#[test]
+fn a_missing_windows_sdk_is_told_from_the_linker_error() {
+    let log = vec![
+        "error: linking with `link.exe` failed: exit code: 1181".to_string(),
+        "  = note: LINK : fatal error LNK1181: cannot open input file 'kernel32.lib'".to_string(),
+    ];
+    assert!(windows_sdk_missing(&log));
+    let other =
+        vec!["  = note: LINK : fatal error LNK1181: cannot open input file 'foo.lib'".to_string()];
+    assert!(!windows_sdk_missing(&other));
 }
 
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
