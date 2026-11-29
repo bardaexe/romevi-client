@@ -1,0 +1,18 @@
+{
+  "Unknown language: {tag}": "Ismeretlen nyelv: {tag}",
+  "Installed {when}": "Telepítve {when}",
+  "Updated {when}": "Frissítve {when}",
+  "just now": "az imént",
+  "1 minute ago": "1 perce",
+  "{minutes} minutes ago": "{minutes} perce",
+  "1 hour ago": "1 órája",
+  "{hours} hours ago": "{hours} órája",
+  "1 day ago": "1 napja",
+  "{days} days ago": "{days} napja",
+  "New install · Not run yet": "Friss telepítés · Még nem indult el",
+  "Updated · Not run yet": "Frissítve · Még nem indult el",
+  "C++ build tools": "C++ fordítóeszközök",
+  "Xcode Command Line Tools": "Xcode parancssori eszközök",
+  "C compiler": "C-fordító",
+  "VIPortLive team": "A VIPortLive csapata"
+}

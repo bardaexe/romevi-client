@@ -1,0 +1,75 @@
+import type en from "../en/format"
+import type { Translation } from "../../types"
+
+export default {
+  stage: {
+    downloading: "Letöltés",
+    building: "Fordítás",
+    warming: "Előmelegítés",
+    installing_tools: "Eszközök telepítése",
+    uninstalling: "Eltávolítás",
+    moving: "Áthelyezés",
+    importing: "Importálás",
+    playing: "Játék folyamatban",
+  },
+  mode: {
+    fast: { label: "Gyors", detail: "Series S fél felbontáson, memóriatakarékos módban, 8 GB-os videokártyához vagy 16 GB RAM-hoz" },
+    balanced: { label: "Kiegyensúlyozott", detail: "Series S háromnegyedes felbontáson, a képernyőhöz igazítva" },
+    best: { label: "Legjobb minőség", detail: "Series X teljes felbontáson, a képernyőhöz igazítva" },
+  },
+  output: {
+    default: "A játék alapbeállítása",
+    screen: "Képernyőhöz igazítás (16:9)",
+  },
+  memory: {
+    Normal: "Normál",
+    Light: "Takarékos (16 GB RAM)",
+    VeryLight: "Fokozottan takarékos (elmosódottabb textúrák)",
+  },
+  theme: {
+    dark: "Sötét",
+    light: "Világos",
+    calm: "Nyugodt",
+    paws: "Mancsok",
+  },
+  sort: {
+    personalFps: "Saját FPS",
+    listing: "A VIPortLive sorrendje",
+    name: "Név",
+    fps: "Képkockasebesség",
+    stars: "Csillagok",
+    commits: "Legutóbbi commitok",
+  },
+  compat: {
+    gpu: "Videokártya",
+    ram: "Rendszermemória",
+    vram: "Videomemória",
+    commit: "Lefoglalható memória határa",
+    noCommitUsage: "A szerző nem adta meg a lefoglalt memória csúcsértékét",
+    commitUnknown: "A gép memóriafoglalási határát nem sikerült kiolvasni",
+    commitAbove: "Biztonsági tartalékkal együtt is meghaladja a szerző által mért csúcsot ({amount})",
+    commitBelow: "Nem éri el a szerző által mért csúcsérték ({amount}) és a biztonsági tartalék összegét",
+    madeForYours: "A tiédhez hasonló {vendor} kártyákhoz készült",
+    madeFor: "Ezekhez a kártyákhoz készült: {cards}",
+    noCards: "A szerző nem adta meg, mely kártyákon fut",
+    noUsage: "Nincs használati adat",
+    reported: "A szerző mérése szerint körülbelül {amount}",
+    above: "Meghaladja a szerző által megadott értéket ({amount})",
+    close: "Közel van a szerző által megadott értékhez ({amount})",
+    below: "Elmarad a szerző által megadott értéktől ({amount})",
+    headline: {
+      card: "Ezekhez a kártyákhoz készült: {cards}. A kártyádon lassú lehet, vagy el sem indul.",
+      memory: "A gépeden lassú lehet, mert a szerző gépén több memóriát használt.",
+      close: "Az igény közel van a géped kapacitásához. Nálad valamivel lassabb lehet, mint a szerző gépén.",
+      good: "A szerző adatai alapján jól illik a gépedhez.",
+      unknown: "Még kevés az adat a gépeddel való összehasonlításhoz.",
+    },
+    warning: {
+      card: "Támogatott kártyák: {cards}. A te kártyád gyártója: {vendor}",
+      ram: "Memóriahasználat a szerző gépén: {used}. A géped memóriája: {have}",
+      vram: "Videomemória-használat a szerző gépén: {used}. A kártyád memóriája: {have}",
+      commit: "A lefoglalt memória csúcsértéke a szerző gépén: {used}. A géped foglalási határa: {have}",
+      close: "Közel van a géped teljesítőképességének határához, ezért valamivel lassabb lehet",
+    },
+  },
+} satisfies Translation<typeof en>

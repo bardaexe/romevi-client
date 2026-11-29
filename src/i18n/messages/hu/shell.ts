@@ -1,0 +1,75 @@
+import type en from "../en/shell"
+import type { Translation } from "../../types"
+
+export default {
+  unlocked: "Új téma érhető el. A Beállítások Megjelenés részében választhatod ki.",
+  notifications: "Értesítések",
+  nav: {
+    label: "Oldalak",
+    library: "Könyvtár",
+    settings: "Beállítások",
+  },
+  search: "Keresés a könyvtárban",
+  list: {
+    label: "Projektek",
+    loadFailed: "Nem sikerült betölteni a projektlistát.",
+    noMatch: "Nincs találat erre: „{query}”.",
+    noneForCard: "Ehhez a videokártyához még nincs projekt.",
+    clearSearch: "Keresés törlése",
+    showAllCards: "Összes videokártya megjelenítése",
+    import: "Tároló vagy kész verzió importálása",
+    sections: {
+      custom: "Saját tárolók",
+      installed: "Telepítve",
+      all: "Összes projekt",
+    },
+  },
+  filter: {
+    button: "Szűrés és rendezés",
+    buttonOn: { one: "Szűrés és rendezés, {count} aktív szűrő", other: "Szűrés és rendezés, {count} aktív szűrő" },
+    showTakenDown: "Eltávolított projektek megjelenítése",
+    sort: "Rendezés",
+    tier: "Besorolás",
+    tiers: {
+      all: "Mind",
+      tracked: "Követett",
+      watchlist: "Figyelőlista",
+    },
+    cards: "Videokártyák",
+    allCards: "Mind",
+    advanced: "Speciális szűrés a gép adatai alapján",
+    reset: "Szűrők alaphelyzetbe állítása",
+    specHint: "A launcher ezekkel az értékekkel veti össze a verziók gépigényét. Hagyd üresen a mezőt az automatikusan felismert érték használatához.",
+    ram: "Rendszermemória (GB)",
+    vram: "Videomemória (GB)",
+  },
+  row: {
+    takenDown: "Eltávolítva · Megnyitás a VIPortLive oldalán",
+    keptCopy: "Eltávolítva · A telepített példány megmaradt",
+    update: "Frissítés érhető el",
+    imported: "Importált verzió",
+    installedByLink: "Telepítve · Hivatkozással hozzáadva",
+    byLink: "Hivatkozással hozzáadva",
+    notMeasured: "Még nincs mérési adat",
+    verified: "Ellenőrizve",
+  },
+  job: {
+    log: "Fordítási napló",
+    dismiss: "Bezárás",
+  },
+  window: {
+    minimise: "Kis méret",
+    maximise: "Teljes méret",
+    restore: "Előző méret",
+  },
+  update: {
+    out: "Megjelent a VILauncher {tag}",
+    outHint: "Frissíthetsz most, vagy később az oldalsávból.",
+    notes: "Kiadási megjegyzések",
+    downloading: "Letöltés: {tag}",
+    ready: "Indításra kész: {tag}",
+    restart: "Újraindítás most",
+    failed: "Nem sikerült frissíteni erre: {tag}",
+    page: "Letöltési oldal",
+  },
+} satisfies Translation<typeof en>
