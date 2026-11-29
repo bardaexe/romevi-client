@@ -2,12 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
-## Unreleased
+## 1.2.2
 
 ### New
+- **Spanish and Russian:** the window now speaks Español and Русский, chosen from the system language or under *Settings → Appearance → Language*.
 - **Shaders prepared before Play:** on builds that offer it, Play first translates the game's shaders (`victory shaders`) once per build, keyed on the build's shader translator (`victory shader-fingerprint`) so a build with the same translator is not translated again. It then makes the pipelines earlier runs wrote down (`victory warm`), and only when runs wrote down new ones. The game no longer compiles them while it plays. A step that fails is logged and Play goes on; Stop stops it. The same preparation KLBF Lab's own launcher does.
 - **KLBF Lab's own switches:** `KLBF_*` lines in Launch options (frame-rate cap, DirectStorage cache, memory stack and the rest of its LAUNCH-OPTIONS.md) now reach the game, and are read from a project's launch scripts and listed in problem reports. VILauncher never sets `KLBF_LAUNCHER`.
-
 - **Graphics presets are whole setups now** (after KLBF Lab's Console S, Console X and Low spec). Each one sets the console profile, render scale, output and memory saver together, and fits the output to the screen. **Fast** is Series S at half scale with the memory saver, for 8 GB cards or 16 GB of RAM. **Balanced** is Series S at three quarters. **Best quality** is Series X at full resolution. The Graphics tab says which one suits this PC.
 - **Memory saver** (Graphics): Normal, Light (16 GB of RAM) or Very light (softer textures, for 8 GB cards). It gives idle memory back to the system sooner, against out-of-memory crashes, and doesn't raise the frame rate. Its switches come from vix0e0e's VIctory-LITE (GPL-3.0), as KLBF Lab carries them, and are set under both their `VICTORY_` and `KLBF_` names. After an out-of-memory crash, Fix and verify turns it on.
 - **Fit screen (16:9) output:** the game's output at the main display's height, no wider than it (a 3440x1440 screen gets 2560x1440). Windows reads the display; elsewhere it is 1920x1080.
@@ -19,6 +19,10 @@ The release notes for each tag are taken from the section for that version.
 - **Builds that start only from their own launcher:** when a build refuses to start from another launcher (KLBF Lab since v26.11.9), the log now says so and names the launcher to use, instead of only showing the failure.
 - **Fix and verify after a rebuild:** when the build finishes but its program is missing, the launcher says where it expected it and suggests checking antivirus, instead of telling you to press Install.
 - **Linux builds of Windows-only games:** a build that fails because the project uses Windows-only libraries now says so in the log, instead of only showing the compiler's error.
+
+### Thanks
+- **@0xSAW**: the Spanish translation (#72).
+- **@Le-Maxime**: the Russian translation (#71).
 
 ## 1.2.1
 
