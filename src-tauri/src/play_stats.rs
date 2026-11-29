@@ -22,6 +22,9 @@ struct Record {
     without_exact_60: FpsAverage,
     #[serde(skip)]
     started: Option<Instant>,
+    /// This session's readings: seconds since it started, and the frame rate.
+    #[serde(skip)]
+    readings: Vec<(f64, f64)>,
 }
 
 impl Record {
@@ -173,6 +176,10 @@ impl Session {
             record.samples += 1;
             record.mean_fps += (value - record.mean_fps) / record.samples as f64;
             record.latest_fps = Some(value);
+            let at = record
+                .started
+                .map_or(0.0, |started| started.elapsed().as_secs_f64());
+            record.readings.push((at, value));
         }
     }
 
@@ -193,8 +200,78 @@ impl Session {
                 record.mean_fps, record.samples
             )
         };
-        format!("Session playtime {} · {fps}", duration(record.session_ms))
+        let mut summary = format!("Session playtime {} · {fps}", duration(record.session_ms));
+        if let Some(report) = session_report(&record.readings) {
+            summary.push('\n');
+            summary.push_str(&report);
+        }
+        summary
     }
+}
+
+/// The readings taken while the first shaders compile, left out of the report (as KLBF Lab's
+/// shared measurement method leaves out the start).
+const WARM_UP_SECONDS: f64 = 120.0;
+
+/// The frame-rate bands of the report, highest first: (lowest fps in the band, its name).
+const BANDS: &[(f64, &str)] = &[
+    (60.0, "60+"),
+    (30.0, "30-60"),
+    (20.0, "20-30"),
+    (10.0, "10-20"),
+    (5.0, "5-10"),
+    (0.0, "under 5 (freezes)"),
+];
+
+/// A session's frame rate the way KLBF Lab's shared method reports it, so numbers from
+/// different builds can be compared: the average, median, 5 % low and 1 % low, and the share
+/// of readings in each band. The first two minutes are left out when later readings exist.
+/// `None` without readings.
+fn session_report(readings: &[(f64, f64)]) -> Option<String> {
+    let after: Vec<f64> = readings
+        .iter()
+        .filter(|(at, _)| *at >= WARM_UP_SECONDS)
+        .map(|(_, fps)| *fps)
+        .collect();
+    let (mut values, note) = if after.is_empty() {
+        (
+            readings.iter().map(|(_, fps)| *fps).collect::<Vec<_>>(),
+            "whole session, shorter than 2 min",
+        )
+    } else {
+        (after, "after the first 2 min")
+    };
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    let count = values.len();
+    // The value under which that share of the readings falls (nearest rank).
+    let low = |share: f64| values[((count as f64 * share).ceil() as usize).clamp(1, count) - 1];
+    let median = if count % 2 == 1 {
+        values[count / 2]
+    } else {
+        (values[count / 2 - 1] + values[count / 2]) / 2.0
+    };
+    let average = values.iter().sum::<f64>() / count as f64;
+    let mut bands = Vec::new();
+    let mut above = f64::INFINITY;
+    for (floor, name) in BANDS {
+        let inside = values
+            .iter()
+            .filter(|fps| **fps >= *floor && **fps < above)
+            .count();
+        if inside > 0 {
+            bands.push(format!("{name} {}%", (inside * 100 + count / 2) / count));
+        }
+        above = *floor;
+    }
+    Some(format!(
+        "Frame rate ({note}, {count} readings): average {average:.1}, median {median:.1}, 5% low {:.1}, 1% low {:.1} · time in each band: {}",
+        low(0.05),
+        low(0.01),
+        bands.join(", ")
+    ))
 }
 
 impl Drop for Session {
@@ -301,6 +378,32 @@ mod tests {
         assert!(restored.averages(true)["p"] > 51.0);
         restored.reset_fps("p");
         assert!(restored.averages(false).is_empty() && restored.averages(true).is_empty());
+    }
+
+    #[test]
+    fn the_session_report_leaves_out_the_warm_up_and_gives_lows_and_bands() {
+        assert_eq!(session_report(&[]), None);
+        // Warm-up readings (1 fps) are left out once later ones exist.
+        let mut readings: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 5.0, 1.0)).collect();
+        readings.extend((0..100).map(|i| (130.0 + i as f64 * 5.0, if i < 2 { 4.0 } else { 40.0 })));
+        let report = session_report(&readings).unwrap();
+        assert!(
+            report.starts_with("Frame rate (after the first 2 min, 100 readings):"),
+            "{report}"
+        );
+        assert!(report.contains("average 39.3, median 40.0"), "{report}");
+        assert!(report.contains("5% low 40.0, 1% low 4.0"), "{report}");
+        assert!(
+            report.contains("30-60 98%, under 5 (freezes) 2%"),
+            "{report}"
+        );
+        // A short session keeps all of its readings, and says so.
+        let short = session_report(&[(1.0, 10.0), (6.0, 20.0)]).unwrap();
+        assert!(
+            short.contains("whole session, shorter than 2 min, 2 readings"),
+            "{short}"
+        );
+        assert!(short.contains("median 15.0"), "{short}");
     }
 
     #[test]

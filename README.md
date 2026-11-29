@@ -82,8 +82,9 @@ chmod +x VILauncher_*_amd64.AppImage
 - **Report a problem.** After a failed job, one click opens a GitHub issue with the log filled in. Names and folders are removed first. Nothing is sent until you press Submit on GitHub.
 - **Storage.** Settings shows how much disk each project uses (sources, builds, previous build, shader cache, saves). You can clear previous builds and shader caches. Saves are never cleared from here.
 - **Saves.** Continue a save, start fresh, copy from another build, or start from a named checkpoint. Import or export save ZIPs.
-- **Launch presets and graphics.** Named argument and environment presets per project, and per-project graphics overrides.
-- **Shader warm-up.** Builds the shader cache before the first launch where a project supports it.
+- **Launch presets and graphics.** Named argument and environment presets per project, and per-project graphics overrides. The graphics presets (Fast, Balanced, Best quality) each set a whole setup: console profile, render scale, an output fitted to your screen, and a memory saver for 16 GB PCs and 8 GB cards. The Graphics tab says which one suits your PC.
+- **Shader warm-up.** Builds the shader cache before the first launch where a project supports it. On builds that offer it, Play translates the game's shaders once per shader translator and makes the pipelines earlier runs recorded, so the game doesn't compile them while you play.
+- **Session frame-rate report.** After each Play the log gives the average, median, 5 % and 1 % lows, and the time spent in each frame-rate band, leaving out the first two minutes.
 - **Activity log.** Full Git and Cargo output, copyable and exportable. Each job's log is also kept on disk.
 - **AI-agent access (off by default).** Lets an AI agent read logs and, after you confirm, apply a patch and run the project's build. See [Agent tools](#agent-tools).
 - **Screenshot mode.** Hides names, paths, notes and logs for sharing pictures.

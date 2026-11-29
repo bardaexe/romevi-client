@@ -1,12 +1,16 @@
 import { t } from "@/i18n"
-import type { Graphics, OutputResolution, Project, StageKind } from "./types"
+import type { Graphics, MemorySaver, OutputResolution, Project, StageKind, SystemInfo } from "./types"
 
-/** The graphics modes: Series S profile and render scale. Labels: `modeLabel`, `modeDetail`. */
+/**
+ * The graphics presets: a whole setup each, the console profile, render scale, output and memory
+ * saver together (after KLBF Lab's Console S / Console X / Low spec). Every one fits the output to
+ * the screen at 16:9. Labels: `modeLabel`, `modeDetail`.
+ */
 export const MODES = [
-  { id: "fast", seriesS: true, scale: 0.5 },
-  { id: "balanced", seriesS: true, scale: 0.75 },
-  { id: "best", seriesS: false, scale: 1 },
-] as const
+  { id: "fast", seriesS: true, scale: 0.5, output: "Screen", memory: "Light" },
+  { id: "balanced", seriesS: true, scale: 0.75, output: "Screen", memory: "Normal" },
+  { id: "best", seriesS: false, scale: 1, output: "Screen", memory: "Normal" },
+] as const satisfies readonly { id: string; seriesS: boolean; scale: number; output: OutputResolution; memory: MemorySaver }[]
 
 export type ModeId = (typeof MODES)[number]["id"]
 
@@ -16,24 +20,49 @@ export const modeLabel = (id: ModeId) => t(`format.mode.${id}.label`)
 /** What a mode does, in the current language ("Full resolution"). */
 export const modeDetail = (id: ModeId) => t(`format.mode.${id}.detail`)
 
+/** The preset the settings are, or null when the player changed one of its parts. */
 export function graphicsMode(g: Graphics): ModeId | null {
-  const m = MODES.find((m) => g.series_s === m.seriesS && (!m.seriesS || Math.abs(g.render_scale - m.scale) < 0.01))
+  const m = MODES.find(
+    (m) =>
+      g.series_s === m.seriesS &&
+      (!m.seriesS || Math.abs(g.render_scale - m.scale) < 0.01) &&
+      g.output === m.output &&
+      g.memory === m.memory,
+  )
   return m?.id ?? null
 }
 
 export function withMode(g: Graphics, id: ModeId): Graphics {
   const m = MODES.find((m) => m.id === id)!
-  return { ...g, series_s: m.seriesS, render_scale: m.scale }
+  return { ...g, series_s: m.seriesS, render_scale: m.scale, output: m.output, memory: m.memory }
+}
+
+/**
+ * The preset for a PC: Fast for 8 GB of video memory or 16 GB of RAM and under (the memory
+ * saver is made for those), Balanced otherwise and when the PC is not known.
+ */
+export function recommendedMode(system: SystemInfo | null): ModeId {
+  const vram = Math.max(0, ...(system?.gpus ?? []).map((g) => g.vram_gb ?? 0))
+  const ram = system?.ram_gb ?? 0
+  const small = (vram > 0 && vram <= 8) || (ram > 0 && ram <= 16)
+  return small ? "fast" : "balanced"
 }
 
 /** The output resolutions, in order. Labels: `outputLabel`. */
-export const OUTPUTS: readonly OutputResolution[] = ["Default", "P720", "P936", "P1080", "P1440", "P2160"]
+export const OUTPUTS: readonly OutputResolution[] = ["Default", "Screen", "P720", "P936", "P1080", "P1440", "P2160"]
 
 /** An output resolution as the player reads it: "Game default", "1080p", "2160p (4K)". */
 export function outputLabel(id: OutputResolution): string {
   if (id === "Default") return t("format.output.default")
+  if (id === "Screen") return t("format.output.screen")
   return id === "P2160" ? "2160p (4K)" : `${id.slice(1)}p`
 }
+
+/** The memory saver's levels, in order. Labels: `memoryLabel`. */
+export const MEMORY_SAVERS: readonly MemorySaver[] = ["Normal", "Light", "VeryLight"]
+
+/** A memory saver level as the player reads it ("Light (16 GB of RAM)"). */
+export const memoryLabel = (id: MemorySaver) => t(`format.memory.${id}`)
 
 export const gpuText = (gpu: string[]) => gpu.join(" · ")
 

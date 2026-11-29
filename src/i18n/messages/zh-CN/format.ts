@@ -13,12 +13,19 @@ export default {
     playing: "游戏中",
   },
   mode: {
-    fast: { label: "快速", detail: "一半分辨率，再放大" },
-    balanced: { label: "平衡", detail: "四分之三分辨率，再放大" },
-    best: { label: "最佳画质", detail: "完整分辨率" },
+    fast: { label: "快速", detail: "Series S 半比例，开启内存节省：适合 8 GB 显卡或 16 GB 内存" },
+    balanced: { label: "平衡", detail: "Series S 四分之三比例，适配你的屏幕" },
+    best: { label: "最佳画质", detail: "Series X 全分辨率，适配你的屏幕" },
   },
   output: {
     default: "游戏默认",
+    screen: "适配屏幕（16:9）",
+  },
+  /** Memory saver levels (MEMORY_SAVERS in src/lib/format.ts). */
+  memory: {
+    Normal: "正常",
+    Light: "轻度（16 GB 内存）",
+    VeryLight: "极轻（纹理更柔和）",
   },
   theme: {
     dark: "深色",

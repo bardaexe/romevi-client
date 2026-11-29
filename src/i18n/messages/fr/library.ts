@@ -154,6 +154,10 @@ export default {
     brightShadowsHint: "Une lumière ambiante constante là où le ray tracing ne tourne pas.",
     fullscreen: "Plein écran sans bordure",
     fullscreenHint: "La fenêtre du jeu couvre tout son écran, sans cadre.",
+    memory: "Économie de mémoire",
+    memoryHint: "Rend plus tôt au système la mémoire inutilisée, contre les plantages par manque de mémoire sur les PC de 16 Go ; cela n’augmente pas les images par seconde. Très légère limite aussi les textures, pour les cartes de 8 Go. Les builds sans ces options les ignorent.",
+    recommended: "Recommandé pour ce PC : {preset}.",
+    recommendedHere: "Recommandé pour ce PC.",
   },
   notes: {
     hint: "Conservées sur ce PC, pour ce projet. Enregistrées au fil de la saisie.",

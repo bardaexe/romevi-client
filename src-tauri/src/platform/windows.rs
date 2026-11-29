@@ -22,6 +22,14 @@ pub(super) fn commit_charge() -> Option<super::CommitCharge> {
     super::commit_from_pages(info.CommitLimit, info.CommitTotal, info.PageSize)
 }
 
+/// The main display's size in pixels (the launcher is DPI aware, so these are real pixels).
+pub(super) fn primary_screen() -> Option<(u32, u32)> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    // SAFETY: GetSystemMetrics only reads a system value.
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    (width > 0 && height > 0).then_some((width as u32, height as u32))
+}
+
 /// Free bytes on the volume holding `dir`, read with `fsutil`.
 pub(super) fn free_bytes(dir: &Path) -> Option<u64> {
     let drive: String = dir

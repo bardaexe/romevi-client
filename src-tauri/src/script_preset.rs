@@ -13,6 +13,31 @@ pub const RAY_TRACING: &[&str] = &["VICTORY_BVH_BUILDER"];
 pub const PROBE_RAYS: &[&str] = &["VICTORY_ACTIVATE_RAYS", "VICTORY_RT_RESOLVE"];
 pub const HOOKS: &[&str] = &["VICTORY_GPU_ONLY", "VICTORY_KNOWN_WRITES"];
 
+/// The prefixes of the switches a build reads from its environment: `VICTORY_` for every
+/// fork, `KLBF_` for KLBF Lab's own (its docs/klbf/LAUNCH-OPTIONS.md).
+pub const SWITCH_PREFIXES: &[&str] = &["VICTORY_", "KLBF_"];
+
+/// What KLBF Lab's own starters set so its `run` starts (`KLBF_LAUNCHER`). The launcher
+/// never sets it or passes it on: that build starts only from its own launcher.
+pub const OWN_STARTER_ONLY: &str = "KLBF_LAUNCHER";
+
+/// Whether `name` is a switch the launcher passes to a build: a known prefix, then only
+/// capitals, digits and `_`. Never [`OWN_STARTER_ONLY`].
+pub fn is_switch_name(name: &str) -> bool {
+    has_switch_prefix(name)
+        && name != OWN_STARTER_ONLY
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+/// Whether `name` starts with one of [`SWITCH_PREFIXES`] and has more after it.
+pub fn has_switch_prefix(name: &str) -> bool {
+    SWITCH_PREFIXES
+        .iter()
+        .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
+}
+
 /// Read a literal launch hashtable and recognize the supported Scarlett flag mappings.
 pub fn parse(script: &str) -> Result<(String, Options), String> {
     let lines: Vec<_> = script
@@ -84,6 +109,201 @@ pub fn parse(script: &str) -> Result<(String, Options), String> {
     Ok((switches, options))
 }
 
+/// The literal switches a launch script sets when it is run with no arguments: the main
+/// hashtable, and the `if` / `elseif` / `else` branches its default path takes. A `[switch]`
+/// parameter is off unless the `param` block gives it `= $true`; a condition the launcher cannot
+/// read is taken as false. Later assignments win. Folder switches, values that are not plain
+/// quoted text, and `$env:` lines are left out.
+pub fn default_settings(script: &str) -> Vec<(String, String)> {
+    #[derive(Clone, Copy)]
+    struct Block {
+        taken: bool,
+        /// Whether this is a branch of an if chain, and whether a branch of the chain was taken.
+        chain: Option<bool>,
+    }
+    let script = script.trim_start_matches('\u{feff}');
+    let on_by_default = switches_on_by_default(script);
+    let mut stack: Vec<Block> = Vec::new();
+    // The if chain that just closed at this level: whether one of its branches was taken.
+    let mut closed_chain: Option<bool> = None;
+    let mut found: Vec<(String, String)> = Vec::new();
+    let take = |text: &str, stack: &[Block], found: &mut Vec<(String, String)>| {
+        if !stack.iter().all(|block| block.taken) {
+            return;
+        }
+        for part in assignments(text) {
+            let part = part.trim();
+            // `$set.NAME = '1'` or `NAME = '1'` inside the hashtable; never `$env:NAME`.
+            let part = match part.strip_prefix('$') {
+                Some(rest) => match rest.split_once('.') {
+                    Some((variable, rest))
+                        if variable
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') =>
+                    {
+                        rest
+                    }
+                    _ => continue,
+                },
+                None => part,
+            };
+            if let Some((key, value)) = literal_assignment(part, None) {
+                if matches!(
+                    key,
+                    "VICTORY_GAME_DIR"
+                        | "VICTORY_CACHE_DIR"
+                        | "VICTORY_DATA_DIR"
+                        | "VICTORY_CONFIG"
+                ) {
+                    continue;
+                }
+                found.retain(|(name, _)| name != key);
+                found.push((key.to_owned(), value.to_owned()));
+            }
+        }
+    };
+    for line in script.lines() {
+        let mut text = String::new();
+        let mut quote = None;
+        for ch in line.chars() {
+            match (quote, ch) {
+                (Some(open), ch) => {
+                    if open == ch {
+                        quote = None;
+                    }
+                    text.push(ch);
+                }
+                (None, '\'' | '"') => {
+                    quote = Some(ch);
+                    text.push(ch);
+                }
+                (None, '#') => break,
+                (None, '{') => {
+                    let head = text
+                        .split_whitespace()
+                        .collect::<String>()
+                        .to_ascii_lowercase();
+                    let (taken, chain) = if let Some(condition) = head.strip_prefix("elseif") {
+                        let earlier = closed_chain.unwrap_or(true);
+                        let now = !earlier && condition_holds(condition, &on_by_default);
+                        (now, Some(earlier || now))
+                    } else if head == "else" {
+                        let earlier = closed_chain.unwrap_or(true);
+                        (!earlier, Some(true))
+                    } else if let Some(condition) = head.strip_prefix("if") {
+                        let now = condition_holds(condition, &on_by_default);
+                        (now, Some(now))
+                    } else {
+                        // The hashtable (`$set = [ordered]@{`) is part of the default path; a
+                        // loop, a script block or a function is not.
+                        (head.ends_with("@"), None)
+                    };
+                    if head.ends_with('@') {
+                        // What came before `@{` is the variable it is assigned to, not a switch.
+                    } else {
+                        take(&text, &stack, &mut found);
+                    }
+                    stack.push(Block { taken, chain });
+                    closed_chain = None;
+                    text.clear();
+                }
+                (None, '}') => {
+                    take(&text, &stack, &mut found);
+                    text.clear();
+                    closed_chain = stack.pop().and_then(|block| block.chain);
+                }
+                (None, ch) => {
+                    if !ch.is_whitespace() && closed_chain.is_some() {
+                        // Something other than `else` after a closed chain ends it; `else`
+                        // and `elseif` reach `{` with their head still in `text`.
+                        let head = format!("{text}{ch}").trim_start().to_ascii_lowercase();
+                        if !"elseif".starts_with(head.as_str()) && !head.starts_with("elseif") {
+                            closed_chain = None;
+                        }
+                    }
+                    text.push(ch);
+                }
+            }
+        }
+        take(&text, &stack, &mut found);
+    }
+    found
+}
+
+/// The `[switch]$Name = $true` parameters, in lower case.
+fn switches_on_by_default(script: &str) -> Vec<String> {
+    script
+        .lines()
+        .flat_map(|line| {
+            let compact = line
+                .split_whitespace()
+                .collect::<String>()
+                .to_ascii_lowercase();
+            // Several parameters may share a line: `[switch]$A, [switch]$B = $true)`.
+            compact
+                .split("[switch]$")
+                .skip(1)
+                .filter_map(|rest| {
+                    let (name, value) = rest.split_once('=')?;
+                    let name_ok = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+                    (name_ok && value.starts_with("$true")).then(|| name.to_owned())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Whether a condition, as `($name -and -not $other)` without spaces and in lower case, holds
+/// with every switch at its default. Only switches joined by `-and` / `-or` (left to right, as
+/// PowerShell reads them) and `-not` / `!` are read; anything else is false.
+fn condition_holds(condition: &str, on_by_default: &[String]) -> bool {
+    let Some(inner) = condition
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let term = |term: &str| -> Option<bool> {
+        let (negated, name) = match term.strip_prefix("-not").or_else(|| term.strip_prefix('!')) {
+            Some(rest) => (true, rest),
+            None => (false, term),
+        };
+        let name = name.strip_prefix('$')?;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return None;
+        }
+        Some(on_by_default.iter().any(|on| on == name) != negated)
+    };
+    let mut value = None;
+    let mut rest = inner;
+    let mut join: Option<&str> = None;
+    loop {
+        let next = [("-and", rest.find("-and")), ("-or", rest.find("-or"))]
+            .into_iter()
+            .filter_map(|(op, at)| at.map(|at| (op, at)))
+            .min_by_key(|(_, at)| *at);
+        let (piece, after) = match next {
+            Some((op, at)) => (&rest[..at], Some((op, &rest[at + op.len()..]))),
+            None => (rest, None),
+        };
+        let Some(this) = term(piece) else {
+            return false;
+        };
+        value = Some(match (value, join) {
+            (None, _) => this,
+            (Some(left), Some("-and")) => left && this,
+            (Some(left), _) => left || this,
+        });
+        match after {
+            Some((op, tail)) => {
+                join = Some(op);
+                rest = tail;
+            }
+            None => return value.unwrap_or(false),
+        }
+    }
+}
+
 fn assignments(line: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut quote = None;
@@ -111,11 +331,7 @@ fn literal_assignment<'a>(assignment: &'a str, prefix: Option<&str>) -> Option<(
     let (key, value) = assignment.trim().split_once('=')?;
     let key = key.trim();
     let key = prefix.map_or(Some(key), |prefix| key.strip_prefix(prefix))?;
-    if !key.starts_with("VICTORY_")
-        || !key
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-    {
+    if !is_switch_name(key) {
         return None;
     }
     let value = value.trim();
@@ -236,4 +452,88 @@ if ($AutoStart) { $set.VICTORY_AUTO_INPUT = '1' }
         Options::default()
     );
     assert!(parse("Write-Host 'No launch hashtable'").is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn reads_klbf_switches_but_never_the_own_starter_mark() {
+    // KLBF Lab's play.ps1: its own switches next to VICTORY_ ones, and the mark its `run` checks.
+    let script = r#"
+$set = [ordered]@{
+    VICTORY_GAME_DIR  = $Game
+    KLBF_LAUNCHER     = 'play.ps1'
+    VICTORY_PIPELINE_BOOK = '1'
+    KLBF_ALLOCATOR_TRIM = '1'; KLBF_SLOT_EVICT = '1'; KLBF_BUDGET_PACK = '1'
+    KLBF_lower = '1'
+}
+"#;
+    let (switches, _) = parse(script).unwrap();
+    assert_eq!(
+        switches,
+        "KLBF_ALLOCATOR_TRIM=1\nKLBF_BUDGET_PACK=1\nKLBF_SLOT_EVICT=1\nVICTORY_PIPELINE_BOOK=1"
+    );
+    assert!(is_switch_name("KLBF_FPS_CAP"));
+    assert!(is_switch_name("VICTORY_LOG"));
+    assert!(!is_switch_name(OWN_STARTER_ONLY));
+    assert!(!is_switch_name("KLBF_"));
+    assert!(!is_switch_name("PATH"));
+    assert!(!is_switch_name("KLBF_FPS CAP"));
+}
+
+#[cfg(test)]
+#[test]
+fn default_settings_follow_the_scripts_default_path_only() {
+    // KLBF Lab's scripts/play.ps1: -Safe off, so its else branch is the default.
+    let simple = r#"
+param([switch]$Safe, [switch]$RayTracing, [hashtable]$More = @{})
+$settings = @{
+    VICTORY_RELAY = '2'; VICTORY_CARD_AWAKE = '1'
+    VICTORY_GAME_DIR = $Game
+}
+if ($Safe) {
+    $settings.VICTORY_UNDER_WIDE = '0'; $settings.VICTORY_LAND_ECHO = '0'
+} else {
+    $settings.VICTORY_THIN = '1'; $settings.VICTORY_JOIN_PARTS = '8'
+}
+if ($RayTracing) { $settings.VICTORY_BVH_BUILDER = '1' }
+foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
+Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+$env:KLBF_LAUNCHER = 'scripts/play.ps1'
+$env:VICTORY_LOG = 'trace'
+"#;
+    let found = default_settings(simple);
+    let names: Vec<_> = found.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    assert_eq!(
+        names,
+        [
+            "VICTORY_RELAY=2",
+            "VICTORY_CARD_AWAKE=1",
+            "VICTORY_THIN=1",
+            "VICTORY_JOIN_PARTS=8"
+        ]
+    );
+    // play-scarlett.ps1's guards: `-not` of an off switch is on; a later value wins.
+    let guarded = r#"
+param([switch]$Hooks, [switch]$NoHooks, [switch]$NoProbeRays, [switch]$RayTracing, [switch]$Fast = $true)
+$set = [ordered]@{
+    VICTORY_PIPELINE_WAIT_MS = '500'
+}
+if ($Hooks -and -not $NoHooks) {
+    $set.VICTORY_GPU_ONLY = '1'
+}
+if (-not $NoProbeRays -and -not $RayTracing) { $set.VICTORY_PROBE_RAYS = '1' }
+if ($Fast) { $set.VICTORY_PIPELINE_WAIT_MS = '24' }
+if ($RayTracing) { $set.VICTORY_A = '1' } elseif (-not $Hooks) { $set.VICTORY_B = '1' } else { $set.VICTORY_C = '1' }
+if ($Build -eq 'release') { $set.VICTORY_D = '1' }
+"#;
+    let found = default_settings(guarded);
+    let names: Vec<_> = found.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    assert_eq!(
+        names,
+        [
+            "VICTORY_PROBE_RAYS=1",
+            "VICTORY_PIPELINE_WAIT_MS=24",
+            "VICTORY_B=1"
+        ]
+    );
 }

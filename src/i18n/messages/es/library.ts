@@ -154,6 +154,10 @@ export default {
     brightShadowsHint: "Una luz ambiental constante donde no se ejecuta el trazado de rayos.",
     fullscreen: "Pantalla completa sin bordes",
     fullscreenHint: "La ventana del juego cubre todo el monitor, sin bordes.",
+    memory: "Ahorro de memoria",
+    memoryHint: "Devuelve antes al sistema la memoria sin usar, contra los cierres por falta de memoria en PC de 16 GB; no aumenta los fotogramas por segundo. Muy ligero también limita las texturas, para tarjetas de 8 GB. Las compilaciones sin estas opciones las ignoran.",
+    recommended: "Recomendado para este PC: {preset}.",
+    recommendedHere: "Recomendado para este PC.",
   },
   notes: {
     hint: "Se guarda en este PC, para este proyecto. Se guarda mientras escribes.",

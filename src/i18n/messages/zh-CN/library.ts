@@ -153,6 +153,10 @@ export default {
     brightShadowsHint: "在没有光线追踪的地方提供稳定的环境光。",
     fullscreen: "无边框全屏",
     fullscreenHint: "游戏窗口会铺满整个显示器，没有边框。",
+    memory: "内存节省",
+    memoryHint: "更早把闲置内存还给系统，防止 16 GB 电脑因内存不足而崩溃；不会提高帧率。极轻还会限制纹理大小，适合 8 GB 显卡。不支持这些开关的版本会忽略它们。",
+    recommended: "此电脑推荐：{preset}。",
+    recommendedHere: "此电脑推荐。",
   },
   notes: {
     hint: "仅保存在这台电脑上，属于这个项目。输入时自动保存。",

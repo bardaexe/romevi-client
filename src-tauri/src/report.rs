@@ -187,22 +187,16 @@ pub(crate) struct SummaryFacts<'a> {
     pub private: Vec<String>,
 }
 
-/// The `VICTORY_NAME=value` lines of a launch, names and values only. A value that is not
-/// a plain token (anything with a slash, a colon or a space) is replaced by a note, so a
-/// path never reaches the summary.
+/// The `VICTORY_NAME=value` and `KLBF_NAME=value` lines of a launch, names and values only.
+/// A value that is not a plain token (anything with a slash, a colon or a space) is replaced
+/// by a note, so a path never reaches the summary.
 fn switch_lines(extra: &str) -> Vec<String> {
     extra
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("VICTORY_"))
         .filter_map(|line| {
             let (name, value) = line.split_once('=').unwrap_or((line, ""));
-            let rest = name.strip_prefix("VICTORY_")?;
-            let name_ok = !rest.is_empty()
-                && rest
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-            if !name_ok {
+            if !crate::script_preset::is_switch_name(name) {
                 return None;
             }
             if value.is_empty() {

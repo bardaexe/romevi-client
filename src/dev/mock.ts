@@ -30,7 +30,7 @@ const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
 const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
-const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default" }
+const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
 const state = {
   selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
   gpu: 0,

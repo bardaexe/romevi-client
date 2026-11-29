@@ -32,6 +32,8 @@
   "could not remove {path}: {error}": "не удалось удалить {path}: {error}",
   "Warming up shaders and pipelines (this can take hours)": "Предкомпиляция шейдеров и конвейеров (может занять несколько часов)",
   "Warming up shaders (the first time takes minutes)": "Предкомпиляция шейдеров (в первый раз занимает несколько минут)",
+  "Preparing the game's shaders for this build (once per build)": "Подготовка шейдеров игры для этой сборки (один раз на сборку)",
+  "Preparing the pipelines of earlier runs (only new ones)": "Подготовка конвейеров из прошлых запусков (только новых)",
   "Installing {what} (this can take a while)": "Установка: {what} (может занять некоторое время)",
   "Waiting for the Command Line Tools installer": "Ожидание установщика инструментов командной строки",
   "the {what} installer was not finished (its window may still be open). Run Install missing tools again when it is.": "установка {what} не завершена (возможно, окно ещё открыто). Запустите «Установить недостающие инструменты» снова после завершения.",

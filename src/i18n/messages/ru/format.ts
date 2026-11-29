@@ -13,13 +13,20 @@ export default {
   },
   /** Режимы графики (MODES в src/lib/format.ts). */
   mode: {
-    fast: { label: "Быстрый", detail: "Половинное разрешение с масштабированием" },
-    balanced: { label: "Сбалансированный", detail: "Три четверти разрешения с масштабированием" },
-    best: { label: "Максимальное качество", detail: "Полное разрешение" },
+    fast: { label: "Быстрый", detail: "Series S в половинном масштабе, экономия памяти включена: для карт с 8 ГБ или 16 ГБ ОЗУ" },
+    balanced: { label: "Сбалансированный", detail: "Series S в масштабе три четверти, под ваш экран" },
+    best: { label: "Максимальное качество", detail: "Series X в полном разрешении, под ваш экран" },
   },
   /** Выходное разрешение (OUTPUTS); остальные записываются числами ("1080p"). */
   output: {
     default: "Как в игре",
+    screen: "По размеру экрана (16:9)",
+  },
+  /** Memory saver levels (MEMORY_SAVERS in src/lib/format.ts). */
+  memory: {
+    Normal: "Обычная",
+    Light: "Лёгкая (16 ГБ ОЗУ)",
+    VeryLight: "Очень лёгкая (мягче текстуры)",
   },
   /** Темы оформления лаунчера (THEMES в src/lib/theme.ts). */
   theme: {

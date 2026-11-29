@@ -1,6 +1,9 @@
 // The launcher's snapshot, as src-tauri/src/launcher/view.rs sends it.
 
-export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160"
+export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160" | "Screen"
+
+/** How hard the game is asked to give memory back (src-tauri/src/launcher.rs MemorySaver). */
+export type MemorySaver = "Normal" | "Light" | "VeryLight"
 
 export interface Graphics {
   series_s: boolean
@@ -9,6 +12,7 @@ export interface Graphics {
   bright_shadows: boolean
   fullscreen: boolean
   output: OutputResolution
+  memory: MemorySaver
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */

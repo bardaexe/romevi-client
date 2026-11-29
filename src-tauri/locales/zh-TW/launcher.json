@@ -32,6 +32,8 @@
   "could not remove {path}: {error}": "無法刪除 {path}：{error}",
   "Warming up shaders and pipelines (this can take hours)": "正在預先編譯著色器和管線（可能需要數小時）",
   "Warming up shaders (the first time takes minutes)": "正在預先編譯著色器（第一次需要幾分鐘）",
+  "Preparing the game's shaders for this build (once per build)": "正在為此版本準備遊戲著色器（每個版本一次）",
+  "Preparing the pipelines of earlier runs (only new ones)": "正在準備先前執行記錄的管線（僅新的）",
   "Installing {what} (this can take a while)": "正在安裝 {what}（可能需要一段時間）",
   "Waiting for the Command Line Tools installer": "正在等待命令列工具安裝程式",
   "the {what} installer was not finished (its window may still be open). Run Install missing tools again when it is.": "{what} 安裝程式尚未完成（它的視窗可能還開著）。完成後請再按一次「安裝缺少的工具」。",

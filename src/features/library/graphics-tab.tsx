@@ -2,9 +2,22 @@ import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { useMemo } from "react"
 import { useT } from "@/i18n"
-import { graphicsMode, MODES, modeDetail, modeLabel, OUTPUTS, outputLabel, withMode } from "@/lib/format"
-import { run } from "@/lib/store"
+import { withSpec } from "@/lib/compat"
+import {
+  graphicsMode,
+  MEMORY_SAVERS,
+  memoryLabel,
+  MODES,
+  modeDetail,
+  modeLabel,
+  OUTPUTS,
+  outputLabel,
+  recommendedMode,
+  withMode,
+} from "@/lib/format"
+import { run, useStore } from "@/lib/store"
 import type { Graphics, Project } from "@/lib/types"
 
 /** The console profiles: product names, the same in every language. */
@@ -47,10 +60,17 @@ export function GraphicsTab({ project: p }: { project: Project }) {
 export function GraphicsGroups({ graphics: g, onChange }: { graphics: Graphics; onChange(g: Graphics): void }) {
   const t = useT()
   const mode = graphicsMode(g)
+  const detected = useStore((s) => s.snap?.system ?? null)
+  const spec = useStore((s) => s.snap?.settings)
+  const recommended = useMemo(() => recommendedMode(withSpec(detected, spec)), [detected, spec])
+  const presetHint = [
+    mode ? modeDetail(mode) : t("library.graphics.renderScale", { percent: Math.round(g.render_scale * 100) }),
+    mode === recommended ? t("library.graphics.recommendedHere") : t("library.graphics.recommended", { preset: modeLabel(recommended) }),
+  ].join(" ")
   return (
     <>
       <Group title={t("library.graphics.quality")} description={t("library.graphics.qualityHint")}>
-        <Row label={t("library.graphics.preset")} hint={mode ? modeDetail(mode) : t("library.graphics.renderScale", { percent: Math.round(g.render_scale * 100) })}>
+        <Row label={t("library.graphics.preset")} hint={presetHint}>
           <Segmented
             label={t("library.graphics.presetLabel")}
             value={mode}
@@ -67,6 +87,14 @@ export function GraphicsGroups({ graphics: g, onChange }: { graphics: Graphics; 
             value={g.output}
             options={OUTPUTS.map((id) => ({ value: id, label: outputLabel(id) }))}
             onChange={(output) => onChange({ ...g, output })}
+          />
+        </Row>
+        <Row label={t("library.graphics.memory")} hint={t("library.graphics.memoryHint")}>
+          <Select
+            label={t("library.graphics.memory")}
+            value={g.memory}
+            options={MEMORY_SAVERS.map((id) => ({ value: id, label: memoryLabel(id) }))}
+            onChange={(memory) => onChange({ ...g, memory })}
           />
         </Row>
       </Group>
