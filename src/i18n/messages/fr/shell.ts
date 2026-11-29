@@ -22,7 +22,7 @@ export default {
     noneForCard: "Aucun projet pour cette carte pour l’instant.",
     clearSearch: "Effacer la recherche",
     showAllCards: "Afficher toutes les cartes",
-    import: "Importer un dépôt ou un build",
+    import: "Ajouter un build",
     sections: {
       custom: "Vos dépôts",
       installed: "Installés",

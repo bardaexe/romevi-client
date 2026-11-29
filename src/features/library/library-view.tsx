@@ -1,5 +1,5 @@
 import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Trash2, Undo2, Wrench, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
 import { ProjectAvatar } from "@/components/art/project-avatar"
@@ -54,7 +54,8 @@ const NONE: string[] = []
 /**
  * The page frame: the art fills the page and stays put, with the project's column over its left
  * side. Scrolling moves the column up with the details sheet below it, so both stay readable,
- * while the art dims behind them. A "Details" hint at the bottom says there is more.
+ * while the art dims behind them. A "Details" hint at the bottom says there is more, shown only once the
+ * pointer comes near the bottom (or the hint has keyboard focus), so it doesn't sit over the art.
  */
 function Stage({ seed, below, children }: { seed: string; below?: React.ReactNode; children: React.ReactNode }) {
   const t = useT()
@@ -62,11 +63,30 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
   const playing = useStore((s) => !!s.snap?.job.running && s.snap.job.stage_kind === "playing")
   // Once the page scrolls, the nav and window controls get a ground of their own.
   const [scrolled, setScrolled] = useState(false)
+  // The pointer is near the bottom of the hero, heading for the details: only then the hint shows.
+  const [nearEnd, setNearEnd] = useState(false)
+  const onHeroPointer = (e: React.PointerEvent<HTMLElement>) =>
+    setNearEnd(e.clientY > e.currentTarget.getBoundingClientRect().bottom - 160)
   const column = useRef<HTMLDivElement>(null)
   // The sheet settles like a drawer: let go partway and it glides open (or shut, going back up).
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const last = useRef({ top: 0, down: true })
   useEffect(() => () => clearTimeout(settle.current), [])
+  // The hero column scales with the window (--ui, 0.72-1), so the art keeps most of a small window:
+  // full size only from about 1320 x 860, a little over three quarters at the default size.
+  const page = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = page.current
+    if (!box) return
+    const fit = () => {
+      const ui = Math.min(1, Math.max(0.72, Math.min(box.clientWidth / 1320, box.clientHeight / 860)))
+      box.style.setProperty("--ui", ui.toFixed(3))
+    }
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
   // Set on the page straight from the scroll, not through React: 0 at rest, 1 a page down.
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const box = e.currentTarget
@@ -94,7 +114,8 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
   }
   return (
     <div
-      className="h-full overflow-x-hidden overflow-y-auto bg-page [--cover:0] [--squish:0] [container-type:size] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      ref={page}
+      className="h-full overflow-x-hidden overflow-y-auto bg-page [--cover:0] [--squish:0] [--ui:0.8] [container-type:size] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       onScroll={onScroll}
     >
       <div
@@ -111,23 +132,33 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
         </div>
         <div className="absolute inset-0 bg-ground opacity-[calc(var(--cover)*0.6)]" />
       </div>
-      <section className="relative flex min-h-[max(620px,100cqh)] flex-col justify-end">
+      <section
+        className="relative flex min-h-[max(620px,100cqh)] flex-col justify-end"
+        onPointerMove={below ? onHeroPointer : undefined}
+        onPointerLeave={() => setNearEnd(false)}
+      >
         <div
           ref={column}
-          className="box-content w-[min(600px,calc(100%-96px))] origin-bottom-left px-[56px] pt-[96px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
-          style={{ paddingBottom: below ? "calc(96px - var(--squish) * 64px)" : 48 }}
+          className="box-content w-[min(calc(600px*var(--ui)),calc(100%-96px))] origin-bottom-left px-[56px] pt-[96px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
+          style={{ paddingBottom: below ? "calc(72px - var(--squish) * 40px)" : 48 }}
         >
-          {children}
+          {/* zoom, not a transform: the smaller column also takes less room, so the art shows more. */}
+          <div style={{ zoom: "var(--ui)" }}>{children}</div>
         </div>
         {below && (
-          <button
-            type="button"
-            onClick={showDetails}
-            className="absolute bottom-[22px] left-1/2 flex -translate-x-1/2 cursor-pointer flex-col items-center gap-[2px] rounded-md px-3 py-1 text-[11px] leading-4 font-semibold tracking-[0.16em] text-white/55 uppercase opacity-[calc(1-var(--cover)*5)] transition-colors [text-shadow:0_1px_8px_rgb(20_10_35/0.6)] hover:text-white"
-          >
-            {t("library.hero.details")}
-            <ChevronDown aria-hidden className="size-4 animate-[hint-nudge_2.4s_ease-in-out_infinite] motion-reduce:animate-none" />
-          </button>
+          <div className="absolute bottom-[22px] left-1/2 -translate-x-1/2 opacity-[calc(1-var(--cover)*5)]">
+            <button
+              type="button"
+              onClick={showDetails}
+              className={cn(
+                "flex cursor-pointer flex-col items-center gap-[2px] rounded-md px-3 py-1 text-[11px] leading-4 font-semibold tracking-[0.16em] text-white/55 uppercase transition-[opacity,color] duration-200 ease-out [text-shadow:0_1px_8px_rgb(20_10_35/0.6)] hover:text-white focus-visible:opacity-100",
+                nearEnd ? "opacity-100" : "opacity-0",
+              )}
+            >
+              {t("library.hero.details")}
+              <ChevronDown aria-hidden className="size-4 animate-[hint-nudge_2.4s_ease-in-out_infinite] motion-reduce:animate-none" />
+            </button>
+          </div>
         )}
       </section>
       {below && (
@@ -227,11 +258,12 @@ function Stats({ project: p }: { project: Project }) {
 }
 
 type Tone = "amber" | "green" | "pink" | "red" | "grey"
+// Plain dots: no glow and no pulse. The button already shows when something is running.
 const DOT: Record<Tone, string> = {
-  amber: "bg-warn shadow-[0_0_8px_var(--color-warn)]",
-  green: "bg-ok shadow-[0_0_8px_var(--color-ok)]",
-  pink: "bg-accent shadow-[0_0_8px_var(--color-accent)] animate-pulse",
-  red: "bg-bad shadow-[0_0_8px_var(--color-bad)]",
+  amber: "bg-warn",
+  green: "bg-ok",
+  pink: "bg-accent",
+  red: "bg-bad",
   grey: "bg-white/45",
 }
 
@@ -269,8 +301,9 @@ function ProjectControls({ project: p }: { project: Project }) {
     case "install":
       label = t("library.action.download")
       onClick = () => void run({ type: "install", repo: p.repo })
-      tone = "amber"
-      status = p.kind === "git" ? t("library.status.notInstalledGit") : t("library.status.notInstalled")
+      // Not installed yet is nothing wrong: grey, not a warning colour.
+      tone = "grey"
+      status = t("library.status.notInstalled")
       break
     case "busy":
       label = (
@@ -352,12 +385,11 @@ function ProjectControls({ project: p }: { project: Project }) {
 }
 
 /**
- * The quiet last line: where the build comes from (and its commit once built), where builds
+ * The quiet last line: the build's commit once built, where builds
  * download to, Change, and the way in for a copy the player already has.
  */
 function DownloadsLine({ project: p }: { project: Project }) {
   const t = useT()
-  const source = p.kind === "zip" ? t("library.hero.imported") : p.custom ? t("library.hero.addedByLink") : "VIPortLive"
   const commit = p.built ? shortCommit(p.built) : null
   const snap = useStore((s) => s.snap)!
   const open = useStore((s) => s.open)
@@ -367,8 +399,12 @@ function DownloadsLine({ project: p }: { project: Project }) {
   const busy = snap.job.running
   return (
     <p className="mt-[22px] flex flex-wrap items-center gap-x-[16px] gap-y-1 text-[13px] leading-[18px] whitespace-nowrap text-white/60 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_6px_rgb(20_10_35/0.6)]">
-      <span>{commit ? `${source} · ${t("library.identity.build", { commit })}` : source}</span>
-      <span aria-hidden className="-mx-[6px] text-white/30">·</span>
+      {commit && (
+        <>
+          <span>{t("library.identity.build", { commit })}</span>
+          <span aria-hidden className="-mx-[6px] text-white/30">·</span>
+        </>
+      )}
       <span>{t("library.downloads.to")}</span>
       <Tooltip label={<span className="font-mono break-all">{path}</span>}>
         <span tabIndex={0} className="-ml-[10px] inline-block max-w-[150px] cursor-default truncate rounded-[2px] align-bottom" aria-label={t("library.downloads.folder", { path })}>

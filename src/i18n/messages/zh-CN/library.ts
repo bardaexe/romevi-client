@@ -7,12 +7,11 @@ export default {
   },
   status: {
     notInstalled: "未安装",
-    notInstalledGit: "未安装 · 下载构建版本即可开始游戏",
     update: "有可用的更新 · <link>玩当前这个版本</link>",
-    lastPlayed: "已安装 · 上次游玩：{time}",
-    ready: "已安装 · 可以开始游戏",
+    lastPlayed: "上次游玩：{time}",
+    ready: "已安装",
     playing: "游戏中",
-    nothing: "已构建 · 这个工作区没有可运行的程序",
+    nothing: "这个工作区没有可运行的程序",
   },
   downloads: {
     to: "下载到",

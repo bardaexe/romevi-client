@@ -11,7 +11,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
 import { assess, mainGpu, SORTS, sortLabel, sortProjects, withSpec } from "@/lib/compat"
-import { openUrl } from "@/lib/api"
+import { openUrl, platformName } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
@@ -40,6 +40,9 @@ export function Sidebar() {
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   const collapsed = useStore((s) => s.collapsed)
+  // macOS draws its traffic lights over the sidebar's top left (about 20 to 73 px): folded, the
+  // sidebar stays wide enough to hold them with the same room on either side.
+  const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const setCollapsed = useStore((s) => s.setCollapsed)
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -91,15 +94,33 @@ export function Sidebar() {
   }
 
   return (
-    <aside className={cn("relative flex h-full shrink-0 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 ease-out", collapsed ? "w-[64px]" : "w-[300px]")}>
-      <div data-tauri-drag-region="deep" className={cn("drag flex h-[76px] shrink-0 items-end", collapsed ? "pl-[18px]" : "pl-[28px]")}>
-        {collapsed ? <img src="/logo.svg" alt="VILauncher" className="size-[28px] rounded-[7px]" draggable={false} /> : <Brand size="lg" />}
+    // Folded or open, the logo, the icons and the fold button stay where they are: everything starts
+    // at the same edge, and the inside keeps the open width, so the sidebar slides over it instead of
+    // squeezing it. --rail is the folded width, --edge where the icons start.
+    <aside
+      className={cn(
+        "relative h-full shrink-0 overflow-hidden bg-sidebar transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)]",
+        mac ? "[--rail:92px]" : "[--rail:64px]",
+        collapsed ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
+      )}
+    >
+      <div className="flex h-full w-[clamp(232px,22vw,272px)] flex-col">
+      <div data-tauri-drag-region="deep" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
+        {collapsed ? (
+          <img src="/logo.svg" alt="VILauncher" className="ml-[2px] size-[28px] animate-[fade-in_200ms_ease-out] rounded-[7px]" draggable={false} />
+        ) : (
+          <span className="animate-[fade-in_250ms_ease-out]">
+            <Brand size="lg" />
+          </span>
+        )}
       </div>
 
       {!collapsed && (
         // Search and its filter as one row, the same height: no title between the brand and the list.
-        <div className="flex shrink-0 items-center gap-2 px-[28px] pt-[28px]">
-          <label className="relative block min-w-0 flex-1">
+        // One field: the search, with the list's filter at its end.
+        <div className="shrink-0 animate-[fade-in_250ms_ease-out] pt-[24px] pr-[20px] pl-(--edge)">
+          <div className="flex h-9 items-center rounded-md bg-fill-2 pr-1 transition-colors focus-within:bg-fill-3 focus-within:ring-2 focus-within:ring-accent/30 hover:bg-fill-3">
+          <label className="relative block h-full min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-4" />
             <input
               ref={searchRef}
@@ -110,13 +131,31 @@ export function Sidebar() {
               aria-label={t("shell.search")}
               aria-controls="sidebar-projects"
               spellCheck={false}
-              className="h-9 w-full rounded-md border border-line bg-fill-1 pr-3 pl-9 text-secondary text-fg placeholder:text-fg-4 transition-colors hover:border-line-2 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
+              className="h-full w-full bg-transparent pr-2 pl-9 text-secondary text-fg placeholder:text-fg-4 focus-visible:outline-none"
             />
           </label>
-          {snap ? <FilterMenu settings={snap.settings} system={snap.system} /> : <Bone className="size-9 shrink-0 rounded-md" />}
+          {snap ? <FilterMenu settings={snap.settings} system={snap.system} /> : <Bone className="size-7 shrink-0 rounded-[5px]" />}
+          </div>
         </div>
       )}
-      {collapsed && <div className="h-[24px] shrink-0" />}
+      {collapsed && (
+        // Folded, search keeps its place as a button: it opens the sidebar with the cursor in the box.
+        <div className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-end pl-(--edge)">
+          <Tooltip label={t("shell.search")} side="right">
+            <button
+              type="button"
+              aria-label={t("shell.search")}
+              onClick={() => {
+                setCollapsed(false)
+                setTimeout(() => searchRef.current?.focus(), 0)
+              }}
+              className="grid size-[32px] cursor-pointer place-items-center rounded-md text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg"
+            >
+              <Search className="size-[20px]" strokeWidth={1.75} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
 
       <div
         ref={listRef}
@@ -124,18 +163,18 @@ export function Sidebar() {
         aria-label={t("shell.list.label")}
         aria-busy={loading || undefined}
         onKeyDown={onListKey}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-[8px] pb-[24px] [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,#000_calc(100%-40px),transparent)] [&::-webkit-scrollbar]:hidden"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-[8px] pb-[24px] [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-40px),transparent)] [&::-webkit-scrollbar]:hidden"
       >
         {loading && !collapsed && <div className="px-[20px]"><SidebarSkeleton /></div>}
         {snap?.list.status === "error" && !collapsed && (
-          <div className="mx-[28px] mt-4 rounded-lg border border-line bg-fill-1 p-3">
+          <div className="mx-[20px] mt-4 rounded-lg border border-line bg-fill-1 p-3">
             <p className="text-secondary text-fg-2">{screenshot ? t("shell.list.loadFailed") : snap.list.error}</p>
             <Button size="sm" className="mt-2" onClick={() => void run({ type: "refresh_projects" })}>{t("common.retry")}</Button>
           </div>
         )}
         {snap &&
-          sections.map((s) => (
-            <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed}>
+          sections.map((s, i) => (
+            <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed} divider={i > 0}>
               {s.rows.map((p) => (
                 <li key={p.repo}>
                   <Row
@@ -153,7 +192,7 @@ export function Sidebar() {
             </Section>
           ))}
         {snap?.list.status === "ready" && order.length === 0 && !collapsed && (
-          <div className="px-[28px] pt-6">
+          <div className="px-[20px] pt-6">
             <p className="text-secondary text-fg-2">{query ? t("shell.list.noMatch", { query: search.trim() }) : t("shell.list.noneForCard")}</p>
             {query ? (
               <Button variant="ghost" size="sm" className="mt-2 -ml-3" onClick={() => setSearch("")}>{t("shell.list.clearSearch")}</Button>
@@ -164,7 +203,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className={cn("shrink-0 border-t border-line pt-[14px] pb-[22px]", collapsed ? "px-[16px]" : "px-[24px]")}>
+      <div className="shrink-0 pt-[14px] pr-[14px] pb-[22px] pl-(--edge)">
         {!collapsed && (
           <div className="mb-[14px] space-y-2 empty:hidden">
             <LauncherUpdate />
@@ -184,24 +223,33 @@ export function Sidebar() {
             </button>
           </Tooltip>
           {!collapsed && !screenshot && (
-            <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2 px-2 text-fg-2 hover:text-fg" onClick={() => open({ kind: "import" })}>
-              <Plus className="size-4!" /> {t("shell.list.import")}
+            <Button variant="ghost" size="sm" className="min-w-0 flex-1 animate-[fade-in_250ms_ease-out] justify-start gap-2 px-2 text-fg-2 hover:text-fg" onClick={() => open({ kind: "import" })}>
+              <Plus className="size-4!" /> <span className="truncate">{t("shell.list.import")}</span>
             </Button>
           )}
         </div>
+      </div>
       </div>
     </aside>
   )
 }
 
-function Section({ title, collapsed, children }: { title: string; collapsed: boolean; children: React.ReactNode }) {
+function Section({ title, collapsed, divider, children }: { title: string; collapsed: boolean; divider: boolean; children: React.ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={cn(collapsed ? "pt-3 first:pt-0" : "pt-[22px] first:pt-[14px]")}>
-      <h2 id={id} className={cn("pb-[8px] pl-[28px] text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase", collapsed && "sr-only")}>
-        {title}
-      </h2>
-      {collapsed && <div aria-hidden className="mx-auto mb-2 h-px w-6 bg-fill-3" />}
+    <section aria-labelledby={id} className="pt-[18px] first:pt-[12px]">
+      <div className="relative">
+        <h2
+          id={id}
+          className={cn(
+            "pb-[6px] pl-(--edge) text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase transition-opacity duration-200",
+            collapsed && "opacity-0",
+          )}
+        >
+          {title}
+        </h2>
+        {collapsed && divider && <div aria-hidden className="absolute top-[8px] left-[calc(var(--edge)+4px)] h-px w-6 animate-[fade-in_200ms_ease-out] bg-fill-3" />}
+      </div>
       <ul role="list">{children}</ul>
     </section>
   )
@@ -268,19 +316,26 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
         void run({ type: "select", repo: p.repo })
       }}
       className={cn(
-        "group relative flex h-[60px] w-full cursor-pointer items-center text-left outline-none",
-        collapsed ? "justify-center" : "gap-[14px] px-[28px]",
-        "focus-visible:bg-fill-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
+        "group relative flex h-[52px] cursor-pointer items-center gap-[12px] pr-[20px] pl-(--edge) text-left outline-none",
+        // Folded, the row is only as wide as the rail, so its tooltip opens beside the icon.
+        collapsed ? "w-(--rail)" : "w-full",
       )}
     >
-      <span className={cn("absolute inset-y-[3px] rounded-lg transition-colors duration-150", collapsed ? "inset-x-[10px]" : "inset-x-[14px]", selected ? "bg-fill-2" : "group-hover:bg-fill-1")} />
+      <span
+        className={cn(
+          "absolute inset-y-[3px] left-[calc(var(--edge)-6px)] rounded-lg transition-[width,background-color] duration-[250ms] ease-out motion-reduce:transition-none",
+          "group-focus-visible:bg-fill-2 group-focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
+          collapsed ? "w-[44px]" : "w-[calc(100%-var(--edge)-4px)]",
+          selected ? "bg-fill-2" : "group-hover:bg-fill-1",
+        )}
+      />
       <span className="relative">
-        <ProjectAvatar project={p} owner={alias.owner} size={36} />
+        <ProjectAvatar project={p} owner={alias.owner} size={32} />
         {collapsed && working && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent ring-2 ring-black" />}
       </span>
       {!collapsed && (
         <>
-          <span className="relative min-w-0 flex-1">
+          <span className="relative min-w-0 flex-1 animate-[fade-in_250ms_ease-out]">
             <span className="flex items-center gap-1">
               <Name text={alias.name} className={selected ? "font-semibold text-fg" : "text-fg/85 group-hover:text-fg"} />
               {p.verified && <BadgeCheck aria-label={t("shell.row.verified")} className="size-3.5 shrink-0 text-accent-fg" />}
@@ -313,7 +368,12 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
       )}
     </button>
   )
-  return collapsed ? <Tooltip label={alias.name} side="right">{button}</Tooltip> : button
+  // Always the same tree, folded or not: a remount would load every avatar again.
+  return (
+    <Tooltip label={alias.name} side="right" disabled={!collapsed}>
+      {button}
+    </Tooltip>
+  )
 })
 
 /**
@@ -371,16 +431,14 @@ const FilterMenu = memo(function FilterMenu({ settings, system }: { settings: Sn
           aria-label={changed ? t("shell.filter.buttonOn", { count: changed }) : t("shell.filter.button")}
           title={t("shell.filter.button")}
           className={cn(
-            "relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-md border border-line bg-fill-1 text-fg-2 transition-colors hover:border-line-2 hover:bg-fill-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
-            open && "border-line-2 bg-fill-3 text-fg",
+            "relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-[5px] text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+            (open || changed > 0) && "text-fg",
+            open && "bg-fill-3",
           )}
         >
           <SlidersHorizontal className="size-4" />
-          {changed > 0 && (
-            <span className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-none font-semibold text-white">
-              {changed}
-            </span>
-          )}
+          {/* A filter is on: a small dot, the count is in the label. */}
+          {changed > 0 && <span aria-hidden className="absolute top-[5px] right-[5px] size-[6px] rounded-full bg-accent" />}
         </button>
       </Popover.Trigger>
       <Popover.Portal>

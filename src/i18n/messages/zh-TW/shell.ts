@@ -22,7 +22,7 @@ export default {
     noneForCard: "還沒有適用這類顯示卡的專案。",
     clearSearch: "清除搜尋",
     showAllCards: "顯示所有顯示卡",
-    import: "匯入儲存庫或建置版本",
+    import: "加入建置版本",
     sections: {
       custom: "你的儲存庫",
       installed: "已安裝",

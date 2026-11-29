@@ -40,7 +40,7 @@ export function SettingsView() {
       <div data-tauri-drag-region="deep" className="drag h-6" />
       <div className="mx-auto max-w-[760px] space-y-10 px-10 pb-16">
         <header>
-          <h1 className="font-display text-page font-bold tracking-[-0.02em] text-fg">{t("settings.title")}</h1>
+          <h1 className="font-display text-title font-bold tracking-[-0.02em] text-fg">{t("settings.title")}</h1>
           <p className="mt-1 text-body text-fg-3">{snap.brand.name} {snap.version}</p>
         </header>
 

@@ -3,9 +3,20 @@ import type * as React from "react"
 
 export const TooltipProvider = T.Provider
 
-export function Tooltip({ label, children, side = "bottom" }: { label: React.ReactNode; children: React.ReactNode; side?: "top" | "bottom" | "left" | "right" }) {
+/** disabled keeps the same tree with no tooltip, so what it wraps isn't remounted when it turns on and off. */
+export function Tooltip({
+  label,
+  children,
+  side = "bottom",
+  disabled,
+}: {
+  label: React.ReactNode
+  children: React.ReactNode
+  side?: "top" | "bottom" | "left" | "right"
+  disabled?: boolean
+}) {
   return (
-    <T.Root delayDuration={350}>
+    <T.Root delayDuration={350} open={disabled ? false : undefined}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
         <T.Content

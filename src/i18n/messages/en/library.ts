@@ -7,12 +7,11 @@ export default {
   /** The status line under the main button (library-view.tsx). */
   status: {
     notInstalled: "Not installed",
-    notInstalledGit: "Not installed · download the build to play",
     update: "Update available · <link>play this version</link>",
-    lastPlayed: "Installed · last played {time}",
-    ready: "Installed · ready to play",
+    lastPlayed: "Last played {time}",
+    ready: "Installed",
     playing: "Playing",
-    nothing: "Built · this workspace has no program to run",
+    nothing: "This workspace has no program to run",
   },
   /** Where builds download to (library-view.tsx). */
   downloads: {

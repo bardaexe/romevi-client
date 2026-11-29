@@ -22,7 +22,7 @@ export default {
     noneForCard: "Aún no hay proyectos para esta tarjeta.",
     clearSearch: "Limpiar búsqueda",
     showAllCards: "Mostrar todas las tarjetas",
-    import: "Importar un repo o compilación",
+    import: "Añadir una compilación",
     sections: {
       custom: "Tus repos",
       installed: "Instalados",

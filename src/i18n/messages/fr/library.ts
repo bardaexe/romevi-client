@@ -13,12 +13,11 @@ export default {
   },
   status: {
     notInstalled: "Non installé",
-    notInstalledGit: "Non installé · téléchargez le build pour jouer",
     update: "Mise à jour disponible · <link>jouer à cette version</link>",
-    lastPlayed: "Installé · dernière partie {time}",
-    ready: "Installé · prêt à jouer",
+    lastPlayed: "Dernière partie {time}",
+    ready: "Installé",
     playing: "En jeu",
-    nothing: "Compilé · cet espace de travail n'a aucun programme à lancer",
+    nothing: "Cet espace de travail n'a aucun programme à lancer",
   },
   downloads: {
     to: "Téléchargé dans",

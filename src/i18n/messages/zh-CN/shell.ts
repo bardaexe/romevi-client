@@ -22,7 +22,7 @@ export default {
     noneForCard: "暂时没有适用于这类显卡的项目。",
     clearSearch: "清除搜索",
     showAllCards: "显示所有显卡",
-    import: "导入仓库或构建版本",
+    import: "添加构建版本",
     sections: {
       custom: "你的仓库",
       installed: "已安装",

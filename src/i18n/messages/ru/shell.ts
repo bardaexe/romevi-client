@@ -22,7 +22,7 @@ export default {
     noneForCard: "Для этой видеокарты пока нет проектов.",
     clearSearch: "Очистить поиск",
     showAllCards: "Показать все видеокарты",
-    import: "Импортировать проект",
+    import: "Добавить сборку",
     sections: {
       custom: "Ваши репозитории",
       installed: "Установленные",
