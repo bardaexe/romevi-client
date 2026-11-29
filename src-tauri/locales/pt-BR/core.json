@@ -1,0 +1,18 @@
+{
+  "Unknown language: {tag}": "Idioma não suportado: {tag}",
+  "Installed {when}": "Instalado {when}",
+  "Updated {when}": "Atualizado {when}",
+  "just now": "agora mesmo",
+  "1 minute ago": "há 1 minuto",
+  "{minutes} minutes ago": "há {minutes} minutos",
+  "1 hour ago": "há 1 hora",
+  "{hours} hours ago": "há {hours} horas",
+  "1 day ago": "há 1 dia",
+  "{days} days ago": "há {days} dias",
+  "New install · Not run yet": "Nova instalação · Ainda não executado",
+  "Updated · Not run yet": "Atualizado · Ainda não executado",
+  "C++ build tools": "ferramentas de compilação do C++",
+  "Xcode Command Line Tools": "Xcode Command Line Tools",
+  "C compiler": "compilador C",
+  "VIPortLive team": "equipe VIPortLive"
+}

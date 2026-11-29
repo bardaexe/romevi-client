@@ -47,16 +47,18 @@ pub enum Locale {
     Fr,
     Es,
     Ru,
+    PtBr,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 6] = [
+    pub const ALL: [Locale; 7] = [
         Locale::En,
         Locale::ZhTw,
         Locale::ZhCn,
         Locale::Fr,
         Locale::Es,
         Locale::Ru,
+        Locale::PtBr,
     ];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
@@ -68,6 +70,7 @@ impl Locale {
             Locale::Fr => "fr",
             Locale::Es => "es",
             Locale::Ru => "ru",
+            Locale::PtBr => "pt-BR",
         }
     }
 
@@ -89,6 +92,7 @@ impl Locale {
             "fr" => Some(Locale::Fr),
             "es" => Some(Locale::Es),
             "ru" => Some(Locale::Ru),
+            "pt" => Some(Locale::PtBr),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -213,6 +217,21 @@ const CATALOG_FILES: &[(Locale, &str, &str)] = &[
         Locale::Ru,
         "ru/services.json",
         include_str!("../locales/ru/services.json"),
+    ),
+    (
+        Locale::PtBr,
+        "pt-BR/core.json",
+        include_str!("../locales/pt-BR/core.json"),
+    ),
+    (
+        Locale::PtBr,
+        "pt-BR/launcher.json",
+        include_str!("../locales/pt-BR/launcher.json"),
+    ),
+    (
+        Locale::PtBr,
+        "pt-BR/services.json",
+        include_str!("../locales/pt-BR/services.json"),
     ),
 ];
 
@@ -470,6 +489,9 @@ mod tests {
         assert_eq!(resolve(Some("ru"), &["en-US".into()]), Locale::Ru);
         assert_eq!(resolve(None, &["ru-RU".into(), "en".into()]), Locale::Ru);
         assert_eq!(resolve(None, &["ru_RU".into()]), Locale::Ru);
+        assert_eq!(resolve(Some("pt-BR"), &["en-US".into()]), Locale::PtBr);
+        assert_eq!(resolve(None, &["pt-BR".into(), "en".into()]), Locale::PtBr);
+        assert_eq!(resolve(None, &["pt_PT".into()]), Locale::PtBr);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 

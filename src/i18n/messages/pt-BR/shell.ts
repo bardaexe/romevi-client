@@ -1,0 +1,75 @@
+import type en from "../en/shell"
+import type { Translation } from "../../types"
+
+export default {
+  unlocked: "Um novo visual foi desbloqueado. Ele está em Configurações, na seção Aparência.",
+  notifications: "Notificações",
+  nav: {
+    label: "Páginas",
+    library: "Biblioteca",
+    settings: "Configurações",
+  },
+  search: "Buscar na biblioteca",
+  list: {
+    label: "Projetos",
+    loadFailed: "Não foi possível carregar a lista de projetos.",
+    noMatch: "Nenhum projeto corresponde a “{query}”.",
+    noneForCard: "Ainda não há projetos para esta placa.",
+    clearSearch: "Limpar busca",
+    showAllCards: "Mostrar todas as placas",
+    import: "Importar repo ou compilação",
+    sections: {
+      custom: "Seus repositórios",
+      installed: "Instalados",
+      all: "Todos os projetos",
+    },
+  },
+  filter: {
+    button: "Filtrar e ordenar",
+    buttonOn: { one: "Filtrar e ordenar, {count} ativo", other: "Filtrar e ordenar, {count} ativos" },
+    showTakenDown: "Mostrar projetos retirados",
+    sort: "Ordenar",
+    tier: "Nível",
+    tiers: {
+      all: "Todos",
+      tracked: "Seguidos",
+      watchlist: "De olho",
+    },
+    cards: "Placas de vídeo",
+    allCards: "Todas",
+    advanced: "Avançado: por configuração do PC",
+    reset: "Redefinir filtros",
+    specHint: "As compilações são avaliadas com estes números. Deixe um campo vazio para usar o que o launcher encontrou.",
+    ram: "Memória do sistema (GB)",
+    vram: "Memória de vídeo (GB)",
+  },
+  row: {
+    takenDown: "Retirado · abrir no VIPortLive",
+    keptCopy: "Retirado · cópia instalada mantida",
+    update: "Há atualização",
+    imported: "Compilação importada",
+    installedByLink: "Instalado · adicionado por link",
+    byLink: "Adicionado por link",
+    notMeasured: "Ainda não medido",
+    verified: "Verificado",
+  },
+  job: {
+    log: "Log da compilação",
+    dismiss: "Dispensar",
+  },
+  window: {
+    minimise: "Minimizar",
+    maximise: "Maximizar",
+    restore: "Restaurar",
+  },
+  update: {
+    out: "O VILauncher {tag} foi lançado",
+    outHint: "Atualize agora, ou mais tarde pela barra lateral.",
+    notes: "Notas",
+    downloading: "Baixando {tag}",
+    ready: "{tag} está pronta",
+    restart: "Reiniciar agora",
+    failed: "Não foi possível atualizar para {tag}",
+    page: "Página de download",
+  },
+} satisfies Translation<typeof en>

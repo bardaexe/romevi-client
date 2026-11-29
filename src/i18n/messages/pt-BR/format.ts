@@ -1,0 +1,75 @@
+import type en from "../en/format"
+import type { Translation } from "../../types"
+
+export default {
+  stage: {
+    downloading: "Baixando",
+    building: "Compilando",
+    warming: "Preparando shaders",
+    installing_tools: "Instalando ferramentas",
+    uninstalling: "Desinstalando",
+    moving: "Movendo",
+    importing: "Importando",
+    playing: "Jogando",
+  },
+  mode: {
+    fast: { label: "Rápido", detail: "Series S em meia escala, com economia de memória: para placas de 8 GB ou 16 GB de RAM" },
+    balanced: { label: "Equilibrado", detail: "Series S em três quartos da escala, ajustado à sua tela" },
+    best: { label: "Melhor qualidade", detail: "Series X em resolução total, ajustado à sua tela" },
+  },
+  output: {
+    default: "Padrão do jogo",
+    screen: "Ajustar à tela (16:9)",
+  },
+  memory: {
+    Normal: "Normal",
+    Light: "Leve (16 GB de RAM)",
+    VeryLight: "Muito leve (texturas mais suaves)",
+  },
+  theme: {
+    dark: "Escuro",
+    light: "Claro",
+    calm: "Calmo",
+    paws: "Patinhas",
+  },
+  sort: {
+    personalFps: "FPS pessoal",
+    listing: "Ordem do VIPortLive",
+    name: "Nome",
+    fps: "Taxa de quadros",
+    stars: "Estrelas",
+    commits: "Commits recentes",
+  },
+  compat: {
+    gpu: "Placa de vídeo",
+    ram: "Memória do sistema",
+    vram: "Memória de vídeo",
+    commit: "Limite de memória confirmada",
+    noCommitUsage: "O autor não informou o pico de memória confirmada",
+    commitUnknown: "Não foi possível ler o limite de memória confirmada deste PC",
+    commitAbove: "Acima do pico de {amount} de memória confirmada que o autor informou, com folga",
+    commitBelow: "Abaixo do pico de {amount} de memória confirmada que o autor informou, mais uma margem de segurança",
+    madeForYours: "Feito para placas {vendor}, como a sua",
+    madeFor: "Feito para placas {cards}",
+    noCards: "O autor não disse em quais placas funciona",
+    noUsage: "Nenhum uso informado",
+    reported: "O autor informou cerca de {amount}",
+    above: "Acima dos {amount} que o autor informou",
+    close: "Perto dos {amount} que o autor informou",
+    below: "Abaixo dos {amount} que o autor informou",
+    headline: {
+      card: "Feito para {cards}: pode não iniciar, ou ficar lento, na sua placa.",
+      memory: "Pode ficar lento no seu PC: usou mais memória no PC do autor.",
+      close: "Perto do que o seu PC tem: pode ficar um pouco mais lento que no do autor.",
+      good: "Combina bem com o seu PC, pelo que o autor informou.",
+      unknown: "Ainda não há informações suficientes para comparar com o seu PC.",
+    },
+    warning: {
+      card: "Feito para placas {cards}, não {vendor}",
+      ram: "Usou {used} de memória no PC do autor; o seu tem {have}",
+      vram: "Usou {used} de memória de vídeo no PC do autor; o seu tem {have}",
+      commit: "Pico de {used} de memória confirmada no PC do autor; o limite deste PC é {have}",
+      close: "Perto dos limites do seu PC: pode ficar um pouco mais lento",
+    },
+  },
+} satisfies Translation<typeof en>
