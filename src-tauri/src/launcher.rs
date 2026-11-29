@@ -4439,7 +4439,7 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String
     }
     native.extend(given);
     if !extra_names(&l.extra, "VICTORY_NATIVE_SIZE") {
-        if let Some(size) = native_size_for_screen(crate::platform::primary_screen()) {
+        if let Some(size) = native_size_for_screen(screen_for_native_size()) {
             notes.push(format!(
                 "this screen is not 16:9: the picture is {size} (VICTORY_NATIVE_SIZE), against this build stopping at the start on such screens; set VICTORY_NATIVE_SIZE in Launch options for another size"
             ));
@@ -4501,6 +4501,16 @@ not a switch
 /// (upstream issues #2055, #2060, #2073), which `VICTORY_NATIVE_SIZE=2560x1440`, the size it
 /// had before, avoids. Some(that) for such a screen; None for a 16:9 one (within 1%, the
 /// build's own rule) or one that is not known.
+/// The main screen, for [`native_size_for_screen`]; none in tests, which never depend on the
+/// screen of the machine they run on.
+fn screen_for_native_size() -> Option<(u32, u32)> {
+    if cfg!(test) {
+        None
+    } else {
+        crate::platform::primary_screen()
+    }
+}
+
 fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
     let (w, h) = screen?;
     if w == 0 || h == 0 {
@@ -4730,7 +4740,7 @@ fn native_nvidia_command(
         }
     }
     if !named.contains("VICTORY_NATIVE_SIZE") {
-        if let Some(size) = native_size_for_screen(crate::platform::primary_screen()) {
+        if let Some(size) = native_size_for_screen(screen_for_native_size()) {
             switches.insert("VICTORY_NATIVE_SIZE", size);
         }
     }

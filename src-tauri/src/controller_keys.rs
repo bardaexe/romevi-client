@@ -14,9 +14,12 @@ use std::collections::BTreeMap;
 
 /// Text only a build with its own mouse and keyboard bindings has in its program: the switch
 /// naming VIctory-NVIDIA's bindings.ini (crates/victory-hle/src/modules/mnk.rs, play.rs).
+// Only the Windows hook reads programs; elsewhere this is for the tests.
+#[cfg_attr(not(windows), allow(dead_code))]
 const OWN_KEYBOARD_MARK: &[u8] = b"VICTORY_MNK_BINDINGS";
 
 /// Whether a program's bytes are those of a build with its own mouse and keyboard.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn has_own_keyboard(program: &[u8]) -> bool {
     program
         .windows(OWN_KEYBOARD_MARK.len())
