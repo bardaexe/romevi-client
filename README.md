@@ -87,7 +87,7 @@ chmod +x VILauncher_*_amd64.AppImage
 - **Activity log.** Full Git and Cargo output, copyable and exportable. Each job's log is also kept on disk.
 - **AI-agent access (off by default).** Lets an AI agent read logs and, after you confirm, apply a patch and run the project's build. See [Agent tools](#agent-tools).
 - **Screenshot mode.** Hides names, paths, notes and logs for sharing pictures.
-- **Languages.** English, 繁體中文 and 简体中文: the system's language by default, or your choice under *Settings → Appearance → Language*. Project names and notes, and build logs, stay as written. See [docs/I18N.md](docs/I18N.md) to add or improve a language.
+- **Languages.** English, 繁體中文, 简体中文, Français and Español: the system's language by default, or your choice under *Settings → Appearance → Language*. Project names and notes, and build logs, stay as written. See [docs/I18N.md](docs/I18N.md) to add or improve a language.
 
 ## Screenshots
 
