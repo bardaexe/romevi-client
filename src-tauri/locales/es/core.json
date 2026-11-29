@@ -14,5 +14,6 @@
   "C++ build tools": "herramientas de compilación C++",
   "Xcode Command Line Tools": "herramientas de línea de comandos de Xcode",
   "C compiler": "compilador de C",
-  "VIPortLive team": "el equipo de VIPortLive"
+  "VIPortLive team": "el equipo de VIPortLive",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Instala Git y un compilador de C con el gestor de paquetes del sistema y pulsa de nuevo Reparar y verificar: en Debian y Ubuntu `sudo apt install git build-essential curl`, en Fedora `sudo dnf install git gcc curl`, en Arch `sudo pacman -S git base-devel curl`."
 }

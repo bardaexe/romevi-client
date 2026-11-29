@@ -14,5 +14,6 @@
   "C++ build tools": "C++ 建置工具",
   "Xcode Command Line Tools": "Xcode 命令列工具",
   "C compiler": "C 編譯器",
-  "VIPortLive team": "VIPortLive 團隊"
+  "VIPortLive team": "VIPortLive 團隊",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "請用系統的套件管理員安裝 Git 和 C 編譯器，然後再按「修復並驗證」：Debian 和 Ubuntu 上執行 `sudo apt install git build-essential curl`，Fedora 上執行 `sudo dnf install git gcc curl`，Arch 上執行 `sudo pacman -S git base-devel curl`。"
 }

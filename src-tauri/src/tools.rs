@@ -187,20 +187,62 @@ pub fn cargo() -> Command {
 }
 
 /// Whether the launcher can install the tools here: winget on Windows,
-/// Apple's installer and rustup on macOS. Elsewhere the player does it.
+/// Apple's installer and rustup on macOS, rustup on Linux (for the player's own
+/// account, no root needed). Git and the C compiler come from the Linux system's
+/// package manager, which the player runs (see [`by_hand_hint`]).
 pub fn has_manager() -> bool {
     #[cfg(windows)]
     {
         answers(Path::new("winget"))
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     {
         true
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        false
-    }
+}
+
+/// What the player installs with the Linux system's package manager: Git and a C
+/// compiler, which the launcher cannot install without root (#79).
+pub const LINUX_PACKAGES_HINT: &str = msg_str!("Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.");
+
+/// The official rustup installer, downloaded with `downloader` (`curl`, else `wget`)
+/// first so the download is visible in the log, then run for this account.
+#[cfg(not(windows))]
+fn rustup_steps(downloader: &'static str) -> Vec<Step> {
+    let script = std::env::temp_dir().join("vilauncher-rustup-init.sh");
+    let download: Vec<String> = if downloader.ends_with("wget") {
+        vec![
+            "--https-only".into(),
+            "-q".into(),
+            "-O".into(),
+            script.display().to_string(),
+            "https://sh.rustup.rs".into(),
+        ]
+    } else {
+        vec![
+            "--proto".into(),
+            "=https".into(),
+            "--tlsv1.2".into(),
+            "-sSfL".into(),
+            "https://sh.rustup.rs".into(),
+            "-o".into(),
+            script.display().to_string(),
+        ]
+    };
+    vec![
+        Step {
+            what: "Rust",
+            program: downloader,
+            args: download,
+            opens_installer: false,
+        },
+        Step {
+            what: "Rust",
+            program: "/bin/sh",
+            args: vec![script.display().to_string(), "-y".into()],
+            opens_installer: false,
+        },
+    ]
 }
 
 /// The rustup program, when it is on the `PATH` or in its usual folder.
@@ -210,6 +252,9 @@ pub fn rustup() -> Option<PathBuf> {
 
 /// What the player does for the tools still missing after Fix: each one's install page.
 pub fn by_hand_hint(missing: &[&str]) -> String {
+    if cfg!(all(unix, not(target_os = "macos"))) && missing.iter().any(|what| *what != "Rust") {
+        return LINUX_PACKAGES_HINT.to_string();
+    }
     let steps: Vec<String> = missing
         .iter()
         .map(|what| format!("{what} from {}", manual_install_page(what)))
@@ -305,36 +350,21 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
             });
         }
         if t.cargo.is_none() {
-            // The official installer, downloaded first so it is visible in the log.
-            let script = std::env::temp_dir().join("vilauncher-rustup-init.sh");
-            steps.push(Step {
-                what: "Rust",
-                program: "/usr/bin/curl",
-                args: vec![
-                    "--proto".into(),
-                    "=https".into(),
-                    "--tlsv1.2".into(),
-                    "-sSfL".into(),
-                    "https://sh.rustup.rs".into(),
-                    "-o".into(),
-                    script.display().to_string(),
-                ],
-                opens_installer: false,
-            });
-            steps.push(Step {
-                what: "Rust",
-                program: "/bin/sh",
-                args: vec![script.display().to_string(), "-y".into()],
-                opens_installer: false,
-            });
+            steps.extend(rustup_steps("/usr/bin/curl"));
         }
         steps
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        // `has_manager` is false here, so the player is told what to install.
-        let _ = t;
-        Vec::new()
+        // Rust only: Git and the C compiler need the system's package manager (and root),
+        // so the player is told what to run (`LINUX_PACKAGES_HINT`).
+        let downloader = ["curl", "wget"]
+            .into_iter()
+            .find(|program| answers(Path::new(program)));
+        match downloader {
+            Some(downloader) if t.cargo.is_none() => rustup_steps(downloader),
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -377,7 +407,10 @@ mod tests {
         let hint = by_hand_hint(&["Rust"]);
         assert!(hint.contains("Rust from https://rustup.rs"), "{hint}");
         assert!(hint.contains("press Fix again"));
-        assert!(by_hand_hint(&["Git", "Rust"]).contains("git-scm.com"));
+        // On Linux, Git comes from the system's package manager instead (#79).
+        if !cfg!(all(unix, not(target_os = "macos"))) {
+            assert!(by_hand_hint(&["Git", "Rust"]).contains("git-scm.com"));
+        }
     }
 
     /// Where Visual Studio is installed, the developer environment puts the linker on the
@@ -399,6 +432,19 @@ mod tests {
             "PATH has no linker folder"
         );
         assert!(!value("lib").is_empty(), "LIB is not set");
+    }
+
+    #[test]
+    fn linux_install_steps_get_rust_for_the_account() {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let steps = install_steps(&Tools::default());
+            if !steps.is_empty() {
+                assert!(steps.iter().all(|step| step.what == "Rust"));
+                assert!(steps[0].args.iter().any(|a| a == "https://sh.rustup.rs"));
+            }
+            assert_eq!(by_hand_hint(&["Git"]), LINUX_PACKAGES_HINT);
+        }
     }
 
     #[test]

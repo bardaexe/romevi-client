@@ -3814,6 +3814,15 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
             run(job, ctx, &mut c).map_err(|error| format!("Rust: {error}"))?;
         }
     }
+    // On Linux the launcher installs only Rust (with curl or wget); Git and the C
+    // compiler need the system's package manager, so say what to run when a tool is
+    // still missing.
+    if cfg!(all(unix, not(target_os = "macos"))) {
+        let now = tools::detect();
+        if !now.ready() {
+            return Err(tools::LINUX_PACKAGES_HINT.to_string());
+        }
+    }
     Ok(())
 }
 
@@ -3875,7 +3884,7 @@ fn install_by_hand() -> String {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        "Install git, Rust and a C++ toolchain with the system's package manager.".into()
+        tools::LINUX_PACKAGES_HINT.into()
     }
 }
 
