@@ -20,6 +20,7 @@ mod fullscreen;
 mod job_log;
 mod known_problems;
 mod launcher;
+mod mods;
 mod notify;
 mod patches;
 mod platform;

@@ -191,7 +191,9 @@ impl Runner {
             match value {
                 Some(value) => {
                     let text = value.to_string_lossy();
-                    if name.to_string_lossy().starts_with("VICTORY_") && text.starts_with('/') {
+                    if crate::script_preset::has_switch_prefix(&name.to_string_lossy())
+                        && text.starts_with('/')
+                    {
                         out.env(name, windows_path(&text));
                     } else {
                         out.env(name, value);

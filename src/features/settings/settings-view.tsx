@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup } from "@/features/settings/controller-keys"
+import { ModsGroups } from "@/features/settings/mods"
 import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
@@ -190,6 +191,9 @@ export function SettingsView() {
             <DiskSpace />
           </>
         )}
+
+        {/* VIctory-NVIDIA's mods folder and controls: a Windows folder, so none elsewhere. */}
+        <ModsGroups />
 
         <ControllerKeysGroup />
 

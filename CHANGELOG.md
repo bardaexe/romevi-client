@@ -4,10 +4,43 @@ The release notes for each tag are taken from the section for that version.
 
 ## Unreleased
 
+### New
+- **Mods for VIctory-NVIDIA** (*Settings → Mods & controls*, Windows): VIctory-NVIDIA v2026.11.29.01 loads every DLL in `%LOCALAPPDATA%ictorymods` at each start (its PR #1892). The launcher lists them, adds a DLL, turns one off (renamed to `.dll.off`, which the game skips) or on again, removes one, and opens the folder. It never downloads or runs a mod itself, and never overwrites one. Screenshot mode hides the folder's path.
+- **Memory saver on VIctory-NVIDIA:** most of its switches are KLBF Lab's, which this build does not read. On a `victory play` start it now also sends the ones the build does read for the same need, from its docs/windows-memory.md: two pipeline workers (Light and up), and a smaller VRAM reserve for later render targets, given back once they settle (Very light). A value of your own always wins.
+- **Short of Windows memory, told apart:** when the game's memory guard reports the commit limit (RAM and page file) and the driver refuses pipelines with `0x8007000E`, Fix and verify says the PC is short, not the card, and how to let Windows manage the page file. Its fix turns on Series S and the memory saver, and leaves the render scale and output alone. For VIctory-NVIDIA on 16 GB of RAM, two pipeline workers is offered as a possible setting when a start does not already send it.
+- **Start-up reservation crash of VIctory-NVIDIA v2026.11.29.01 named:** `XMemVirtualAlloc refused … (os error 8)` followed by a stop is a problem of that release on some PCs, not of RAM or switches. The launcher says so and points to *Restore previous build*.
+- **Screens that are not 16:9:** VIctory-NVIDIA v2026.11.29.01 sizes its picture after the screen's shape, and players on 21:9, 32:9 and 16:10 screens report it stopping at the start. On such a screen the launcher asks for 2560x1440, the size before, unless you set `VICTORY_NATIVE_SIZE` yourself or in the F1 menu.
+
+### Changed
+- **Keyboard keys for the controller skip builds with their own mouse and keyboard:** VIctory-NVIDIA from v2026.11.29.01 has mouse and keyboard controls of its own (F1, MOUSE AND KEYBOARD; keys in `bindings.ini`), so the launcher's keys leave it alone and are never remapped twice. Every other fork still reads the fixed keyboard table, and keeps the launcher's keys. The launcher tells the builds apart from the program itself.
+
 ### Fixed
 - **Launcher update:** pressing Update no longer makes the update card disappear with nothing happening. The card now stays through the download and shows **Restart now** when the new version is ready; before, the window lost the version's name once the download started, so that button never appeared. A failed download says why and offers Try again and the download page.
+- **F1 menu on VIctory-NVIDIA:** the launcher no longer closes the game whenever the F1 menu saves a choice. That build applies its choices and restarts itself for those that need it; the launcher's own watcher closed it even for choices applied at once.
+- **Fewer `--help` runs:** the launcher asks a build what it offers once per program file, not before every check and start (seconds each through Wine or CrossOver).
+- **Agent tool:** `status` said a VIctory-NVIDIA build was not installed. The project has a `diag` profile, and the tool looked for the program there; the launcher builds `release`, as the tool now does too.
+
+## 1.2.2
+
+### New
+- **Spanish and Russian:** the window now speaks Español and Русский, chosen from the system language or under *Settings → Appearance → Language*.
+- **Shaders prepared before Play:** on builds that offer it, Play first translates the game's shaders (`victory shaders`) once per build, keyed on the build's shader translator (`victory shader-fingerprint`) so a build with the same translator is not translated again. It then makes the pipelines earlier runs wrote down (`victory warm`), and only when runs wrote down new ones. The game no longer compiles them while it plays. A step that fails is logged and Play goes on; Stop stops it. The same preparation KLBF Lab's own launcher does.
+- **KLBF Lab's own switches:** `KLBF_*` lines in Launch options (frame-rate cap, DirectStorage cache, memory stack and the rest of its LAUNCH-OPTIONS.md) now reach the game, and are read from a project's launch scripts and listed in problem reports. VILauncher never sets `KLBF_LAUNCHER`.
+- **Graphics presets are whole setups now** (after KLBF Lab's Console S, Console X and Low spec). Each one sets the console profile, render scale, output and memory saver together, and fits the output to the screen. **Fast** is Series S at half scale with the memory saver, for 8 GB cards or 16 GB of RAM. **Balanced** is Series S at three quarters. **Best quality** is Series X at full resolution. The Graphics tab says which one suits this PC.
+- **Memory saver** (Graphics): Normal, Light (16 GB of RAM) or Very light (softer textures, for 8 GB cards). It gives idle memory back to the system sooner, against out-of-memory crashes, and doesn't raise the frame rate. Its switches come from vix0e0e's VIctory-LITE (GPL-3.0), as KLBF Lab carries them, and are set under both their `VICTORY_` and `KLBF_` names. After an out-of-memory crash, Fix and verify turns it on.
+- **Fit screen (16:9) output:** the game's output at the main display's height, no wider than it (a 3440x1440 screen gets 2560x1440). Windows reads the display; elsewhere it is 1920x1080.
+- **Frame-rate report after each session** (in the log), after KLBF Lab's shared measurement method: average, median, 5 % and 1 % lows, and the share of time spent at 60+, 30-60, 20-30, 10-20, 5-10 and under 5 fps. The first two minutes, while shaders compile, are left out.
+
+### Fixed
+- **F1 menu settings on VIctory NVIDIA builds:** DLSS, frame generation and the other F1 choices now apply at the next start, and "Save and restart" restarts the game. The launcher starts such a build through its own `play` whenever the build offers it, also for a ZIP or a build next to the game, and whatever output is chosen. Before, it often started the game another way, in which saved F1 choices were ignored. When a launch argument keeps it from doing so, the log says which (#56).
+- **A project's play.ps1 defaults:** only what the script sets when run with no arguments is used. Before, both sides of an `if ($Safe) { ... } else { ... }` were applied together. A value the script fills from a variable (`VICTORY_GAME_DIR = $Game`) was passed on as that text, and replaced the game folder.
+- **Builds that start only from their own launcher:** when a build refuses to start from another launcher (KLBF Lab since v26.11.9), the log now says so and names the launcher to use, instead of only showing the failure.
 - **Fix and verify after a rebuild:** when the build finishes but its program is missing, the launcher says where it expected it and suggests checking antivirus, instead of telling you to press Install.
 - **Linux builds of Windows-only games:** a build that fails because the project uses Windows-only libraries now says so in the log, instead of only showing the compiler's error.
+
+### Thanks
+- **@0xSAW**: the Spanish translation (#72).
+- **@Le-Maxime**: the Russian translation (#71).
 
 ## 1.2.1
 

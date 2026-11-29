@@ -139,6 +139,8 @@ pub(crate) struct Saved {
     fullscreen: bool,
     /// Default output resolution for projects without their own graphics settings.
     output: OutputResolution,
+    /// Default memory saver for projects without their own graphics settings.
+    memory: MemorySaver,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
@@ -258,6 +260,80 @@ pub(crate) struct GraphicsSettings {
     fullscreen: bool,
     #[serde(default)]
     output: OutputResolution,
+    #[serde(default)]
+    memory: MemorySaver,
+}
+
+/// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by
+/// vix0e0e, GPL-3.0, as KLBF Lab's "Memory Light" carries it). Each switch is set under both names
+/// a fork may read it by: `VICTORY_` (VIctory-LITE and the forks with its code) and `KLBF_`
+/// (KLBF Lab's port). A fork without them ignores them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum MemorySaver {
+    #[default]
+    Normal,
+    /// For 16 GB of RAM: idle memory given back sooner. Mostly against out-of-memory crashes.
+    Light,
+    /// For 8 GB of video memory too: also fewer slots and smaller texture uploads, and textures
+    /// capped at 512 pixels (a softer picture).
+    VeryLight,
+}
+
+impl MemorySaver {
+    /// The switches, without a prefix ([`Self::lines`] adds both).
+    fn switches(self) -> &'static [(&'static str, &'static str)] {
+        // LITE's POOL_BLOCK_MB=4 is left out: KLBF Lab found Light crashing with it at the first
+        // uploads on an RX 9070 XT.
+        const LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "2500"),
+            ("SEND_SPARE_MB", "32"),
+        ];
+        const VERY_LIGHT: &[(&str, &str)] = &[
+            ("LIBRARY_IDLE_MS", "15000"),
+            ("SNAPSHOT_POOL_MB", "128"),
+            ("EXACT_TRIM", "1"),
+            ("DSTORAGE_RAM_ACCOUNTING", "1"),
+            ("SCRATCH_SPARE_MB", "32"),
+            ("POOL_IDLE_BLOCKS", "2"),
+            ("STAGING_SPARES", "2"),
+            ("STAGING_PACK", "1"),
+            ("TILE_IDLE_RELEASE", "1"),
+            ("WINDOW_IDLE_MS", "1500"),
+            ("SEND_SPARE_MB", "16"),
+            ("DYNAMIC_SLOTS", "262144"),
+            ("TEXTURE_STAGE_MB", "64"),
+            ("CARD_BUFFERS_MB", "128"),
+            ("TEXTURE_MAX_DIM", "512"),
+            ("TEXTURE_MAX_DIM_AUX", "256"),
+            ("TEXTURE_PRESSURE_CAP", "1"),
+        ];
+        match self {
+            Self::Normal => &[],
+            Self::Light => LIGHT,
+            Self::VeryLight => VERY_LIGHT,
+        }
+    }
+
+    /// The switches as Launch options lines, each under both prefixes.
+    fn lines(self) -> String {
+        self.switches()
+            .iter()
+            .flat_map(|(name, value)| {
+                crate::script_preset::SWITCH_PREFIXES
+                    .iter()
+                    .map(move |prefix| format!("\n{prefix}{name}={value}"))
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -269,19 +345,73 @@ pub(crate) enum OutputResolution {
     P1080,
     P1440,
     P2160,
+    /// 16:9 at the main display's height, no wider than it: the whole height used, no stretching
+    /// (5120x1440 gives 2560x1440). 1920x1080 when the display is not known.
+    Screen,
 }
 
 impl OutputResolution {
-    fn dimensions(self) -> Option<&'static str> {
+    fn dimensions(self) -> Option<String> {
         match self {
             Self::Default => None,
-            Self::P720 => Some("1280x720"),
-            Self::P936 => Some("1664x936"),
-            Self::P1080 => Some("1920x1080"),
-            Self::P1440 => Some("2560x1440"),
-            Self::P2160 => Some("3840x2160"),
+            Self::P720 => Some("1280x720".into()),
+            Self::P936 => Some("1664x936".into()),
+            Self::P1080 => Some("1920x1080".into()),
+            Self::P1440 => Some("2560x1440".into()),
+            Self::P2160 => Some("3840x2160".into()),
+            Self::Screen => {
+                let (width, height) = screen_16_9(crate::platform::primary_screen());
+                Some(format!("{width}x{height}"))
+            }
         }
     }
+
+    /// The output's height in pixels, `None` for the game's own.
+    fn height(self) -> Option<u32> {
+        let size = self.dimensions()?;
+        size.split_once('x')?.1.parse().ok()
+    }
+}
+
+/// A 16:9 size at the screen's height, no wider than the screen (KLBF Lab's choice for its
+/// presets): 2560x1080 gives 1920x1080, 1920x1200 gives 1920x1080. No screen: 1920x1080.
+fn screen_16_9(screen: Option<(u32, u32)>) -> (u32, u32) {
+    let Some((width, height)) = screen.filter(|(w, h)| *w > 0 && *h > 0) else {
+        return (1920, 1080);
+    };
+    let mut out = ((height as f64 * 16.0 / 9.0).round() as u32, height);
+    if out.0 > width {
+        out = (width, (width as f64 * 9.0 / 16.0).round() as u32);
+    }
+    // Even sizes: some upscalers refuse odd ones.
+    (out.0 & !1, out.1 & !1)
+}
+
+#[cfg(test)]
+#[test]
+fn screen_output_fits_the_screen_height_at_16_9() {
+    assert_eq!(screen_16_9(Some((1920, 1080))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((5120, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((3440, 1440))), (2560, 1440));
+    assert_eq!(screen_16_9(Some((1920, 1200))), (1920, 1080));
+    assert_eq!(screen_16_9(Some((1366, 768))), (1364, 768));
+    assert_eq!(screen_16_9(None), (1920, 1080));
+}
+
+#[cfg(test)]
+#[test]
+fn the_memory_saver_sets_each_switch_under_both_names() {
+    assert!(MemorySaver::Normal.lines().is_empty());
+    let light = MemorySaver::Light.lines();
+    assert!(light.contains("\nVICTORY_EXACT_TRIM=1") && light.contains("\nKLBF_EXACT_TRIM=1"));
+    assert!(!light.contains("POOL_BLOCK_MB"));
+    assert!(!light.contains("TEXTURE_MAX_DIM"));
+    let very = MemorySaver::VeryLight.lines();
+    assert!(
+        very.contains("\nVICTORY_TEXTURE_MAX_DIM=512")
+            && very.contains("\nKLBF_WINDOW_IDLE_MS=1500")
+    );
+    assert!(MemorySaver::Light < MemorySaver::VeryLight);
 }
 
 impl Saved {
@@ -293,6 +423,7 @@ impl Saved {
             bright_shadows: self.bright_shadows,
             fullscreen: self.fullscreen,
             output: self.output,
+            memory: self.memory,
         }
     }
 
@@ -303,6 +434,7 @@ impl Saved {
         self.bright_shadows = graphics.bright_shadows;
         self.fullscreen = graphics.fullscreen;
         self.output = graphics.output;
+        self.memory = graphics.memory;
     }
 
     fn graphics_for(&self, repo: &str) -> GraphicsSettings {
@@ -326,6 +458,7 @@ impl Saved {
         if graphics.bright_shadows {
             extra.push_str("\nVICTORY_AMBIENT=0.6");
         }
+        extra.push_str(&graphics.memory.lines());
         if let Some(switches) = switches {
             extra.push('\n');
             extra.push_str(switches);
@@ -1107,24 +1240,9 @@ fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     let Ok(text) = std::fs::read_to_string(&script) else {
         return Vec::new();
     };
-    let mut vars = Vec::new();
-    // Parse PowerShell hashtable lines like: VICTORY_FOO = '1'; VICTORY_BAR = '2'
-    // They appear inside $settings = @{ ... } and in conditional blocks.
-    for line in text.lines() {
-        let line = line.trim().trim_end_matches(';').trim();
-        // Match lines containing VICTORY_ assignments with single-quoted values.
-        for part in line.split(';') {
-            let part = part.trim();
-            if let Some((k, v)) = part.split_once('=') {
-                let k = k.trim().trim_start_matches("$settings.");
-                let v = v.trim().trim_matches('\'').trim_matches('"');
-                if k.starts_with("VICTORY_") && !k.contains(' ') {
-                    vars.push((k.to_string(), v.to_string()));
-                }
-            }
-        }
-    }
-    vars
+    // Only what the script sets when run with no arguments: not both sides of `if ($Safe)`,
+    // and never a value it fills from a variable (`VICTORY_GAME_DIR = $Game`).
+    script_preset::default_settings(&text)
 }
 /// The commit an installed build was made from, written after a build.
 fn built_file(repo: &str) -> PathBuf {
@@ -2352,7 +2470,7 @@ fn install(
             data: &data,
             cache: &cache,
             last_log: &[],
-            switches: &l.extra,
+            switches: &check_switches(l, starts_native(&exe, l)),
             installed: true,
             game_ok: game_files_ok(&l.game_dir),
             unplugged: !drive_connected(&l.game_dir),
@@ -2632,6 +2750,7 @@ fn test_launch(dir: PathBuf) -> Launch {
             bright_shadows: true,
             fullscreen: false,
             output: OutputResolution::Default,
+            memory: MemorySaver::Normal,
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
@@ -2836,7 +2955,8 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     for line in l.extra.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
-            if k.starts_with("VICTORY_") {
+            // KLBF Lab's own switches (KLBF_FPS_CAP, KLBF_DSTORAGE_CACHE_MB...) as well as VICTORY_ ones.
+            if script_preset::has_switch_prefix(k) && k != script_preset::OWN_STARTER_ONLY {
                 c.env(k, v.trim());
             }
         }
@@ -2905,6 +3025,13 @@ fn extra_sets(extra: &str, name: &str, value: &str) -> bool {
         line.split_once('=')
             .is_some_and(|(k, v)| k.trim() == name && v.trim() == value)
     })
+}
+
+/// Whether the player's lines name the switch `name`, with any value.
+fn extra_names(extra: &str, name: &str) -> bool {
+    extra
+        .lines()
+        .any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == name))
 }
 
 /// The DLSS and frame-generation switches for one run, set the way Neptune's own launcher sets them:
@@ -3173,6 +3300,28 @@ fn run_until_f1_restart(
 }
 
 fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
+    // Asked again for every check and start (through Wine or CrossOver on a Mac, seconds each):
+    // one answer per program, subcommand and build of the file.
+    type Key = (PathBuf, String, Option<std::time::SystemTime>, u64);
+    static ANSWERS: std::sync::OnceLock<Mutex<std::collections::HashMap<Key, Option<String>>>> =
+        std::sync::OnceLock::new();
+    let meta = std::fs::metadata(exe).ok()?;
+    let key = (
+        exe.to_path_buf(),
+        subcommand.to_owned(),
+        meta.modified().ok(),
+        meta.len(),
+    );
+    let answers = ANSWERS.get_or_init(Default::default);
+    if let Some(answer) = answers.lock().unwrap().get(&key) {
+        return answer.clone();
+    }
+    let answer = victory_help_uncached(exe, subcommand);
+    answers.lock().unwrap().insert(key, answer.clone());
+    answer
+}
+
+fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
     let mut command = Command::new(exe);
     command.args([subcommand, "--help"]);
     crate::runner::adapt(&mut command);
@@ -3321,6 +3470,188 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
         result?;
     }
     Ok(())
+}
+
+/// The mark of the last translation ahead, in the project's cache: the [`shader_stamp`] it was made for.
+const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
+/// The pipelines runs wrote down (`VICTORY_PIPELINE_BOOK=1`), and the mark of the last `victory warm`
+/// that made them, both in the cache's `pipelines` folder (where `victory warm` keeps its own files).
+const PIPELINE_BOOK: &str = "known-pipelines.bin";
+const PIPELINES_WARMED_MARK: &str = "warmed.txt";
+
+/// The preparation KLBF Lab's play.ps1 does before each start, for any build that offers its commands:
+/// the game's shaders translated ahead once per translator (`victory shaders`), then the pipelines earlier
+/// runs wrote down made ahead into the driver's cache (`victory warm`), only when runs wrote down new ones.
+/// Without it the game translates and compiles while it plays: stutter, and on KLBF Lab black screens.
+/// A step that fails or is missing is logged and Play goes on; the player's Stop stops Play.
+fn prepare_ahead(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+) -> Result<(), String> {
+    let cache = project_cache(&p.repo);
+    let rpf = l.game_dir.join("shaders.rpf");
+    // The player's own warm-up (Settings) translated them already for this Play.
+    if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
+        let mut command = Command::new(exe);
+        command.arg("shaders").arg(&rpf);
+        victory_env(&mut command, p, l);
+        let stamp = shader_stamp(exe, &command);
+        let mark = cache.join(SHADERS_AHEAD_MARK);
+        let have = std::fs::read_to_string(&mark).unwrap_or_default();
+        if stamp.as_deref() != Some(have.trim()) {
+            stage(
+                job,
+                ctx,
+                msg_str!("Preparing the game's shaders for this build (once per build)"),
+            );
+            match run_stoppable(job, ctx, &mut command)? {
+                Ok(()) => {
+                    if let Some(stamp) = stamp {
+                        let _ = std::fs::create_dir_all(&cache);
+                        let _ = std::fs::write(&mark, stamp);
+                    }
+                }
+                Err(error) => job.lock().unwrap().log.push(format!(
+                    "Translating the shaders ahead failed ({error}); they are translated while playing instead."
+                )),
+            }
+        }
+    }
+    let pipelines = cache.join("pipelines");
+    if warm_needed(
+        &pipelines.join(PIPELINE_BOOK),
+        &pipelines.join(PIPELINES_WARMED_MARK),
+    ) && victory_help(exe, "warm").is_some()
+    {
+        stage(
+            job,
+            ctx,
+            msg_str!("Preparing the pipelines of earlier runs (only new ones)"),
+        );
+        let mut command = Command::new(exe);
+        command.arg("warm");
+        victory_env(&mut command, p, l);
+        prepare_pipeline_cache(&command)?;
+        match run_stoppable(job, ctx, &mut command)? {
+            Ok(()) => {
+                // Only its time counts (warm_needed).
+                let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
+            }
+            Err(error) => job.lock().unwrap().log.push(format!(
+                "Making the pipelines ahead stopped early ({error}); the rest are made while playing."
+            )),
+        }
+    }
+    Ok(())
+}
+
+/// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
+/// there); the inner one is the step's own failure.
+fn run_stoppable(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    command: &mut Command,
+) -> Result<Result<(), String>, String> {
+    job.lock().unwrap().stoppable = true;
+    let result = run_with(job, ctx, command, |pid| job.lock().unwrap().pid = Some(pid));
+    let stopped = {
+        let mut j = job.lock().unwrap();
+        j.stoppable = false;
+        j.pid = None;
+        j.stopped
+    };
+    if stopped {
+        return Err("stopped".into());
+    }
+    Ok(result)
+}
+
+/// What the translations ahead depend on, as KLBF Lab's play.ps1 keys them: the build's translator
+/// (`victory shader-fingerprint` where the build has it, else the program's size and time), and the two
+/// switches that change what is translated. `None` when the program cannot be read.
+fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
+    let translator = victory_output(exe, &["shader-fingerprint"])
+        .map(|out| out.trim().to_owned())
+        .filter(|id| {
+            (1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(|id| format!("translator|{id}"))
+        .or_else(|| {
+            let meta = std::fs::metadata(exe).ok()?;
+            let modified = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            Some(format!("{}|{}", meta.len(), modified.as_nanos()))
+        })?;
+    let switch = |name: &str| {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    Some(format!(
+        "{translator}|probe={}|rays={}",
+        switch("VICTORY_PROBE_RAYS"),
+        switch("VICTORY_BVH_BUILDER")
+    ))
+}
+
+/// Whether `victory warm` has work: runs wrote down pipelines (`book`) after the last warm (`mark`).
+fn warm_needed(book: &Path, mark: &Path) -> bool {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|meta| meta.modified());
+    match (modified(book), modified(mark)) {
+        (Err(_), _) => false,
+        (Ok(_), Err(_)) => true,
+        (Ok(book), Ok(mark)) => book > mark,
+    }
+}
+
+/// The output of `exe args`, when it ran and succeeded. No window.
+fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new(exe);
+    command.args(args).stdin(Stdio::null());
+    crate::runner::adapt(&mut command);
+    hide_window(&mut command);
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
+    let dir = std::env::temp_dir().join(format!("vilauncher-warm-needed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (book, mark) = (dir.join(PIPELINE_BOOK), dir.join(PIPELINES_WARMED_MARK));
+    assert!(!warm_needed(&book, &mark), "no book: nothing to make");
+    std::fs::write(&book, b"1").unwrap();
+    assert!(warm_needed(&book, &mark), "a book never warmed");
+    std::fs::write(&mark, b"1").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(&mark)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    assert!(!warm_needed(&book, &mark), "warmed after the book");
+    std::fs::File::options()
+        .write(true)
+        .open(&book)
+        .unwrap()
+        .set_modified(later + std::time::Duration::from_secs(60))
+        .unwrap();
+    assert!(warm_needed(&book, &mark), "runs wrote new pipelines since");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Every required game file is in `dir`.
@@ -3775,9 +4106,11 @@ fn fix_graphics(
     let mut g = before;
     if memory {
         g.render_scale = g.render_scale.min(0.25);
-        if matches!(g.output, OutputResolution::P1440 | OutputResolution::P2160) {
+        if g.output.height().is_some_and(|height| height > 1080) {
             g.output = OutputResolution::P1080;
         }
+        // The memory saver gives idle memory back sooner: what out-of-memory crashes need.
+        g.memory = g.memory.max(MemorySaver::Light);
     } else {
         g.render_scale = (g.render_scale - 0.15).max(0.25);
     }
@@ -3800,11 +4133,65 @@ fn fix_graphics(
         l.extra
             .push_str("\nVICTORY_TEXTURE_DROP_MIPS=2\nVICTORY_NULL_COLOR=grey");
     }
+    if g.memory != before.memory {
+        // This run's switches were made from the old level: add the new one's (later lines win).
+        l.extra.push_str(&g.memory.lines());
+    }
     job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
     Ok(format!(
-        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}; saved for the next Play.",
-        before.render_scale, g.render_scale, g.output
+        "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}, memory saver {:?}; saved for the next Play.",
+        before.render_scale, g.render_scale, g.output, g.memory
     ))
+}
+
+/// Windows' commit (RAM and page file) ran out: Series S and the memory saver, which ask
+/// Windows for less. The render scale, output and texture fix stay: they are for the card's
+/// memory, which had room. The page file is the player's to change (the finding says how).
+fn fix_commit(job: &Arc<Mutex<Job>>, p: &Project, l: &mut Launch) -> Result<String, String> {
+    let before = l.graphics;
+    let mut g = before;
+    g.series_s = true;
+    g.memory = g.memory.max(MemorySaver::Light);
+    if g == before {
+        return Ok(format!(
+            "The settings were already light (Series S, memory saver {:?}).",
+            g.memory
+        ));
+    }
+    l.graphics = g;
+    l.series_s = g.series_s;
+    if g.memory != before.memory {
+        // This run's switches were made from the old level: add the new one's (later lines win).
+        l.extra.push_str(&g.memory.lines());
+    }
+    job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
+    Ok(format!(
+        "Series S, memory saver {:?}; render scale {:.2} and output {:?} kept; saved for the next Play.",
+        g.memory, g.render_scale, g.output
+    ))
+}
+
+#[test]
+fn the_commit_fix_keeps_the_picture_and_lightens_memory() {
+    let job = Arc::new(Mutex::new(Job::default()));
+    let mut launch = test_launch(std::env::temp_dir());
+    launch.series_s = false;
+    launch.graphics.series_s = false;
+    launch.graphics.render_scale = 0.75;
+    launch.graphics.output = OutputResolution::P1440;
+    launch.graphics.memory = MemorySaver::Normal;
+    let done = fix_commit(&job, &test_project(), &mut launch).unwrap();
+    assert!(done.contains("Series S"), "{done}");
+    let g = launch.graphics;
+    assert!(g.series_s && launch.series_s);
+    assert_eq!(g.memory, MemorySaver::Light);
+    assert_eq!(g.render_scale, 0.75);
+    assert_eq!(g.output, OutputResolution::P1440);
+    assert!(job.lock().unwrap().adjusted_graphics.is_some());
+    // Run again: nothing more to change.
+    assert!(fix_commit(&job, &test_project(), &mut launch)
+        .unwrap()
+        .contains("already"));
 }
 
 fn open_driver_page(vendor: Option<&str>) -> Result<String, String> {
@@ -3863,6 +4250,7 @@ fn apply_finding(
         diagnose::FIX_PERMISSIONS => fix_permissions(p),
         diagnose::FIX_DISK => fix_disk(p, job),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
+        diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
         diagnose::FIX_GRAPHICS_DEVICE => fix_graphics(job, p, l, false),
         diagnose::FIX_DRIVER_PAGE => open_driver_page(l.gpu_vendor),
         diagnose::FIX_REPO_SWITCH => fix_repo_switch(job, p, l, finding.data.as_deref()),
@@ -3901,7 +4289,7 @@ fn run_fixes(
         data: &data,
         cache: &cache,
         last_log: &last_log,
-        switches: &l.extra,
+        switches: &check_switches(l, starts_native(&exe, l)),
         installed: true,
         game_ok: game_files_ok(&l.game_dir),
         unplugged: !drive_connected(&l.game_dir),
@@ -3972,19 +4360,12 @@ fn fix_known_problems(
     run_fixes(job, ctx, p, l, true)
 }
 
-fn nvidia_overlay_source(root: &Path) -> bool {
+/// Whether a build's `play --help` is the play command of VIctory-NVIDIA and the forks with its
+/// code: the one that applies the F1 menu's `victory-settings.txt` at every start and restarts the
+/// game for it. Told from the program itself, so a build from git, a ZIP or one beside the game
+/// is played the same way.
+fn has_native_play(help: &str) -> bool {
     [
-        "Get-NVIDIA-DLSS.cmd",
-        "scripts/play-foxhound.ps1",
-        "apps/victory/src/play.rs",
-    ]
-    .iter()
-    .all(|file| root.join(file).is_file())
-}
-
-fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
-    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
-    if ![
         "--series-s",
         "--res",
         "--dlss",
@@ -3992,45 +4373,79 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Option<Vec<String>> {
         "--no-framegen-ready",
     ]
     .into_iter()
-    .all(supports)
-    {
-        return None;
-    }
+    .all(|flag| help.split_whitespace().any(|word| word == flag))
+}
+
+/// The `victory play` arguments for this start, and notes for the log. Err: a launch argument
+/// `play` does not take, so the start goes through `run`, where the F1 menu's choices do not apply.
+fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
+    let mut notes = Vec::new();
+    let mut given: Vec<String> = Vec::new();
     let mut args = l.args.iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = arg
             .split_once('=')
-            .map_or((arg.as_str(), false), |(flag, _)| (flag, true));
-        if !supports(flag) {
-            return None;
+            .map_or((arg.as_str(), None), |(flag, value)| (flag, Some(value)));
+        // `run`'s console choice, as `play` says it.
+        if flag == "--console" {
+            let value = inline.map(str::to_owned).or_else(|| args.next().cloned());
+            match value.as_deref() {
+                Some("series-s") => given.push("--series-s".into()),
+                Some("series-x") => {}
+                _ => return Err(format!("{arg} names no console")),
+            }
+            continue;
         }
+        if !supports(flag) {
+            return Err(format!(
+                "the launch argument {flag} is one `play` does not take"
+            ));
+        }
+        given.push(arg.clone());
         match flag {
-            "--series-s" | "--no-framegen-ready" | "--preload" if !inline => (),
+            "--series-s" | "--no-framegen-ready" | "--framegen-ready" | "--preload"
+                if inline.is_none() => {}
             "--res" | "--dlss" | "--framegen" | "--fg-type" | "--fps" | "--set" => {
-                if !inline && args.next().is_none_or(|value| value.starts_with("--")) {
-                    return None;
+                if inline.is_none() {
+                    match args.next() {
+                        Some(value) if !value.starts_with("--") => given.push(value.clone()),
+                        _ => return Err(format!("the launch argument {flag} has no value")),
+                    }
                 }
             }
-            _ => return None,
+            _ => {
+                return Err(format!(
+                    "the launch argument {arg} is one `play` does not take"
+                ))
+            }
         }
     }
-    let has = |flag| l.args.iter().any(|arg| arg.split('=').next() == Some(flag));
-    let series_s = l.series_s || has("--series-s");
+    let has = |flag: &str| given.iter().any(|arg| arg.split('=').next() == Some(flag));
     let mut native = Vec::new();
     if l.series_s && !has("--series-s") {
         native.push("--series-s".into());
     }
     if !has("--res") {
+        // The F1 menu's own picture size wins over this one; it is only the first start's.
         match l.output {
+            OutputResolution::Default | OutputResolution::P1440 => {}
             OutputResolution::P1080 => native.extend(["--res".into(), "1080to1440".into()]),
             OutputResolution::P2160 => native.extend(["--res".into(), "4k".into()]),
-            OutputResolution::P936 => return None,
-            OutputResolution::P720 if !series_s => return None,
-            _ => (),
+            other => notes.push(format!(
+                "this build's play has no {other:?} output: it uses its own picture size (F1 menu, else 1440p)"
+            )),
         }
     }
-    native.extend(l.args.iter().cloned());
-    Some(native)
+    native.extend(given);
+    if !extra_names(&l.extra, "VICTORY_NATIVE_SIZE") {
+        if let Some(size) = native_size_for_screen(screen_for_native_size()) {
+            notes.push(format!(
+                "this screen is not 16:9: the picture is {size} (VICTORY_NATIVE_SIZE), against this build stopping at the start on such screens; set VICTORY_NATIVE_SIZE in Launch options for another size"
+            ));
+        }
+    }
+    Ok((native, notes))
 }
 
 /// The file the F1 menu of `victory play` saves its choices in: `victory-settings.txt` in
@@ -4080,6 +4495,196 @@ not a switch
     );
 }
 
+/// VIctory-NVIDIA v2026.11.29.01 sizes its picture after the main screen's shape
+/// (apps/victory/src/native_1440p.rs), and players with a screen that is not 16:9 (21:9, 32:9,
+/// 16:10, a scaled laptop) report it stopping with 0x80000003 at +0x247af2d or +0x56a2afd
+/// (upstream issues #2055, #2060, #2073), which `VICTORY_NATIVE_SIZE=2560x1440`, the size it
+/// had before, avoids. Some(that) for such a screen; None for a 16:9 one (within 1%, the
+/// build's own rule) or one that is not known.
+/// The main screen, for [`native_size_for_screen`]; none in tests, which never depend on the
+/// screen of the machine they run on.
+fn screen_for_native_size() -> Option<(u32, u32)> {
+    if cfg!(test) {
+        None
+    } else {
+        crate::platform::primary_screen()
+    }
+}
+
+fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
+    let (w, h) = screen?;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let off = (u64::from(w) * 9).abs_diff(u64::from(h) * 16) * 100 > u64::from(h) * 16;
+    off.then_some("2560x1440")
+}
+
+#[test]
+fn a_screen_that_is_not_16_9_gets_the_old_picture_size() {
+    for screen in [(2560, 1440), (1920, 1080), (3840, 2160), (1366, 768)] {
+        assert_eq!(native_size_for_screen(Some(screen)), None, "{screen:?}");
+    }
+    for screen in [
+        (3440, 1440),
+        (5120, 1440),
+        (2560, 1600),
+        (1920, 1200),
+        (1280, 800),
+    ] {
+        assert_eq!(
+            native_size_for_screen(Some(screen)),
+            Some("2560x1440"),
+            "{screen:?}"
+        );
+    }
+    assert_eq!(native_size_for_screen(None), None);
+}
+
+/// The memory saver on VIctory-NVIDIA (`victory play`). That build sizes its own pools for a
+/// PC under 24 GB of RAM and a card of 8 GB or less, so the launcher only adds what its
+/// docs/windows-memory.md measured against the crashes the saver is for:
+/// - Light and up: two pipeline workers. Each compile asks the driver for commit; a 32 GB PC
+///   with 8 workers' worth of compiles reached the Windows commit limit and closed, with two
+///   it loaded past that point (the default is up to 8 on a PC with 32 GB or less).
+/// - Very light: the VRAM kept for render targets that may come later, lowered from its
+///   2,560 MiB (8 GB card) default to 768 MiB and given back once the targets settle (8 s):
+///   with the default it was never given back on Series S, where targets stay under 1.5 GiB.
+fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'static str)] {
+    match memory {
+        MemorySaver::Normal => &[],
+        MemorySaver::Light => &[("VICTORY_PIPELINE_WORKERS", "2")],
+        MemorySaver::VeryLight => &[
+            ("VICTORY_PIPELINE_WORKERS", "2"),
+            ("VICTORY_CARD_ROOM_FOR_TARGETS_MB", "768"),
+            ("VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS", "8000"),
+        ],
+    }
+}
+
+#[test]
+fn memory_saver_on_native_play_sends_switches_the_build_reads() {
+    let root =
+        std::env::temp_dir().join(format!("vilauncher-nvidia-memory-{}", std::process::id()));
+    let mut launch = test_launch(root.clone());
+    let set = |launch: &Launch| -> Vec<String> {
+        let command = native_nvidia_command(
+            &root.join("victory.exe"),
+            &root,
+            &test_project(),
+            launch,
+            &[],
+        );
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .filter(|arg| arg.starts_with("VICTORY_"))
+            .collect()
+    };
+    launch.graphics.memory = MemorySaver::Normal;
+    assert!(!set(&launch)
+        .iter()
+        .any(|a| a.starts_with("VICTORY_PIPELINE_WORKERS")));
+    launch.graphics.memory = MemorySaver::Light;
+    let light = set(&launch);
+    assert!(light.contains(&"VICTORY_PIPELINE_WORKERS=2".to_string()));
+    assert!(!light
+        .iter()
+        .any(|a| a.starts_with("VICTORY_CARD_ROOM_FOR_TARGETS")));
+    launch.graphics.memory = MemorySaver::VeryLight;
+    let very = set(&launch);
+    assert!(very.contains(&"VICTORY_CARD_ROOM_FOR_TARGETS_MB=768".to_string()));
+    // The player's own value wins.
+    launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
+    let own = set(&launch);
+    assert!(own.contains(&"VICTORY_PIPELINE_WORKERS=4".to_string()));
+    assert!(!own.contains(&"VICTORY_PIPELINE_WORKERS=2".to_string()));
+}
+
+/// Whether a start of `exe` with `l` goes through the build's own `victory play`, as [`play`]
+/// decides it: the build offers it, and `play` takes this start's launch arguments.
+fn starts_native(exe: &Path, l: &Launch) -> bool {
+    victory_help(exe, "play")
+        .filter(|help| has_native_play(help))
+        .is_some_and(|help| native_nvidia_args(l, &help).is_ok())
+}
+
+/// The switches a start sends, as the checks read them: the player's and the fixes' lines,
+/// and, on a start through `victory play` (`native`), the memory saver's that only that start
+/// sends, so advice already in effect is not offered and advice that is not still is.
+fn check_switches(l: &Launch, native: bool) -> String {
+    let mut text = l.extra.clone();
+    if native {
+        for (key, value) in native_memory_switches(l.graphics.memory) {
+            text.push_str(&format!("\n{key}={value}"));
+        }
+    }
+    text
+}
+
+#[test]
+fn advice_the_memory_saver_already_sends_is_not_offered() {
+    let mut launch = test_launch(std::env::temp_dir());
+    launch.graphics.memory = MemorySaver::Light;
+    let manifest = crate::known_problems::shipped().unwrap();
+    let hardware = crate::known_problems::Hardware {
+        gpus: vec![(Some("nvidia"), "NVIDIA GeForce RTX 4060".into())],
+        ram_gb: Some(16.0),
+        os_build: None,
+        windows: true,
+    };
+    let offered = |switches: &str| {
+        crate::known_problems::advice_for(&manifest, "owner_VIctory-NVIDIA", &hardware, switches)
+            .iter()
+            .any(|entry| entry.id == "victory-nvidia-commit-pipeline-workers")
+    };
+    // Through `victory play` the saver sends it: not offered.
+    assert!(!offered(&check_switches(&launch, true)));
+    // Through `run` (no native play, or a launch argument it does not take) it is not sent.
+    assert!(offered(&check_switches(&launch, false)));
+    launch.graphics.memory = MemorySaver::Normal;
+    assert!(offered(&check_switches(&launch, true)));
+    // A program that is not there has no native play.
+    assert!(!starts_native(
+        &std::env::temp_dir().join("no-such-victory.exe"),
+        &launch
+    ));
+}
+
+#[test]
+fn the_players_value_wins_over_the_memory_saver_also_when_it_is_the_presets() {
+    let root =
+        std::env::temp_dir().join(format!("vilauncher-nvidia-preset-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("scripts")).unwrap();
+    std::fs::write(
+        root.join("scripts/play-foxhound.ps1"),
+        "$settings = @{
+VICTORY_PIPELINE_WORKERS = '4'
+}",
+    )
+    .unwrap();
+    let mut launch = test_launch(root.clone());
+    launch.foxhound_preset = true;
+    launch.graphics.memory = MemorySaver::Light;
+    launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
+    let command = native_nvidia_command(
+        &root.join("victory.exe"),
+        &root,
+        &test_project(),
+        &launch,
+        &[],
+    );
+    let args: Vec<_> = command
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !args.iter().any(|a| a == "VICTORY_PIPELINE_WORKERS=2"),
+        "{args:?}"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
 fn native_nvidia_command(
     exe: &Path,
     root: &Path,
@@ -4107,6 +4712,8 @@ fn native_nvidia_command(
         .arg("play")
         .arg(l.game_dir.join(EXE_NAME));
     let mut switches = std::collections::BTreeMap::new();
+    // Every switch the player's lines name, also one left out below for equalling the preset's.
+    let mut named = std::collections::BTreeSet::new();
     switches.insert("VICTORY_FULLSCREEN", if l.fullscreen { "1" } else { "0" });
     for (key, value) in l.extra.lines().filter_map(|line| line.split_once('=')) {
         let (key, value) = (key.trim(), value.trim());
@@ -4117,11 +4724,24 @@ fn native_nvidia_command(
             )
             && !key.starts_with("VICTORY_MENU_")
         {
+            named.insert(key);
             if defaults.get(key).copied() == Some(value) {
                 switches.remove(key);
             } else {
                 switches.insert(key, value);
             }
+        }
+    }
+    // The memory saver's own switches are mostly KLBF Lab's, which this build does not read.
+    // These are the ones it does read for the same need; a player's own value wins.
+    for (key, value) in native_memory_switches(l.graphics.memory) {
+        if !named.contains(key) {
+            switches.insert(key, value);
+        }
+    }
+    if !named.contains("VICTORY_NATIVE_SIZE") {
+        if let Some(size) = native_size_for_screen(screen_for_native_size()) {
+            switches.insert("VICTORY_NATIVE_SIZE", size);
         }
     }
     // `victory play` puts `--set` over what the F1 menu saved, so a switch the player
@@ -4157,7 +4777,8 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
     launch.foxhound_preset = true;
     launch.extra = "VICTORY_DLSS=quality\nVICTORY_AMBIENT=0.6".into();
     let help = "--series-s --res --dlss --set --no-framegen-ready";
-    let args = native_nvidia_args(&launch, help).unwrap();
+    assert!(has_native_play(help) && !has_native_play("--series-s --res"));
+    let (args, _) = native_nvidia_args(&launch, help).unwrap();
     let command = native_nvidia_command(
         &root.join("victory.exe"),
         &root,
@@ -4176,8 +4797,27 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
         .iter()
         .any(|arg| arg.starts_with("VICTORY_DLSS=")));
     launch.args = vec!["--strict".into()];
-    assert!(native_nvidia_args(&launch, help).is_none());
-    assert!(native_nvidia_args(&launch, "").is_none());
+    assert!(native_nvidia_args(&launch, help)
+        .unwrap_err()
+        .contains("--strict"));
+    // `run`'s console flag is said the `play` way, and no output refuses `play`.
+    launch.series_s = false;
+    launch.args = vec!["--console".into(), "series-s".into()];
+    for output in [
+        OutputResolution::P720,
+        OutputResolution::P936,
+        OutputResolution::Screen,
+    ] {
+        launch.output = output;
+        let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+        assert_eq!(args, ["--series-s"]);
+        assert_eq!(notes.len(), 1, "{output:?}");
+    }
+    launch.args = vec!["--console=series-x".into(), "--dlss".into(), "dlaa".into()];
+    launch.output = OutputResolution::P1080;
+    let (args, notes) = native_nvidia_args(&launch, help).unwrap();
+    assert_eq!(args, ["--res", "1080to1440", "--dlss", "dlaa"]);
+    assert!(notes.is_empty());
     std::fs::remove_file(script).unwrap();
     std::fs::remove_dir(root.join("scripts")).unwrap();
     std::fs::remove_dir(root).unwrap();
@@ -4238,6 +4878,10 @@ fn play(
     // (a tool install, a rebuild) are left to Fix and verify.
     stage(job, ctx, msg_str!("Checking known problems"));
     run_fixes(job, ctx, p, l, false)?;
+    // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
+    if let Some(problem) = game_program_problem(&l.game_dir) {
+        return Err(problem);
+    }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
@@ -4249,20 +4893,37 @@ fn play(
                 .push(format!("Warm-up failed: {e}. Starting the game anyway."));
         }
     }
-    if let Some(problem) = game_program_problem(&l.game_dir) {
-        return Err(problem);
-    }
+    prepare_ahead(job, ctx, p, l, &exe)?;
     stage(job, ctx, msg_str!("Playing"));
+    // The build's folder: its repo for a build made here, else the program's own folder.
     let root = repo_dir(&p.repo);
-    let root = cargo_workspace(&root).unwrap_or(root);
-    let native = if p.local_exe.is_none() && p.archive_exe.is_none() && nvidia_overlay_source(&root)
-    {
-        victory_help(&exe, "play")
-            .and_then(|help| native_nvidia_args(l, &help))
-            .map(|args| native_nvidia_command(&exe, &root, p, l, &args))
+    let root = if root.is_dir() {
+        cargo_workspace(&root).unwrap_or(root)
     } else {
-        None
+        exe.parent().map_or(root, Path::to_path_buf)
     };
+    // A build whose own `play` applies the F1 menu's saved choices is started through it: through
+    // `run`, those choices would never apply, and its "save and restart" could not restart.
+    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+        None => None,
+        Some(help) => match native_nvidia_args(l, &help) {
+            Ok((args, notes)) => {
+                job.lock().unwrap().log.extend(notes);
+                Some(native_nvidia_command(&exe, &root, p, l, &args))
+            }
+            Err(reason) => {
+                job.lock().unwrap().log.push(format!(
+                    "Not starting through this build's own play, so the F1 menu's saved choices do not apply this time: {reason}. Remove it from Launch options to use them."
+                ));
+                None
+            }
+        },
+    };
+    // A build started through its own `play` applies the F1 menu's choices itself and restarts
+    // itself for those that need it; it also drops every switch given as an environment
+    // variable (play.rs's KEPT). The launcher's F1 watcher, which closes the game whenever the
+    // menu's file changes, would close it at every F1 change, even one applied at once.
+    let native_start = native.is_some();
     let mut c = if let Some(command) = native {
         job.lock()
             .unwrap()
@@ -4301,7 +4962,7 @@ fn play(
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
-    let result = run_until_f1_restart(job, ctx, &mut c, l, |pid| {
+    let spawned = |pid| {
         record_play_spawn(job, p, pid);
         if p.local_exe.is_none() {
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
@@ -4314,7 +4975,12 @@ fn play(
         if fullscreen {
             fullscreen::keep_borderless(pid);
         }
-    });
+    };
+    let result = if native_start {
+        run_with(job, ctx, &mut c, spawned)
+    } else {
+        run_until_f1_restart(job, ctx, &mut c, l, spawned)
+    };
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = {
         let mut j = job.lock().unwrap();

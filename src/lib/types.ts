@@ -1,6 +1,9 @@
 // The launcher's snapshot, as src-tauri/src/launcher/view.rs sends it.
 
-export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160"
+export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160" | "Screen"
+
+/** How hard the game is asked to give memory back (src-tauri/src/launcher.rs MemorySaver). */
+export type MemorySaver = "Normal" | "Light" | "VeryLight"
 
 export interface Graphics {
   series_s: boolean
@@ -9,6 +12,7 @@ export interface Graphics {
   bright_shadows: boolean
   fullscreen: boolean
   output: OutputResolution
+  memory: MemorySaver
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -24,6 +28,24 @@ export interface ControllerControl {
 export interface ControllerKeys {
   on: boolean
   controls: ControllerControl[]
+}
+
+/** One DLL in VIctory-NVIDIA's mods folder (src-tauri/src/mods.rs). */
+export interface ModEntry {
+  /** The name the game loads it by ("example.dll"), also while it is off. */
+  file: string
+  /** Its name in the folder now ("example.dll", or "example.dll.off" when off): what the actions take. */
+  entry: string
+  on: boolean
+  bytes: number
+}
+
+/** VIctory-NVIDIA's mods folder: every DLL in it is loaded at each start. */
+export interface ModsView {
+  folder: string
+  items: ModEntry[]
+  /** The game's own mouse and keyboard keys file (bindings.ini) is there. */
+  bindings: boolean
 }
 
 export interface ScriptOptions {
@@ -208,6 +230,8 @@ export interface Snapshot {
     language: string | null
     /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
     controller_keys: ControllerKeys
+    /** VIctory-NVIDIA's mods folder; null where there is none (off Windows). */
+    mods: ModsView | null
   }
   files: {
     chosen: boolean
@@ -406,7 +430,7 @@ export type Action =
   | { type: "choose_saves_dir"; path: string }
   | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   | { type: "download_update" }
@@ -419,6 +443,9 @@ export type Action =
   | { type: "accept_notice" }
   | { type: "storage_scan" }
   | { type: "clear_cache"; repo: string }
+  | { type: "mod_add"; path: string }
+  | { type: "mod_set_on"; entry: string; on: boolean }
+  | { type: "mod_remove"; entry: string }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
