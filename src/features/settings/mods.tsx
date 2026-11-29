@@ -16,6 +16,8 @@ import { run, useStore } from "@/lib/store"
 export function ModsGroups() {
   const t = useT()
   const mods = useStore((s) => s.snap)!.settings.mods
+  // Screenshot mode hides paths: the folder's has the player's Windows user name.
+  const screenshot = useStore((s) => s.screenshot)
   const [removing, setRemoving] = useState<string | null>(null)
   if (!mods) return null
 
@@ -37,7 +39,7 @@ export function ModsGroups() {
           </Button>
         }
       >
-        <Row label={t("settings.mods.folder")} hint={<span className="font-mono">{mods.folder}</span>}>
+        <Row label={t("settings.mods.folder")} hint={screenshot ? undefined : <span className="font-mono">{mods.folder}</span>}>
           <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "mods" })}>
             <FolderOpen /> {t("common.openFolder")}
           </Button>

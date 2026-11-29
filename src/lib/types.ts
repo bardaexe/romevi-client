@@ -15,6 +15,21 @@ export interface Graphics {
   memory: MemorySaver
 }
 
+/** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
+export interface ControllerControl {
+  id: string
+  label: string
+  /** The Windows virtual-key code VIctory reads for it. */
+  default_key: number
+  /** The key the player chose, or the default. */
+  key: number
+}
+
+export interface ControllerKeys {
+  on: boolean
+  controls: ControllerControl[]
+}
+
 /** One DLL in VIctory-NVIDIA's mods folder (src-tauri/src/mods.rs). */
 export interface ModEntry {
   /** The name the game loads it by ("example.dll"), also while it is off. */
@@ -213,6 +228,8 @@ export interface Snapshot {
     acknowledged: ResponsibilityId[]
     /** The player's language ("en", "zh-TW", "zh-CN"); null follows the system. */
     language: string | null
+    /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
+    controller_keys: ControllerKeys
     /** VIctory-NVIDIA's mods folder; null where there is none (off Windows). */
     mods: ModsView | null
   }
@@ -371,6 +388,8 @@ export type Action =
   | { type: "rollback"; repo: string }
   | { type: "set_update_warning"; show: boolean }
   | { type: "set_agent_access"; enabled: boolean }
+  | { type: "set_controller_keys"; on: boolean }
+  | { type: "set_controller_key"; control: string; key: number | null }
   | { type: "acknowledge"; id: ResponsibilityId }
   | { type: "uninstall"; repo: string }
   | { type: "stop" }
