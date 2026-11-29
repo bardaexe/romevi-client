@@ -82,6 +82,26 @@ fn controller_keys_view(saved: &super::Saved) -> ControllerKeysView {
     }
 }
 
+/// VIctory-NVIDIA's mods folder (mods.rs) and what is in it. None where there is none (off
+/// Windows).
+#[derive(Serialize)]
+pub(crate) struct ModsView {
+    folder: String,
+    items: Vec<crate::mods::Mod>,
+    /// `bindings.ini`, the game's own mouse and keyboard keys, is in the runtime's home.
+    bindings: bool,
+}
+
+fn mods_view() -> Option<ModsView> {
+    let home = crate::mods::victory_home()?;
+    let folder = home.join("mods");
+    Some(ModsView {
+        items: crate::mods::list(&folder),
+        folder: folder.display().to_string(),
+        bindings: home.join("bindings.ini").is_file(),
+    })
+}
+
 impl super::App {
     /// The advice that applies to a project on this PC now (known_problems.rs).
     fn advice_for(&self, repo: &str, switches: &str) -> Vec<AdviceView> {
@@ -237,6 +257,7 @@ struct SettingsView {
     skip_update_warning: bool,
     agent_access: bool,
     controller_keys: ControllerKeysView,
+    mods: Option<ModsView>,
     acknowledged: Vec<String>,
     /// The player's language choice; none: the system's.
     language: Option<String>,
@@ -445,6 +466,7 @@ impl App {
                 skip_update_warning: self.saved.skip_update_warning,
                 agent_access: self.saved.agent_access,
                 controller_keys: controller_keys_view(&self.saved),
+                mods: mods_view(),
                 acknowledged: self.saved.acknowledged.clone(),
                 language: self.saved.language.clone(),
             },

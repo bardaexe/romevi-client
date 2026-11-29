@@ -20,6 +20,9 @@ pub(crate) const FIX_CLEAR_SHADER_CACHE: &str = "clear-shader-cache";
 pub(crate) const FIX_PERMISSIONS: &str = "permissions";
 pub(crate) const FIX_DISK: &str = "disk-space";
 pub(crate) const FIX_GRAPHICS_MEMORY: &str = "graphics-memory";
+/// Windows' commit (RAM and page file) ran out, not the card's memory: Series S and the memory
+/// saver, without the render scale and output cuts that are for the card.
+pub(crate) const FIX_COMMIT_MEMORY: &str = "commit-memory";
 pub(crate) const FIX_GRAPHICS_DEVICE: &str = "graphics-device";
 pub(crate) const FIX_DRIVER_PAGE: &str = "driver-page";
 pub(crate) const FIX_REPO_SWITCH: &str = "repo-switch";
@@ -1157,9 +1160,29 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             advice: None,
         });
     }
+    // VIctory-NVIDIA v2026.11.29.01 reserves the title's memory under a 2^37 cap
+    // (crates/victory-hle/src/modules/xmem.rs, TITLE_TOP_BITS) that runs out on some PCs: the
+    // reservation is refused with Windows error 8 and the title stops on 0x80000003 at the start
+    // (upstream issues #2081, #2112, #2141, #2150, #2167; PR #2133 fixes it). RAM and the page
+    // file are fine there, and the release before starts. The Windows text is in the player's
+    // language, so the English token and the error number are matched.
+    let xmem = lines
+        .iter()
+        .any(|line| line.contains("XMemVirtualAlloc refused") && line.contains("os error 8"));
+    if xmem {
+        found.push(Finding {
+            title: msg_str!("This build could not reserve the game's memory at the start.").to_string(),
+            detail: msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.").to_string(),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        });
+    }
     // The game's own crash reporter prints this when its code stops on an exception before
-    // or while the title starts. The usual cause is an experimental switch.
-    if has(&["VIctory: unhandled exception"]) {
+    // or while the title starts. The usual cause is an experimental switch (not when the
+    // reservation above is why).
+    if !xmem && has(&["VIctory: unhandled exception"]) {
         found.push(Finding {
             title: "The game stopped with an unhandled exception.".to_string(),
             detail: "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files.".to_string(),
@@ -1193,11 +1216,33 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             advice: None,
         });
     }
-    if has(&["out of memory", "0x8007000E"]) {
+    // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
+    // commit (RAM and page file together) under its floor, and the driver refuses one with
+    // 0x8007000E when there is none: then the PC is short, not the card, and the refused
+    // pipelines stay unmade, their draws missing (freezes, a black picture).
+    // The guard's line alone is a compile put off and made later; with a refusal, or an
+    // allocation that found no commit left (the runtime's abort), the PC ran short.
+    let refused = has(&["out of memory", "0x8007000E", "0x8007000e"]);
+    let commit =
+        has(&["left to commit"]) || refused && has(&["the commit left would fall under its floor"]);
+    if commit || refused {
+        let (title, detail, fix) = if commit {
+            (
+                msg_str!("Windows ran short of memory for the game (RAM and page file)."),
+                msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory."),
+                FIX_COMMIT_MEMORY,
+            )
+        } else {
+            (
+                "The game ran out of memory.",
+                "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.",
+                FIX_GRAPHICS_MEMORY,
+            )
+        };
         found.push(Finding {
-            title: "The game ran out of memory.".to_string(),
-            detail: "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.".to_string(),
-            fix: Some(FIX_GRAPHICS_MEMORY),
+            title: title.to_string(),
+            detail: detail.to_string(),
+            fix: Some(fix),
             heavy: false,
             data: None,
             advice: None,
@@ -1537,6 +1582,32 @@ mod tests {
     }
 
     #[test]
+    fn short_commit_is_told_from_a_full_card() {
+        // VIctory-NVIDIA v2026.11.29.01 on an RTX 4060 with 16 GB of RAM: the memory guard and
+        // the driver's refusals, 1137 pipelines never made.
+        let commit = vec![
+            r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
+            r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
+        ];
+        let found = from_log(&commit);
+        let memory: Vec<_> = found
+            .iter()
+            .filter(|f| matches!(f.fix, Some(FIX_GRAPHICS_MEMORY | FIX_COMMIT_MEMORY)))
+            .collect();
+        assert_eq!(memory.len(), 1, "one finding, so the fix runs once");
+        // Windows' commit, not the card: the lighter fix.
+        assert_eq!(memory[0].fix, Some(FIX_COMMIT_MEMORY));
+        assert!(memory[0].title.contains("page file"));
+        // The guard's line alone is a compile made later: no finding.
+        assert!(from_log(&commit[..1]).is_empty());
+        // A refusal alone (the card's own memory) keeps the plain finding.
+        let card = vec![commit[1].clone()];
+        let found = from_log(&card);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "The game ran out of memory.");
+    }
+
+    #[test]
     fn a_missing_build_is_a_heavy_finding() {
         let root = temp("missing-build");
         let exe = root.join("diag").join("victory.exe");
@@ -1803,6 +1874,19 @@ mod tests {
             .find(|f| f.title.contains("its own launcher"))
             .expect("an own-launcher finding");
         assert_eq!(hint.fix, None);
+    }
+
+    #[test]
+    fn a_refused_title_reservation_is_named_and_not_blamed_on_switches_or_memory() {
+        // From upstream issue #2081 (v2026.11.29.01), the reservation then the stop.
+        let lines = vec![
+            "WARN victory_hle::modules::xmem: XMemVirtualAlloc refused size=6538919936 kind=0x42000 flags=0x23 error=Not enough memory resources are available to process this command. (os error 8)".to_string(),
+            "VIctory: unhandled exception 0x80000003 at victory-image-0000+0x1e6c284 on thread 1234".to_string(),
+        ];
+        let found = from_log(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].title.contains("reserve the game's memory"));
+        assert!(found[0].detail.contains("Restore previous build"));
     }
 
     #[test]

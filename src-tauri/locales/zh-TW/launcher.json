@@ -166,5 +166,20 @@
   "Install the project first.": "請先安裝專案。",
   "Memory stack": "記憶體精簡修補",
   "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.": "降低顯示記憶體與私有記憶體用量，畫面完全不變。在作者的 RTX 5080 16 GB 上：顯示記憶體約從 12.6 GB 降到 8.55 GB，私有提交約從 26 GB 降到約 20.5 GB。",
-  "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "開啟後，記憶體精簡修補程式會提交到這個專案的 vilauncher/memory-stack 分支，並把專案切換到該分支。只有接近修補程式基準（e94251a）的專案才能套用。差異更大的分支無法套用這些修補程式：啟動器會說明原因，且不做任何變更。開啟後第一次執行會重新產生著色器（會有幾分鐘缺少畫面）。關閉後會回到專案原本的分支。"
+  "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "開啟後，記憶體精簡修補程式會提交到這個專案的 vilauncher/memory-stack 分支，並把專案切換到該分支。只有接近修補程式基準（e94251a）的專案才能套用。差異更大的分支無法套用這些修補程式：啟動器會說明原因，且不做任何變更。開啟後第一次執行會重新產生著色器（會有幾分鐘缺少畫面）。關閉後會回到專案原本的分支。",
+  "Mods are loaded on Windows only: this PC has no mods folder.": "模組只能在 Windows 上載入：這台電腦沒有模組資料夾。",
+  "{file} is not the name of a mod DLL.": "{file} 不是模組 DLL 的名稱。",
+  "The mod {file} is not in the mods folder.": "模組 {file} 不在模組資料夾中。",
+  "{file} is in the mods folder twice (on and off): remove one.": "{file} 在模組資料夾中有兩份（已啟用和已停用）：請移除其中一份。",
+  "Could not rename {file}: {e}": "無法重新命名 {file}：{e}",
+  "{file} is not a file.": "{file} 不是檔案。",
+  "A mod named {file} is already in the mods folder.": "模組資料夾中已有名為 {file} 的模組。",
+  "Could not make the mods folder: {e}": "無法建立模組資料夾：{e}",
+  "Could not copy {file}: {e}": "無法複製 {file}：{e}",
+  "Could not remove {file}: {e}": "無法移除 {file}：{e}",
+  "Windows ran short of memory for the game (RAM and page file).": "Windows 給遊戲的記憶體不足（記憶體和分頁檔）。",
+  "The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory.": "遊戲向 Windows 要求的記憶體超過了記憶體和分頁檔剩餘的量，因此著色器管線被拒絕，相應的繪製缺失。請關閉其他程式，並讓 Windows 自動管理分頁檔大小（系統、關於、進階系統設定、效能、虛擬記憶體），然後重新開機。「修復並驗證」會開啟 Series S 和記憶體節省；在透過自身 play 啟動的 VIctory-NVIDIA 上，它一次只準備兩個著色器，而不是最多八個。渲染比例和輸出保持不變：它們針對的是顯示卡的記憶體。",
+  "Fewer shader pipelines made at once (2 instead of up to 8), so the game stays under the Windows commit limit (RAM and page file) on a PC with 16 GB of RAM. Shaders take longer to finish the first time.": "同時準備的著色器管線更少（2 個，而不是最多 8 個），這樣在 16 GB 記憶體的電腦上，遊戲不會超出 Windows 的認可記憶體上限（記憶體和分頁檔）。第一次準備著色器會更久。",
+  "This build could not reserve the game's memory at the start.": "此建置在啟動時無法預留遊戲所需的記憶體。",
+  "It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.": "這不是記憶體或分頁檔的問題：這個版本的 VIctory-NVIDIA 會在一段位址範圍內預留遊戲記憶體，而這段範圍在部分電腦上會不夠用，下一個版本會修復。在此之前，請在專案上使用「還原上一個建置版本」（上一個版本可以啟動），或等有新版本時更新。"
 }

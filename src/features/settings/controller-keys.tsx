@@ -76,7 +76,7 @@ export function ControllerKeysGroup() {
         ) : undefined
       }
     >
-      <Row label={t("settings.controllerKeys.on")} hint={t("settings.controllerKeys.onHint")}>
+      <Row label={t("settings.controllerKeys.on")} hint={`${t("settings.controllerKeys.onHint")} ${t("settings.controllerKeys.ownKeyboard")}`}>
         <Switch
           checked={keys.on}
           onCheckedChange={(on) => void run({ type: "set_controller_keys", on })}

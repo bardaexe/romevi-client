@@ -5,8 +5,26 @@
 //! those controls another key. While the game window is in front, a low-level keyboard
 //! hook sends the layer's own key for the control whose key was pressed. Off by default.
 //! Only Windows has the hook; elsewhere the settings are kept and nothing is sent.
+//!
+//! A build with mouse and keyboard of its own (VIctory-NVIDIA from v2026.11.29.01: F1,
+//! MOUSE AND KEYBOARD, keys in bindings.ini) is left alone, or the keys would be remapped
+//! twice. Every other fork still reads the fixed table, so for them the keys stay.
 
 use std::collections::BTreeMap;
+
+/// Text only a build with its own mouse and keyboard bindings has in its program: the switch
+/// naming VIctory-NVIDIA's bindings.ini (crates/victory-hle/src/modules/mnk.rs, play.rs).
+// Only the Windows hook reads programs; elsewhere this is for the tests.
+#[cfg_attr(not(windows), allow(dead_code))]
+const OWN_KEYBOARD_MARK: &[u8] = b"VICTORY_MNK_BINDINGS";
+
+/// Whether a program's bytes are those of a build with its own mouse and keyboard.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn has_own_keyboard(program: &[u8]) -> bool {
+    program
+        .windows(OWN_KEYBOARD_MARK.len())
+        .any(|window| window == OWN_KEYBOARD_MARK)
+}
 
 /// One control the layer reads from the keyboard, with the key the layer uses for it.
 pub struct Control {
@@ -277,7 +295,7 @@ mod hook {
                 let consumed = if up {
                     release(key)
                 } else {
-                    ENABLED.load(Ordering::Relaxed) && game_in_front() && press(key)
+                    ENABLED.load(Ordering::Relaxed) && game_without_own_keyboard() && press(key)
                 };
                 if consumed {
                     return 1;
@@ -330,28 +348,61 @@ mod hook {
         }
     }
 
-    /// Whether the window in front belongs to the game.
-    unsafe fn game_in_front() -> bool {
+    /// What is known of each game program: whether it has its own mouse and keyboard; None
+    /// while it is being read. Read once per program file, on a thread of its own: never in
+    /// the hook, which Windows drops when it is slow.
+    static OWN_KEYBOARD: Mutex<Option<HashMap<String, Option<bool>>>> = Mutex::new(None);
+
+    /// Whether the window in front is the game, of a build known to have no mouse and keyboard
+    /// of its own. False while that is still being read: those keys pass unchanged.
+    unsafe fn game_without_own_keyboard() -> bool {
+        let Some(path) = game_in_front() else {
+            return false;
+        };
+        let mut guard = OWN_KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
+        let known = guard.get_or_insert_with(HashMap::new);
+        match known.get(&path) {
+            Some(Some(own)) => !own,
+            Some(None) => false,
+            None => {
+                known.insert(path.clone(), None);
+                std::thread::spawn(move || {
+                    let own =
+                        std::fs::read(&path).is_ok_and(|bytes| super::has_own_keyboard(&bytes));
+                    let mut guard = OWN_KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
+                    guard
+                        .get_or_insert_with(HashMap::new)
+                        .insert(path, Some(own));
+                });
+                false
+            }
+        }
+    }
+
+    /// The program of the window in front, when it is the game.
+    unsafe fn game_in_front() -> Option<String> {
         let window = GetForegroundWindow();
         if window.is_null() {
-            return false;
+            return None;
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(window, &mut pid);
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
-            return false;
+            return None;
         }
         let mut buffer = [0u16; 1024];
         let mut length = buffer.len() as u32;
         let named = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) != 0;
         CloseHandle(process);
-        named && {
-            let path = String::from_utf16_lossy(&buffer[..length as usize]);
-            std::path::Path::new(&path)
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(GAME_EXE))
+        if !named {
+            return None;
         }
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        std::path::Path::new(&path)
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(GAME_EXE))
+            .then_some(path)
     }
 
     unsafe fn send(key: u16, down: bool) {
@@ -431,6 +482,13 @@ mod tests {
         // Modifiers, Windows and lock keys stay with the system.
         assert!(check_key(&none, "a", 0x12).is_err());
         assert!(check_key(&none, "a", 0x5B).is_err());
+    }
+
+    #[test]
+    fn a_build_with_its_own_keyboard_is_told_from_its_program() {
+        assert!(has_own_keyboard(b"..VICTORY_MNK_BINDINGS.."));
+        assert!(!has_own_keyboard(b"..VICTORY_MNK.. VICTORY_KBM_PC.."));
+        assert!(!has_own_keyboard(b""));
     }
 
     #[test]

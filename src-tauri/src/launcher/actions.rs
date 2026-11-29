@@ -268,6 +268,19 @@ pub(crate) enum Action {
     ImportSaveZip {
         path: String,
     },
+    /// Copies a DLL into VIctory-NVIDIA's mods folder (mods.rs), on.
+    ModAdd {
+        path: String,
+    },
+    /// Turns a mod in the mods folder on or off, by its name there (`x.dll` or `x.dll.off`).
+    ModSetOn {
+        entry: String,
+        on: bool,
+    },
+    /// Deletes a mod from the mods folder, by its name there.
+    ModRemove {
+        entry: String,
+    },
     ExportSave {
         source: String,
         path: String,
@@ -957,6 +970,17 @@ impl App {
                     ("workspace", _) => workspace(),
                     ("cache", _) => cache_root(),
                     ("saves", _) => shared_saves().unwrap_or_else(|| workspace().join("data")),
+                    ("mods", _) => crate::mods::folder().ok_or(NO_MODS)?,
+                    // The game's own mouse and keyboard keys: its file is shown where it is.
+                    ("bindings", _) => {
+                        let home = crate::mods::victory_home().ok_or(NO_MODS)?;
+                        let file = home.join("bindings.ini");
+                        if file.is_file() {
+                            reveal(&file)?;
+                            return Ok(Outcome::Value(Value::Null));
+                        }
+                        home
+                    }
                     ("update", _) => match &self.updater.state {
                         updater::State::Downloaded(update) => update
                             .path
@@ -1022,6 +1046,20 @@ impl App {
                 let (name, _) = save_zip::import(&root, Path::new(&path))
                     .map_err(|error| msg!("Could not import the save: {error}"))?;
                 json!(name)
+            }
+            Action::ModAdd { path } => {
+                let folder = crate::mods::folder().ok_or(NO_MODS)?;
+                json!(crate::mods::add(&folder, Path::new(&path))?)
+            }
+            Action::ModSetOn { entry, on } => {
+                let folder = crate::mods::folder().ok_or(NO_MODS)?;
+                crate::mods::set_on(&folder, &entry, on)?;
+                Value::Null
+            }
+            Action::ModRemove { entry } => {
+                let folder = crate::mods::folder().ok_or(NO_MODS)?;
+                crate::mods::remove(&folder, &entry)?;
+                Value::Null
             }
             Action::ExportSave { source, path } => {
                 let destination = PathBuf::from(path);
@@ -1410,6 +1448,9 @@ fn open_link(url: &str) -> Result<(), String> {
     }
     crate::platform::open_url(url)
 }
+
+/// VIctory-NVIDIA loads its mods with LoadLibrary: there is a mods folder on Windows only.
+const NO_MODS: &str = msg_str!("Mods are loaded on Windows only: this PC has no mods folder.");
 
 fn open_folder(path: &Path) -> Result<(), String> {
     crate::platform::open_folder(path)

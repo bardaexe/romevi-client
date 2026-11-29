@@ -166,5 +166,20 @@
   "CrossOver was not found in Applications.": "CrossOver не найден в «Программах».",
   "The CrossOver bottle {bottle} was not found.": "Бутылка CrossOver {bottle} не найдена.",
   "The Wine program {wine} is not there.": "Программа Wine {wine} не найдена.",
-  "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS.": "{program} — программа для Windows. Выберите слой совместимости (CrossOver или Wine) в Настройках в разделе «Сборки Windows на этом Mac» или соберите проект из исходников на macOS."
+  "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS.": "{program} — программа для Windows. Выберите слой совместимости (CrossOver или Wine) в Настройках в разделе «Сборки Windows на этом Mac» или соберите проект из исходников на macOS.",
+  "Mods are loaded on Windows only: this PC has no mods folder.": "Моды загружаются только в Windows: на этом ПК нет папки модов.",
+  "{file} is not the name of a mod DLL.": "{file} — не имя DLL мода.",
+  "The mod {file} is not in the mods folder.": "Мода {file} нет в папке модов.",
+  "{file} is in the mods folder twice (on and off): remove one.": "{file} есть в папке модов дважды (включённый и выключенный): удалите один.",
+  "Could not rename {file}: {e}": "Не удалось переименовать {file}: {e}",
+  "{file} is not a file.": "{file} — не файл.",
+  "A mod named {file} is already in the mods folder.": "Мод с именем {file} уже есть в папке модов.",
+  "Could not make the mods folder: {e}": "Не удалось создать папку модов: {e}",
+  "Could not copy {file}: {e}": "Не удалось скопировать {file}: {e}",
+  "Could not remove {file}: {e}": "Не удалось удалить {file}: {e}",
+  "Windows ran short of memory for the game (RAM and page file).": "Windows не хватило памяти для игры (ОЗУ и файл подкачки).",
+  "The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory.": "Игра запросила у Windows больше памяти, чем оставалось в ОЗУ и файле подкачки, поэтому конвейеры шейдеров были отклонены, а их отрисовка пропала. Закройте другие программы и позвольте Windows автоматически выбирать размер файла подкачки (Система, О программе, Дополнительные параметры системы, Быстродействие, Виртуальная память), затем перезагрузите ПК. «Исправить и проверить» включает Series S и экономию памяти: в VIctory-NVIDIA, запущенной через её собственный play, она готовит два шейдера одновременно вместо восьми. Масштаб рендеринга и выходное разрешение не меняются: они относятся к памяти видеокарты.",
+  "Fewer shader pipelines made at once (2 instead of up to 8), so the game stays under the Windows commit limit (RAM and page file) on a PC with 16 GB of RAM. Shaders take longer to finish the first time.": "Меньше конвейеров шейдеров одновременно (2 вместо до 8), чтобы игра не выходила за предел выделенной памяти Windows (ОЗУ и файл подкачки) на ПК с 16 ГБ ОЗУ. В первый раз шейдеры готовятся дольше.",
+  "This build could not reserve the game's memory at the start.": "Этой сборке не удалось зарезервировать память игры при запуске.",
+  "It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.": "Дело не в ОЗУ и не в файле подкачки: этот выпуск VIctory-NVIDIA резервирует память игры в диапазоне адресов, которого на некоторых ПК не хватает, и следующий выпуск это исправляет. До тех пор используйте «Восстановить предыдущую сборку» в проекте (предыдущий выпуск запускается) или обновитесь, когда выйдет новый."
 }
