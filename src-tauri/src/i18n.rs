@@ -45,10 +45,17 @@ pub enum Locale {
     ZhTw,
     ZhCn,
     Fr,
+    Es,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 4] = [Locale::En, Locale::ZhTw, Locale::ZhCn, Locale::Fr];
+    pub const ALL: [Locale; 5] = [
+        Locale::En,
+        Locale::ZhTw,
+        Locale::ZhCn,
+        Locale::Fr,
+        Locale::Es,
+    ];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
     pub fn tag(self) -> &'static str {
@@ -57,6 +64,7 @@ impl Locale {
             Locale::ZhTw => "zh-TW",
             Locale::ZhCn => "zh-CN",
             Locale::Fr => "fr",
+            Locale::Es => "es",
         }
     }
 
@@ -76,6 +84,7 @@ impl Locale {
         match parts.next()? {
             "en" => Some(Locale::En),
             "fr" => Some(Locale::Fr),
+            "es" => Some(Locale::Es),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -170,6 +179,21 @@ const CATALOG_FILES: &[(Locale, &str, &str)] = &[
         Locale::Fr,
         "fr/services.json",
         include_str!("../locales/fr/services.json"),
+    ),
+    (
+        Locale::Es,
+        "es/core.json",
+        include_str!("../locales/es/core.json"),
+    ),
+    (
+        Locale::Es,
+        "es/launcher.json",
+        include_str!("../locales/es/launcher.json"),
+    ),
+    (
+        Locale::Es,
+        "es/services.json",
+        include_str!("../locales/es/services.json"),
     ),
 ];
 
@@ -421,6 +445,9 @@ mod tests {
         assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
         assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
         assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
+        assert_eq!(resolve(Some("es"), &["en-US".into()]), Locale::Es);
+        assert_eq!(resolve(None, &["es-MX".into(), "en".into()]), Locale::Es);
+        assert_eq!(resolve(None, &["es_ES".into()]), Locale::Es);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 
