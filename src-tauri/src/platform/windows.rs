@@ -199,10 +199,36 @@ fn has_linker(root: &Path) -> bool {
         })
 }
 
+/// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` in
+/// `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
+/// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'".
+fn windows_sdk_installed() -> bool {
+    [
+        std::env::var_os("ProgramFiles(x86)"),
+        std::env::var_os("ProgramFiles"),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|base| {
+        PathBuf::from(base)
+            .join("Windows Kits")
+            .join("10")
+            .join("Lib")
+    })
+    .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
+    .any(|v| {
+        v.path()
+            .join("um")
+            .join("x64")
+            .join("kernel32.lib")
+            .is_file()
+    })
+}
+
 /// Whether a Visual Studio install (any edition, Build Tools too) has the
-/// 64-bit C++ linker.
+/// 64-bit C++ linker, and the Windows SDK it links against is there.
 pub(super) fn build_tools_installed() -> bool {
-    vs_roots().iter().any(|root| has_linker(root))
+    vs_roots().iter().any(|root| has_linker(root)) && windows_sdk_installed()
 }
 
 /// The `vcvars64.bat` of a Visual Studio install.
