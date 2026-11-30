@@ -198,6 +198,7 @@
   "Could not save the log: {error}": "Nie udało się zapisać dziennika: {error}",
   "That session is no longer recorded.": "Ta sesja nie jest już zapisana.",
   "There is no log for this project yet.": "Ten projekt nie ma jeszcze dziennika.",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "Zachowywany jest tylko dziennik ostatniej sesji, więc nie można zapisać dziennika tej sesji.",
   "This session can't be shared: {reason}.": "Nie można udostępnić tej sesji: {reason}.",
   "This session's build was not recorded, so it cannot be shared.": "Kompilacja tej sesji nie została zapisana, więc nie można jej udostępnić.",
   "No project was chosen.": "Nie wybrano żadnego projektu.",
