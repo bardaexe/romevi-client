@@ -85,6 +85,7 @@ export default {
       ending: "Fin de la session",
     },
     share: "Partager cette session…",
+    shareNoBuild: "Le build de cette session n’a pas été enregistré (un ancien import ZIP, par exemple) : elle ne peut pas être partagée.",
   },
   share: {
     title: "Partager cette session",

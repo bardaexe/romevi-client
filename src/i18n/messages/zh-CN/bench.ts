@@ -85,6 +85,7 @@ export default {
       ending: "结束方式",
     },
     share: "分享这次游玩…",
+    shareNoBuild: "这次游玩没有记下所用的版本（例如较旧的 ZIP 导入），因此无法分享。",
   },
   share: {
     title: "分享这次游玩",

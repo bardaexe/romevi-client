@@ -204,6 +204,118 @@ pub(crate) fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
     }
 }
 
+/// The most memory a game used so far: its process and the programs it started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessPeak {
+    /// The peak working set (Windows) or resident set (Linux: VmHWM), in bytes.
+    pub ram_bytes: Option<u64>,
+    /// The most dedicated video memory seen in the samples (Windows), in bytes: approximate.
+    pub vram_bytes: Option<u64>,
+}
+
+impl ProcessPeak {
+    /// The larger of each.
+    pub(crate) fn merge(&mut self, other: ProcessPeak) {
+        let max = |a: Option<u64>, b: Option<u64>| match (a, b) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        self.ram_bytes = max(self.ram_bytes, other.ram_bytes);
+        self.vram_bytes = max(self.vram_bytes, other.vram_bytes);
+    }
+}
+
+/// Watches a running game's memory, sampled with [`ProcessProbe::sample`] (about every 2 s)
+/// and once more after it exited. Nothing is measured on a Mac: the game runs in a runner
+/// there, whose process is not the game's.
+pub(crate) struct ProcessProbe {
+    #[cfg(windows)]
+    inner: windows::ProcessProbe,
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pid: u32,
+    peak: ProcessPeak,
+}
+
+impl ProcessProbe {
+    pub(crate) fn new(pid: u32) -> Self {
+        #[cfg(target_os = "macos")]
+        let _ = pid;
+        Self {
+            #[cfg(windows)]
+            inner: windows::ProcessProbe::new(pid),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            pid,
+            peak: ProcessPeak::default(),
+        }
+    }
+
+    pub(crate) fn sample(&mut self) {
+        #[cfg(windows)]
+        let now = self.inner.sample();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let now = linux::sample_process(self.pid);
+        #[cfg(target_os = "macos")]
+        let now = ProcessPeak::default();
+        self.peak.merge(now);
+    }
+
+    pub(crate) fn peak(&self) -> ProcessPeak {
+        self.peak
+    }
+}
+
+/// The processes started by `root`, directly or not, from (pid, parent pid) pairs; `root` first.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) fn process_tree(root: u32, processes: &[(u32, u32)]) -> Vec<u32> {
+    let mut tree = vec![root];
+    let mut i = 0;
+    while i < tree.len() {
+        let parent = tree[i];
+        for (pid, ppid) in processes {
+            // A reused pid can point back into the tree: each process once.
+            if *ppid == parent && *pid != parent && !tree.contains(pid) {
+                tree.push(*pid);
+            }
+        }
+        i += 1;
+    }
+    tree
+}
+
+/// `VmHWM` (the peak resident set) of a Linux `/proc/<pid>/status`, in bytes.
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+pub(crate) fn vm_hwm_bytes(status: &str) -> Option<u64> {
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb * 1024)
+}
+
+/// The parent pid in a Linux `/proc/<pid>/stat` (after the program's name, which may hold spaces).
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+pub(crate) fn stat_parent(stat: &str) -> Option<u32> {
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The video memory a set of processes holds, from `GPU Process Memory` counter instances
+/// (`pid_1234_luid_0x…_phys_0`, bytes): the sum over the instances of `pids`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn gpu_memory_of(pids: &[u32], instances: &[(String, u64)]) -> Option<u64> {
+    let mut found = false;
+    let mut total = 0u64;
+    for (name, bytes) in instances {
+        let pid = name
+            .strip_prefix("pid_")
+            .and_then(|rest| rest.split('_').next())
+            .and_then(|pid| pid.parse::<u32>().ok());
+        if pid.is_some_and(|pid| pids.contains(&pid)) {
+            found = true;
+            total = total.saturating_add(*bytes);
+        }
+    }
+    found.then_some(total)
+}
+
 /// Commit pages of `page_bytes` each, as gigabytes to one decimal. None for an empty limit.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn commit_from_pages(
@@ -505,6 +617,67 @@ pub(crate) fn is_quarantined(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_tree_follows_parents_once() {
+        let processes = [(10, 1), (11, 10), (12, 11), (13, 1), (14, 12), (10, 14)];
+        assert_eq!(process_tree(10, &processes), vec![10, 11, 12, 14]);
+        assert_eq!(process_tree(99, &processes), vec![99]);
+    }
+
+    #[test]
+    fn linux_peaks_and_parents_are_read_from_proc() {
+        let status = "Name:\tvictory\nVmPeak:\t 9000 kB\nVmHWM:\t  4194304 kB\nVmRSS:\t 100 kB\n";
+        assert_eq!(vm_hwm_bytes(status), Some(4 << 30));
+        assert_eq!(vm_hwm_bytes("Name:\tzombie\n"), None);
+        assert_eq!(
+            stat_parent("1234 (my game (x)) S 999 1234 1234 0"),
+            Some(999)
+        );
+        assert_eq!(stat_parent("garbage"), None);
+    }
+
+    #[test]
+    fn gpu_memory_is_summed_over_the_games_processes() {
+        let instances = [
+            ("pid_100_luid_0x0_0x1_phys_0".to_string(), 3u64 << 30),
+            ("pid_100_luid_0x0_0x2_phys_0".to_string(), 1 << 20),
+            ("pid_101_luid_0x0_0x1_phys_0".to_string(), 1 << 30),
+            ("pid_1000_luid_0x0_0x1_phys_0".to_string(), 7 << 30),
+            ("_Total".to_string(), 99),
+        ];
+        assert_eq!(
+            gpu_memory_of(&[100, 101], &instances),
+            Some((4 << 30) + (1 << 20))
+        );
+        assert_eq!(gpu_memory_of(&[5], &instances), None);
+        let mut peak = ProcessPeak {
+            ram_bytes: Some(5),
+            vram_bytes: None,
+        };
+        peak.merge(ProcessPeak {
+            ram_bytes: Some(3),
+            vram_bytes: Some(8),
+        });
+        assert_eq!(
+            peak,
+            ProcessPeak {
+                ram_bytes: Some(5),
+                vram_bytes: Some(8)
+            }
+        );
+    }
+
+    #[test]
+    fn this_process_can_be_sampled() {
+        let mut probe = ProcessProbe::new(std::process::id());
+        probe.sample();
+        if cfg!(target_os = "macos") {
+            assert_eq!(probe.peak(), ProcessPeak::default());
+        } else {
+            assert!(probe.peak().ram_bytes.is_some_and(|bytes| bytes > 0));
+        }
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

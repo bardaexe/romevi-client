@@ -159,18 +159,80 @@ fn cards(names: &[String], adapters: &[(String, f64)]) -> Vec<Gpu> {
             }
         })
         .collect();
-    // The biggest card first: that is the one games use.
-    gpus.sort_by(|a, b| {
-        b.vram_gb
-            .unwrap_or(0.0)
-            .total_cmp(&a.vram_gb.unwrap_or(0.0))
-    });
+    sort_main_first(&mut gpus);
     gpus
+}
+
+/// Graphics built into the processor, from the card's name: Intel's other than an Arc A or B
+/// card, AMD's "Radeon Graphics" and "Vega N Graphics" chips. A name the launcher made up
+/// ("AMD graphics card 0x73df") says nothing, so it counts as a card.
+pub(crate) fn is_integrated(gpu: &Gpu) -> bool {
+    let lower = gpu.name.to_lowercase();
+    if lower.contains("graphics card 0x") {
+        return false;
+    }
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    match gpu.vendor {
+        Vendor::Intel => {
+            // Arc A380, A770, B580: a card. "Arc Graphics" and "Arc 140V": the processor's.
+            let model = words.iter().any(|w| {
+                let b = w.as_bytes();
+                b.len() == 4 && matches!(b[0], b'a' | b'b') && b[1..].iter().all(u8::is_ascii_digit)
+            });
+            !(has(&["arc"]) && model)
+        }
+        Vendor::Amd => {
+            let card = has(&[
+                "rx", "pro", "vii", "fury", "nano", "instinct", "frontier", "firepro",
+            ]) || (has(&["vega"]) && has(&["56", "64"]));
+            !card && (has(&["graphics"]) || has(&["vega"]))
+        }
+        _ => false,
+    }
+}
+
+fn vendor_rank(vendor: Vendor) -> u8 {
+    match vendor {
+        Vendor::Nvidia => 0,
+        Vendor::Amd => 1,
+        Vendor::Intel => 2,
+        Vendor::Apple => 3,
+        Vendor::Other => 4,
+    }
+}
+
+/// The main card first, the one games use, by the one rule the launcher and the window share
+/// (the community benchmark's too): a card before graphics built into the processor, then the
+/// most video memory, then NVIDIA, AMD, Intel. On a Mac it is Apple's chip, the only one.
+pub(crate) fn sort_main_first(gpus: &mut [Gpu]) {
+    gpus.sort_by(main_order);
+}
+
+fn main_order(a: &Gpu, b: &Gpu) -> std::cmp::Ordering {
+    is_integrated(a)
+        .cmp(&is_integrated(b))
+        .then(
+            b.vram_gb
+                .unwrap_or(0.0)
+                .total_cmp(&a.vram_gb.unwrap_or(0.0)),
+        )
+        .then(vendor_rank(a.vendor).cmp(&vendor_rank(b.vendor)))
+}
+
+/// The main card (see [`sort_main_first`]).
+pub(crate) fn main_gpu(gpus: &[Gpu]) -> Option<&Gpu> {
+    gpus.iter().min_by(|a, b| main_order(a, b))
 }
 
 /// Looks at this PC (can take a few seconds; never panics, gives up after ~8 s).
 pub(crate) fn detect() -> SystemInfo {
     let mut info = std::panic::catch_unwind(detect_inner).unwrap_or_default();
+    // The window and every record take the first card as the main one.
+    sort_main_first(&mut info.gpus);
     if let Some(charge) = crate::platform::commit_charge() {
         info.commit_limit_gb = Some(charge.limit_gb);
         info.commit_used_gb = Some(charge.used_gb);
@@ -212,8 +274,27 @@ fn detect_inner() -> SystemInfo {
     let (cpu, cpu_cores) = std::fs::read_to_string("/proc/cpuinfo")
         .map(|text| parse_cpuinfo(&text))
         .unwrap_or((None, None));
+    let gpus = linux_gpus(
+        std::path::Path::new("/sys/bus/pci/devices"),
+        pci_ids().as_deref(),
+    );
+    let read = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+    };
+    // NVIDIA's driver says its version; the open drivers are the kernel's (`os_version`).
+    let drivers: Vec<(String, String)> = read("/sys/module/nvidia/version")
+        .map(|version| {
+            gpus.iter()
+                .filter(|gpu| gpu.vendor == Vendor::Nvidia)
+                .map(|gpu| (gpu.name.clone(), version.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
     SystemInfo {
-        gpus: linux_gpus(std::path::Path::new("/sys/bus/pci/devices")),
+        gpus,
         ram_gb,
         cpu,
         cpu_cores,
@@ -221,8 +302,8 @@ fn detect_inner() -> SystemInfo {
         commit_limit_gb: None,
         commit_used_gb: None,
         os_build: None,
-        drivers: Vec::new(),
-        os_version: None,
+        drivers,
+        os_version: read("/proc/sys/kernel/osrelease"),
     }
 }
 
@@ -243,7 +324,7 @@ fn parse_cpuinfo(text: &str) -> (Option<String>, Option<u32>) {
 /// The name is the maker and the device id; video memory is read where the driver
 /// reports it (AMD's amdgpu does, NVIDIA's driver does not).
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-fn linux_gpus(bus: &std::path::Path) -> Vec<Gpu> {
+fn linux_gpus(bus: &std::path::Path, pci_ids: Option<&str>) -> Vec<Gpu> {
     let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok();
     let mut gpus: Vec<Gpu> = std::fs::read_dir(bus)
         .into_iter()
@@ -255,14 +336,22 @@ fn linux_gpus(bus: &std::path::Path) -> Vec<Gpu> {
             if !class.trim().starts_with("0x03") {
                 return None;
             }
-            let maker = match read(dir.join("vendor"))?.trim() {
+            let vendor_id = read(dir.join("vendor"))?;
+            let maker = match vendor_id.trim() {
                 "0x10de" => "NVIDIA",
                 "0x1002" => "AMD",
                 "0x8086" => "Intel",
                 _ => "Other",
             };
             let device = read(dir.join("device")).unwrap_or_default();
-            let name = format!("{maker} graphics card {}", device.trim());
+            // The model's name from the PCI id list when there is one, else the maker and the id.
+            let name = pci_ids
+                .and_then(|ids| pci_model(ids, vendor_id.trim(), device.trim()))
+                .map(|model| match maker {
+                    "Other" => model,
+                    _ => format!("{maker} {model}"),
+                })
+                .unwrap_or_else(|| format!("{maker} graphics card {}", device.trim()));
             let vram_gb = read(dir.join("mem_info_vram_total"))
                 .and_then(|bytes| bytes.trim().parse::<f64>().ok())
                 .and_then(vram_gb);
@@ -273,13 +362,60 @@ fn linux_gpus(bus: &std::path::Path) -> Vec<Gpu> {
             })
         })
         .collect();
-    // The biggest card first: that is the one games use.
-    gpus.sort_by(|a, b| {
-        b.vram_gb
-            .unwrap_or(0.0)
-            .total_cmp(&a.vram_gb.unwrap_or(0.0))
-    });
+    sort_main_first(&mut gpus);
     gpus
+}
+
+/// A device's model from the PCI id list (`pci.ids`, as `lspci` reads it): the marketing name in
+/// brackets when the list gives one ("AD104 [GeForce RTX 4070]" is "GeForce RTX 4070"), at most
+/// 96 characters. Ids as sysfs writes them (`0x10de`, `0x2786`).
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn pci_model(ids: &str, vendor_id: &str, device_id: &str) -> Option<String> {
+    let hex = |id: &str| id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    let (vendor_id, device_id) = (hex(vendor_id), hex(device_id));
+    let mut in_vendor = false;
+    for line in ids.lines() {
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        if !line.starts_with('\t') {
+            if in_vendor {
+                return None;
+            }
+            in_vendor = line
+                .split_whitespace()
+                .next()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&vendor_id));
+            continue;
+        }
+        if !in_vendor || line.starts_with("\t\t") {
+            continue;
+        }
+        let (id, name) = line.trim().split_once(char::is_whitespace)?;
+        if !id.eq_ignore_ascii_case(&device_id) {
+            continue;
+        }
+        let name = name.trim();
+        let model = match (name.find('['), name.rfind(']')) {
+            (Some(open), Some(close)) if close > open + 1 => &name[open + 1..close],
+            _ => name,
+        };
+        let model: String = model.trim().chars().take(96).collect();
+        return (!model.is_empty()).then_some(model);
+    }
+    None
+}
+
+/// The PCI id list, where distributions keep it.
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn pci_ids() -> Option<String> {
+    [
+        "/usr/share/hwdata/pci.ids",
+        "/usr/share/misc/pci.ids",
+        "/usr/share/pci.ids",
+    ]
+    .iter()
+    .find_map(|path| std::fs::read_to_string(path).ok())
 }
 
 /// `MemTotal` from /proc/meminfo, in bytes.
@@ -637,7 +773,7 @@ mod macos {
             commit_used_gb: None,
             os_build: None,
             drivers: Vec::new(),
-            os_version: None,
+            os_version: sysctl("kern.osproductversion"),
         }
     }
 
@@ -808,13 +944,127 @@ mod tests {
             Some("17179869184\n"),
         );
         card("0000-00-1f.3", "0x040300\n", "0x8086\n", None);
-        let gpus = linux_gpus(&root);
+        let gpus = linux_gpus(&root, None);
         assert_eq!(gpus.len(), 2, "the audio device is not a card");
         assert_eq!(gpus[0].vendor, Vendor::Amd);
         assert_eq!(gpus[0].vram_gb, Some(16.0));
         assert_eq!(gpus[1].vendor, Vendor::Nvidia);
         assert_eq!(gpus[1].vram_gb, None);
+        assert_eq!(gpus[1].name, "NVIDIA graphics card 0x2504");
+        // With the PCI id list, the model's own name.
+        let ids = "# comment\n10de  NVIDIA Corporation\n\t2504  GA106 [GeForce RTX 3060 Lite Hash Rate]\n\t\t1458 4074  subsystem\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t2504  Made up\n";
+        let named = linux_gpus(&root, Some(ids));
+        assert_eq!(named[1].name, "NVIDIA GeForce RTX 3060 Lite Hash Rate");
+        assert_eq!(named[1].vendor, Vendor::Nvidia);
+        assert_eq!(named[0].name, "AMD Made up");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn pci_models_come_from_the_id_list() {
+        let ids = "10de  NVIDIA Corporation\n\t2786  AD104 [GeForce RTX 4070]\n\t1234  No brackets\n8086  Intel Corporation\n\t46a6  Alder Lake-P GT2 [Iris Xe Graphics]\n\t2786  Not NVIDIA\n";
+        assert_eq!(
+            pci_model(ids, "0x10de", "0x2786").as_deref(),
+            Some("GeForce RTX 4070")
+        );
+        assert_eq!(
+            pci_model(ids, "0x10DE", "0x1234").as_deref(),
+            Some("No brackets")
+        );
+        assert_eq!(
+            pci_model(ids, "0x8086", "0x46a6").as_deref(),
+            Some("Iris Xe Graphics")
+        );
+        assert_eq!(
+            pci_model(ids, "0x8086", "0x2786").as_deref(),
+            Some("Not NVIDIA")
+        );
+        assert_eq!(pci_model(ids, "0x10de", "0x9999"), None);
+        assert_eq!(pci_model(ids, "0x1002", "0x2786"), None);
+    }
+
+    fn gpu(name: &str, vram: Option<f64>) -> Gpu {
+        Gpu {
+            name: name.into(),
+            vendor: vendor(name),
+            vram_gb: vram,
+        }
+    }
+
+    #[test]
+    fn integrated_graphics_are_told_from_cards() {
+        for name in [
+            "Intel(R) UHD Graphics 770",
+            "Intel(R) Iris(R) Xe Graphics",
+            "Intel(R) Arc(TM) Graphics",
+            "Intel(R) Arc(TM) 140V GPU (16GB)",
+            "AMD Radeon(TM) Graphics",
+            "AMD Radeon 780M Graphics",
+            "AMD Radeon(TM) Vega 8 Graphics",
+        ] {
+            assert!(is_integrated(&gpu(name, None)), "{name}");
+        }
+        for name in [
+            "Intel(R) Arc(TM) A770 Graphics",
+            "Intel(R) Arc(TM) B580 Graphics",
+            "AMD Radeon RX 6700 XT",
+            "AMD Radeon RX 7900M",
+            "AMD Radeon Pro W6800",
+            "Radeon RX Vega 64",
+            "NVIDIA GeForce RTX 4070",
+            "AMD graphics card 0x73df",
+            "Intel graphics card 0x56a0",
+            "Apple M2 Pro (Unified Memory)",
+        ] {
+            assert!(!is_integrated(&gpu(name, None)), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_main_gpu_is_the_card_with_the_most_video_memory() {
+        let main = |list: &[Gpu]| main_gpu(list).map(|g| g.name.clone());
+        // A card before integrated graphics, even one with more (shared) memory.
+        let laptop = [
+            gpu("AMD Radeon(TM) Graphics", Some(16.0)),
+            gpu("NVIDIA GeForce RTX 4060 Laptop GPU", Some(8.0)),
+        ];
+        assert_eq!(
+            main(&laptop).as_deref(),
+            Some("NVIDIA GeForce RTX 4060 Laptop GPU")
+        );
+        // The most video memory wins between cards, whoever makes them.
+        let two = [
+            gpu("NVIDIA GeForce RTX 3060", Some(12.0)),
+            gpu("AMD Radeon RX 7900 XTX", Some(24.0)),
+        ];
+        assert_eq!(main(&two).as_deref(), Some("AMD Radeon RX 7900 XTX"));
+        // A tie: NVIDIA, then AMD, then Intel.
+        let tie = [
+            gpu("Intel(R) Arc(TM) A770 Graphics", Some(16.0)),
+            gpu("AMD Radeon RX 7800 XT", Some(16.0)),
+            gpu("NVIDIA GeForce RTX 4060 Ti", Some(16.0)),
+        ];
+        assert_eq!(main(&tie).as_deref(), Some("NVIDIA GeForce RTX 4060 Ti"));
+        let tie = [tie[0].clone(), tie[1].clone()];
+        assert_eq!(main(&tie).as_deref(), Some("AMD Radeon RX 7800 XT"));
+        // Unknown memory counts as none; only integrated graphics: the bigger one.
+        let unknown = [
+            gpu("NVIDIA graphics card 0x2786", None),
+            gpu("AMD graphics card 0x73df", Some(12.0)),
+        ];
+        assert_eq!(main(&unknown).as_deref(), Some("AMD graphics card 0x73df"));
+        let igpus = [
+            gpu("Intel(R) UHD Graphics 630", Some(1.0)),
+            gpu("AMD Radeon(TM) Graphics", Some(2.0)),
+        ];
+        assert_eq!(main(&igpus).as_deref(), Some("AMD Radeon(TM) Graphics"));
+        assert_eq!(main(&[]), None);
+        // Sorting puts it first, as the window takes it.
+        let mut sorted = laptop.to_vec();
+        sort_main_first(&mut sorted);
+        assert_eq!(sorted[0].name, "NVIDIA GeForce RTX 4060 Laptop GPU");
+        let apple = [gpu("Apple M3 (Unified Memory)", Some(11.0))];
+        assert_eq!(main(&apple).as_deref(), Some("Apple M3 (Unified Memory)"));
     }
 
     #[test]

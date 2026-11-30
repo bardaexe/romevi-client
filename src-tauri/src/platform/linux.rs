@@ -40,6 +40,28 @@ fn other_pids(me: u32) -> Result<Vec<u32>, std::io::Error> {
         .collect())
 }
 
+/// The peak resident set (`VmHWM`) of `pid` and the processes it started, the largest of
+/// them. Read while they run: an exited process has no `status` left to read.
+pub(super) fn sample_process(pid: u32) -> super::ProcessPeak {
+    let parents: Vec<(u32, u32)> = other_pids(std::process::id())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|child| {
+            let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).ok()?;
+            Some((child, super::stat_parent(&stat)?))
+        })
+        .collect();
+    let ram_bytes = super::process_tree(pid, &parents)
+        .into_iter()
+        .filter_map(|p| std::fs::read_to_string(format!("/proc/{p}/status")).ok())
+        .filter_map(|status| super::vm_hwm_bytes(&status))
+        .max();
+    super::ProcessPeak {
+        ram_bytes,
+        vram_bytes: None,
+    }
+}
+
 /// Ends every process whose program lives under `dir`.
 pub(super) fn stop_programs_under(dir: &Path) {
     for pid in other_pids(std::process::id()).unwrap_or_default() {

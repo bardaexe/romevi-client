@@ -121,6 +121,9 @@ impl History {
             starts: 1,
             exit: None,
             ended_by_launcher: false,
+            peak: crate::platform::ProcessPeak::default(),
+            tel: None,
+            diag: None,
         }
     }
 
@@ -190,6 +193,12 @@ pub struct Session {
     exit: Option<std::process::ExitStatus>,
     /// The launcher ended the last start (the F1 menu's restart), not the game or the player.
     ended_by_launcher: bool,
+    /// The most memory the game used over every start.
+    peak: crate::platform::ProcessPeak,
+    /// The build's own telemetry and diagnostics, filled from its lines while it runs
+    /// (telemetry.rs); `None` until something is known. `tel.dips` is set at the end.
+    pub tel: Option<session_record::Telemetry>,
+    pub diag: Option<session_record::Diag>,
 }
 
 /// What the Play's end adds to its record: everything not measured from the game's output.
@@ -211,11 +220,17 @@ impl Session {
     }
 
     /// One start of the game ended: `exit` is its status (None when it could not be read),
-    /// `by_launcher` whether the launcher closed it.
-    pub fn process_ended(&mut self, exit: Option<std::process::ExitStatus>, by_launcher: bool) {
+    /// `by_launcher` whether the launcher closed it, `peak` the memory it used at most.
+    pub fn process_ended(
+        &mut self,
+        exit: Option<std::process::ExitStatus>,
+        by_launcher: bool,
+        peak: crate::platform::ProcessPeak,
+    ) {
         self.stop_clock();
         self.exit = exit;
         self.ended_by_launcher = by_launcher;
+        self.peak.merge(peak);
     }
 
     /// Ends the Play: keeps its record with the project's last ones, and returns it.
@@ -239,6 +254,21 @@ impl Session {
             starts: self.starts,
             ..finish.record
         };
+        if self.tel.is_some() {
+            out.tel = self.tel.clone();
+        }
+        if self.diag.is_some() {
+            out.diag = self.diag.clone();
+        }
+        // A runner's process is not the game's: its memory says nothing.
+        if !finish.through_runner {
+            let vram = self.peak.vram_bytes.map(session_record::gb);
+            out.mem = session_record::MemPeak {
+                ram: self.peak.ram_bytes.map(session_record::gb),
+                vram,
+                vlim: session_record::vram_limit(vram, out.vram.map(f64::from)),
+            };
+        }
         if let Some(report) = &report {
             out.tel.get_or_insert_with(Default::default).dips = Some(report.dips);
         }
@@ -645,7 +675,14 @@ mod tests {
             Some(Instant::now() - Duration::from_secs(200));
         session.observe("victory_gpu::host: 30 fps, 33 ms/frame");
         // The launcher closes it for the F1 menu, and starts it again.
-        session.process_ended(None, true);
+        session.process_ended(
+            None,
+            true,
+            crate::platform::ProcessPeak {
+                ram_bytes: Some(3 << 30),
+                vram_bytes: Some(11_800 << 20),
+            },
+        );
         session.restarted();
         history.0.lock().unwrap().get_mut("p").unwrap().started =
             Some(Instant::now() - Duration::from_secs(100));
@@ -660,12 +697,20 @@ mod tests {
             use std::os::unix::process::ExitStatusExt;
             std::process::ExitStatus::from_raw(0)
         };
-        session.process_ended(Some(ok), false);
+        session.process_ended(
+            Some(ok),
+            false,
+            crate::platform::ProcessPeak {
+                ram_bytes: Some(5 << 30),
+                vram_bytes: None,
+            },
+        );
         let record = session.finish(Finish {
             stopped_by_player: false,
             through_runner: false,
             record: SessionRecord {
                 os: "windows".into(),
+                vram: Some(12),
                 ..Default::default()
             },
         });
@@ -676,6 +721,15 @@ mod tests {
         let fps = record.fps.as_ref().unwrap();
         assert_eq!((fps.n, fps.avg), (2, 40.0));
         assert_eq!(record.tel.as_ref().unwrap().dips, Some(0));
+        // The peaks of every start, the larger of each; 11.5 of 12 GB is about the card's limit.
+        assert_eq!(
+            record.mem,
+            session_record::MemPeak {
+                ram: Some(5.0),
+                vram: Some(11.5),
+                vlim: Some(true)
+            }
+        );
         assert_eq!(record.os, "windows");
         assert_eq!(history.sessions("p"), vec![record.clone()]);
         // The text summary covers the whole Play as well.

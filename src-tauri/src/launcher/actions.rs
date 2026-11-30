@@ -663,7 +663,7 @@ impl App {
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .and_then(|s| crate::bench::main_gpu(&s.gpus).map(|g| g.name.clone()));
+                    .and_then(|s| crate::system::main_gpu(&s.gpus).map(|g| g.name.clone()));
                 let ctx = self.ctx.clone();
                 let (aggregate, fetching) =
                     crate::bench::aggregate(&workspace().join("bench"), move || {

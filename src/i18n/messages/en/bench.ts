@@ -85,6 +85,7 @@ export default {
       ending: "How it ended",
     },
     share: "Share this session…",
+    shareNoBuild: "This session's build wasn't recorded (an older ZIP import, say), so it can't be shared.",
   },
   /** The share dialog (share-dialog.tsx). */
   share: {
