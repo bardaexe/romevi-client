@@ -96,4 +96,18 @@ export default {
     exported: "Save exported",
     needFiles: "Choose your game files in Settings to play.",
   },
+  /** Before a project's first install: does the player trust it (trust-dialog.tsx). */
+  trust: {
+    title: "Do you trust this project?",
+    body: "Installing downloads this project's source code from {source}, builds it and runs it on your PC with your account's permissions. VILauncher does not review or vouch for any project.",
+    openSource: "Read its source",
+    before: "Before you install",
+    points: {
+      check: "Make sure this is the project you meant: compare the author and the link with where it was announced.",
+      changes: "The author can change the code at any time, and each update brings those changes in. A project you trust today can change tomorrow.",
+      fixes: "Never run a program or ZIP posted in comments or issues as a “fix”. VILauncher builds from source and never needs one.",
+      unsure: "If you are unsure, read the code or wait for others to report on it before installing.",
+    },
+    accept: "I trust this project's author, and I want to build and run their code.",
+  },
 } as const

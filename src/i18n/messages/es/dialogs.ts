@@ -91,4 +91,17 @@ export default {
     exported: "Partida exportada",
     needFiles: "Elige los archivos de tu juego en Configuración para jugar.",
   },
+  trust: {
+    title: "¿Confías en este proyecto?",
+    body: "Instalar descarga el código fuente de este proyecto desde {source}, lo compila y lo ejecuta en tu PC con los permisos de tu cuenta. VILauncher no revisa ni avala ningún proyecto.",
+    openSource: "Ver su código fuente",
+    before: "Antes de instalar",
+    points: {
+      check: "Asegúrate de que es el proyecto que querías: compara el autor y el enlace con donde se anunció.",
+      changes: "El autor puede cambiar el código en cualquier momento, y cada actualización trae esos cambios. Un proyecto de confianza hoy puede cambiar mañana.",
+      fixes: "Nunca ejecutes un programa o ZIP publicado en comentarios o issues como «arreglo». VILauncher compila desde el código fuente y nunca necesita uno.",
+      unsure: "Si no estás seguro, lee el código o espera a que otros informen antes de instalar.",
+    },
+    accept: "Confío en el autor de este proyecto y quiero compilar y ejecutar su código.",
+  },
 } satisfies Translation<typeof en>

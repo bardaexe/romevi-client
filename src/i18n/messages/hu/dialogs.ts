@@ -91,4 +91,17 @@ export default {
     exported: "Mentés exportálva",
     needFiles: "A játékhoz válaszd ki a játékfájlokat a Beállításokban.",
   },
+  trust: {
+    title: "Megbízol ebben a projektben?",
+    body: "A telepítés letölti a projekt forráskódját innen: {source}, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A VILauncher egyetlen projektet sem ellenőriz, és egyikért sem vállal felelősséget.",
+    openSource: "Forráskód megnyitása",
+    before: "Telepítés előtt",
+    points: {
+      check: "Győződj meg róla, hogy ez a kívánt projekt: vesd össze a szerzőt és a linket azzal, ahol bejelentették.",
+      changes: "A szerző bármikor módosíthatja a kódot, és minden frissítés behozza ezeket a változásokat. Ami ma megbízható, holnap megváltozhat.",
+      fixes: "Soha ne futtass hozzászólásokban vagy issue-kban „javításként” közzétett programot vagy ZIP-et. A VILauncher forráskódból fordít, és soha nincs rá szüksége.",
+      unsure: "Ha bizonytalan vagy, olvasd el a kódot, vagy várd meg mások visszajelzéseit a telepítés előtt.",
+    },
+    accept: "Megbízom a projekt szerzőjében, és le akarom fordítani és futtatni a kódját.",
+  },
 } satisfies Translation<typeof en>

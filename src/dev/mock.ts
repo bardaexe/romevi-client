@@ -67,6 +67,7 @@ const state = {
         { entry: "photo-mode.dll.off", bytes: 1_284_096 },
       ]) as { entry: string; bytes: number }[],
   acknowledged: [] as ResponsibilityId[],
+  trusted: [] as string[],
   macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "" } as MacRunnerChoice,
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
@@ -196,6 +197,7 @@ function snapshot(): Snapshot {
               bindings: true,
             },
       acknowledged: state.acknowledged,
+      trusted: state.trusted,
       language: state.language,
     },
     files: { chosen: !!state.gameDir, ok: !!state.gameDir, empty: false, unplugged: false, missing: state.gameDir ? [] : [], searching: false, find_error: null },
@@ -440,6 +442,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "acknowledge":
       if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]
+      break
+    case "trust_project":
+      if (!state.trusted.includes(a.repo)) state.trusted = [...state.trusted, a.repo]
       break
     case "storage_scan": {
       const MB = 1024 * 1024
