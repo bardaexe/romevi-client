@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "Nenhum projeto foi escolhido.",
+  "It is not installed by VILauncher.": "Não foi instalado pelo VILauncher.",
+  "There is no update for it.": "Não há atualização para ele.",
+  "It has no shaders to warm up.": "Ele não tem shaders para preparar.",
+  "It is already installed.": "Já está instalado.",
+  "It was not marked as trusted.": "Não foi marcado como confiável.",
   "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Informe uma URL de proxy HTTP com host e porta, como http://127.0.0.1:7890, sem credenciais.",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Este projeto foi retirado, então não pode ser instalado nem atualizado. Uma cópia instalada ainda pode ser jogada.",
   "The game was not found on any drive. Choose its folder with Browse.": "O jogo não foi encontrado em nenhuma unidade. Escolha a pasta dele com Procurar.",

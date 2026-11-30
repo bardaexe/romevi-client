@@ -21,6 +21,26 @@ export default {
     titleUnknown: "Désinstaller ce projet ?",
     description: "Cela supprime son téléchargement, son build et son cache de shaders. Vos sauvegardes restent, et vous pourrez le réinstaller plus tard.",
   },
+  bulk: {
+    title: {
+      install: "Installer ces projets ?",
+      update: "Mettre à jour ces projets ?",
+      warm: "Préparer ces projets ?",
+      uninstall: "Désinstaller ces projets ?",
+    },
+    description: {
+      install: "L’un après l’autre, chacun est téléchargé et compilé : ses scripts de compilation et son code s’exécutent sur ce PC, et chaque compilation prend plusieurs minutes. Si l’un échoue, les autres continuent.",
+      update: "L’un après l’autre, chacun est téléchargé et recompilé : ses scripts de compilation et son code s’exécutent sur ce PC, et chaque compilation prend plusieurs minutes. Chaque version précédente est conservée et peut être restaurée une fois. Les modifications non validées d’un dossier de projet sont d’abord enregistrées dans un fichier patch. Vos sauvegardes ne sont pas touchées. Si l’un échoue, les autres continuent.",
+      warm: "L’un après l’autre, chaque projet traduit les shaders du jeu dans son cache. La première fois prend quelques minutes par projet, et des heures si les pipelines GPU sont activés.",
+      uninstall: "Cela supprime le téléchargement, la compilation et le cache de shaders de chaque projet. Vos sauvegardes restent, et vous pourrez les réinstaller plus tard.",
+    },
+    remove: "Retirer {name} de la liste",
+    back: "Retour",
+    trust: {
+      body: "Certains n’ont jamais été installés. L’installation télécharge le code source de chacun, le compile et l’exécute sur votre PC avec les droits de votre compte. VILauncher n’examine ni ne garantit aucun projet.",
+      accept: "Je fais confiance aux auteurs de ces projets et je veux compiler et exécuter leur code.",
+    },
+  },
   move: {
     title: "Déplacer vos projets installés ?",
     description: "Vos projets et leurs sauvegardes se trouvent dans l’ancien dossier. Les déplacer vers un autre disque peut prendre un certain temps.",

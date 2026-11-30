@@ -21,11 +21,28 @@ export function requestInstall(p: Project) {
 }
 
 /** Where the code comes from, as people see it in a link: "github.com/owner/name". */
-function source(p: Project): string {
+export function source(p: Project): string {
   return p.web_url ? p.web_url.replace(/^https?:\/\//, "").replace(/\/+$/, "") : p.repo
 }
 
 const POINTS = ["check", "changes", "fixes", "unsure"] as const
+
+/** What to keep in mind before installing a project: also in the bulk install's confirmation. */
+export function TrustPoints() {
+  const t = useT()
+  return (
+    <div className="mt-4 rounded-lg border border-warn/20 bg-warn/8 px-3.5 py-3">
+      <p className="flex items-center gap-2 text-secondary font-medium text-fg">
+        <ShieldAlert className="size-4 shrink-0 text-warn" /> {t("dialogs.trust.before")}
+      </p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-secondary text-fg-2">
+        {POINTS.map((point) => (
+          <li key={point}>{t(`dialogs.trust.points.${point}`)}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /** "Do you trust this project?": once per project, before its first install. */
 export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }) {
@@ -77,16 +94,7 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
           <ExternalLink /> {t("dialogs.trust.openSource")}
         </Button>
       )}
-      <div className="mt-4 rounded-lg border border-warn/20 bg-warn/8 px-3.5 py-3">
-        <p className="flex items-center gap-2 text-secondary font-medium text-fg">
-          <ShieldAlert className="size-4 shrink-0 text-warn" /> {t("dialogs.trust.before")}
-        </p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-secondary text-fg-2">
-          {POINTS.map((point) => (
-            <li key={point}>{t(`dialogs.trust.points.${point}`)}</li>
-          ))}
-        </ul>
-      </div>
+      <TrustPoints />
       <label className="mt-5 flex cursor-pointer items-start gap-2.5 text-body text-fg-2">
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 size-4" />
         {t("dialogs.trust.accept")}

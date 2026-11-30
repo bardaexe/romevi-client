@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "Aucun projet n’a été choisi.",
+  "It is not installed by VILauncher.": "Il n’a pas été installé par VILauncher.",
+  "There is no update for it.": "Il n’a pas de mise à jour.",
+  "It has no shaders to warm up.": "Il n’a pas de shaders à préparer.",
+  "It is already installed.": "Il est déjà installé.",
+  "It was not marked as trusted.": "Il n’a pas été marqué comme fiable.",
   "Save backup failed: the shared saves folder is unavailable.": "Échec de la sauvegarde : le dossier partagé est inaccessible.",
   "Stopped before changing build: save backup failed: {error}": "Changement de version interrompu : échec de la sauvegarde : {error}",
   "Redirected save entry": "Élément de sauvegarde redirigé",

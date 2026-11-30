@@ -21,6 +21,26 @@ export default {
     titleUnknown: "Desinstalar este projeto?",
     description: "Isso exclui o download, a compilação e o cache de shaders do projeto. Seus saves ficam, e você pode instalar de novo depois.",
   },
+  bulk: {
+    title: {
+      install: "Instalar estes projetos?",
+      update: "Atualizar estes projetos?",
+      warm: "Preparar estes projetos?",
+      uninstall: "Desinstalar estes projetos?",
+    },
+    description: {
+      install: "Um após o outro, cada um é baixado e compilado: seus scripts de compilação e seu código rodam neste PC, e cada compilação leva vários minutos. Se um falhar, os outros continuam.",
+      update: "Um após o outro, cada um é baixado e compilado de novo: seus scripts de compilação e seu código rodam neste PC, e cada compilação leva vários minutos. Cada compilação anterior é mantida e pode ser restaurada uma vez. Alterações não confirmadas na pasta de um projeto são salvas antes como arquivo de patch. Seus saves não são tocados. Se um falhar, os outros continuam.",
+      warm: "Um após o outro, cada projeto traduz os shaders do jogo para o seu cache. A primeira vez leva minutos por projeto, e horas se os pipelines de GPU estiverem ativados.",
+      uninstall: "Isto apaga o download, a compilação e o cache de shaders de cada projeto. Seus saves ficam, e você pode instalá-los de novo depois.",
+    },
+    remove: "Tirar {name} da lista",
+    back: "Voltar",
+    trust: {
+      body: "Alguns destes nunca foram instalados. Instalar baixa o código-fonte de cada um, compila e executa no seu PC com as permissões da sua conta. O VILauncher não revisa nem garante nenhum projeto.",
+      accept: "Confio nos autores destes projetos e quero compilar e executar o código deles.",
+    },
+  },
   move: {
     title: "Mover seus projetos instalados?",
     description: "Seus projetos e os saves deles estão na pasta antiga. Mover para outra unidade pode demorar.",

@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "Не выбран ни один проект.",
+  "It is not installed by VILauncher.": "Он установлен не через VILauncher.",
+  "There is no update for it.": "Для него нет обновления.",
+  "It has no shaders to warm up.": "У него нет шейдеров для подготовки.",
+  "It is already installed.": "Он уже установлен.",
+  "It was not marked as trusted.": "Он не отмечен как доверенный.",
   "Save backup failed: the shared saves folder is unavailable.": "Не удалось создать копию: общая папка сохранений недоступна.",
   "Stopped before changing build: save backup failed: {error}": "Смена сборки отменена: не удалось создать копию сохранения: {error}",
   "Redirected save entry": "Обнаружено перенаправление в сохранении",

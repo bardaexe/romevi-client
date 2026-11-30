@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "Nincs kiválasztott projekt.",
+  "It is not installed by VILauncher.": "Nem a VILauncher telepítette.",
+  "There is no update for it.": "Nincs hozzá frissítés.",
+  "It has no shaders to warm up.": "Nincsenek előkészítendő shaderei.",
+  "It is already installed.": "Már telepítve van.",
+  "It was not marked as trusted.": "Nem jelölted megbízhatónak.",
   "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Adj meg egy HTTP-proxy címet géppel és porttal, például http://127.0.0.1:7890, felhasználónév és jelszó nélkül.",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "A projektet eltávolították, ezért már nem telepíthető és nem frissíthető. A telepített példánnyal továbbra is játszhatsz.",
   "The game was not found on any drive. Choose its folder with Browse.": "A játék egyik meghajtón sem található. Válaszd ki a mappáját a Tallózás gombbal.",

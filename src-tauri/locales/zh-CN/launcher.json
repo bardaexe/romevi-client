@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "没有选择任何项目。",
+  "It is not installed by VILauncher.": "它不是由 VILauncher 安装的。",
+  "There is no update for it.": "它没有可用的更新。",
+  "It has no shaders to warm up.": "它没有需要预热的着色器。",
+  "It is already installed.": "它已经安装。",
+  "It was not marked as trusted.": "它未被标记为可信。",
   "Save backup failed: the shared saves folder is unavailable.": "备份失败：共享存档文件夹不可用。",
   "Stopped before changing build: save backup failed: {error}": "已停止更改版本：存档备份失败：{error}",
   "Redirected save entry": "存档条目被重定向",

@@ -21,6 +21,27 @@ export default {
     titleUnknown: "Uninstall this project?",
     description: "This deletes its download, its build and its shader cache. Your saves stay, and you can install it again later.",
   },
+  /** Before a bulk action (bulk-dialog.tsx). */
+  bulk: {
+    title: {
+      install: "Install these projects?",
+      update: "Update these projects?",
+      warm: "Warm up these projects?",
+      uninstall: "Uninstall these projects?",
+    },
+    description: {
+      install: "One after another, each is downloaded and built: its build scripts and code run on this PC, and each build takes several minutes. If one fails, the others go on.",
+      update: "One after another, each is downloaded and built again: its build scripts and code run on this PC, and each build takes several minutes. Each previous build is kept, so it can be restored once. Uncommitted changes in a project folder are saved as a patch file first. Your saves are not touched. If one fails, the others go on.",
+      warm: "One after another, each project translates the game's shaders into its cache. The first time takes minutes per project, and hours if GPU pipelines are on.",
+      uninstall: "This deletes each project's download, build and shader cache. Your saves stay, and you can install them again later.",
+    },
+    remove: "Take {name} off the list",
+    back: "Back",
+    trust: {
+      body: "Some of these were never installed. Installing downloads each one's source code, builds it and runs it on your PC with your account's permissions. VILauncher does not review or vouch for any project.",
+      accept: "I trust the authors of these projects, and I want to build and run their code.",
+    },
+  },
   move: {
     title: "Move your installed projects?",
     description: "Your projects and their saves are in the old folder. Moving them to another drive can take a while.",
