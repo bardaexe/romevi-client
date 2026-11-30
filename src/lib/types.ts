@@ -426,6 +426,8 @@ export type BulkKind = "install" | "update" | "warm" | "uninstall"
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
 export type StageKind =
+  | "update_failed"
+  | "failed"
   | "none"
   | "playing"
   | "downloading"

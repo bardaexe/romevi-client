@@ -6,6 +6,7 @@ import { useT } from "@/i18n"
 import { run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import { cn } from "@/lib/utils"
+import { shortStage } from "@/lib/format"
 
 /** What the launcher is doing now, in the corner of the sidebar, like a download. */
 export function JobCard() {
@@ -74,7 +75,7 @@ export function JobCard() {
                 </button>
               )}
             </div>
-            <p className="mt-1 line-clamp-2 pl-6 text-caption text-fg-3">{job.stage}</p>
+            <p title={job.stage} className="mt-1 break-words pl-6 text-caption text-fg-3">{job.running && !job.failed ? shortStage(job.stage_kind, job.stage) : job.stage}</p>
             {builds.length > 1 && (
               <ul className="mt-1 pl-6 text-caption text-fg-3">
                 {builds.filter((p) => p.repo !== job.repo).map((p) => (
@@ -83,7 +84,7 @@ export function JobCard() {
                       void run({ type: "select", repo: p.repo })
                       setView("library")
                       setTab("activity")
-                    }}>{alias(p).name} · {p.build_job?.stage}</button>
+                    }} title={p.build_job?.stage}>{alias(p).name} · {p.build_job && shortStage(p.build_job.stage_kind, p.build_job.stage)}</button>
                   </li>
                 ))}
               </ul>

@@ -3,6 +3,8 @@ import type { Translation } from "../../types"
 
 export default {
   stage: {
+    update_failed: "Falha na atualização",
+    failed: "Falha",
     downloading: "Baixando",
     building: "Compilando",
     warming: "Preparando shaders",

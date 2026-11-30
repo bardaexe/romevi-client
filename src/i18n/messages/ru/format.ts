@@ -2,6 +2,8 @@
 export default {
   /** Короткие этапы задачи по stage_kind лаунчера. */
   stage: {
+    update_failed: "Обновление не удалось",
+    failed: "Ошибка",
     downloading: "Загрузка",
     building: "Сборка",
     warming: "Предкомпиляция",

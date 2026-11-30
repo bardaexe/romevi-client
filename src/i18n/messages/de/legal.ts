@@ -17,7 +17,7 @@ export default {
     },
     "closing": "Mit der Nutzung von VILauncher bestätigst du, dass du diese Hinweise gelesen hast und ihnen zustimmst.",
     "translationNote": "Diese Übersetzung dient nur der Verständlichkeit. Bei Abweichungen ist die englische Fassung maßgeblich.",
-    "agree": "Ich habe die Hinweise verstanden und stimme zu",
+    "agree": "Verstanden und einverstanden",
     "quit": "Beenden"
   },
   "responsibility": {
@@ -34,7 +34,7 @@ export default {
       }
     },
     "agentAccess": {
-      "title": "KI-Agenten bei Builds helfen lassen?",
+      "title": "KI-Unterstützung für Builds zulassen?",
       "body": "Wenn du dies aktivierst, dürfen KI-Agenten wie Claude Code oder opencode Logs und Projekte dieses Launchers lesen. Mit deiner Bestätigung für jeden Schritt dürfen sie außerdem Patches auf den Quellcode eines Projekts anwenden und seinen Build ausführen. Ein Agent kann Fehler machen; sein Patch wird auf diesem PC ausgeführt.",
       "risks": {
         "read": "Agenten lesen Logs und Ordnernamen. Dein Benutzername wird aus den angezeigten Informationen entfernt.",

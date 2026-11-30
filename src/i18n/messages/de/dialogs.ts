@@ -21,6 +21,26 @@ export default {
     "titleUnknown": "Dieses Projekt deinstallieren?",
     "description": "Löscht den heruntergeladenen Quellcode, den Build und seinen Shader-Cache. Deine Spielstände bleiben erhalten. Du kannst das Projekt später erneut installieren."
   },
+  "bulk": {
+    "title": {
+      "install": "Diese Projekte installieren?",
+      "update": "Diese Projekte aktualisieren?",
+      "warm": "Shader dieser Projekte vorbereiten?",
+      "uninstall": "Diese Projekte deinstallieren?"
+    },
+    "description": {
+      "install": "Die Projekte werden nacheinander heruntergeladen und kompiliert. Ihre Build-Skripte und ihr Code werden auf diesem PC ausgeführt. Jeder Build dauert mehrere Minuten. Schlägt einer fehl, geht es mit den übrigen weiter.",
+      "update": "Die Projekte werden nacheinander erneut heruntergeladen und kompiliert. Ihre Build-Skripte und ihr Code werden auf diesem PC ausgeführt. Jeder Build dauert mehrere Minuten. Der jeweils vorherige Build wird für eine einmalige Wiederherstellung aufbewahrt. Noch nicht in einem Git-Commit gespeicherte Änderungen im Projektordner werden zuerst als Patch-Datei gesichert. Deine Spielstände werden nicht verändert. Schlägt ein Build fehl, geht es mit den übrigen weiter.",
+      "warm": "Die Projekte übersetzen nacheinander die Shader des Spiels in ihren Cache. Beim ersten Mal dauert das mehrere Minuten pro Projekt, mit aktivierten GPU-Pipelines mehrere Stunden.",
+      "uninstall": "Löscht für jedes Projekt den heruntergeladenen Quellcode, den Build und den Shader-Cache. Deine Spielstände bleiben erhalten. Du kannst die Projekte später erneut installieren."
+    },
+    "remove": "{name} aus der Liste entfernen",
+    "back": "Zurück",
+    "trust": {
+      "body": "Einige dieser Projekte wurden noch nie installiert. Bei der Installation wird ihr Quellcode heruntergeladen, kompiliert und auf deinem PC mit den Berechtigungen deines Benutzerkontos ausgeführt. VILauncher überprüft keine Projekte und übernimmt keine Gewähr für sie.",
+      "accept": "Ich vertraue den Autoren dieser Projekte und möchte ihren Code kompilieren und ausführen."
+    }
+  },
   "move": {
     "title": "Installierte Projekte verschieben?",
     "description": "Deine Projekte und ihre Spielstände liegen im alten Ordner. Das Verschieben auf ein anderes Laufwerk kann eine Weile dauern.",
@@ -34,7 +54,7 @@ export default {
     "titlePlay": "Alles für den Spielstart einrichten",
     "titleInstall": "Alles für die Installation einrichten",
     "ready": "Alles ist bereit.",
-    "needed": "Zuerst werden noch ein paar Dinge benötigt. VILauncher kann das meiste davon für dich einrichten.",
+    "needed": "Vor dem Spielstart sind noch einige Vorbereitungen nötig. VILauncher kann das meiste davon für dich einrichten.",
     "notNow": "Nicht jetzt",
     "tools": {
       "title": "Build-Werkzeuge",
@@ -53,14 +73,14 @@ export default {
     }
   },
   "presets": {
-    "title": "Wie soll das Projekt starten?",
+    "title": "Wie möchtest du das Projekt starten?",
     "description": "Wähle einmal aus: VILauncher merkt sich die Auswahl für dieses Projekt.",
     "current": "Aktuelle Einstellungen",
-    "currentDetail": "Startargumente und Umgebungsvariablen dieses Projekts beibehalten."
+    "currentDetail": "Startargumente und Umgebungsvariablen beibehalten."
   },
   "saves": {
     "title": "Spielstand auswählen",
-    "description": "Neue Spiele und Kopien erhalten deinen bisherigen Fortschritt.",
+    "description": "Neue Spiele und Spielstandkopien überschreiben deinen bisherigen Fortschritt nicht.",
     "tabs": {
       "label": "Spielstände",
       "thisBuild": "Dieser Build",
@@ -68,8 +88,8 @@ export default {
       "favorites": "Favoriten"
     },
     "looking": "Spielstände werden gesucht",
-    "emptyOther": "Spielstände aus anderen Builds erscheinen hier, sobald du dort gespeichert hast.",
-    "emptyFavorites": "Wähle einen Spielstand und „Zu Favoriten hinzufügen“, um einen Checkpoint aufzubewahren.",
+    "emptyOther": "Hier erscheinen Spielstände aus anderen Builds, sobald du mit ihnen einen Spielstand erstellt hast.",
+    "emptyFavorites": "Wähle einen Spielstand aus und füge ihn zu den Favoriten hinzu, um einen Checkpoint zu sichern.",
     "example": "Beispielspielstand {n}",
     "fresh": "Neues Spiel starten",
     "copy": "Mit einer Kopie spielen",

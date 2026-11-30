@@ -3,13 +3,16 @@ import type { Translation } from "../../types"
 
 export default {
   "stage": {
-    "downloading": "Wird heruntergeladen",
-    "building": "Wird kompiliert",
-    "warming": "Wird vorbereitet",
-    "installing_tools": "Build-Werkzeuge werden installiert",
-    "uninstalling": "Wird deinstalliert",
-    "moving": "Wird verschoben",
-    "importing": "Wird importiert",
+    update_failed: "Update fehlgeschlagen",
+    failed: "Fehlgeschlagen",
+    "downloading": "Download…",
+    "building": "Kompilierung…",
+    "warming": "Vorbereitung…",
+    "installing_tools": "Installation…",
+    "uninstalling": "Deinstallation…",
+    "moving": "Verschieben…",
+    "importing": "Import…",
+    "checking": "Prüfung…",
     "playing": "Spiel läuft"
   },
   "mode": {
@@ -53,9 +56,9 @@ export default {
     "gpu": "Grafikkarte",
     "ram": "Arbeitsspeicher",
     "vram": "Grafikspeicher",
-    "commit": "Zusicherungslimit",
-    "noCommitUsage": "Der Autor hat keinen Spitzenwert für den zugesicherten Speicher angegeben",
-    "commitUnknown": "Das Zusicherungslimit dieses PCs konnte nicht ermittelt werden",
+    "commit": "Commit-Limit",
+    "noCommitUsage": "Der Autor hat keinen Spitzenwert für den zugesicherten virtuellen Speicher angegeben",
+    "commitUnknown": "Das Commit-Limit dieses PCs für zugesicherten virtuellen Speicher konnte nicht ermittelt werden",
     "commitAbove": "Über dem vom Autor gemeldeten Spitzenwert von {amount}, mit ausreichend Reserve",
     "commitBelow": "Unter dem vom Autor gemeldeten Spitzenwert von {amount} zuzüglich Sicherheitsreserve",
     "madeForYours": "Für {vendor}-Grafikkarten wie deine ausgelegt",
@@ -77,7 +80,7 @@ export default {
       "card": "Für {cards}-Grafikkarten ausgelegt, nicht für {vendor}",
       "ram": "Benötigte auf dem PC des Autors {used} Arbeitsspeicher; dein PC hat {have}",
       "vram": "Benötigte auf dem PC des Autors {used} Grafikspeicher; dein PC hat {have}",
-      "commit": "Spitzenwert des zugesicherten Speichers: {used}; das Zusicherungslimit dieses PCs beträgt {have}",
+      "commit": "Spitzenwert des zugesicherten virtuellen Speichers: {used}; das Commit-Limit dieses PCs beträgt {have}",
       "close": "Nahe an den Grenzen deines PCs: Der Build läuft möglicherweise etwas langsamer"
     }
   }

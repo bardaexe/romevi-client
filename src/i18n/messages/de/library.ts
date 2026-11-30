@@ -2,12 +2,77 @@ import type en from "../en/library"
 import type { Translation } from "../../types"
 
 export default {
+  "identity": {
+    "build": "Build {commit}"
+  },
+  "status": {
+    "notInstalled": "Nicht installiert",
+    "update": "Update verfügbar · <link>diese Version spielen</link>",
+    "lastPlayed": "Zuletzt gespielt: {time}",
+    "ready": "Installiert",
+    "playing": "Spiel läuft",
+    "nothing": "Dieser Workspace enthält kein ausführbares Programm"
+  },
+  "downloads": {
+    "to": "Download-Ordner:",
+    "folder": "Downloadordner: {path}",
+    "wait": "Warte, bis der aktuelle Vorgang abgeschlossen ist",
+    "pickTitle": "Speicherort für heruntergeladene Builds",
+    "change": "Ändern",
+    "have": "Bereits vorhanden?"
+  },
+  "mods": {
+    "title": "Mods",
+    "description": "Mods für deine Builds aus dem Community-Katalog.",
+    "refresh": "Nach neuen Mods suchen",
+    "loading": "Mods werden geladen",
+    "stale": "Der Katalog ist nicht erreichbar. Angezeigt wird die Liste vom {date}.",
+    "contribute": "Eigene Mod erstellt? Zum Katalog hinzufügen",
+    "empty": {
+      "title": "Noch keine Mods vorhanden",
+      "body": "Sobald Mod-Ersteller ihre Mods zum Katalog hinzufügen, werden sie hier angezeigt.",
+      "worksWith": "Builds mit Mod-Unterstützung"
+    },
+    "offline": {
+      "title": "Mods konnten nicht geladen werden",
+      "body": "Prüfe deine Verbindung und versuche es erneut."
+    },
+    "newer": {
+      "title": "Dieser Katalog benötigt eine neuere VILauncher-Version",
+      "body": "Aktualisiere den Launcher in den Einstellungen, um die Mods anzuzeigen."
+    },
+    "card": {
+      "by": "von {authors}",
+      "worksWith": "Kompatibel mit",
+      "noBuild": "Noch kein Build unterstützt diese Mod",
+      "needs": "Benötigt {mods}",
+      "installed": "In deinem Mods-Ordner",
+      "open": "Seite öffnen",
+      "openLabel": "Seite von {name} öffnen",
+      "source": "Aus Quellcode kompilieren",
+      "yourBuild": "Auf diesem PC installiert"
+    },
+    "kinds": {
+      "victoryDll": "VIctory-DLL",
+      "hostDll": "Host-DLL",
+      "shviPlugin": "ScriptHook-VI-Plugin",
+      "viper": "VIper-Mod",
+      "leonida": "Leonida-Mod",
+      "looseFiles": "Einzeldateien",
+      "streamReplace": "Stream-Ersetzung"
+    }
+  },
   "listError": {
+    "source": "viportlive.com · Projektliste",
     "title": "Die Projektliste wurde nicht geladen",
     "body": "VILauncher lädt die Liste der Community-Builds von viportlive.com. Prüfe deine Verbindung und versuche es erneut."
   },
   "loading": "Bibliothek wird geladen",
   "hero": {
+    "details": "Details",
+    "community": "Zur Community",
+    "communityHint": "Tritt unserer Community auf Fluxer bei",
+    "verifiedBy": "Von VIPortLive verifiziert",
     "playtime": "Spielzeit",
     "personalFps": "Eigene FPS",
     "resetPersonalFps": "Eigene FPS zurücksetzen",
@@ -19,11 +84,15 @@ export default {
     "openRepo": "Repository öffnen",
     "more": "Mehr",
     "average": "Durchschnitt",
-    "accuracy": "Bildgenauigkeit",
+    "accuracy": "Bildtreue",
     "accuracyTip": "Wie nah das Bild laut VIPortLive-Bewertung an der Konsolenversion liegt.",
     "madeFor": "Ausgelegt für"
   },
   "menu": {
+    "favorite": "Zu Favoriten hinzufügen",
+    "unfavorite": "Aus Favoriten entfernen",
+    "watch": "Beobachten",
+    "unwatch": "Nicht mehr beobachten",
     "checkUpdates": "Nach Updates suchen",
     "warm": "Shader vorbereiten",
     "reinstall": "Neu installieren",
@@ -35,6 +104,7 @@ export default {
     "removed": "Aus deiner Bibliothek entfernt"
   },
   "action": {
+    "download": "Herunterladen",
     "waiting": "Wartet",
     "setUp": "Einrichten",
     "install": "Installieren",
@@ -63,10 +133,11 @@ export default {
   "fix": "Reparieren und überprüfen",
   "updateDialog": {
     "title": "Dieses Projekt aktualisieren?",
-    "description": "Das Update ersetzt diesen Build. Der vorherige Build wird aufbewahrt, sodass du ihn einmal wiederherstellen kannst. Der Quellcode des Projekts wird jedoch ersetzt. Nicht committete Änderungen im Projektordner werden vor dem Update als Patch-Datei im patches-Ordner von VILauncher gesichert. Das Kompilieren dauert mehrere Minuten. Deine Spielstände werden nicht verändert.",
+    "description": "Das Update ersetzt diesen Build. Der vorherige Build wird aufbewahrt, sodass du ihn einmal wiederherstellen kannst. Der Quellcode des Projekts wird jedoch ersetzt. Noch nicht in einem Git-Commit gespeicherte Änderungen im Projektordner werden vor dem Update als Patch-Datei im patches-Ordner von VILauncher gesichert. Das Kompilieren dauert mehrere Minuten. Deine Spielstände werden nicht verändert.",
     "dontShow": "Nicht erneut anzeigen"
   },
   "tabs": {
+    "changes": "Änderungen",
     "label": "Projekt",
     "overview": "Übersicht",
     "graphics": "Grafik",
@@ -76,6 +147,17 @@ export default {
     "running": "Läuft",
     "hidden": "Im Screenshot-Modus ausgeblendet."
   },
+  "changes": {
+    "installed": "Installierter Commit",
+    "available": "Verfügbares Update",
+    "previous": "Vorheriger Build",
+    "noUpdate": "Kein Update angeboten",
+    "compare": "Commits auf GitHub vergleichen",
+    "releases": "Releases und Änderungsverlauf",
+    "hint": "Die Links öffnen GitHub, ohne etwas zu installieren. Für andere Hoster oder lokale Builds ist der Commit-Verlauf möglicherweise nicht verfügbar.",
+    "confirm": "Vorherigen Build wiederherstellen?",
+    "restoreHint": "Tauscht den installierten und den vorherigen Build. Ein Spielstand wird dabei nicht wiederhergestellt."
+  },
   "overview": {
     "changes": {
       "showMerges": "Merge-Commits anzeigen",
@@ -83,10 +165,14 @@ export default {
       "noCommits": "Diese Ergebnisse enthalten keine Commits.",
       "commitList": "Commits",
       "title": "Was ist neu?",
-      "count": {
-        "one": "Was ist neu? ({count} Commit)",
-        "other": "Was ist neu? ({count} Commits)"
+      "commits": {
+        "one": "{count} Commit",
+        "other": "{count} Commits"
       },
+      "versions": "<code>{version}</code> · installiert: <code>{current}</code>",
+      "versionsOlder": "<code>{version}</code> · du hast einen älteren Build",
+      "showAll": "Alle {count} anzeigen",
+      "showFewer": "Weniger anzeigen",
       "loading": "Änderungen werden geladen…",
       "files": "Geänderte Dateien: {count} (laut Vergleich)",
       "maintenance": "Repository-Pflege",
@@ -101,11 +187,7 @@ export default {
       "unavailable": "Für dieses Projekt sind keine Update-Details verfügbar.",
       "error": "Die Änderungen konnten nicht geladen werden. Versuche es in 15 Minuten erneut."
     },
-    "newBuild": "Ein neuer Build ist verfügbar",
     "versionHidden": "Version ausgeblendet",
-    "newVersion": "Version {version} · installiert: {current}",
-    "newVersionOlder": "Version {version} · du hast eine ältere Version",
-    "updateNow": "Jetzt aktualisieren",
     "linkWarning": "Du hast dieses Repository per Link hinzugefügt. VILauncher lädt seinen Code herunter, kompiliert ihn und führt ihn auf deinem PC aus. Behalte deshalb nur Repositories von Personen, denen du vertraust.",
     "about": "Über dieses Projekt",
     "descriptionHidden": "Projektbeschreibung ausgeblendet.",
@@ -140,13 +222,13 @@ export default {
     "title": "Dein PC",
     "looking": "Dein PC wird überprüft",
     "showForCard": "Builds für meine Grafikkarte anzeigen",
-    "memoryNote": "Die Speicherangaben beschreiben den Bedarf beim Spielen auf dem PC des Autors. Sie sind keine Mindestanforderung.",
+    "memoryNote": "Die Speicherangaben basieren auf dem gemessenen Verbrauch beim Spielen auf dem PC des Autors. Sie stellen keine Mindestanforderungen dar.",
     "processor": "Prozessor",
     "threads": {
-      "one": "{count} Thread. Die Builds geben keine Prozessoranforderung an",
-      "other": "{count} Threads. Die Builds geben keine Prozessoranforderung an"
+      "one": "{count} Thread. Für die Builds sind keine Prozessoranforderungen angegeben.",
+      "other": "{count} Threads. Für die Builds sind keine Prozessoranforderungen angegeben."
     },
-    "noCpuNeed": "Die Builds geben keine Prozessoranforderung an",
+    "noCpuNeed": "Für die Builds sind keine Prozessoranforderungen angegeben.",
     "mark": {
       "good": "Passend",
       "close": "Nahe am Limit",
@@ -155,7 +237,7 @@ export default {
     }
   },
   "graphics": {
-    "standalone": "Dieses Projekt läuft eigenständig. Die Grafikeinstellungen gelten für Builds, die das Spiel ausführen.",
+    "standalone": "Dieses Projekt wird eigenständig ausgeführt. Die Grafikeinstellungen gelten nur für Builds, die das Spiel starten.",
     "useDefaults": "Meine Standard-Grafikeinstellungen verwenden",
     "ownSettings": "Dieses Projekt verwendet eigene Einstellungen.",
     "defaultsHint": "Ändere die Standardwerte in den Einstellungen oder passe hier einzelne Werte nur für dieses Projekt an.",
@@ -163,27 +245,27 @@ export default {
     "keepGameHint": "Auflösung und Render-Skalierung werden im F1-Menü des Spiels festgelegt. Wenn aktiviert, übergibt der Launcher beim Start keine eigenen Werte für Auflösung, Render-Skalierung oder Upscaler.",
     "quality": "Qualität",
     "qualityHint": "Diese Optionen funktionieren möglicherweise nicht mit jedem Projekt oder auf älteren PCs. Wenn das Spiel nicht startet oder Darstellungsfehler zeigt, wähle „Beste Qualität“ und deaktiviere die Korrekturen.",
-    "preset": "Voreinstellung",
-    "presetLabel": "Qualitätsvoreinstellung",
-    "renderScale": "Render-Skalierung {percent}%",
+    "preset": "Qualitätsprofil",
+    "presetLabel": "Qualitätsprofil",
+    "renderScale": "Render-Skalierung: {percent} %.",
     "console": "Konsolenprofil",
-    "consoleHint": "Series S rendert mit der oben gewählten Skalierung und skaliert das Bild anschließend hoch.",
+    "consoleHint": "Series S rendert mit der oben gewählten Auflösungsskalierung und rechnet das Bild anschließend hoch.",
     "output": "Ausgabeauflösung",
     "outputHint": "Muss vom Build unterstützt werden.",
     "fixes": "Korrekturen und Anzeige",
     "fix8gb": "Korrektur für 8-GB-Grafikkarten",
     "fix8gbHint": "Kleinere Texturen und graue Flächen anstelle fehlender Texturen.",
     "brightShadows": "Hellere Schatten",
-    "brightShadowsHint": "Gleichmäßiges Umgebungslicht, wenn Raytracing nicht läuft.",
+    "brightShadowsHint": "Gleichmäßiges Umgebungslicht in Bereichen ohne Raytracing.",
     "fullscreen": "Rahmenloses Vollbild",
-    "fullscreenHint": "Das Spielfenster füllt den gesamten Monitor ohne Fensterrahmen aus.",
+    "fullscreenHint": "Das Spielfenster füllt den gesamten Bildschirm ohne Fensterrahmen aus.",
     "memory": "Speichersparmodus",
-    "memoryHint": "Gibt ungenutzten Speicher früher an das System zurück, um Abstürze durch Speichermangel auf PCs mit 16 GB RAM zu vermeiden. Die Bildrate steigt dadurch nicht. „Sehr sparsam“ begrenzt zusätzlich die Texturgröße für 8-GB-Grafikkarten. Builds ohne diese Umgebungsvariablen ignorieren sie.",
+    "memoryHint": "Gibt ungenutzten Speicher früher an das System zurück, um Abstürze durch Speichermangel auf PCs mit 16 GB RAM zu vermeiden. Die Bildrate steigt dadurch nicht. „Sehr sparsam“ begrenzt zusätzlich die Texturgröße für 8-GB-Grafikkarten. Builds, die diese Umgebungsvariablen nicht unterstützen, ignorieren sie.",
     "recommended": "Für diesen PC empfohlen: {preset}.",
     "recommendedHere": "Für diesen PC empfohlen."
   },
   "notes": {
-    "hint": "Wird auf diesem PC für dieses Projekt gespeichert. Änderungen werden beim Tippen gesichert.",
+    "hint": "Deine Notizen werden für dieses Projekt lokal gespeichert. Änderungen werden automatisch während der Eingabe gespeichert.",
     "placeholder": "Wie lief es? Welche Fehler gab es? Welche Einstellungen möchtest du als Nächstes testen?"
   },
   "launch": {
@@ -239,7 +321,7 @@ export default {
     "detected": "{name} · erkanntes Skript",
     "preset": "Voreinstellung",
     "applied": "Angewendet: {name}",
-    "noneApplied": "Keine angewendet",
+    "noneApplied": "Keine ausgewählt",
     "noSaved": "Keine gespeicherten Voreinstellungen",
     "apply": "Übernehmen",
     "appliedToast": "„{name}“ angewendet",
@@ -266,12 +348,13 @@ export default {
     "text": "Melde dieses Problem auf GitHub. Das Issue wird mit dem vorbereiteten Log geöffnet. Namen und Ordnerpfade werden entfernt. Lies den Bericht trotzdem vor dem Absenden: Erst dann wird etwas übermittelt.",
     "to": "An {name} melden",
     "copy": "Bericht kopieren",
-    "copied": "Bericht kopiert"
+    "copied": "Bericht kopiert",
+    "opened": "Das Issue wurde mit dem Ende des Logs geöffnet. Der vollständige Bericht liegt in deiner Zwischenablage. Füge ihn bei Bedarf in das Issue ein."
   },
   "activity": {
     "nothing": "Kein Vorgang läuft",
     "fixTitle": "Alle bekannten Probleme prüfen, beheben und das Ergebnis überprüfen",
-    "warmUp": "In den ersten Minuten nach einem neuen Build kann das Spiel langsamer laufen, während Shader kompiliert werden. Ein langsamer erster Start allein ist noch kein Fehlerbericht.",
+    "warmUp": "In den ersten Minuten nach einem neuen Build kann das Spiel langsamer laufen, während Shader kompiliert werden. Ein langsamer erster Spielstart allein deutet noch nicht auf einen Fehler hin.",
     "clearCache": "Shader-Cache leeren",
     "clearCacheTitle": "Löscht den Shader-Cache dieses Projekts. Beim nächsten Spielen wird er neu aufgebaut; die ersten Minuten können langsamer sein.",
     "logCopied": "Log kopiert",
@@ -286,7 +369,7 @@ export default {
       "one": "{count} ältere Zeile ist nicht mehr im Log sichtbar.",
       "other": "{count} ältere Zeilen sind nicht mehr im Log sichtbar."
     },
-    "fixExplain": "„Reparieren und überprüfen“ prüft alle bekannten Probleme, behebt sie soweit möglich und kontrolliert jedes Ergebnis. Empfehlungen für Umgebungsvariablen stammen aus den Hinweisen des Projekts. Dabei kann das Programm neu kompiliert, ein fehlendes Werkzeug installiert oder eine Einstellung reduziert werden. Darüber hinaus werden Darstellung und Bildrate nicht optimiert.",
+    "fixExplain": "„Reparieren und überprüfen“ prüft alle bekannten Probleme, behebt sie soweit möglich und kontrolliert jedes Ergebnis. Empfehlungen für Umgebungsvariablen stammen aus den Hinweisen des Projekts. Dabei kann das Programm neu kompiliert, ein fehlendes Werkzeug installiert oder eine Einstellung auf einen niedrigeren Wert gesetzt werden. Darüber hinaus werden Darstellung und Bildrate nicht optimiert.",
     "empty": "Hier erscheinen die Logs von Installationen, Builds und Spielstarts."
   }
 } satisfies Translation<typeof en>

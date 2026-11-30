@@ -11,7 +11,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { copyText, openUrl, pickFolder } from "@/lib/api"
 import { useBackdrop } from "@/lib/backdrops"
-import { fps, gpuText, hideHome, shortCommit } from "@/lib/format"
+import { fps, gpuText, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -372,7 +372,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
     case "busy":
       label = (
-        // One line in the fixed-size button: the full stage is in the status line below.
+        // One compact line; the busy button can grow for translated labels.
         <span className="flex min-w-0 items-center justify-center gap-3 px-4 whitespace-nowrap">
           <Spinner className="size-5 shrink-0" /> <span className="truncate">{state.label}</span>
         </span>
@@ -422,6 +422,12 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
   }
 
+  if (failed && job) {
+    if (state.kind !== "busy") label = <span className="block px-4">{shortStage(job.stage_kind, job.stage)}</span>
+    tone = "red"
+    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · </>}{link(t("library.note.viewLog"), showLog)}</>
+  }
+
   return (
     <>
       <Identity project={p} />
@@ -431,7 +437,7 @@ function ProjectControls({ project: p }: { project: Project }) {
           disabled={!onClick}
           aria-busy={state.kind === "busy" || undefined}
           onClick={onClick}
-          className={cn(BIG, BIG_PRIMARY, state.kind === "stop" && "bg-bad shadow-none hover:bg-bad/90")}
+          className={cn(BIG, BIG_PRIMARY, (state.kind === "busy" || failed) && "w-auto min-w-[220px] max-w-full", state.kind === "stop" && "bg-bad shadow-none hover:bg-bad/90")}
         >
           {label}
         </button>
