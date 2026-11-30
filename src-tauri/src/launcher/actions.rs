@@ -1189,17 +1189,7 @@ impl App {
     /// The project with this repo, listed or added.
     /// Text that must not leave the PC in a report: the user's name and folders.
     fn private_text(&self) -> Vec<String> {
-        let mut private = crate::report::private_paths(&workspace());
-        private.extend([
-            std::env::var("USERNAME").unwrap_or_default(),
-            std::env::var("USERPROFILE").unwrap_or_default(),
-            self.saved.install_dir.clone(),
-            self.saved.cache_dir.clone(),
-            self.saved.saves_dir.clone(),
-            self.saved.game_dir.clone(),
-        ]);
-        private.retain(|s| !s.trim().is_empty());
-        private
+        crate::report::private_text(&workspace(), self.saved.chosen_dirs())
     }
 
     fn project(&self, repo: &str) -> Result<Project, String> {
