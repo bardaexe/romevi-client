@@ -2073,6 +2073,41 @@ fn parse_repo(link: &str) -> Option<String> {
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
+/// A project id from the list: GitHub's `owner/name` as it is, or a clone link for a
+/// project on another site, which the list writes as `codeberg.org/owner/name`.
+fn feed_repo(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.contains("://") || raw.split('/').next()?.contains('.') {
+        return parse_git_link(raw).map(|link| link.repo);
+    }
+    parse_repo(raw)?;
+    Some(raw.to_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn list_projects_on_other_sites_get_a_clone_link() {
+    assert_eq!(
+        feed_repo("codeberg.org/fheiofhoehio/whipcream").as_deref(),
+        Some("https://codeberg.org/fheiofhoehio/whipcream")
+    );
+    assert_eq!(
+        feed_repo("https://gitlab.com/group/project").as_deref(),
+        Some("https://gitlab.com/group/project")
+    );
+    assert_eq!(
+        feed_repo("github.com/Owner/Project").as_deref(),
+        Some("Owner/Project")
+    );
+    assert_eq!(feed_repo("Owner/Project").as_deref(), Some("Owner/Project"));
+    let p = Project {
+        repo: feed_repo("codeberg.org/o/p").unwrap(),
+        ..test_project()
+    };
+    assert_eq!(p.clone_url(), "https://codeberg.org/o/p");
+    assert!(feed_repo("not a repo").is_none());
+}
+
 /// The public projects, best first: from VIPortLive, else from PortWatch.
 fn fetch_projects() -> Result<Vec<Project>, String> {
     let mut errors = Vec::new();
@@ -2117,8 +2152,7 @@ fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
     let mut out: Vec<Project> = efforts
         .iter()
         .filter_map(|e| {
-            let repo = e["repo"].as_str()?.to_string();
-            parse_repo(&repo)?;
+            let repo = feed_repo(e["repo"].as_str()?)?;
             if names_the_game(&repo) || names_the_game(e["name"].as_str().unwrap_or("")) {
                 return None;
             }

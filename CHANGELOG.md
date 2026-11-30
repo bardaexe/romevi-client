@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 2.0.2
+
+### Fixed
+- **Projects from the list on Codeberg and other sites:** a project the list keeps outside GitHub (such as Whiplash, on Codeberg) was downloaded from a GitHub address that does not exist, and its install failed with `repository ... not found`. It now downloads from its own site, and Whiplash builds the NVIDIA or AMD version for this PC's card.
+
 ## 2.0.1
 
 ### Fixed
