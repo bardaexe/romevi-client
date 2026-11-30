@@ -360,13 +360,11 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
 }
 
 /// Gigabytes to one decimal.
-#[allow(dead_code)] // The process memory sampling fills `mem`.
 pub fn gb(bytes: u64) -> f64 {
     (bytes as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0
 }
 
 /// Whether a video memory peak reached about the card's limit.
-#[allow(dead_code)]
 pub fn vram_limit(peak_gb: Option<f64>, card_gb: Option<f64>) -> Option<bool> {
     let (peak, card) = (peak_gb?, card_gb.filter(|c| *c > 0.0)?);
     Some(peak >= card * 0.95)

@@ -5371,7 +5371,7 @@ fn memory_saver_name(memory: MemorySaver) -> &'static str {
 /// The PC part of a session record, from what the launcher detected.
 fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_record::SessionRecord {
     use crate::system::Vendor;
-    let gpu = system.and_then(|s| s.gpus.first());
+    let gpu = system.and_then(|s| crate::system::main_gpu(&s.gpus));
     crate::session_record::SessionRecord {
         os: std::env::consts::OS.to_owned(),
         osb: system.and_then(|s| s.os_version.clone()),
@@ -5525,12 +5525,46 @@ fn run_with_output(
     };
     let a = out.map(|o| pipe(Box::new(o), true));
     let b = err.map(|e| pipe(Box::new(e), false));
+    // A Play's game: its memory is sampled about every 2 s, and once more after it exited.
+    // Not through a Mac runner, whose process is not the game's.
+    let sampler = {
+        let j = job.lock().unwrap();
+        (j.session.is_some() && !j.through_runner).then(|| {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            let done = Arc::new(AtomicBool::new(false));
+            let pid = child.id();
+            let thread = {
+                let done = done.clone();
+                std::thread::spawn(move || {
+                    let mut probe = crate::platform::ProcessProbe::new(pid);
+                    while !done.load(Ordering::Relaxed) {
+                        probe.sample();
+                        for _ in 0..20 {
+                            if done.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                    }
+                    probe.sample();
+                    probe.peak()
+                })
+            };
+            (done, thread)
+        })
+    };
     let status = child.wait().map_err(|e| e.to_string());
+    let peak = sampler
+        .and_then(|(done, thread)| {
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            thread.join().ok()
+        })
+        .unwrap_or_default();
     {
         let mut j = job.lock().unwrap();
         let by_launcher = std::mem::take(&mut j.ended_by_launcher);
         if let Some(session) = j.session.as_mut() {
-            session.process_ended(status.as_ref().ok().copied(), by_launcher);
+            session.process_ended(status.as_ref().ok().copied(), by_launcher, peak);
         }
     }
     for t in [a, b].into_iter().flatten() {
