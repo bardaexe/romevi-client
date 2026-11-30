@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **Polish:** the window now speaks Polski, chosen from the system language or under *Settings → Appearance → Language*. Any `pl` system language uses it (#81, requested by @Matartos).
 - **Brazilian Portuguese and Hungarian:** the window now speaks Português (Brasil) and Magyar, chosen from the system language or under *Settings → Appearance → Language*. Any `pt` system language uses Brazilian Portuguese (#91, thanks @ySKELLETONX; #93, thanks @akosd127).
 - **Mods for VIctory-NVIDIA** (*Settings → Mods & controls*, Windows): VIctory-NVIDIA v2026.11.29.01 loads every DLL in `%LOCALAPPDATA%ictorymods` at each start (its PR #1892). The launcher lists them, adds a DLL, turns one off (renamed to `.dll.off`, which the game skips) or on again, removes one, and opens the folder. It never downloads or runs a mod itself, and never overwrites one. Screenshot mode hides the folder's path.
 - **Memory saver on VIctory-NVIDIA:** most of its switches are KLBF Lab's, which this build does not read. On a `victory play` start it now also sends the ones the build does read for the same need, from its docs/windows-memory.md: two pipeline workers (Light and up), and a smaller VRAM reserve for later render targets, given back once they settle (Very light). A value of your own always wins.

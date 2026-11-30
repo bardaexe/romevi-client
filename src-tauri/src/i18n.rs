@@ -49,10 +49,11 @@ pub enum Locale {
     Es,
     Ru,
     PtBr,
+    Pl,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 8] = [
+    pub const ALL: [Locale; 9] = [
         Locale::En,
         Locale::ZhTw,
         Locale::ZhCn,
@@ -61,6 +62,7 @@ impl Locale {
         Locale::Es,
         Locale::Ru,
         Locale::PtBr,
+        Locale::Pl,
     ];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
@@ -74,6 +76,7 @@ impl Locale {
             Locale::Es => "es",
             Locale::Ru => "ru",
             Locale::PtBr => "pt-BR",
+            Locale::Pl => "pl",
         }
     }
 
@@ -97,6 +100,7 @@ impl Locale {
             "es" => Some(Locale::Es),
             "ru" => Some(Locale::Ru),
             "pt" => Some(Locale::PtBr),
+            "pl" => Some(Locale::Pl),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -251,6 +255,21 @@ const CATALOG_FILES: &[(Locale, &str, &str)] = &[
         Locale::PtBr,
         "pt-BR/services.json",
         include_str!("../locales/pt-BR/services.json"),
+    ),
+    (
+        Locale::Pl,
+        "pl/core.json",
+        include_str!("../locales/pl/core.json"),
+    ),
+    (
+        Locale::Pl,
+        "pl/launcher.json",
+        include_str!("../locales/pl/launcher.json"),
+    ),
+    (
+        Locale::Pl,
+        "pl/services.json",
+        include_str!("../locales/pl/services.json"),
     ),
 ];
 
@@ -513,6 +532,9 @@ mod tests {
         assert_eq!(resolve(Some("pt-BR"), &["en-US".into()]), Locale::PtBr);
         assert_eq!(resolve(None, &["pt-BR".into(), "en".into()]), Locale::PtBr);
         assert_eq!(resolve(None, &["pt_PT".into()]), Locale::PtBr);
+        assert_eq!(resolve(Some("pl"), &["en-US".into()]), Locale::Pl);
+        assert_eq!(resolve(None, &["pl-PL".into(), "en".into()]), Locale::Pl);
+        assert_eq!(resolve(None, &["pl_PL".into()]), Locale::Pl);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 
