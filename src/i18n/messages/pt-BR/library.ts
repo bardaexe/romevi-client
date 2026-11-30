@@ -78,6 +78,30 @@ export default {
     hidden: "Oculto no Modo captura de tela.",
   },
   overview: {
+    changes: {
+      "showMerges": "Mostrar commits de merge",
+      "onlyMerges": "Há apenas commits de merge. Ative “Mostrar commits de merge” para vê-los.",
+      "noCommits": "Não há commits nestes resultados.",
+      "commitList": "Commits",
+      "title": "O que há de novo?",
+      "count": {
+        "one": "O que há de novo? ({count} commit)",
+        "other": "O que há de novo? ({count} commits)"
+      },
+      "loading": "Carregando alterações…",
+      "files": "Arquivos alterados: {count} (informados)",
+      "maintenance": "Manutenção do repositório",
+      "mixed": "Outras alterações ou alterações mistas",
+      "noRuntime": "Não foram detectadas alterações no código-fonte de execução com base nos caminhos dos arquivos.",
+      "caution": "Os caminhos dos arquivos não garantem nenhum efeito no desempenho ou na compilação.",
+      "compare": "Ver comparação exata",
+      "partial": "Resultados parciais; classificação indisponível. Veja a comparação completa.",
+      "rateLimit": "Limite de solicitações do GitHub atingido. Tente de novo em 15 minutos.",
+      "missingBase": "O commit instalado está ausente ou indisponível; a comparação exata não está disponível.",
+      "diverged": "O histórico divergiu ou foi reescrito; a comparação exata entre a versão instalada e a nova não está disponível.",
+      "unavailable": "Os detalhes da atualização deste projeto não estão disponíveis.",
+      "error": "Não foi possível carregar as alterações. Tente de novo em 15 minutos."
+    },
     newBuild: "Há uma nova compilação",
     versionHidden: "Versão oculta",
     newVersion: "Versão {version} · você tem a {current}",

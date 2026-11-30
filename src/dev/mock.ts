@@ -4,7 +4,7 @@
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView } from "@/lib/types"
+import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -473,6 +473,8 @@ async function act(a: Action): Promise<unknown> {
 }
 
 export const mockBackend = {
+  // No installed Git commits in the browser mock; preserve the neutral fallback.
+  projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => { throw "unavailable" },
   snapshot: async () => snapshot(),
   act,
   log: async (from: number): Promise<LogView> => ({ from, lines: state.log.slice(from), omitted: 0 }),

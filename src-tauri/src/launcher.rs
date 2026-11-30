@@ -2118,6 +2118,17 @@ impl App {
         self.repos.lock().unwrap().get(repo).cloned()
     }
 
+    /// Resolve endpoints here, never trust a webview-supplied base or head.
+    pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
+        let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
+        let head = self.update_for(&p)?;
+        let base = std::fs::read_to_string(built_file(repo))
+            .ok()?
+            .trim()
+            .to_owned();
+        Some((p.repo, p.branch, base, head))
+    }
+
     /// A newer version online than the one installed, and not put off.
     fn update_for(&self, p: &Project) -> Option<String> {
         if !p.is_git() {

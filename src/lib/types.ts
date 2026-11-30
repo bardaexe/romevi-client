@@ -455,3 +455,14 @@ export type Action =
   | { type: "clear_previous"; repo: string }
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
+
+export interface UpdateNotes {
+  base: string
+  head: string
+  url: string
+  total: number
+  files: number
+  partial: boolean
+  category: "maintenance" | "other"
+  commits: { sha: string; title: string; parent_count: number }[]
+}
