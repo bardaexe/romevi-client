@@ -57,15 +57,10 @@ describe("mainGpu", () => {
     expect(mainGpu(system({ gpus: [] }))).toBeNull()
   })
 
-  it("prefers a discrete NVIDIA or AMD card over integrated graphics", () => {
-    const main = mainGpu(system({ gpus: [gpu("Intel", 2), gpu("AMD", 4), gpu("NVIDIA", 6)] }))
-    expect(main?.vendor).toBe("NVIDIA")
-    expect(mainGpu(system({ gpus: [gpu("Intel", 2), gpu("AMD", 4)] }))?.vendor).toBe("AMD")
-  })
-
-  it("takes the card with more video memory when two share a vendor", () => {
-    const main = mainGpu(system({ gpus: [gpu("NVIDIA", 4, "small"), gpu("NVIDIA", 12, "big")] }))
-    expect(main?.name).toBe("big")
+  it("is the card the launcher lists first (system.rs sort_main_first)", () => {
+    // The launcher sorts the main card first; the window does not judge again.
+    expect(mainGpu(system({ gpus: [gpu("AMD", 24, "big"), gpu("NVIDIA", 12, "small")] }))?.name).toBe("big")
+    expect(mainGpu(system({ gpus: [gpu("NVIDIA", 8), gpu("Intel", 16)] }))?.vendor).toBe("NVIDIA")
   })
 })
 
