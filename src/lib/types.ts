@@ -192,6 +192,7 @@ export interface Snapshot {
   custom: Project[]
   selected: string | null
   settings: {
+    proxy_url: string
     game_dir: string
     workspace: string
     install_dir_custom: boolean
@@ -407,7 +408,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string }>
+      patch: Partial<{ warm_before_play: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }

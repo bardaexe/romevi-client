@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **HTTP proxy** (*Settings → Network*): for places where GitHub is hard to reach, a local HTTP proxy such as `http://127.0.0.1:7890` is used for the project list, Git downloads, Rust packages, release notes and the launcher's own updates, from the next start. It takes no user name or password, and a proxy is left out of problem reports and saved logs (#77, thanks @ySKELLETONX).
 - **Brazilian Portuguese and Hungarian:** the window now speaks Português (Brasil) and Magyar, chosen from the system language or under *Settings → Appearance → Language*. Any `pt` system language uses Brazilian Portuguese (#91, thanks @ySKELLETONX; #93, thanks @akosd127).
 - **Mods for VIctory-NVIDIA** (*Settings → Mods & controls*, Windows): VIctory-NVIDIA v2026.11.29.01 loads every DLL in `%LOCALAPPDATA%ictorymods` at each start (its PR #1892). The launcher lists them, adds a DLL, turns one off (renamed to `.dll.off`, which the game skips) or on again, removes one, and opens the folder. It never downloads or runs a mod itself, and never overwrites one. Screenshot mode hides the folder's path.
 - **Memory saver on VIctory-NVIDIA:** most of its switches are KLBF Lab's, which this build does not read. On a `victory play` start it now also sends the ones the build does read for the same need, from its docs/windows-memory.md: two pipeline workers (Light and up), and a smaller VRAM reserve for later render targets, given back once they settle (Very light). A value of your own always wins.
@@ -27,7 +28,7 @@ The release notes for each tag are taken from the section for that version.
 - **VIctory builds whose program has another name:** a fork whose `victory` package builds a program under its own name (SlaktarnVI's `valhalla`) is now built, recorded and played as a VIctory build. Before, Play said it was not installed and Fix and verify blamed antivirus (#69, #88; #92, thanks @ySKELLETONX).
 
 ### Thanks
-- **@ySKELLETONX**: the Brazilian Portuguese translation (#91), and playing VIctory builds whose program has another name (#92).
+- **@ySKELLETONX**: the Brazilian Portuguese translation (#91), playing VIctory builds whose program has another name (#92), and the HTTP proxy setting (#77).
 - **@akosd127**: the Hungarian translation (#93).
 - **@Matartos**: the Changes tab (#86) and save protection (#85).
 - **@neocromicon**: *What's new?* for project updates (#103).

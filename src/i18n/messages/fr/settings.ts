@@ -3,6 +3,14 @@ import type { Translation } from "../../types"
 
 export default {
   title: "Paramètres",
+  network: {
+    title: "Réseau",
+    description: "Proxy HTTP local pour la liste des projets, les téléchargements Git, les paquets Rust et les mises à jour. Redémarrez le lanceur après l’enregistrement. Laissez vide pour utiliser la connexion du système.",
+    proxy: "Proxy HTTP",
+    hint: "Exemple : http://127.0.0.1:7890. Utilisez un proxy de confiance, sans mot de passe.",
+    save: "Enregistrer",
+    invalid: "Saisissez une URL de proxy HTTP avec un hôte et un port.",
+  },
   appearance: {
     title: "Apparence",
     description: "Sombre est le thème par défaut. Clair et calme sont plats, sans halo. Le thème est mémorisé sur ce PC.",

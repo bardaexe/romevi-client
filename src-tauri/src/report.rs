@@ -34,7 +34,7 @@ pub(crate) struct Facts<'a> {
 }
 
 /// Names and folders that must not leave the PC: the user's name, their home
-/// folder, mounted volumes, the host name and `workspace`, on Windows
+/// folder, mounted volumes, the host name, a proxy and `workspace`, on Windows
 /// (`C:\Users\alice`) and macOS (`/Users/alice`, `/Volumes/Backup`) alike.
 pub(crate) fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     let mut private: Vec<String> = Vec::new();
@@ -67,6 +67,8 @@ pub(crate) fn private_paths(workspace: &std::path::Path) -> Vec<String> {
         }
     }
     private.push(workspace.to_string_lossy().into_owned());
+    // A proxy in the environment, with any user name and password in it.
+    private.extend(crate::proxy::private_values());
     private.retain(|s| !s.trim().is_empty());
     private
 }

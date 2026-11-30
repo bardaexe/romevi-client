@@ -10,6 +10,7 @@
   "Checkpoint already exists": "檢查點已存在",
   "The active save profile is missing": "找不到目前的存檔設定檔",
   "Invalid active save profile": "目前的存檔設定檔無效",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "請輸入包含主機和連接埠的 HTTP 代理網址，例如 http://127.0.0.1:7890，不要包含登入資訊。",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "此專案已下架，無法安裝或更新。已安裝的副本仍可啟動。",
   "The game was not found on any drive. Choose its folder with Browse.": "在所有磁碟上都找不到遊戲。請用「瀏覽」選擇遊戲資料夾。",
   "{name} could not be reached: {error}.": "無法連線到 {name}：{error}。",

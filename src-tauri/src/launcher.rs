@@ -125,6 +125,8 @@ impl Project {
 #[serde(default)]
 pub(crate) struct Saved {
     game_dir: String,
+    /// Optional HTTP proxy for network access, applied when the launcher starts.
+    proxy_url: String,
     /// "8 GB graphics card fix": smaller textures and a grey stand-in for missing ones.
     fix_8gb: bool,
     /// "Brighter shadows": a constant ambient light where ray tracing does not run.
@@ -199,6 +201,13 @@ pub(crate) struct Saved {
     trusted: Vec<String>,
     /// The window's language as a tag ("en", "zh-TW", "zh-CN"); none: the system's.
     pub(crate) language: Option<String>,
+}
+
+impl Saved {
+    /// The saved proxy, which `main` sets for the whole process before any thread starts.
+    pub(crate) fn proxy_url(&self) -> &str {
+        &self.proxy_url
+    }
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.

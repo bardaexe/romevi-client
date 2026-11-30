@@ -10,6 +10,7 @@
   "Checkpoint already exists": "El punto de control ya existe",
   "The active save profile is missing": "Falta el perfil de partida activo",
   "Invalid active save profile": "Perfil de partida activo no válido",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Introduce una URL de proxy HTTP con host y puerto, como http://127.0.0.1:7890, sin credenciales.",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Este proyecto fue retirado, así que no puede instalarse ni actualizarse. Una copia ya instalada aún se puede jugar.",
   "The game was not found on any drive. Choose its folder with Browse.": "No se encontró el juego en ninguna unidad. Elige su carpeta con Examinar.",
   "{name} could not be reached: {error}.": "No se pudo conectar con {name}: {error}.",

@@ -10,6 +10,7 @@
   "Checkpoint already exists": "Контрольная точка уже существует",
   "The active save profile is missing": "Активный профиль сохранений отсутствует",
   "Invalid active save profile": "Недопустимый активный профиль сохранений",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Введите URL HTTP-прокси с хостом и портом, например http://127.0.0.1:7890, без учётных данных.",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Этот проект снят с публикации, поэтому его нельзя установить или обновить. Уже установленную копию всё ещё можно запускать.",
   "The game was not found on any drive. Choose its folder with Browse.": "Игра не найдена ни на одном диске. Выберите её папку вручную.",
   "{name} could not be reached: {error}.": "Не удалось связаться с {name}: {error}.",

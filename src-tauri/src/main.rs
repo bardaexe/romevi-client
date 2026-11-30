@@ -26,6 +26,7 @@ mod patches;
 mod platform;
 mod play_stats;
 mod previous;
+mod proxy;
 mod report;
 mod runner;
 mod rust_project;
@@ -114,6 +115,9 @@ fn main() {
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
     platform::init_environment();
+    // Also before any thread: the saved proxy goes in the environment, where ureq,
+    // Git and Cargo read it. A changed proxy applies at the next start.
+    proxy::apply(settings_store::load().proxy_url());
     // Fix and verify without a window, for the agent tool (scripts\vilauncher-agent.mjs fix):
     // `--fix <repo>` prints the job's log and a STAGE line. Debug and release builds alike.
     // It refuses (exit 1) unless AI agent access is on, and while another launcher window runs.
