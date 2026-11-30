@@ -82,7 +82,7 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
 }
 
 /** As bench.rs `share`: the payload on one line, indented, and the issue link. */
-export function mockShare(repo: string, s: SessionRecord, log: boolean): BenchShare {
+export function mockShare(repo: string, s: SessionRecord, log: boolean, logReady: boolean): BenchShare {
   const payload = {
     v: 1, lv: "0.1.0", p: repo.toLowerCase(), b: s.b, os: s.os, osb: s.osb, run: s.run,
     gpu: s.gpu ?? "", gvend: s.gvend, drv: s.drv, vram: s.vram ?? 0, ram: s.ram ?? 1, cpu: s.cpu ?? "",
@@ -97,7 +97,7 @@ export function mockShare(repo: string, s: SessionRecord, log: boolean): BenchSh
   url.searchParams.set("payload", compact)
   const inLink = url.href.length <= 2000
   if (!inLink) url.searchParams.delete("payload")
-  return { title, payload: compact, pretty: JSON.stringify(payload, null, 2), url: url.href, in_link: inLink }
+  return { title, payload: compact, pretty: JSON.stringify(payload, null, 2), url: url.href, in_link: inLink, log_ready: logReady }
 }
 
 const cfg = { rt: false, up: "dlss-q", fg: false, run: null, os: "windows" }

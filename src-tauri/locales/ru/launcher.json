@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "Не удалось сохранить журнал: {error}",
   "That session is no longer recorded.": "Этой сессии больше нет в записях.",
   "There is no log for this project yet.": "У этого проекта пока нет журнала.",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "Хранится только журнал последнего сеанса, поэтому журнал этого сеанса сохранить нельзя.",
   "This session can't be shared: {reason}.": "Этой сессией нельзя поделиться: {reason}.",
   "This session's build was not recorded, so it cannot be shared.": "Сборка этой сессии не записана, поэтому ею нельзя поделиться."
 }

@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "Impossible d’enregistrer le journal : {error}",
   "That session is no longer recorded.": "Cette session n’est plus enregistrée.",
   "There is no log for this project yet.": "Ce projet n’a pas encore de journal.",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "Seul le journal de la dernière session est conservé : celui de cette session ne peut donc pas être enregistré.",
   "This session can't be shared: {reason}.": "Impossible de partager cette session : {reason}.",
   "This session's build was not recorded, so it cannot be shared.": "Le build de cette session n’a pas été enregistré : elle ne peut pas être partagée."
 }

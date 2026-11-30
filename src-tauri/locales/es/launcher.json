@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "No se pudo guardar el registro: {error}",
   "That session is no longer recorded.": "Esa sesión ya no está registrada.",
   "There is no log for this project yet.": "Este proyecto todavía no tiene registro.",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "Solo se guarda el registro de la sesión más reciente, así que no se puede guardar el de esta sesión.",
   "This session can't be shared: {reason}.": "No se puede compartir esta sesión: {reason}.",
   "This session's build was not recorded, so it cannot be shared.": "No se registró la build de esta sesión, así que no se puede compartir."
 }

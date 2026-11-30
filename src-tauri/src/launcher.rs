@@ -2469,6 +2469,7 @@ impl App {
                 &final_stage,
                 &output,
                 &private,
+                matches!(kind, Kind::Play(_)),
             );
             if matches!(kind, Kind::Install | Kind::Uninstall | Kind::Rollback) {
                 let st = repo_state(&p);

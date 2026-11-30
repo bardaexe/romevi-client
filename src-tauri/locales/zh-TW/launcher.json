@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "無法儲存記錄：{error}",
   "That session is no longer recorded.": "這次遊玩已不在記錄中。",
   "There is no log for this project yet.": "這個專案還沒有記錄。",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "只保留最近一次工作階段的記錄，所以無法儲存這次工作階段的記錄。",
   "This session can't be shared: {reason}.": "無法分享這次遊玩：{reason}。",
   "This session's build was not recorded, so it cannot be shared.": "這次遊玩沒有記下所用的版本，因此無法分享。"
 }

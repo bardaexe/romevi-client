@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "Nem sikerült menteni a naplót: {error}",
   "That session is no longer recorded.": "Ez a játékmenet már nincs a feljegyzések között.",
   "There is no log for this project yet.": "Ennek a projektnek még nincs naplója.",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "Csak a legutóbbi munkamenet naplója marad meg, ezért ennek a munkamenetnek a naplója nem menthető.",
   "This session can't be shared: {reason}.": "Ez a játékmenet nem osztható meg: {reason}.",
   "This session's build was not recorded, so it cannot be shared.": "Ennek a játékmenetnek a buildje nincs feljegyezve, ezért nem osztható meg."
 }

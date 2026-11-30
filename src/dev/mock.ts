@@ -280,9 +280,12 @@ async function act(a: Action): Promise<unknown> {
         + "OS build: not recorded\nLog: no log yet\n"
     case "bench_share": {
       const index = SAMPLE.findIndex((s) => s.repo === a.repo)
-      const session = mockSessions(index, platform).find((s) => s.at === a.at)
+      const sessions = mockSessions(index, platform)
+      const session = sessions.find((s) => s.at === a.at)
       if (!session) throw new Error("That session is no longer recorded.")
-      return mockShare(a.repo, session, a.log)
+      // As bench.rs log_ready: only the newest session's log is kept.
+      const logReady = sessions.every((s) => s.at <= a.at)
+      return mockShare(a.repo, session, a.log && logReady, logReady)
     }
     case "bench_save_log":
       return platform === "macos" ? "/Users/you/Library/Application Support/VILauncher/logs/share/session.log" : "C:\Users\you\AppData\Local\VILauncher\logs\share\session.log"

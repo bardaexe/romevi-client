@@ -553,7 +553,7 @@ export type Action =
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "bench_share"; repo: string; at: number; log: boolean }
-  | { type: "bench_save_log"; repo: string }
+  | { type: "bench_save_log"; repo: string; at: number }
   | { type: "bench_community"; repo: string }
   | { type: "set_never_ask_share"; value: boolean }
 
@@ -578,6 +578,8 @@ export interface BenchShare {
   url: string
   /** The link carries the payload; false: the form asks for the clipboard's. */
   in_link: boolean
+  /** Whether this session's log can be saved to attach: only the newest session's is kept. */
+  log_ready: boolean
 }
 
 export interface BenchBucket {

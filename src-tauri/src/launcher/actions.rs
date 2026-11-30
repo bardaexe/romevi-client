@@ -127,9 +127,11 @@ pub(crate) enum Action {
         at: u64,
         log: bool,
     },
-    /// Saves the project's last job log, scrubbed, to drag into the issue, and shows it.
+    /// Saves the session's Play log, scrubbed, to drag into the issue, and shows it. Only the
+    /// newest session (`at`) has one.
     BenchSaveLog {
         repo: String,
+        at: u64,
     },
     /// "Players with a card like yours" for a project, from the published aggregate.
     BenchCommunity {
@@ -632,13 +634,16 @@ impl App {
             }
             Action::BenchShare { repo, at, log } => {
                 let p = self.project(&repo)?;
-                let record = self
-                    .saved
-                    .play_stats
-                    .sessions(&project_key(&p.repo))
+                let sessions = self.saved.play_stats.sessions(&project_key(&p.repo));
+                let newest_at = sessions.last().map(|r| r.at);
+                let record = sessions
                     .into_iter()
                     .find(|r| r.at == at)
                     .ok_or(msg_str!("That session is no longer recorded."))?;
+                // Only the newest session's log is kept (each Play overwrites it).
+                let log_ready =
+                    crate::bench::log_ready(&workspace(), &slug(&p.repo), at, newest_at);
+                let log = log && log_ready;
                 let (session, pc) = crate::bench::from_record(&record).ok_or(msg_str!(
                     "This session's build was not recorded, so it cannot be shared."
                 ))?;
@@ -651,13 +656,25 @@ impl App {
                     let reason = refusal.detail;
                     return Err(msg!("This session can't be shared: {reason}."));
                 }
-                serde_json::to_value(crate::bench::share(&payload))
-                    .map_err(|error| error.to_string())?
+                let mut share = crate::bench::share(&payload);
+                share.log_ready = log_ready;
+                serde_json::to_value(share).map_err(|error| error.to_string())?
             }
-            Action::BenchSaveLog { repo } => {
+            Action::BenchSaveLog { repo, at } => {
                 let p = self.project(&repo)?;
-                let path =
-                    crate::bench::save_log(&workspace(), &slug(&p.repo), &self.private_text())?;
+                let newest_at = self
+                    .saved
+                    .play_stats
+                    .sessions(&project_key(&p.repo))
+                    .last()
+                    .map(|r| r.at);
+                let path = crate::bench::save_log(
+                    &workspace(),
+                    &slug(&p.repo),
+                    at,
+                    newest_at,
+                    &self.private_text(),
+                )?;
                 // Shown in the file manager, ready to drag into the issue.
                 let _ = reveal(&path);
                 Value::String(path.display().to_string())
