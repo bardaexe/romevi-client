@@ -313,6 +313,12 @@ fn shared_presets_preserve_quotes_empty_overrides_and_duplicate_names() {
     assert_eq!(saved[index].switches.as_deref(), Some(""));
     assert!(saved[index].projects.is_empty());
     assert!(decode("just raw arguments").is_err());
+    // A name the player typed never reaches a session record.
+    assert_eq!(
+        crate::launcher::recorded_preset(&saved, "Scarlett"),
+        "custom"
+    );
+    assert_eq!(crate::launcher::recorded_preset(&saved, "gone"), "custom");
 }
 
 #[cfg(test)]
@@ -334,6 +340,11 @@ fn accepting_a_detected_preset_saves_it_to_the_profile_without_duplicates() {
     assert_eq!(presets.len(), 1);
     assert_eq!(presets[0].projects, ["owner/scarlett"]);
     assert_eq!(launch.selected_preset.as_deref(), Some("play-scarlett"));
+    // The repo's own script is named in a session record.
+    assert_eq!(
+        crate::launcher::recorded_preset(&presets, "play-scarlett"),
+        "play-scarlett"
+    );
     assert!(launch.has_confirmed_preset());
     assert_eq!(launch.switches, preset.switches);
     assert!(decode(&encode(&presets[0]).unwrap())

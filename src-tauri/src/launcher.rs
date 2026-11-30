@@ -2378,7 +2378,9 @@ impl App {
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let system = self.system.lock().unwrap().clone();
-        let preset = settings.and_then(|settings| settings.selected_preset.clone());
+        let preset = settings
+            .and_then(|settings| settings.selected_preset.as_deref())
+            .map(|name| recorded_preset(&self.saved.launch_presets, name));
         // What the saved log must not hold: the folders the player chose, and a local program's.
         let mut chosen = self.saved.chosen_dirs();
         chosen.extend(
@@ -5405,6 +5407,20 @@ fn build_identity(p: &Project) -> Option<String> {
     let built = std::fs::read_to_string(built_file(&p.repo)).ok();
     let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
     crate::session_record::build_id(built.as_deref(), archive.as_deref())
+}
+
+/// The preset's name as a session record (and so a shared payload) keeps it: a preset from the
+/// repo's own scripts by its name; one the player named is "custom", so nothing they typed can
+/// reach a public issue.
+pub(crate) fn recorded_preset(presets: &[LaunchPreset], name: &str) -> String {
+    let from_repo = presets
+        .iter()
+        .any(|saved| saved.name == name && saved.repo_script.is_some());
+    if from_repo {
+        name.to_owned()
+    } else {
+        "custom".to_owned()
+    }
 }
 
 fn memory_saver_name(memory: MemorySaver) -> &'static str {
