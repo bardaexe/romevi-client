@@ -2,12 +2,39 @@ import type en from "../en/library"
 import type { Translation } from "../../types"
 
 export default {
+  identity: {
+    build: "{commit} verzió",
+  },
+  status: {
+    notInstalled: "Nincs telepítve",
+    update: "Frissítés érhető el · <link>ennek a verziónak az indítása</link>",
+    lastPlayed: "Utoljára játszva: {time}",
+    ready: "Telepítve",
+    playing: "Fut",
+    nothing: "Ebben a munkaterületben nincs futtatható program",
+  },
+  downloads: {
+    to: "Letöltés ide:",
+    folder: "Letöltési mappa: {path}",
+    wait: "Várd meg, amíg a mostani feladat befejeződik",
+    pickTitle: "Hová kerüljenek a letöltött verziók",
+    change: "Módosítás",
+    have: "Már megvan?",
+  },
+  mods: {
+    soon: "Hamarosan",
+    title: "Modok",
+    body: "Itt lesznek a verzióidhoz készült modok, egy kattintással telepíthetők.",
+  },
   listError: {
+    source: "viportlive.com · projektlista",
     title: "Nem érkezett meg a projektlista",
     body: "A VILauncher a viportlive.com oldalról olvassa be a közösségi verziók listáját. Ellenőrizd az internetkapcsolatot, majd próbáld újra.",
   },
   loading: "Könyvtár betöltése",
   hero: {
+    details: "Részletek",
+    verifiedBy: "A VIPortLive ellenőrizte",
     playtime: "Játékidő",
     personalFps: "Saját FPS",
     resetPersonalFps: "Saját FPS alaphelyzetbe állítása",
@@ -39,6 +66,7 @@ export default {
     removed: "Eltávolítva a könyvtárból",
   },
   action: {
+    download: "Letöltés",
     waiting: "Várakozás",
     setUp: "Beállítás",
     install: "Telepítés",

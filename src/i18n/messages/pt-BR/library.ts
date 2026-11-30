@@ -2,12 +2,39 @@ import type en from "../en/library"
 import type { Translation } from "../../types"
 
 export default {
+  identity: {
+    build: "compilação {commit}",
+  },
+  status: {
+    notInstalled: "Não instalado",
+    update: "Atualização disponível · <link>jogar esta versão</link>",
+    lastPlayed: "Jogado pela última vez {time}",
+    ready: "Instalado",
+    playing: "Jogando",
+    nothing: "Este espaço de trabalho não tem programa para executar",
+  },
+  downloads: {
+    to: "Baixa em",
+    folder: "Pasta de download: {path}",
+    wait: "Espere a tarefa atual terminar",
+    pickTitle: "Onde as compilações são baixadas",
+    change: "Alterar",
+    have: "Já tem?",
+  },
+  mods: {
+    soon: "Em breve",
+    title: "Mods",
+    body: "Os mods para as suas compilações vão ficar aqui, prontos para instalar com um clique.",
+  },
   listError: {
+    source: "viportlive.com · lista de projetos",
     title: "A lista de projetos não chegou",
     body: "O VILauncher lê a lista de compilações da comunidade em viportlive.com. Verifique sua conexão e tente de novo.",
   },
   loading: "Carregando a biblioteca",
   hero: {
+    details: "Detalhes",
+    verifiedBy: "Verificado pelo VIPortLive",
     playtime: "Tempo de jogo",
     personalFps: "FPS pessoal",
     resetPersonalFps: "Redefinir FPS pessoal",
@@ -39,6 +66,7 @@ export default {
     removed: "Removido da sua biblioteca",
   },
   action: {
+    download: "Baixar",
     waiting: "Aguardando",
     setUp: "Preparar",
     install: "Instalar",

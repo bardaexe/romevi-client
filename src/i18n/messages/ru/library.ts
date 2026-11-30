@@ -2,11 +2,38 @@
 export default {
   /** Список не загрузился (library-view.tsx). */
   listError: {
+    source: "viportlive.com · список проектов",
     title: "Список проектов не загрузился",
     body: "VILauncher получает список сборок сообщества с viportlive.com. Проверьте подключение и попробуйте снова.",
   },
   loading: "Загрузка библиотеки",
+  identity: {
+    build: "сборка {commit}",
+  },
+  status: {
+    notInstalled: "Не установлено",
+    update: "Доступно обновление · <link>играть в эту версию</link>",
+    lastPlayed: "Последний запуск: {time}",
+    ready: "Установлено",
+    playing: "Идёт игра",
+    nothing: "В этой рабочей папке нет программы для запуска",
+  },
+  downloads: {
+    to: "Куда скачивать",
+    folder: "Папка загрузок: {path}",
+    wait: "Дождитесь окончания текущей задачи",
+    pickTitle: "Куда скачивать сборки",
+    change: "Изменить",
+    have: "Уже есть?",
+  },
+  mods: {
+    soon: "Скоро",
+    title: "Моды",
+    body: "Здесь появятся моды для ваших сборок — установка в один клик.",
+  },
   hero: {
+    details: "Подробнее",
+    verifiedBy: "Проверено VIPortLive",
     playtime: "Время в игре",
     personalFps: "Личный FPS",
     resetPersonalFps: "Сбросить личный FPS",
@@ -40,6 +67,7 @@ export default {
   },
   /** Основная кнопка (primary-action.tsx). */
   action: {
+    download: "Скачать",
     waiting: "Ожидание",
     setUp: "Настроить",
     install: "Установить",

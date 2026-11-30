@@ -5,7 +5,7 @@ import { setLocale, useT } from "@/i18n"
 import { act as send, getBackend } from "./api"
 import type { Action, BulkKind, PlayChoice, Project, Snapshot } from "./types"
 
-export type View = "library" | "settings"
+export type View = "library" | "mods" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =
@@ -20,6 +20,8 @@ export type Dialog =
   | { kind: "notice" }
   | null
 
+/** Whether the library panel is folded to its icons; remembered on this PC. */
+const COLLAPSED = "vilauncher.sidebar-collapsed"
 /** How many lines each job's log has: "" for the launcher's job, else a project's repo for its build. */
 export type LogLengths = Record<string, number>
 
@@ -28,6 +30,7 @@ interface State {
   snap: Snapshot | null
   logs: LogLengths
   view: View
+  collapsed: boolean
   search: string
   tab: ProjectTab
   screenshot: boolean
@@ -37,6 +40,7 @@ interface State {
   togglePick(repo: string): void
   clearPicks(): void
   setView(view: View): void
+  setCollapsed(collapsed: boolean): void
   setSearch(search: string): void
   setTab(tab: ProjectTab): void
   setScreenshot(on: boolean): void
@@ -48,6 +52,7 @@ export const useStore = create<State>((set, get) => ({
   snap: null,
   logs: {},
   view: "library",
+  collapsed: localStorage.getItem(COLLAPSED) === "1",
   search: "",
   tab: "overview",
   screenshot: false,
@@ -56,6 +61,10 @@ export const useStore = create<State>((set, get) => ({
   togglePick: (repo) => set(({ picked }) => ({ picked: picked.includes(repo) ? picked.filter((r) => r !== repo) : [...picked, repo] })),
   clearPicks: () => set({ picked: [] }),
   setView: (view) => set({ view }),
+  setCollapsed: (collapsed) => {
+    localStorage.setItem(COLLAPSED, collapsed ? "1" : "0")
+    set({ collapsed })
+  },
   setSearch: (search) => set({ search }),
   setTab: (tab) => set({ tab }),
   setScreenshot: (screenshot) => set({ screenshot }),

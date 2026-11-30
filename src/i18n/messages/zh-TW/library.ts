@@ -2,12 +2,39 @@ import type en from "../en/library"
 import type { Translation } from "../../types"
 
 export default {
+  identity: {
+    build: "建置 {commit}",
+  },
+  status: {
+    notInstalled: "未安裝",
+    update: "有可用的更新 · <link>玩目前這個版本</link>",
+    lastPlayed: "上次遊玩：{time}",
+    ready: "已安裝",
+    playing: "遊戲中",
+    nothing: "這個工作區沒有可執行的程式",
+  },
+  downloads: {
+    to: "下載到",
+    folder: "下載資料夾：{path}",
+    wait: "請等目前的工作完成",
+    pickTitle: "建置版本的下載位置",
+    change: "變更",
+    have: "已經有了嗎？",
+  },
+  mods: {
+    soon: "即將推出",
+    title: "模組",
+    body: "適用於你的建置版本的模組會顯示在這裡，一鍵即可安裝。",
+  },
   listError: {
+    source: "viportlive.com · 專案清單",
     title: "無法取得專案清單",
     body: "VILauncher 會從 viportlive.com 讀取社群建置版本的清單。請檢查網路連線，然後再試一次。",
   },
   loading: "正在載入專案庫",
   hero: {
+    details: "詳細資料",
+    verifiedBy: "已通過 VIPortLive 驗證",
     playtime: "遊玩時間",
     personalFps: "個人平均幀率",
     resetPersonalFps: "重設個人幀率",
@@ -39,6 +66,7 @@ export default {
     removed: "已從你的專案庫移除",
   },
   action: {
+    download: "下載",
     waiting: "等待中",
     setUp: "完成設定",
     install: "安裝",
