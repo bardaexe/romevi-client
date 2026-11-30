@@ -146,6 +146,12 @@ export default {
     access: "讓 AI 代理協助建置",
     hint: "預設關閉。代理可以讀取記錄，並在你確認後套用修補檔。請參閱 README 的「Agent tools」一節。",
   },
+  psPads: {
+    title: "PS4 與 PS5 手把",
+    description: "DualShock 4、DualSense 與 DualSense Edge 在所有專案中都會當作 Xbox 手把使用，支援 USB 或藍牙，搖桿與扳機為類比輸入，並支援震動。不需要 Steam Input 或 DS4Windows。",
+    on: "使用 PS4 與 PS5 手把",
+    onHint: "預設關閉。開啟後，每次開始遊戲時，啟動器會把自己的 xinput1_4.dll 放到它所安裝的每個專案的程式旁邊（僅限 64 位元程式）；關閉後會從所有專案中移除。專案自帶的 xinput1_4.dll 不會被取代。如果同時執行 Steam Input 或 DS4Windows，手把可能會出現兩次。",
+  },
   controllerKeys: {
     title: "控制器按鍵",
     description: "沒有接上控制器時，VIctory 會從鍵盤讀取手把。你可以在這裡為任一控制項指定另一個按鍵。",

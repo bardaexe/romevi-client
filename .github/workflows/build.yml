@@ -77,6 +77,19 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked
 
+      # pad-bridge (the PS4/PS5 controller DLL) is its own crate: the launcher only builds it.
+      - name: Check pad-bridge's formatting
+        working-directory: pad-bridge
+        run: cargo fmt --check
+
+      - name: Lint pad-bridge
+        working-directory: pad-bridge
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test pad-bridge
+        working-directory: pad-bridge
+        run: cargo test --locked
+
       # Optional. Without the secret the build still runs, unsigned; the signing
       # script in tauri.conf.json then does nothing. See docs/FALSE-POSITIVES.md.
       - name: Import the signing certificate
@@ -178,6 +191,19 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked
 
+      # pad-bridge (the PS4/PS5 controller DLL) is its own crate: the launcher only builds it.
+      - name: Check pad-bridge's formatting
+        working-directory: pad-bridge
+        run: cargo fmt --check
+
+      - name: Lint pad-bridge
+        working-directory: pad-bridge
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test pad-bridge
+        working-directory: pad-bridge
+        run: cargo test --locked
+
       # AppImage tooling runs without FUSE on CI runners when extracted first.
       - name: Build the AppImage and .deb
         env:
@@ -266,6 +292,19 @@ jobs:
 
       - name: Test the launcher
         working-directory: src-tauri
+        run: cargo test --locked
+
+      # pad-bridge (the PS4/PS5 controller DLL) is its own crate: the launcher only builds it.
+      - name: Check pad-bridge's formatting
+        working-directory: pad-bridge
+        run: cargo fmt --check
+
+      - name: Lint pad-bridge
+        working-directory: pad-bridge
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test pad-bridge
+        working-directory: pad-bridge
         run: cargo test --locked
 
       # Optional. Without the secrets the app is ad-hoc signed and not notarized, so forks

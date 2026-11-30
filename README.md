@@ -182,6 +182,7 @@ The full text is in [LEGAL.md](LEGAL.md). The app shows it on first start and as
 - Hungarian translation by akosd127
 - What's new for project updates by neocromicon
 - Changes tab and save protection by Matartos
+- PS4 and PS5 controller support by donpolloasd
 - Safety feedback and the trust notice before a first install by [GTA SIX Whispers](https://x.com/GTA6Whisper)
 - VIctory by Marvisak and contributors
 - Project list and tracker from PortWatch, via VIPortLive

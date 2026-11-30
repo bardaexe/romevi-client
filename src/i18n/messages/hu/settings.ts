@@ -146,6 +146,12 @@ export default {
     access: "MI-ügynökök segítsége a fordításhoz",
     hint: "Alapból ki van kapcsolva. Az ügynökök naplókat olvashatnak, és jóváhagyásoddal javításokat alkalmazhatnak. Részletek a README „Agent tools” részében.",
   },
+  psPads: {
+    title: "PS4- és PS5-kontrollerek",
+    description: "A DualShock 4, a DualSense és a DualSense Edge minden projektben Xbox-kontrollerként működik, USB-n vagy Bluetooth-on, analóg karokkal, analóg ravaszokkal és rezgéssel. Nincs szükség Steam Inputra vagy DS4Windowsra.",
+    on: "PS4- és PS5-kontrollerek használata",
+    onHint: "Alapból kikapcsolva. Bekapcsolva a launcher minden Játék indításakor a saját xinput1_4.dll fájlját az általa telepített projektek programja mellé teszi (csak 64 bites programoknál); kikapcsolva minden projektből eltávolítja. A projekt saját xinput1_4.dll fájlját soha nem cseréli le. Ha a Steam Input vagy a DS4Windows is fut, a kontroller kétszer is megjelenhet.",
+  },
   controllerKeys: {
     title: "Kontroller gombkiosztása",
     description: "Ha nincs csatlakoztatva kontroller, a VIctory a billentyűzetet használja kontrollerként. Itt minden vezérlőhöz másik billentyűt rendelhetsz.",

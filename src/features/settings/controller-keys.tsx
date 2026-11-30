@@ -27,6 +27,24 @@ function isLetterOrDigit(code: number): boolean {
   return (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a)
 }
 
+/** PS4 and PS5 pads as Xbox pads (src-tauri/src/pad_bridge.rs); Windows launchers only. */
+export function PsPadsGroup() {
+  const t = useT()
+  const pads = useStore((s) => s.snap)!.settings.ps_pads
+  if (!pads.available) return null
+  return (
+    <Group title={t("settings.psPads.title")} description={t("settings.psPads.description")}>
+      <Row label={t("settings.psPads.on")} hint={t("settings.psPads.onHint")}>
+        <Switch
+          checked={pads.on}
+          onCheckedChange={(on) => void run({ type: "set_ps_pads", on })}
+          aria-label={t("settings.psPads.on")}
+        />
+      </Row>
+    </Group>
+  )
+}
+
 export function ControllerKeysGroup() {
   const t = useT()
   const keys = useStore((s) => s.snap)!.settings.controller_keys

@@ -144,6 +144,12 @@ export default {
     access: "Pozwól agentom AI pomagać przy kompilacjach",
     hint: "Domyślnie wyłączone. Agenci mogą czytać dzienniki, a po twoim potwierdzeniu nakładać łatki. Zobacz sekcję README „Agent tools”.",
   },
+  psPads: {
+    title: "Kontrolery PS4 i PS5",
+    description: "DualShock 4, DualSense i DualSense Edge działają jak kontrolery Xbox w każdym projekcie, przez USB lub Bluetooth, z analogowymi drążkami i spustami oraz wibracjami. Bez Steam Input ani DS4Windows.",
+    on: "Używaj kontrolerów PS4 i PS5",
+    onHint: "Domyślnie wyłączone. Po włączeniu przy każdym uruchomieniu (Graj) launcher umieszcza własny plik xinput1_4.dll obok programu każdego zainstalowanego przez siebie projektu (tylko programy 64-bitowe); wyłączenie usuwa go ze wszystkich projektów. Własny plik xinput1_4.dll projektu nigdy nie jest zastępowany. Gdy działa też Steam Input lub DS4Windows, kontroler może pojawić się dwa razy.",
+  },
   controllerKeys: {
     title: "Klawisze kontrolera",
     description: "Gdy żaden kontroler nie jest podłączony, VIctory odczytuje kontroler z klawiatury. Tutaj możesz przypisać dowolnemu przyciskowi inny klawisz.",

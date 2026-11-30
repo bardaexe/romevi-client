@@ -108,6 +108,11 @@ pub(crate) enum Action {
     SetControllerKeys {
         on: bool,
     },
+    /// Turns the PS4/PS5 controller bridge on or off (pad_bridge.rs). On applies at the next
+    /// Play; off takes the bridge away from every project at once.
+    SetPsPads {
+        on: bool,
+    },
     /// Gives a controller control another key; `key` None goes back to the layer's own.
     SetControllerKey {
         control: String,
@@ -601,6 +606,14 @@ impl App {
                 crate::controller_keys::configure(on, &self.saved.controller_key_bindings);
                 Value::Null
             }
+            Action::SetPsPads { on } => {
+                self.saved.ps_pads_on = on;
+                crate::pad_bridge::configure(on);
+                if !on {
+                    crate::pad_bridge::remove_placed(&super::workspace(), &[]);
+                }
+                Value::Null
+            }
             Action::SetControllerKey { control, key } => {
                 if crate::controller_keys::control(&control).is_none() {
                     return Err(format!("There is no controller control {control}."));
@@ -809,6 +822,10 @@ impl App {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 self.builds.0.remove(&ProjectBuilds::key(&repo));
+                crate::pad_bridge::remove_placed(
+                    &super::workspace(),
+                    &super::pad_bridge_roots(&repo),
+                );
                 self.saved.custom.retain(|q| q.repo != repo);
                 mark(&mut self.saved.favorites, &repo, false);
                 mark(&mut self.saved.watched, &repo, false);

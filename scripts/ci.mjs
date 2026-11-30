@@ -4,7 +4,8 @@
 // for any step that failed. ANSI colour codes are stripped.
 //
 // Usage:
-//   node scripts/ci.mjs                      run install, typecheck, i18n, ui-test, vite, fmt, clippy, test
+//   node scripts/ci.mjs                      run install, typecheck, i18n, ui-test, vite, fmt, clippy, test,
+//                                           and pad-bridge's fmt, clippy and test
 //   node scripts/ci.mjs --only typecheck,test
 //   node scripts/ci.mjs --tauri              also run the installer build
 //   node scripts/ci.mjs --keep-going         run every step even after a failure
@@ -31,6 +32,9 @@ const STEPS = [
   { id: "fmt", name: "cargo fmt", cmd: "cargo fmt --check", cwd: join(ROOT, "src-tauri"), optional: false },
   { id: "clippy", name: "clippy", cmd: "cargo clippy --all-targets --locked -- -D warnings", cwd: join(ROOT, "src-tauri"), optional: false },
   { id: "test", name: "cargo test", cmd: "cargo test --locked", cwd: join(ROOT, "src-tauri"), optional: false },
+  { id: "bridge-fmt", name: "pad-bridge fmt", cmd: "cargo fmt --check", cwd: join(ROOT, "pad-bridge"), optional: false },
+  { id: "bridge-clippy", name: "pad-bridge clippy", cmd: "cargo clippy --all-targets --locked -- -D warnings", cwd: join(ROOT, "pad-bridge"), optional: false },
+  { id: "bridge-test", name: "pad-bridge test", cmd: "cargo test --locked", cwd: join(ROOT, "pad-bridge"), optional: false },
   { id: "tauri", name: "tauri build", cmd: "pnpm tauri build", cwd: ROOT, optional: true },
 ];
 const STEP_IDS = STEPS.map((s) => s.id);

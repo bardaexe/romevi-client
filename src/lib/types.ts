@@ -310,6 +310,8 @@ export interface Snapshot {
     controller_keys: ControllerKeys
     /** VIctory-NVIDIA's mods folder; null where there is none (off Windows). */
     mods: ModsView | null
+    /** Off by default: PS4 and PS5 pads play as Xbox pads through the launcher's xinput1_4.dll (src-tauri/src/pad_bridge.rs). */
+    ps_pads: { on: boolean; available: boolean }
     /** Off by default: on, no prompt to share a session when one ends (sharing stays a click on its report). */
     never_ask_share?: boolean
   }
@@ -488,6 +490,7 @@ export type Action =
   | { type: "set_save_protection"; enabled: boolean }
   | { type: "set_agent_access"; enabled: boolean }
   | { type: "set_controller_keys"; on: boolean }
+  | { type: "set_ps_pads"; on: boolean }
   | { type: "set_controller_key"; control: string; key: number | null }
   | { type: "acknowledge"; id: ResponsibilityId }
   | { type: "trust_project"; repo: string }

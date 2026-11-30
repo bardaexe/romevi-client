@@ -110,6 +110,12 @@ export default {
     access: "Laisser les agents IA aider pour les builds",
     hint: "Désactivé par défaut. Les agents peuvent lire les journaux et, avec votre confirmation, appliquer des correctifs. Voir la section « Agent tools » du README.",
   },
+  psPads: {
+    title: "Manettes PS4 et PS5",
+    description: "Les DualShock 4, DualSense et DualSense Edge jouent comme des manettes Xbox dans tous les projets, en USB ou en Bluetooth, avec sticks et gâchettes analogiques et vibrations. Sans Steam Input ni DS4Windows.",
+    on: "Utiliser les manettes PS4 et PS5",
+    onHint: "Désactivé par défaut. Une fois activé, à chaque lancement le launcher place son propre xinput1_4.dll à côté du programme de chaque projet qu’il a installé (programmes 64 bits uniquement) ; le désactiver le retire de tous les projets. Un xinput1_4.dll fourni par le projet n’est jamais remplacé. Si Steam Input ou DS4Windows tourne aussi, la manette peut apparaître deux fois.",
+  },
   controllerKeys: {
     title: "Touches de manette",
     description: "VIctory lit une manette depuis le clavier quand aucune manette n’est branchée. Donnez ici une autre touche à n’importe laquelle de ses commandes.",

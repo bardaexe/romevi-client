@@ -23,6 +23,7 @@ mod known_problems;
 mod launcher;
 mod mods;
 mod notify;
+mod pad_bridge;
 mod patches;
 mod platform;
 mod play_stats;
