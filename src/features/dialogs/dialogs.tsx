@@ -14,6 +14,7 @@ import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { NoticeDialog } from "./notice-dialog"
+import { requestInstall, TrustDialog } from "./trust-dialog"
 
 /** Every dialog, opened from the store or by the launcher itself (a failed import, a move). */
 export function Dialogs() {
@@ -27,6 +28,7 @@ export function Dialogs() {
       <ImportDialog open={dialog?.kind === "import"} onClose={close} />
       {dialog?.kind === "uninstall" && <UninstallDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "setup" && <SetupDialog repo={dialog.repo} onClose={close} />}
+      {dialog?.kind === "trust" && <TrustDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "saves" && <SavesDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "presets" && <PresetsDialog repo={dialog.repo} choice={dialog.choice} onClose={close} />}
       <MoveDialog />
@@ -249,7 +251,7 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             onClick={() => {
               onClose()
               if (p.installed) void startPlay(p.repo)
-              else void run({ type: "install", repo: p.repo })
+              else requestInstall(p)
             }}
           >
             {p.installed ? t("common.play") : t("common.install")}

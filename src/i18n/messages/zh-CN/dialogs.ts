@@ -91,4 +91,17 @@ export default {
     exported: "存档已导出",
     needFiles: "请先在“设置”中选择你的游戏文件，才能开始游戏。",
   },
+  trust: {
+    title: "你信任这个项目吗？",
+    body: "安装会从 {source} 下载这个项目的源代码，构建后以你账户的权限在你的电脑上运行。VILauncher 不会审查任何项目，也不为任何项目担保。",
+    openSource: "查看源代码",
+    before: "安装前请注意",
+    points: {
+      check: "确认这就是你要的项目：将作者和链接与它发布的地方对照。",
+      changes: "作者随时可以修改代码，每次更新都会带入这些修改。今天值得信任的项目，明天可能就变了。",
+      fixes: "切勿运行评论或 issue 中作为“修复”发布的程序或 ZIP。VILauncher 从源代码构建，从不需要这类文件。",
+      unsure: "如果不确定，请先阅读代码，或等其他人反馈后再安装。",
+    },
+    accept: "我信任这个项目的作者，并且要构建和运行他们的代码。",
+  },
 } satisfies Translation<typeof en>

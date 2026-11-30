@@ -12,6 +12,7 @@ export type Dialog =
   | { kind: "import" }
   | { kind: "uninstall"; repo: string }
   | { kind: "setup"; repo: string }
+  | { kind: "trust"; repo: string }
   | { kind: "saves"; repo: string }
   | { kind: "presets"; repo: string; choice: PlayChoice }
   | { kind: "notice" }

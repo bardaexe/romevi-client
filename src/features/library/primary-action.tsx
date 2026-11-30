@@ -7,6 +7,7 @@ import { shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import type { PlayNext, Project, Snapshot } from "@/lib/types"
+import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { UpdateButton } from "./update-button"
 
 export type ActionState =
@@ -81,7 +82,7 @@ export function PrimaryAction({ project: p }: { project: Project }) {
       )
     case "install":
       return (
-        <Button variant="primary" size="lg" onClick={() => void run({ type: "install", repo: p.repo })}>
+        <Button variant="primary" size="lg" onClick={() => requestInstall(p)}>
           <Download /> {t("library.action.install")}
         </Button>
       )

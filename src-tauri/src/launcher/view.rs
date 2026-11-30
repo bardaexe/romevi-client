@@ -259,6 +259,8 @@ struct SettingsView {
     controller_keys: ControllerKeysView,
     mods: Option<ModsView>,
     acknowledged: Vec<String>,
+    /// Projects (repo) the player said they trust before their first install.
+    trusted: Vec<String>,
     /// The player's language choice; none: the system's.
     language: Option<String>,
 }
@@ -468,6 +470,7 @@ impl App {
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
                 acknowledged: self.saved.acknowledged.clone(),
+                trusted: self.saved.trusted.clone(),
                 language: self.saved.language.clone(),
             },
             files: FilesView {

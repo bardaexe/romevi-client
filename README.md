@@ -180,6 +180,7 @@ The full text is in [LEGAL.md](LEGAL.md). The app shows it on first start and as
 - Save picker, checkpoints, presets and build tracking by TheGameOnAddict
 - Brazilian Portuguese translation, and renamed VIctory programs, by ySKELLETONX
 - Hungarian translation by akosd127
+- Safety feedback and the trust notice before a first install by [GTA SIX Whispers](https://x.com/GTA6Whisper)
 - VIctory by Marvisak and contributors
 - Project list and tracker from PortWatch, via VIPortLive
 - Fonts: Inter and Schibsted Grotesk (SIL Open Font License), Yellowtail (Apache License 2.0), via Fontsource

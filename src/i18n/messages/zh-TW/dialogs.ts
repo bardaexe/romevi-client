@@ -91,4 +91,17 @@ export default {
     exported: "存檔已匯出",
     needFiles: "請先在「設定」中選擇你的遊戲檔案，才能開始遊戲。",
   },
+  trust: {
+    title: "你信任這個專案嗎？",
+    body: "安裝會從 {source} 下載這個專案的原始碼，建置後以你帳戶的權限在你的電腦上執行。VILauncher 不會審查任何專案，也不為任何專案擔保。",
+    openSource: "查看原始碼",
+    before: "安裝前請注意",
+    points: {
+      check: "確認這就是你要的專案：將作者和連結與它公布的地方對照。",
+      changes: "作者隨時可以修改程式碼，每次更新都會帶入這些修改。今天值得信任的專案，明天可能就變了。",
+      fixes: "切勿執行留言或 issue 中當作「修正」發布的程式或 ZIP。VILauncher 從原始碼建置，從不需要這類檔案。",
+      unsure: "如果不確定，請先閱讀程式碼，或等其他人回報後再安裝。",
+    },
+    accept: "我信任這個專案的作者，並且要建置和執行他們的程式碼。",
+  },
 } satisfies Translation<typeof en>
