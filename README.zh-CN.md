@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/banner.png" alt="VILauncher，由 VIPortLive 制作" width="960">
+  <img src="assets/banner.png" alt="VILauncher 2.0：安装、更新和游玩社区游戏项目。背景为 Rockstar Games 的 GTA VI 美术图。" width="960">
 </h1>
 
 <p align="center">

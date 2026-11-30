@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/banner.png" alt="VILauncher by VIPortLive" width="960">
+  <img src="assets/banner.png" alt="VILauncher 2.0: install, update and play community game projects. Shown over GTA VI art by Rockstar Games." width="960">
 </h1>
 
 <p align="center">
@@ -119,7 +119,7 @@ chmod +x VILauncher_*_amd64.AppImage
 | ![The Share this session dialog: a public GitHub issue, what is in it, and the exact text](assets/screenshots/share-session.png) | ![Settings, Appearance: the Dark and Light looks, Import a look, Language and the library background picker](assets/screenshots/settings-appearance.png) |
 | *Share this session…* | Settings → Appearance |
 
-The screenshots use example data from the browser mock, not a real PC or account. The GTA VI key art and logo on the library page belong to Rockstar Games and are shown only to identify the game; see [assets/gta6-src](assets/gta6-src/README.md).
+The screenshots use example data from the browser mock, not a real PC or account. The GTA VI key art and logo on the banner and the library page belong to Rockstar Games and are shown only to identify the game; see [assets/gta6-src](assets/gta6-src/README.md).
 
 ## Requirements
 
