@@ -6,8 +6,10 @@ use serde::Serialize;
 
 /// Where VILauncher's own problems are reported.
 pub(crate) const LAUNCHER_REPO: &str = "dazacode/vilauncher";
-/// The longest body put in the link; GitHub refuses links that are too long.
-const LINK_BODY_LIMIT: usize = 6000;
+/// The longest issue link, encoded. Windows does not take a much longer link as
+/// a web address and opens the Documents folder instead (issue #104), so the
+/// link holds the end of the log and the full report goes on the clipboard.
+pub(crate) const LINK_LIMIT: usize = 2000;
 /// The last lines of the log that go in the report.
 const LOG_LINES: usize = 150;
 
@@ -124,7 +126,11 @@ fn cut(text: &str, limit: usize) -> &str {
 }
 
 pub(crate) fn make(f: &Facts) -> Report {
-    let scrubbed: Vec<String> = f.log.iter().map(|line| scrub(line, &f.private)).collect();
+    let scrubbed: Vec<String> = f
+        .log
+        .iter()
+        .map(|line| scrub(&plain(line), &f.private))
+        .collect();
     let tail = &scrubbed[scrubbed.len().saturating_sub(LOG_LINES)..];
     let stage = scrub(f.stage, &f.private);
     let title = format!("{}: {}", f.project, cut(stage.trim(), 120));
@@ -139,31 +145,85 @@ pub(crate) fn make(f: &Facts) -> Report {
         .ram_gb
         .map(|g| format!("{g} GB"))
         .unwrap_or_else(|| "not found".to_string());
-    let text = format!(
+    let head = format!(
         "## What happened\n<!-- What did you do, and what did you expect? -->\n\n\
          ## Launcher\n- VILauncher {}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
-         ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n\
-         ## Log (last {} lines)\n```text\n{}\n```\n",
+         ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n",
         env!("CARGO_PKG_VERSION"),
         scrub(f.project, &f.private),
         scrub(f.repo, &f.private),
+    );
+    let text = format!(
+        "{head}## Log (last {} lines)\n```text\n{}\n```\n",
         tail.len(),
         tail.join("\n"),
     );
-    let link_body = {
-        let short = cut(&text, LINK_BODY_LIMIT);
-        if short.len() < text.len() {
-            format!("{short}\n\n_The log was cut for this link. Paste the full report from Copy report if it helps._")
-        } else {
-            text.clone()
-        }
-    };
+    let link_body = link_body(&head, tail, &title);
     Report {
         launcher_url: issue_url(LAUNCHER_REPO, &title, &link_body).unwrap_or_default(),
         build_url: github_repo(f.repo).and_then(|r| issue_url(r, &title, &link_body)),
         title,
         text,
     }
+}
+
+/// What the issue link says when the whole log does not fit in it.
+const CUT_NOTE: &str =
+    "_The full report, with the whole log, is on your clipboard: paste it here in place of this one._";
+
+/// The body for the issue link: the facts and as many of the last log lines as keep the
+/// link to either repo (up to the longest name GitHub allows) within `LINK_LIMIT`.
+fn link_body(head: &str, tail: &[String], title: &str) -> String {
+    let repo = format!("{}/{}", "o".repeat(39), "n".repeat(100));
+    let fits = |body: &str| issue_url(&repo, title, body).is_some_and(|u| u.len() <= LINK_LIMIT);
+    let whole = format!(
+        "{head}## Log (last {} lines)\n```text\n{}\n```\n",
+        tail.len(),
+        tail.join("\n")
+    );
+    if fits(&whole) {
+        return whole;
+    }
+    // Lines from the end while they fit: the stop is nearly always in the last lines.
+    let body = |kept: usize| {
+        format!(
+            "{head}## Log (last {kept} of {} lines)\n```text\n{}\n```\n\n{CUT_NOTE}\n",
+            tail.len(),
+            tail[tail.len() - kept..].join("\n")
+        )
+    };
+    let mut kept = 0;
+    while kept < tail.len() && fits(&body(kept + 1)) {
+        kept += 1;
+    }
+    let short = body(kept);
+    if fits(&short) {
+        short
+    } else {
+        // Facts too long for a link (a long GPU list, say): the note alone.
+        CUT_NOTE.to_string()
+    }
+}
+
+/// `line` without terminal colour codes (`ESC [ ... letter`), which read as noise on GitHub.
+fn plain(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        if chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The last lines of the project's job log that go in the diagnostic summary.
@@ -320,8 +380,61 @@ mod tests {
         let log: Vec<String> = (0..2000).map(|i| format!("line {i} ünïcode")).collect();
         let report = make(&facts(&log, "owner/victory"));
         assert!(report.text.contains("line 1999"));
-        assert!(!report.launcher_url.contains("line 1999"));
-        assert!(report.launcher_url.len() < 12_000);
+        assert!(report.launcher_url.len() <= LINK_LIMIT);
+        // The link keeps the last lines, where the stop is, and says where the rest is.
+        let body = body_of(&report.launcher_url);
+        assert!(body.contains("line 1999"), "{body}");
+        assert!(!body.contains("line 1849"), "{body}");
+        assert!(body.contains("on your clipboard"));
+        assert!(body.contains("- Memory: 16 GB"));
+    }
+
+    fn body_of(url: &str) -> String {
+        url::Url::parse(url)
+            .unwrap()
+            .query_pairs()
+            .find(|(k, _)| k == "body")
+            .unwrap()
+            .1
+            .into_owned()
+    }
+
+    #[test]
+    fn links_stay_short_and_encoded_for_a_log_full_of_colour_codes() {
+        // Issue #104: a long link full of escaped colour codes opened Documents on Windows.
+        let log: Vec<String> = (0..150)
+            .map(|i| {
+                format!("\x1b[2m2026-11-30T00:01:46Z\x1b[0m \x1b[32m INFO\x1b[0m line {i} & 50% #x ?a=b \"q\"")
+            })
+            .collect();
+        let repo = format!("{}/{}", "o".repeat(39), "n".repeat(100));
+        let report = make(&facts(&log, &repo));
+        for url in [&report.launcher_url, report.build_url.as_ref().unwrap()] {
+            assert!(url.len() <= LINK_LIMIT, "{}", url.len());
+            assert!(url.is_ascii());
+            assert!(
+                !url.chars()
+                    .any(|c| c.is_whitespace() || c.is_control() || c == '"'),
+                "{url}"
+            );
+            let body = body_of(url);
+            assert!(body.contains("line 149 & 50% #x ?a=b \"q\""), "{body}");
+            assert!(!body.contains('\u{1b}'));
+        }
+        assert!(!report.text.contains('\u{1b}'));
+        assert!(report
+            .text
+            .contains("\n2026-11-30T00:01:46Z  INFO line 0 &"));
+    }
+
+    #[test]
+    fn a_short_log_goes_in_the_link_whole() {
+        let log = vec!["ERROR: missing".to_string()];
+        let report = make(&facts(&log, "owner/victory"));
+        assert!(report.launcher_url.len() <= LINK_LIMIT);
+        let body = body_of(&report.launcher_url);
+        assert!(!body.contains("clipboard"));
+        assert!(body.contains("## Log (last 1 lines)\n```text\nERROR: missing\n```"));
     }
 
     #[test]

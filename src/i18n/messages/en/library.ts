@@ -283,6 +283,7 @@ export default {
     to: "Report to {name}",
     copy: "Copy report",
     copied: "Report copied",
+    opened: "The issue opened with the end of the log. The full report is on your clipboard: paste it into the issue if it helps.",
   },
   activity: {
     nothing: "Nothing running",

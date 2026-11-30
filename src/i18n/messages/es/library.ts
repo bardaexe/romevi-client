@@ -277,6 +277,7 @@ export default {
     to: "Reportar a {name}",
     copy: "Copiar reporte",
     copied: "Reporte copiado",
+    opened: "El issue se abrió con el final del registro. El reporte completo está en el portapapeles: pégalo en el issue si sirve.",
   },
   activity: {
     nothing: "Nada en ejecución",

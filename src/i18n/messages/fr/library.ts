@@ -277,6 +277,7 @@ export default {
     to: "Signaler à {name}",
     copy: "Copier le rapport",
     copied: "Rapport copié",
+    opened: "Le ticket s’est ouvert avec la fin du journal. Le rapport complet est dans le presse-papiers : collez-le dans le ticket si besoin.",
   },
   activity: {
     nothing: "Rien en cours",

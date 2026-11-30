@@ -23,6 +23,22 @@ function ReportBar({ project }: { project: Project }) {
       setBusy(false)
     }
   }
+  /**
+   * The link holds the end of the log only (a long link opened Documents on Windows, #104):
+   * the full report goes on the clipboard first, to paste into the issue.
+   */
+  const report = async (url: (r: ReportView) => string | null) => {
+    const r = await fetchReport()
+    const link = r && url(r)
+    if (!r || !link) return
+    const copied = await copyText(r.text).then(() => true, () => false)
+    try {
+      await openUrl(link)
+      if (copied) toast.success(t("library.report.opened"))
+    } catch (error) {
+      toast.error(String(error))
+    }
+  }
   return (
     <div className="space-y-2 rounded-lg border border-line bg-fill-1 p-3">
       <p className="text-caption text-fg-2">{t("library.report.text")}</p>
@@ -31,10 +47,7 @@ function ReportBar({ project }: { project: Project }) {
           size="sm"
           variant="ghost"
           disabled={busy}
-          onClick={async () => {
-            const r = await fetchReport()
-            if (r) void openUrl(r.launcher_url)
-          }}
+          onClick={() => void report((r) => r.launcher_url)}
         >
           {t("library.report.to", { name: "VILauncher" })}
         </Button>
@@ -43,10 +56,7 @@ function ReportBar({ project }: { project: Project }) {
             size="sm"
             variant="ghost"
             disabled={busy}
-            onClick={async () => {
-              const r = await fetchReport()
-              if (r?.build_url) void openUrl(r.build_url)
-            }}
+            onClick={() => void report((r) => r.build_url)}
           >
             {t("library.report.to", { name: project.name })}
           </Button>

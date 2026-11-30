@@ -276,6 +276,7 @@ export default {
     to: "回報給 {name}",
     copy: "複製回報內容",
     copied: "已複製回報內容",
+    opened: "已開啟問題頁面，附有日誌結尾。完整回報內容已複製到剪貼簿，如有需要可貼到問題中。",
   },
   activity: {
     nothing: "目前沒有執行中的工作",

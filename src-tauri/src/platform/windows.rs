@@ -15,6 +15,50 @@ pub(super) fn hide_window(c: &mut Command) {
     c.creation_flags(CREATE_NO_WINDOW);
 }
 
+/// Opens a web link in the default browser with ShellExecuteW, the way the shell opens one.
+/// `explorer.exe <link>` took a link it could not read as one (a long one, say) for a folder
+/// and opened Documents (issue #104). The call runs on its own thread, set up for COM as
+/// ShellExecute asks, and waits for the answer.
+pub(super) fn open_url(url: &str) -> Result<(), String> {
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (verb, file) = (wide("open"), wide(url));
+    std::thread::spawn(move || {
+        // SAFETY: both strings are NUL-terminated and outlive the call; COM is set up and
+        // torn down on this thread alone.
+        let code = unsafe {
+            let com = CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            );
+            let result = ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            ) as isize;
+            if com >= 0 {
+                CoUninitialize();
+            }
+            result
+        };
+        // Above 32 is success; the rest are error codes.
+        if code > 32 {
+            Ok(())
+        } else {
+            Err(format!("ShellExecute error {code}"))
+        }
+    })
+    .join()
+    .unwrap_or_else(|_| Err("ShellExecute stopped".to_string()))
+}
+
 /// The commit limit and the commit in use, from GetPerformanceInfo (psapi.dll).
 pub(super) fn commit_charge() -> Option<super::CommitCharge> {
     use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
