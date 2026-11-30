@@ -1,18 +1,18 @@
-import { BadgeCheck, Copy, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ExternalLink, MoreHorizontal } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
 import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
 import { toast } from "sonner"
 import { useT } from "@/i18n"
-import { copyText, openUrl } from "@/lib/api"
+import { openUrl } from "@/lib/api"
 import { fps, gpuText } from "@/lib/format"
-import { run, useAlias, useStore } from "@/lib/store"
+import { useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ActionNote, PrimaryAction } from "./primary-action"
-import { useUpdateWarning } from "./update-button"
+import { ProjectMenuItems } from "./project-menu"
 
 /**
  * The summary's first sentence, whole, or nothing: never cut mid-word. Too
@@ -107,13 +107,6 @@ function Stats({ project: p }: { project: Project }) {
 
 function MoreMenu({ project: p }: { project: Project }) {
   const t = useT()
-  const open = useStore((s) => s.open)
-  const screenshot = useStore((s) => s.screenshot)
-  const jobRunning = useStore((s) => s.snap!.job.running)
-  const busy = useStore((s) => s.snap!.job.running || s.snap!.active_builds > 0)
-  const include60 = useStore((s) => s.snap!.settings.include_exact_60_fps)
-  const filesOk = useStore((s) => s.snap!.files.ok)
-  const warning = useUpdateWarning(p.repo)
   return (
     <Menu>
       <Tooltip label={t("library.hero.more")}>
@@ -124,60 +117,8 @@ function MoreMenu({ project: p }: { project: Project }) {
         </MenuTrigger>
       </Tooltip>
       <MenuContent>
-        {p.playtime && (
-          <>
-            <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>
-              {t("library.hero.resetPersonalFps")}
-            </MenuItem>
-            <MenuItem onSelect={() => void run({ type: "set_include_exact60_fps", include: !include60 })}>
-              {t(include60 ? "library.hero.exclude60Fps" : "library.hero.include60Fps")}
-            </MenuItem>
-          </>
-        )}
-        {p.installed && p.kind === "git" && (
-          <MenuItem disabled={p.checking} onSelect={() => void run({ type: "check_repo", repo: p.repo })}>
-            <RefreshCw /> {t("library.menu.checkUpdates")}
-          </MenuItem>
-        )}
-        {p.installed && !p.standalone && p.kind !== "local" && (
-          <MenuItem disabled={busy || !filesOk} onSelect={() => void run({ type: "warm", repo: p.repo })}>
-            <Wrench /> {t("library.menu.warm")}
-          </MenuItem>
-        )}
-        {p.installed && p.kind === "git" && (
-          <MenuItem disabled={jobRunning || !!p.build_job?.running} onSelect={warning.ask}>
-            <RotateCcw /> {t("library.menu.reinstall")}
-          </MenuItem>
-        )}
-        {!screenshot && (
-          <MenuItem onSelect={() => void run({ type: "open", what: "project_folder", repo: p.repo })} disabled={!p.installed}>
-            <FolderOpen /> {t("library.menu.showInFolder")}
-          </MenuItem>
-        )}
-        {p.web_url && !screenshot && (
-          <MenuItem
-            onSelect={() =>
-              copyText(p.web_url!)
-                .then(() => toast.success(t("library.menu.linkCopied")))
-                .catch((error) => toast.error(String(error)))
-            }
-          >
-            <Copy /> {t("library.menu.copyLink")}
-          </MenuItem>
-        )}
-        {(p.installed && p.kind !== "local") || p.custom ? <MenuSeparator /> : null}
-        {p.installed && p.kind !== "local" && (
-          <MenuItem tone="danger" disabled={busy} onSelect={() => open({ kind: "uninstall", repo: p.repo })}>
-            <Trash2 /> {t("library.menu.uninstall")}
-          </MenuItem>
-        )}
-        {p.custom && p.kind === "git" && (
-          <MenuItem tone="danger" onSelect={() => void run({ type: "remove_custom", repo: p.repo }, t("library.menu.removed"))}>
-            <X /> {t("library.menu.remove")}
-          </MenuItem>
-        )}
+        <ProjectMenuItems project={p} />
       </MenuContent>
-      {warning.dialog}
     </Menu>
   )
 }

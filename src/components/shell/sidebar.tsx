@@ -4,22 +4,25 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "
 import { Popover } from "radix-ui"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
+import { ContextMenuOn } from "@/components/ui/menu"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { assess, mainGpu, SORTS, sortLabel, sortProjects, withSpec } from "@/lib/compat"
+import { assess, mainGpu, SORTS, sortLabel, withSpec } from "@/lib/compat"
 import { openUrl, platformName } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import type { Project, Snapshot, SystemInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { ProjectMenuItems } from "@/features/library/project-menu"
 import { Brand } from "./brand"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { JobCard } from "./job-card"
+import { sidebarGroups } from "./sidebar-groups"
 import { Bone, SidebarSkeleton } from "./skeleton"
 
 const ROW = "[data-row]"
@@ -51,7 +54,7 @@ export function Sidebar() {
   const query = screenshot ? "" : search.trim().toLowerCase()
   const filter = snap?.settings.gpu_filter ?? 0
   const loading = !snap || snap.list.status === "loading"
-  const sections = useMemo(() => (snap ? group(snap, query, filter) : []), [snap?.list, snap?.custom, snap?.settings, query, filter])
+  const sections = useMemo(() => (snap ? sidebarGroups(snap, query, filter) : []), [snap?.list, snap?.custom, snap?.settings, query, filter])
   const order = sections.flatMap((s) => s.rows.map((p) => p.repo))
   const active = cursor && order.includes(cursor) ? cursor : snap?.selected && order.includes(snap.selected) ? snap.selected : order[0]
   // Worked out once for the whole list; unchanged parts of a snapshot keep their objects, so this holds between snapshots.
@@ -173,29 +176,6 @@ export function Sidebar() {
       </div>
     </aside>
   )
-}
-
-/**
- * The sidebar's groups: your repos, installed builds, and every other build in the list's order.
- * There is no "recommended" group: fit is judged from memory figures that authors report, which
- * are too new and too uneven to rank builds on. A build that doesn't fit still shows its warning.
- */
-function group(snap: Pick<Snapshot, "list" | "custom" | "settings">, query: string, filter: number) {
-  const s = snap.settings
-  const keep = (p: Project) => {
-    const text = !query || p.name.toLowerCase().includes(query) || p.repo.toLowerCase().includes(query)
-    const card = (name: string) => p.custom || p.gpu.some((g) => g.toLowerCase() === name)
-    const tier = p.custom || s.list_tier === 0 || p.listing.tier === (s.list_tier === 1 ? "tracked" : "watchlist")
-    // Taken-down projects are hidden unless the player turns them on. An installed copy is always shown.
-    const taken = s.show_nuked || !p.listing.nuked || p.installed
-    return text && tier && taken && (filter === 1 ? card("nvidia") : filter === 2 ? card("amd") : true)
-  }
-  const listed = sortProjects(snap.list.items.filter(keep), s.list_sort)
-  return [
-    { id: "custom" as const, rows: sortProjects(snap.custom.filter(keep), s.list_sort) },
-    { id: "installed" as const, rows: listed.filter((p) => p.installed) },
-    { id: "all" as const, rows: listed.filter((p) => !p.installed) },
-  ].filter((s) => s.rows.length > 0)
 }
 
 /** Filter, sort and the list's options, in one menu. Every choice is kept in the launcher's settings. */
@@ -439,7 +419,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
     const detail = verdict.warning ?? (p.gpu.length ? gpuText(p.gpu) : null)
     line = [f != null ? `${f} fps` : null, detail].filter(Boolean).join(" · ") || t("shell.row.notMeasured")
   }
-  return (
+  const row = (
     <button
       type="button"
       data-row
@@ -477,6 +457,8 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
       )}
     </button>
   )
+  // Right click: the project's menu, as under "..." on its page, plus Update.
+  return <ContextMenuOn items={<ProjectMenuItems project={p} withUpdate />}>{row}</ContextMenuOn>
 })
 
 /** A project name that shows itself whole in a tooltip when the row cuts it short. */

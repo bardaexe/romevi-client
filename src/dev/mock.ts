@@ -54,6 +54,8 @@ const state = {
   addons: new Map<string, Set<string>>(),
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
+  favorites: new Set<string>(params.get("favorites")?.split(",")),
+  watched: new Set<string>(params.get("watched")?.split(",")),
   warm: false,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
@@ -90,6 +92,8 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
   return {
     ...s,
+    favorite: state.favorites.has(s.repo),
+    watched: state.watched.has(s.repo),
     personal_fps: installed && !state.resetPersonalFps.has(s.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
     build_job: null,
@@ -289,6 +293,14 @@ async function act(a: Action): Promise<unknown> {
         state.log.push("Finished release profile")
         changed()
       }, 3200)
+      break
+    case "set_favorite":
+      if (a.on) state.favorites.add(a.repo)
+      else state.favorites.delete(a.repo)
+      break
+    case "set_watched":
+      if (a.on) state.watched.add(a.repo)
+      else state.watched.delete(a.repo)
       break
     case "play":
       return { next: "saves" }

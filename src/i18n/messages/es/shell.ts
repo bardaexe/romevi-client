@@ -19,6 +19,8 @@ export default {
     showAllCards: "Mostrar todas las tarjetas",
     import: "Importar un repo o compilación",
     sections: {
+      favorites: "Favoritos",
+      watched: "Seguidos",
       custom: "Tus repos",
       installed: "Instalados",
       all: "Todos los proyectos",

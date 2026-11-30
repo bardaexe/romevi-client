@@ -24,6 +24,10 @@ export default {
     madeFor: "Célhardver",
   },
   menu: {
+    favorite: "Hozzáadás a kedvencekhez",
+    unfavorite: "Eltávolítás a kedvencek közül",
+    watch: "Figyelés",
+    unwatch: "Figyelés leállítása",
     checkUpdates: "Frissítések keresése",
     warm: "Shaderek előkészítése",
     reinstall: "Újratelepítés",

@@ -24,6 +24,10 @@ export default {
     madeFor: "Feito para",
   },
   menu: {
+    favorite: "Adicionar aos favoritos",
+    unfavorite: "Remover dos favoritos",
+    watch: "Acompanhar",
+    unwatch: "Parar de acompanhar",
     checkUpdates: "Procurar atualizações",
     warm: "Preparar shaders",
     reinstall: "Reinstalar",

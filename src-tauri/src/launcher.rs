@@ -155,6 +155,13 @@ pub(crate) struct Saved {
     /// Without one, the project's own branch from the feed is used.
     branches: Vec<(String, String)>,
     selected: Option<String>,
+    /// Favourite projects, by `project_key`: a group at the top of the sidebar.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    favorites: Vec<String>,
+    /// Projects the player watches (to install later, say), by `project_key`: a group
+    /// under the favourites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    watched: Vec<String>,
     custom: Vec<Project>,
     /// Installed projects as the list last had them, kept after VIPortLive drops or takes them down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1085,6 +1092,36 @@ pub(crate) fn valid_branch(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
+}
+
+/// Adds `repo` to a list of projects (favourites, watched) or takes it off; adding twice keeps one.
+fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
+    let key = project_key(repo);
+    list.retain(|marked| *marked != key);
+    if on {
+        list.push(key);
+    }
+}
+
+#[test]
+fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
+    let mut favorites = Vec::new();
+    mark(&mut favorites, "Owner/Build", true);
+    mark(&mut favorites, "owner/build", true);
+    mark(&mut favorites, "https://example.com/A.git", true);
+    assert_eq!(favorites, ["owner/build", "https://example.com/A.git"]);
+    mark(&mut favorites, "OWNER/build", false);
+    mark(&mut favorites, "owner/unknown", false);
+    assert_eq!(favorites, ["https://example.com/A.git"]);
+    // Settings written before favourites and watched existed still load, and an
+    // empty list is not written.
+    let saved: Saved = serde_json::from_str("{}").unwrap();
+    assert!(saved.favorites.is_empty() && saved.watched.is_empty());
+    let json = serde_json::to_string(&saved).unwrap();
+    assert!(
+        !json.contains("favorites") && !json.contains("watched"),
+        "{json}"
+    );
 }
 
 fn project_key(repo: &str) -> String {

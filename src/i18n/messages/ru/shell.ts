@@ -19,6 +19,8 @@ export default {
     showAllCards: "Показать все видеокарты",
     import: "Импортировать проект",
     sections: {
+      favorites: "Избранное",
+      watched: "Отслеживаемые",
       custom: "Ваши репозитории",
       installed: "Установленные",
       all: "Все проекты",

@@ -24,6 +24,10 @@ export default {
     madeFor: "適用顯示卡",
   },
   menu: {
+    favorite: "加入我的最愛",
+    unfavorite: "從我的最愛移除",
+    watch: "關注",
+    unwatch: "取消關注",
     checkUpdates: "檢查更新",
     warm: "預先編譯著色器",
     reinstall: "重新安裝",

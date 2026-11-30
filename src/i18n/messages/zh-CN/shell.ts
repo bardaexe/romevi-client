@@ -19,6 +19,8 @@ export default {
     showAllCards: "显示所有显卡",
     import: "导入仓库或构建版本",
     sections: {
+      favorites: "收藏",
+      watched: "已关注",
       custom: "你的仓库",
       installed: "已安装",
       all: "全部项目",

@@ -97,6 +97,10 @@ export interface Project {
   build_job: Snapshot["job"] | null
   render: number | null
   verified: boolean
+  /** The player marked it as a favourite. */
+  favorite: boolean
+  /** The player watches it. */
+  watched: boolean
   summary: string
   /** What works, from the tracker. */
   highlights: string[]
@@ -383,6 +387,8 @@ export type Action =
   | { type: "check_repo"; repo: string }
   | { type: "install"; repo: string }
   | { type: "later"; repo: string; remote: string }
+  | { type: "set_favorite"; repo: string; on: boolean }
+  | { type: "set_watched"; repo: string; on: boolean }
   | { type: "play"; repo: string }
   | { type: "confirm_preset"; repo: string; index: number | null }
   | { type: "start_with_save"; repo: string; choice: SaveChoice }
