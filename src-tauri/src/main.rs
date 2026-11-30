@@ -197,6 +197,13 @@ fn main() {
             if let Some(window) = tauri_app.get_webview_window("main") {
                 glass(&window);
             }
+            // A queue of projects (bulk actions) goes on while the window is minimised and asks
+            // for no snapshot.
+            let handle = tauri_app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                handle.state::<Shared>().app.lock().unwrap().advance_bulk();
+            });
             // The launcher looks for updates of installed projects on its own, every few minutes.
             let handle = tauri_app.handle().clone();
             std::thread::spawn(move || loop {

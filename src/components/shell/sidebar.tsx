@@ -1,10 +1,10 @@
-import { BadgeCheck, LayoutGrid, Plus, Search, Settings2, SlidersHorizontal } from "lucide-react"
+import { BadgeCheck, CheckCircle2, LayoutGrid, Plus, Search, Settings2, SlidersHorizontal } from "lucide-react"
 import { motion } from "motion/react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Popover } from "radix-ui"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
-import { ContextMenuOn } from "@/components/ui/menu"
+import { ContextMenuOn, MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils"
 import { ProjectMenuItems } from "@/features/library/project-menu"
 import { Brand } from "./brand"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
+import { BulkCard, PickBar, SelectionMenuItems, UpdateAll } from "./bulk"
+import { pickable } from "./bulk-targets"
 import { JobCard } from "./job-card"
 import { sidebarGroups } from "./sidebar-groups"
 import { Bone, SidebarSkeleton } from "./skeleton"
@@ -136,6 +138,7 @@ export function Sidebar() {
             <Button size="sm" className="mt-2" onClick={() => void run({ type: "refresh_projects" })}>{t("common.retry")}</Button>
           </div>
         )}
+        {snap && !query && <UpdateAll />}
         {snap &&
           sections.map((s) => (
             <Section key={s.id} title={t(`shell.list.sections.${s.id}`)}>
@@ -167,6 +170,8 @@ export function Sidebar() {
       </div>
       <div className="space-y-2 border-t border-line px-2 py-3">
         <LauncherUpdate />
+        <PickBar />
+        <BulkCard />
         <JobCard />
         {!screenshot && (
           <Button variant="ghost" size="sm" className="w-full justify-start gap-3 px-2" onClick={() => open({ kind: "import" })}>
@@ -395,6 +400,10 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
   const t = useT()
   const alias = useAlias()(p)
   const setView = useStore((s) => s.setView)
+  const picked = useStore((s) => s.picked.includes(p.repo))
+  // Right click on one of several picked rows: the menu is the selection's.
+  const ofSelection = useStore((s) => picked && s.picked.length > 1)
+  const togglePick = useStore((s) => s.togglePick)
   const working = !!job?.running
   let line: React.ReactNode
   let tone = "text-fg-3"
@@ -426,7 +435,13 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onFocus(p.repo)}
       aria-current={selected ? "true" : undefined}
-      onClick={() => {
+      aria-description={picked ? t("shell.bulk.picked", { count: 1 }) : undefined}
+      onClick={(e) => {
+        // Ctrl (or Cmd) + click picks projects for a bulk action.
+        if ((e.ctrlKey || e.metaKey) && pickable(p)) {
+          togglePick(p.repo)
+          return
+        }
         // A taken-down project has nothing to install: its page on VIPortLive explains it. An installed copy still plays.
         if (p.listing.nuked && !p.installed) {
           void openUrl(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
@@ -441,7 +456,10 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
         <motion.span layoutId="sidebar-pick" className="absolute inset-0 rounded-md bg-fill-3" transition={{ type: "spring", duration: 0.28, bounce: 0.1 }} />
       )}
       <span className="absolute inset-0 rounded-md transition-colors duration-150 group-hover:bg-fill-1 group-active:bg-fill-2" />
-      <ProjectAvatar project={p} owner={alias.owner} size={32} className="relative" />
+      <span className="relative shrink-0">
+        <ProjectAvatar project={p} owner={alias.owner} size={32} />
+        {picked && <CheckCircle2 aria-hidden className="absolute -right-1 -bottom-1 size-4 rounded-full bg-accent text-white" />}
+      </span>
       <span className="relative min-w-0 flex-1">
         <span className="flex items-center gap-1">
           <Name text={alias.name} className={selected ? "text-fg" : "text-fg/90"} />
@@ -458,7 +476,22 @@ const Row = memo(function Row({ project: p, selected, job, system, site, tabbabl
     </button>
   )
   // Right click: the project's menu, as under "..." on its page, plus Update.
-  return <ContextMenuOn items={<ProjectMenuItems project={p} withUpdate />}>{row}</ContextMenuOn>
+  const items = ofSelection ? (
+    <SelectionMenuItems />
+  ) : (
+    <>
+      <ProjectMenuItems project={p} withUpdate />
+      {pickable(p) && (
+        <>
+          <MenuSeparator />
+          <MenuItem onSelect={() => togglePick(p.repo)}>
+            <CheckCircle2 /> {t(picked ? "shell.bulk.unpick" : "shell.bulk.pick")}
+          </MenuItem>
+        </>
+      )}
+    </>
+  )
+  return <ContextMenuOn items={items}>{row}</ContextMenuOn>
 })
 
 /** A project name that shows itself whole in a tooltip when the row cuts it short. */

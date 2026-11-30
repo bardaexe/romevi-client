@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
+mod bulk;
+#[cfg(all(test, windows))]
+mod bulk_tests;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -977,6 +980,8 @@ pub(crate) struct App {
     pub(crate) job: Arc<Mutex<Job>>,
     builds: ProjectBuilds,
     next_generation: u64,
+    /// The same job for several projects, one after another (bulk.rs).
+    pub(crate) bulk: Option<bulk::Bulk>,
     files: Vec<(&'static str, bool)>,
     files_for: String,
     /// A new install folder waiting for "move the projects there?" (from, to).
@@ -2015,12 +2020,9 @@ impl App {
         });
     }
 
-    pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
-        crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
-        if saved.render_scale <= 0.0 {
-            saved.render_scale = 0.5;
-        }
-        let mut app = App {
+    /// The launcher's state alone: nothing is looked up, on disk or online.
+    fn without_background(ctx: Ctx, saved: Saved) -> App {
+        App {
             saved,
             updater: updater::Updater::default(),
             streamline: Arc::new(Mutex::new(crate::streamline::Fetch::default())),
@@ -2028,6 +2030,7 @@ impl App {
             job: Arc::new(Mutex::new(Job::default())),
             builds: ProjectBuilds::default(),
             next_generation: 0,
+            bulk: None,
             files: Vec::new(),
             files_for: String::new(),
             pending_move: None,
@@ -2040,12 +2043,20 @@ impl App {
             last_auto_check: None,
             started: Instant::now(),
             find_error: None,
-            ctx: ctx.clone(),
+            ctx,
             installed_cache: Mutex::new(std::collections::HashMap::new()),
             reported_cache: Mutex::new(std::collections::HashMap::new()),
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
-        };
+        }
+    }
+
+    pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
+        crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
+        if saved.render_scale <= 0.0 {
+            saved.render_scale = 0.5;
+        }
+        let mut app = App::without_background(ctx.clone(), saved);
         app.apply_language();
         if !app.saved.defaults_set {
             app.saved.defaults_set = true;

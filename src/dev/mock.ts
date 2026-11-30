@@ -57,6 +57,7 @@ const state = {
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
   watched: new Set<string>(params.get("watched")?.split(",")),
+  bulk: null as Snapshot["bulk"],
   warm: false,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
@@ -218,6 +219,7 @@ function snapshot(): Snapshot {
       missing: state.toolsReady ? [] : [platform === "macos" ? "Xcode Command Line Tools" : "C++ build tools"],
     },
     active_builds: 0,
+    bulk: state.bulk,
     job: {
       running: !!state.job,
       generation: 0,
@@ -312,6 +314,33 @@ async function act(a: Action): Promise<unknown> {
         state.log.push("Finished release profile")
         changed()
       }, 3200)
+      break
+    case "start_bulk": {
+      // One project every second and a half; the second one fails, to show the summary.
+      const waiting = [...a.repos]
+      state.bulk = { kind: a.kind, running: true, total: waiting.length, done: 0, waiting: waiting.length, current: null, failed: [] }
+      const next = () => {
+        const bulk = state.bulk
+        if (!bulk) return
+        if (bulk.current) {
+          if (bulk.done + bulk.failed.length === 1) bulk.failed = [...bulk.failed, { repo: bulk.current, reason: null }]
+          else {
+            bulk.done += 1
+            if (bulk.kind === "install") state.installed.add(bulk.current)
+            if (bulk.kind === "uninstall") state.installed.delete(bulk.current)
+          }
+        }
+        const repo = bulk.waiting > 0 ? waiting[bulk.total - bulk.waiting] : null
+        state.bulk = { ...bulk, current: repo, waiting: Math.max(bulk.waiting - 1, 0), running: repo !== null }
+        changed()
+        if (repo) setTimeout(next, 1500)
+      }
+      next()
+      break
+    }
+    case "stop_bulk":
+      if (state.bulk?.running) state.bulk = { ...state.bulk, waiting: 0 }
+      else state.bulk = null
       break
     case "set_favorite":
       if (a.on) state.favorites.add(a.repo)

@@ -21,6 +21,26 @@ export default {
     titleUnknown: "Eltávolítod ezt a projektet?",
     description: "Ezzel törlöd a letöltött fájlokat, a lefordított verziót és a shader-gyorsítótárat. A mentéseid megmaradnak, és később újratelepítheted a projektet.",
   },
+  bulk: {
+    title: {
+      install: "Telepíted ezeket a projekteket?",
+      update: "Frissíted ezeket a projekteket?",
+      warm: "Előkészíted ezeket a projekteket?",
+      uninstall: "Eltávolítod ezeket a projekteket?",
+    },
+    description: {
+      install: "Egymás után mindegyik letöltődik és lefordul: a fordítószkriptjei és a kódja ezen a gépen futnak, és minden fordítás több percig tart. Ha az egyik nem sikerül, a többi folytatódik.",
+      update: "Egymás után mindegyik letöltődik és újra lefordul: a fordítószkriptjei és a kódja ezen a gépen futnak, és minden fordítás több percig tart. Az előző build mindegyiknél megmarad, így egyszer visszaállítható. A projektmappák nem véglegesített módosításai előbb patchfájlba mentődnek. A mentéseidhez nem nyúl. Ha az egyik nem sikerül, a többi folytatódik.",
+      warm: "Egymás után minden projekt lefordítja a játék shadereit a saját gyorsítótárába. Először projektenként percekig tart, bekapcsolt GPU-pipeline-okkal órákig.",
+      uninstall: "Ez törli minden projekt letöltését, buildjét és shader-gyorsítótárát. A mentéseid megmaradnak, és később újra telepítheted őket.",
+    },
+    remove: "{name} levétele a listáról",
+    back: "Vissza",
+    trust: {
+      body: "Ezek közül néhány még sosem volt telepítve. A telepítés letölti mindegyik forráskódját, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A VILauncher egyetlen projektet sem ellenőriz és nem vállal értük felelősséget.",
+      accept: "Megbízom ezeknek a projekteknek a szerzőiben, és le akarom fordítani és futtatni a kódjukat.",
+    },
+  },
   move: {
     title: "Áthelyezed a telepített projekteket?",
     description: "A projektek és mentéseik a régi mappában vannak. Az áthelyezés másik meghajtóra eltarthat egy ideig.",
