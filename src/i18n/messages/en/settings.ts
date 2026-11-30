@@ -1,6 +1,14 @@
 // The Settings page (src/features/settings).
 export default {
   title: "Settings",
+  network: {
+    title: "Network",
+    description: "Use a local HTTP proxy for the launcher’s project list, Git downloads, Rust packages and updates. Restart the launcher after saving. Leave empty to use your system’s connection.",
+    proxy: "HTTP proxy",
+    hint: "Example: http://127.0.0.1:7890. Use a proxy you trust; do not include a password.",
+    save: "Save",
+    invalid: "Enter an HTTP proxy URL with a host and port.",
+  },
   appearance: {
     title: "Appearance",
     description: "Dark is the default. Light and calm are flat, with no glow. The look is remembered on this PC.",

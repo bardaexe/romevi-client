@@ -10,6 +10,7 @@
   "Checkpoint already exists": "检查点已存在",
   "The active save profile is missing": "找不到当前存档配置",
   "Invalid active save profile": "当前存档配置无效",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "请输入包含主机和端口的 HTTP 代理地址，例如 http://127.0.0.1:7890，不要包含凭据。",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "该项目已下架，无法安装或更新。已安装的副本仍可启动。",
   "The game was not found on any drive. Choose its folder with Browse.": "在所有磁盘上都找不到游戏。请用“浏览”选择游戏文件夹。",
   "{name} could not be reached: {error}.": "无法连接到 {name}：{error}。",

@@ -3,6 +3,14 @@ import type { Translation } from "../../types"
 
 export default {
   title: "設定",
+  network: {
+    title: "網路",
+    description: "為專案清單、Git 下載、Rust 套件和更新使用本機 HTTP 代理。儲存後重新啟動啟動器。留空則使用系統連線。",
+    proxy: "HTTP 代理",
+    hint: "範例：http://127.0.0.1:7890。請使用可信任的代理，不要填入密碼。",
+    save: "儲存",
+    invalid: "請輸入包含主機和連接埠的 HTTP 代理網址。",
+  },
   appearance: {
     title: "外觀",
     description: "預設為深色。淺色和柔和是平面風格，沒有光暈。主題會記在這台電腦上。",

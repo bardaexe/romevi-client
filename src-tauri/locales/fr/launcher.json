@@ -10,6 +10,7 @@
   "Checkpoint already exists": "Le point de sauvegarde existe déjà",
   "The active save profile is missing": "Le profil de sauvegarde actif est introuvable",
   "Invalid active save profile": "Profil de sauvegarde actif non valide",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Saisissez une URL de proxy HTTP avec un hôte et un port, comme http://127.0.0.1:7890, sans identifiants.",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Ce projet a été retiré : il ne peut être ni installé ni mis à jour. Une copie déjà installée reste jouable.",
   "The game was not found on any drive. Choose its folder with Browse.": "Le jeu est introuvable sur tous les disques. Choisissez son dossier avec Parcourir.",
   "{name} could not be reached: {error}.": "{name} est injoignable : {error}.",

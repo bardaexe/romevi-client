@@ -1,6 +1,14 @@
 // Strona Ustawienia (src/features/settings).
 export default {
   title: "Ustawienia",
+  network: {
+    title: "Sieć",
+    description: "Używaj lokalnego proxy HTTP dla listy projektów launchera, pobierania przez Git, pakietów Rust i aktualizacji. Po zapisaniu uruchom launcher ponownie. Zostaw puste, aby używać połączenia systemowego.",
+    proxy: "Proxy HTTP",
+    hint: "Przykład: http://127.0.0.1:7890. Używaj proxy, któremu ufasz; nie podawaj hasła.",
+    save: "Zapisz",
+    invalid: "Wpisz adres URL proxy HTTP z hostem i portem.",
+  },
   appearance: {
     title: "Wygląd",
     description: "Domyślny jest motyw ciemny. Jasny i spokojny są płaskie, bez poświaty. Motyw jest zapamiętywany na tym PC.",

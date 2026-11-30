@@ -9,6 +9,7 @@
   "Save changed during backup": "Zapis zmienił się podczas tworzenia kopii zapasowej",
   "Checkpoint already exists": "Punkt przywracania już istnieje",
   "The active save profile is missing": "Brakuje aktywnego profilu zapisu",
+  "Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.": "Wpisz adres URL proxy HTTP z hostem i portem, np. http://127.0.0.1:7890, bez danych logowania.",
   "Invalid active save profile": "Nieprawidłowy aktywny profil zapisu",
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Ten projekt został wycofany, więc nie można go zainstalować ani zaktualizować. W zainstalowaną kopię nadal można grać.",
   "The game was not found on any drive. Choose its folder with Browse.": "Nie znaleziono gry na żadnym dysku. Wskaż jej folder przyciskiem Przeglądaj.",

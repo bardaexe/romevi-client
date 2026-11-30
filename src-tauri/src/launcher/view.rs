@@ -225,6 +225,7 @@ struct ScriptState {
 
 #[derive(Serialize)]
 struct SettingsView {
+    proxy_url: String,
     game_dir: String,
     workspace: String,
     install_dir_custom: bool,
@@ -435,6 +436,7 @@ impl App {
             custom,
             selected: self.saved.selected.clone(),
             settings: SettingsView {
+                proxy_url: self.saved.proxy_url.clone(),
                 game_dir: self.saved.game_dir.clone(),
                 nvidia: self.nvidia_view(),
                 fsr_dll: self.saved.fsr_dll.clone(),

@@ -32,6 +32,7 @@ const changed = () => listeners.forEach((l) => l())
 const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
 const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
 const state = {
+  proxyUrl: "",
   selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
   gpu: 0,
   showNuked: false,
@@ -153,6 +154,7 @@ function snapshot(): Snapshot {
     custom: [],
     selected: state.selected,
     settings: {
+      proxy_url: state.proxyUrl,
       game_dir: state.gameDir,
       workspace: "C:\\Users\\you\\AppData\\Local\\VILauncher",
       install_dir_custom: false,
@@ -383,6 +385,7 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_settings":
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
+      if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "accept_notice":
       state.notice = true

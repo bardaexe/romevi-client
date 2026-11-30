@@ -3,6 +3,14 @@ import type { Translation } from "../../types"
 
 export default {
   title: "设置",
+  network: {
+    title: "网络",
+    description: "为项目列表、Git 下载、Rust 软件包和更新使用本地 HTTP 代理。保存后重启启动器。留空则使用系统连接。",
+    proxy: "HTTP 代理",
+    hint: "示例：http://127.0.0.1:7890。请使用可信代理，不要填写密码。",
+    save: "保存",
+    invalid: "请输入包含主机和端口的 HTTP 代理地址。",
+  },
   appearance: {
     title: "外观",
     description: "默认为深色。浅色和柔和是扁平风格，没有光晕。主题会保存在这台电脑上。",
