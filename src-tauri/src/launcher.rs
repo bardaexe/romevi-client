@@ -3595,6 +3595,10 @@ fn run_until_f1_restart(
         job.lock().unwrap().pid = None;
         finished.store(true, Ordering::Relaxed);
         let _ = watcher.join();
+        // The exit was classified when the process ended (run_with_output). A mark the watcher
+        // set after that (the game had already closed by itself) belongs to no start: it must not
+        // make the next start's exit look like the launcher's.
+        job.lock().unwrap().ended_by_launcher = false;
         let stopped = job.lock().unwrap().stopped;
         if !changed.load(Ordering::Relaxed) {
             return result;
