@@ -709,6 +709,13 @@ pub(crate) struct Job {
     stoppable: bool,
     /// The player pressed Stop.
     stopped: bool,
+    /// The launcher closed the game itself (the F1 menu's restart): not the player, not a crash.
+    ended_by_launcher: bool,
+    /// The environment and arguments the game's last start was given, for its session record.
+    launch_env: Vec<(String, String)>,
+    launch_args: Vec<String>,
+    /// A build started through its own `play`: the F1 menu's file when the game closed.
+    native_menu: Option<String>,
     /// The program runs through a runner on a Mac (runner.rs), so Stop can end it in its bottle.
     through_runner: bool,
     /// The last job's output, for a finding that is fixed before the next Play.
@@ -1925,6 +1932,8 @@ impl App {
                 std::fs::create_dir_all(workspace().join("repos"))
                     .map_err(|error| error.to_string())?;
                 let folder = repo_dir(&repo);
+                // The archive's hash is the build's identity (the same ZIP is the same build).
+                let archive_hash = crate::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
                 let executable = match build_zip::extract(&input, &folder)? {
@@ -1944,6 +1953,16 @@ impl App {
                         None
                     }
                 };
+                if let Ok(hash) = &archive_hash {
+                    let kept = std::fs::create_dir_all(target_dir(&repo))
+                        .and_then(|_| std::fs::write(archive_hash_file(&repo), hash));
+                    if let Err(error) = kept {
+                        job.lock()
+                            .unwrap()
+                            .log
+                            .push(format!("Could not record the archive's hash: {error}"));
+                    }
+                }
                 if executable.is_some() {
                     let target = target_dir(&repo);
                     if let Err(error) = std::fs::create_dir_all(&target)
@@ -2342,6 +2361,8 @@ impl App {
             },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
+        let system = self.system.lock().unwrap().clone();
+        let preset = settings.and_then(|settings| settings.selected_preset.clone());
         // What the saved log must not hold: the folders the player chose, and a local program's.
         let mut chosen = self.saved.chosen_dirs();
         chosen.extend(
@@ -2353,7 +2374,11 @@ impl App {
         std::thread::spawn(move || {
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
-                Kind::Play(choice) => play(&job, &ctx, &p, &mut launch, choice),
+                Kind::Play(choice) => {
+                    let r = play(&job, &ctx, &p, &mut launch, choice);
+                    finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
+                    r
+                }
                 Kind::Uninstall => uninstall(&job, &ctx, &p),
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
@@ -3514,7 +3539,6 @@ fn run_until_f1_restart(
 ) -> Result<(), String> {
     use std::sync::atomic::{AtomicBool, Ordering};
     const RESTARTS_AT_MOST: u32 = 3;
-    let history = job.lock().unwrap().play_stats.clone();
     let mut restarts = 0;
     let mut set_here: Vec<String> = Vec::new();
     loop {
@@ -3540,6 +3564,7 @@ fn run_until_f1_restart(
                                 continue;
                             }
                             changed.store(true, Ordering::Relaxed);
+                            job.lock().unwrap().ended_by_launcher = true;
                             crate::platform::stop_program(pid);
                             break;
                         }
@@ -3561,7 +3586,7 @@ fn run_until_f1_restart(
             return Ok(());
         }
         restarts += 1;
-        job.lock().unwrap().play_stats = history.clone();
+        // The session goes on: the next start adds to this Play's record (record_play_spawn).
         stage(
             job,
             ctx,
@@ -5262,7 +5287,10 @@ fn play(
         }
     };
     let result = if native_start {
-        run_with(job, ctx, &mut c, spawned)
+        let result = run_with(job, ctx, &mut c, spawned);
+        // The build applied the F1 menu's choices itself: the session record reads them back.
+        job.lock().unwrap().native_menu = Some(f1_menu_text().unwrap_or_default());
+        result
     } else {
         run_until_f1_restart(job, ctx, &mut c, l, spawned)
     };
@@ -5320,6 +5348,93 @@ fn run_with(
     run_with_output(job, ctx, c, spawned, Some)
 }
 
+/// The SHA-256 of an imported ZIP, recorded at import: the build's identity (session_record.rs).
+fn archive_hash_file(repo: &str) -> PathBuf {
+    target_dir(repo).join("archive-sha256.txt")
+}
+
+/// The build `p` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
+fn build_identity(p: &Project) -> Option<String> {
+    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
+    let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
+    crate::session_record::build_id(built.as_deref(), archive.as_deref())
+}
+
+fn memory_saver_name(memory: MemorySaver) -> &'static str {
+    match memory {
+        MemorySaver::Normal => "normal",
+        MemorySaver::Light => "light",
+        MemorySaver::VeryLight => "very-light",
+    }
+}
+
+/// The PC part of a session record, from what the launcher detected.
+fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_record::SessionRecord {
+    use crate::system::Vendor;
+    let gpu = system.and_then(|s| s.gpus.first());
+    crate::session_record::SessionRecord {
+        os: std::env::consts::OS.to_owned(),
+        osb: system.and_then(|s| s.os_version.clone()),
+        gpu: gpu.map(|g| g.name.clone()),
+        gvend: match gpu.map(|g| g.vendor) {
+            Some(Vendor::Nvidia) => "nvidia",
+            Some(Vendor::Amd) => "amd",
+            Some(Vendor::Intel) => "intel",
+            Some(Vendor::Apple) => "apple",
+            _ => "other",
+        }
+        .to_owned(),
+        drv: system.zip(gpu).and_then(|(s, g)| s.driver_of(&g.name)),
+        vram: gpu.and_then(|g| g.vram_gb).map(|gb| gb.round() as u32),
+        ram: system.and_then(|s| s.ram_gb).map(|gb| gb.round() as u32),
+        cpu: system.and_then(|s| s.cpu.clone()),
+        ..Default::default()
+    }
+}
+
+/// Ends the Play's session, if the game started: its record is kept with the project's last ones.
+fn finish_session(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    system: Option<&crate::system::SystemInfo>,
+    preset: Option<&str>,
+) {
+    let mut j = job.lock().unwrap();
+    let Some(session) = j.session.take() else {
+        return;
+    };
+    let cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
+        envs: &j.launch_env,
+        args: &j.launch_args,
+        native_menu: j.native_menu.as_deref(),
+        metalfx: l.metalfx.is_some(),
+        preset,
+        memory_saver: Some(memory_saver_name(l.graphics.memory)),
+    });
+    let run = j
+        .through_runner
+        .then(crate::runner::current)
+        .flatten()
+        .map(|runner| match runner {
+            crate::runner::Runner::CrossOver { .. } => "crossover",
+            crate::runner::Runner::Wine { .. } => "wine",
+        })
+        .map(str::to_owned);
+    let finish = crate::play_stats::Finish {
+        stopped_by_player: j.stopped,
+        through_runner: j.through_runner,
+        record: crate::session_record::SessionRecord {
+            b: build_identity(p),
+            run,
+            cfg,
+            ..record_pc(system)
+        },
+    };
+    drop(j);
+    session.finish(finish);
+}
+
 fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     let mut job = job.lock().unwrap();
     job.pid = Some(pid);
@@ -5327,10 +5442,15 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     if job.stopped {
         crate::platform::stop_program(pid);
     }
-    job.session = job
-        .play_stats
-        .take()
-        .map(|history| history.start(project_key(&p.repo)));
+    // One Play is one session: a start after the F1 menu's restart adds to it.
+    if let Some(session) = job.session.as_mut() {
+        session.restarted();
+    } else {
+        job.session = job
+            .play_stats
+            .take()
+            .map(|history| history.start(project_key(&p.repo)));
+    }
 }
 
 fn run_with_output(
@@ -5354,6 +5474,25 @@ fn run_with_output(
         .spawn()
         .map_err(|e| format!("could not start {:?}: {e}", c.get_program()))?;
     spawned(child.id());
+    {
+        // What this start of a Play was given, for its session record.
+        let mut j = job.lock().unwrap();
+        if j.session.is_some() {
+            j.launch_env = c
+                .get_envs()
+                .filter_map(|(k, v)| {
+                    Some((
+                        k.to_string_lossy().into_owned(),
+                        v?.to_string_lossy().into_owned(),
+                    ))
+                })
+                .collect();
+            j.launch_args = c
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+        }
+    }
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let filter = Arc::new(filter);
     let pipe = |r: Box<dyn std::io::Read + Send>, filter_stdout: bool| {
@@ -5387,15 +5526,21 @@ fn run_with_output(
     let a = out.map(|o| pipe(Box::new(o), true));
     let b = err.map(|e| pipe(Box::new(e), false));
     let status = child.wait().map_err(|e| e.to_string());
-    if let Some(session) = &job.lock().unwrap().session {
-        session.stop_clock();
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
+        if let Some(session) = j.session.as_mut() {
+            session.process_ended(status.as_ref().ok().copied(), by_launcher);
+        }
     }
     for t in [a, b].into_iter().flatten() {
         let _ = t.join();
     }
+    // The session stays with the job until the Play ends (a restart adds to it): see finish_session.
     let mut j = job.lock().unwrap();
-    if let Some(session) = j.session.take() {
-        j.log.push(session.summary());
+    if let Some(session) = &j.session {
+        let summary = session.summary();
+        j.log.push(summary);
     }
     drop(j);
     let status = status?;

@@ -147,6 +147,8 @@ pub(crate) struct ProjectView {
     fps: Option<f64>,
     personal_fps: Option<f64>,
     playtime: Option<String>,
+    /// The last measured sessions, newest last (session_record.rs).
+    sessions: Vec<crate::session_record::SessionRecord>,
     build_job: Option<JobView>,
     render: Option<f64>,
     verified: bool,
@@ -674,6 +676,7 @@ impl App {
             fps: p.fps,
             personal_fps: stats.as_ref().and_then(|stats| stats.average_fps),
             playtime: stats.map(|stats| stats.playtime),
+            sessions: self.saved.play_stats.sessions(&key),
             build_job: self
                 .builds
                 .get(&p.repo)

@@ -1,5 +1,6 @@
+use crate::session_record::{self, FpsStats, SessionRecord};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -25,6 +26,9 @@ struct Record {
     /// This session's readings: seconds since it started, and the frame rate.
     #[serde(skip)]
     readings: Vec<(f64, f64)>,
+    /// The last sessions, measured (session_record.rs), newest last.
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    sessions: VecDeque<SessionRecord>,
 }
 
 impl Record {
@@ -41,7 +45,8 @@ impl Record {
         if let Some(started) = record.started.take() {
             let ms = now.saturating_duration_since(started).as_millis() as u64;
             record.total_ms = record.total_ms.saturating_add(ms);
-            record.session_ms = ms;
+            // One Play is one session across the F1 menu's restarts: its starts add up.
+            record.session_ms = record.session_ms.saturating_add(ms);
         }
         record
     }
@@ -104,12 +109,29 @@ impl History {
             all_sessions: Some(record.average()),
             without_exact_60: record.without_exact_60,
             started: Some(Instant::now()),
+            sessions: std::mem::take(&mut record.sessions),
             ..Record::default()
         };
         Session {
             history: self.clone(),
             key,
+            at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+            starts: 1,
+            exit: None,
+            ended_by_launcher: false,
         }
+    }
+
+    /// The measured sessions of a project, newest last (at most `session_record::KEPT`).
+    pub fn sessions(&self, key: &str) -> Vec<SessionRecord> {
+        self.0
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|record| record.sessions.iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     #[cfg(test)]
@@ -157,12 +179,80 @@ fn duration(ms: u64) -> String {
     }
 }
 
+/// One Play: every start of the game in it (the F1 menu restarts it), until it is finished.
 pub struct Session {
     history: History,
     key: String,
+    /// When it started, in seconds since 1970.
+    at: u64,
+    starts: u32,
+    /// How the last start ended.
+    exit: Option<std::process::ExitStatus>,
+    /// The launcher ended the last start (the F1 menu's restart), not the game or the player.
+    ended_by_launcher: bool,
+}
+
+/// What the Play's end adds to its record: everything not measured from the game's output.
+pub struct Finish {
+    pub stopped_by_player: bool,
+    pub through_runner: bool,
+    /// The record with the PC, the build and the launch configuration filled in.
+    pub record: SessionRecord,
 }
 
 impl Session {
+    /// The game started again within this Play (after the F1 menu's restart).
+    pub fn restarted(&mut self) {
+        self.starts += 1;
+        let mut records = self.history.0.lock().unwrap();
+        if let Some(record) = records.get_mut(&self.key) {
+            record.started.get_or_insert_with(Instant::now);
+        }
+    }
+
+    /// One start of the game ended: `exit` is its status (None when it could not be read),
+    /// `by_launcher` whether the launcher closed it.
+    pub fn process_ended(&mut self, exit: Option<std::process::ExitStatus>, by_launcher: bool) {
+        self.stop_clock();
+        self.exit = exit;
+        self.ended_by_launcher = by_launcher;
+    }
+
+    /// Ends the Play: keeps its record with the project's last ones, and returns it.
+    pub fn finish(self, finish: Finish) -> SessionRecord {
+        self.stop_clock();
+        let mut records = self.history.0.lock().unwrap();
+        let record = records.get_mut(&self.key).unwrap();
+        let exit = self.exit.as_ref().map(session_record::ProcessExit::of);
+        let report = fps_report(&record.readings);
+        let mut out = SessionRecord {
+            at: self.at,
+            len: record.session_ms / 1000,
+            exit: session_record::classify(
+                exit,
+                finish.stopped_by_player,
+                self.ended_by_launcher,
+                finish.through_runner,
+            ),
+            code: exit.and_then(|e| e.code),
+            signal: exit.and_then(|e| e.signal),
+            starts: self.starts,
+            ..finish.record
+        };
+        if let Some(report) = &report {
+            out.tel.get_or_insert_with(Default::default).dips = Some(report.dips);
+        }
+        out.fps = report.map(|report| report.stats);
+        out.tidy();
+        record.sessions.push_back(out.clone());
+        while record.sessions.len() > session_record::KEPT {
+            record.sessions.pop_front();
+        }
+        // Dropping the session stops its clock, which takes the lock again.
+        drop(records);
+        out
+    }
+
     pub fn observe(&self, line: &str) {
         if let Some(value) = renderer_fps(line) {
             let mut records = self.history.0.lock().unwrap();
@@ -176,9 +266,10 @@ impl Session {
             record.samples += 1;
             record.mean_fps += (value - record.mean_fps) / record.samples as f64;
             record.latest_fps = Some(value);
-            let at = record
-                .started
-                .map_or(0.0, |started| started.elapsed().as_secs_f64());
+            // Timed in play time, summed over the starts: so the warm-up is the first 2 min played,
+            // and no reading is later than the session's length.
+            let at = record.session_ms as f64 / 1000.0
+                + record.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
             record.readings.push((at, value));
         }
     }
@@ -223,55 +314,158 @@ const BANDS: &[(f64, &str)] = &[
     (0.0, "under 5 (freezes)"),
 ];
 
+/// A session's frame rate, measured (see [`session_report`]), with what its text needs.
+struct FpsReport {
+    stats: FpsStats,
+    /// Readings in each band of `BANDS`.
+    counts: Vec<usize>,
+    whole_session: bool,
+    /// Unrounded, for the text.
+    average: f64,
+    median: f64,
+    p5: f64,
+    p1: f64,
+    /// Readings under half the median.
+    dips: u32,
+}
+
+/// Shares in percent that sum to exactly 100 (largest remainder), for counts summing to `total`.
+fn percentages(counts: &[usize], total: usize) -> Vec<u32> {
+    if total == 0 {
+        return vec![0; counts.len()];
+    }
+    let exact: Vec<f64> = counts
+        .iter()
+        .map(|c| *c as f64 * 100.0 / total as f64)
+        .collect();
+    let mut shares: Vec<u32> = exact.iter().map(|e| e.floor() as u32).collect();
+    let left = 100u32.saturating_sub(shares.iter().sum::<u32>());
+    let mut order: Vec<usize> = (0..counts.len()).collect();
+    order.sort_by(|a, b| {
+        (exact[*b] - exact[*b].floor())
+            .total_cmp(&(exact[*a] - exact[*a].floor()))
+            .then(a.cmp(b))
+    });
+    for i in order.into_iter().take(left as usize) {
+        shares[i] += 1;
+    }
+    shares
+}
+
+/// The median of sorted, non-empty `values`.
+fn median_of(values: &[f64]) -> f64 {
+    let count = values.len();
+    if count % 2 == 1 {
+        values[count / 2]
+    } else {
+        (values[count / 2 - 1] + values[count / 2]) / 2.0
+    }
+}
+
+fn one_decimal(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+/// The frame rate of a session's readings (seconds since its start, fps): the readings after the
+/// warm-up when later ones exist, else all of them. `None` without readings.
+fn fps_report(readings: &[(f64, f64)]) -> Option<FpsReport> {
+    let after: Vec<(f64, f64)> = readings
+        .iter()
+        .copied()
+        .filter(|(at, _)| *at >= WARM_UP_SECONDS)
+        .collect();
+    let whole_session = after.is_empty();
+    let used = if whole_session {
+        readings.to_vec()
+    } else {
+        after
+    };
+    if used.is_empty() {
+        return None;
+    }
+    let mut values: Vec<f64> = used.iter().map(|(_, fps)| *fps).collect();
+    values.sort_by(f64::total_cmp);
+    let count = values.len();
+    // The value under which that share of the readings falls (nearest rank).
+    let low = |share: f64| values[((count as f64 * share).ceil() as usize).clamp(1, count) - 1];
+    let median = median_of(&values);
+    let average = values.iter().sum::<f64>() / count as f64;
+    let mut counts = Vec::new();
+    let mut above = f64::INFINITY;
+    for (floor, _) in BANDS {
+        counts.push(
+            values
+                .iter()
+                .filter(|fps| **fps >= *floor && **fps < above)
+                .count(),
+        );
+        above = *floor;
+    }
+    // The renderer's reading interval, as measured: the median gap between readings.
+    let mut times: Vec<f64> = used.iter().map(|(at, _)| *at).collect();
+    times.sort_by(f64::total_cmp);
+    let mut gaps: Vec<f64> = times
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|gap| *gap > 0.0)
+        .collect();
+    gaps.sort_by(f64::total_cmp);
+    let iv = (!gaps.is_empty()).then(|| (median_of(&gaps) * 100.0).round() / 100.0);
+    let dips = values.iter().filter(|fps| **fps < median * 0.5).count() as u32;
+    let (p5, p1) = (low(0.05), low(0.01));
+    Some(FpsReport {
+        stats: FpsStats {
+            n: count as u32,
+            t0: times[0].max(0.0) as u64,
+            t1: times[count - 1].max(0.0) as u64,
+            avg: one_decimal(average),
+            med: one_decimal(median),
+            p5: one_decimal(p5),
+            p1: one_decimal(p1),
+            bands: percentages(&counts, count),
+            iv,
+        },
+        counts,
+        whole_session,
+        average,
+        median,
+        p5,
+        p1,
+        dips,
+    })
+}
+
+impl FpsReport {
+    fn text(&self) -> String {
+        let count = self.stats.n as usize;
+        let note = if self.whole_session {
+            "whole session, shorter than 2 min"
+        } else {
+            "after the first 2 min"
+        };
+        let bands: Vec<String> = BANDS
+            .iter()
+            .zip(&self.counts)
+            .filter(|(_, inside)| **inside > 0)
+            .map(|((_, name), inside)| format!("{name} {}%", (inside * 100 + count / 2) / count))
+            .collect();
+        format!(
+            "Frame rate ({note}, {count} readings): average {:.1}, median {:.1}, 5% low {:.1}, 1% low {:.1} · time in each band: {}",
+            self.average,
+            self.median,
+            self.p5,
+            self.p1,
+            bands.join(", ")
+        )
+    }
+}
+
 /// A session's frame rate the way KLBF Lab's shared method reports it, so numbers from
 /// different builds can be compared: the average, median, 5 % low and 1 % low, and the share
 /// of readings in each band. The first two minutes are left out when later readings exist.
 /// `None` without readings.
 fn session_report(readings: &[(f64, f64)]) -> Option<String> {
-    let after: Vec<f64> = readings
-        .iter()
-        .filter(|(at, _)| *at >= WARM_UP_SECONDS)
-        .map(|(_, fps)| *fps)
-        .collect();
-    let (mut values, note) = if after.is_empty() {
-        (
-            readings.iter().map(|(_, fps)| *fps).collect::<Vec<_>>(),
-            "whole session, shorter than 2 min",
-        )
-    } else {
-        (after, "after the first 2 min")
-    };
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(f64::total_cmp);
-    let count = values.len();
-    // The value under which that share of the readings falls (nearest rank).
-    let low = |share: f64| values[((count as f64 * share).ceil() as usize).clamp(1, count) - 1];
-    let median = if count % 2 == 1 {
-        values[count / 2]
-    } else {
-        (values[count / 2 - 1] + values[count / 2]) / 2.0
-    };
-    let average = values.iter().sum::<f64>() / count as f64;
-    let mut bands = Vec::new();
-    let mut above = f64::INFINITY;
-    for (floor, name) in BANDS {
-        let inside = values
-            .iter()
-            .filter(|fps| **fps >= *floor && **fps < above)
-            .count();
-        if inside > 0 {
-            bands.push(format!("{name} {}%", (inside * 100 + count / 2) / count));
-        }
-        above = *floor;
-    }
-    Some(format!(
-        "Frame rate ({note}, {count} readings): average {average:.1}, median {median:.1}, 5% low {:.1}, 1% low {:.1} · time in each band: {}",
-        low(0.05),
-        low(0.01),
-        bands.join(", ")
-    ))
+    fps_report(readings).map(|report| report.text())
 }
 
 impl Drop for Session {
@@ -404,6 +598,108 @@ mod tests {
             "{short}"
         );
         assert!(short.contains("median 15.0"), "{short}");
+    }
+
+    #[test]
+    fn the_structured_report_matches_the_text_and_measures_the_interval() {
+        assert!(fps_report(&[]).is_none());
+        let mut readings: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 5.0, 1.0)).collect();
+        readings.extend((0..100).map(|i| (130.0 + i as f64 * 5.0, if i < 2 { 4.0 } else { 40.0 })));
+        let report = fps_report(&readings).unwrap();
+        let stats = &report.stats;
+        assert_eq!((stats.n, stats.t0, stats.t1), (100, 130, 625));
+        assert_eq!(
+            (stats.avg, stats.med, stats.p5, stats.p1),
+            (39.3, 40.0, 40.0, 4.0)
+        );
+        assert_eq!(stats.bands, vec![0, 98, 0, 0, 0, 2]);
+        assert_eq!(stats.iv, Some(5.0));
+        assert_eq!(report.dips, 2);
+        assert!(stats.p1 <= stats.p5 && stats.p5 <= stats.med);
+        // Short sessions keep every reading; one reading has no interval.
+        let one = fps_report(&[(3.0, 25.0)]).unwrap();
+        assert_eq!(
+            (one.stats.n, one.stats.iv, one.whole_session),
+            (1, None, true)
+        );
+        // Bands always sum to 100, where rounding each would not.
+        let thirds: Vec<(f64, f64)> = [70.0, 45.0, 25.0]
+            .iter()
+            .enumerate()
+            .map(|(i, fps)| (i as f64, *fps))
+            .collect();
+        let bands = fps_report(&thirds).unwrap().stats.bands;
+        assert_eq!(bands.iter().sum::<u32>(), 100, "{bands:?}");
+        assert_eq!(
+            percentages(&[1, 1, 1, 0, 0, 0], 3),
+            vec![34, 33, 33, 0, 0, 0]
+        );
+        assert_eq!(percentages(&[0; 6], 0), vec![0; 6]);
+    }
+
+    #[test]
+    fn one_play_is_one_session_across_restarts() {
+        let history = History::default();
+        let mut session = history.start("p".into());
+        history.0.lock().unwrap().get_mut("p").unwrap().started =
+            Some(Instant::now() - Duration::from_secs(200));
+        session.observe("victory_gpu::host: 30 fps, 33 ms/frame");
+        // The launcher closes it for the F1 menu, and starts it again.
+        session.process_ended(None, true);
+        session.restarted();
+        history.0.lock().unwrap().get_mut("p").unwrap().started =
+            Some(Instant::now() - Duration::from_secs(100));
+        session.observe("victory_gpu::host: 50 fps, 20 ms/frame");
+        #[cfg(windows)]
+        let ok = {
+            use std::os::windows::process::ExitStatusExt;
+            std::process::ExitStatus::from_raw(0)
+        };
+        #[cfg(unix)]
+        let ok = {
+            use std::os::unix::process::ExitStatusExt;
+            std::process::ExitStatus::from_raw(0)
+        };
+        session.process_ended(Some(ok), false);
+        let record = session.finish(Finish {
+            stopped_by_player: false,
+            through_runner: false,
+            record: SessionRecord {
+                os: "windows".into(),
+                ..Default::default()
+            },
+        });
+        assert_eq!(record.starts, 2);
+        assert_eq!(record.exit, session_record::ExitKind::Ok);
+        assert_eq!(record.code, Some(0));
+        assert!((299..=301).contains(&record.len), "{}", record.len);
+        let fps = record.fps.as_ref().unwrap();
+        assert_eq!((fps.n, fps.avg), (2, 40.0));
+        assert_eq!(record.tel.as_ref().unwrap().dips, Some(0));
+        assert_eq!(record.os, "windows");
+        assert_eq!(history.sessions("p"), vec![record.clone()]);
+        // The text summary covers the whole Play as well.
+        let next = history.start("p".into());
+        assert_eq!(history.sessions("p").len(), 1);
+        drop(next);
+        // Saved with the settings, and only the last ones are kept.
+        let saved: History =
+            serde_json::from_str(&serde_json::to_string(&history).unwrap()).unwrap();
+        assert_eq!(saved.sessions("p"), vec![record]);
+        for _ in 0..session_record::KEPT + 3 {
+            let session = history.start("p".into());
+            session.finish(Finish {
+                stopped_by_player: true,
+                through_runner: false,
+                record: SessionRecord::default(),
+            });
+        }
+        let kept = history.sessions("p");
+        assert_eq!(kept.len(), session_record::KEPT);
+        assert!(kept
+            .iter()
+            .all(|r| r.exit == session_record::ExitKind::Stopped && r.fps.is_none()));
+        assert!(history.sessions("unplayed").is_empty());
     }
 
     #[test]

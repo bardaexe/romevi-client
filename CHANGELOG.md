@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **Measured sessions kept:** each Play now leaves a structured record (frame rate after the warm-up with its lows, bands and measured reading interval, length, how it ended, the build, the PC and the launch configuration). The last 20 per project are kept with the launcher's settings, never with the saves. One Play counts as one session across the F1 menu's restarts. The session summary in the log reads as before. A ZIP imported from now on is identified by its SHA-256.
 - **HTTP proxy** (*Settings → Network*): for places where GitHub is hard to reach, a local HTTP proxy such as `http://127.0.0.1:7890` is used for the project list, Git downloads, Rust packages, release notes and the launcher's own updates, from the next start. It takes no user name or password, and a proxy is left out of problem reports and saved logs (#77, thanks @ySKELLETONX).
 - **Favourites and watched projects:** right-click a project in the sidebar for its menu (the same as *...* on its page, plus Update), with *Add to favourites* and *Watch*. Favourites and watched projects get their own groups at the top of the list, and are kept with the launcher's settings (#90, thanks @ySKELLETONX).
 - **Brazilian Portuguese and Hungarian:** the window now speaks Português (Brasil) and Magyar, chosen from the system language or under *Settings → Appearance → Language*. Any `pt` system language uses Brazilian Portuguese (#91, thanks @ySKELLETONX; #93, thanks @akosd127).

@@ -75,6 +75,74 @@ export interface SystemInfo {
   commit_limit_gb?: number | null
   /** Windows only: the memory committed right now, in GB. */
   commit_used_gb?: number | null
+  /** The OS version ("10.0.26100", the macOS version, the Linux kernel's release). */
+  os_version?: string | null
+}
+
+/**
+ * One Play, measured (src-tauri/src/session_record.rs). The keys are the community benchmark's
+ * ("bench-v1"); null means not known.
+ */
+export interface SessionRecord {
+  /** When the Play started, in seconds since 1970 (local only). */
+  at: number
+  /** "git:<commit>" or "zip:<sha-256 of the imported archive>"; null when not known. */
+  b: string | null
+  os: string
+  osb: string | null
+  /** The Mac runner ("crossover", "wine"); null when native. */
+  run: string | null
+  gpu: string | null
+  gvend: "nvidia" | "amd" | "intel" | "apple" | "other"
+  drv: string | null
+  vram: number | null
+  ram: number | null
+  cpu: string | null
+  cfg: {
+    rt: boolean | null
+    up: string | null
+    fg: boolean | null
+    preset: string | null
+    scale: number | null
+    ss: boolean | null
+    msav: string | null
+  }
+  /** Frame rate after the 2-minute warm-up; null without renderer readings. */
+  fps: {
+    n: number
+    t0: number
+    t1: number
+    avg: number
+    med: number
+    p5: number
+    p1: number
+    /** Percent of readings per band (60+, 30-60, 20-30, 10-20, 5-10, under 5), summing to 100. */
+    bands: number[]
+    /** Measured median seconds between readings. */
+    iv: number | null
+  } | null
+  /** Seconds played, summed over the F1 menu's restarts. */
+  len: number
+  exit: "ok" | "crash" | "stopped" | "killed" | "unknown"
+  code: number | null
+  signal: number | null
+  /** Starts in this Play (1 plus the F1 menu's restarts). */
+  starts: number
+  /** Peak memory of the game's process in GB; vram is sampled (approximate). */
+  mem: { ram: number | null; vram: number | null; vlim: boolean | null }
+  tel: {
+    rv: string | null
+    ttff: number | null
+    shp: number | null
+    pmade: number | null
+    ploaded: number | null
+    prej: number | null
+    prefused: number | null
+    mguard: number | null
+    devrm: number | null
+    dips: number | null
+  } | null
+  diag: { kp: string[] | null; fix: string[] | null; agi: string | null; sw: number | null } | null
 }
 
 /** A possible setting for this PC (src-tauri/src/known_problems.rs). `recommended` only for two-machine A/B evidence. */
@@ -94,6 +162,8 @@ export interface Project {
   fps: number | null
   personal_fps: number | null
   playtime: string | null
+  /** The last measured sessions, newest last (at most 20; src-tauri/src/session_record.rs). */
+  sessions: SessionRecord[]
   build_job: Snapshot["job"] | null
   render: number | null
   verified: boolean
