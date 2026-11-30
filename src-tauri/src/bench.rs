@@ -7,7 +7,7 @@
 //! player reads it there and presses Submit. The aggregate is a public file read the
 //! way the project list is read, at most every 6 hours, and kept on disk.
 
-use crate::system::{Gpu, Vendor};
+use crate::system::Vendor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -153,7 +153,7 @@ pub(crate) struct Pc {
     /// "windows", "macos" or "linux".
     pub os: String,
     pub os_build: Option<String>,
-    /// The main card (`main_gpu`): its model, maker, video memory and driver.
+    /// The main card (system.rs `main_gpu`): its model, maker, video memory and driver.
     pub gpu: Option<String>,
     pub vendor: String,
     pub vram_gb: Option<f64>,
@@ -270,29 +270,6 @@ pub(crate) fn project_key(repo: &str, listed: bool) -> String {
         .map(|b| format!("{b:02x}"))
         .collect();
     format!("h:{hex}")
-}
-
-/// The one card a session is filed under: the one with the most video memory, NVIDIA
-/// before AMD before Intel on a tie, and on a Mac the Apple GPU.
-pub(crate) fn main_gpu(gpus: &[Gpu]) -> Option<&Gpu> {
-    let rank = |v: Vendor| match v {
-        Vendor::Nvidia => 0,
-        Vendor::Amd => 1,
-        Vendor::Intel => 2,
-        Vendor::Apple => 3,
-        Vendor::Other => 4,
-    };
-    if cfg!(target_os = "macos") {
-        if let Some(apple) = gpus.iter().find(|g| g.vendor == Vendor::Apple) {
-            return Some(apple);
-        }
-    }
-    gpus.iter().min_by(|a, b| {
-        b.vram_gb
-            .unwrap_or(0.0)
-            .total_cmp(&a.vram_gb.unwrap_or(0.0))
-            .then(rank(a.vendor).cmp(&rank(b.vendor)))
-    })
 }
 
 /// The maker as the payload names it.
@@ -1566,6 +1543,7 @@ fn fetch(etag: Option<&str>) -> Fetched {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::Gpu;
 
     fn fixture_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("bench")
@@ -1635,7 +1613,7 @@ mod tests {
     }
 
     fn pc(gpus: &[Gpu]) -> Pc {
-        let main = main_gpu(gpus);
+        let main = crate::system::main_gpu(gpus);
         Pc {
             os: "windows".into(),
             os_build: Some("10.0.26100".into()),
@@ -1730,17 +1708,6 @@ mod tests {
         ))
         .unwrap();
         validate(&v).unwrap();
-    }
-
-    #[test]
-    fn the_main_gpu_has_the_most_memory_and_nvidia_wins_a_tie() {
-        let gpus = [
-            gpu("Intel(R) UHD Graphics 770", Vendor::Intel, 1.0),
-            gpu("AMD Radeon RX 7600", Vendor::Amd, 8.0),
-            gpu("NVIDIA GeForce RTX 4060", Vendor::Nvidia, 8.0),
-        ];
-        assert_eq!(main_gpu(&gpus).unwrap().name, "NVIDIA GeForce RTX 4060");
-        assert!(main_gpu(&[]).is_none());
     }
 
     #[test]

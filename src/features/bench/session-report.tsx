@@ -63,9 +63,13 @@ function SessionCard({ project, session: s, open: initiallyOpen }: { project: Pr
           <span className="tabular-nums">{duration(s.len)}</span>
           <ExitMark exit={s.exit} />
         </p>
-        <Button size="sm" variant="ghost" className="ml-auto -mr-2" disabled={!s.b} onClick={() => share({ repo: project.repo, at: s.at })}>
-          <Share2 /> {t("bench.report.share")}
-        </Button>
+        {s.b ? (
+          <Button size="sm" variant="ghost" className="ml-auto -mr-2" onClick={() => share({ repo: project.repo, at: s.at })}>
+            <Share2 /> {t("bench.report.share")}
+          </Button>
+        ) : (
+          <p className="ml-auto max-w-xs text-right text-caption text-fg-4">{t("bench.report.shareNoBuild")}</p>
+        )}
       </header>
       <div className="px-4 pt-2 pb-3">
         {s.fps ? <FpsSummary fps={s.fps} /> : <p className="text-secondary text-fg-3">{t("bench.report.fps.notMeasured")}</p>}

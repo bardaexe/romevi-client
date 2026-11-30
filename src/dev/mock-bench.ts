@@ -67,7 +67,8 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
     {
       ...pc,
       at: base - 3 * day,
-      b: BUILD_BEFORE,
+      // An older ZIP import: no build identity, so it can't be shared.
+      b: null,
       cfg,
       fps: null,
       len: 95,

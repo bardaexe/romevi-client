@@ -85,6 +85,7 @@ export default {
       ending: "Cómo terminó",
     },
     share: "Compartir esta sesión…",
+    shareNoBuild: "No se registró la build de esta sesión (por ejemplo, una importación ZIP antigua), así que no se puede compartir.",
   },
   share: {
     title: "Compartir esta sesión",

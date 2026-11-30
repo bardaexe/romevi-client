@@ -85,6 +85,7 @@ export default {
       ending: "Hogyan ért véget",
     },
     share: "Játékmenet megosztása…",
+    shareNoBuild: "Ennek a játékmenetnek a buildje nincs feljegyezve (például egy régebbi ZIP-importnál), ezért nem osztható meg.",
   },
   share: {
     title: "Játékmenet megosztása",
