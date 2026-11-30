@@ -190,6 +190,20 @@ pub(crate) fn primary_screen() -> Option<(u32, u32)> {
     }
 }
 
+/// The signal that ended a process (Linux and macOS); None on Windows, which has none.
+pub(crate) fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        None
+    }
+}
+
 /// Commit pages of `page_bytes` each, as gigabytes to one decimal. None for an empty limit.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn commit_from_pages(

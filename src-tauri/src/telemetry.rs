@@ -4,8 +4,8 @@
 //! numbers, fixed ids and an Agility SDK version made of digits and dots.
 //!
 //! The parser is streaming and tolerant. It strips colour codes, ignores every line it does not
-//! know, never panics, and keeps a bounded amount: per-process counters, the frame-rate
-//! readings (capped), and at most [`KEPT_LINES`] lines that named a known problem.
+//! know, never panics, and keeps a bounded amount: per-process counters (at most 16 processes)
+//! and at most [`KEPT_LINES`] lines that named a known problem. The readings and `dips` are play_stats.rs's.
 //!
 //! # What the renderers print (researched 2026-11-29)
 //!
@@ -56,17 +56,16 @@
 
 use crate::diagnose;
 use crate::known_problems;
-use crate::play_stats::{renderer_fps, WARM_UP_SECONDS};
-use serde::{Deserialize, Serialize};
+use crate::play_stats::renderer_fps;
+use crate::session_record::{Diag, Telemetry};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-/// The parser's version: raised when what a count means changes.
+/// The parser's version, raised when what a count means changes. bench-v1 has no field for it
+/// (the launcher's version names it); the job log's telemetry line carries it.
 pub(crate) const PARSER: u32 = 1;
 /// The longest part of a line that is read.
 const LINE_BYTES: usize = 8 * 1024;
-/// The most frame-rate readings kept (69 hours at one every 5 s).
-const READINGS: usize = 50_000;
 /// The most lines kept for the known-problem check at the end.
 const KEPT_LINES: usize = 32;
 /// The most processes counted (the F1 menu restarts the game at most 3 times).
@@ -74,32 +73,6 @@ const PROCESSES: usize = 16;
 /// bench-v1's limits on `diag.kp` and `diag.fix`.
 const IDS: usize = 16;
 const ID_CHARS: usize = 64;
-/// A reading under this share of the session's median is a dip.
-const DIP_SHARE: f64 = 0.5;
-
-/// bench-v1 `tel`. Every field is null when the build did not print what it needs.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Telemetry {
-    pub rv: Option<String>,
-    pub ttff: Option<f64>,
-    pub shp: Option<f64>,
-    pub pmade: Option<u64>,
-    pub ploaded: Option<u64>,
-    pub prej: Option<u64>,
-    pub prefused: Option<u64>,
-    pub mguard: Option<u64>,
-    pub devrm: Option<u64>,
-    pub dips: Option<u64>,
-}
-
-/// bench-v1 `diag`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Diag {
-    pub kp: Vec<String>,
-    pub fix: Vec<String>,
-    pub agi: Option<String>,
-    pub sw: u32,
-}
 
 /// What the launcher knows when the game starts.
 #[derive(Clone, Debug, Default)]
@@ -144,7 +117,6 @@ pub(crate) struct Observer {
     rejected: u64,
     first_frame: Option<f64>,
     first_reading: Option<f64>,
-    readings: Vec<(f32, f32)>,
     agility: Printed,
     kept: Vec<String>,
     kept_ids: BTreeSet<String>,
@@ -166,7 +138,6 @@ impl Observer {
             rejected: 0,
             first_frame: None,
             first_reading: None,
-            readings: Vec::new(),
             agility: Printed::Unknown,
             kept: Vec::new(),
             kept_ids: BTreeSet::new(),
@@ -236,11 +207,10 @@ impl Observer {
             self.renderer = true;
         }
         self.known_problems(line);
-        if let Some(fps) = renderer_fps(line) {
+        // The readings themselves are play_stats.rs's (fps and dips); only the first one's time.
+        if renderer_fps(line).is_some() {
+            self.renderer = true;
             self.first_reading.get_or_insert(seconds);
-            if self.readings.len() < READINGS {
-                self.readings.push((seconds as f32, fps as f32));
-            }
             return;
         }
         if line.contains("first frame presented") && self.first_frame.is_none() {
@@ -338,17 +308,19 @@ impl Observer {
         .collect()
     }
 
-    /// The session's `tel` and `diag`.
+    /// The session's `tel` and `diag`. `tel.dips` is left to play_stats.rs, which has the
+    /// readings.
     pub(crate) fn finish(&self) -> (Telemetry, Diag) {
-        let renderer = self.renderer || !self.readings.is_empty();
-        let count = |f: fn(&Process) -> u64| renderer.then(|| self.processes.iter().map(f).sum());
+        let renderer = self.renderer;
+        let count =
+            |f: fn(&Process) -> u64| renderer.then(|| small(self.processes.iter().map(f).sum()));
         let saved: Vec<&Process> = self
             .processes
             .iter()
             .filter(|p| p.made.is_some() || p.loaded.is_some())
             .collect();
         let sum = |f: fn(&Process) -> Option<u64>| {
-            (!saved.is_empty()).then(|| saved.iter().filter_map(|p| f(p)).sum())
+            (!saved.is_empty()).then(|| small(saved.iter().filter_map(|p| f(p)).sum()))
         };
         let tel = Telemetry {
             rv: None,
@@ -356,11 +328,11 @@ impl Observer {
             shp: self.shader_prep.map(tenth),
             pmade: sum(|p| p.made),
             ploaded: sum(|p| p.loaded),
-            prej: renderer.then_some(self.rejected),
+            prej: renderer.then_some(small(self.rejected)),
             prefused: count(|p| p.refused_lines.max(p.refused_summary)),
             mguard: count(|p| p.guard_most.max(p.guard_lines)),
             devrm: count(|p| u64::from(p.device_removed)),
-            dips: dips(&self.readings),
+            dips: None,
         };
         let mut kp: BTreeSet<String> = diagnose::from_log_ids(&self.kept)
             .into_iter()
@@ -375,17 +347,45 @@ impl Observer {
             Printed::Unknown => self.context.agility.clone().filter(|v| plain_version(v)),
         };
         let diag = Diag {
-            kp: kp
-                .into_iter()
-                .filter(|id| id.chars().count() <= ID_CHARS)
-                .take(IDS)
-                .collect(),
-            fix: self.fixes.clone(),
+            kp: Some(
+                kp.into_iter()
+                    .filter(|id| id.chars().count() <= ID_CHARS)
+                    .take(IDS)
+                    .collect(),
+            ),
+            fix: Some(self.fixes.clone()),
             agi,
-            sw: self.switches,
+            sw: (!self.processes.is_empty()).then_some(self.switches),
         };
         (tel, diag)
     }
+
+    /// One line for the job log: the parser's version and the counts, nothing else.
+    pub(crate) fn summary(tel: &Telemetry, diag: &Diag) -> String {
+        let n = |v: Option<u32>| v.map_or("-".to_string(), |v| v.to_string());
+        let s = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.1}"));
+        format!(
+            "Build telemetry (parser {PARSER}): first frame {} s, shader preparation {} s, pipelines made {} loaded {}, library rejected {}, refused for memory {}, memory guard {}, device lost {}, dips {}; known problems {}; fixes {}; Agility {}; switches {}",
+            s(tel.ttff),
+            s(tel.shp),
+            n(tel.pmade),
+            n(tel.ploaded),
+            n(tel.prej),
+            n(tel.prefused),
+            n(tel.mguard),
+            n(tel.devrm),
+            n(tel.dips),
+            diag.kp.as_ref().filter(|v| !v.is_empty()).map_or("none".into(), |v| v.join(", ")),
+            diag.fix.as_ref().filter(|v| !v.is_empty()).map_or("none".into(), |v| v.join(", ")),
+            diag.agi.as_deref().unwrap_or("-"),
+            n(diag.sw),
+        )
+    }
+}
+
+/// A count as bench-v1 stores it.
+fn small(value: u64) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 /// The count of `VICTORY_`/`KLBF_` switches among a command's environment.
@@ -511,27 +511,6 @@ fn plain_version(text: &str) -> bool {
         })
 }
 
-/// Readings after the warm-up under half the median of those readings. `None` without one.
-fn dips(readings: &[(f32, f32)]) -> Option<u64> {
-    let mut values: Vec<f32> = readings
-        .iter()
-        .filter(|(at, _)| f64::from(*at) >= WARM_UP_SECONDS)
-        .map(|(_, fps)| *fps)
-        .collect();
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(f32::total_cmp);
-    let n = values.len();
-    let median = if n % 2 == 1 {
-        f64::from(values[n / 2])
-    } else {
-        (f64::from(values[n / 2 - 1]) + f64::from(values[n / 2])) / 2.0
-    };
-    let floor = median * DIP_SHARE;
-    Some(values.iter().filter(|fps| f64::from(**fps) < floor).count() as u64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,14 +562,20 @@ mod tests {
         assert_eq!(tel.pmade, None, "the crash saved no library");
         assert_eq!(tel.rv, None);
         assert_eq!(tel.ttff, None, "the tail has no reading");
-        assert_eq!(diag.kp, vec![diagnose::LOG_DEVICE_REMOVED.to_string()]);
-        assert_eq!(diag.sw, 3);
+        assert_eq!(
+            diag.kp,
+            Some(vec![diagnose::LOG_DEVICE_REMOVED.to_string()])
+        );
+        assert_eq!(diag.sw, Some(3));
     }
 
     #[test]
     fn an_unhandled_exception_with_ansi_codes_is_read() {
         let (tel, diag) = run(ISSUE_66).finish();
-        assert_eq!(diag.kp, vec![diagnose::LOG_UNHANDLED_EXCEPTION.to_string()]);
+        assert_eq!(
+            diag.kp,
+            Some(vec![diagnose::LOG_UNHANDLED_EXCEPTION.to_string()])
+        );
         assert_eq!(tel.devrm, Some(0));
         // One reading, at the line it came on: the fallback when no first-frame line exists.
         let at = ISSUE_66
@@ -598,13 +583,13 @@ mod tests {
             .position(|line| line.contains(" fps, "))
             .unwrap();
         assert_eq!(tel.ttff, Some(at as f64));
-        assert_eq!(tel.dips, None, "no reading after the warm-up");
     }
 
     #[test]
     fn the_commit_running_out_gives_refusals_guard_counts_and_the_library() {
         let observer = run(NVIDIA_COMMIT);
         let (tel, diag) = observer.finish();
+        let kp = diag.kp.clone().unwrap();
         assert_eq!(tel.ttff, Some(41.2), "first frame presented ms=41234");
         assert_eq!(tel.pmade, Some(413));
         assert_eq!(tel.ploaded, Some(407));
@@ -621,11 +606,10 @@ mod tests {
             "the printed version wins"
         );
         assert!(
-            diag.kp.contains(&diagnose::LOG_COMMIT_MEMORY.to_string()),
-            "{:?}",
-            diag.kp
+            kp.contains(&diagnose::LOG_COMMIT_MEMORY.to_string()),
+            "{kp:?}"
         );
-        assert!(!diag.kp.contains(&diagnose::LOG_OUT_OF_MEMORY.to_string()));
+        assert!(!kp.contains(&diagnose::LOG_OUT_OF_MEMORY.to_string()));
         assert!(observer.kept.len() <= 4, "{:?}", observer.kept);
         // No path, name or hash from the lines is in the result.
         let json = serde_json::to_string(&(tel, diag)).unwrap();
@@ -635,23 +619,17 @@ mod tests {
     }
 
     #[test]
-    fn dips_count_readings_under_half_the_median_after_the_warm_up() {
+    fn the_first_reading_times_ttff_without_a_first_frame_line() {
         let mut observer = Observer::new(Context::default());
-        // Warm-up readings at 1 fps are left out.
-        for i in 0..24 {
-            observer.line("victory_gpu::host: 1.0 fps, 999 ms/frame", i as f64 * 5.0);
-        }
-        for i in 0..100 {
-            let fps = if i % 25 == 0 { 12.0 } else { 40.0 };
-            observer.line(
-                &format!("\x1b[2mvictory_gpu::host\x1b[0m: {fps} fps, 25.0 ms/frame"),
-                120.0 + i as f64 * 5.0,
-            );
-        }
+        observer.line(
+            "\x1b[2mvictory_gpu::host\x1b[0m: 12.0 fps, 80.0 ms/frame",
+            37.25,
+        );
+        observer.line("victory_gpu::host: 40.0 fps, 25.0 ms/frame", 42.0);
         let (tel, _) = observer.finish();
-        assert_eq!(tel.dips, Some(4));
-        assert_eq!(tel.ttff, Some(0.0));
+        assert_eq!(tel.ttff, Some(37.3));
         assert_eq!(tel.devrm, Some(0));
+        assert_eq!(tel.dips, None, "play_stats.rs fills it");
     }
 
     #[test]
@@ -673,10 +651,11 @@ mod tests {
                 ..Telemetry::default()
             }
         );
-        assert_eq!(diag.fix, vec![diagnose::FIX_AGILITY.to_string()]);
+        assert_eq!(diag.fix, Some(vec![diagnose::FIX_AGILITY.to_string()]));
         assert_eq!(diag.agi.as_deref(), Some("1.620.2"), "the launcher's check");
-        assert!(diag.kp.is_empty());
-        assert_eq!(diag.sw, 0);
+        assert_eq!(diag.kp, Some(Vec::new()));
+        assert_eq!(diag.sw, None, "no game process started");
+        assert!(Observer::summary(&tel, &diag).starts_with("Build telemetry (parser 1)"));
     }
 
     #[test]
@@ -706,7 +685,7 @@ mod tests {
             (tel.pmade, tel.ploaded, tel.devrm),
             (Some(30), Some(15), Some(3))
         );
-        assert_eq!(diag.sw, 2);
+        assert_eq!(diag.sw, Some(2));
         for i in 0..2_000 {
             observer.line(
                 &format!("VIctory: unhandled exception 0x{i:08x} at x+0x1"),

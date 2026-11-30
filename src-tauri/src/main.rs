@@ -33,6 +33,7 @@ mod rust_project;
 mod save_zip;
 mod saves;
 mod script_preset;
+mod session_record;
 mod settings_store;
 mod shader_cache;
 mod storage;
