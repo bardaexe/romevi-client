@@ -290,6 +290,7 @@ export default {
     to: "Zgłoś do {name}",
     copy: "Kopiuj zgłoszenie",
     copied: "Skopiowano zgłoszenie",
+    opened: "Zgłoszenie otwarto z końcówką dziennika. Pełne zgłoszenie jest w schowku: wklej je do zgłoszenia, jeśli pomoże.",
   },
   activity: {
     nothing: "Nic nie działa",
