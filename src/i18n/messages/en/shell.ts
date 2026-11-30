@@ -121,5 +121,15 @@ export default {
     restart: "Restart now",
     failed: "Could not update to {tag}",
     page: "Download page",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "GitHub is limiting requests from your network right now. Try again after {time}, or download the update from the releases page.",
+    /** The update screen (src/features/updater): its one line, and the bar's bytes. */
+    preparing: "Preparing update…",
+    fetching: "Downloading update…",
+    installing: "Installing update…",
+    restarting: "Restarting…",
+    unfinished: "The update didn't finish",
+    progress: "{got} of {total}",
+    notNow: "Not now",
   },
 } as const

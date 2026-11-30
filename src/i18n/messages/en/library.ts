@@ -22,11 +22,47 @@ export default {
     change: "Change",
     have: "Already have it?",
   },
-  /** The Mods page, not wired to a source yet (mods-view.tsx). */
+  /** The Mods page: the community mod catalog (mods-view.tsx, src-tauri/src/mod_catalog.rs). */
   mods: {
-    soon: "Coming soon",
     title: "Mods",
-    body: "Mods for your builds will be here, ready to install in one click.",
+    description: "Mods for your builds, from the community catalog.",
+    refresh: "Check for new mods",
+    loading: "Loading mods",
+    stale: "Couldn't reach the catalog. Showing the list from {date}.",
+    contribute: "Made a mod? Add it to the catalog",
+    empty: {
+      title: "No mods yet",
+      body: "When creators add mods to the catalog, they'll show up here.",
+      worksWith: "Builds that load mods",
+    },
+    offline: {
+      title: "Couldn't load mods",
+      body: "Check your connection, then try again.",
+    },
+    newer: {
+      title: "This catalog needs a newer VILauncher",
+      body: "Update the launcher in Settings to see its mods.",
+    },
+    card: {
+      by: "by {authors}",
+      worksWith: "Works with",
+      noBuild: "No build loads it yet",
+      needs: "Needs {mods}",
+      installed: "In your mods folder",
+      open: "Open page",
+      openLabel: "Open the page of {name}",
+      source: "Build from source",
+      yourBuild: "Installed on this PC",
+    },
+    kinds: {
+      victoryDll: "VIctory DLL",
+      hostDll: "Host DLL",
+      shviPlugin: "ScriptHook VI plugin",
+      viper: "VIper mod",
+      leonida: "Leonida mod",
+      looseFiles: "Loose files",
+      streamReplace: "Stream replacement",
+    },
   },
   /** The list didn't load (library-view.tsx). */
   listError: {
@@ -37,6 +73,9 @@ export default {
   loading: "Loading the library",
   hero: {
     details: "Details",
+    community: "Join the community",
+    /** Shown beside the community orb on hover or focus. */
+    communityHint: "Join our community on Fluxer",
     verifiedBy: "Verified by VIPortLive",
     playtime: "Playtime",
     personalFps: "Personal FPS",
@@ -134,8 +173,12 @@ export default {
       onlyMerges: "Only merge commits are present. Enable “Show merge commits” to view them.",
       noCommits: "No commits in these results.",
       commitList: "Commits",
-      "title": "What's new?",
-      "count": {"one":"What's new? ({count} commit)","other":"What's new? ({count} commits)"},
+      "title": "What's new",
+      "commits": {"one":"{count} commit","other":"{count} commits"},
+      "versions": "<code>{version}</code> · you're on <code>{current}</code>",
+      "versionsOlder": "<code>{version}</code> · you're on an older build",
+      "showAll": "Show all {count}",
+      "showFewer": "Show fewer",
       "loading": "Loading changes…",
       "files": "Changed files: {count} (reported)",
       "maintenance": "Repository maintenance",
@@ -150,11 +193,7 @@ export default {
       "unavailable": "Update details unavailable for this project.",
       "error": "Could not load changes. Try again in 15 minutes."
     },
-    newBuild: "A new build is out",
     versionHidden: "Version hidden",
-    newVersion: "Version {version} · you have {current}",
-    newVersionOlder: "Version {version} · you have an older one",
-    updateNow: "Update now",
     linkWarning: "You added this repo by link. VILauncher downloads, builds and runs its code on your PC, so keep only repos from people you trust.",
     about: "About",
     descriptionHidden: "Project description hidden.",

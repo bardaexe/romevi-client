@@ -308,6 +308,10 @@ pub(crate) enum Action {
     CheckUpdate,
     DownloadUpdate,
     RestartToUpdate,
+    /// Swaps the launcher's window for the update screen, which downloads the update and restarts.
+    UpdateNow,
+    /// Leaves the update screen for the launcher's window; a download goes on in the background.
+    LeaveUpdate,
     SavesList {
         repo: String,
     },
@@ -330,6 +334,11 @@ pub(crate) enum Action {
     /// Deletes a mod from the mods folder, by its name there.
     ModRemove {
         entry: String,
+    },
+    /// The Mods page: the mod catalog (mod_catalog.rs), asked for again when `refresh`.
+    ModCatalog {
+        #[serde(default)]
+        refresh: bool,
     },
     ExportSave {
         source: String,
@@ -373,6 +382,10 @@ pub(crate) enum Outcome {
     Value(Value),
     /// The update is in place: close so the new version runs.
     Exit,
+    /// Swap the launcher's window for the update screen.
+    OpenUpdateScreen,
+    /// Swap the update screen back for the launcher's window.
+    CloseUpdateScreen,
 }
 
 impl App {
@@ -1202,6 +1215,30 @@ impl App {
                 self.updater.download(&ctx);
                 Value::Null
             }
+            // Linux updates from the release's page (updater::SELF_UPDATE).
+            Action::UpdateNow if !updater::SELF_UPDATE => {
+                let page = match &self.updater.release {
+                    Some(release) => format!("{}/tag/{}", updater::RELEASES, release.tag_name),
+                    None => format!("{}/latest", updater::RELEASES),
+                };
+                crate::platform::open_url(&page)?;
+                Value::Null
+            }
+            Action::UpdateNow => {
+                match &self.updater.state {
+                    updater::State::Available(_)
+                    | updater::State::Failed(_)
+                    | updater::State::Limited(_)
+                        if self.updater.release.is_some() =>
+                    {
+                        self.updater.download(&ctx)
+                    }
+                    updater::State::Downloading | updater::State::Downloaded(_) => {}
+                    _ => return Err(msg_str!("No update is ready.").into()),
+                }
+                return Ok(Outcome::OpenUpdateScreen);
+            }
+            Action::LeaveUpdate => return Ok(Outcome::CloseUpdateScreen),
             Action::RestartToUpdate => {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish first.").into());
@@ -1246,6 +1283,25 @@ impl App {
                 let folder = crate::mods::folder().ok_or(NO_MODS)?;
                 crate::mods::remove(&folder, &entry)?;
                 Value::Null
+            }
+            Action::ModCatalog { refresh } => {
+                // The DLLs in VIctory-NVIDIA's mods folder, on or off, to mark what is there.
+                let installed: Vec<String> = crate::mods::folder()
+                    .map(|dir| {
+                        crate::mods::list(&dir)
+                            .into_iter()
+                            .map(|m| m.file)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let ctx = self.ctx.clone();
+                let view = crate::mod_catalog::view(
+                    &workspace().join("mod-catalog"),
+                    refresh,
+                    &installed,
+                    move || ctx.request_repaint(),
+                );
+                serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             Action::ExportSave { source, path } => {
                 let destination = PathBuf::from(path);

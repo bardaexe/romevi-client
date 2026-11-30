@@ -19,6 +19,7 @@ import { useShallow } from "zustand/react/shallow"
 import type { Project, Snapshot, SystemInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProjectMenuItems } from "@/features/library/project-menu"
+import { SettingsNav } from "@/features/settings/sections"
 import { Brand } from "./brand"
 import { BulkCard, PickBar, SelectionMenuItems, UpdateAll } from "./bulk"
 import { pickable } from "./bulk-targets"
@@ -45,11 +46,37 @@ export function Sidebar() {
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   const collapsed = useStore((s) => s.collapsed)
+  // On Settings the same sidebar holds the settings sections instead of the projects, always
+  // unfolded: from the rail it unfolds with the fold button's own animation, and folds back after.
+  const settingsPage = useStore((s) => s.view === "settings")
+  const folded = collapsed && !settingsPage
   // macOS draws its traffic lights over the sidebar's top left (about 20 to 73 px): folded, the
   // sidebar stays wide enough to hold them with the same room on either side.
   const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const setCollapsed = useStore((s) => s.setCollapsed)
   const listRef = useRef<HTMLDivElement>(null)
+  // The list's edges fade only where there is more to scroll to, and the fade grows with it: the
+  // first row is sharp at the top, and the last one fades under the fold button until it is reached.
+  const updateFade = useCallback(() => {
+    const el = listRef.current
+    if (!el) return
+    const below = el.scrollHeight - el.clientHeight - el.scrollTop
+    el.style.setProperty("--fade-top", `${Math.min(Math.max(el.scrollTop, 0), 24)}px`)
+    el.style.setProperty("--fade-bottom", `${Math.min(Math.max(below, 0), 32)}px`)
+  }, [])
+  useEffect(updateFade)
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const ro = new ResizeObserver(updateFade)
+    ro.observe(el)
+    // Folding animates the group headers' height: measure again once it ends.
+    el.addEventListener("transitionend", updateFade)
+    return () => {
+      ro.disconnect()
+      el.removeEventListener("transitionend", updateFade)
+    }
+  }, [updateFade])
   const searchRef = useRef<HTMLInputElement>(null)
   // The row that takes Tab into the list (roving tabindex): the last one focused, else the selection.
   const [cursor, setCursor] = useState<string | null>(null)
@@ -106,12 +133,12 @@ export function Sidebar() {
       className={cn(
         "relative h-full shrink-0 overflow-hidden bg-sidebar transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)]",
         mac ? "[--rail:92px]" : "[--rail:64px]",
-        collapsed ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
+        folded ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
       )}
     >
-      <div className="flex h-full w-[clamp(232px,22vw,272px)] flex-col">
+      <div className="relative flex h-full w-[clamp(232px,22vw,272px)] flex-col">
       <div data-tauri-drag-region="deep" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
-        {collapsed ? (
+        {folded ? (
           <img src="/logo.svg" alt="VILauncher" className="ml-[2px] size-[28px] animate-[fade-in_200ms_ease-out] rounded-[7px]" draggable={false} />
         ) : (
           <span className="animate-[fade-in_250ms_ease-out]">
@@ -120,6 +147,14 @@ export function Sidebar() {
         )}
       </div>
 
+      {/* The projects, faded out (and out of reach) while the settings sections show. */}
+      <div
+        inert={settingsPage}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          settingsPage && "pointer-events-none opacity-0",
+        )}
+      >
       {!collapsed && (
         // Search and its filter as one row, the same height: no title between the brand and the list.
         // One field: the search, with the list's filter at its end.
@@ -145,7 +180,8 @@ export function Sidebar() {
       )}
       {collapsed && (
         // Folded, search keeps its place as a button: it opens the sidebar with the cursor in the box.
-        <div className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-end pl-(--edge)">
+        // The folded rail is one grid, 52 px a step: the logo's centre, search's, then every row's.
+        <div className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-start pt-[16px] pl-[calc(var(--edge)-6px)]">
           <Tooltip label={t("shell.search")} side="right">
             <button
               type="button"
@@ -154,7 +190,7 @@ export function Sidebar() {
                 setCollapsed(false)
                 setTimeout(() => searchRef.current?.focus(), 0)
               }}
-              className="grid size-[32px] cursor-pointer place-items-center rounded-md text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg"
+              className="grid size-[44px] cursor-pointer place-items-center rounded-[14px] text-fg-3 transition-colors hover:bg-fill-1 hover:text-fg focus-visible:bg-fill-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
             >
               <Search className="size-[20px]" strokeWidth={1.75} />
             </button>
@@ -168,7 +204,12 @@ export function Sidebar() {
         aria-label={t("shell.list.label")}
         aria-busy={loading || undefined}
         onKeyDown={onListKey}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-[8px] pb-[24px] [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-40px),transparent)] [&::-webkit-scrollbar]:hidden"
+        onScroll={updateFade}
+        className={cn(
+          "min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-[24px] transition-[padding] duration-[250ms] ease-out motion-reduce:transition-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "[mask-image:linear-gradient(to_bottom,transparent,#000_var(--fade-top,0px),#000_calc(100%-var(--fade-bottom,0px)),transparent)]",
+          collapsed ? "pt-[4px]" : "pt-[8px]",
+        )}
       >
         {loading && !collapsed && <div className="px-[20px]"><SidebarSkeleton /></div>}
         {snap?.list.status === "error" && !collapsed && (
@@ -180,7 +221,7 @@ export function Sidebar() {
         {snap && !query && !collapsed && <UpdateAll />}
         {snap &&
           sections.map((s, i) => (
-            <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed} divider={i > 0}>
+            <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed} first={i === 0}>
               {s.rows.map((p) => (
                 <li key={p.repo}>
                   <Row
@@ -209,7 +250,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="shrink-0 pt-[14px] pr-[14px] pb-[22px] pl-(--edge)">
+      <div className="shrink-0 pt-[22px] pr-[14px] pb-[22px] pl-(--edge)">
         {!collapsed && (
           <div className="mb-[14px] space-y-2 empty:hidden">
             <LauncherUpdate />
@@ -225,7 +266,8 @@ export function Sidebar() {
               aria-label={collapsed ? t("shell.list.unfold") : t("shell.list.fold")}
               aria-expanded={!collapsed}
               onClick={() => setCollapsed(!collapsed)}
-              className="grid size-[32px] shrink-0 cursor-pointer place-items-center rounded-md text-fg-2 transition-colors hover:bg-fill-2 hover:text-fg"
+              // A 44 px tile like the rows', on the same centre line; the margins keep its 32 px place.
+              className="-m-[6px] grid size-[44px] shrink-0 cursor-pointer place-items-center rounded-[14px] text-fg-2 transition-colors hover:bg-fill-1 hover:text-fg focus-visible:bg-fill-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
             >
               {collapsed ? <PanelLeftOpen className="size-[24px]" strokeWidth={1.5} /> : <PanelLeftClose className="size-[24px]" strokeWidth={1.5} />}
             </button>
@@ -238,25 +280,52 @@ export function Sidebar() {
         </div>
       </div>
       </div>
+
+      <div
+        inert={!settingsPage}
+        className={cn(
+          "absolute inset-x-0 top-[76px] bottom-0 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          settingsPage ? "opacity-100 delay-75" : "pointer-events-none opacity-0",
+        )}
+      >
+        <SettingsNav />
+      </div>
+      </div>
     </aside>
   )
 }
 
-function Section({ title, collapsed, divider, children }: { title: string; collapsed: boolean; divider: boolean; children: React.ReactNode }) {
+function Section({ title, collapsed, first, children }: { title: string; collapsed: boolean; first: boolean; children: React.ReactNode }) {
   const id = useId()
+  // The group's head: its title open, a short centred line folded (none above the first group).
+  // Its height slides with the fold, so the rows glide to their folded places instead of jumping.
+  // Folded, the line has 16 px to the tiles on either side, twice the 8 px between two tiles.
   return (
-    <section aria-labelledby={id} className="pt-[18px] first:pt-[12px]">
-      <div className="relative">
+    <section aria-labelledby={id}>
+      <div
+        className={cn(
+          "relative overflow-hidden transition-[height] duration-[250ms] ease-out motion-reduce:transition-none",
+          collapsed ? (first ? "h-0" : "h-[25px]") : first ? "h-[34px]" : "h-[40px]",
+        )}
+      >
         <h2
           id={id}
           className={cn(
-            "pb-[6px] pl-(--edge) text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase transition-opacity duration-200",
+            "absolute bottom-[6px] left-0 pl-(--edge) text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase transition-opacity duration-200",
             collapsed && "opacity-0",
           )}
         >
           {title}
         </h2>
-        {collapsed && divider && <div aria-hidden className="absolute top-[8px] left-[calc(var(--edge)+4px)] h-px w-6 animate-[fade-in_200ms_ease-out] bg-fill-3" />}
+        {!first && (
+          <div
+            aria-hidden
+            className={cn(
+              "absolute top-[12px] left-[calc(var(--rail)/2-12px)] h-px w-6 bg-fill-3 transition-opacity duration-200",
+              collapsed ? "opacity-100" : "opacity-0",
+            )}
+          />
+        )}
       </div>
       <ul role="list">{children}</ul>
     </section>
@@ -341,15 +410,17 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     >
       <span
         className={cn(
-          "absolute inset-y-[3px] left-[calc(var(--edge)-6px)] rounded-lg transition-[width,background-color] duration-[250ms] ease-out motion-reduce:transition-none",
+          // Folded: a 44 px square on the rail's centre line, 6 px around the avatar, its corners
+          // following the avatar's (7.7 + 6 px); the 8 px between two rows' tiles is the rail's gap.
+          "absolute inset-y-[4px] left-[calc(var(--edge)-6px)] transition-[width,background-color] duration-[250ms] ease-out motion-reduce:transition-none",
           "group-focus-visible:bg-fill-2 group-focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
-          collapsed ? "w-[44px]" : "w-[calc(100%-var(--edge)-4px)]",
+          collapsed ? "w-[44px] rounded-[14px]" : "w-[calc(100%-var(--edge)-4px)] rounded-lg",
           selected ? "bg-fill-2" : "group-hover:bg-fill-1",
         )}
       />
-      <span className="relative">
+      <span className="relative flex">
         <ProjectAvatar project={p} owner={alias.owner} size={32} />
-        {collapsed && working && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent ring-2 ring-black" />}
+        {collapsed && working && <span className="absolute -top-[3px] -right-[3px] size-2.5 rounded-full bg-accent ring-2 ring-sidebar" />}
         {picked && <CheckCircle2 aria-hidden className="absolute -right-1 -bottom-1 size-4 rounded-full bg-accent text-white" />}
       </span>
       {!collapsed && (

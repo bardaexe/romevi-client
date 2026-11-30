@@ -413,6 +413,15 @@ struct UpdaterView {
     error: Option<String>,
     restart_error: Option<String>,
     releases: &'static str,
+    /// Whether Update downloads and installs the release here (Windows, macOS); false on
+    /// Linux, where it opens the release's page.
+    self_update: bool,
+    /// Bytes of the update downloaded so far, and its size (0 before the download starts).
+    got: u64,
+    total: u64,
+    /// While GitHub limits requests from this network ("failed"): until when, in Unix
+    /// milliseconds, for the window to show as a time of day.
+    limited_until: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -437,6 +446,7 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
         s if s.starts_with("Uninstalling") => "uninstalling",
         s if s.starts_with("Moving") => "moving",
         s if s.starts_with("Extracting") => "importing",
+        s if s.starts_with("Checking") => "checking",
         _ => "other",
     }
 }
@@ -651,13 +661,30 @@ impl App {
             UpdaterState::Downloading => ("downloading", found(), None),
             UpdaterState::Downloaded(_) => ("downloaded", found(), None),
             UpdaterState::Failed(error) => ("failed", found(), Some(localize(error))),
+            UpdaterState::Limited(until) => (
+                "failed",
+                found(),
+                Some(localize(&updater::limit_message(
+                    *until,
+                    crate::github::now(),
+                ))),
+            ),
         };
+        let limited_until = match &self.updater.state {
+            UpdaterState::Limited(until) => Some(until.saturating_mul(1000)),
+            _ => None,
+        };
+        let (got, total) = self.updater.progress.read();
         UpdaterView {
             state,
             tag,
             error,
             restart_error: localize_opt(self.updater.restart_error.as_deref()),
             releases: updater::RELEASES,
+            self_update: updater::SELF_UPDATE,
+            got,
+            total,
+            limited_until,
         }
     }
 

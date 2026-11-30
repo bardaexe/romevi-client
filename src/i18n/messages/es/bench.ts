@@ -67,6 +67,8 @@ export default {
       mguard: "Avisos del guardián de memoria",
       devrm: "Reinicios del controlador",
       dips: "Caídas por debajo de la mitad de la mediana",
+
+      clean: "Sin pipelines rechazados, rechazos de caché, avisos de memoria ni reinicios del controlador.",
     },
     diag: {
       title: "Diagnóstico",

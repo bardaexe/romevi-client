@@ -2,6 +2,7 @@ import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, R
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
+import { LiquidLogo } from "@/components/brand/liquid-logo"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Bone } from "@/components/shell/skeleton"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
@@ -146,6 +147,7 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
           {/* zoom, not a transform: the smaller column also takes less room, so the art shows more. */}
           <div style={{ zoom: "var(--ui)" }}>{children}</div>
         </div>
+        <CommunityLink />
         {below && (
           <div className="absolute bottom-[22px] left-1/2 -translate-x-1/2 opacity-[calc(1-var(--cover)*5)]">
             <button
@@ -171,6 +173,69 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
         </div>
       )}
     </div>
+  )
+}
+
+const FLUXER_INVITE = "https://fluxer.gg/U4KIVqnB"
+
+/**
+ * The community server, in the hero's bottom-right corner: the glossy liquid logo. It pours in once
+ * when the hero appears (a squashed droplet that springs out into the disc); pointing at it (or
+ * tabbing to it) stirs the liquid, and the usual tooltip says where it goes.
+ */
+function CommunityLink() {
+  const t = useT()
+  // Always on show: it pours in once when the hero appears; hovering stirs the liquid.
+  const [shown, setShown] = useState(false)
+  const [stirred, setStirred] = useState(false)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  return (
+    <Tooltip label={t("library.hero.communityHint")} side="left">
+      <a
+        href={FLUXER_INVITE}
+        aria-label={t("library.hero.community")}
+        data-shown={shown}
+        onClick={(e) => {
+          e.preventDefault()
+          void openUrl(FLUXER_INVITE).catch((error) => toast.error(String(error)))
+        }}
+        onPointerEnter={() => setStirred(true)}
+        onPointerLeave={() => setStirred(false)}
+        onFocus={() => setStirred(true)}
+        onBlur={() => setStirred(false)}
+        className="group absolute right-[36px] bottom-[36px] size-16 cursor-pointer rounded-full opacity-[calc(1-var(--squish,0)*2.2)] outline-none"
+      >
+        <span
+          className={cn(
+            // A dark drop shadow lifts it off the art; a faint pink bloom matches the lens's rim light.
+            "absolute inset-0 rounded-full opacity-0 [scale:0.5] [filter:drop-shadow(0_8px_20px_rgb(16_19_63/0.7))_drop-shadow(0_0_10px_rgb(255_100_159/0.32))]",
+            // Out: a quick drain. In: a springy pour that overshoots and settles.
+            "[transition:scale_260ms_cubic-bezier(.5,0,.75,0),opacity_220ms_ease-in_40ms]",
+            "group-data-[shown=true]:opacity-100 group-data-[shown=true]:[scale:1] group-data-[shown=true]:[transition:scale_560ms_cubic-bezier(.3,1.75,.45,1),opacity_160ms_ease-out]",
+            "group-focus-visible:shadow-[0_0_0_2px_var(--color-focus)]",
+            // Hovered: a little swell as the liquid stirs.
+            "group-hover:group-data-[shown=true]:[scale:1.08]",
+            // Reduced motion: no shape change, only a fade.
+            "motion-reduce:[scale:1]! motion-reduce:[transition:opacity_200ms_ease-out]!",
+          )}
+        >
+          {/* The droplet: flattened and lumpy at rest, springing round on its own beat so it wobbles. */}
+          <span
+            className={cn(
+              "block size-full overflow-hidden [border-radius:44%_56%_62%_38%/58%_42%_58%_42%] [transform:scale(1.18,0.66)]",
+              "[transition:transform_260ms_cubic-bezier(.5,0,.75,0),border-radius_260ms_ease-in]",
+              "group-data-[shown=true]:[border-radius:50%] group-data-[shown=true]:[transform:none] group-data-[shown=true]:[transition:transform_680ms_cubic-bezier(.25,1.9,.4,1),border-radius_520ms_cubic-bezier(.3,1.4,.5,1)]",
+              "motion-reduce:[border-radius:50%]! motion-reduce:[transform:none]!",
+            )}
+          >
+            <LiquidLogo size={64} speed={2.4} stirred={stirred} finish="gloss" className="block" />
+          </span>
+        </span>
+      </a>
+    </Tooltip>
   )
 }
 
@@ -307,8 +372,9 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
     case "busy":
       label = (
-        <span className="flex items-center justify-center gap-3">
-          <Spinner className="size-5" /> {state.label}
+        // One line in the fixed-size button: the full stage is in the status line below.
+        <span className="flex min-w-0 items-center justify-center gap-3 px-4 whitespace-nowrap">
+          <Spinner className="size-5 shrink-0" /> <span className="truncate">{state.label}</span>
         </span>
       )
       tone = "pink"

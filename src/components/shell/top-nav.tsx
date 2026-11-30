@@ -26,18 +26,12 @@ export function TopNav({ onArt }: { onArt: boolean }) {
             className={cn(
               "no-drag relative -mr-[0.1em] cursor-pointer rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150 [text-shadow:0_1px_10px_rgb(20_10_40/0.45)]",
               // Over the art the words stay white; on the other pages they follow the theme.
-              onArt ? (current ? "text-white" : "text-white/70 hover:text-white") : current ? "text-fg" : "text-fg-2 hover:text-fg",
+              // No underline: the current page is told by brightness alone.
+              onArt ? (current ? "text-white" : "text-white/55 hover:text-white/85") : current ? "text-fg" : "text-fg-3 hover:text-fg-2",
               !onArt && "[text-shadow:none]",
             )}
           >
             {t(item.key)}
-            <span
-              aria-hidden
-              className={cn(
-                "absolute right-[0.1em] -bottom-[3px] left-0 h-[2px] rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)] transition-opacity duration-150",
-                current ? "opacity-100" : "opacity-0",
-              )}
-            />
           </button>
         )
       })}

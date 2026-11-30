@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ExternalLink, Minus, RefreshCw } from "lucide-react"
+import { AlertTriangle, Check, ExternalLink, Minus } from "lucide-react"
 import { useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { CommunityPanel } from "@/features/bench/community-panel"
@@ -8,8 +8,7 @@ import { openUrl } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
-import { UpdateButton } from "./update-button"
-import { ProjectUpdateNotes } from "./update-notes"
+import { ProjectUpdateCard } from "./update-notes"
 import { run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -23,30 +22,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
   return (
     <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-8">
-        {p.update && (
-          <div className="min-w-0 rounded-lg border border-warn/25 bg-warn/8 px-4 py-3">
-            <div className="flex items-start gap-4">
-              <RefreshCw className="mt-1 size-4 shrink-0 text-warn" aria-hidden />
-              <div className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
-                <div className="min-w-36 flex-1">
-                  <p className="text-body font-medium text-fg">{t("library.overview.newBuild")}</p>
-                  <p className="text-caption text-fg-3">
-                    {screenshot
-                      ? t("library.overview.versionHidden")
-                      : built
-                        ? t("library.overview.newVersion", { version: shortCommit(p.update)!, current: built })
-                        : t("library.overview.newVersionOlder", { version: shortCommit(p.update)! })}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => void run({ type: "later", repo: p.repo, remote: p.update! })}>{t("common.later")}</Button>
-                  <UpdateButton repo={p.repo} size="sm" variant="primary" disabled={busy}>{t("library.overview.updateNow")}</UpdateButton>
-                </div>
-              </div>
-            </div>
-            <ProjectUpdateNotes key={JSON.stringify([p.repo, p.branch, p.built, p.update])} project={p} />
-          </div>
-        )}
+        {p.update && <ProjectUpdateCard key={JSON.stringify([p.repo, p.branch, p.built, p.update])} project={p} />}
         {p.custom && p.kind === "git" && (
           <div className="flex items-start gap-3 rounded-lg border border-line bg-fill-1 px-4 py-3">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" />

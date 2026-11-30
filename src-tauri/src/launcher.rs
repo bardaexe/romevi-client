@@ -5669,6 +5669,7 @@ fn play(
         c.env("VICTORY_DATA_DIR", data);
     }
     let fullscreen = l.fullscreen;
+    let game_dir = l.game_dir.clone();
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
@@ -5685,6 +5686,11 @@ fn play(
         if fullscreen {
             fullscreen::keep_borderless(pid);
         }
+        // The game's own splash covers the start until its window is up.
+        let job = job.clone();
+        crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
+            job.lock().unwrap().pid == Some(pid)
+        });
     };
     let result = if native_start {
         let result = run_with(job, ctx, &mut c, spawned);

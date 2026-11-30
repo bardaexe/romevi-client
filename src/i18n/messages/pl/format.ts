@@ -9,6 +9,7 @@ export default {
     uninstalling: "Odinstalowywanie",
     moving: "Przenoszenie",
     importing: "Importowanie",
+    checking: "Sprawdzanie",
     playing: "W grze",
   },
   /** Tryby grafiki (MODES w src/lib/format.ts). */

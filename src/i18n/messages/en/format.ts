@@ -9,6 +9,7 @@ export default {
     uninstalling: "Uninstalling",
     moving: "Moving",
     importing: "Importing",
+    checking: "Checking",
     playing: "Playing",
   },
   /** Graphics modes (MODES in src/lib/format.ts). */

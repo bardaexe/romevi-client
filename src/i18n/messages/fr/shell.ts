@@ -118,5 +118,14 @@ export default {
     restart: "Redémarrer maintenant",
     failed: "Impossible de passer à {tag}",
     page: "Page de téléchargement",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "GitHub limite en ce moment les requêtes de votre réseau. Réessayez après {time}, ou téléchargez la mise à jour depuis la page des versions.",
+    preparing: "Préparation de la mise à jour…",
+    fetching: "Téléchargement de la mise à jour…",
+    installing: "Installation de la mise à jour…",
+    restarting: "Redémarrage…",
+    unfinished: "La mise à jour n’a pas abouti",
+    progress: "{got} sur {total}",
+    notNow: "Pas maintenant",
   },
 } satisfies Translation<typeof en>

@@ -48,6 +48,56 @@ export interface ModsView {
   bindings: boolean
 }
 
+// --- The mod catalog (src-tauri/src/mod_catalog.rs, github.com/dazacode/ViL-mods) ---
+
+/** A build family that loads mods (the catalog's runtimes.json), matched to projects by repo. */
+export interface CatalogRuntime {
+  id: string
+  name: string
+  /** `owner/name` of each build of it. */
+  repos: string[]
+}
+
+/** One mod in the catalog. Its files stay on its author's page (`source`). */
+export interface CatalogMod {
+  id: string
+  name: string
+  version: string
+  summary: string
+  authors: { name: string; github?: string | null }[]
+  license: string | null
+  source: string | null
+  tags: string[]
+  kind: string
+  language: string | null
+  /** Ids of the runtimes that load it. */
+  runtimes: string[]
+  /** Other catalog mods it needs. */
+  requires: string[]
+  /** "files": downloads with their hashes; "source": the player builds it. */
+  delivery: "files" | "source"
+  /** The downloads' total size in bytes. */
+  size: number
+  icon: string | null
+  /** Name and summary in other languages, by language tag. */
+  translations: Record<string, { name?: string | null; summary?: string | null }>
+  /** A DLL of it is in VIctory-NVIDIA's mods folder. */
+  installed: boolean
+}
+
+/** The Mods page (mod_catalog.rs `CatalogView`). */
+export interface CatalogView {
+  /** "ready": an index (perhaps an older one: `failed`); "loading"; "offline": none and no answer; "newer": needs a newer launcher. */
+  status: "ready" | "loading" | "offline" | "newer"
+  fetching: boolean
+  failed: boolean
+  generated: string | null
+  repo: string
+  contribute: string
+  runtimes: CatalogRuntime[]
+  mods: CatalogMod[]
+}
+
 export interface ScriptOptions {
   ray_tracing: boolean
   probe_rays: boolean
@@ -357,6 +407,13 @@ export interface Snapshot {
     error: string | null
     restart_error: string | null
     releases: string
+    /** Update downloads and installs here (Windows, macOS); false on Linux, where it opens the release's page. */
+    self_update: boolean
+    /** Bytes of the update downloaded so far, and its size (0 before the download starts). */
+    got: number
+    total: number
+    /** While GitHub limits requests from this network ("failed"): until when, in Unix ms. */
+    limited_until: number | null
   }
   pending_move: [string, string] | null
   presets: LaunchPreset[]
@@ -378,6 +435,7 @@ export type StageKind =
   | "uninstalling"
   | "moving"
   | "importing"
+  | "checking"
   | "other"
 
 export interface LogView {
@@ -538,6 +596,10 @@ export type Action =
   | { type: "check_update" }
   | { type: "download_update" }
   | { type: "restart_to_update" }
+  /** Swaps the launcher's window for the update screen, which downloads the update and restarts. */
+  | { type: "update_now" }
+  /** Leaves the update screen for the launcher's window; a download goes on. */
+  | { type: "leave_update" }
   | { type: "saves_list"; repo: string }
   | { type: "checkpoint"; name: string; source: string }
   | { type: "import_save_zip"; path: string }
@@ -549,6 +611,7 @@ export type Action =
   | { type: "mod_add"; path: string }
   | { type: "mod_set_on"; entry: string; on: boolean }
   | { type: "mod_remove"; entry: string }
+  | { type: "mod_catalog"; refresh?: boolean }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }

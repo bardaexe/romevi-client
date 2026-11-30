@@ -118,5 +118,14 @@ export default {
     restart: "Reiniciar agora",
     failed: "Não foi possível atualizar para {tag}",
     page: "Página de download",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "O GitHub está limitando as solicitações da sua rede agora. Tente de novo depois das {time} ou baixe a atualização na página de versões.",
+    preparing: "Preparando a atualização…",
+    fetching: "Baixando a atualização…",
+    installing: "Instalando a atualização…",
+    restarting: "Reiniciando…",
+    unfinished: "A atualização não foi concluída",
+    progress: "{got} de {total}",
+    notNow: "Agora não",
   },
 } satisfies Translation<typeof en>

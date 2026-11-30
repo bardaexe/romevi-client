@@ -118,5 +118,14 @@ export default {
     restart: "Újraindítás most",
     failed: "Nem sikerült frissíteni erre: {tag}",
     page: "Letöltési oldal",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "A GitHub jelenleg korlátozza a hálózatodról érkező kéréseket. Próbáld újra {time} után, vagy töltsd le a frissítést a kiadások oldaláról.",
+    preparing: "Frissítés előkészítése…",
+    fetching: "Frissítés letöltése…",
+    installing: "Frissítés telepítése…",
+    restarting: "Újraindítás…",
+    unfinished: "A frissítés nem fejeződött be",
+    progress: "{got} / {total}",
+    notNow: "Most nem",
   },
 } satisfies Translation<typeof en>

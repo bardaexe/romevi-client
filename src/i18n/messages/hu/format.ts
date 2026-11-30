@@ -10,6 +10,7 @@ export default {
     uninstalling: "Eltávolítás",
     moving: "Áthelyezés",
     importing: "Importálás",
+    checking: "Ellenőrzés",
     playing: "Játék folyamatban",
   },
   mode: {

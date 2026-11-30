@@ -221,6 +221,13 @@
   }
 }
 
+/* The update screen's texture: one tile (240 px) along the diagonal, then round again. */
+@keyframes vice-drift {
+  to {
+    transform: translate(240px, 240px);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

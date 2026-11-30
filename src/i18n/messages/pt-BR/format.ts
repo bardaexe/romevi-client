@@ -10,6 +10,7 @@ export default {
     uninstalling: "Desinstalando",
     moving: "Movendo",
     importing: "Importando",
+    checking: "Verificando",
     playing: "Jogando",
   },
   mode: {

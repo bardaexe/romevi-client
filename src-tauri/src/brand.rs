@@ -28,6 +28,15 @@ pub const PROJECT_SOURCES: &[(&str, &str)] = &[
     ("PortWatch", "https://portwatch-vi.xyz/data/tracker.json"),
 ];
 
+/// The mod catalog the Mods page lists (mod_catalog.rs): the index the catalog's CI builds
+/// from `main` of github.com/dazacode/ViL-mods and publishes on GitHub Pages. The mods'
+/// icons are beside it (`mods/<id>/icon.png`).
+pub const MOD_CATALOG: &str = "https://dazacode.github.io/ViL-mods/index.json";
+/// The catalog's repo, and how to add a mod to it.
+pub const MOD_CATALOG_REPO: &str = "https://github.com/dazacode/ViL-mods";
+pub const MOD_CATALOG_CONTRIBUTE: &str =
+    "https://github.com/dazacode/ViL-mods/blob/main/CONTRIBUTING.md";
+
 /// The folder under the system's data folder: projects, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.

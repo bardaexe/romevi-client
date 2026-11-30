@@ -10,6 +10,7 @@ export default {
     uninstalling: "卸载中",
     moving: "移动中",
     importing: "导入中",
+    checking: "检查中",
     playing: "游戏中",
   },
   mode: {

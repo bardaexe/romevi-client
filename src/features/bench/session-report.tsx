@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronDown, Share2 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Tooltip } from "@/components/ui/tooltip"
 import { formatNumber, useT } from "@/i18n"
 import type { Project, SessionRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -59,16 +60,22 @@ function SessionCard({ project, session: s, open: initiallyOpen }: { project: Pr
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3">
         <h4 className="text-body font-medium text-fg">{sessionWhen(s.at)}</h4>
         <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-3">
-          <span className={build ? "font-mono" : undefined}>{build ? t("bench.report.build", { build }) : t("bench.report.buildUnknown")}</span>
+          {build ? (
+            <span className="font-mono">{t("bench.report.build", { build })}</span>
+          ) : (
+            <Tooltip label={<span className="block max-w-64">{t("bench.report.shareNoBuild")}</span>}>
+              <span tabIndex={0} className="cursor-help underline decoration-dotted decoration-fg-4 underline-offset-2">
+                {t("bench.report.buildUnknown")}
+              </span>
+            </Tooltip>
+          )}
           <span className="tabular-nums">{duration(s.len)}</span>
           <ExitMark exit={s.exit} />
         </p>
-        {s.b ? (
+        {s.b && (
           <Button size="sm" variant="ghost" className="ml-auto -mr-2" onClick={() => share({ repo: project.repo, at: s.at })}>
             <Share2 /> {t("bench.report.share")}
           </Button>
-        ) : (
-          <p className="ml-auto max-w-xs text-right text-caption text-fg-4">{t("bench.report.shareNoBuild")}</p>
         )}
       </header>
       <div className="px-4 pt-2 pb-3">
@@ -93,12 +100,14 @@ const BAND_FILL = ["bg-fg/80", "bg-fg/55", "bg-fg/35", "bg-warn/60", "bg-warn/85
 
 function FpsSummary({ fps: f }: { fps: NonNullable<SessionRecord["fps"]> }) {
   const t = useT()
-  const stats = [
+  const all = [
     ["avg", f.avg],
     ["med", f.med],
     ["p5", f.p5],
     ["p1", f.p1],
   ] as const
+  // With too few readings every figure is the same number; show it once.
+  const stats = all.every(([, v]) => fps(v) === fps(f.avg)) ? all.slice(0, 1) : all
   return (
     <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
@@ -131,18 +140,16 @@ function FpsSummary({ fps: f }: { fps: NonNullable<SessionRecord["fps"]> }) {
   )
 }
 
-/** A measure and its value; a value the build did not give reads "not known". */
+/** A measure and its value; a value the build did not give is left out. */
 function Fact({ label, value, note, tone }: { label: string; value: string | null; note?: string; tone?: "bad" | "warn" }) {
-  const t = useT()
+  if (value == null) return null
   return (
     <div className="flex items-baseline justify-between gap-4 py-1">
       <dt className="min-w-0 text-secondary text-fg-2">
         {label}
         {note && <span className="block text-caption text-fg-4">{note}</span>}
       </dt>
-      <dd className={cn("shrink-0 text-secondary tabular-nums", value == null ? "text-fg-4" : tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-fg")}>
-        {value ?? t("bench.unit.unknown")}
-      </dd>
+      <dd className={cn("shrink-0 text-secondary font-medium tabular-nums", tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-fg")}>{value}</dd>
     </div>
   )
 }
@@ -154,15 +161,19 @@ function Details({ session: s }: { session: SessionRecord }) {
   const hit = cacheHitRate(s)
   const tel = s.tel ?? { rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: null }
   const told = Object.values(tel).some((v) => v != null)
+  // The trouble counters: a row each only when it counted something, one line when all were clean.
+  const trouble = [tel.prefused, tel.prej, tel.mguard, tel.devrm]
+  const clean = trouble.some((n) => n != null) && trouble.every((n) => !n)
+  const nonzero = (n: number | null) => (n ? formatNumber(n) : null)
   const kp = s.diag?.kp ?? []
   const fix = s.diag?.fix ?? []
   return (
-    <div className="grid gap-x-8 gap-y-4 border-t border-line px-4 py-3 md:grid-cols-3">
+    <div className="grid gap-x-10 gap-y-5 border-t border-line px-4 py-4 md:grid-cols-[repeat(3,minmax(0,20rem))]">
       <section>
         <h5 className="text-caption font-medium text-fg-3">{t("bench.report.memory.title")}</h5>
         <dl className="mt-1">
           <Fact label={t("bench.report.memory.ram")} value={s.mem.ram == null ? null : gb(s.mem.ram)} />
-          <Fact label={t("bench.report.memory.vram")} note={t("bench.report.memory.vramNote")} value={s.mem.vram == null ? null : gb(s.mem.vram)} />
+          <Fact label={t("bench.report.memory.vram")} note={t("bench.report.memory.vramNote")} value={s.mem.vram ? gb(s.mem.vram) : null} />
           <Fact
             label={t("bench.report.memory.limit")}
             value={s.mem.vlim == null ? null : s.mem.vlim ? t("bench.unit.yes") : t("bench.unit.no")}
@@ -173,21 +184,26 @@ function Details({ session: s }: { session: SessionRecord }) {
       <section>
         <h5 className="text-caption font-medium text-fg-3">{t("bench.report.tel.title")}</h5>
         {told ? (
-          <dl className="mt-1">
-            <Fact label={t("bench.report.tel.ttff")} value={tel.ttff == null ? null : duration(tel.ttff)} />
-            <Fact label={t("bench.report.tel.shp")} value={tel.shp == null ? null : duration(tel.shp)} />
-            <Fact
-              label={t("bench.report.tel.pcache")}
-              note={hit == null ? undefined : t("bench.report.tel.pcacheDetail", { loaded: formatNumber(tel.ploaded!), total: formatNumber(tel.ploaded! + tel.pmade!) })}
-              value={hit == null ? null : percent(hit)}
-            />
-            <Fact label={t("bench.report.tel.prefused")} value={count(tel.prefused)} tone={tel.prefused ? "bad" : undefined} />
-            <Fact label={t("bench.report.tel.prej")} value={count(tel.prej)} tone={tel.prej ? "warn" : undefined} />
-            <Fact label={t("bench.report.tel.mguard")} value={count(tel.mguard)} tone={tel.mguard ? "warn" : undefined} />
-            <Fact label={t("bench.report.tel.devrm")} value={count(tel.devrm)} tone={tel.devrm ? "bad" : undefined} />
-            <Fact label={t("bench.report.tel.dips")} value={count(tel.dips)} />
-            {tel.rv && <Fact label={t("bench.report.tel.rv")} value={tel.rv} />}
-          </dl>
+          <div className="mt-1">
+            <dl>
+              <Fact label={t("bench.report.tel.ttff")} value={tel.ttff == null ? null : duration(tel.ttff)} />
+              <Fact label={t("bench.report.tel.shp")} value={tel.shp == null ? null : duration(tel.shp)} />
+              <Fact
+                label={t("bench.report.tel.pcache")}
+                note={hit == null ? undefined : t("bench.report.tel.pcacheDetail", { loaded: formatNumber(tel.ploaded!), total: formatNumber(tel.ploaded! + tel.pmade!) })}
+                value={hit == null ? null : percent(hit)}
+              />
+              <Fact label={t("bench.report.tel.prefused")} value={nonzero(tel.prefused)} tone="bad" />
+              <Fact label={t("bench.report.tel.prej")} value={nonzero(tel.prej)} tone="warn" />
+              <Fact label={t("bench.report.tel.mguard")} value={nonzero(tel.mguard)} tone="warn" />
+              <Fact label={t("bench.report.tel.devrm")} value={nonzero(tel.devrm)} tone="bad" />
+            </dl>
+            {clean && <p className="py-1 text-secondary text-fg-3">{t("bench.report.tel.clean")}</p>}
+            <dl>
+              <Fact label={t("bench.report.tel.dips")} value={count(tel.dips)} />
+              {tel.rv && <Fact label={t("bench.report.tel.rv")} value={tel.rv} />}
+            </dl>
+          </div>
         ) : (
           <p className="mt-1 py-1 text-secondary text-fg-4">{t("bench.report.tel.none")}</p>
         )}

@@ -67,6 +67,8 @@ export default {
       mguard: "Avisos do guarda de memória",
       devrm: "Reinícios do driver",
       dips: "Quedas abaixo da metade da mediana",
+
+      clean: "Nenhum pipeline recusado, rejeição de cache, aviso de memória ou reinício do driver.",
     },
     diag: {
       title: "Diagnóstico",

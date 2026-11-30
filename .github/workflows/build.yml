@@ -391,9 +391,35 @@ jobs:
           name: VILauncher-macos
           path: release/macos
 
+      # The in-app update check reads this file from github.com/<repo>/releases/latest/download/,
+      # which is not GitHub's API, so it does not count against the API's 60 requests an hour per
+      # network that players kept hitting. It names each in-app download with its size and SHA-256
+      # (src-tauri/src/updater.rs, `parse_manifest`); a release without it makes the launcher ask
+      # the API instead. Every download is listed, so each system's file has its SHA-256 here;
+      # Windows and macOS update in place from theirs, Linux opens the release's page.
+      - name: Write latest.json for the in-app updater
+        run: |
+          tag="$GITHUB_REF_NAME"
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          asset() {
+            name=$(basename "$1")
+            jq -n --arg name "$name" --argjson size "$(stat -c %s "$1")" \
+              --arg sha256 "$(sha256sum "$1" | cut -d' ' -f1)" --arg url "$base/download/$tag/$name" \
+              '{name: $name, size: $size, sha256: $sha256, url: $url}'
+          }
+          {
+            asset release/exe/VILauncher.exe
+            asset release/macos/VILauncher-macos.app.tar.gz
+            for file in release/installer/*.exe release/macos/*.dmg release/linux/**/*.AppImage release/linux/**/*.deb; do
+              asset "$file"
+            done
+          } | jq -s --arg tag "$tag" --arg version "${tag#v}" --arg notes "$base/tag/$tag" \
+            '{version: $version, tag_name: $tag, notes: $notes, assets: .}' > release/latest.json
+          cat release/latest.json
+
       # The in-app updater looks for an asset named exactly VILauncher.exe (Windows) or
-      # VILauncher-macos.app.tar.gz (macOS) and checks it against the sha256 digest GitHub
-      # records for the upload.
+      # VILauncher-macos.app.tar.gz (macOS) and checks it against the SHA-256 in latest.json
+      # (or, for older releases, the digest GitHub records for the upload).
       - uses: softprops/action-gh-release@v2
         with:
           name: VILauncher ${{ github.ref_name }}
@@ -407,3 +433,4 @@ jobs:
             release/linux/**/*.deb
             release/macos/*.dmg
             release/macos/VILauncher-macos.app.tar.gz
+            release/latest.json

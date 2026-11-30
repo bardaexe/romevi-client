@@ -67,6 +67,8 @@ export default {
       mguard: "Avertissements du garde-mémoire",
       devrm: "Réinitialisations du pilote",
       dips: "Chutes sous la moitié de la médiane",
+
+      clean: "Aucun pipeline refusé, rejet de cache, alerte mémoire ni réinitialisation du pilote.",
     },
     diag: {
       title: "Diagnostic",

@@ -27,6 +27,10 @@ The window speaks English, zh-TW, zh-CN, French, Hungarian, Spanish, Russian, Br
 - `src/lib/compat.ts` judges a build against the PC (yes / close / no); `withSpec` applies the player's own RAM and video memory.
 - The window knows the system from `snapshot.brand.platform` (Rust's `std::env::consts::OS`: `windows`, `macos`, `linux`); the mock's `?platform=macos` previews macOS. macOS specifics (Gatekeeper, the updater, entitlements, signing) are in `docs/MACOS.md`.
 
+## UI design
+
+`docs/DESIGN.md` and the screenshots in `docs/design/screens/` are the source of truth for the look (layout, sidebar and rail, nav, type, colour, motion, per-screen notes). When resolving a merge conflict in UI code, keep what they describe; a design change is deliberate and updates both in the same commit. After a big merge or UI refactor, run `pnpm dev`, then `pnpm design:shots`, and look at every PNG `git diff --stat docs/design/screens` lists (DESIGN.md says how to compare).
+
 ## For AI agents
 
 `node scripts/vilauncher-agent.mjs <command> [--json]` (or `pnpm agent`) is the only tool to use on the launcher's projects. Run `help` for the list.

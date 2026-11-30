@@ -2,6 +2,29 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 2.1.0
+
+Hello, this is v2.1.0 of the launcher. It's mostly a redesign of the redesign: while merging, some conflicts broke things and removed parts of the demo released last night, so I went back and fixed them.
+
+### New
+- **Settings, Rockstar style:** the sidebar unfolds into the list of settings sections (General, Appearance, Library background, Game and tools, Graphics, Shaders and launch, Controllers, Mods, Network, Storage, AI agents, About), and each section is a flat list of rows with its control on the right.
+- **Mods tab:** lists the mods in the community catalog, [ViL-mods](https://github.com/dazacode/ViL-mods), with the builds that load each one and a link to its author's page. It keeps the last list for when you are offline. The catalog is empty for now; *Made a mod? Add it to the catalog* explains how to add one.
+- **Launcher updates in their own window:** *Update* now opens a small window with the VILauncher logo, the download's progress in MB, then installs and restarts. *Not now* brings the launcher back while the download goes on.
+- **The game's splash:** when Play starts a game, its own splash picture covers the screen until the game's window is up (Windows). A click lets it go at once.
+- **Join the community:** the orb in the bottom-right corner of the library opens the Fluxer server.
+
+### Changed
+- **What's new** for a build update reads as one line per change, the first few shown and *Show all* for the rest; the library's main button does the updating.
+- **Session reports** leave out what the build did not measure, put the trouble counters on one line when none went off, and explain an unrecorded build on hover.
+- The folded library panel lines its icons up on one grid, and the top menu marks the current page by brightness alone.
+- While a check runs, the main button says *Checking* instead of the whole stage.
+
+### Fixed
+- **"Download limit" when updating the launcher:** the update check no longer uses GitHub's API, which allows 60 requests an hour per network (shared by everyone on it). It reads `latest.json` from the release instead, and the launcher's other GitHub requests ask only for what changed. If GitHub still limits your network, the launcher says when to try again and offers the releases page. Players on 2.0.2 or older who hit the limit can download this version from the [releases page](https://github.com/dazacode/vilauncher/releases).
+- **Updating on a Mac:** the launcher's own update copied the new app over the running one, so it failed and could remove the app. It now unpacks beside the app and swaps them, asking for an administrator's password when the folder needs it. **Mac players on 2.0.x: download the `.dmg` from the releases page for this update** instead of using *Update*.
+- **Linux learns about new versions:** the update check now runs on Linux too, and *Update* opens the new release's page to download the AppImage or `.deb`.
+- The release's `latest.json` lists every download (installer, `.exe`, `.dmg`, the macOS app, AppImage and `.deb`) with its size and SHA-256.
+
 ## 2.0.2
 
 ### Fixed

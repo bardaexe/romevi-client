@@ -127,5 +127,14 @@ export default {
     restart: "Перезапустить сейчас",
     failed: "Не удалось обновиться до {tag}",
     page: "Страница загрузки",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "GitHub сейчас ограничивает запросы из вашей сети. Попробуйте снова после {time} или скачайте обновление со страницы релизов.",
+    preparing: "Подготовка обновления…",
+    fetching: "Загрузка обновления…",
+    installing: "Установка обновления…",
+    restarting: "Перезапуск…",
+    unfinished: "Обновление не завершено",
+    progress: "{got} из {total}",
+    notNow: "Не сейчас",
   },
 } as const
