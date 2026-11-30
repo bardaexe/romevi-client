@@ -194,5 +194,10 @@
   "Save changed during backup": "O save mudou durante o backup",
   "The active save profile is missing": "O perfil de save ativo está faltando",
   "Unsafe checkpoint destination": "Destino do ponto de restauração inseguro",
-  "Unsupported save entry": "Item de save não suportado"
+  "Unsupported save entry": "Item de save não suportado",
+  "Could not save the log: {error}": "Não foi possível salvar o log: {error}",
+  "That session is no longer recorded.": "Essa sessão não está mais registrada.",
+  "There is no log for this project yet.": "Este projeto ainda não tem log.",
+  "This session can't be shared: {reason}.": "Não é possível compartilhar esta sessão: {reason}.",
+  "This session's build was not recorded, so it cannot be shared.": "A build desta sessão não foi registrada, então ela não pode ser compartilhada."
 }

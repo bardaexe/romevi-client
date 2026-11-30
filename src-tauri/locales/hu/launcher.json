@@ -194,5 +194,10 @@
   "Save changed during backup": "A mentés megváltozott a biztonsági mentés közben",
   "The active save profile is missing": "Az aktív mentési profil hiányzik",
   "Unsafe checkpoint destination": "Nem biztonságos célhely a mentési ponthoz",
-  "Unsupported save entry": "Nem támogatott mentési elem"
+  "Unsupported save entry": "Nem támogatott mentési elem",
+  "Could not save the log: {error}": "Nem sikerült menteni a naplót: {error}",
+  "That session is no longer recorded.": "Ez a játékmenet már nincs a feljegyzések között.",
+  "There is no log for this project yet.": "Ennek a projektnek még nincs naplója.",
+  "This session can't be shared: {reason}.": "Ez a játékmenet nem osztható meg: {reason}.",
+  "This session's build was not recorded, so it cannot be shared.": "Ennek a játékmenetnek a buildje nincs feljegyezve, ezért nem osztható meg."
 }

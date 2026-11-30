@@ -289,7 +289,7 @@ fn link_body(head: &str, tail: &[String], title: &str) -> String {
 }
 
 /// `line` without terminal colour codes (`ESC [ ... letter`), which read as noise on GitHub.
-fn plain(line: &str) -> String {
+pub(crate) fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {

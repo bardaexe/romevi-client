@@ -194,5 +194,10 @@
   "Fewer shader pipelines made at once (2 instead of up to 8), so the game stays under the Windows commit limit (RAM and page file) on a PC with 16 GB of RAM. Shaders take longer to finish the first time.": "同時準備的著色器管線更少（2 個，而不是最多 8 個），這樣在 16 GB 記憶體的電腦上，遊戲不會超出 Windows 的認可記憶體上限（記憶體和分頁檔）。第一次準備著色器會更久。",
   "This build could not reserve the game's memory at the start.": "此建置在啟動時無法預留遊戲所需的記憶體。",
   "It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.": "這不是記憶體或分頁檔的問題：這個版本的 VIctory-NVIDIA 會在一段位址範圍內預留遊戲記憶體，而這段範圍在部分電腦上會不夠用，下一個版本會修復。在此之前，請在專案上使用「還原上一個建置版本」（上一個版本可以啟動），或等有新版本時更新。",
-  "The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "缺少 Windows SDK，因此 Rust 無法連結程式（LNK1181：kernel32.lib）。按「修復並驗證」以安裝附帶它的 C++ 建置工具，或在 Visual Studio Installer 中加入 Windows 11 SDK（修改，個別元件），然後再按「安裝」。"
+  "The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "缺少 Windows SDK，因此 Rust 無法連結程式（LNK1181：kernel32.lib）。按「修復並驗證」以安裝附帶它的 C++ 建置工具，或在 Visual Studio Installer 中加入 Windows 11 SDK（修改，個別元件），然後再按「安裝」。",
+  "Could not save the log: {error}": "無法儲存記錄：{error}",
+  "That session is no longer recorded.": "這次遊玩已不在記錄中。",
+  "There is no log for this project yet.": "這個專案還沒有記錄。",
+  "This session can't be shared: {reason}.": "無法分享這次遊玩：{reason}。",
+  "This session's build was not recorded, so it cannot be shared.": "這次遊玩沒有記下所用的版本，因此無法分享。"
 }
