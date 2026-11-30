@@ -5,19 +5,24 @@ export default {
   /** Obszar powiadomień, dla czytników ekranu. */
   notifications: "Powiadomienia",
   nav: {
+    builds: "Kompilacje",
+    mods: "Mody",
     label: "Strony",
     library: "Biblioteka",
     settings: "Ustawienia",
   },
   search: "Szukaj w bibliotece",
   list: {
+    title: "Moja biblioteka",
+    fold: "Zwiń bibliotekę",
+    unfold: "Pokaż bibliotekę",
     label: "Projekty",
     loadFailed: "Nie udało się wczytać listy projektów.",
     noMatch: "Żaden projekt nie pasuje do „{query}”.",
     noneForCard: "Brak projektów dla tej karty.",
     clearSearch: "Wyczyść wyszukiwanie",
     showAllCards: "Pokaż wszystkie karty",
-    import: "Importuj repozytorium lub kompilację",
+    import: "Dodaj kompilację",
     sections: {
       favorites: "Ulubione",
       watched: "Śledzone",
@@ -52,6 +57,9 @@ export default {
   },
   /** Druga linia wiersza projektu na pasku bocznym. */
   row: {
+    mayNotRun: "Może nie działać dobrze na tym PC",
+    badgeDown: "USUNIĘTY",
+    badgeUpdate: "AKTUALIZACJA",
     takenDown: "Usunięty · otwórz w VIPortLive",
     keptCopy: "Usunięty · zainstalowana kopia zachowana",
     update: "Dostępna aktualizacja",

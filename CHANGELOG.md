@@ -2,9 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
-## Unreleased
+## 2.0.0
+
+VILauncher 2 puts the library over GTA VI's art, with themes of your own and a foldable library. It adds the community benchmark (session reports, *Share this session…* and *Players with a card like yours*), a trust notice before a project's first install, the *Changes* tab and *What's new?* for updates, save protection, an HTTP proxy, favourites and watched projects, actions on several projects at once, PS4 and PS5 controllers as Xbox pads, and Polish, Hungarian and Brazilian Portuguese. Problem reports and saved logs now keep your folders and names private, and a preset name you typed stays out of session records.
 
 ### New
+- **A new look:** the library shows the selected build over official GTA VI artwork and screenshots from Rockstar Games, with its one main button, its status and its details right under it. *Settings → Appearance* picks the library background (or shuffles one at each launch) and makes up to three looks of your own (base, accent, background, glass and roundness), shared with a code. The library panel folds to its icons, *Mods* has a page of its own, and *Disk space* lists what each project takes, largest first, with what can be freed. The README is also in Traditional and Simplified Chinese.
 - **Polish:** the window now speaks Polski, chosen from the system language or under *Settings → Appearance → Language*. Any `pl` system language uses it (#81, requested by @Matartos).
 - **Build telemetry for the community benchmark:** while a game plays, the launcher reads the build's own output for a few numbers: seconds to the first frame, pipelines made and loaded from the cache, pipeline-library rejections, pipelines refused for memory (`0x8007000E`), memory-guard put-offs, device losses and frame-rate dips, plus the time spent preparing shaders before Play, the known problems the output named, the fixes applied before it, the Agility SDK version beside the program and how many switches the launcher set. Only counts and fixed ids are kept, never a line, path or name, and nothing is sent anywhere by this.
 - **Measured sessions kept:** each Play now leaves a structured record (frame rate after the warm-up with its lows, bands and measured reading interval, length, how it ended, the build, the PC and the launch configuration). The last 20 per project are kept with the launcher's settings, never with the saves. One Play counts as one session across the F1 menu's restarts. The session summary in the log reads as before. A ZIP imported from now on is identified by its SHA-256.
@@ -42,8 +45,9 @@ The release notes for each tag are taken from the section for that version.
 ### Thanks
 - **@ySKELLETONX**: the Brazilian Portuguese translation (#91), playing VIctory builds whose program has another name (#92), the HTTP proxy setting (#77), favourites and watched projects (#90), and bulk actions (#89).
 - **@akosd127**: the Hungarian translation (#93).
-- **@Matartos**: the Changes tab (#86) and save protection (#85).
+- **@Matartos**: the Changes tab (#86), save protection (#85), and asking for Polish (#81).
 - **@neocromicon**: *What's new?* for project updates (#103).
+- **@donpolloasd**: PS4 and PS5 controllers as Xbox pads (#105).
 - **[GTA SIX Whispers](https://x.com/GTA6Whisper)**: safety feedback, and the trust notice before a project's first install.
 
 ## 1.2.2

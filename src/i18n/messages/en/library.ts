@@ -1,12 +1,43 @@
 // The library: project hero, tabs and actions (src/features/library).
 export default {
+  /** The line over the project's name (library-view.tsx). */
+  identity: {
+    build: "build {commit}",
+  },
+  /** The status line under the main button (library-view.tsx). */
+  status: {
+    notInstalled: "Not installed",
+    update: "Update available · <link>play this version</link>",
+    lastPlayed: "Last played {time}",
+    ready: "Installed",
+    playing: "Playing",
+    nothing: "This workspace has no program to run",
+  },
+  /** Where builds download to (library-view.tsx). */
+  downloads: {
+    to: "Downloads to",
+    folder: "Download folder: {path}",
+    wait: "Wait for the current job to finish",
+    pickTitle: "Where builds are downloaded",
+    change: "Change",
+    have: "Already have it?",
+  },
+  /** The Mods page, not wired to a source yet (mods-view.tsx). */
+  mods: {
+    soon: "Coming soon",
+    title: "Mods",
+    body: "Mods for your builds will be here, ready to install in one click.",
+  },
   /** The list didn't load (library-view.tsx). */
   listError: {
+    source: "viportlive.com · project list",
     title: "The project list didn't arrive",
     body: "VILauncher reads the list of community builds from viportlive.com. Check your connection, then try again.",
   },
   loading: "Loading the library",
   hero: {
+    details: "Details",
+    verifiedBy: "Verified by VIPortLive",
     playtime: "Playtime",
     personalFps: "Personal FPS",
     resetPersonalFps: "Reset personal FPS",
@@ -40,6 +71,7 @@ export default {
   },
   /** The main button (primary-action.tsx). */
   action: {
+    download: "Download",
     waiting: "Waiting",
     setUp: "Set up",
     install: "Install",

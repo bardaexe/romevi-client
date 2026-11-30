@@ -1,12 +1,39 @@
 // Biblioteka: nagłówek projektu, karty i działania (src/features/library).
 export default {
   /** Lista się nie wczytała (library-view.tsx). */
+  identity: {
+    build: "kompilacja {commit}",
+  },
+  status: {
+    notInstalled: "Nie zainstalowano",
+    update: "Dostępna aktualizacja · <link>zagraj w tę wersję</link>",
+    lastPlayed: "Ostatnio grano: {time}",
+    ready: "Zainstalowano",
+    playing: "Trwa gra",
+    nothing: "W tym obszarze roboczym nie ma programu do uruchomienia",
+  },
+  downloads: {
+    to: "Pobieranie do",
+    folder: "Folder pobierania: {path}",
+    wait: "Poczekaj, aż bieżące zadanie się zakończy",
+    pickTitle: "Gdzie pobierać kompilacje",
+    change: "Zmień",
+    have: "Masz już grę?",
+  },
+  mods: {
+    soon: "Wkrótce",
+    title: "Mody",
+    body: "Tutaj pojawią się mody do Twoich kompilacji, gotowe do zainstalowania jednym kliknięciem.",
+  },
   listError: {
+    source: "viportlive.com · lista projektów",
     title: "Lista projektów nie dotarła",
     body: "VILauncher pobiera listę kompilacji społeczności z viportlive.com. Sprawdź połączenie i spróbuj ponownie.",
   },
   loading: "Wczytywanie biblioteki",
   hero: {
+    details: "Szczegóły",
+    verifiedBy: "Zweryfikowany przez VIPortLive",
     playtime: "Czas gry",
     personalFps: "Osobisty FPS",
     resetPersonalFps: "Wyzeruj osobisty FPS",
@@ -40,6 +67,7 @@ export default {
   },
   /** Główny przycisk (primary-action.tsx). */
   action: {
+    download: "Pobierz",
     waiting: "Oczekiwanie",
     setUp: "Skonfiguruj",
     install: "Zainstaluj",

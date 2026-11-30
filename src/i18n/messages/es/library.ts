@@ -3,11 +3,38 @@ import type { Translation } from "../../types"
 
 export default {
   listError: {
+    source: "viportlive.com · lista de proyectos",
     title: "No llegó la lista de proyectos",
     body: "VILauncher lee la lista de compilaciones de la comunidad desde viportlive.com. Comprueba tu conexión y vuelve a intentarlo.",
   },
   loading: "Cargando la biblioteca",
+  identity: {
+    build: "compilación {commit}",
+  },
+  status: {
+    notInstalled: "No instalado",
+    update: "Actualización disponible · <link>jugar esta versión</link>",
+    lastPlayed: "Última partida {time}",
+    ready: "Instalado",
+    playing: "Jugando",
+    nothing: "Este espacio de trabajo no tiene un programa que ejecutar",
+  },
+  downloads: {
+    to: "Se descarga en",
+    folder: "Carpeta de descargas: {path}",
+    wait: "Espera a que termine la tarea actual",
+    pickTitle: "Dónde se descargan las compilaciones",
+    change: "Cambiar",
+    have: "¿Ya lo tienes?",
+  },
+  mods: {
+    soon: "Próximamente",
+    title: "Mods",
+    body: "Aquí estarán los mods para tus compilaciones, listos para instalar con un clic.",
+  },
   hero: {
+    details: "Detalles",
+    verifiedBy: "Verificado por VIPortLive",
     playtime: "Tiempo de juego",
     personalFps: "FPS personales",
     resetPersonalFps: "Restablecer FPS personales",
@@ -39,6 +66,7 @@ export default {
     removed: "Quitado de tu biblioteca",
   },
   action: {
+    download: "Descargar",
     waiting: "Esperando",
     setUp: "Configurar",
     install: "Instalar",

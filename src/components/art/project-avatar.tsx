@@ -1,5 +1,5 @@
 import { FolderGit2, HardDrive, Package } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -10,17 +10,25 @@ export function avatarUrl(owner: string, px: number) {
 
 /** The project's face: its GitHub account's picture, or an icon for links and imports. */
 export function ProjectAvatar({ project, owner, size = 28, className }: { project: Project; owner: string | null; size?: number; className?: string }) {
-  const [failed, setFailed] = useState(false)
+  // A picture that fails (GitHub can refuse a burst of requests) gets one more try before the icon.
+  const [tries, setTries] = useState(0)
+  const failed = tries > 1
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(retry.current), [])
   const style = { width: size, height: size, borderRadius: size * 0.24 }
   if (owner && !failed) {
     return (
       <img
+        key={tries}
         src={avatarUrl(owner, size > 48 ? 256 : size * 3)}
         alt=""
         style={style}
         draggable={false}
         loading="lazy"
-        onError={() => setFailed(true)}
+        onError={() => {
+          clearTimeout(retry.current)
+          retry.current = setTimeout(() => setTries((n) => n + 1), tries === 0 ? 1500 : 0)
+        }}
         className={cn("shrink-0 bg-fill-2 object-cover ring-1 ring-line ring-inset", className)}
       />
     )

@@ -5,19 +5,24 @@ export default {
   /** The toasts' region, for screen readers. */
   notifications: "Notifications",
   nav: {
+    builds: "Builds",
+    mods: "Mods",
     label: "Pages",
     library: "Library",
     settings: "Settings",
   },
   search: "Search library",
   list: {
+    title: "My library",
+    fold: "Fold the library",
+    unfold: "Show the library",
     label: "Projects",
     loadFailed: "The project list could not load.",
     noMatch: "No project matches “{query}”.",
     noneForCard: "No projects for this card yet.",
     clearSearch: "Clear search",
     showAllCards: "Show all cards",
-    import: "Import a repo or build",
+    import: "Add a build",
     sections: {
       favorites: "Favourites",
       watched: "Watched",
@@ -47,6 +52,9 @@ export default {
   },
   /** The second line of a project's row in the sidebar. */
   row: {
+    mayNotRun: "May not run well on this PC",
+    badgeDown: "DOWN",
+    badgeUpdate: "UPDATE",
     takenDown: "Taken down · open on VIPortLive",
     keptCopy: "Taken down · installed copy kept",
     update: "Update available",
