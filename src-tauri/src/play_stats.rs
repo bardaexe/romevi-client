@@ -211,7 +211,7 @@ impl Session {
 
 /// The readings taken while the first shaders compile, left out of the report (as KLBF Lab's
 /// shared measurement method leaves out the start).
-const WARM_UP_SECONDS: f64 = 120.0;
+pub(crate) const WARM_UP_SECONDS: f64 = 120.0;
 
 /// The frame-rate bands of the report, highest first: (lowest fps in the band, its name).
 const BANDS: &[(f64, &str)] = &[
@@ -281,7 +281,7 @@ impl Drop for Session {
 }
 
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
-fn renderer_fps(line: &str) -> Option<f64> {
+pub(crate) fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
     if !prefix.contains("victory_gpu::host") {
         return None;
