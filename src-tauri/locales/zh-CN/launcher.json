@@ -204,6 +204,7 @@
   "Could not save the log: {error}": "无法保存日志：{error}",
   "That session is no longer recorded.": "这次游玩已不在记录中。",
   "There is no log for this project yet.": "这个项目还没有日志。",
+  "Only the latest session's log is kept, so this session's log can't be saved.": "只保留最近一次会话的日志，所以无法保存这次会话的日志。",
   "This session can't be shared: {reason}.": "无法分享这次游玩：{reason}。",
   "This session's build was not recorded, so it cannot be shared.": "这次游玩没有记下所用的版本，因此无法分享。"
 }

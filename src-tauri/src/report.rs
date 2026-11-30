@@ -55,7 +55,30 @@ pub(crate) fn private_text(
 fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     let mut private: Vec<String> = Vec::new();
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        let home = std::path::PathBuf::from(home);
+        let names = |dir: &std::path::Path| -> Vec<String> {
+            std::fs::read_dir(dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let cloud = names(&home.join("Library").join("CloudStorage"));
+        private.extend(home_secrets(&home, &names(&home), &cloud));
         private.push(home.to_string_lossy().into_owned());
+    }
+    // OneDrive's folders, whose names carry an organisation's (`OneDrive - Contoso Ltd`).
+    for var in ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"] {
+        if let Some(value) = std::env::var_os(var) {
+            let path = std::path::PathBuf::from(value);
+            if let Some(name) = path.file_name() {
+                private.extend(cloud_names(&name.to_string_lossy()));
+            }
+            private.push(path.to_string_lossy().into_owned());
+        }
     }
     for var in ["USER", "USERNAME", "LOGNAME"] {
         if let Ok(value) = std::env::var(var) {
@@ -87,6 +110,79 @@ fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     private.extend(crate::proxy::private_values());
     private.retain(|s| !s.trim().is_empty());
     private
+}
+
+/// Folders a home folder holds on any PC (Windows, macOS, Linux), lower case: kept in
+/// shared logs, since they say nothing about the player and help to read a path.
+const STANDARD_HOME_FOLDERS: &[&str] = &[
+    "3d objects",
+    "appdata",
+    "application data",
+    "applications",
+    "contacts",
+    "cookies",
+    "desktop",
+    "documents",
+    "downloads",
+    "favorites",
+    "library",
+    "links",
+    "local settings",
+    "movies",
+    "music",
+    "my documents",
+    "nethood",
+    "pictures",
+    "printhood",
+    "public",
+    "recent",
+    "saved games",
+    "searches",
+    "sendto",
+    "snap",
+    "start menu",
+    "templates",
+    "videos",
+];
+
+/// What must not leave the PC among the entries right under `home` (`names`) and in
+/// macOS's `~/Library/CloudStorage` (`cloud`): every entry that is not a standard folder
+/// (or a dot folder such as `.cargo`) as a whole path, and a OneDrive or cloud folder's
+/// name, with the organisation in it, on its own as well.
+fn home_secrets(home: &std::path::Path, names: &[String], cloud: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in names {
+        let lower = name.to_ascii_lowercase();
+        if lower.starts_with("onedrive") {
+            out.extend(cloud_names(name));
+        } else if lower.starts_with('.')
+            || lower.starts_with("ntuser")
+            || STANDARD_HOME_FOLDERS.contains(&lower.as_str())
+        {
+            continue;
+        }
+        out.push(home.join(name).to_string_lossy().into_owned());
+    }
+    let storage = home.join("Library").join("CloudStorage");
+    for name in cloud {
+        out.extend(cloud_names(name));
+        out.push(storage.join(name).to_string_lossy().into_owned());
+    }
+    out
+}
+
+/// A cloud folder's name (`OneDrive - Contoso Ltd`, `OneDrive-Contoso`,
+/// `GoogleDrive-alice@example.com`) and the account or organisation after its provider,
+/// when there is one.
+fn cloud_names(name: &str) -> Vec<String> {
+    let mut out = vec![name.to_string()];
+    if let Some((_, rest)) = name.split_once('-') {
+        let rest = rest.trim();
+        if rest.len() >= 3 {
+            out.push(rest.to_string());
+        }
+    }
+    out
 }
 
 /// Removes every private string from `text`, longest first, with either slash and
@@ -535,6 +631,56 @@ mod tests {
         assert!(scrubbed.contains("<private>"));
         // The home folder is cut whole, before the bare name can split it.
         assert!(scrubbed.starts_with("warning in <private>/Library"));
+    }
+
+    #[test]
+    fn an_organisation_in_a_onedrive_folder_never_reaches_a_shared_log() {
+        let home = std::path::Path::new(r"C:\Users\alice");
+        let names = [
+            "OneDrive - Fabrikam Widgets",
+            "Documents",
+            "AppData",
+            ".cargo",
+            "NTUSER.DAT",
+            "Fabrikam Projects",
+        ]
+        .map(String::from);
+        let mut private = home_secrets(home, &names, &[]);
+        private.push(home.to_string_lossy().into_owned());
+        let text = [
+            r"Reading C:\Users\alice\OneDrive - Fabrikam Widgets\Documents\GTA V\settings.xml",
+            r"Built in C:\Users\alice\Fabrikam Projects\vil",
+            r"Cache in C:\Users\alice\AppData\Local\VILauncher and C:\Users\alice\.cargo\bin",
+            "synced by Fabrikam Widgets",
+        ]
+        .join("\n");
+        let scrubbed = scrub(&text, &private);
+        assert!(!scrubbed.contains("Fabrikam"), "{scrubbed}");
+        assert!(!scrubbed.contains("alice"), "{scrubbed}");
+        assert!(scrubbed.contains(r"Reading <private>\Documents\GTA V\settings.xml"));
+        assert!(scrubbed.contains(r"Built in <private>\vil"));
+        // Standard folders stay, so a path can still be read.
+        assert!(scrubbed.contains(r"<private>\AppData\Local\VILauncher and <private>\.cargo\bin"));
+    }
+
+    #[test]
+    fn a_macos_cloud_storage_folder_is_scrubbed() {
+        let home = std::path::Path::new("/Users/alice");
+        let names = ["Library", "Movies", "OneDrive - Fabrikam Widgets"].map(String::from);
+        let cloud = ["OneDrive-Fabrikam", "GoogleDrive-alice@example.com"].map(String::from);
+        let mut private = home_secrets(home, &names, &cloud);
+        private.push("/Users/alice".into());
+        let text = "open /Users/alice/Library/CloudStorage/OneDrive-Fabrikam/Saves/x.dat \
+                    and /Users/alice/Library/CloudStorage/GoogleDrive-alice@example.com/y \
+                    in /Users/alice/Movies (Fabrikam)";
+        let scrubbed = scrub(text, &private);
+        assert!(!scrubbed.contains("Fabrikam"), "{scrubbed}");
+        assert!(!scrubbed.contains("alice"), "{scrubbed}");
+        assert!(
+            scrubbed.contains("open <private>/Saves/x.dat"),
+            "{scrubbed}"
+        );
+        assert!(scrubbed.contains("in <private>/Movies"), "{scrubbed}");
     }
 
     #[test]

@@ -29,11 +29,14 @@ export function ShareDialog() {
   const [logPath, setLogPath] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  // Kept while the payload is fetched again, so the option does not flicker.
+  const [logReady, setLogReady] = useState<boolean | null>(null)
 
   useEffect(() => {
     setWithLog(false)
     setLogPath(null)
     setCopied(false)
+    setLogReady(null)
   }, [target?.repo, target?.at])
 
   useEffect(() => {
@@ -41,7 +44,10 @@ export function ShareDialog() {
     let live = true
     setShare(null)
     void run<BenchShare>({ type: "bench_share", repo: target.repo, at: target.at, log: withLog }).then((s) => {
-      if (live) s ? setShare(s) : close()
+      if (!live) return
+      if (!s) return close()
+      setShare(s)
+      setLogReady(s.log_ready)
     })
     return () => {
       live = false
@@ -62,8 +68,8 @@ export function ShareDialog() {
     if (!share) return
     setBusy(true)
     try {
-      if (withLog && !logPath) {
-        const path = await run<string>({ type: "bench_save_log", repo: target.repo })
+      if (withLog && logReady && !logPath) {
+        const path = await run<string>({ type: "bench_save_log", repo: target.repo, at: target.at })
         if (!path) return
         setLogPath(path)
       }
@@ -128,11 +134,20 @@ export function ShareDialog() {
       </pre>
       {share && !share.in_link && <p className="mt-2 text-caption text-warn">{t("bench.share.clipboardNote")}</p>}
 
-      <label className="mt-5 flex cursor-pointer items-start gap-2.5 text-body text-fg-2">
-        <input type="checkbox" checked={withLog} disabled={!!logPath} onChange={(e) => setWithLog(e.target.checked)} className="mt-1 size-4" />
+      {/* Only the newest session's log is kept (each Play replaces it): older ones say so. */}
+      <label className={`mt-5 flex items-start gap-2.5 text-body text-fg-2 ${logReady ? "cursor-pointer" : ""} ${logReady === false ? "opacity-70" : ""}`}>
+        <input
+          type="checkbox"
+          checked={withLog && !!logReady}
+          disabled={!!logPath || !logReady}
+          onChange={(e) => setWithLog(e.target.checked)}
+          className="mt-1 size-4"
+        />
         <span>
           {t("bench.share.log")}
-          <span className="mt-0.5 block text-caption text-fg-3">{t("bench.share.logHint")}</span>
+          <span className="mt-0.5 block text-caption text-fg-3">
+            {logReady === false ? t("bench.share.logOlder") : t("bench.share.logHint")}
+          </span>
         </span>
       </label>
       {logPath && (

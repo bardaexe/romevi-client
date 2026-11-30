@@ -818,6 +818,8 @@ pub(crate) struct Share {
     pub url: String,
     /// Whether the link carries the payload; false: the form asks for the clipboard's.
     pub in_link: bool,
+    /// Whether this session's log can be saved to attach ([`log_ready`]); set by the caller.
+    pub log_ready: bool,
 }
 
 fn issue_link(title: &str, payload: Option<&str>) -> String {
@@ -860,18 +862,37 @@ pub(crate) fn share(payload: &Payload) -> Share {
         payload: compact,
         url,
         in_link,
+        log_ready: false,
     }
 }
 
-/// Saves the last `LOG_LINES` lines of the project's job log, without colour codes and
+/// Whether the project's saved Play log is the session that started at `at`: each Play
+/// records one session and overwrites the Play log, so only the newest session (`newest_at`)
+/// has its log, and only when that log was written after the session started.
+pub(crate) fn log_ready(workspace: &Path, slug: &str, at: u64, newest_at: Option<u64>) -> bool {
+    newest_at == Some(at)
+        && crate::job_log::read_play_tail(workspace, slug, 1)
+            .is_some_and(|(written, lines)| written >= at && !lines.is_empty())
+}
+
+/// Saves the last `LOG_LINES` lines of the session's Play log, without colour codes and
 /// through `report::scrub`, as a file the player can drag into the issue. Returns its path.
+/// Refused unless the log is that session's ([`log_ready`]).
 pub(crate) fn save_log(
     workspace: &Path,
     slug: &str,
+    at: u64,
+    newest_at: Option<u64>,
     private: &[String],
 ) -> Result<PathBuf, String> {
-    let lines = crate::job_log::read_tail(workspace, slug, LOG_LINES)
-        .filter(|lines| !lines.is_empty())
+    if !log_ready(workspace, slug, at, newest_at) {
+        return Err(msg_str!(
+            "Only the latest session's log is kept, so this session's log can't be saved."
+        )
+        .to_string());
+    }
+    let (_, lines) = crate::job_log::read_play_tail(workspace, slug, LOG_LINES)
+        .filter(|(_, lines)| !lines.is_empty())
         .ok_or_else(|| msg_str!("There is no log for this project yet.").to_string())?;
     let text: String = lines
         .iter()
@@ -2204,15 +2225,17 @@ mod tests {
     #[test]
     fn a_saved_log_is_scrubbed_and_plain() {
         let dir = std::env::temp_dir().join(format!("vil-bench-log-{}", std::process::id()));
-        assert!(save_log(&dir, "owner_x", &[]).is_err());
+        assert!(save_log(&dir, "owner_x", 1, Some(1), &[]).is_err());
         let lines: Vec<String> = vec![
             "\x1b[32m INFO\x1b[0m loading C:\\Users\\alice\\game".into(),
             "bob was here".into(),
         ];
-        crate::job_log::write(&dir, "owner_x", "Playing", &lines, &[]);
+        crate::job_log::write(&dir, "owner_x", "Playing", &lines, &[], true);
         let path = save_log(
             &dir,
             "owner_x",
+            1,
+            Some(1),
             &["bob".to_string(), "C:\\Users\\alice".to_string()],
         )
         .unwrap();
@@ -2220,6 +2243,25 @@ mod tests {
         assert!(!text.contains("alice") && !text.contains("bob"), "{text}");
         assert!(!text.contains('\u{1b}'));
         assert!(text.contains("<private> was here"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_newest_session_gets_the_play_log() {
+        let dir = std::env::temp_dir().join(format!("vil-bench-older-{}", std::process::id()));
+        crate::job_log::write(&dir, "owner_x", "Playing", &["frame".into()], &[], true);
+        // An Update after the Play overwrites the job log, not the Play's.
+        crate::job_log::write(&dir, "owner_x", "Updated", &["pulled".into()], &[], false);
+        assert!(log_ready(&dir, "owner_x", 100, Some(100)));
+        let path = save_log(&dir, "owner_x", 100, Some(100), &[]).unwrap();
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.contains("frame") && !text.contains("pulled"), "{text}");
+        // An older session's log was overwritten by a later Play.
+        assert!(!log_ready(&dir, "owner_x", 100, Some(200)));
+        assert!(save_log(&dir, "owner_x", 100, Some(200), &[]).is_err());
+        // A Play log written before the session started is not its log.
+        assert!(!log_ready(&dir, "owner_x", u64::MAX, Some(u64::MAX)));
+        assert!(!log_ready(&dir, "owner_x", 100, None));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
