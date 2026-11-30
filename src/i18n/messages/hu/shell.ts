@@ -19,6 +19,8 @@ export default {
     showAllCards: "Összes videokártya megjelenítése",
     import: "Tároló vagy kész verzió importálása",
     sections: {
+      favorites: "Kedvencek",
+      watched: "Figyelt",
       custom: "Saját tárolók",
       installed: "Telepítve",
       all: "Összes projekt",

@@ -11,6 +11,7 @@ export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activit
 export type Dialog =
   | { kind: "import" }
   | { kind: "uninstall"; repo: string }
+  | { kind: "update"; repo: string }
   | { kind: "setup"; repo: string }
   | { kind: "trust"; repo: string }
   | { kind: "saves"; repo: string }

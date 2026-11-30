@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
 import { startPlay } from "@/features/library/primary-action"
+import { UpdateWarningDialog } from "@/features/library/update-button"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
 import { pickFile, pickFolder, saveFile } from "@/lib/api"
@@ -27,6 +28,7 @@ export function Dialogs() {
     <>
       <ImportDialog open={dialog?.kind === "import"} onClose={close} />
       {dialog?.kind === "uninstall" && <UninstallDialog repo={dialog.repo} onClose={close} />}
+      {dialog?.kind === "update" && <UpdateWarningDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "setup" && <SetupDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "trust" && <TrustDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "saves" && <SavesDialog repo={dialog.repo} onClose={close} />}

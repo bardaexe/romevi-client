@@ -22,8 +22,12 @@ export default {
     accuracyTip: "Jak bardzo obraz przypomina wersję konsolową, według ocen na VIPortLive.",
     madeFor: "Stworzono dla",
   },
-  /** Menu „Więcej” w nagłówku. */
+  /** Menu projektu: menu „Więcej” w nagłówku i menu wiersza na pasku bocznym (prawy przycisk myszy). */
   menu: {
+    favorite: "Dodaj do ulubionych",
+    unfavorite: "Usuń z ulubionych",
+    watch: "Śledź",
+    unwatch: "Przestań śledzić",
     checkUpdates: "Sprawdź aktualizacje",
     warm: "Przygotuj shadery",
     reinstall: "Zainstaluj ponownie",

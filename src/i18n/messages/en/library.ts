@@ -22,8 +22,12 @@ export default {
     accuracyTip: "How close the picture is to the console version, as rated on VIPortLive.",
     madeFor: "Made for",
   },
-  /** The hero's "More" menu. */
+  /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
+    favorite: "Add to favourites",
+    unfavorite: "Remove from favourites",
+    watch: "Watch",
+    unwatch: "Stop watching",
     checkUpdates: "Check for updates",
     warm: "Warm up shaders",
     reinstall: "Reinstall",

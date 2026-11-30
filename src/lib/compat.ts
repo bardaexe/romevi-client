@@ -38,11 +38,13 @@ export interface Assessment {
 
 type Gpu = SystemInfo["gpus"][number]
 
-/** The card that plays games: a discrete NVIDIA or AMD one before integrated graphics. */
+/**
+ * The card that plays games. The launcher lists it first, by its one rule (system.rs
+ * `sort_main_first`: a card before integrated graphics, then the most video memory, then
+ * NVIDIA, AMD, Intel), so the window, the fit and the session records agree.
+ */
 export function mainGpu(system: SystemInfo | null): Gpu | null {
-  if (!system || system.gpus.length === 0) return null
-  const rank = (g: Gpu) => (g.vendor === "NVIDIA" ? 0 : g.vendor === "AMD" ? 1 : g.vendor === "Intel" ? 2 : 3)
-  return [...system.gpus].sort((a, b) => rank(a) - rank(b) || (b.vram_gb ?? 0) - (a.vram_gb ?? 0))[0]
+  return system?.gpus[0] ?? null
 }
 
 /** Whether `p` was made for the player's card: null when either is unknown. */

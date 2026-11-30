@@ -4,6 +4,7 @@
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
+import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
@@ -54,11 +55,14 @@ const state = {
   addons: new Map<string, Set<string>>(),
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
+  favorites: new Set<string>(params.get("favorites")?.split(",")),
+  watched: new Set<string>(params.get("watched")?.split(",")),
   warm: false,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
   agentAccess: false,
+  neverAskShare: false,
   controllerKeysOn: false,
   controllerBindings: {} as Record<string, number>,
   // VIctory-NVIDIA's mods folder, by name there: "x.dll" on, "x.dll.off" off (?mods=0: empty).
@@ -90,6 +94,8 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
   return {
     ...s,
+    favorite: state.favorites.has(s.repo),
+    watched: state.watched.has(s.repo),
     personal_fps: installed && !state.resetPersonalFps.has(s.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
     build_job: null,
@@ -131,6 +137,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
       keep_game_settings: state.keepGame.has(s.repo),
       notes: state.notes.get(s.repo) ?? "",
     },
+    sessions: installed ? mockSessions(index, platform) : [],
   }
 }
 
@@ -185,6 +192,7 @@ function snapshot(): Snapshot {
       skip_update_warning: state.skipUpdateWarning,
       save_protection: state.saveProtection,
       agent_access: state.agentAccess,
+      never_ask_share: state.neverAskShare,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),
@@ -268,6 +276,21 @@ async function act(a: Action): Promise<unknown> {
         + `${a.repo}\nProject folder: ${a.repo.replace("/", "_")}\nCommit: not recorded\n`
         + "Switches:\n  none set\nGraphics:\n  not found\nMemory: not found\n"
         + "OS build: not recorded\nLog: no log yet\n"
+    case "bench_share": {
+      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
+      const session = mockSessions(index, platform).find((s) => s.at === a.at)
+      if (!session) throw new Error("That session is no longer recorded.")
+      return mockShare(a.repo, session, a.log)
+    }
+    case "bench_save_log":
+      return platform === "macos" ? "/Users/you/Library/Application Support/VILauncher/logs/share/session.log" : "C:\Users\you\AppData\Local\VILauncher\logs\share\session.log"
+    case "bench_community": {
+      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
+      return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
+    }
+    case "set_never_ask_share":
+      state.neverAskShare = a.value
+      break
     case "install_tools":
       state.toolsReady = true
       break
@@ -289,6 +312,14 @@ async function act(a: Action): Promise<unknown> {
         state.log.push("Finished release profile")
         changed()
       }, 3200)
+      break
+    case "set_favorite":
+      if (a.on) state.favorites.add(a.repo)
+      else state.favorites.delete(a.repo)
+      break
+    case "set_watched":
+      if (a.on) state.watched.add(a.repo)
+      else state.watched.delete(a.repo)
       break
     case "play":
       return { next: "saves" }

@@ -24,6 +24,10 @@ export default {
     madeFor: "适用显卡",
   },
   menu: {
+    favorite: "添加到收藏",
+    unfavorite: "取消收藏",
+    watch: "关注",
+    unwatch: "取消关注",
     checkUpdates: "检查更新",
     warm: "预编译着色器",
     reinstall: "重新安装",

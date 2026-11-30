@@ -5,26 +5,31 @@ import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 
 /**
- * The one Update entry point, for every control that replaces an installed build.
- * `ask` starts the install, after the warning unless the player turned it off
- * ("Don't show this again"); `dialog` must be rendered once by the caller.
+ * The one Update entry point, for every control that replaces an installed build
+ * (Update, Reinstall, the sidebar's menu): starts the install, after the warning
+ * (`UpdateWarningDialog`, opened from the store) unless the player turned it off.
  */
-export function useUpdateWarning(repo: string) {
+export function askUpdate(repo: string) {
+  const { snap, open } = useStore.getState()
+  if (snap?.settings.skip_update_warning) void run({ type: "install", repo })
+  else open({ kind: "update", repo })
+}
+
+/** The warning before an update replaces the installed build, with "Don't show this again". */
+export function UpdateWarningDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
-  const skip = useStore((s) => s.snap?.settings.skip_update_warning ?? false)
-  const [open, setOpen] = useState(false)
   const [dontShow, setDontShow] = useState(false)
 
   const update = async () => {
-    setOpen(false)
+    onClose()
     if (dontShow) await run({ type: "set_update_warning", show: false })
     void run({ type: "install", repo })
   }
 
-  const dialog = (
+  return (
     <Dialog
-      open={open}
-      onOpenChange={setOpen}
+      open
+      onOpenChange={(open) => !open && onClose()}
       title={t("library.updateDialog.title")}
       description={t("library.updateDialog.description")}
       footer={
@@ -32,7 +37,7 @@ export function useUpdateWarning(repo: string) {
           <Button variant="primary" onClick={() => void update()}>
             {t("library.action.update")}
           </Button>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
+          <Button variant="ghost" onClick={onClose}>
             {t("common.cancel")}
           </Button>
         </>
@@ -44,19 +49,13 @@ export function useUpdateWarning(repo: string) {
       </label>
     </Dialog>
   )
-
-  return { ask: () => (skip ? void run({ type: "install", repo }) : setOpen(true)), dialog }
 }
 
 /** An Update button that goes through the warning. */
 export function UpdateButton({ repo, children, ...props }: ButtonProps & { repo: string }) {
-  const warning = useUpdateWarning(repo)
   return (
-    <>
-      <Button {...props} onClick={warning.ask}>
-        {children}
-      </Button>
-      {warning.dialog}
-    </>
+    <Button {...props} onClick={() => askUpdate(repo)}>
+      {children}
+    </Button>
   )
 }

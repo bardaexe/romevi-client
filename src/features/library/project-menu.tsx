@@ -1,0 +1,91 @@
+import { Copy, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, Star, Trash2, Wrench, X } from "lucide-react"
+import { toast } from "sonner"
+import { MenuItem, MenuSeparator } from "@/components/ui/menu"
+import { useT } from "@/i18n"
+import { copyText } from "@/lib/api"
+import { run, useStore } from "@/lib/store"
+import type { Project } from "@/lib/types"
+import { askUpdate } from "./update-button"
+
+/**
+ * A project's menu items: the hero's "..." menu, and the sidebar row's right-click
+ * menu, which also offers Update (the hero has its own button for it).
+ */
+export function ProjectMenuItems({ project: p, withUpdate = false }: { project: Project; withUpdate?: boolean }) {
+  const t = useT()
+  const open = useStore((s) => s.open)
+  const screenshot = useStore((s) => s.screenshot)
+  const jobRunning = useStore((s) => s.snap!.job.running)
+  const busy = useStore((s) => s.snap!.job.running || s.snap!.active_builds > 0)
+  const include60 = useStore((s) => s.snap!.settings.include_exact_60_fps)
+  const filesOk = useStore((s) => s.snap!.files.ok)
+  const building = jobRunning || !!p.build_job?.running
+  return (
+    <>
+      <MenuItem onSelect={() => void run({ type: "set_favorite", repo: p.repo, on: !p.favorite })}>
+        <Star className={p.favorite ? "fill-current" : undefined} /> {t(p.favorite ? "library.menu.unfavorite" : "library.menu.favorite")}
+      </MenuItem>
+      <MenuItem onSelect={() => void run({ type: "set_watched", repo: p.repo, on: !p.watched })}>
+        {p.watched ? <EyeOff /> : <Eye />} {t(p.watched ? "library.menu.unwatch" : "library.menu.watch")}
+      </MenuItem>
+      <MenuSeparator />
+      {withUpdate && p.installed && p.update && (
+        <MenuItem disabled={building} onSelect={() => askUpdate(p.repo)}>
+          <RefreshCw /> {t("library.action.update")}
+        </MenuItem>
+      )}
+      {p.playtime && (
+        <>
+          <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>
+            {t("library.hero.resetPersonalFps")}
+          </MenuItem>
+          <MenuItem onSelect={() => void run({ type: "set_include_exact60_fps", include: !include60 })}>
+            {t(include60 ? "library.hero.exclude60Fps" : "library.hero.include60Fps")}
+          </MenuItem>
+        </>
+      )}
+      {p.installed && p.kind === "git" && (
+        <MenuItem disabled={p.checking} onSelect={() => void run({ type: "check_repo", repo: p.repo })}>
+          <RefreshCw /> {t("library.menu.checkUpdates")}
+        </MenuItem>
+      )}
+      {p.installed && !p.standalone && p.kind !== "local" && (
+        <MenuItem disabled={busy || !filesOk} onSelect={() => void run({ type: "warm", repo: p.repo })}>
+          <Wrench /> {t("library.menu.warm")}
+        </MenuItem>
+      )}
+      {p.installed && p.kind === "git" && (
+        <MenuItem disabled={building} onSelect={() => askUpdate(p.repo)}>
+          <RotateCcw /> {t("library.menu.reinstall")}
+        </MenuItem>
+      )}
+      {!screenshot && (
+        <MenuItem onSelect={() => void run({ type: "open", what: "project_folder", repo: p.repo })} disabled={!p.installed}>
+          <FolderOpen /> {t("library.menu.showInFolder")}
+        </MenuItem>
+      )}
+      {p.web_url && !screenshot && (
+        <MenuItem
+          onSelect={() =>
+            copyText(p.web_url!)
+              .then(() => toast.success(t("library.menu.linkCopied")))
+              .catch((error) => toast.error(String(error)))
+          }
+        >
+          <Copy /> {t("library.menu.copyLink")}
+        </MenuItem>
+      )}
+      {(p.installed && p.kind !== "local") || p.custom ? <MenuSeparator /> : null}
+      {p.installed && p.kind !== "local" && (
+        <MenuItem tone="danger" disabled={busy} onSelect={() => open({ kind: "uninstall", repo: p.repo })}>
+          <Trash2 /> {t("library.menu.uninstall")}
+        </MenuItem>
+      )}
+      {p.custom && p.kind === "git" && (
+        <MenuItem tone="danger" onSelect={() => void run({ type: "remove_custom", repo: p.repo }, t("library.menu.removed"))}>
+          <X /> {t("library.menu.remove")}
+        </MenuItem>
+      )}
+    </>
+  )
+}

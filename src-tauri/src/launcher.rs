@@ -155,6 +155,13 @@ pub(crate) struct Saved {
     /// Without one, the project's own branch from the feed is used.
     branches: Vec<(String, String)>,
     selected: Option<String>,
+    /// Favourite projects, by `project_key`: a group at the top of the sidebar.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    favorites: Vec<String>,
+    /// Projects the player watches (to install later, say), by `project_key`: a group
+    /// under the favourites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    watched: Vec<String>,
     custom: Vec<Project>,
     /// Installed projects as the list last had them, kept after VIPortLive drops or takes them down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -189,6 +196,9 @@ pub(crate) struct Saved {
     save_protection: bool,
     /// Let AI agents read logs and, when the player confirms each step, apply patches. Off by default.
     agent_access: bool,
+    /// No question when a session ends whether to share it (sharing stays a click). Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    never_ask_share: bool,
     /// Keyboard keys drive the game's controller controls (controller_keys.rs). Off by default.
     controller_keys_on: bool,
     /// The key the player chose for a controller control, by control id; absent: the layer's own.
@@ -207,6 +217,17 @@ impl Saved {
     /// The saved proxy, which `main` sets for the whole process before any thread starts.
     pub(crate) fn proxy_url(&self) -> &str {
         &self.proxy_url
+    }
+
+    /// The folders the player chose (install, cache, saves, game), for
+    /// [`crate::report::private_text`]: none of them leaves the PC.
+    pub(crate) fn chosen_dirs(&self) -> Vec<String> {
+        vec![
+            self.install_dir.clone(),
+            self.cache_dir.clone(),
+            self.saves_dir.clone(),
+            self.game_dir.clone(),
+        ]
     }
 }
 
@@ -676,6 +697,8 @@ pub(crate) struct Job {
     running: bool,
     play_stats: Option<crate::play_stats::History>,
     session: Option<crate::play_stats::Session>,
+    /// The build's own output and the launcher's steps of this Play, for the benchmark.
+    telemetry: Option<crate::telemetry::Observer>,
     generation: u64,
     /// The project the job works on.
     repo: Option<String>,
@@ -691,6 +714,13 @@ pub(crate) struct Job {
     stoppable: bool,
     /// The player pressed Stop.
     stopped: bool,
+    /// The launcher closed the game itself (the F1 menu's restart): not the player, not a crash.
+    ended_by_launcher: bool,
+    /// The environment and arguments the game's last start was given, for its session record.
+    launch_env: Vec<(String, String)>,
+    launch_args: Vec<String>,
+    /// A build started through its own `play`: the F1 menu's file when the game closed.
+    native_menu: Option<String>,
     /// The program runs through a runner on a Mac (runner.rs), so Stop can end it in its bottle.
     through_runner: bool,
     /// The last job's output, for a finding that is fixed before the next Play.
@@ -1085,6 +1115,36 @@ pub(crate) fn valid_branch(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
+}
+
+/// Adds `repo` to a list of projects (favourites, watched) or takes it off; adding twice keeps one.
+fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
+    let key = project_key(repo);
+    list.retain(|marked| *marked != key);
+    if on {
+        list.push(key);
+    }
+}
+
+#[test]
+fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
+    let mut favorites = Vec::new();
+    mark(&mut favorites, "Owner/Build", true);
+    mark(&mut favorites, "owner/build", true);
+    mark(&mut favorites, "https://example.com/A.git", true);
+    assert_eq!(favorites, ["owner/build", "https://example.com/A.git"]);
+    mark(&mut favorites, "OWNER/build", false);
+    mark(&mut favorites, "owner/unknown", false);
+    assert_eq!(favorites, ["https://example.com/A.git"]);
+    // Settings written before favourites and watched existed still load, and an
+    // empty list is not written.
+    let saved: Saved = serde_json::from_str("{}").unwrap();
+    assert!(saved.favorites.is_empty() && saved.watched.is_empty());
+    let json = serde_json::to_string(&saved).unwrap();
+    assert!(
+        !json.contains("favorites") && !json.contains("watched"),
+        "{json}"
+    );
 }
 
 fn project_key(repo: &str) -> String {
@@ -1877,6 +1937,8 @@ impl App {
                 std::fs::create_dir_all(workspace().join("repos"))
                     .map_err(|error| error.to_string())?;
                 let folder = repo_dir(&repo);
+                // The archive's hash is the build's identity (the same ZIP is the same build).
+                let archive_hash = crate::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
                 let executable = match build_zip::extract(&input, &folder)? {
@@ -1896,6 +1958,16 @@ impl App {
                         None
                     }
                 };
+                if let Ok(hash) = &archive_hash {
+                    let kept = std::fs::create_dir_all(target_dir(&repo))
+                        .and_then(|_| std::fs::write(archive_hash_file(&repo), hash));
+                    if let Err(error) = kept {
+                        job.lock()
+                            .unwrap()
+                            .log
+                            .push(format!("Could not record the archive's hash: {error}"));
+                    }
+                }
                 if executable.is_some() {
                     let target = target_dir(&repo);
                     if let Err(error) = std::fs::create_dir_all(&target)
@@ -2294,10 +2366,24 @@ impl App {
             },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
+        let system = self.system.lock().unwrap().clone();
+        let preset = settings.and_then(|settings| settings.selected_preset.clone());
+        // What the saved log must not hold: the folders the player chose, and a local program's.
+        let mut chosen = self.saved.chosen_dirs();
+        chosen.extend(
+            p.local_exe
+                .as_deref()
+                .and_then(|exe| Path::new(exe).parent())
+                .map(|dir| dir.to_string_lossy().into_owned()),
+        );
         std::thread::spawn(move || {
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
-                Kind::Play(choice) => play(&job, &ctx, &p, &mut launch, choice),
+                Kind::Play(choice) => {
+                    let r = play(&job, &ctx, &p, &mut launch, choice);
+                    finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
+                    r
+                }
                 Kind::Uninstall => uninstall(&job, &ctx, &p),
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
@@ -2361,7 +2447,16 @@ impl App {
                 let j = job.lock().unwrap();
                 (j.stage.clone(), j.log.clone())
             };
-            job_log::write(&workspace(), &slug(&p.repo), &final_stage, &output);
+            // The game folder the job used, which a fixer may have moved from the saved one.
+            chosen.push(launch.game_dir.to_string_lossy().into_owned());
+            let private = crate::report::private_text(&workspace(), chosen);
+            job_log::write(
+                &workspace(),
+                &slug(&p.repo),
+                &final_stage,
+                &output,
+                &private,
+            );
             if matches!(kind, Kind::Install | Kind::Uninstall | Kind::Rollback) {
                 let st = repo_state(&p);
                 repos.lock().unwrap().insert(p.repo.clone(), st);
@@ -3449,7 +3544,6 @@ fn run_until_f1_restart(
 ) -> Result<(), String> {
     use std::sync::atomic::{AtomicBool, Ordering};
     const RESTARTS_AT_MOST: u32 = 3;
-    let history = job.lock().unwrap().play_stats.clone();
     let mut restarts = 0;
     let mut set_here: Vec<String> = Vec::new();
     loop {
@@ -3475,6 +3569,7 @@ fn run_until_f1_restart(
                                 continue;
                             }
                             changed.store(true, Ordering::Relaxed);
+                            job.lock().unwrap().ended_by_launcher = true;
                             crate::platform::stop_program(pid);
                             break;
                         }
@@ -3496,7 +3591,7 @@ fn run_until_f1_restart(
             return Ok(());
         }
         restarts += 1;
-        job.lock().unwrap().play_stats = history.clone();
+        // The session goes on: the next start adds to this Play's record (record_play_spawn).
         stage(
             job,
             ctx,
@@ -3661,9 +3756,11 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
             prepare_pipeline_cache(&command)?;
         }
         job.lock().unwrap().stoppable = true;
+        let began = std::time::Instant::now();
         let result = run_with(job, ctx, &mut command, |pid| {
             job.lock().unwrap().pid = Some(pid)
         });
+        shader_prep_took(job, began);
         let stopped = {
             let mut j = job.lock().unwrap();
             j.stoppable = false;
@@ -3713,7 +3810,10 @@ fn prepare_ahead(
                 ctx,
                 msg_str!("Preparing the game's shaders for this build (once per build)"),
             );
-            match run_stoppable(job, ctx, &mut command)? {
+            let began = std::time::Instant::now();
+            let ran = run_stoppable(job, ctx, &mut command);
+            shader_prep_took(job, began);
+            match ran? {
                 Ok(()) => {
                     if let Some(stamp) = stamp {
                         let _ = std::fs::create_dir_all(&cache);
@@ -3741,7 +3841,10 @@ fn prepare_ahead(
         command.arg("warm");
         victory_env(&mut command, p, l);
         prepare_pipeline_cache(&command)?;
-        match run_stoppable(job, ctx, &mut command)? {
+        let began = std::time::Instant::now();
+        let ran = run_stoppable(job, ctx, &mut command);
+        shader_prep_took(job, began);
+        match ran? {
             Ok(()) => {
                 // Only its time counts (warm_needed).
                 let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
@@ -3752,6 +3855,13 @@ fn prepare_ahead(
         }
     }
     Ok(())
+}
+
+/// Adds the time since `began` to this Play's shader preparation (the benchmark's `shp`).
+fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
+    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+        telemetry.add_shader_prep(began.elapsed().as_secs_f64());
+    }
 }
 
 /// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
@@ -4542,11 +4652,13 @@ fn run_fixes(
         }
         tried += 1;
         match apply_finding(job, ctx, p, l, &exe, finding) {
-            Ok(Some(done)) => job
-                .lock()
-                .unwrap()
-                .log
-                .push(format!("Fixed and checked: {done}")),
+            Ok(Some(done)) => {
+                let mut j = job.lock().unwrap();
+                j.log.push(format!("Fixed and checked: {done}"));
+                if let (Some(telemetry), Some(id)) = (j.telemetry.as_mut(), finding.fix) {
+                    telemetry.fixes(&[id]);
+                }
+            }
             Ok(None) => {}
             Err(error) => failures.push(error),
         }
@@ -5051,6 +5163,13 @@ fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
+    job.lock().unwrap().telemetry =
+        Some(crate::telemetry::Observer::new(crate::telemetry::Context {
+            slug: slug(&p.repo),
+            gpu: l.gpu_vendor,
+            switches: l.extra.clone(),
+            agility: None,
+        }));
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
@@ -5101,6 +5220,13 @@ fn play(
     // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
+    }
+    // After the fixes, which may have put the Agility SDK beside the program.
+    let agility = diagnose::agility_in_use(&exe, &repo_dir(&p.repo));
+    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+        telemetry.agility(agility);
+        // Measured from here: 0 when nothing needed preparing.
+        telemetry.add_shader_prep(0.0);
     }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
@@ -5197,7 +5323,10 @@ fn play(
         }
     };
     let result = if native_start {
-        run_with(job, ctx, &mut c, spawned)
+        let result = run_with(job, ctx, &mut c, spawned);
+        // The build applied the F1 menu's choices itself: the session record reads them back.
+        job.lock().unwrap().native_menu = Some(f1_menu_text().unwrap_or_default());
+        result
     } else {
         run_until_f1_restart(job, ctx, &mut c, l, spawned)
     };
@@ -5255,6 +5384,99 @@ fn run_with(
     run_with_output(job, ctx, c, spawned, Some)
 }
 
+/// The SHA-256 of an imported ZIP, recorded at import: the build's identity (session_record.rs).
+fn archive_hash_file(repo: &str) -> PathBuf {
+    target_dir(repo).join("archive-sha256.txt")
+}
+
+/// The build `p` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
+fn build_identity(p: &Project) -> Option<String> {
+    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
+    let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
+    crate::session_record::build_id(built.as_deref(), archive.as_deref())
+}
+
+fn memory_saver_name(memory: MemorySaver) -> &'static str {
+    match memory {
+        MemorySaver::Normal => "normal",
+        MemorySaver::Light => "light",
+        MemorySaver::VeryLight => "very-light",
+    }
+}
+
+/// The PC part of a session record, from what the launcher detected.
+fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_record::SessionRecord {
+    use crate::system::Vendor;
+    let gpu = system.and_then(|s| crate::system::main_gpu(&s.gpus));
+    crate::session_record::SessionRecord {
+        os: std::env::consts::OS.to_owned(),
+        osb: system.and_then(|s| s.os_version.clone()),
+        gpu: gpu.map(|g| g.name.clone()),
+        gvend: crate::bench::vendor_word(gpu.map_or(Vendor::Other, |g| g.vendor)).to_owned(),
+        drv: system.zip(gpu).and_then(|(s, g)| s.driver_of(&g.name)),
+        vram: gpu.and_then(|g| g.vram_gb).map(|gb| gb.round() as u32),
+        ram: system.and_then(|s| s.ram_gb).map(|gb| gb.round() as u32),
+        cpu: system.and_then(|s| s.cpu.clone()),
+        ..Default::default()
+    }
+}
+
+/// Ends the Play's session, if the game started: its record is kept with the project's last ones.
+fn finish_session(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    system: Option<&crate::system::SystemInfo>,
+    preset: Option<&str>,
+) {
+    let mut j = job.lock().unwrap();
+    let Some(session) = j.session.take() else {
+        return;
+    };
+    let cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
+        envs: &j.launch_env,
+        args: &j.launch_args,
+        native_menu: j.native_menu.as_deref(),
+        metalfx: l.metalfx.is_some(),
+        preset,
+        memory_saver: Some(memory_saver_name(l.graphics.memory)),
+    });
+    let run = j
+        .through_runner
+        .then(crate::runner::current)
+        .flatten()
+        .map(|runner| match runner {
+            crate::runner::Runner::CrossOver { .. } => "crossover",
+            crate::runner::Runner::Wine { .. } => "wine",
+        })
+        .map(str::to_owned);
+    let (tel, diag) = j
+        .telemetry
+        .take()
+        .map(|telemetry| telemetry.finish())
+        .unzip();
+    let finish = crate::play_stats::Finish {
+        stopped_by_player: j.stopped,
+        through_runner: j.through_runner,
+        record: crate::session_record::SessionRecord {
+            b: build_identity(p),
+            run,
+            cfg,
+            tel,
+            diag,
+            ..record_pc(system)
+        },
+    };
+    drop(j);
+    let record = session.finish(finish);
+    if let (Some(tel), Some(diag)) = (&record.tel, &record.diag) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(crate::telemetry::Observer::summary(tel, diag));
+    }
+}
+
 fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     let mut job = job.lock().unwrap();
     job.pid = Some(pid);
@@ -5262,10 +5484,15 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     if job.stopped {
         crate::platform::stop_program(pid);
     }
-    job.session = job
-        .play_stats
-        .take()
-        .map(|history| history.start(project_key(&p.repo)));
+    // One Play is one session: a start after the F1 menu's restart adds to it.
+    if let Some(session) = job.session.as_mut() {
+        session.restarted();
+    } else {
+        job.session = job
+            .play_stats
+            .take()
+            .map(|history| history.start(project_key(&p.repo)));
+    }
 }
 
 fn run_with_output(
@@ -5289,6 +5516,30 @@ fn run_with_output(
         .spawn()
         .map_err(|e| format!("could not start {:?}: {e}", c.get_program()))?;
     spawned(child.id());
+    {
+        // What this start of a Play was given, for its session record.
+        let mut guard = job.lock().unwrap();
+        let j = &mut *guard;
+        if j.session.is_some() {
+            if let Some(telemetry) = j.telemetry.as_mut() {
+                let set = c.get_envs().filter(|(_, value)| value.is_some());
+                telemetry.spawned(crate::telemetry::switch_count(set.map(|(name, _)| name)));
+            }
+            j.launch_env = c
+                .get_envs()
+                .filter_map(|(k, v)| {
+                    Some((
+                        k.to_string_lossy().into_owned(),
+                        v?.to_string_lossy().into_owned(),
+                    ))
+                })
+                .collect();
+            j.launch_args = c
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+        }
+    }
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let filter = Arc::new(filter);
     let pipe = |r: Box<dyn std::io::Read + Send>, filter_stdout: bool| {
@@ -5305,32 +5556,76 @@ fn run_with_output(
                 }) else {
                     continue;
                 };
-                let mut j = job.lock().unwrap();
+                let mut guard = job.lock().unwrap();
+                let j = &mut *guard;
                 if let Some(session) = &j.session {
                     session.observe(&line);
+                    if let Some(telemetry) = j.telemetry.as_mut() {
+                        telemetry.observe(&line);
+                    }
                 }
                 j.log.push(line);
                 if j.log.len() > 4000 {
                     j.log.drain(..1000);
                     j.omitted_log_lines += 1000;
                 }
-                drop(j);
+                drop(guard);
                 ctx.request_repaint();
             }
         })
     };
     let a = out.map(|o| pipe(Box::new(o), true));
     let b = err.map(|e| pipe(Box::new(e), false));
+    // A Play's game: its memory is sampled about every 2 s, and once more after it exited.
+    // Not through a Mac runner, whose process is not the game's.
+    let sampler = {
+        let j = job.lock().unwrap();
+        (j.session.is_some() && !j.through_runner).then(|| {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            let done = Arc::new(AtomicBool::new(false));
+            let pid = child.id();
+            let thread = {
+                let done = done.clone();
+                std::thread::spawn(move || {
+                    let mut probe = crate::platform::ProcessProbe::new(pid);
+                    while !done.load(Ordering::Relaxed) {
+                        probe.sample();
+                        for _ in 0..20 {
+                            if done.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                    }
+                    probe.sample();
+                    probe.peak()
+                })
+            };
+            (done, thread)
+        })
+    };
     let status = child.wait().map_err(|e| e.to_string());
-    if let Some(session) = &job.lock().unwrap().session {
-        session.stop_clock();
+    let peak = sampler
+        .and_then(|(done, thread)| {
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            thread.join().ok()
+        })
+        .unwrap_or_default();
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
+        if let Some(session) = j.session.as_mut() {
+            session.process_ended(status.as_ref().ok().copied(), by_launcher, peak);
+        }
     }
     for t in [a, b].into_iter().flatten() {
         let _ = t.join();
     }
+    // The session stays with the job until the Play ends (a restart adds to it): see finish_session.
     let mut j = job.lock().unwrap();
-    if let Some(session) = j.session.take() {
-        j.log.push(session.summary());
+    if let Some(session) = &j.session {
+        let summary = session.summary();
+        j.log.push(summary);
     }
     drop(j);
     let status = status?;

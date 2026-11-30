@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, ExternalLink, Minus, RefreshCw } from "lucide-react"
 import { useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { CommunityPanel } from "@/features/bench/community-panel"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
 import { openUrl } from "@/lib/api"
@@ -69,6 +70,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
+        <CommunityPanel project={p} />
         <Group title={t("library.details.title")}>
           <Row
             label={t("library.details.source")}
