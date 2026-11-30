@@ -280,6 +280,7 @@ export default {
     to: "Relatar para {name}",
     copy: "Copiar relatório",
     copied: "Relatório copiado",
+    opened: "A issue abriu com o final do log. O relatório completo está na área de transferência: cole-o na issue se ajudar.",
   },
   activity: {
     nothing: "Nada em execução",

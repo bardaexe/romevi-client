@@ -280,6 +280,7 @@ export default {
     to: "Hibajelentés: {name}",
     copy: "Jelentés másolása",
     copied: "Jelentés másolva",
+    opened: "A hibajegy a napló végével nyílt meg. A teljes jelentés a vágólapon van: illeszd be a hibajegybe, ha segít.",
   },
   activity: {
     nothing: "Nincs futó feladat",

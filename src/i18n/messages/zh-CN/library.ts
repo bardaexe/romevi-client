@@ -276,6 +276,7 @@ export default {
     to: "反馈给 {name}",
     copy: "复制反馈内容",
     copied: "已复制反馈内容",
+    opened: "已打开问题页面，附有日志末尾。完整反馈内容已复制到剪贴板，如有需要可粘贴到问题中。",
   },
   activity: {
     nothing: "当前没有正在运行的任务",

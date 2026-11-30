@@ -88,12 +88,7 @@ pub(crate) fn init_environment() {
 pub(crate) fn open_url(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        // Explorer takes the link as one argument; no shell, so nothing in it is re-parsed.
-        Command::new("explorer.exe")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| msg!("Could not open the link: {error}"))
+        windows::open_url(url).map_err(|error| msg!("Could not open the link: {error}"))
     }
     #[cfg(target_os = "macos")]
     {
