@@ -25,6 +25,8 @@ pub(crate) const AGGREGATE_URL: &str = "https://dazacode.github.io/vilauncher-be
 pub(crate) const VERSION: u32 = 1;
 /// The aggregate is asked for again at most this often.
 const REFRESH: Duration = Duration::from_secs(6 * 3600);
+/// After a request that got no aggregate, it is asked for again this much later.
+const RETRY: Duration = Duration::from_secs(30 * 60);
 /// The largest aggregate read.
 const AGGREGATE_LIMIT: u64 = 8_000_000;
 /// The same for every player, so one private repo gives one key everywhere; it only
@@ -1465,6 +1467,17 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
+/// The time a request is recorded at, so the next one comes 6 hours after an answer (new or
+/// unchanged) and `RETRY` after none (offline, an error, a page that is not the aggregate):
+/// not on every snapshot, and not only 6 hours after the launcher started offline.
+fn checked_at(answered: bool, now: u64) -> u64 {
+    if answered {
+        now
+    } else {
+        now.saturating_sub(REFRESH.as_secs() - RETRY.as_secs())
+    }
+}
+
 fn parse_aggregate(bytes: &[u8]) -> Option<Aggregate> {
     let agg: Aggregate = serde_json::from_slice(bytes).ok()?;
     (agg.v == 1).then_some(agg)
@@ -1503,21 +1516,23 @@ pub(crate) fn aggregate(
             let result = fetch(etag.as_deref());
             let mut s = store().lock().unwrap();
             s.fetching = false;
-            // A failure is asked again after the same 6 hours, not on every snapshot.
-            s.checked = now();
             let mut came = false;
-            match result {
-                Fetched::New(bytes, etag) => {
-                    if let Some(agg) = parse_aggregate(&bytes) {
+            let answered = match result {
+                Fetched::New(bytes, etag) => match parse_aggregate(&bytes) {
+                    Some(agg) => {
                         let _ = std::fs::create_dir_all(&dir);
                         let _ = std::fs::write(dir.join("aggregate.json"), &bytes);
                         s.aggregate = Some(Arc::new(agg));
                         s.etag = etag;
                         came = true;
+                        true
                     }
-                }
-                Fetched::Same | Fetched::Failed => {}
-            }
+                    None => false,
+                },
+                Fetched::Same => true,
+                Fetched::Failed => false,
+            };
+            s.checked = checked_at(answered, now());
             let meta = CacheMeta {
                 etag: s.etag.clone(),
                 checked: s.checked,
@@ -2041,6 +2056,20 @@ mod tests {
         let p = payload(&s, &machine, "owner/repo", false, &[]);
         validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!((p.mem.ram, p.mem.vram), (Some(24.0), Some(12.5)));
+    }
+
+    #[test]
+    fn a_failed_request_is_asked_again_sooner_than_an_answered_one() {
+        let now = 1_764_460_800;
+        let due = |checked: u64, at: u64| at.saturating_sub(checked) >= REFRESH.as_secs();
+        let answered = checked_at(true, now);
+        assert!(!due(answered, now + RETRY.as_secs()));
+        assert!(due(answered, now + REFRESH.as_secs()));
+        let failed = checked_at(false, now);
+        assert!(!due(failed, now + RETRY.as_secs() - 1));
+        assert!(due(failed, now + RETRY.as_secs()));
+        // A clock near 1970 does not wrap.
+        assert_eq!(checked_at(false, 5), 0);
     }
 
     fn aggregate_fixture() -> Aggregate {
