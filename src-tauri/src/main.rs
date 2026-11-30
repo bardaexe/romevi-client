@@ -39,6 +39,7 @@ mod shader_cache;
 mod storage;
 mod streamline;
 mod system;
+mod telemetry;
 mod tools;
 mod update_notes;
 mod updater;

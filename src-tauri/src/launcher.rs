@@ -694,6 +694,8 @@ pub(crate) struct Job {
     running: bool,
     play_stats: Option<crate::play_stats::History>,
     session: Option<crate::play_stats::Session>,
+    /// The build's own output and the launcher's steps of this Play, for the benchmark.
+    telemetry: Option<crate::telemetry::Observer>,
     generation: u64,
     /// The project the job works on.
     repo: Option<String>,
@@ -3751,9 +3753,11 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
             prepare_pipeline_cache(&command)?;
         }
         job.lock().unwrap().stoppable = true;
+        let began = std::time::Instant::now();
         let result = run_with(job, ctx, &mut command, |pid| {
             job.lock().unwrap().pid = Some(pid)
         });
+        shader_prep_took(job, began);
         let stopped = {
             let mut j = job.lock().unwrap();
             j.stoppable = false;
@@ -3803,7 +3807,10 @@ fn prepare_ahead(
                 ctx,
                 msg_str!("Preparing the game's shaders for this build (once per build)"),
             );
-            match run_stoppable(job, ctx, &mut command)? {
+            let began = std::time::Instant::now();
+            let ran = run_stoppable(job, ctx, &mut command);
+            shader_prep_took(job, began);
+            match ran? {
                 Ok(()) => {
                     if let Some(stamp) = stamp {
                         let _ = std::fs::create_dir_all(&cache);
@@ -3831,7 +3838,10 @@ fn prepare_ahead(
         command.arg("warm");
         victory_env(&mut command, p, l);
         prepare_pipeline_cache(&command)?;
-        match run_stoppable(job, ctx, &mut command)? {
+        let began = std::time::Instant::now();
+        let ran = run_stoppable(job, ctx, &mut command);
+        shader_prep_took(job, began);
+        match ran? {
             Ok(()) => {
                 // Only its time counts (warm_needed).
                 let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
@@ -3842,6 +3852,13 @@ fn prepare_ahead(
         }
     }
     Ok(())
+}
+
+/// Adds the time since `began` to this Play's shader preparation (the benchmark's `shp`).
+fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
+    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+        telemetry.add_shader_prep(began.elapsed().as_secs_f64());
+    }
 }
 
 /// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
@@ -4632,11 +4649,13 @@ fn run_fixes(
         }
         tried += 1;
         match apply_finding(job, ctx, p, l, &exe, finding) {
-            Ok(Some(done)) => job
-                .lock()
-                .unwrap()
-                .log
-                .push(format!("Fixed and checked: {done}")),
+            Ok(Some(done)) => {
+                let mut j = job.lock().unwrap();
+                j.log.push(format!("Fixed and checked: {done}"));
+                if let (Some(telemetry), Some(id)) = (j.telemetry.as_mut(), finding.fix) {
+                    telemetry.fixes(&[id]);
+                }
+            }
             Ok(None) => {}
             Err(error) => failures.push(error),
         }
@@ -5141,6 +5160,13 @@ fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
+    job.lock().unwrap().telemetry =
+        Some(crate::telemetry::Observer::new(crate::telemetry::Context {
+            slug: slug(&p.repo),
+            gpu: l.gpu_vendor,
+            switches: l.extra.clone(),
+            agility: None,
+        }));
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
@@ -5191,6 +5217,13 @@ fn play(
     // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
+    }
+    // After the fixes, which may have put the Agility SDK beside the program.
+    let agility = diagnose::agility_in_use(&exe, &repo_dir(&p.repo));
+    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+        telemetry.agility(agility);
+        // Measured from here: 0 when nothing needed preparing.
+        telemetry.add_shader_prep(0.0);
     }
     if l.warm_first {
         if let Err(e) = warm(job, ctx, p, l) {
@@ -5421,6 +5454,11 @@ fn finish_session(
             crate::runner::Runner::Wine { .. } => "wine",
         })
         .map(str::to_owned);
+    let (tel, diag) = j
+        .telemetry
+        .take()
+        .map(|telemetry| telemetry.finish())
+        .unzip();
     let finish = crate::play_stats::Finish {
         stopped_by_player: j.stopped,
         through_runner: j.through_runner,
@@ -5428,11 +5466,19 @@ fn finish_session(
             b: build_identity(p),
             run,
             cfg,
+            tel,
+            diag,
             ..record_pc(system)
         },
     };
     drop(j);
-    session.finish(finish);
+    let record = session.finish(finish);
+    if let (Some(tel), Some(diag)) = (&record.tel, &record.diag) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(crate::telemetry::Observer::summary(tel, diag));
+    }
 }
 
 fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
@@ -5476,8 +5522,13 @@ fn run_with_output(
     spawned(child.id());
     {
         // What this start of a Play was given, for its session record.
-        let mut j = job.lock().unwrap();
+        let mut guard = job.lock().unwrap();
+        let j = &mut *guard;
         if j.session.is_some() {
+            if let Some(telemetry) = j.telemetry.as_mut() {
+                let set = c.get_envs().filter(|(_, value)| value.is_some());
+                telemetry.spawned(crate::telemetry::switch_count(set.map(|(name, _)| name)));
+            }
             j.launch_env = c
                 .get_envs()
                 .filter_map(|(k, v)| {
@@ -5509,16 +5560,20 @@ fn run_with_output(
                 }) else {
                     continue;
                 };
-                let mut j = job.lock().unwrap();
+                let mut guard = job.lock().unwrap();
+                let j = &mut *guard;
                 if let Some(session) = &j.session {
                     session.observe(&line);
+                    if let Some(telemetry) = j.telemetry.as_mut() {
+                        telemetry.observe(&line);
+                    }
                 }
                 j.log.push(line);
                 if j.log.len() > 4000 {
                     j.log.drain(..1000);
                     j.omitted_log_lines += 1000;
                 }
-                drop(j);
+                drop(guard);
                 ctx.request_repaint();
             }
         })
