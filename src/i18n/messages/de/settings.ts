@@ -1,0 +1,247 @@
+import type en from "../en/settings"
+import type { Translation } from "../../types"
+
+export default {
+  "title": "Einstellungen",
+  "appearance": {
+    "title": "Erscheinungsbild",
+    "description": "„Dunkel“ ist der Standard. „Hell“ und „Ruhig“ sind flach gestaltet, ohne Leuchteffekte. Das Design wird auf diesem PC gespeichert.",
+    "look": "Design",
+    "lookHint": "Wird sofort angewendet."
+  },
+  "language": {
+    "label": "Sprache",
+    "hint": "Die Texte des Launchers. Projektnamen, Beschreibungen, Notizen und Build-Logs bleiben im Original.",
+    "system": "System ({name})"
+  },
+  "privacy": {
+    "title": "Datenschutz",
+    "screenshot": "Screenshot-Modus",
+    "screenshotHint": "Zeigt Beispielnamen und blendet Pfade, Notizen und Logs aus, damit du Bilder des Launchers teilen kannst.",
+    "othersHidden": "Die übrigen Einstellungen sind im Screenshot-Modus ausgeblendet."
+  },
+  "gameFiles": {
+    "title": "Spieldateien",
+    "description": "Der Ordner mit game_scarlett_master.exe aus deiner eigenen Spielkopie. VILauncher lädt niemals Spieldateien herunter.",
+    "folder": "Ordner",
+    "placeholder": "Ordnerpfad einfügen",
+    "label": "Spielordner",
+    "pickTitle": "Der Ordner mit deinen Spieldateien",
+    "searching": "Wird gesucht",
+    "find": "Suchen",
+    "status": "Status",
+    "none": "Kein Ordner ausgewählt",
+    "ok": "Alle Spieldateien gefunden",
+    "unplugged": "Das Laufwerk mit deinen Spieldateien ist nicht verbunden",
+    "empty": "Dieser Ordner ist leer",
+    "missing": "Es fehlt: <files>{files}</files>"
+  },
+  "tools": {
+    "title": "Build-Werkzeuge",
+    "description": "Projekte werden mit Git heruntergeladen und mit Rust und den C++-Build-Werkzeugen einmalig auf diesem PC kompiliert.",
+    "ready": "Git, Rust und die C++-Build-Werkzeuge sind bereit",
+    "missing": "Es fehlt: {tools}",
+    "hint": "Installation über winget; Windows fragt nach deiner Erlaubnis.",
+    "install": "Fehlende Werkzeuge installieren"
+  },
+  "graphics": {
+    "title": "Standard-Grafikeinstellungen",
+    "description": "Gelten für alle Projekte, sofern du im jeweiligen Grafik-Tab keine eigenen Einstellungen festlegst."
+  },
+  "upscaling": {
+    "title": "Upscaling (NVIDIA und AMD)",
+    "description": "DLSS und Frame Generation benötigen Dateien von NVIDIA, die der Launcher erst auf Knopfdruck herunterlädt. FSR verwendet eine AMD-Upscaler-DLL, die du selbst bereitstellst."
+  },
+  "nvidia": {
+    "title": "NVIDIA-Dateien (DLSS, Frame Generation)",
+    "ready": "Bereit: überprüft und im Neptune-Ordner gespeichert.",
+    "missing": "Noch nicht vorhanden. Klicke auf „NVIDIA-Dateien herunterladen“ (etwa 276 MB von NVIDIAs GitHub).",
+    "get": "NVIDIA-Dateien herunterladen"
+  },
+  "fsr": {
+    "title": "FSR-Upscaler-DLL",
+    "none": "Nicht festgelegt. Wähle amd_fidelityfx_upscaler_dx12.dll aus deinem eigenen AMD- oder FSR-Download.",
+    "gone": "Die Datei ist nicht mehr vorhanden. Wähle sie erneut aus.",
+    "choose": "Auswählen…",
+    "clear": "Zurücksetzen",
+    "pickTitle": "FSR-Upscaler-DLL auswählen",
+    "filter": "DLL-Dateien"
+  },
+  "macRunner": {
+    "title": "Windows-Builds auf diesem Mac",
+    "description": "Die Builds in der Liste sind Windows-Programme. Eine Kompatibilitätsumgebung startet sie und übersetzt DirectX 12 mit D3DMetal in Metal.",
+    "runner": "Kompatibilitätsumgebung",
+    "none": "Keine",
+    "crossover": "CrossOver",
+    "wine": "Wine oder Game Porting Toolkit",
+    "noneHint": "Deaktiviert: Windows-Builds starten auf diesem Mac nicht.",
+    "ready": "Bereit: Windows-Builds werden darüber gestartet.",
+    "crossoverMissing": "CrossOver ist nicht installiert.",
+    "bottle": "Bottle",
+    "bottleHint": "Stelle die Grafik dieser Bottle in CrossOver auf D3DMetal.",
+    "noBottles": "Noch keine Bottles vorhanden. Erstelle eine in CrossOver.",
+    "pickBottle": "Bottle auswählen",
+    "wineProgram": "Wine-Programm",
+    "wineProgramHint": "wine64 aus Apples Game Porting Toolkit oder ein anderer Wine-Build mit D3DMetal.",
+    "useFound": "Erkanntes Programm verwenden",
+    "prefix": "Prefix-Ordner",
+    "prefixHint": "Das Wine-Prefix, in dem das Spiel läuft (WINEPREFIX).",
+    "pickWine": "Wine-Programm auswählen",
+    "pickPrefix": "Wine-Prefix-Ordner auswählen"
+  },
+  "metalfx": {
+    "title": "DLSS über MetalFX",
+    "hint": "Führt das DLSS-Upscaling des Spiels mit Apples MetalFX aus. Aktiviere DLSS im F1-Menü des Spiels und in den Bottle-Einstellungen von CrossOver. Frame Generation bleibt ausgeschaltet.",
+    "needsRunner": "Wähle zuerst unter „Windows-Builds auf diesem Mac“ eine Kompatibilitätsumgebung aus.",
+    "streamline": "NVIDIAs Streamline-Dateien",
+    "streamlineHint": "Für den DLSS-Pfad des Spiels erforderlich. Der Launcher kann NVIDIAs Signatur nur unter Windows prüfen. Wähle auf dem Mac deshalb den Ordner aus deinem eigenen Download.",
+    "streamlineOk": "Bereit: {path}",
+    "streamlineMissing": "In {path} fehlen einige Dateien.",
+    "pickStreamline": "Ordner mit NVIDIAs Streamline-Dateien auswählen"
+  },
+  "upscalingMac": {
+    "title": "Upscaling (MetalFX und AMD)",
+    "description": "Auf dem Mac läuft DLSS über D3DMetal der Kompatibilitätsumgebung mit Apples MetalFX. FSR verwendet eine AMD-Upscaler-DLL, die du selbst bereitstellst."
+  },
+  "shaders": {
+    "title": "Shader und Spielstart",
+    "description": "VIctory kann die Shader des Spiels vor dem Spielen übersetzen, damit es dafür nicht zwischendurch anhalten muss. Jedes Projekt hat einen eigenen Cache.",
+    "warm": "Shader vor dem Spielen vorbereiten",
+    "warmHint": "Wird bei jedem Klick auf „Spielen“ ausgeführt. Beim ersten Mal dauert es mehrere Minuten und benötigt etwa 1,3 GB.",
+    "pipelines": "Auch GPU-Pipelines erstellen",
+    "pipelinesHint": "Langsam: etwa 20 Minuten mit 16 Threads, nach einem Update des Übersetzers mehrere Stunden.",
+    "args": "Standard-Startargumente",
+    "argsHint": "Werden an victory run angehängt, zum Beispiel --strict. Argumente für das Spiel stehen nach --.",
+    "switches": "Standard-Umgebungsvariablen beim Start",
+    "switchesHint": "Eine Angabe VICTORY_NAME=value pro Zeile."
+  },
+  "storage": {
+    "title": "Speicherorte",
+    "installFolder": "Installationsordner",
+    "pickTitle": "Speicherort für heruntergeladene und kompilierte Projekte",
+    "useDefault": "Standard verwenden",
+    "cacheFolder": "Shader-Cache-Ordner",
+    "cachePickTitle": "Speicherort für Shader- und Pipeline-Caches",
+    "cacheHint": "Übersetzte Shader und erstellte Pipelines, ein Ordner pro Build. Vorhandene Daten werden nicht verschoben. Ein Build füllt den neuen Ordner bei der nächsten Vorbereitung oder beim nächsten Spielen.",
+    "savesFolder": "Spielstandordner",
+    "savesPickTitle": "Ein gemeinsamer Spielstandordner für alle Builds",
+    "savesSharedHint": "Alle Builds verwenden diesen Ordner und damit dieselben Spielstände. Ältere Spielstände aus den eigenen Ordnern der Builds kannst du weiterhin in der Spielstandauswahl kopieren.",
+    "savesOwnHint": "Hier speichert jeder Build seine eigenen Spielstände. Wähle einen Ordner aus, um die Spielstände gemeinsam für alle Builds zu verwenden.",
+    "savesOwn": "Eigener Ordner je Build",
+    "saveProtection": "Spielstandschutz",
+    "saveProtectionHint": "Vor Updates oder dem Zurücksetzen eines verwalteten Builds wird eine überprüfte Sicherung des aktiven Spielstands erstellt.",
+    "backgrounds": "Hintergrundbilder",
+    "backgroundsHint": "Lege hier .jpg- oder .png-Bilder ab. Sie erscheinen als Hintergrund hinter jedem Projekt."
+  },
+  "agents": {
+    "title": "KI-Agenten",
+    "access": "KI-Agenten bei Builds helfen lassen",
+    "hint": "Standardmäßig aus. Agenten können Logs lesen und nach deiner Bestätigung Patches anwenden. Siehe „Agent tools“ in der README."
+  },
+  "controllerKeys": {
+    "title": "Controller-Tasten",
+    "description": "Wenn kein Controller angeschlossen ist, liest VIctory Controller-Eingaben von der Tastatur. Hier kannst du jeder Funktion eine andere Taste zuweisen.",
+    "on": "Tastatur als Controller verwenden",
+    "onHint": "Standardmäßig aus. Ein Tastatur-Hook ist nur aktiv, wenn victory.exe im Vordergrund ist, und sendet für die gedrückte Taste die passende Taste des Spiels.",
+    "ownKeyboard": "VIctory-NVIDIA-Builds mit eigener Maus- und Tastatursteuerung (F1, MOUSE AND KEYBOARD) bleiben unverändert, damit Tasten nicht doppelt umgelegt werden.",
+    "change": "Ändern",
+    "press": "Drücke eine Taste oder Esc zum Abbrechen",
+    "reset": "Zurücksetzen",
+    "resetAll": "Alle zurücksetzen",
+    "keyDefault": "Standard: {key}",
+    "unknownKey": "Taste {code}",
+    "controls": {
+      "menu": "Menü",
+      "view": "Ansicht",
+      "a": "A",
+      "b": "B",
+      "x": "X",
+      "y": "Y",
+      "up": "Steuerkreuz hoch",
+      "down": "Steuerkreuz runter",
+      "left": "Steuerkreuz links",
+      "right": "Steuerkreuz rechts",
+      "left_shoulder": "Linke Schultertaste",
+      "right_shoulder": "Rechte Schultertaste",
+      "left_stick_click": "Linken Stick drücken",
+      "right_stick_click": "Rechten Stick drücken",
+      "left_stick_up": "Linker Stick hoch",
+      "left_stick_left": "Linker Stick links",
+      "left_stick_down": "Linker Stick runter",
+      "left_stick_right": "Linker Stick rechts",
+      "right_stick_up": "Rechter Stick hoch",
+      "right_stick_left": "Rechter Stick links",
+      "right_stick_down": "Rechter Stick runter",
+      "right_stick_right": "Rechter Stick rechts",
+      "left_trigger": "Linker Trigger",
+      "right_trigger": "Rechter Trigger"
+    }
+  },
+  "mods": {
+    "title": "Mods und Steuerung",
+    "description": "VIctory-NVIDIA (ab v2026.11.29.01) lädt bei jedem Start vor dem Spiel alle DLLs aus seinem mods-Ordner. Alle Builds davon verwenden denselben Ordner.",
+    "warning": "Eine Mod ist ein Programm, das mit deinen Berechtigungen im Spiel läuft. Füge nur DLLs von Personen hinzu, denen du vertraust.",
+    "folder": "Mods-Ordner",
+    "add": "Mod hinzufügen…",
+    "pickTitle": "Mod-DLL auswählen",
+    "filterName": "Mod-DLL",
+    "added": "{file} hinzugefügt. Wird beim nächsten Start geladen.",
+    "empty": "Noch keine Mods vorhanden. Füge eine DLL hinzu oder lege sie im Ordner ab.",
+    "load": "{file} laden",
+    "offHint": "Deaktiviert: bleibt im Ordner, wird aber nicht geladen.",
+    "remove": "Entfernen",
+    "removeConfirm": "{file} entfernen",
+    "keep": "Behalten",
+    "removed": "{file} entfernt.",
+    "controlsTitle": "Maus, Tastatur und Controller",
+    "controlsDescription": "VIctory-NVIDIA erkennt Controller selbst, neben Xbox- und PlayStation-Controllern auch allgemeine USB-Gamepads, und hat eine eigene Maus- und Tastatursteuerung. Andere Builds verwenden die Controller-Tasten.",
+    "mnk": "Maus und Tastatur",
+    "mnkHint": "Aktiviere dies im Spiel: Drücke F1 und wähle MOUSE AND KEYBOARD. Die Tasten stehen in bindings.ini. Unter KEY BINDINGS im selben Menü kannst du sie während des Spielens ändern.",
+    "openBindings": "bindings.ini anzeigen",
+    "noBindings": "bindings.ini wird erstellt, sobald Maus und Tastatur zum ersten Mal aktiviert sind."
+  },
+  "updates": {
+    "title": "Updates",
+    "available": "{tag} ist verfügbar",
+    "ready": "Das Update ist bereit",
+    "checking": "Es wird nach Updates gesucht…",
+    "downloading": "Wird heruntergeladen und überprüft…",
+    "failed": "Die Update-Suche ist fehlgeschlagen",
+    "current": "Du bist auf dem neuesten Stand",
+    "version": "Version {version}",
+    "install": "Aktualisieren und neu starten",
+    "restart": "Jetzt neu starten",
+    "check": "Jetzt prüfen",
+    "notes": "Versionshinweise",
+    "warn": "Vor Projekt-Updates warnen",
+    "warnHint": "Zeigt an, was durch ein Update ersetzt wird und dass der vorherige Build einmal wiederhergestellt werden kann."
+  },
+  "about": {
+    "title": "Über VILauncher",
+    "by": "{name} vom {team}",
+    "credits": "Die Bibliothek stammt von VIPortLive und basiert auf dem Tracker von PortWatch. Die Projekte sind die Arbeit ihrer Autoren und bauen auf VIctory von Marvisak und den Mitwirkenden auf.",
+    "basedOn": "Basiert auf Mandyhub von Zettrox",
+    "license": "Freie Software unter der GNU General Public License v3 oder neuer. Neugestaltung des Originals von ellion369; Spielstandauswahl, Checkpoints, Voreinstellungen und Build-Verfolgung von TheGameOnAddict.",
+    "source": "Quellcode",
+    "legal": "Rechtliche Hinweise",
+    "legalHint": "Du stellst deine eigene Spielkopie bereit und bist dafür verantwortlich, was du installierst, kompilierst und ausführst. VILauncher verwaltet lediglich die Projekte."
+  },
+  "disk": {
+    "title": "Speicherbelegung",
+    "description": "Was VILauncher auf diesem PC speichert. Spielstände bleiben immer erhalten. Nach dem Leeren eines Shader-Caches ist der nächste Spielstart wieder langsamer, bis der Cache neu aufgebaut ist.",
+    "inUse": "{size} belegt",
+    "measuring": "Wird ermittelt…",
+    "outside": "{size} außerhalb der Projekte (Checkpoints, Logs).",
+    "outsideFree": "{size} außerhalb der Projekte (Checkpoints, Logs). {free} auf dem Laufwerk frei.",
+    "project": "Projekt",
+    "sources": "Quellcode",
+    "builds": "Builds",
+    "previous": "Vorheriger Build",
+    "cache": "Shader-Cache",
+    "saves": "Spielstände (bleiben erhalten)",
+    "clearPrevious": "Vorherigen Build löschen",
+    "clearCache": "Shader-Cache leeren",
+    "previousCleared": "Vorheriger Build gelöscht",
+    "cacheCleared": "Shader-Cache geleert"
+  }
+} satisfies Translation<typeof en>

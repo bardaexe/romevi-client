@@ -173,7 +173,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
 }
 
 /** The team's name as the launcher sends it: translated, from each language's core.json in src-tauri/locales. */
-const TEAM: Record<string, string> = { en: "VIPortLive team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
+const TEAM: Record<string, string> = { en: "VIPortLive team", de: "VIPortLive-Team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
 
 // The mocked PC follows the previewed platform, so both states look real.
 const system: Snapshot["system"] =

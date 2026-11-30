@@ -42,6 +42,7 @@ macro_rules! msg_str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Locale {
     En,
+    De,
     ZhTw,
     ZhCn,
     Fr,
@@ -53,8 +54,9 @@ pub enum Locale {
 }
 
 impl Locale {
-    pub const ALL: [Locale; 9] = [
+    pub const ALL: [Locale; 10] = [
         Locale::En,
+        Locale::De,
         Locale::ZhTw,
         Locale::ZhCn,
         Locale::Fr,
@@ -69,6 +71,7 @@ impl Locale {
     pub fn tag(self) -> &'static str {
         match self {
             Locale::En => "en",
+            Locale::De => "de",
             Locale::ZhTw => "zh-TW",
             Locale::ZhCn => "zh-CN",
             Locale::Fr => "fr",
@@ -95,6 +98,7 @@ impl Locale {
         let mut parts = tag.split('-');
         match parts.next()? {
             "en" => Some(Locale::En),
+            "de" => Some(Locale::De),
             "fr" => Some(Locale::Fr),
             "hu" => Some(Locale::Hu),
             "es" => Some(Locale::Es),
@@ -151,6 +155,21 @@ pub fn localize_opt(text: Option<&str>) -> Option<String> {
 /// The catalog files, per language. Each area of the code keeps its own file
 /// so that changes in one area don't touch the others.
 const CATALOG_FILES: &[(Locale, &str, &str)] = &[
+    (
+        Locale::De,
+        "de/core.json",
+        include_str!("../locales/de/core.json"),
+    ),
+    (
+        Locale::De,
+        "de/launcher.json",
+        include_str!("../locales/de/launcher.json"),
+    ),
+    (
+        Locale::De,
+        "de/services.json",
+        include_str!("../locales/de/services.json"),
+    ),
     (
         Locale::ZhTw,
         "zh-TW/core.json",
@@ -511,13 +530,13 @@ mod tests {
         assert_eq!(resolve(Some("zh-TW"), &["en-US".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("zh-cn"), &[]), Locale::ZhCn);
         assert_eq!(
-            resolve(None, &["de-DE".into(), "zh-Hant-HK".into()]),
+            resolve(None, &["ja-JP".into(), "zh-Hant-HK".into()]),
             Locale::ZhTw
         );
         assert_eq!(resolve(None, &["zh-SG".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh".into()]), Locale::ZhCn);
         assert_eq!(resolve(None, &["zh_TW".into()]), Locale::ZhTw);
-        assert_eq!(resolve(Some("klingon"), &["de".into()]), Locale::En);
+        assert_eq!(resolve(Some("klingon"), &["ja".into()]), Locale::En);
         assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
         assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
         assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
@@ -536,6 +555,45 @@ mod tests {
         assert_eq!(resolve(None, &["pl-PL".into(), "en".into()]), Locale::Pl);
         assert_eq!(resolve(None, &["pl_PL".into()]), Locale::Pl);
         assert_eq!(resolve(None, &[]), Locale::En);
+    }
+
+    #[test]
+    fn german_tags_follow_system_order_and_explicit_choice() {
+        assert_eq!(Locale::from_tag(" DE "), Some(Locale::De));
+        for tag in ["de", "de-DE", "de-AT", "de-CH", "de-LU", "de_Latn_DE"] {
+            assert_eq!(Locale::matching(tag), Some(Locale::De));
+        }
+        assert_eq!(resolve(Some("de"), &["en-US".into()]), Locale::De);
+        assert_eq!(resolve(None, &["ja".into(), "de-CH".into()]), Locale::De);
+        assert_eq!(resolve(None, &["en-US".into(), "de-DE".into()]), Locale::En);
+        assert_eq!(resolve(Some("klingon"), &["de-DE".into()]), Locale::De);
+    }
+
+    #[test]
+    fn german_catalog_localizes_relative_times_and_nested_errors_only() {
+        let c = catalog(Locale::De).unwrap();
+        assert_eq!(
+            c.localize("Updated 3 days ago", 0),
+            "Aktualisiert: vor 3 Tagen"
+        );
+        assert_eq!(
+            c.localize("Installed 1 minute ago", 0),
+            "Installiert: vor 1 Minute"
+        );
+        assert_eq!(c.localize("1 hour ago", 0), "vor 1 Stunde");
+        assert_eq!(c.localize("2 hours ago", 0), "vor 2 Stunden");
+        assert_eq!(
+            c.localize("Could not open the link: Stopped", 0),
+            "Der Link konnte nicht geöffnet werden: Gestoppt"
+        );
+        assert_eq!(
+            c.localize("git: external diagnostic", 0),
+            "git: external diagnostic"
+        );
+        assert_eq!(
+            c.localize("Game-requests workflow: original commit title", 0),
+            "Game-requests workflow: original commit title"
+        );
     }
 
     #[test]
