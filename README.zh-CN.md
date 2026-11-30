@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/banner.png" alt="VILauncher，由 VIPortLive 制作" width="960">
+  <img src="assets/banner.png" alt="VILauncher 2.0：安装、更新和游玩社区游戏项目。背景为 Rockstar Games 的 GTA VI 美术图。" width="960">
 </h1>
 
 <p align="center">
@@ -46,9 +46,17 @@ VILauncher 分叉自 Zettrox 的 [Mandyhub](https://github.com/TheGameOnAddict/m
 
 **Rockstar 和 GTA**。VILauncher 显示的社区项目，适用于一款你必须已经拥有其文件的游戏。它从不包含、下载或分发游戏文件。Rockstar Games 和 Take-Two Interactive 与本项目无关，也从未为其背书。他们的名称和商标归他们所有。
 
-## 最新动态
+## 2.0 新功能
 
-最新版本、版本说明和下载文件始终在 [Releases](https://github.com/dazacode/vilauncher/releases/latest)。顶部的徽章会自动更新：版本徽章显示最新版本，构建徽章显示 `main` 分支能否构建成功。
+完整说明请见 [CHANGELOG.md](CHANGELOG.md#200)（英文）和 [Releases](https://github.com/dazacode/vilauncher/releases/latest)。
+
+- **全新设计**：所选构建版本显示在官方 GTA VI 美术图上；项目库可折叠为图标，“Mods”有自己的页面，“设置 → 外观”可选背景，并自定义最多三套外观，用代码分享。
+- **社区性能数据**：数字是从构建版本自己的输出在玩家电脑上测得的，不是手动填写。“Players with a card like yours”（概览）显示同级显卡玩家在该项目上的中位帧率、1 % 低帧、每小时崩溃次数和内存。数据来自 [dazacode/vilauncher-bench](https://github.com/dazacode/vilauncher-bench)，设计见 [docs/COMMUNITY-BENCHMARK.md](docs/COMMUNITY-BENCHMARK.md)（英文）。
+- **游戏会话报告**：每次“开始游戏”在“活动”标签页都有自己的报告，更新后可与上一个构建版本并排比较。数据不会离开你的电脑。
+- **分享此会话**：打开一个公开的 GitHub issue，先完整显示内容；启动器只会填好表单，由你点击 Submit。
+- **信任提示**：首次安装项目前，说明代码来源，以及没有人替它审查。
+- **Changes 标签页和 What's new?**、**存档保护**（默认关闭）、**HTTP 代理**、**收藏、关注和批量操作**、**PS4 和 PS5 手柄**作为 Xbox 手柄使用（Windows，默认关闭）。
+- **九种语言**：新增 Polski、Magyar 和 Português (Brasil)。
 
 ## 下载
 
@@ -95,11 +103,16 @@ chmod +x VILauncher_*_amd64.AppImage
 - **活动日志**：完整的 Git 和 Cargo 输出，可以复制和导出。每个任务的日志也会保存在磁盘上。
 - **AI 代理访问（默认关闭）**：让 AI 代理读取日志，并在你确认后应用补丁并运行项目的构建。请参阅[代理工具](#代理工具agent-tools)。
 - **截图模式**：隐藏名称、路径、笔记和日志，方便分享截图。
-- **语言**：English、繁體中文和简体中文。默认跟随系统语言，也可以在“设置 → 外观 → 语言”中选择。项目名称、说明和构建日志保持原文。要添加或改进语言，请参阅 [docs/I18N.md](docs/I18N.md)（英文）。
+- **语言**：English、繁體中文、简体中文、Français、Magyar、Español、Русский、Português (Brasil) 和 Polski。默认跟随系统语言，也可以在“设置 → 外观 → 语言”中选择。项目名称、说明和构建日志保持原文。要添加或改进语言，请参阅 [docs/I18N.md](docs/I18N.md)（英文）。
 
 ## 截图
 
-![一个尚未安装的构建版本，显示“下载”按钮和下载文件夹](assets/screenshots/first-setup.png)
+| | |
+| --- | --- |
+| ![概览标签页：你的电脑，以及社区性能数据“Players with a card like yours”](assets/screenshots/community.png) | ![活动标签页：最近的游戏会话和一份会话报告](assets/screenshots/session-report.png) |
+| 社区性能数据（概览） | 游戏会话报告（活动） |
+| ![“Share this session”对话框：公开的 GitHub issue、内容说明和完整文本](assets/screenshots/share-session.png) | ![设置 → 外观：深色和浅色外观、导入外观、语言和项目库背景](assets/screenshots/settings-appearance.png) |
+| 分享此会话 | 设置 → 外观 |
 
 截图中的界面是英文，使用浏览器模拟后端的示例数据，不是真实的电脑或账号。项目库页面上的 GTA VI 主视觉和标志归 Rockstar Games 所有，仅用于识别游戏；请参阅 [assets/gta6-src](assets/gta6-src/README.md)（英文）。
 
@@ -185,6 +198,12 @@ VILauncher 是项目管理工具。它不包含、下载或分发任何游戏、
 - macOS 移植：Dolo22
 - Linux 支持：karrot0
 - 存档选择器、检查点、预设和构建跟踪：TheGameOnAddict
+- 巴西葡萄牙语翻译，以及改名的 VIctory 程序支持：ySKELLETONX
+- 匈牙利语翻译：akosd127
+- 项目更新的 What's new：neocromicon
+- Changes 标签页和存档保护：Matartos
+- PS4 和 PS5 手柄支持：donpolloasd
+- 安全建议，以及首次安装前的信任提示：[GTA SIX Whispers](https://x.com/GTA6Whisper)
 - VIctory：Marvisak 及其贡献者
 - 项目列表和跟踪数据来自 PortWatch，由 VIPortLive 提供
 - 字体：Inter 和 Schibsted Grotesk（SIL Open Font License）、Yellowtail（Apache License 2.0），通过 Fontsource 获取

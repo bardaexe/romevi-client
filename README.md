@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/banner.png" alt="VILauncher by VIPortLive" width="960">
+  <img src="assets/banner.png" alt="VILauncher 2.0: install, update and play community game projects. Shown over GTA VI art by Rockstar Games." width="960">
 </h1>
 
 <p align="center">
@@ -44,9 +44,22 @@ Mandyhub's settings and installed projects are carried over on first start, so n
 
 **Rockstar and GTA.** VILauncher shows community projects for a game whose files you must already own. It never includes, downloads or distributes game files. Rockstar Games and Take-Two Interactive are not affiliated with this project and have not endorsed it. Their names and marks belong to them.
 
-## What's new
+## What's new in 2.0
 
-The newest release, its notes and its downloads are always at [Releases](https://github.com/dazacode/vilauncher/releases/latest). The badges at the top update themselves: the release badge shows the newest version, and the build badge shows whether the `main` branch builds.
+The full notes are in [CHANGELOG.md](CHANGELOG.md#200) and on the [release page](https://github.com/dazacode/vilauncher/releases/latest).
+
+- **Redesign.** The selected build sits over official GTA VI art, with one main button, its status and details under it. The library folds to icons, *Mods* has its own page, and *Settings → Appearance* picks the background and makes up to three looks of your own, shared with a code.
+- **Community benchmark.** Numbers here are measured from the build's own output on players' PCs, not typed in. *Players with a card like yours* (Overview) shows what players with the same graphics card class got on a project: median frame rate and its spread, 1 % low, crashes per hour, memory. Results come from [dazacode/vilauncher-bench](https://github.com/dazacode/vilauncher-bench); the design is in [docs/COMMUNITY-BENCHMARK.md](docs/COMMUNITY-BENCHMARK.md).
+- **Session reports.** Each Play gets its own report in *Activity*: frame rate with lows and bands, length and how it ended, peak memory, what the build reported, and *This build vs your last one* after an update. Nothing leaves the PC.
+- **Share this session…** opens a public GitHub issue with the exact payload shown first. The launcher only fills in GitHub's form; you press Submit.
+- **Trust notice.** Before a project's first install, the launcher says where its code comes from and that nobody here reviews it, and asks you to confirm you trust its author.
+- **Changes tab and *What's new?*** Installed commit, the available update and the previous build, with the commits between them and *Restore previous build*.
+- **Save protection** (off by default): a verified checkpoint of the active save before an update or rollback; the build change stops if the backup fails.
+- **HTTP proxy** for places where GitHub is hard to reach.
+- **Favourites, watched projects and bulk actions.** Right-click a project, or Ctrl/Cmd+click several to install, update, warm up or uninstall them together.
+- **PS4 and PS5 controllers** as Xbox pads in every project (Windows, off by default), with no Steam Input or DS4Windows.
+- **Nine languages:** Polish, Hungarian and Brazilian Portuguese join the six from before.
+- **Privacy.** Problem reports and saved logs hide folders, names, MAC addresses and Steam IDs.
 
 ## Download
 
@@ -90,7 +103,8 @@ chmod +x VILauncher_*_amd64.AppImage
 - **Saves.** Continue a save, start fresh, copy from another build, or start from a named checkpoint. Import or export save ZIPs. Turn on **Save Protection** in Settings to create a SHA-256-verified checkpoint before updating or rolling back a managed build. This includes shared saves. Find checkpoints in Favourites. If the backup fails, the build change stops. Close externally launched games first and back up standalone programs manually.
 - **Launch presets and graphics.** Named argument and environment presets per project, and per-project graphics overrides. The graphics presets (Fast, Balanced, Best quality) each set a whole setup: console profile, render scale, an output fitted to your screen, and a memory saver for 16 GB PCs and 8 GB cards. The Graphics tab says which one suits your PC.
 - **Shader warm-up.** Builds the shader cache before the first launch where a project supports it. On builds that offer it, Play translates the game's shaders once per shader translator and makes the pipelines earlier runs recorded, so the game doesn't compile them while you play.
-- **Session frame-rate report.** After each Play the log gives the average, median, 5 % and 1 % lows, and the time spent in each frame-rate band, leaving out the first two minutes.
+- **Session reports.** After each Play the *Activity* tab and the log give the average, median, 5 % and 1 % lows, and the time spent in each frame-rate band, leaving out the first two minutes, plus peak memory and what the build reported. The last 20 sessions per project are kept on the PC.
+- **Community benchmark.** *Players with a card like yours* on the Overview tab, from sessions players chose to share. See [docs/COMMUNITY-BENCHMARK.md](docs/COMMUNITY-BENCHMARK.md).
 - **Activity log.** Full Git and Cargo output, copyable and exportable. Each job's log is also kept on disk.
 - **AI-agent access (off by default).** Lets an AI agent read logs and, after you confirm, apply a patch and run the project's build. See [Agent tools](#agent-tools).
 - **Screenshot mode.** Hides names, paths, notes and logs for sharing pictures.
@@ -98,9 +112,14 @@ chmod +x VILauncher_*_amd64.AppImage
 
 ## Screenshots
 
-![A build that is not installed yet, with the Download button and the downloads folder](assets/screenshots/first-setup.png)
+| | |
+| --- | --- |
+| ![Overview tab: Your PC and Players with a card like yours, with the median frame rate, 1 % low, crashes per hour and memory from the community benchmark](assets/screenshots/community.png) | ![Activity tab: recent sessions, This build vs your last one, and a session report with frame-rate bands and memory](assets/screenshots/session-report.png) |
+| *Players with a card like yours* (Overview) | Session report (Activity) |
+| ![The Share this session dialog: a public GitHub issue, what is in it, and the exact text](assets/screenshots/share-session.png) | ![Settings, Appearance: the Dark and Light looks, Import a look, Language and the library background picker](assets/screenshots/settings-appearance.png) |
+| *Share this session…* | Settings → Appearance |
 
-The screenshots use example data from the browser mock, not a real PC or account. The GTA VI key art and logo on the library page belong to Rockstar Games and are shown only to identify the game; see [assets/gta6-src](assets/gta6-src/README.md).
+The screenshots use example data from the browser mock, not a real PC or account. The GTA VI key art and logo on the banner and the library page belong to Rockstar Games and are shown only to identify the game; see [assets/gta6-src](assets/gta6-src/README.md).
 
 ## Requirements
 
