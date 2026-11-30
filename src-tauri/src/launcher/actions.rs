@@ -835,10 +835,11 @@ impl App {
                 Value::Null
             }
             Action::AddRepoLink { link } => {
-                let repo = parse_git_repo(&link).ok_or(msg_str!(
+                let parsed = parse_git_link(&link).ok_or(msg_str!(
                     "Enter an HTTPS, HTTP, SSH or Git clone link without a password in it."
                 ))?;
-                self.add_custom(repo.clone());
+                let repo = parsed.repo.clone();
+                self.add_custom(repo.clone(), parsed.branch);
                 json!(repo)
             }
             Action::ImportBuildZip { path } => {
@@ -1570,8 +1571,11 @@ impl App {
     }
 
     /// Puts a repo added by link at the top of the list and picks it.
-    fn add_custom(&mut self, repo: String) {
+    fn add_custom(&mut self, repo: String, branch: Option<String>) {
+        // A link to one folder of a repo is named after that folder.
         let name = repo
+            .rsplit_once('#')
+            .map_or(repo.as_str(), |(_, folder)| folder)
             .split('/')
             .next_back()
             .unwrap_or(&repo)
@@ -1583,7 +1587,7 @@ impl App {
             Project {
                 name,
                 repo: repo.clone(),
-                branch: None,
+                branch,
                 gpu: Vec::new(),
                 fps: None,
                 render: None,

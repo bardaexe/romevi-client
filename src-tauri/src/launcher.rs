@@ -108,7 +108,7 @@ impl Project {
 
     fn web_url(&self) -> String {
         if self.repo.contains("://") {
-            self.repo.clone()
+            repo_link_parts(&self.repo).0.to_owned()
         } else {
             format!("https://github.com/{}", self.repo)
         }
@@ -116,10 +116,23 @@ impl Project {
 
     fn clone_url(&self) -> String {
         if self.repo.contains("://") {
-            self.repo.clone()
+            repo_link_parts(&self.repo).0.to_owned()
         } else {
             format!("https://github.com/{}.git", self.repo)
         }
+    }
+
+    /// The folder inside the repo the project lives in, for a link to one folder of a bigger repo.
+    fn subdir(&self) -> Option<&str> {
+        repo_link_parts(&self.repo).1
+    }
+}
+
+/// A link id is the clone URL, then `#folder` when the project is one folder of the repo.
+fn repo_link_parts(repo: &str) -> (&str, Option<&str>) {
+    match repo.split_once('#') {
+        Some((url, folder)) if repo.contains("://") && !folder.is_empty() => (url, Some(folder)),
+        _ => (repo, None),
     }
 }
 
@@ -1248,6 +1261,19 @@ fn cargo_workspace(repo: &Path) -> Result<PathBuf, String> {
     if repo.join("Cargo.toml").is_file() {
         return Ok(repo.to_owned());
     }
+    let candidates = nested_workspaces(repo)?;
+    match candidates.as_slice() {
+        [workspace] => Ok(workspace.clone()),
+        [] => Err(format!(
+            "No Cargo.toml found at {} or one folder down. The launcher builds Rust source only. This repo has no Rust source, so it cannot be built here: it may ship ready-made programs instead. Ask its maker for the source.",
+            repo.display()
+        )),
+        _ => Err(format!("Multiple nested Cargo projects found in {}. Put a workspace manifest at the repository root.", repo.display())),
+    }
+}
+
+/// Cargo workspaces one folder down, the ones with a victory app first (only those, if any).
+fn nested_workspaces(repo: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = std::fs::read_dir(repo)
         .map_err(|error| format!("Could not inspect {}: {error}", repo.display()))?;
     let mut nested = Vec::new();
@@ -1263,19 +1289,72 @@ fn cargo_workspace(repo: &Path) -> Result<PathBuf, String> {
             nested.push(path);
         }
     }
-    let candidates = if victory.is_empty() {
-        &nested
-    } else {
-        &victory
-    };
-    match candidates.as_slice() {
-        [workspace] => Ok(workspace.clone()),
-        [] => Err(format!(
-            "No Cargo.toml found at {} or one folder down. The launcher builds Rust source only. This repo has no Rust source, so it cannot be built here: it may ship ready-made programs instead. Ask its maker for the source.",
-            repo.display()
-        )),
-        _ => Err(format!("Multiple nested Cargo projects found in {}. Put a workspace manifest at the repository root.", repo.display())),
+    let mut out = if victory.is_empty() { nested } else { victory };
+    out.sort();
+    Ok(out)
+}
+
+/// For a repo that ships one folder per graphics card maker (`Whiplash-NVIDIA`,
+/// `Whiplash-AMD`, ...), the folder for this PC's card. None when the repo builds at its root
+/// or has a single workspace. An error names the flavours when none fits the card.
+fn pick_flavour(repo: &Path, gpu_vendor: Option<&str>) -> Result<Option<String>, String> {
+    if repo.join("Cargo.toml").is_file() {
+        return Ok(None);
     }
+    let candidates = nested_workspaces(repo)?;
+    if candidates.len() < 2 {
+        return Ok(None);
+    }
+    let names: Vec<String> = candidates
+        .iter()
+        .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
+        .collect();
+    let words: &[&str] = match gpu_vendor {
+        Some("nvidia") => &["nvidia", "geforce", "rtx"],
+        Some("amd") => &["amd", "radeon"],
+        Some("intel") => &["intel", "arc"],
+        _ => &[],
+    };
+    let fits = |name: &str| {
+        name.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|part| words.contains(&part))
+    };
+    let matching: Vec<&String> = names.iter().filter(|name| fits(name)).collect();
+    match matching.as_slice() {
+        [one] => Ok(Some((*one).clone())),
+        _ => Err(format!(
+            "This repo has one folder per version ({}), and none is clearly for this PC's graphics card. Add the link to the folder you want instead, for example the repo's link followed by /src/branch/main/{} on Codeberg or /tree/main/{} on GitHub.",
+            names.join(", "),
+            names[0],
+            names[0]
+        )),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn picks_the_flavour_for_the_graphics_card() {
+    let root = std::env::temp_dir().join(format!("vilauncher-flavours-{}", std::process::id()));
+    for folder in ["Whiplash-NVIDIA", "Whiplash-AMD"] {
+        std::fs::create_dir_all(root.join(folder).join("apps/victory")).unwrap();
+        std::fs::write(root.join(folder).join("Cargo.toml"), "").unwrap();
+        std::fs::write(root.join(folder).join("apps/victory/Cargo.toml"), "").unwrap();
+    }
+    std::fs::create_dir_all(root.join("Whiplash-Launcher")).unwrap();
+    assert_eq!(
+        pick_flavour(&root, Some("nvidia")).unwrap().as_deref(),
+        Some("Whiplash-NVIDIA")
+    );
+    assert_eq!(
+        pick_flavour(&root, Some("amd")).unwrap().as_deref(),
+        Some("Whiplash-AMD")
+    );
+    assert!(pick_flavour(&root, Some("intel")).is_err());
+    assert!(pick_flavour(&root, None).is_err());
+    std::fs::remove_dir_all(root.join("Whiplash-AMD")).unwrap();
+    assert_eq!(pick_flavour(&root, Some("amd")).unwrap(), None);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(test)]
@@ -1722,6 +1801,190 @@ fn clean_text(s: &str) -> String {
 fn names_the_game(s: &str) -> bool {
     let l = s.to_lowercase().replace(['-', '_', ' ', '.'], "");
     hidden(KEYS).iter().any(|k| l.contains(k.as_str()))
+}
+
+/// A repo link the player pasted: the project id, and the branch the link pointed at.
+#[derive(Debug, PartialEq)]
+pub(crate) struct GitLink {
+    pub repo: String,
+    pub branch: Option<String>,
+}
+
+/// A clone link from a link the player pasted, which may be a page of the repo's website
+/// (GitHub `/tree/<branch>/<folder>`, GitLab `/-/tree/...`, Codeberg, Gitea and Forgejo
+/// `/src/branch/...`, Bitbucket `/src/...`): the branch and folder are taken from it.
+/// A link to one folder keeps it as `#folder`, so only that folder is checked out.
+pub(crate) fn parse_git_link(link: &str) -> Option<GitLink> {
+    let repo = parse_git_repo(link)?;
+    let plain = GitLink { repo, branch: None };
+    let link = link.trim();
+    let full = if link.contains("://") {
+        link.to_owned()
+    } else {
+        format!("https://{link}")
+    };
+    let Ok(mut url) = url::Url::parse(&full) else {
+        return Some(plain);
+    };
+    if !matches!(url.scheme(), "https" | "http") {
+        return Some(plain);
+    }
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let Some(segments) = url.path_segments() else {
+        return Some(plain);
+    };
+    let segments: Vec<String> = segments
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let Some((base, branch, folder)) = split_browse_path(&host, &segments) else {
+        return Some(plain);
+    };
+    if branch.as_deref().is_some_and(|b| !valid_branch(b)) {
+        return None;
+    }
+    let folder_ok = |folder: &str| {
+        folder.split('/').all(|part| {
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        })
+    };
+    if folder.as_deref().is_some_and(|f| !folder_ok(f)) {
+        return None;
+    }
+    url.set_path(&segments[..base].join("/"));
+    let repo = match folder {
+        // GitHub stays `owner/name`; other sites keep the clone link.
+        None => parse_git_repo(url.as_str())?,
+        Some(folder) => format!("{}#{folder}", url.as_str().trim_end_matches('/')),
+    };
+    Some(GitLink { repo, branch })
+}
+
+/// Where a repo website's page path splits: (segments of the repo itself, branch, folder).
+fn split_browse_path(
+    host: &str,
+    segments: &[String],
+) -> Option<(usize, Option<String>, Option<String>)> {
+    let rest = |from: usize| (segments.len() > from).then(|| segments[from..].join("/"));
+    // GitLab: <group/.../project>/-/tree|blob/<branch>/<folder>
+    if let Some(dash) = segments.iter().position(|s| s == "-") {
+        if dash >= 2
+            && matches!(
+                segments.get(dash + 1).map(String::as_str),
+                Some("tree" | "blob")
+            )
+        {
+            return Some((dash, segments.get(dash + 2).cloned(), rest(dash + 3)));
+        }
+        return None;
+    }
+    if segments.len() < 3 {
+        return None;
+    }
+    match segments[2].as_str() {
+        // SourceHut: ~<owner>/<name>/tree/<branch>/item/<folder>
+        "tree" if host == "git.sr.ht" => {
+            let folder = (segments.get(4).map(String::as_str) == Some("item"))
+                .then(|| rest(5))
+                .flatten();
+            Some((2, segments.get(3).cloned(), folder))
+        }
+        // GitHub, GitHub Enterprise, Gitee: <owner>/<name>/tree|blob/<branch>/<folder>
+        "tree" | "blob" => Some((2, segments.get(3).cloned(), rest(4))),
+        // Gitea, Forgejo, Codeberg: <owner>/<name>/src/branch|tag|commit/<ref>/<folder>
+        "src" if matches!(segments.get(3).map(String::as_str), Some("branch" | "tag")) => {
+            Some((2, segments.get(4).cloned(), rest(5)))
+        }
+        "src" if segments.get(3).map(String::as_str) == Some("commit") => Some((2, None, rest(5))),
+        // Bitbucket: <owner>/<name>/src/<branch>/<folder>
+        "src" if host == "bitbucket.org" => Some((2, segments.get(3).cloned(), rest(4))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn repo_website_links_become_clone_links_with_branch_and_folder() {
+    let link = |s: &str| parse_git_link(s).map(|l| (l.repo, l.branch));
+    assert_eq!(
+        link("https://codeberg.org/fheiofhoehio/whipcream/src/branch/main/Whiplash-NVIDIA/"),
+        Some((
+            "https://codeberg.org/fheiofhoehio/whipcream#Whiplash-NVIDIA".into(),
+            Some("main".into())
+        ))
+    );
+    assert_eq!(
+        link("https://codeberg.org/owner/project"),
+        Some(("https://codeberg.org/owner/project".into(), None))
+    );
+    assert_eq!(
+        link("https://codeberg.org/owner/project/src/branch/dev"),
+        Some((
+            "https://codeberg.org/owner/project".into(),
+            Some("dev".into())
+        ))
+    );
+    assert_eq!(
+        link("https://github.com/Owner/Project/tree/dev"),
+        Some(("Owner/Project".into(), Some("dev".into())))
+    );
+    assert_eq!(
+        link("https://github.com/Owner/Project/tree/main/sub/dir"),
+        Some((
+            "https://github.com/Owner/Project#sub/dir".into(),
+            Some("main".into())
+        ))
+    );
+    assert_eq!(
+        link("https://gitlab.com/group/sub/project/-/tree/main/game"),
+        Some((
+            "https://gitlab.com/group/sub/project#game".into(),
+            Some("main".into())
+        ))
+    );
+    assert_eq!(
+        link("https://bitbucket.org/owner/project/src/main/"),
+        Some((
+            "https://bitbucket.org/owner/project".into(),
+            Some("main".into())
+        ))
+    );
+    assert_eq!(
+        link("https://github.com/Owner/Project.git"),
+        Some(("Owner/Project".into(), None))
+    );
+    assert!(link("https://codeberg.org/o/p/src/branch/main/a%20b").is_none());
+    assert_eq!(
+        link("https://git.sr.ht/~someone/project/tree/main/item/game"),
+        Some((
+            "https://git.sr.ht/~someone/project#game".into(),
+            Some("main".into())
+        ))
+    );
+    assert_eq!(
+        link("https://gitee.com/owner/project/tree/master"),
+        Some((
+            "https://gitee.com/owner/project".into(),
+            Some("master".into())
+        ))
+    );
+    assert_eq!(
+        link("https://git.example.org/owner/project.git"),
+        Some(("https://git.example.org/owner/project.git".into(), None))
+    );
+    let p = |repo: &str| Project {
+        repo: repo.into(),
+        ..test_project()
+    };
+    let nested = p("https://codeberg.org/o/p#Whiplash-NVIDIA");
+    assert_eq!(nested.clone_url(), "https://codeberg.org/o/p");
+    assert_eq!(nested.subdir(), Some("Whiplash-NVIDIA"));
+    assert_eq!(p("Owner/Project").subdir(), None);
 }
 
 /// `owner/name` from a GitHub link or `owner/name` itself.
@@ -2496,6 +2759,24 @@ fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     ctx.request_repaint();
 }
 
+/// Checks out only `folder` (and the files at the repo's root) for a project that is one
+/// folder of a bigger repo, so the build finds that folder's workspace one level down.
+fn sparse_checkout(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    dir: &std::path::Path,
+    folder: &str,
+) -> Result<(), String> {
+    run(
+        job,
+        ctx,
+        tools::git()
+            .args(["sparse-checkout", "set", "--"])
+            .arg(folder)
+            .current_dir(dir),
+    )
+}
+
 /// Fetches a project's git submodules (when it has a `.gitmodules`), shallowly, so the
 /// build finds their sources. A plain clone or fetch leaves them empty.
 fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> Result<(), String> {
@@ -2592,6 +2873,9 @@ fn install(
                 .args(["fetch", "--depth", "1", "origin", &refspec])
                 .current_dir(&dir),
         )?;
+        if let Some(folder) = p.subdir() {
+            sparse_checkout(job, ctx, &dir, folder)?;
+        }
         // Uncommitted edits in the folder are saved as a patch before the reset discards them.
         let patches_dir = ws.join("patches");
         match patches::save(&dir, &patches_dir, &slug(&p.repo)) {
@@ -2627,12 +2911,28 @@ fn install(
         stage(job, ctx, msg_str!("Downloading the project"));
         let mut c = tools::git();
         c.args(["clone", "--depth", "1"]);
+        if p.subdir().is_some() {
+            c.arg("--sparse");
+        }
         if let Some(b) = &p.branch {
             c.args(["--branch", b]);
         }
         c.arg("--").arg(&url).arg(&dir);
         run(job, ctx, &mut c)?;
+        if let Some(folder) = p.subdir() {
+            sparse_checkout(job, ctx, &dir, folder)?;
+        }
         init_submodules(job, ctx, &dir)?;
+    }
+    // A repo with one folder per card maker: keep only the folder for this PC's card. The
+    // checkout remembers it, so updates and the build find that one workspace.
+    if p.subdir().is_none() && dir.join(".git").is_dir() {
+        if let Some(folder) = pick_flavour(&dir, l.gpu_vendor)? {
+            job.lock().unwrap().log.push(format!(
+                "This repo has a version for each graphics card maker; building {folder} for this PC's card."
+            ));
+            sparse_checkout(job, ctx, &dir, &folder)?;
+        }
     }
     stage(
         job,
