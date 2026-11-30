@@ -5107,14 +5107,13 @@ fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
-    job.lock().unwrap().telemetry = Some(crate::telemetry::Observer::new(
-        crate::telemetry::Context {
+    job.lock().unwrap().telemetry =
+        Some(crate::telemetry::Observer::new(crate::telemetry::Context {
             slug: slug(&p.repo),
             gpu: l.gpu_vendor,
             switches: l.extra.clone(),
             agility: None,
-        },
-    ));
+        }));
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));

@@ -1259,15 +1259,19 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
             data: None,
             advice: None,
         }));
-        found.push((LOG_DEVICE_REMOVED, Finding {
-            title: "The video driver may be behind.".to_string(),
-            detail: "The maker's driver page is opened; install what it offers, then Play again."
-                .to_string(),
-            fix: Some(FIX_DRIVER_PAGE),
-            heavy: true,
-            data: None,
-            advice: None,
-        }));
+        found.push((
+            LOG_DEVICE_REMOVED,
+            Finding {
+                title: "The video driver may be behind.".to_string(),
+                detail:
+                    "The maker's driver page is opened; install what it offers, then Play again."
+                        .to_string(),
+                fix: Some(FIX_DRIVER_PAGE),
+                heavy: true,
+                data: None,
+                advice: None,
+            },
+        ));
     }
     // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
     // commit (RAM and page file together) under its floor, and the driver refuses one with
@@ -1294,14 +1298,17 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
                 FIX_GRAPHICS_MEMORY,
             )
         };
-        found.push((id, Finding {
-            title: title.to_string(),
-            detail: detail.to_string(),
-            fix: Some(fix),
-            heavy: false,
-            data: None,
-            advice: None,
-        }));
+        found.push((
+            id,
+            Finding {
+                title: title.to_string(),
+                detail: detail.to_string(),
+                fix: Some(fix),
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
     }
     // These must stay specific to real cache-read failures: the game logs a benign
     // "host pipeline library saved ..." line on every run, so a bare "pipeline library"

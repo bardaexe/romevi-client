@@ -467,7 +467,9 @@ fn has_out_of_memory(line: &str) -> bool {
 fn refused_in_summary(line: &str) -> Option<u64> {
     let (_, rest) = line.split_once("pipeline failures: ")?;
     let (_, reasons) = rest.split_once("host pipelines failed (")?;
-    let reasons = reasons.split_once(')').map_or(reasons, |(inside, _)| inside);
+    let reasons = reasons
+        .split_once(')')
+        .map_or(reasons, |(inside, _)| inside);
     Some(
         reasons
             .split("; ")
@@ -606,10 +608,18 @@ mod tests {
         assert_eq!(tel.ttff, Some(41.2), "first frame presented ms=41234");
         assert_eq!(tel.pmade, Some(413));
         assert_eq!(tel.ploaded, Some(407));
-        assert_eq!(tel.mguard, Some(1024), "the largest so_far, not the line count");
+        assert_eq!(
+            tel.mguard,
+            Some(1024),
+            "the largest so_far, not the line count"
+        );
         assert_eq!(tel.prefused, Some(1137), "the summary's 0x8007000e reasons");
         assert_eq!(tel.prej, Some(1));
-        assert_eq!(diag.agi.as_deref(), Some("1.618"), "the printed version wins");
+        assert_eq!(
+            diag.agi.as_deref(),
+            Some("1.618"),
+            "the printed version wins"
+        );
         assert!(
             diag.kp.contains(&diagnose::LOG_COMMIT_MEMORY.to_string()),
             "{:?}",
@@ -685,14 +695,23 @@ mod tests {
         for run in 0..3 {
             observer.spawned(run);
             observer.line("INFO victory_gpu::pipeline::library: host pipeline library saved bytes=1 made=10 loaded=5", 1.0);
-            observer.line("ERROR victory_gpu::host: host GPU device removed (0x887A0005)", 2.0);
+            observer.line(
+                "ERROR victory_gpu::host: host GPU device removed (0x887A0005)",
+                2.0,
+            );
             observer.line("VIctory: host GPU failure: device removed", 2.0);
         }
         let (tel, diag) = observer.finish();
-        assert_eq!((tel.pmade, tel.ploaded, tel.devrm), (Some(30), Some(15), Some(3)));
+        assert_eq!(
+            (tel.pmade, tel.ploaded, tel.devrm),
+            (Some(30), Some(15), Some(3))
+        );
         assert_eq!(diag.sw, 2);
         for i in 0..2_000 {
-            observer.line(&format!("VIctory: unhandled exception 0x{i:08x} at x+0x1"), 3.0);
+            observer.line(
+                &format!("VIctory: unhandled exception 0x{i:08x} at x+0x1"),
+                3.0,
+            );
             observer.line(&"é".repeat(LINE_BYTES), 3.0);
         }
         assert!(observer.kept.len() <= KEPT_LINES);
