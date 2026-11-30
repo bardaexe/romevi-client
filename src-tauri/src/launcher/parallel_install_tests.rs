@@ -7,40 +7,58 @@ use std::{
 const FIXTURE_ROOT: &str = "VILAUNCHER_TEST_PARALLEL_INSTALL_ROOT";
 const TEST_NAME: &str = "launcher::parallel_install_tests::two_installs_and_an_update_overlap";
 
+/// The launcher stores its install directory process-wide. Runs `test` again in its own
+/// process and workspace, so the rest of the suite stays isolated: the workspace's root
+/// there, none (and done) in the suite's process.
+pub(super) fn in_own_process(variable: &str, test: &str) -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os(variable) {
+        return Some(PathBuf::from(root));
+    }
+    let temp = std::env::temp_dir();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = temp.join(format!("vilauncher-fixture-{}-{stamp}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .env(variable, &root)
+        .env("LOCALAPPDATA", &root)
+        .env("CARGO_NET_OFFLINE", "true")
+        .env("GIT_ALLOW_PROTOCOL", "file")
+        .args(["--exact", test, "--nocapture"])
+        .output();
+    assert_eq!(
+        root.canonicalize().unwrap().parent(),
+        Some(temp.canonicalize().unwrap().as_path())
+    );
+    fs::remove_dir_all(&root).unwrap();
+    let output = result.unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    None
+}
+
+/// Installs `project` in the fixture's workspace.
+pub(super) fn test_install(ctx: &Ctx, project: &Project, root: &Path) {
+    let job = Arc::new(Mutex::new(Job::default()));
+    install(
+        &job,
+        ctx,
+        project,
+        false,
+        &mut test_launch(root.join("no-game")),
+    )
+    .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().log.join("\n")));
+}
+
 #[test]
 fn two_installs_and_an_update_overlap() {
-    // The launcher stores its install directory process-wide. Give this fixture
-    // its own process and workspace so the rest of the suite stays isolated.
-    let Some(root) = std::env::var_os(FIXTURE_ROOT).map(PathBuf::from) else {
-        let temp = std::env::temp_dir();
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = temp.join(format!(
-            "vilauncher-parallel-{}-{stamp}",
-            std::process::id()
-        ));
-        fs::create_dir(&root).unwrap();
-        let result = Command::new(std::env::current_exe().unwrap())
-            .env(FIXTURE_ROOT, &root)
-            .env("LOCALAPPDATA", &root)
-            .env("CARGO_NET_OFFLINE", "true")
-            .env("GIT_ALLOW_PROTOCOL", "file")
-            .args(["--exact", TEST_NAME, "--nocapture"])
-            .output();
-        assert_eq!(
-            root.canonicalize().unwrap().parent(),
-            Some(temp.canonicalize().unwrap().as_path())
-        );
-        fs::remove_dir_all(&root).unwrap();
-        let output = result.unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+    let Some(root) = in_own_process(FIXTURE_ROOT, TEST_NAME) else {
         return;
     };
 
@@ -185,7 +203,7 @@ fn renamed_victory_is_installed(root: &Path, ctx: &Ctx) {
     }
 }
 
-fn make_project(root: &Path, name: &str) -> Project {
+pub(super) fn make_project(root: &Path, name: &str) -> Project {
     let dir = root.join(name);
     fs::create_dir_all(dir.join("src")).unwrap();
     fs::write(
@@ -204,7 +222,7 @@ fn make_project(root: &Path, name: &str) -> Project {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) {
     let output = tools::git()
         .current_dir(dir)
         .args([

@@ -1,4 +1,10 @@
 {
+  "No project was chosen.": "No se eligió ningún proyecto.",
+  "It is not installed by VILauncher.": "No lo instaló VILauncher.",
+  "There is no update for it.": "No hay ninguna actualización.",
+  "It has no shaders to warm up.": "No tiene shaders que preparar.",
+  "It is already installed.": "Ya está instalado.",
+  "It was not marked as trusted.": "No se marcó como de confianza.",
   "Save backup failed: the shared saves folder is unavailable.": "Error al crear la copia: la carpeta de partidas compartidas no está disponible.",
   "Stopped before changing build: save backup failed: {error}": "Cambio de compilación cancelado: no se pudo crear la copia: {error}",
   "Redirected save entry": "Entrada de partida redirigida",

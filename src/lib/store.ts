@@ -3,7 +3,7 @@ import { create } from "zustand"
 import { useShallow } from "zustand/react/shallow"
 import { setLocale, useT } from "@/i18n"
 import { act as send, getBackend } from "./api"
-import type { Action, PlayChoice, Project, Snapshot } from "./types"
+import type { Action, BulkKind, PlayChoice, Project, Snapshot } from "./types"
 
 export type View = "library" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
@@ -12,6 +12,7 @@ export type Dialog =
   | { kind: "import" }
   | { kind: "uninstall"; repo: string }
   | { kind: "update"; repo: string }
+  | { kind: "bulk"; action: BulkKind; repos: string[] }
   | { kind: "setup"; repo: string }
   | { kind: "trust"; repo: string }
   | { kind: "saves"; repo: string }
@@ -31,6 +32,10 @@ interface State {
   tab: ProjectTab
   screenshot: boolean
   dialog: Dialog
+  /** The projects picked in the list for a bulk action (Ctrl or Cmd + click), by repo. */
+  picked: string[]
+  togglePick(repo: string): void
+  clearPicks(): void
   setView(view: View): void
   setSearch(search: string): void
   setTab(tab: ProjectTab): void
@@ -47,6 +52,9 @@ export const useStore = create<State>((set, get) => ({
   tab: "overview",
   screenshot: false,
   dialog: null,
+  picked: [],
+  togglePick: (repo) => set(({ picked }) => ({ picked: picked.includes(repo) ? picked.filter((r) => r !== repo) : [...picked, repo] })),
+  clearPicks: () => set({ picked: [] }),
   setView: (view) => set({ view }),
   setSearch: (search) => set({ search }),
   setTab: (tab) => set({ tab }),
@@ -62,6 +70,9 @@ export const useStore = create<State>((set, get) => ({
     const logs = keepUnchanged(get().logs, takeLogLengths(fresh))
     const snap = keepUnchanged(get().snap, fresh)
     if (snap !== get().snap || logs !== get().logs) set({ snap, logs })
+    // A project that left the list (removed, or no longer listed) is no longer picked.
+    const picked = get().picked.filter((repo) => allProjects(fresh).some((p) => p.repo === repo))
+    if (picked.length !== get().picked.length) set({ picked })
   },
 }))
 
