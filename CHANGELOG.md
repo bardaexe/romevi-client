@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 2.0.1
+
+### Fixed
+- **Repo links from any Git site:** *Add a build* now takes a page of a repo's website, not only its clone link: Codeberg, Gitea and Forgejo (`/src/branch/<branch>/...`), GitLab (`/-/tree/...`), GitHub and GitHub Enterprise (`/tree/...`), Bitbucket and SourceHut. The branch in the link is used, and a link to one folder of a repo builds that folder alone. A repo with one version per graphics card maker (such as `Whiplash-NVIDIA` and `Whiplash-AMD` side by side) builds the one for this PC's card.
+
 ## 2.0.0
 
 VILauncher 2 puts the library over GTA VI's art, with themes of your own and a foldable library. It adds the community benchmark (session reports, *Share this session…* and *Players with a card like yours*), a trust notice before a project's first install, the *Changes* tab and *What's new?* for updates, save protection, an HTTP proxy, favourites and watched projects, actions on several projects at once, PS4 and PS5 controllers as Xbox pads, and Polish, Hungarian and Brazilian Portuguese. Problem reports and saved logs now keep your folders and names private, and a preset name you typed stays out of session records.
