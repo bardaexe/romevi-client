@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { setLocale } from "@/i18n"
+import { setLocale, t } from "@/i18n"
 import type { Project, UpdateNotes } from "@/lib/types"
 import { ProjectUpdateNotes, UpdateNotesContent, visibleCommits } from "./update-notes"
 
@@ -95,10 +95,23 @@ it("retains loading and all existing error states", () => {
   }
 })
 
-it.each(["en", "es", "fr", "ru", "zh-CN", "zh-TW"])("renders merge controls and warnings in %s", (locale) => {
+it.each(["en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR"])("renders merge controls and warnings in %s", (locale) => {
   setLocale(locale)
   const html = render({ ...notes, commits: [commits[1]] })
   expect(html).toContain('type="checkbox"')
   expect(html).not.toContain("library.overview.changes.")
   expect(html).toContain("<button")
+})
+
+
+it.each([
+  ["hu", 0, "Újdonságok (0 commit)"],
+  ["hu", 1, "Újdonságok (1 commit)"],
+  ["hu", 2, "Újdonságok (2 commit)"],
+  ["pt-BR", 0, "O que há de novo? (0 commit)"],
+  ["pt-BR", 1, "O que há de novo? (1 commit)"],
+  ["pt-BR", 2, "O que há de novo? (2 commits)"],
+])("uses %s plural rules for %s commits", (locale, count, expected) => {
+  setLocale(String(locale))
+  expect(t("library.overview.changes.count", { count })).toBe(expected)
 })

@@ -23,7 +23,7 @@ export function ProjectUpdateNotes({ project: p }: { project: Project }) {
     setNotes(null)
     setError(null)
     const load = async () => {
-      if (!inTauri) throw "unavailable"
+      if (!inTauri) return (await import("@/dev/mock")).mockBackend.projectUpdateNotes(p.repo)
       const { invoke } = await import("@tauri-apps/api/core")
       return invoke<UpdateNotes>("project_update_notes", { repo: p.repo })
     }

@@ -78,6 +78,30 @@ export default {
     hidden: "Képernyőkép módban elrejtve.",
   },
   overview: {
+    changes: {
+      "showMerges": "Egyesítési commitok megjelenítése",
+      "onlyMerges": "Csak egyesítési commitok vannak. A megtekintésükhöz kapcsold be az „Egyesítési commitok megjelenítése” lehetőséget.",
+      "noCommits": "Ezekben az eredményekben nincs commit.",
+      "commitList": "Commitok",
+      "title": "Újdonságok",
+      "count": {
+        "one": "Újdonságok ({count} commit)",
+        "other": "Újdonságok ({count} commit)"
+      },
+      "loading": "Módosítások betöltése…",
+      "files": "Módosított fájlok: {count} (a jelentés szerint)",
+      "maintenance": "Tárolókarbantartás",
+      "mixed": "Egyéb vagy vegyes módosítások",
+      "noRuntime": "A fájlútvonalak alapján nem észlelhető változás a futtatáshoz használt forráskódban.",
+      "caution": "A fájlútvonalak alapján nem garantálható semmilyen hatás a teljesítményre vagy a fordításra.",
+      "compare": "Pontos összehasonlítás megnyitása",
+      "partial": "Részleges eredmények; a besorolás nem érhető el. Tekintsd meg a teljes összehasonlítást.",
+      "rateLimit": "Elérted a GitHub lekérési korlátját. Próbáld újra 15 perc múlva.",
+      "missingBase": "A telepített commit hiányzik vagy nem érhető el; pontos összehasonlítás nem készíthető.",
+      "diverged": "Az előzmények eltérnek vagy át lettek írva; a telepített és az új verzió pontos összehasonlítása nem érhető el.",
+      "unavailable": "A projekt frissítési részletei nem érhetők el.",
+      "error": "Nem sikerült betölteni a módosításokat. Próbáld újra 15 perc múlva."
+    },
     newBuild: "Új verzió érhető el",
     versionHidden: "Verzió elrejtve",
     newVersion: "Elérhető verzió: {version} · Telepítve: {current}",
