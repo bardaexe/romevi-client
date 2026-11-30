@@ -17,6 +17,14 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(windows)]
+pub(crate) use windows::is_reparse_point;
+
+#[cfg(not(windows))]
+pub(crate) fn is_reparse_point(_: &std::fs::Metadata) -> bool {
+    false
+}
+
 /// Whether a spawned program gets a console window. Windows: never (a
 /// detached console would flash); elsewhere a console is not a thing.
 pub(crate) fn configure_background_command(c: &mut Command) {

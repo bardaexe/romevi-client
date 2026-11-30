@@ -81,7 +81,7 @@ chmod +x VILauncher_*_amd64.AppImage
 - **Known-problem fixes.** Before Play, and from the Activity tab, the launcher checks the project's own notes and build for known problems and fixes what it can. Agility SDK files are fetched from Microsoft's NuGet package and checked against pinned SHA-256 hashes; missing files are searched for; tools are installed; caches are cleared; graphics settings are lowered after out-of-memory or lost-device crashes. Every result is read back.
 - **Report a problem.** After a failed job, one click opens a GitHub issue with the log filled in. Names and folders are removed first. Nothing is sent until you press Submit on GitHub.
 - **Storage.** Settings shows how much disk each project uses (sources, builds, previous build, shader cache, saves). You can clear previous builds and shader caches. Saves are never cleared from here.
-- **Saves.** Continue a save, start fresh, copy from another build, or start from a named checkpoint. Import or export save ZIPs.
+- **Saves.** Continue a save, start fresh, copy from another build, or start from a named checkpoint. Import or export save ZIPs. Turn on **Save Protection** in Settings to create a SHA-256-verified checkpoint before updating or rolling back a managed build. This includes shared saves. Find checkpoints in Favourites. If the backup fails, the build change stops. Close externally launched games first and back up standalone programs manually.
 - **Launch presets and graphics.** Named argument and environment presets per project, and per-project graphics overrides. The graphics presets (Fast, Balanced, Best quality) each set a whole setup: console profile, render scale, an output fitted to your screen, and a memory saver for 16 GB PCs and 8 GB cards. The Graphics tab says which one suits your PC.
 - **Shader warm-up.** Builds the shader cache before the first launch where a project supports it. On builds that offer it, Play translates the game's shaders once per shader translator and makes the pipelines earlier runs recorded, so the game doesn't compile them while you play.
 - **Session frame-rate report.** After each Play the log gives the average, median, 5 % and 1 % lows, and the time spent in each frame-rate band, leaving out the first two minutes.
@@ -111,7 +111,7 @@ The screenshots use example data from the browser mock, not a real PC or account
 | `%LOCALAPPDATA%\VILauncher` (Windows), `~/Library/Application Support/VILauncher` (macOS), `~/.local/share/VILauncher` (Linux) | Repos, builds, shader caches, saves and profiles (`data`), previous builds, patches, logs. The install folder can be changed in Settings. |
 | `%APPDATA%\VILauncher\settings.json` (Windows); `settings.json` in the folder above on macOS and Linux | Settings |
 
-Saves live in `data` and are never touched by an update, a rollback or a cache clear.
+Saves live in `data`. By default, updates and rollbacks leave this folder untouched.
 
 ## Build from source
 

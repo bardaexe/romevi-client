@@ -92,6 +92,8 @@ export default {
     installFolder: "Dossier d’installation",
     pickTitle: "L’endroit où les projets sont téléchargés et compilés",
     useDefault: "Utiliser la valeur par défaut",
+    saveProtection: "Protection des sauvegardes",
+    saveProtectionHint: "Vérifier une copie de la sauvegarde active avant de mettre à jour une version gérée ou de revenir à la version précédente.",
     backgrounds: "Images d’arrière-plan",
     backgroundsHint: "Placez ici des images .jpg ou .png et elles s’afficheront derrière chaque projet.",
   },

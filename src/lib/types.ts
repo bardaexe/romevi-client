@@ -223,6 +223,7 @@ export interface Snapshot {
     backgrounds_dir: string
     skip_update_warning: boolean
     /** Off by default. Turning it on needs the "agent-access" warning first. */
+    save_protection: boolean
     agent_access: boolean
     /** Warnings the player accepted. */
     acknowledged: ResponsibilityId[]
@@ -389,6 +390,7 @@ export type Action =
   | { type: "clear_shader_cache"; repo: string }
   | { type: "rollback"; repo: string }
   | { type: "set_update_warning"; show: boolean }
+  | { type: "set_save_protection"; enabled: boolean }
   | { type: "set_agent_access"; enabled: boolean }
   | { type: "set_controller_keys"; on: boolean }
   | { type: "set_controller_key"; control: string; key: number | null }

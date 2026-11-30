@@ -128,6 +128,8 @@ export default {
     savesSharedHint: "每個版本都從這個資料夾遊玩，所以所有版本共用相同的存檔。各版本先前自己的存檔仍可在存檔選擇中複製。",
     savesOwnHint: "每個版本在這裡保留自己的存檔。選擇一個資料夾，讓所有版本共用相同的存檔。",
     savesOwn: "每個版本各自一份",
+    saveProtection: "存檔保護",
+    saveProtectionHint: "更新或回復受管理的版本前，備份目前的存檔並驗證副本。",
     backgrounds: "背景圖片",
     backgroundsHint: "把 .jpg 或 .png 圖片放在這裡，就會顯示在每個專案的背景。",
   },

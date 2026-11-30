@@ -85,13 +85,13 @@ pub fn active_data(project: &Path) -> io::Result<PathBuf> {
             } else {
                 Err(io::Error::new(
                     ErrorKind::NotFound,
-                    "The active save profile is missing",
+                    msg_str!("The active save profile is missing"),
                 ))
             }
         }
         Ok(_) => Err(io::Error::new(
             ErrorKind::InvalidData,
-            "Invalid active save profile",
+            msg_str!("Invalid active save profile"),
         )),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(project.to_owned()),
         Err(error) => Err(error),
@@ -224,9 +224,177 @@ pub fn checkpoint(root: &Path, name: &str, source: &Path) -> io::Result<PathBuf>
     Ok(destination)
 }
 
+// Hash every file and include directories, rejecting links and reparse points.
+// A backup is only published after the source and copy agree.
+type SaveFingerprint = std::collections::BTreeMap<PathBuf, Option<[u8; 32]>>;
+
+fn checked_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    let metadata = fs::symlink_metadata(path)?;
+    if crate::platform::is_reparse_point(&metadata) || metadata.file_type().is_symlink() {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            msg_str!("Redirected save entry"),
+        ));
+    }
+    Ok(metadata)
+}
+
+fn fingerprint(root: &Path) -> io::Result<SaveFingerprint> {
+    fn walk(root: &Path, dir: &Path, entries: &mut SaveFingerprint) -> io::Result<()> {
+        use std::io::Read;
+        if !checked_metadata(dir)?.is_dir() {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                msg_str!("Expected save directory"),
+            ));
+        }
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            let relative = path
+                .strip_prefix(root)
+                .map_err(io::Error::other)?
+                .to_owned();
+            let metadata = checked_metadata(&path)?;
+            if metadata.is_dir() {
+                entries.insert(relative, None);
+                walk(root, &path, entries)?;
+            } else if metadata.is_file() {
+                let mut file = fs::File::open(&path)?;
+                let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+                let mut buffer = [0; 65536];
+                loop {
+                    let n = file.read(&mut buffer)?;
+                    if n == 0 {
+                        break;
+                    }
+                    hash.update(&buffer[..n]);
+                }
+                let mut digest = [0; 32];
+                digest.copy_from_slice(hash.finish().as_ref());
+                entries.insert(relative, Some(digest));
+            } else {
+                return Err(io::Error::new(
+                    ErrorKind::InvalidData,
+                    msg_str!("Unsupported save entry"),
+                ));
+            }
+        }
+        Ok(())
+    }
+    let mut entries = SaveFingerprint::new();
+    walk(root, root, &mut entries)?;
+    Ok(entries)
+}
+
+/// Save a verified, independent checkpoint before replacing a build.
+/// No active profile is changed; an incomplete copy never appears in Favourites.
+pub fn before_change(
+    workspace: &Path,
+    project: &Path,
+    operation: &str,
+) -> io::Result<Option<PathBuf>> {
+    let active = active_data(project)?;
+    let source = active.join(SAVE_PATH);
+    match fs::symlink_metadata(&source) {
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let project_real = project.canonicalize()?;
+    let active_real = active.canonicalize()?;
+    let source_real = source.canonicalize()?;
+    if active_real != project_real.join(active.strip_prefix(project).map_err(io::Error::other)?)
+        || source_real != active_real.join(SAVE_PATH)
+    {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            msg_str!("Redirected active save folder"),
+        ));
+    }
+    let before = fingerprint(&source)?;
+    if !before.values().any(Option::is_some) {
+        return Ok(None);
+    }
+    let root = workspace.join("checkpoints");
+    fs::create_dir_all(&root)?;
+    if root.canonicalize()? != workspace.canonicalize()?.join("checkpoints")
+        || root.canonicalize()?.starts_with(&source_real)
+    {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            msg_str!("Unsafe checkpoint destination"),
+        ));
+    }
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos();
+    let pid = std::process::id();
+    let pending = root.join(format!(".pending-{pid}-{id}"));
+    let destination = root.join(format!("Checkpoint - Before {operation} {pid}-{id}"));
+    fs::create_dir(&pending)?;
+    let result = (|| {
+        copy_tree(&source, &pending)?;
+        if fingerprint(&pending)? != before || fingerprint(&source)? != before {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                msg_str!("Save changed during backup"),
+            ));
+        }
+        if destination.try_exists()? {
+            return Err(io::Error::new(
+                ErrorKind::AlreadyExists,
+                msg_str!("Checkpoint already exists"),
+            ));
+        }
+        fs::rename(&pending, &destination)?;
+        Ok(Some(destination))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&pending);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_preserves_active_profile_and_uses_shared_source() -> io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "vilauncher-backup-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(io::Error::other)?
+                .as_nanos()
+        ));
+        fs::create_dir(&root)?;
+        let result = (|| {
+            let workspace = root.join("workspace");
+            let shared = root.join("shared");
+            fs::create_dir_all(&workspace)?;
+            assert!(before_change(&workspace, &shared, "update")?.is_none());
+            let active = prepare(&shared, &LaunchSave::Fresh)?;
+            let source = active.join(SAVE_PATH);
+            fs::create_dir_all(source.join("slot"))?;
+            fs::write(source.join("slot/data"), b"original")?;
+            let first = before_change(&workspace, &shared, "update")?.unwrap();
+            let second = before_change(&workspace, &shared, "rollback")?.unwrap();
+            assert_ne!(first, second);
+            assert_eq!(fingerprint(&first)?, fingerprint(&source)?);
+            assert_eq!(active_data(&shared)?, active);
+            fs::write(source.join("slot/data"), b"changed")?;
+            assert_eq!(fs::read(first.join("slot/data"))?, b"original");
+            fs::write(shared.join("active-save"), b"invalid")?;
+            assert!(before_change(&workspace, &shared, "update").is_err());
+            assert_eq!(fs::read_dir(workspace.join("checkpoints"))?.count(), 2);
+            Ok(())
+        })();
+        fs::remove_dir_all(root)?;
+        result
+    }
 
     #[test]
     fn deleting_a_checkpoint_preserves_its_contents_and_rejects_other_folders() -> io::Result<()> {

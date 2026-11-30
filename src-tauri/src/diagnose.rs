@@ -810,6 +810,10 @@ fn repo_switches(repo: &Path) -> Vec<RepoSwitch> {
 
 /// Problems to fix before the game starts.
 pub(crate) fn preflight(check: &Check) -> Vec<Finding> {
+    preflight_with_permissions(check, true)
+}
+
+pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool) -> Vec<Finding> {
     let mut found = Vec::new();
     let agility = agility_for(check.repo_dir);
     if !check.installed {
@@ -892,7 +896,7 @@ pub(crate) fn preflight(check: &Check) -> Vec<Finding> {
             });
         }
     }
-    if !writable(check.data) || !writable(check.cache) {
+    if probe_permissions && (!writable(check.data) || !writable(check.cache)) {
         found.push(Finding {
             title: "The launcher cannot write its saves or cache folder.".to_string(),
             detail:

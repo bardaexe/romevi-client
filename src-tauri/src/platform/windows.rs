@@ -3,6 +3,11 @@
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    metadata.file_attributes() & 0x400 != 0
+}
+
 /// Runs a program without its console window flashing up.
 pub(super) fn hide_window(c: &mut Command) {
     use std::os::windows::process::CommandExt;

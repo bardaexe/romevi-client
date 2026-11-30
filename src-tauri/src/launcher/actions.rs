@@ -97,6 +97,9 @@ pub(crate) enum Action {
         key: Option<u16>,
     },
     /// Let AI agents help with builds (off by default; turning it on needs the "agent-access" warning first).
+    SetSaveProtection {
+        enabled: bool,
+    },
     SetAgentAccess {
         enabled: bool,
     },
@@ -562,6 +565,10 @@ impl App {
                     self.saved.controller_keys_on,
                     &self.saved.controller_key_bindings,
                 );
+                Value::Null
+            }
+            Action::SetSaveProtection { enabled } => {
+                self.saved.save_protection = enabled;
                 Value::Null
             }
             Action::SetAgentAccess { enabled } => {

@@ -128,6 +128,8 @@ export default {
     savesSharedHint: "Minden verzió ebből a mappából olvassa a mentéseket, így ugyanazt a játékállást használhatják. A verziók korábbi saját mentései továbbra is másolhatók a mentésválasztóban.",
     savesOwnHint: "Itt minden verzió külön tárolja a mentéseit. Ha közös mentéseket szeretnél, válassz mappát.",
     savesOwn: "Verziónként külön",
+    saveProtection: "Mentésvédelem",
+    saveProtectionHint: "Egy kezelt verzió frissítése vagy visszaállítása előtt ellenőrzött biztonsági másolatot készít az aktív mentésről.",
     backgrounds: "Háttérképek",
     backgroundsHint: "Az ide helyezett .jpg és .png képek minden projekt hátterében megjelennek.",
   },

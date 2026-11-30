@@ -128,6 +128,8 @@ export default {
     savesSharedHint: "Cada compilación juega desde esta carpeta, así que todas comparten las mismas partidas. Las partidas anteriores de cada compilación aún se pueden copiar desde el selector de partidas.",
     savesOwnHint: "Cada compilación guarda aquí sus propias partidas. Elige una carpeta para que todas compartan las mismas partidas.",
     savesOwn: "Una por compilación",
+    saveProtection: "Protección de partidas",
+    saveProtectionHint: "Verifica una copia de la partida activa antes de actualizar una compilación gestionada o volver a la anterior.",
     backgrounds: "Imágenes de fondo",
     backgroundsHint: "Pon aquí imágenes .jpg o .png y se mostrarán detrás de cada proyecto.",
   },

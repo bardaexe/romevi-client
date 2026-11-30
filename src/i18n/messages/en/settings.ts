@@ -126,6 +126,8 @@ export default {
     savesSharedHint: "Every build plays from this folder, so all builds share the same saves. The builds' own earlier saves can still be copied from the save picker.",
     savesOwnHint: "Each build keeps its own saves here. Choose a folder to let every build share the same saves.",
     savesOwn: "One per build",
+    saveProtection: "Save Protection",
+    saveProtectionHint: "Verify a backup of the active save before updating or rolling back a managed build.",
     backgrounds: "Background pictures",
     backgroundsHint: "Put .jpg or .png pictures here and they show behind every project.",
   },

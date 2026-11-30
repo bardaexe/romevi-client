@@ -56,6 +56,7 @@ const state = {
   warm: false,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
+  saveProtection: false,
   agentAccess: false,
   controllerKeysOn: false,
   controllerBindings: {} as Record<string, number>,
@@ -180,6 +181,7 @@ function snapshot(): Snapshot {
           ? "/Users/you/Library/Application Support/VILauncher/backgrounds"
           : "C:\\Users\\you\\AppData\\Local\\VILauncher\\backgrounds",
       skip_update_warning: state.skipUpdateWarning,
+      save_protection: state.saveProtection,
       agent_access: state.agentAccess,
       controller_keys: {
         on: state.controllerKeysOn,
@@ -398,6 +400,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_update_warning":
       state.skipUpdateWarning = !a.show
+      break
+    case "set_save_protection":
+      state.saveProtection = a.enabled
       break
     case "set_agent_access":
       state.agentAccess = a.enabled

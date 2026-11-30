@@ -128,6 +128,8 @@ export default {
     savesSharedHint: "Todas as compilações jogam a partir desta pasta, então compartilham os mesmos saves. Os saves anteriores de cada compilação ainda podem ser copiados pelo seletor de saves.",
     savesOwnHint: "Cada compilação guarda seus próprios saves aqui. Escolha uma pasta para que todas as compilações compartilhem os mesmos saves.",
     savesOwn: "Uma por compilação",
+    saveProtection: "Proteção de saves",
+    saveProtectionHint: "Verifica uma cópia do save ativo antes de atualizar uma compilação gerenciada ou voltar à anterior.",
     backgrounds: "Imagens de fundo",
     backgroundsHint: "Coloque imagens .jpg ou .png aqui e elas aparecem atrás de todos os projetos.",
   },

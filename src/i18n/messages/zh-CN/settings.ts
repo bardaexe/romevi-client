@@ -128,6 +128,8 @@ export default {
     savesSharedHint: "每个版本都从这个文件夹游玩，所以所有版本共用相同的存档。各版本之前自己的存档仍可在存档选择中复制。",
     savesOwnHint: "每个版本在这里保留自己的存档。选择一个文件夹，让所有版本共用相同的存档。",
     savesOwn: "每个版本各一份",
+    saveProtection: "存档保护",
+    saveProtectionHint: "更新或回退受管理的版本前，备份当前存档并验证副本。",
     backgrounds: "背景图片",
     backgroundsHint: "把 .jpg 或 .png 图片放在这里，就会显示在每个项目的背景中。",
   },

@@ -183,6 +183,9 @@ export function SettingsView() {
                 <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run({ type: "choose_saves_dir", path: d }) }}>{t("common.change")}</Button>
                 {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_saves_dir" })}>{t("settings.storage.savesOwn")}</Button>}
               </Row>
+              <Row label={t("settings.storage.saveProtection")} hint={t("settings.storage.saveProtectionHint")}>
+                <Switch checked={s.save_protection} onCheckedChange={(enabled) => void run({ type: "set_save_protection", enabled })} aria-label={t("settings.storage.saveProtection")} />
+              </Row>
               <Row label={t("settings.storage.backgrounds")} hint={t("settings.storage.backgroundsHint")}>
                 <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>
               </Row>

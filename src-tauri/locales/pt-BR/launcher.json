@@ -182,5 +182,16 @@
   "Fewer shader pipelines made at once (2 instead of up to 8), so the game stays under the Windows commit limit (RAM and page file) on a PC with 16 GB of RAM. Shaders take longer to finish the first time.": "Menos pipelines de shaders criados ao mesmo tempo (2 em vez de até 8), para que o jogo fique abaixo do limite de memória confirmada do Windows (RAM e arquivo de paginação) em um PC com 16 GB de RAM. Os shaders demoram mais para ficar prontos na primeira vez.",
   "This build could not reserve the game's memory at the start.": "Esta compilação não conseguiu reservar a memória do jogo no início.",
   "It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.": "Não é a sua RAM nem o arquivo de paginação: esta versão do VIctory-NVIDIA reserva a memória do jogo em uma faixa de endereços que se esgota em alguns PCs, e a próxima versão corrige isso. Até lá, use Restaurar compilação anterior no projeto (a versão anterior inicia), ou atualize quando sair uma mais nova.",
-  "The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "O Windows SDK está faltando, então o Rust não consegue vincular o programa (LNK1181: kernel32.lib). Pressione Corrigir e verificar para instalar as ferramentas de compilação C++ com ele, ou adicione o Windows 11 SDK no Visual Studio Installer (Modificar, Componentes individuais) e pressione Instalar de novo."
+  "The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "O Windows SDK está faltando, então o Rust não consegue vincular o programa (LNK1181: kernel32.lib). Pressione Corrigir e verificar para instalar as ferramentas de compilação C++ com ele, ou adicione o Windows 11 SDK no Visual Studio Installer (Modificar, Componentes individuais) e pressione Instalar de novo.",
+  "Stopped before changing build: save backup failed: {error}": "Parou antes de mudar a compilação: o backup do save falhou: {error}",
+  "Checkpoint already exists": "O ponto de restauração já existe",
+  "Expected save directory": "Era esperada uma pasta de saves",
+  "Invalid active save profile": "Perfil de save ativo inválido",
+  "Redirected active save folder": "Pasta de save ativa redirecionada",
+  "Redirected save entry": "Item de save redirecionado",
+  "Save backup failed: the shared saves folder is unavailable.": "O backup do save falhou: a pasta de saves compartilhada não está disponível.",
+  "Save changed during backup": "O save mudou durante o backup",
+  "The active save profile is missing": "O perfil de save ativo está faltando",
+  "Unsafe checkpoint destination": "Destino do ponto de restauração inseguro",
+  "Unsupported save entry": "Item de save não suportado"
 }
