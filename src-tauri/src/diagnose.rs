@@ -392,6 +392,27 @@ pub(crate) fn agility_for(repo: &Path) -> Agility {
     }
 }
 
+/// The Agility SDK package version beside `exe` now (`1.620.2`), when its files are the ones
+/// [`agility_for`] accepts and the version is known: the project's pinned one for its own
+/// files, else the launcher's. `None` off Windows, or when the files are missing or other.
+pub(crate) fn agility_in_use(exe: &Path, repo: &Path) -> Option<String> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let agility = agility_for(repo);
+    if !agility_ok(exe.parent()?, &agility) {
+        return None;
+    }
+    let own = agility_from_project(repo)
+        .iter()
+        .any(|(name, _)| name == "D3D12Core.dll");
+    if own {
+        pinned_versions(repo).into_iter().next()
+    } else {
+        Some(PINNED_PACKAGE.to_string())
+    }
+}
+
 fn package_url(version: &str) -> String {
     format!("https://api.nuget.org/v3-flatcontainer/{PACKAGE_ID}/{version}/{PACKAGE_ID}.{version}.nupkg")
 }
@@ -1095,12 +1116,44 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
     found
 }
 
+/// The ids of the problems [`from_log`] finds, for the community benchmark (telemetry.rs):
+/// short, stable and never shown to the player.
+pub(crate) const LOG_AGILITY_RUNTIME: &str = "log-agility-runtime";
+pub(crate) const LOG_SHADER_MODEL: &str = "log-shader-model-6-6";
+pub(crate) const LOG_MALFORMED_IMAGE: &str = "log-malformed-image";
+pub(crate) const LOG_OWN_LAUNCHER: &str = "log-own-launcher-only";
+pub(crate) const LOG_XMEM_RESERVE: &str = "log-xmem-reserve";
+pub(crate) const LOG_UNHANDLED_EXCEPTION: &str = "log-unhandled-exception";
+/// The device removed finding and the driver page offered with it share this id.
+pub(crate) const LOG_DEVICE_REMOVED: &str = "log-device-removed";
+pub(crate) const LOG_COMMIT_MEMORY: &str = "log-commit-memory";
+pub(crate) const LOG_OUT_OF_MEMORY: &str = "log-out-of-memory";
+pub(crate) const LOG_CACHE_REJECTED: &str = "log-cache-rejected";
+pub(crate) const LOG_MACOS_BLOCKED: &str = "log-macos-blocked";
+pub(crate) const LOG_PERMISSIONS: &str = "log-permissions";
+
+/// What a line says when the graphics device went away (removed, reset or hung).
+pub(crate) const DEVICE_REMOVED_TOKENS: &[&str] = &[
+    "DXGI_ERROR_DEVICE_REMOVED",
+    "0x887A0005",
+    "0x887A0007",
+    "device removed",
+];
+
 /// Problems the game's own output shows, read after it stopped.
-pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
+pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
+    from_log_ids(lines)
+        .into_iter()
+        .map(|(_, finding)| finding)
+        .collect()
+}
+
+/// [`from_log`], each finding with its `LOG_*` id.
+pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Finding)> {
     let has = |needles: &[&str]| {
         lines
             .iter()
-            .any(|line| needles.iter().any(|needle| line.contains(needle)))
+            .any(|line| needles.iter().any(|needle| line.as_ref().contains(needle)))
     };
     let mut found = Vec::new();
     // "root signature refused" and "Unsupported bit-flag set" come from a D3D12 root
@@ -1115,14 +1168,14 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             "Unsupported bit-flag set",
         ])
     {
-        found.push(Finding {
+        found.push((LOG_AGILITY_RUNTIME, Finding {
             title: "The game could not load the D3D12 Agility SDK.".to_string(),
             detail: "Fix and verify installs and checks the files the project needs, then Play again after it passes.".to_string(),
             fix: Some(FIX_AGILITY),
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     // Shader model 6.6 needs D3D12 features the Windows 10 inbox runtime may not have. The
     // Agility SDK carries them, so the same fix applies on Windows 10 as on Windows 11.
@@ -1132,37 +1185,37 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
         "shader model 6.6 unsupported",
         "SM 6.6 is not supported",
     ]) {
-        found.push(Finding {
+        found.push((LOG_SHADER_MODEL, Finding {
             title: "This PC's D3D12 runtime does not support shader model 6.6.".to_string(),
             detail: "On Windows 10 the inbox Direct3D 12 runtime may be too old. Fix and verify installs the D3D12 Agility SDK beside the program, which provides shader model 6.6; the program must load it (its build must export D3D12SDKVersion and D3D12SDKPath). The GPU driver must support shader model 6.6 too: update it if Fix and verify still reports this.".to_string(),
             fix: Some(FIX_AGILITY),
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     // The game's loader cannot read its program: the file is damaged or is not the game.
     if has(&["malformed image"]) {
-        found.push(Finding {
+        found.push((LOG_MALFORMED_IMAGE, Finding {
             title: "The game's program could not be loaded (malformed image).".to_string(),
             detail: "The game's loader found a file it could not read as a program. Copy the game files again from your own copy into the game folder, then press Play. A file of another kind under the game's name also causes this.".to_string(),
             fix: None,
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     // KLBF Lab (v26.11.9 on) refuses a `run` its own launcher did not start, by its author's
     // choice. The launcher respects that and does not start it as its own launcher would.
     if has(&["starts only from its own launcher"]) {
-        found.push(Finding {
+        found.push((LOG_OWN_LAUNCHER, Finding {
             title: "This build starts only from its own launcher.".to_string(),
             detail: "Its author made it refuse other launchers, so VILauncher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
             fix: None,
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     // VIctory-NVIDIA v2026.11.29.01 reserves the title's memory under a 2^37 cap
     // (crates/victory-hle/src/modules/xmem.rs, TITLE_TOP_BITS) that runs out on some PCs: the
@@ -1170,55 +1223,55 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
     // (upstream issues #2081, #2112, #2141, #2150, #2167; PR #2133 fixes it). RAM and the page
     // file are fine there, and the release before starts. The Windows text is in the player's
     // language, so the English token and the error number are matched.
-    let xmem = lines
-        .iter()
-        .any(|line| line.contains("XMemVirtualAlloc refused") && line.contains("os error 8"));
+    let xmem = lines.iter().any(|line| {
+        let line = line.as_ref();
+        line.contains("XMemVirtualAlloc refused") && line.contains("os error 8")
+    });
     if xmem {
-        found.push(Finding {
+        found.push((LOG_XMEM_RESERVE, Finding {
             title: msg_str!("This build could not reserve the game's memory at the start.").to_string(),
             detail: msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.").to_string(),
             fix: None,
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     // The game's own crash reporter prints this when its code stops on an exception before
     // or while the title starts. The usual cause is an experimental switch (not when the
     // reservation above is why).
     if !xmem && has(&["VIctory: unhandled exception"]) {
-        found.push(Finding {
+        found.push((LOG_UNHANDLED_EXCEPTION, Finding {
             title: "The game stopped with an unhandled exception.".to_string(),
             detail: "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files.".to_string(),
             fix: None,
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
-    if has(&[
-        "DXGI_ERROR_DEVICE_REMOVED",
-        "0x887A0005",
-        "0x887A0007",
-        "device removed",
-    ]) {
-        found.push(Finding {
+    if has(DEVICE_REMOVED_TOKENS) {
+        found.push((LOG_DEVICE_REMOVED, Finding {
             title: "The graphics driver stopped responding.".to_string(),
             detail: "Fix and verify lowers the render scale and turns on the memory fixes; the driver page is opened for an update.".to_string(),
             fix: Some(FIX_GRAPHICS_DEVICE),
             heavy: false,
             data: None,
             advice: None,
-        });
-        found.push(Finding {
-            title: "The video driver may be behind.".to_string(),
-            detail: "The maker's driver page is opened; install what it offers, then Play again."
-                .to_string(),
-            fix: Some(FIX_DRIVER_PAGE),
-            heavy: true,
-            data: None,
-            advice: None,
-        });
+        }));
+        found.push((
+            LOG_DEVICE_REMOVED,
+            Finding {
+                title: "The video driver may be behind.".to_string(),
+                detail:
+                    "The maker's driver page is opened; install what it offers, then Play again."
+                        .to_string(),
+                fix: Some(FIX_DRIVER_PAGE),
+                heavy: true,
+                data: None,
+                advice: None,
+            },
+        ));
     }
     // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
     // commit (RAM and page file together) under its floor, and the driver refuses one with
@@ -1230,27 +1283,32 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
     let commit =
         has(&["left to commit"]) || refused && has(&["the commit left would fall under its floor"]);
     if commit || refused {
-        let (title, detail, fix) = if commit {
+        let (id, title, detail, fix) = if commit {
             (
+                LOG_COMMIT_MEMORY,
                 msg_str!("Windows ran short of memory for the game (RAM and page file)."),
                 msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory."),
                 FIX_COMMIT_MEMORY,
             )
         } else {
             (
+                LOG_OUT_OF_MEMORY,
                 "The game ran out of memory.",
                 "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.",
                 FIX_GRAPHICS_MEMORY,
             )
         };
-        found.push(Finding {
-            title: title.to_string(),
-            detail: detail.to_string(),
-            fix: Some(fix),
-            heavy: false,
-            data: None,
-            advice: None,
-        });
+        found.push((
+            id,
+            Finding {
+                title: title.to_string(),
+                detail: detail.to_string(),
+                fix: Some(fix),
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
     }
     // These must stay specific to real cache-read failures: the game logs a benign
     // "host pipeline library saved ..." line on every run, so a bare "pipeline library"
@@ -1264,14 +1322,14 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
         "corrupt",
         "failed to read the cache",
     ]) {
-        found.push(Finding {
+        found.push((LOG_CACHE_REJECTED, Finding {
             title: "The shader or pipeline cache could not be read.".to_string(),
             detail: "Fix and verify deletes the project's cache folder and checks that it is gone; the next Play fills it again.".to_string(),
             fix: Some(FIX_CACHE),
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     if cfg!(target_os = "macos")
         && has(&[
@@ -1280,7 +1338,7 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             "Bad CPU type in executable",
         ])
     {
-        found.push(Finding {
+        found.push((LOG_MACOS_BLOCKED, Finding {
             title: "macOS refused to start the build.".to_string(),
             detail: "Gatekeeper blocked an unsigned program, or the build is for another processor. Fix and verify clears the quarantine flag; Bad CPU means a build made for Intel only (or Apple silicon only)."
                 .to_string(),
@@ -1288,7 +1346,7 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     if has(&[
         "Access is denied",
@@ -1297,14 +1355,14 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
         "os error 13",
         "Permission denied (os error 13)",
     ]) {
-        found.push(Finding {
+        found.push((LOG_PERMISSIONS, Finding {
             title: "A file or folder could not be written.".to_string(),
             detail: "Fix and verify clears read-only flags and proves the saves and cache folders writable.".to_string(),
             fix: Some(FIX_PERMISSIONS),
             heavy: false,
             data: None,
             advice: None,
-        });
+        }));
     }
     found
 }

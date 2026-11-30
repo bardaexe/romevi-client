@@ -1,0 +1,12 @@
+C:\Games\VIctory\D3D12\D3D12Core.dll is the D3D12 Agility SDK 1.618: asking Windows for that version.
+2026-11-29T10:00:01.000000Z  INFO victory_gpu::pipeline::library: host pipeline library rejected; starting an empty one error=The parameter is incorrect. (0x80070057)
+2026-11-29T10:00:02.000000Z  INFO victory_gpu::pipeline: shader translated stage="pixel" hash=ea9a83af99e236cf user_data=2 samplers=5
+[2m2026-11-29T10:00:41.234000Z[0m [32m INFO[0m [2mvictory_gpu::host[0m[2m:[0m first frame presented [3mms[0m[2m=[0m41234
+[2m2026-11-29T10:00:46.000000Z[0m [33m WARN[0m [2mvictory_gpu::memguard[0m[2m:[0m memory guard: a compile is put off (it is made again later; the process goes on) [3mwhat[0m[2m=[0m"c0ffd16bf5bacb43" [3mso_far[0m[2m=[0m1 [3mfree_physical_mb[0m[2m=[0m1664 [3mfree_commit_mb[0m[2m=[0m1765 [3mreason[0m[2m=[0m"the commit left would fall under its floor"
+[2m2026-11-29T10:00:46.100000Z[0m [32m INFO[0m [2mvictory_gpu::host[0m[2m:[0m 12.4 fps, 80.5 ms/frame (42.2 preparing: copies 0.0 ms 0.0 MB, textures 0.0 ms 0.1 MB; 0.0 on the GPU; 0.0 copying back 0.0 MB), 1 draws/frame
+[2m2026-11-29T10:00:47.000000Z[0m [33m WARN[0m [2mvictory_gpu::pipeline::refused[0m[2m:[0m host pipeline failed (logged once per key) [3mkey[0m[2m=[0m"37e19ccb4f889f63" [3mstage[0m[2m=[0m"compute" [3mhr[0m[2m=[0m0x8007000e [3mlacks[0m[2m=[0m"" [3mreason[0m[2m=[0m"compute 0x8007000e"
+[2m2026-11-29T10:00:47.100000Z[0m [33m WARN[0m [2mvictory_gpu::pipeline::refused[0m[2m:[0m host pipeline failed (logged once per key) [3mkey[0m[2m=[0m"51aa9c0e3d2b7710" [3mstage[0m[2m=[0m"pixel" [3mhr[0m[2m=[0m0x8007000e [3mlacks[0m[2m=[0m"" [3mreason[0m[2m=[0m"pixel 0x8007000e"
+WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor"
+WARN victory_gpu::pipeline::refused: pipeline failures: 1140 host pipelines failed (1100 compute 0x8007000e; 37 pixel 0x8007000e; 3 pixel 0x80070057), 0 shaders do not translate failed=1140 untranslated=0 retried=0 retry_made=0
+2026-11-29T10:00:51.100000Z  INFO victory_gpu::host: 30.0 fps, 33.3 ms/frame (10.0 preparing)
+INFO victory_gpu::pipeline::library: host pipeline library saved bytes=8076908 early=12 made=413 loaded=407 started_early=3 load_ms_each=0 make_ms_each=4

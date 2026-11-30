@@ -327,3 +327,197 @@ pub(super) fn silence(c: &mut Command) {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 }
+
+/// A game's memory, sampled: the peak working set of its process (kept open, so the peak can
+/// still be read once it exited) and of the processes it started, and the dedicated video
+/// memory Windows' `GPU Process Memory` counters give them.
+pub(super) struct ProcessProbe {
+    pid: u32,
+    handle: windows_sys::Win32::Foundation::HANDLE,
+    /// The PDH query and its counter; 0 when the counters cannot be read.
+    query: isize,
+    counter: isize,
+}
+
+impl ProcessProbe {
+    pub(super) fn new(pid: u32) -> Self {
+        use windows_sys::Win32::System::Performance::{
+            PdhAddEnglishCounterW, PdhCloseQuery, PdhOpenQueryW,
+        };
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+        };
+        // SAFETY: plain calls; a null handle or a 0 query is checked before every use.
+        unsafe {
+            let mut handle =
+                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+            if handle.is_null() {
+                handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            }
+            let (mut query, mut counter) = (0isize, 0isize);
+            let path: Vec<u16> = "\\GPU Process Memory(*)\\Dedicated Usage"
+                .encode_utf16()
+                .chain(Some(0))
+                .collect();
+            if PdhOpenQueryW(std::ptr::null(), 0, &mut query) != 0 {
+                query = 0;
+            } else if PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) != 0 {
+                PdhCloseQuery(query);
+                query = 0;
+            }
+            Self {
+                pid,
+                handle,
+                query,
+                counter,
+            }
+        }
+    }
+
+    pub(super) fn sample(&mut self) -> super::ProcessPeak {
+        let tree = super::process_tree(self.pid, &process_parents());
+        let mut ram = peak_working_set(self.handle);
+        for pid in tree.iter().skip(1) {
+            ram = ram.max(peak_working_set_of(*pid));
+        }
+        super::ProcessPeak {
+            ram_bytes: ram,
+            vram_bytes: super::gpu_memory_of(&tree, &self.gpu_memory()),
+        }
+    }
+
+    /// Every `GPU Process Memory` instance's dedicated usage now, in bytes.
+    fn gpu_memory(&self) -> Vec<(String, u64)> {
+        use windows_sys::Win32::System::Performance::{
+            PdhCollectQueryData, PdhGetFormattedCounterArrayW, PDH_FMT_COUNTERVALUE_ITEM_W,
+            PDH_FMT_LARGE, PDH_MORE_DATA,
+        };
+        if self.query == 0 {
+            return Vec::new();
+        }
+        // SAFETY: the buffer is sized as PDH asks, 8-byte aligned, and the items it fills
+        // (names included) live inside it until it is dropped at the end of this call.
+        unsafe {
+            if PdhCollectQueryData(self.query) != 0 {
+                return Vec::new();
+            }
+            let (mut size, mut count) = (0u32, 0u32);
+            let status = PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_LARGE,
+                &mut size,
+                &mut count,
+                std::ptr::null_mut(),
+            );
+            if status != PDH_MORE_DATA || size == 0 {
+                return Vec::new();
+            }
+            let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+            let items = buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+            if PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_LARGE,
+                &mut size,
+                &mut count,
+                items,
+            ) != 0
+            {
+                return Vec::new();
+            }
+            (0..count as usize)
+                .filter_map(|i| {
+                    let item = &*items.add(i);
+                    // PDH_CSTATUS_VALID_DATA (0) and PDH_CSTATUS_NEW_DATA (1).
+                    if item.FmtValue.CStatus > 1 || item.szName.is_null() {
+                        return None;
+                    }
+                    let mut len = 0;
+                    while *item.szName.add(len) != 0 {
+                        len += 1;
+                    }
+                    let name =
+                        String::from_utf16_lossy(std::slice::from_raw_parts(item.szName, len));
+                    let bytes = u64::try_from(item.FmtValue.Anonymous.largeValue).ok()?;
+                    Some((name, bytes))
+                })
+                .collect()
+        }
+    }
+}
+
+impl Drop for ProcessProbe {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Performance::PdhCloseQuery;
+        // SAFETY: both were opened by `new` and are closed once.
+        unsafe {
+            if !self.handle.is_null() {
+                CloseHandle(self.handle);
+            }
+            if self.query != 0 {
+                PdhCloseQuery(self.query);
+            }
+        }
+    }
+}
+
+/// A process's peak working set, in bytes.
+fn peak_working_set(handle: windows_sys::Win32::Foundation::HANDLE) -> Option<u64> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    if handle.is_null() {
+        return None;
+    }
+    // SAFETY: the counters are plain data, their size passed with them.
+    unsafe {
+        let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        counters.cb = size;
+        (K32GetProcessMemoryInfo(handle, &mut counters, size) != 0)
+            .then_some(counters.PeakWorkingSetSize as u64)
+    }
+}
+
+fn peak_working_set_of(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+    };
+    // SAFETY: the handle is checked, used and closed here.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let peak = peak_working_set(handle);
+        CloseHandle(handle);
+        peak
+    }
+}
+
+/// Every process with its parent's id, from a Toolhelp snapshot.
+fn process_parents() -> Vec<(u32, u32)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut out = Vec::new();
+    // SAFETY: the snapshot is checked and closed; each entry is plain data with its size set.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
+            return out;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            out.push((entry.th32ProcessID, entry.th32ParentProcessID));
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    out
+}

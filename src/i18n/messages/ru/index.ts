@@ -7,5 +7,6 @@ import legal from "./legal"
 import library from "./library"
 import settings from "./settings"
 import format from "./format"
+import bench from "./bench"
 
-export const ru = { common, shell, dialogs, legal, library, settings, format } satisfies Translation<Messages>
+export const ru = { common, shell, dialogs, legal, library, settings, format, bench } satisfies Translation<Messages>
