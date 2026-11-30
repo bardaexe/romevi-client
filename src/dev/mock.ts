@@ -4,7 +4,7 @@
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, SessionRecord, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -88,6 +88,33 @@ function stageKind(stage: string): StageKind {
   return "other"
 }
 
+/** A measured session, as session_record.rs keeps one. */
+function mockSession(index: number): SessionRecord {
+  return {
+    at: 1764460800 - index * 3600,
+    b: `git:${"3f9c2e1a".repeat(5)}`,
+    os: platform,
+    osb: platform === "windows" ? "10.0.26100" : null,
+    run: platform === "macos" ? "crossover" : null,
+    gpu: "NVIDIA GeForce RTX 4070",
+    gvend: "nvidia",
+    drv: "32.0.15.6094",
+    vram: 12,
+    ram: 32,
+    cpu: "AMD Ryzen 7 5800X3D 8-Core Processor",
+    cfg: { rt: false, up: "dlss-q", fg: false, preset: null, scale: null, ss: false, msav: "normal" },
+    fps: { n: 1420, t0: 121, t1: 1544, avg: 47.2, med: 48, p5: 31.5, p1: 22, bands: [38, 55, 5, 2, 0, 0], iv: 1 },
+    len: 1544,
+    exit: index % 2 ? "crash" : "ok",
+    code: index % 2 ? 1 : 0,
+    signal: null,
+    starts: 1,
+    mem: { ram: 11.4, vram: platform === "windows" ? 9.8 : null, vlim: platform === "windows" ? false : null },
+    tel: { rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: 3 },
+    diag: null,
+  }
+}
+
 function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
   return {
@@ -96,6 +123,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     watched: state.watched.has(s.repo),
     personal_fps: installed && !state.resetPersonalFps.has(s.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
+    sessions: installed ? [mockSession(index)] : [],
     build_job: null,
     highlights: index === 1 ? ["Open world renders lit, with textures, people and vehicles", "Plays through story missions without crashing"] : [],
     blockers: index === 1 ? ["About 3 fps in busy streets", "Needs 30 GB of system memory"] : [],

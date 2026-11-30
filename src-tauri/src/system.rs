@@ -31,6 +31,22 @@ pub(crate) struct SystemInfo {
     /// conditions; not sent to the window.
     #[serde(skip)]
     pub os_build: Option<u32>,
+    /// The graphics drivers' versions, by card name, where the system says.
+    #[serde(skip)]
+    pub drivers: Vec<(String, String)>,
+    /// The OS version: `10.0.26100` on Windows, the macOS version, the Linux kernel's release.
+    #[serde(default)]
+    pub os_version: Option<String>,
+}
+
+impl SystemInfo {
+    /// The driver version of the card named `name`.
+    pub(crate) fn driver_of(&self, name: &str) -> Option<String> {
+        self.drivers
+            .iter()
+            .find(|(card, _)| card == name)
+            .map(|(_, version)| version.clone())
+    }
 }
 
 /// The room a build's author's peak commit needs under the commit limit, in GB. A judgement
@@ -205,6 +221,8 @@ fn detect_inner() -> SystemInfo {
         commit_limit_gb: None,
         commit_used_gb: None,
         os_build: None,
+        drivers: Vec::new(),
+        os_version: None,
     }
 }
 
@@ -320,6 +338,20 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
         os_build: number(&v["build"])
             .map(|n| n.round() as u32)
             .filter(|n| *n > 0),
+        drivers: list(&v["drivers"])
+            .iter()
+            .filter_map(|d| {
+                let name = d["name"].as_str()?.trim();
+                let version = d["version"].as_str()?.trim();
+                (!name.is_empty() && !version.is_empty())
+                    .then(|| (name.to_owned(), version.to_owned()))
+            })
+            .collect(),
+        os_version: v["version"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -354,8 +386,10 @@ $ram = [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 $installed = [double]((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum)
 $cpuName = [string](Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name)
 $cores = [int]((Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum)
-$build = [string](Get-CimInstance Win32_OperatingSystem).BuildNumber
-[pscustomobject]@{ gpus = $gpus; adapters = $adapters; ram = $ram; installed = $installed; cpu = $cpuName; cpu_cores = $cores; build = $build } | ConvertTo-Json -Compress -Depth 4
+$os = Get-CimInstance Win32_OperatingSystem
+$build = [string]$os.BuildNumber
+$drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; version = [string]$_.DriverVersion } })
+[pscustomobject]@{ gpus = $gpus; adapters = $adapters; ram = $ram; installed = $installed; cpu = $cpuName; cpu_cores = $cores; build = $build; version = [string]$os.Version; drivers = $drivers } | ConvertTo-Json -Compress -Depth 4
 "#;
 
     const TIMEOUT: Duration = Duration::from_secs(8);
@@ -602,6 +636,8 @@ mod macos {
             commit_limit_gb: None,
             commit_used_gb: None,
             os_build: None,
+            drivers: Vec::new(),
+            os_version: None,
         }
     }
 
@@ -700,8 +736,15 @@ mod tests {
         let report = r#"{"gpus":["NVIDIA GeForce RTX 4070","Intel(R) UHD Graphics 770","Parsec Virtual Display Adapter"],
             "adapters":[{"desc":"Intel(R) UHD Graphics 770","bytes":134217728},{"desc":"NVIDIA GeForce RTX 4070","bytes":12884901888}],
             "ram":34225520640,"installed":34359738368,
-            "cpu":"  AMD Ryzen 7 5800X 8-Core Processor  ","cpu_cores":16}"#;
+            "cpu":"  AMD Ryzen 7 5800X 8-Core Processor  ","cpu_cores":16,
+            "version":"10.0.26100","drivers":[{"name":"NVIDIA GeForce RTX 4070","version":"32.0.15.6094"},{"name":"Intel(R) UHD Graphics 770","version":""}]}"#;
         let info = parse_report(report).unwrap();
+        assert_eq!(info.os_version.as_deref(), Some("10.0.26100"));
+        assert_eq!(
+            info.driver_of("NVIDIA GeForce RTX 4070").as_deref(),
+            Some("32.0.15.6094")
+        );
+        assert_eq!(info.driver_of("Intel(R) UHD Graphics 770"), None);
         assert_eq!(info.ram_gb, Some(32.0));
         assert_eq!(
             info.cpu.as_deref(),
@@ -798,10 +841,12 @@ mod tests {
             commit_limit_gb: None,
             commit_used_gb: None,
             os_build: None,
+            drivers: Vec::new(),
+            os_version: None,
         };
         assert_eq!(
             serde_json::to_string(&info).unwrap(),
-            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null}"#
+            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"os_version":null}"#
         );
     }
 
