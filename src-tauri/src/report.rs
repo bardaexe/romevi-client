@@ -35,10 +35,24 @@ pub(crate) struct Facts<'a> {
     pub private: Vec<String>,
 }
 
+/// Everything that must not leave the PC, for every scrub (saved job logs, problem
+/// reports, the diagnostic summary): the system's names and folders
+/// ([`private_paths`]) plus the folders the player chose (`chosen`: the install,
+/// cache, saves and game folders, a local program's folder).
+pub(crate) fn private_text(
+    workspace: &std::path::Path,
+    chosen: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    let mut private = private_paths(workspace);
+    private.extend(chosen);
+    private.retain(|s| !s.trim().is_empty());
+    private
+}
+
 /// Names and folders that must not leave the PC: the user's name, their home
 /// folder, mounted volumes, the host name, a proxy and `workspace`, on Windows
 /// (`C:\Users\alice`) and macOS (`/Users/alice`, `/Volumes/Backup`) alike.
-pub(crate) fn private_paths(workspace: &std::path::Path) -> Vec<String> {
+fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     let mut private: Vec<String> = Vec::new();
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
         private.push(home.to_string_lossy().into_owned());
@@ -75,11 +89,14 @@ pub(crate) fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     private
 }
 
-/// Removes every private string from `text`, longest first, and with either slash.
+/// Removes every private string from `text`, longest first, with either slash and
+/// in any letter case (`C:\Users\Alice` and `c:/users/alice`), then machine
+/// identifiers: MAC addresses and Steam IDs. Strings under 3 characters are kept,
+/// so a one- or two-letter name does not cut every word.
 pub(crate) fn scrub(text: &str, private: &[String]) -> String {
     let mut secrets: Vec<String> = private
         .iter()
-        .map(|s| s.trim().to_string())
+        .map(|s| s.trim().trim_end_matches(['/', '\\']).to_string())
         .filter(|s| s.len() >= 3)
         .flat_map(|s| [s.replace('/', "\\"), s.replace('\\', "/")])
         .collect();
@@ -87,9 +104,75 @@ pub(crate) fn scrub(text: &str, private: &[String]) -> String {
     secrets.dedup();
     let mut out = text.to_string();
     for secret in secrets {
-        out = out.replace(&secret, "<private>");
+        out = replace_ignoring_case(&out, &secret);
     }
+    scrub_identifiers(&out)
+}
+
+/// `text` with every `secret` made `<private>`, ASCII letters matched in any case.
+fn replace_ignoring_case(text: &str, secret: &str) -> String {
+    // ASCII lowercasing keeps every byte where it is, so the offsets found fit `text`.
+    let (haystack, needle) = (text.to_ascii_lowercase(), secret.to_ascii_lowercase());
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for (start, _) in haystack.match_indices(&needle) {
+        out.push_str(&text[last..start]);
+        out.push_str("<private>");
+        last = start + needle.len();
+    }
+    out.push_str(&text[last..]);
     out
+}
+
+/// `text` with MAC addresses (`00:1A:2B:3C:4D:5E`, `00-1a-...`) and Steam IDs (the
+/// 17-digit `7656119...` form and `[U:1:n]`) made `<private>`.
+fn scrub_identifiers(text: &str) -> String {
+    let b = text.as_bytes();
+    let joined = |c: u8| c.is_ascii_alphanumeric() || c == b':' || c == b'-';
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut last) = (0, 0);
+    while i < b.len() {
+        let len = if i > 0 && joined(b[i - 1]) {
+            None
+        } else {
+            identifier_at(b, i)
+        };
+        match len {
+            Some(len) if b.get(i + len).is_none_or(|&c| !joined(c)) => {
+                out.push_str(&text[last..i]);
+                out.push_str("<private>");
+                i += len;
+                last = i;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+/// The length of a MAC address or Steam ID starting at `i`, if one does.
+fn identifier_at(b: &[u8], i: usize) -> Option<usize> {
+    let rest = &b[i..];
+    if rest.starts_with(b"7656119") {
+        let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
+        return (digits == 17).then_some(17);
+    }
+    if rest.starts_with(b"[U:1:") {
+        let digits = rest[5..].iter().take_while(|c| c.is_ascii_digit()).count();
+        return (digits > 0 && rest.get(5 + digits) == Some(&b']')).then_some(6 + digits);
+    }
+    let mac = rest.get(..17)?;
+    let sep = mac[2];
+    let ok = (sep == b':' || sep == b'-')
+        && mac.iter().enumerate().all(|(k, &c)| {
+            if k % 3 == 2 {
+                c == sep
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        });
+    ok.then_some(17)
 }
 
 /// The GitHub issue link for `repo` (owner/name) with the title and body filled in.
@@ -452,6 +535,30 @@ mod tests {
         assert!(scrubbed.contains("<private>"));
         // The home folder is cut whole, before the bare name can split it.
         assert!(scrubbed.starts_with("warning in <private>/Library"));
+    }
+
+    #[test]
+    fn a_three_letter_name_is_scrubbed_in_any_case_and_a_shorter_one_is_kept() {
+        let private = vec![
+            r"C:\Users\Bob".to_string(),
+            "Bob".to_string(),
+            "al".to_string(),
+        ];
+        let scrubbed = scrub(r"c:\users\bob\x by bob and BOB, also all", &private);
+        assert!(!scrubbed.to_lowercase().contains("bob"), "{scrubbed}");
+        assert_eq!(
+            scrubbed,
+            r"<private>\x by <private> and <private>, also all"
+        );
+    }
+
+    #[test]
+    fn mac_addresses_and_steam_ids_are_scrubbed() {
+        let text = "mac 00-1A-2B-3C-4D-5E id 76561198012345678 [U:1:42] build 7656119 abcd:00:11:22:33:44:55";
+        assert_eq!(
+            scrub(text, &[]),
+            "mac <private> id <private> <private> build 7656119 abcd:00:11:22:33:44:55"
+        );
     }
 
     #[test]
