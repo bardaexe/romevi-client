@@ -54,6 +54,41 @@ pub struct SessionRecord {
     pub diag: Option<Diag>,
 }
 
+impl SessionRecord {
+    /// An empty text is not a value: every optional text that is empty becomes `None` (the
+    /// benchmark refuses ""), and `fps.t1` stays within the session's length.
+    pub fn tidy(&mut self) {
+        fn none_if_empty(value: &mut Option<String>) {
+            if value.as_deref().is_some_and(|v| v.trim().is_empty()) {
+                *value = None;
+            }
+        }
+        for value in [
+            &mut self.b,
+            &mut self.osb,
+            &mut self.run,
+            &mut self.gpu,
+            &mut self.drv,
+            &mut self.cpu,
+            &mut self.cfg.up,
+            &mut self.cfg.preset,
+            &mut self.cfg.msav,
+        ] {
+            none_if_empty(value);
+        }
+        if let Some(tel) = &mut self.tel {
+            none_if_empty(&mut tel.rv);
+        }
+        if let Some(diag) = &mut self.diag {
+            none_if_empty(&mut diag.agi);
+        }
+        if let Some(fps) = &mut self.fps {
+            fps.t1 = fps.t1.min(self.len.max(fps.t0));
+            fps.t0 = fps.t0.min(fps.t1);
+        }
+    }
+}
+
 /// The launch configuration the launcher actually used. `None`: not known (set in the game's own
 /// menu, or by the build's own defaults).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -530,6 +565,35 @@ mod tests {
         assert_eq!(vram_limit(None, Some(12.0)), None);
         assert_eq!(vram_limit(Some(3.0), None), None);
         assert_eq!(vram_limit(Some(3.0), Some(0.0)), None);
+    }
+
+    #[test]
+    fn tidy_records_have_no_empty_texts_and_no_reading_after_the_end() {
+        let mut record = SessionRecord {
+            gpu: Some(" ".into()),
+            cpu: Some("CPU".into()),
+            cfg: LaunchCfg {
+                preset: Some(String::new()),
+                ..Default::default()
+            },
+            tel: Some(Telemetry {
+                rv: Some(String::new()),
+                ..Default::default()
+            }),
+            len: 300,
+            fps: Some(FpsStats {
+                t0: 130,
+                t1: 302,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        record.tidy();
+        assert_eq!((record.gpu, record.cpu.as_deref()), (None, Some("CPU")));
+        assert_eq!(record.cfg.preset, None);
+        assert_eq!(record.tel.unwrap().rv, None);
+        let fps = record.fps.unwrap();
+        assert_eq!((fps.t0, fps.t1), (130, 300));
     }
 
     #[test]

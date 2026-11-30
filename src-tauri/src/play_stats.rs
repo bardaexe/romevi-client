@@ -115,7 +115,6 @@ impl History {
         Session {
             history: self.clone(),
             key,
-            started: Instant::now(),
             at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
@@ -187,8 +186,6 @@ fn duration(ms: u64) -> String {
 pub struct Session {
     history: History,
     key: String,
-    /// The Play's first start: readings are timed from it, so the warm-up is its first 2 min.
-    started: Instant,
     /// When it started, in seconds since 1970.
     at: u64,
     starts: u32,
@@ -276,6 +273,7 @@ impl Session {
             out.tel.get_or_insert_with(Default::default).dips = Some(report.dips);
         }
         out.fps = report.map(|report| report.stats);
+        out.tidy();
         record.sessions.push_back(out.clone());
         while record.sessions.len() > session_record::KEPT {
             record.sessions.pop_front();
@@ -298,7 +296,10 @@ impl Session {
             record.samples += 1;
             record.mean_fps += (value - record.mean_fps) / record.samples as f64;
             record.latest_fps = Some(value);
-            let at = self.started.elapsed().as_secs_f64();
+            // Timed in play time, summed over the starts: so the warm-up is the first 2 min played,
+            // and no reading is later than the session's length.
+            let at = record.session_ms as f64 / 1000.0
+                + record.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
             record.readings.push((at, value));
         }
     }
@@ -670,7 +671,6 @@ mod tests {
     fn one_play_is_one_session_across_restarts() {
         let history = History::default();
         let mut session = history.start("p".into());
-        session.started -= Duration::from_secs(200);
         history.0.lock().unwrap().get_mut("p").unwrap().started =
             Some(Instant::now() - Duration::from_secs(200));
         session.observe("victory_gpu::host: 30 fps, 33 ms/frame");
