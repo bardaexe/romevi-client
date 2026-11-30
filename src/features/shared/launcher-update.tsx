@@ -2,9 +2,10 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { useT } from "@/i18n"
+import { getLocale, useT } from "@/i18n"
 import { openUrl } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
+import type { Snapshot } from "@/lib/types"
 
 /** The release the player put off with "Later". Only that release is hidden; the next one shows. */
 const LATER = "vilauncher.launcher-update-later"
@@ -27,7 +28,7 @@ export function LauncherUpdate() {
     toast(t("shell.update.out", { tag: u.tag }), {
       description: t("shell.update.outHint"),
       duration: 12000,
-      action: { label: t("common.update"), onClick: () => void run({ type: "download_update" }) },
+      action: { label: t("common.update"), onClick: () => void run({ type: "update_now" }) },
     })
   }, [u?.state, u?.tag])
 
@@ -39,7 +40,7 @@ export function LauncherUpdate() {
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.out", { tag })}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "download_update" })}>{t("common.update")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("common.update")}</Button>
           <Button
             size="sm"
             variant="ghost"
@@ -68,7 +69,7 @@ export function LauncherUpdate() {
         <p className="text-caption text-fg-2">{t("shell.update.ready", { tag })}</p>
         {u.restart_error && <p className="mt-1 text-caption text-fg-3">{u.restart_error}</p>}
         <div className="mt-2">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "restart_to_update" })}>{t("shell.update.restart")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("shell.update.restart")}</Button>
         </div>
       </Card>
     )
@@ -78,15 +79,27 @@ export function LauncherUpdate() {
     return (
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.failed", { tag })}</p>
-        {u.error && <p className="mt-1 text-caption text-fg-3">{u.error}</p>}
+        {updateError(u, t) && <p className="mt-1 text-caption text-fg-3">{updateError(u, t)}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "download_update" })}>{t("common.retry")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("common.retry")}</Button>
           <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("shell.update.page")}</Button>
         </div>
       </Card>
     )
   }
   return null
+}
+
+/**
+ * Why the update or its check failed. While GitHub limits requests from the player's network, the
+ * time it stops, in the player's clock; otherwise the launcher's own words.
+ */
+export function updateError(u: Snapshot["updater"], t: ReturnType<typeof useT>): string | null {
+  if (u.state === "failed" && u.limited_until && u.limited_until > Date.now()) {
+    const time = new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(u.limited_until))
+    return t("shell.update.limited", { time })
+  }
+  return u.error
 }
 
 function Card({ children }: { children: React.ReactNode }) {

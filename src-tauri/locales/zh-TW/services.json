@@ -48,5 +48,9 @@
   "Could not move the running launcher aside: {error}": "無法移開執行中的啟動器：{error}",
   "{message} Could not restore the previous version: {error}. Backup: {path}": "{message} 無法還原先前的版本：{error}。備份：{path}",
   "Could not put the update in place: {error}": "無法將更新放到定位：{error}",
-  "Could not start the new version: {error}": "無法啟動新版本：{error}"
+  "Could not start the new version: {error}": "無法啟動新版本：{error}",
+  "GitHub answered the update check with an error (HTTP {status}).": "GitHub 回應更新檢查時發生錯誤（HTTP {status}）。",
+  "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub 先前限制了來自你網路的請求。現在可以再試一次，或從下載頁面下載更新。",
+  "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub 目前正在限制來自你網路的請求。請在 {minutes} 分鐘後再試，或從下載頁面下載更新。",
+  "GitHub’s answer to the update check was too large.": "GitHub 對更新檢查的回應過大。"
 }

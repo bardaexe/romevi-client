@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type * as React from "react"
 import { NeverAskShareRow } from "@/features/bench/never-ask-row"
 import { ExternalLink, FolderOpen, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Group, Row } from "@/components/ui/group"
+import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Input, Textarea } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -11,6 +12,7 @@ import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller
 import { ModsGroups } from "@/features/settings/mods"
 import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
+import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
@@ -20,7 +22,9 @@ import { useDraft } from "@/lib/hooks"
 import { validProxy } from "@/lib/proxy"
 import { run, useStore } from "@/lib/store"
 import type { StorageView } from "@/lib/types"
+import { type SectionId, useCurrentSection } from "./sections"
 
+/** One Settings section as a flat list of rows; the sidebar (SettingsNav) chooses which. */
 export function SettingsView() {
   const t = useT()
   const snap = useStore((s) => s.snap)!
@@ -41,191 +45,23 @@ export function SettingsView() {
   const u = snap.updater
   // On a Mac, Windows builds run through a runner (CrossOver or Wine) and DLSS goes through MetalFX.
   const mac = snap.brand.platform === "macos"
-  return (
-    <div className="h-full overflow-y-auto">
-      <div data-tauri-drag-region="deep" className="drag h-6" />
-      <div className="mx-auto max-w-[760px] space-y-10 px-10 pb-16">
-        <header>
-          <h1 className="font-display text-title font-bold tracking-[-0.02em] text-fg">{t("settings.title")}</h1>
-          <p className="mt-1 text-body text-fg-3">{snap.brand.name} {snap.version}</p>
-        </header>
 
-        <Group title={t("settings.appearance.title")} description={t("settings.appearance.description")}>
-          <ThemeRows />
+  const current = useCurrentSection()
+  const pane = useRef<HTMLDivElement>(null)
+
+  const bodies: Record<SectionId, () => React.ReactNode> = {
+    general: () => (
+      <>
+        <Group>
           <LanguageRow />
-          <BackdropPicker />
         </Group>
-
         <Group title={t("settings.privacy.title")}>
           <Row label={t("settings.privacy.screenshot")} hint={t("settings.privacy.screenshotHint")}>
             <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
           </Row>
           <NeverAskShareRow />
         </Group>
-
-        {screenshot ? (
-          <p className="text-body text-fg-3">{t("settings.privacy.othersHidden")}</p>
-        ) : (
-          <>
-            <Group title={t("settings.network.title")} description={t("settings.network.description")}>
-              <Row stacked label={t("settings.network.proxy")} hint={t("settings.network.hint")}>
-                <div className="flex w-full gap-2">
-                  <Input value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
-                  <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run({ type: "set_settings", patch: { proxy_url: proxy.trim() } })}>{t("settings.network.save")}</Button>
-                </div>
-                {!proxyValid && <p className="text-caption text-bad">{t("settings.network.invalid")}</p>}
-              </Row>
-            </Group>
-            <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
-              <Row stacked label={t("settings.gameFiles.folder")}>
-                <Input value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
-                <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run({ type: "set_game_dir", path: d }) }}>
-                  <FolderOpen /> {t("common.choose")}
-                </Button>
-                <Button size="md" variant="ghost" disabled={snap.files.searching} onClick={() => void run({ type: "find_game_files" })}>
-                  {snap.files.searching ? <Spinner /> : <Search />} {snap.files.searching ? t("settings.gameFiles.searching") : t("settings.gameFiles.find")}
-                </Button>
-              </Row>
-              <Row label={t("settings.gameFiles.status")} hint={snap.files.find_error ?? undefined}>
-                <FilesStatus />
-              </Row>
-            </Group>
-
-            <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
-              <Row
-                label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
-                hint={snap.tools && !snap.tools.ready ? t("settings.tools.hint") : undefined}
-              >
-                {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
-                {snap.tools?.ready && <Dot ok />}
-              </Row>
-            </Group>
-
-            <div className="space-y-8">
-              <div className="px-1">
-                <h2 className="font-display text-section font-semibold text-fg">{t("settings.graphics.title")}</h2>
-                <p className="mt-0.5 text-secondary text-fg-3">{t("settings.graphics.description")}</p>
-              </div>
-              <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
-            </div>
-
-            {mac && <MacRunnerGroup runner={s.mac_runner} />}
-
-            <Group
-              title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
-              description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
-            >
-              {mac ? (
-                <MetalfxRows runner={s.mac_runner} />
-              ) : (
-                <Row
-                  label={t("settings.nvidia.title")}
-                  hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
-                >
-                  <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
-                    {t("settings.nvidia.get")}
-                  </Button>
-                </Row>
-              )}
-              <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      const path = await pickFile(t("settings.fsr.pickTitle"), [{ name: t("settings.fsr.filter"), extensions: ["dll"] }])
-                      if (path) void run({ type: "set_fsr_dll", path })
-                    }}
-                  >
-                    {t("settings.fsr.choose")}
-                  </Button>
-                  {s.fsr_dll && (
-                    <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_fsr_dll", path: null })}>
-                      {t("settings.fsr.clear")}
-                    </Button>
-                  )}
-                </div>
-              </Row>
-            </Group>
-
-            <Group title={t("settings.shaders.title")} description={t("settings.shaders.description")}>
-              <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
-                <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
-              </Row>
-              <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
-                <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_pipelines: v } })} aria-label={t("settings.shaders.pipelines")} />
-              </Row>
-              <Row stacked label={t("settings.shaders.args")} hint={t("settings.shaders.argsHint")}>
-                <Input
-                  value={args}
-                  onChange={(e) => setArgs(e.target.value)}
-                  // i18n-ignore: an example command line
-                  placeholder="--strict -- -title-argument"
-                  className="font-mono text-secondary"
-                  aria-label={t("settings.shaders.args")}
-                />
-              </Row>
-              <Row stacked label={t("settings.shaders.switches")} hint={t("settings.shaders.switchesHint")}>
-                <Textarea
-                  value={env}
-                  onChange={(e) => setEnv(e.target.value)}
-                  // i18n-ignore: an environment variable, as it is written
-                  placeholder="VICTORY_NAME=value"
-                  rows={3}
-                  className="font-mono text-secondary"
-                  aria-label={t("settings.shaders.switches")}
-                />
-              </Row>
-            </Group>
-
-            <Group title={t("settings.storage.title")}>
-              <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>
-                <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }) }}>{t("common.change")}</Button>
-                {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_install_dir" })}>{t("settings.storage.useDefault")}</Button>}
-              </Row>
-              <Row label={t("settings.storage.cacheFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.cache_dir}</span><br />{t("settings.storage.cacheHint")}</>}>
-                <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "cache" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
-                <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.cachePickTitle")); if (d) void run({ type: "choose_cache_dir", path: d }) }}>{t("common.change")}</Button>
-                {s.cache_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_cache_dir" })}>{t("settings.storage.useDefault")}</Button>}
-              </Row>
-              <Row label={t("settings.storage.savesFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.saves_dir}</span><br />{s.saves_shared ? t("settings.storage.savesSharedHint") : t("settings.storage.savesOwnHint")}</>}>
-                <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "saves" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
-                <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run({ type: "choose_saves_dir", path: d }) }}>{t("common.change")}</Button>
-                {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_saves_dir" })}>{t("settings.storage.savesOwn")}</Button>}
-              </Row>
-              <Row label={t("settings.storage.saveProtection")} hint={t("settings.storage.saveProtectionHint")}>
-                <Switch checked={s.save_protection} onCheckedChange={(enabled) => void run({ type: "set_save_protection", enabled })} aria-label={t("settings.storage.saveProtection")} />
-              </Row>
-              <Row label={t("settings.storage.backgrounds")} hint={t("settings.storage.backgroundsHint")}>
-                <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>
-              </Row>
-            </Group>
-
-            <DiskSpace />
-          </>
-        )}
-
-        {/* VIctory-NVIDIA's mods folder and controls: a Windows folder, so none elsewhere. */}
-        <ModsGroups />
-
-        <PsPadsGroup />
-        <ControllerKeysGroup />
-
-        <Group title={t("settings.agents.title")}>
-          <Row label={t("settings.agents.access")} hint={t("settings.agents.hint")}>
-            <Switch
-              checked={snap.settings.agent_access}
-              onCheckedChange={(v) => (v ? turnOnAgents() : void run({ type: "set_agent_access", enabled: false }))}
-              aria-label={t("settings.agents.access")}
-            />
-          </Row>
-          <ResponsibilityDialog
-            open={askAgents}
-            onOpenChange={setAskAgents}
-            id="agent-access"
-            onAccept={() => void run({ type: "set_agent_access", enabled: true })}
-          />
-        </Group>
-
+        {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
         <Group title={t("settings.updates.title")}>
           <Row
             label={
@@ -241,13 +77,19 @@ export function SettingsView() {
                         ? t("settings.updates.failed")
                         : t("settings.updates.current")
             }
-            hint={u.restart_error ?? u.error ?? t("settings.updates.version", { version: snap.version })}
+            hint={u.restart_error ?? updateError(u, t) ?? t("settings.updates.version", { version: snap.version })}
           >
-            {u.state === "available" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "download_update" })}>{t("settings.updates.install")}</Button>}
-            {u.state === "downloaded" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "restart_to_update" })}>{t("settings.updates.restart")}</Button>}
+            {/* Linux updates from the release's page, which update_now opens there. */}
+            {u.state === "available" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "update_now" })}>{u.self_update ? t("settings.updates.install") : t("shell.update.page")}</Button>}
+            {u.state === "downloaded" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "update_now" })}>{t("settings.updates.restart")}</Button>}
             {(u.state === "checking" || u.state === "downloading") && <Spinner />}
             {!["available", "downloaded", "checking", "downloading"].includes(u.state) && <Button size="sm" onClick={() => void run({ type: "check_update" })}>{t("settings.updates.check")}</Button>}
-            <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("settings.updates.notes")}</Button>
+            {/* While GitHub limits the check, the releases page is the way to the update. */}
+            {u.limited_until ? (
+              <Button size="sm" variant="primary" onClick={() => void openUrl(u.releases)}>{t("shell.update.page")}</Button>
+            ) : (
+              <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("settings.updates.notes")}</Button>
+            )}
           </Row>
           <Row label={t("settings.updates.warn")} hint={t("settings.updates.warnHint")}>
             <Switch
@@ -257,19 +99,207 @@ export function SettingsView() {
             />
           </Row>
         </Group>
-
-        <Group title={t("settings.about.title")}>
-          <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
-            <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
+      </>
+    ),
+    appearance: () => (
+      <Group>
+        <ThemeRows />
+      </Group>
+    ),
+    background: () => (
+      <Group>
+        <BackdropPicker />
+      </Group>
+    ),
+    game: () => (
+      <>
+        <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
+          <Row stacked label={t("settings.gameFiles.folder")}>
+            <Input value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
+            <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run({ type: "set_game_dir", path: d }) }}>
+              <FolderOpen /> {t("common.choose")}
+            </Button>
+            <Button size="md" variant="ghost" disabled={snap.files.searching} onClick={() => void run({ type: "find_game_files" })}>
+              {snap.files.searching ? <Spinner /> : <Search />} {snap.files.searching ? t("settings.gameFiles.searching") : t("settings.gameFiles.find")}
+            </Button>
           </Row>
-          <Row label={t("settings.about.basedOn")} hint={t("settings.about.license")}>
-            <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.source)}><ExternalLink /> {t("settings.about.source")}</Button>
-          </Row>
-          <Row label={t("settings.about.legal")} hint={t("settings.about.legalHint")}>
-            <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "notice" })}>{t("common.read")}</Button>
+          <Row label={t("settings.gameFiles.status")} hint={snap.files.find_error ?? undefined}>
+            <FilesStatus />
           </Row>
         </Group>
-      </div>
+        <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
+          <Row
+            label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
+            hint={snap.tools && !snap.tools.ready ? t("settings.tools.hint") : undefined}
+          >
+            {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
+            {snap.tools?.ready && <Dot ok />}
+          </Row>
+        </Group>
+        {mac && <MacRunnerGroup runner={s.mac_runner} />}
+      </>
+    ),
+    graphics: () => (
+      <>
+        <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        <Group
+          title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
+          description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
+        >
+          {mac ? (
+            <MetalfxRows runner={s.mac_runner} />
+          ) : (
+            <Row
+              label={t("settings.nvidia.title")}
+              hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
+            >
+              <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
+                {t("settings.nvidia.get")}
+              </Button>
+            </Row>
+          )}
+          <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={async () => {
+                  const path = await pickFile(t("settings.fsr.pickTitle"), [{ name: t("settings.fsr.filter"), extensions: ["dll"] }])
+                  if (path) void run({ type: "set_fsr_dll", path })
+                }}
+              >
+                {t("settings.fsr.choose")}
+              </Button>
+              {s.fsr_dll && (
+                <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_fsr_dll", path: null })}>
+                  {t("settings.fsr.clear")}
+                </Button>
+              )}
+            </div>
+          </Row>
+        </Group>
+      </>
+    ),
+    launch: () => (
+      <Group>
+        <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
+          <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
+        </Row>
+        <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
+          <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_pipelines: v } })} aria-label={t("settings.shaders.pipelines")} />
+        </Row>
+        <Row stacked label={t("settings.shaders.args")} hint={t("settings.shaders.argsHint")}>
+          <Input
+            value={args}
+            onChange={(e) => setArgs(e.target.value)}
+            // i18n-ignore: an example command line
+            placeholder="--strict -- -title-argument"
+            className="font-mono text-secondary"
+            aria-label={t("settings.shaders.args")}
+          />
+        </Row>
+        <Row stacked label={t("settings.shaders.switches")} hint={t("settings.shaders.switchesHint")}>
+          <Textarea
+            value={env}
+            onChange={(e) => setEnv(e.target.value)}
+            // i18n-ignore: an environment variable, as it is written
+            placeholder="VICTORY_NAME=value"
+            rows={3}
+            className="font-mono text-secondary"
+            aria-label={t("settings.shaders.switches")}
+          />
+        </Row>
+      </Group>
+    ),
+    controller: () => (
+      <>
+        <PsPadsGroup />
+        <ControllerKeysGroup />
+      </>
+    ),
+    mods: () => <ModsGroups />,
+    network: () => (
+      <Group>
+        <Row stacked label={t("settings.network.proxy")} hint={t("settings.network.hint")}>
+          <div className="flex w-full gap-2">
+            <Input value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
+            <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run({ type: "set_settings", patch: { proxy_url: proxy.trim() } })}>{t("settings.network.save")}</Button>
+          </div>
+          {!proxyValid && <p className="text-caption text-bad">{t("settings.network.invalid")}</p>}
+        </Row>
+      </Group>
+    ),
+    storage: () => (
+      <>
+        <Group>
+          <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }) }}>{t("common.change")}</Button>
+            {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_install_dir" })}>{t("settings.storage.useDefault")}</Button>}
+          </Row>
+          <Row label={t("settings.storage.cacheFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.cache_dir}</span><br />{t("settings.storage.cacheHint")}</>}>
+            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "cache" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.cachePickTitle")); if (d) void run({ type: "choose_cache_dir", path: d }) }}>{t("common.change")}</Button>
+            {s.cache_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_cache_dir" })}>{t("settings.storage.useDefault")}</Button>}
+          </Row>
+          <Row label={t("settings.storage.savesFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.saves_dir}</span><br />{s.saves_shared ? t("settings.storage.savesSharedHint") : t("settings.storage.savesOwnHint")}</>}>
+            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "saves" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run({ type: "choose_saves_dir", path: d }) }}>{t("common.change")}</Button>
+            {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_saves_dir" })}>{t("settings.storage.savesOwn")}</Button>}
+          </Row>
+          <Row label={t("settings.storage.saveProtection")} hint={t("settings.storage.saveProtectionHint")}>
+            <Switch checked={s.save_protection} onCheckedChange={(enabled) => void run({ type: "set_save_protection", enabled })} aria-label={t("settings.storage.saveProtection")} />
+          </Row>
+          <Row label={t("settings.storage.backgrounds")} hint={t("settings.storage.backgroundsHint")}>
+            <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>
+          </Row>
+        </Group>
+        <DiskSpace />
+      </>
+    ),
+    agents: () => (
+      <Group>
+        <Row label={t("settings.agents.access")} hint={t("settings.agents.hint")}>
+          <Switch
+            checked={snap.settings.agent_access}
+            onCheckedChange={(v) => (v ? turnOnAgents() : void run({ type: "set_agent_access", enabled: false }))}
+            aria-label={t("settings.agents.access")}
+          />
+        </Row>
+      </Group>
+    ),
+    about: () => (
+      <Group>
+        <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
+          <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
+        </Row>
+        <Row label={t("settings.about.basedOn")} hint={t("settings.about.license")}>
+          <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.source)}><ExternalLink /> {t("settings.about.source")}</Button>
+        </Row>
+        <Row label={t("settings.about.legal")} hint={t("settings.about.legalHint")}>
+          <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "notice" })}>{t("common.read")}</Button>
+        </Row>
+      </Group>
+    ),
+  }
+  // A new section starts at its top.
+  useEffect(() => {
+    pane.current?.scrollTo({ top: 0 })
+  }, [current.id])
+
+  return (
+    <div ref={pane} id="settings-pane" className="h-full overflow-y-auto">
+      <div data-tauri-drag-region="deep" className="drag h-6" />
+      <FlatGroups>
+        <section aria-labelledby="settings-section-title" className="max-w-[640px] space-y-10 px-12 pb-16">
+          <header>
+            <h2 id="settings-section-title" className="font-display text-section font-semibold text-fg">
+              {current.label}
+            </h2>
+            {current.description && <p className="mt-1 text-secondary text-fg-3">{current.description}</p>}
+          </header>
+          {bodies[current.id]()}
+        </section>
+      </FlatGroups>
+      <ResponsibilityDialog open={askAgents} onOpenChange={setAskAgents} id="agent-access" onAccept={() => void run({ type: "set_agent_access", enabled: true })} />
     </div>
   )
 }
@@ -340,7 +370,7 @@ function DiskSpace() {
           {scanning ? <Spinner /> : <RefreshCw />} {t("common.refresh")}
         </Button>
       </Row>
-      {view && rows.length === 0 && <p className="px-4 py-3 text-secondary text-fg-3">{t("settings.disk.empty")}</p>}
+      {view && rows.length === 0 && <p className="py-4 text-secondary text-fg-3">{t("settings.disk.empty")}</p>}
       {rows.map((row) => {
         const cacheKey = `cache:${row.slug}`
         const previousKey = `previous:${row.slug}`
@@ -352,9 +382,9 @@ function DiskSpace() {
           row.saves > 0 && t("settings.disk.saves", { size: formatBytes(row.saves) }),
         ].filter(Boolean)
         return (
-          <div key={row.slug} className="px-4 py-3">
+          <div key={row.slug} className="py-4">
             <div className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 truncate text-body text-fg">{row.label}</span>
+              <span className="min-w-0 truncate text-lead text-fg">{row.label}</span>
               <span className="shrink-0 text-body font-medium tabular-nums text-fg">{formatBytes(row.total)}</span>
             </div>
             <p className="mt-0.5 text-secondary text-fg-3">{parts.join(" · ")}</p>
@@ -376,7 +406,7 @@ function DiskSpace() {
         )
       })}
       {view && view.other_bytes > 0 && (
-        <div className="flex items-baseline justify-between gap-4 px-4 py-3">
+        <div className="flex items-baseline justify-between gap-4 py-4">
           <span className="text-body text-fg-2">{t("settings.disk.elsewhere")}</span>
           <span className="shrink-0 text-body tabular-nums text-fg-2">{formatBytes(view.other_bytes)}</span>
         </div>

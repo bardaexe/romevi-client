@@ -48,5 +48,9 @@
   "Could not move the running launcher aside: {error}": "Nem sikerült áthelyezni a futó launchert: {error}",
   "{message} Could not restore the previous version: {error}. Backup: {path}": "{message} Nem sikerült visszaállítani az előző verziót: {error}. Biztonsági másolat: {path}",
   "Could not put the update in place: {error}": "Nem sikerült a helyére tenni a frissítést: {error}",
-  "Could not start the new version: {error}": "Nem sikerült elindítani az új verziót: {error}"
+  "Could not start the new version: {error}": "Nem sikerült elindítani az új verziót: {error}",
+  "GitHub answered the update check with an error (HTTP {status}).": "A GitHub hibával válaszolt a frissítéskeresésre (HTTP {status}).",
+  "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "A GitHub korlátozta a hálózatodról érkező kéréseket. Próbáld újra most, vagy töltsd le a frissítést a kiadások oldaláról.",
+  "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "A GitHub jelenleg korlátozza a hálózatodról érkező kéréseket. Próbáld újra {minutes} perc múlva, vagy töltsd le a frissítést a kiadások oldaláról.",
+  "GitHub’s answer to the update check was too large.": "A GitHub válasza a frissítéskeresésre túl nagy."
 }

@@ -67,6 +67,8 @@ export default {
       mguard: "記憶體防護警告",
       devrm: "驅動程式重設",
       dips: "低於中位數一半的掉幀",
+
+      clean: "沒有被拒絕的管線、快取拒絕、記憶體警告或驅動程式重設。",
     },
     diag: {
       title: "診斷",

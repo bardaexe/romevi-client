@@ -9,6 +9,7 @@ export default {
     uninstalling: "Удаление",
     moving: "Перемещение",
     importing: "Импорт",
+    checking: "Проверка",
     playing: "В игре",
   },
   /** Режимы графики (MODES в src/lib/format.ts). */

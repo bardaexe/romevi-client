@@ -48,5 +48,9 @@
   "Could not move the running launcher aside: {error}": "No se pudo apartar el lanzador en ejecución: {error}",
   "{message} Could not restore the previous version: {error}. Backup: {path}": "{message} No se pudo restaurar la versión anterior: {error}. Copia de seguridad: {path}",
   "Could not put the update in place: {error}": "No se pudo colocar la actualización en su sitio: {error}",
-  "Could not start the new version: {error}": "No se pudo iniciar la nueva versión: {error}"
+  "Could not start the new version: {error}": "No se pudo iniciar la nueva versión: {error}",
+  "GitHub answered the update check with an error (HTTP {status}).": "GitHub respondió a la búsqueda de actualizaciones con un error (HTTP {status}).",
+  "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub estaba limitando las solicitudes de tu red. Vuelve a intentarlo ahora o descarga la actualización desde la página de versiones.",
+  "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub está limitando ahora las solicitudes de tu red. Vuelve a intentarlo en {minutes} min o descarga la actualización desde la página de versiones.",
+  "GitHub’s answer to the update check was too large.": "La respuesta de GitHub a la búsqueda de actualizaciones es demasiado grande."
 }

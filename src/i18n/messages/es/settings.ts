@@ -3,6 +3,15 @@ import type { Translation } from "../../types"
 
 export default {
   title: "Configuración",
+  // The section list on the left of Settings.
+  nav: {
+    label: "Secciones de configuración",
+    general: "General",
+    game: "Juego y herramientas",
+    graphics: "Gráficos",
+    controller: "Mandos",
+    mods: "Mods",
+  },
   network: {
     title: "Red",
     description: "Proxy HTTP local para la lista de proyectos, descargas de Git, paquetes Rust y actualizaciones. Reinicia el lanzador después de guardar. Déjalo vacío para usar la conexión del sistema.",

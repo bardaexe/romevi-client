@@ -117,5 +117,14 @@ export default {
     restart: "立即重新啟動",
     failed: "無法更新到 {tag}",
     page: "下載頁面",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "GitHub 目前正在限制來自你網路的請求。請在 {time} 之後再試，或從下載頁面下載更新。",
+    preparing: "正在準備更新…",
+    fetching: "正在下載更新…",
+    installing: "正在安裝更新…",
+    restarting: "正在重新啟動…",
+    unfinished: "更新未完成",
+    progress: "{got} / {total}",
+    notNow: "稍後再說",
   },
 } satisfies Translation<typeof en>

@@ -3,6 +3,15 @@ import type { Translation } from "../../types"
 
 export default {
   title: "Paramètres",
+  // The section list on the left of Settings.
+  nav: {
+    label: "Sections des paramètres",
+    general: "Général",
+    game: "Jeu et outils",
+    graphics: "Graphismes",
+    controller: "Manettes",
+    mods: "Mods",
+  },
   network: {
     title: "Réseau",
     description: "Proxy HTTP local pour la liste des projets, les téléchargements Git, les paquets Rust et les mises à jour. Redémarrez le lanceur après l’enregistrement. Laissez vide pour utiliser la connexion du système.",

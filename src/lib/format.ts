@@ -87,6 +87,7 @@ export function shortStage(kind: StageKind, stage: string) {
     case "uninstalling":
     case "moving":
     case "importing":
+    case "checking":
     case "playing":
       return t(`format.stage.${kind}`)
     default:

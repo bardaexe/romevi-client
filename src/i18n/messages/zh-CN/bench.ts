@@ -67,6 +67,8 @@ export default {
       mguard: "内存保护警告",
       devrm: "驱动重置",
       dips: "低于中位数一半的掉帧",
+
+      clean: "没有被拒绝的管线、缓存拒绝、内存警告或驱动重置。",
     },
     diag: {
       title: "诊断",

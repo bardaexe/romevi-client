@@ -18,9 +18,11 @@ mod build_zip;
 mod controller_keys;
 mod diagnose;
 mod fullscreen;
+mod github;
 mod job_log;
 mod known_problems;
 mod launcher;
+mod mod_catalog;
 mod mods;
 mod notify;
 mod pad_bridge;
@@ -38,12 +40,14 @@ mod script_preset;
 mod session_record;
 mod settings_store;
 mod shader_cache;
+mod splash;
 mod storage;
 mod streamline;
 mod system;
 mod telemetry;
 mod tools;
 mod update_notes;
+mod update_screen;
 mod updater;
 
 pub(crate) use launcher::{default_workspace, hide_window};
@@ -84,7 +88,16 @@ fn act(
     match outcome.map_err(|error| i18n::localize(&error))? {
         launcher::Outcome::Value(value) => Ok(value),
         launcher::Outcome::Exit => {
+            update_screen::QUITTING.store(true, std::sync::atomic::Ordering::Relaxed);
             handle.exit(0);
+            Ok(serde_json::Value::Null)
+        }
+        launcher::Outcome::OpenUpdateScreen => {
+            update_screen::open(&handle).map_err(|error| error.to_string())?;
+            Ok(serde_json::Value::Null)
+        }
+        launcher::Outcome::CloseUpdateScreen => {
+            update_screen::close(&handle);
             Ok(serde_json::Value::Null)
         }
     }
@@ -179,9 +192,15 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[splash::LABEL, update_screen::LABEL])
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
+        .register_uri_scheme_protocol(splash::SCHEME, |_, request| splash::serve(request))
         .setup(|tauri_app| {
+            splash::init(tauri_app.handle().clone());
             // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
             // Cmd+Q/H/W only work through a native menu with these items.
             #[cfg(target_os = "macos")]

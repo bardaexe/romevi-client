@@ -3,6 +3,15 @@ import type { Translation } from "../../types"
 
 export default {
   title: "設定",
+  // The section list on the left of Settings.
+  nav: {
+    label: "設定分類",
+    general: "一般",
+    game: "遊戲與工具",
+    graphics: "圖形",
+    controller: "控制器",
+    mods: "模組",
+  },
   network: {
     title: "網路",
     description: "為專案清單、Git 下載、Rust 套件和更新使用本機 HTTP 代理。儲存後重新啟動啟動器。留空則使用系統連線。",

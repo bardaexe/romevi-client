@@ -1,6 +1,15 @@
 // Strona Ustawienia (src/features/settings).
 export default {
   title: "Ustawienia",
+  // The section list on the left of Settings.
+  nav: {
+    label: "Sekcje ustawień",
+    general: "Ogólne",
+    game: "Gra i narzędzia",
+    graphics: "Grafika",
+    controller: "Kontrolery",
+    mods: "Mody",
+  },
   network: {
     title: "Sieć",
     description: "Używaj lokalnego proxy HTTP dla listy projektów launchera, pobierania przez Git, pakietów Rust i aktualizacji. Po zapisaniu uruchom launcher ponownie. Zostaw puste, aby używać połączenia systemowego.",

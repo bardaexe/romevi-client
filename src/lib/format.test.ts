@@ -106,6 +106,7 @@ describe("shortCommit", () => {
 describe("shortStage", () => {
   it("shortens a known stage to its short wording", () => {
     expect(shortStage("building", "Building (the first time, this can take a while)")).toBe("Building")
+    expect(shortStage("checking", "Checking known problems")).toBe("Checking")
   })
 
   it("shows any other stage as the launcher wrote it", () => {

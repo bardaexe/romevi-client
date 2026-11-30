@@ -67,6 +67,8 @@ export default {
       mguard: "Memory-guard warnings",
       devrm: "Driver resets",
       dips: "Dips below half the median",
+
+      clean: "No refused pipelines, cache rejections, memory-guard warnings or driver resets.",
     },
     diag: {
       title: "Diagnostics",

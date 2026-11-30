@@ -29,6 +29,18 @@ pub fn keep_borderless(pid: u32) {
 #[cfg(not(windows))]
 pub fn keep_borderless(_pid: u32) {}
 
+/// Whether process `pid` shows its window yet: `None` before it does, else whether
+/// that window is borderless (it covers its monitor). Always `None` where it cannot be told.
+#[cfg(windows)]
+pub fn game_window(pid: u32) -> Option<bool> {
+    find_window(pid).map(is_borderless)
+}
+
+#[cfg(not(windows))]
+pub fn game_window(_pid: u32) -> Option<bool> {
+    None
+}
+
 #[cfg(windows)]
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 

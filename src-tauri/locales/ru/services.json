@@ -48,5 +48,9 @@
   "Could not move the running launcher aside: {error}": "Не удалось переместить запущенный лаунчер в сторону: {error}",
   "{message} Could not restore the previous version: {error}. Backup: {path}": "{message} Не удалось восстановить предыдущую версию: {error}. Резервная копия: {path}",
   "Could not put the update in place: {error}": "Не удалось установить обновление на место: {error}",
-  "Could not start the new version: {error}": "Не удалось запустить новую версию: {error}"
+  "Could not start the new version: {error}": "Не удалось запустить новую версию: {error}",
+  "GitHub answered the update check with an error (HTTP {status}).": "GitHub ответил на проверку обновлений ошибкой (HTTP {status}).",
+  "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub ограничивал запросы из вашей сети. Попробуйте снова сейчас или скачайте обновление со страницы релизов.",
+  "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub сейчас ограничивает запросы из вашей сети. Попробуйте снова через {minutes} мин. или скачайте обновление со страницы релизов.",
+  "GitHub’s answer to the update check was too large.": "Ответ GitHub на проверку обновлений слишком большой."
 }

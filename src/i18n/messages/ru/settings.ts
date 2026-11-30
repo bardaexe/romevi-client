@@ -1,6 +1,15 @@
 // Страница «Настройки» (src/features/settings).
 export default {
   title: "Настройки",
+  // The section list on the left of Settings.
+  nav: {
+    label: "Разделы настроек",
+    general: "Общие",
+    game: "Игра и инструменты",
+    graphics: "Графика",
+    controller: "Контроллеры",
+    mods: "Моды",
+  },
   network: {
     title: "Сеть",
     description: "Локальный HTTP-прокси для списка проектов, загрузок Git, пакетов Rust и обновлений. После сохранения перезапустите лаунчер. Пустое поле использует системное соединение.",

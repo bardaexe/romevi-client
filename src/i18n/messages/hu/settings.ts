@@ -3,6 +3,15 @@ import type { Translation } from "../../types"
 
 export default {
   title: "Beállítások",
+  // The section list on the left of Settings.
+  nav: {
+    label: "Beállítási részek",
+    general: "Általános",
+    game: "Játék és eszközök",
+    graphics: "Grafika",
+    controller: "Kontrollerek",
+    mods: "Modok",
+  },
   network: {
     title: "Hálózat",
     description: "Helyi HTTP-proxy a launcher projektlistájához, a Git-letöltésekhez, a Rust-csomagokhoz és a frissítésekhez. Mentés után indítsd újra a launchert. Ha üresen hagyod, a rendszer kapcsolata lesz használva.",

@@ -7,12 +7,26 @@ use std::io::Write;
 #[cfg(target_os = "macos")]
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::brand::{RELEASE_ASSET as ASSET, REPOSITORY};
 
 pub const RELEASES: &str = "https://github.com/dazacode/vilauncher/releases";
+/// The small file each release carries beside its downloads (`.github/workflows/build.yml`):
+/// its tag, and each download's name, size and SHA-256. The update check reads it from
+/// `github.com/<repo>/releases/latest/download/`, which is not GitHub's API and does not count
+/// against the API's 60 requests an hour per network; the API is asked only when the latest
+/// release has no such file (releases made before it).
+const MANIFEST: &str = "latest.json";
+/// Whether this system's launcher updates itself: VILauncher.exe on Windows, the `.app` on
+/// macOS. Linux (AppImage or .deb) is told of a new release the same way, and its Update opens
+/// the release's page instead of downloading.
+pub const SELF_UPDATE: bool = cfg!(any(windows, target_os = "macos"));
+/// The largest manifest or API answer read.
+const MAX_ANSWER: u64 = 1024 * 1024;
 /// The largest download accepted: the portable exe on Windows, the app
 /// bundle's tarball on macOS.
 #[cfg(windows)]
@@ -33,7 +47,7 @@ struct Asset {
     digest: Option<String>,
 }
 
-// Linux never downloads an update (see `check_release`), so it never reads the checks.
+// Linux never downloads an update (see `SELF_UPDATE`), so it never reads the checks.
 #[cfg_attr(all(unix, not(target_os = "macos")), allow(dead_code))]
 pub struct DownloadedUpdate {
     pub path: PathBuf,
@@ -51,6 +65,8 @@ pub enum State {
     Downloading,
     Downloaded(DownloadedUpdate),
     Failed(String),
+    /// GitHub limits requests from this network until this time (Unix seconds).
+    Limited(u64),
 }
 
 #[derive(Default)]
@@ -61,7 +77,26 @@ pub struct Updater {
     /// The newer release the last check found, kept while it downloads, once it is ready and
     /// after a failed download: the window names it in each of those, and Update tries it again.
     pub release: Option<Release>,
+    /// Bytes of the download received so far, and its size, for the update screen's bar.
+    pub progress: Arc<Progress>,
     result: Option<Receiver<Result<State, String>>>,
+}
+
+/// A download's progress, written by its thread and read by the window's snapshot.
+#[derive(Default)]
+pub struct Progress {
+    pub got: AtomicU64,
+    pub total: AtomicU64,
+}
+
+impl Progress {
+    /// Bytes received so far and the download's size (0 until the size is known).
+    pub fn read(&self) -> (u64, u64) {
+        (
+            self.got.load(Ordering::Relaxed),
+            self.total.load(Ordering::Relaxed),
+        )
+    }
 }
 
 impl Updater {
@@ -97,15 +132,21 @@ impl Updater {
     /// Downloads the release found: from "available", or again after a failed download.
     /// Anything else (a download already running, one ready) is left as it is.
     pub fn download(&mut self, ctx: &Ctx) {
+        if !SELF_UPDATE {
+            return;
+        }
         let release = match (&self.state, &self.release) {
             (State::Available(release), _) => release.clone(),
-            (State::Failed(_), Some(release)) => release.clone(),
+            (State::Failed(_) | State::Limited(_), Some(release)) => release.clone(),
             _ => return,
         };
         self.restart_requested = true;
         self.restart_error = None;
+        let progress = Arc::new(Progress::default());
+        self.progress = progress.clone();
+        let repaint = ctx.clone();
         self.start(ctx, State::Downloading, move || {
-            download_release(&release).map(State::Downloaded)
+            download_release(&release, &progress, &repaint)
         });
     }
 
@@ -147,31 +188,127 @@ fn version(tag: &str) -> Option<[u32; 3]> {
 }
 
 fn check_release() -> Result<State, String> {
-    // The in-app update replaces VILauncher.exe on Windows and the .app on macOS. Linux
-    // updates from the Releases page, so it is never offered another system's download.
-    if !cfg!(any(windows, target_os = "macos")) {
-        return Ok(State::Current);
-    }
-    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
-    let response = agent()
-        .get(&url)
-        .set("Accept", "application/vnd.github+json")
-        .call();
-    let release: Release = match response {
-        Ok(response) => response.into_json().map_err(|error| error.to_string())?,
-        Err(ureq::Error::Status(404, _)) => return Ok(State::Current),
-        Err(error) => return Err(error.to_string()),
+    let release = match manifest_release()? {
+        Lookup::Found(release) => release,
+        Lookup::Limited(until) => return Ok(State::Limited(until)),
+        Lookup::Missing => match api_release()? {
+            Lookup::Found(release) => release,
+            Lookup::Limited(until) => return Ok(State::Limited(until)),
+            Lookup::Missing => return Ok(State::Current),
+        },
     };
     let available = version(&release.tag_name)
         .ok_or(msg_str!("The release tag is not a supported version."))?;
     let current =
         version(env!("CARGO_PKG_VERSION")).ok_or(msg_str!("The installed version is invalid."))?;
     // A release without this system's download is not offered (a macOS build may follow later).
-    if available > current && pick_asset(&release, ASSET).is_ok() {
+    // Linux updates from the release's page (see [`SELF_UPDATE`]), so any newer release is.
+    if available > current && (!SELF_UPDATE || pick_asset(&release, ASSET).is_ok()) {
         Ok(State::Available(release))
     } else {
         Ok(State::Current)
     }
+}
+
+/// What a source says of the latest release.
+enum Lookup {
+    Found(Release),
+    /// No release, or (for the manifest) none it can describe: the next source is asked.
+    Missing,
+    /// GitHub limits requests from this network until this time (Unix seconds).
+    Limited(u64),
+}
+
+#[derive(Deserialize)]
+struct Manifest {
+    tag_name: String,
+    assets: Vec<ManifestAsset>,
+}
+
+#[derive(Deserialize)]
+struct ManifestAsset {
+    name: String,
+    size: u64,
+    sha256: String,
+}
+
+/// The release a `latest.json` describes; `None` when it is not one.
+fn parse_manifest(bytes: &[u8]) -> Option<Release> {
+    let manifest: Manifest = serde_json::from_slice(bytes).ok()?;
+    version(&manifest.tag_name)?;
+    Some(Release {
+        tag_name: manifest.tag_name,
+        assets: manifest
+            .assets
+            .into_iter()
+            .map(|asset| {
+                let hex = asset.sha256.len() == 64
+                    && asset.sha256.bytes().all(|byte| byte.is_ascii_hexdigit());
+                Asset {
+                    name: asset.name,
+                    size: asset.size,
+                    digest: hex.then(|| format!("sha256:{}", asset.sha256)),
+                }
+            })
+            .collect(),
+    })
+}
+
+/// The latest release's `latest.json`, from github.com (not the API: see [`MANIFEST`]).
+fn manifest_release() -> Result<Lookup, String> {
+    let url = format!("{RELEASES}/latest/download/{MANIFEST}");
+    match agent().get(&url).call() {
+        Ok(response) => {
+            let mut bytes = Vec::new();
+            response
+                .into_reader()
+                .take(MAX_ANSWER)
+                .read_to_end(&mut bytes)
+                .map_err(|error| error.to_string())?;
+            // A manifest this version cannot read is left to the API.
+            Ok(parse_manifest(&bytes).map_or(Lookup::Missing, Lookup::Found))
+        }
+        Err(ureq::Error::Status(status, response)) => {
+            let header = |name: &str| response.header(name).map(str::to_owned);
+            Ok(
+                match crate::github::limit_of(status, header, "", crate::github::now()) {
+                    Some(until) => Lookup::Limited(until),
+                    // No release yet, one made before the manifest (404), or a hiccup: the API.
+                    None => Lookup::Missing,
+                },
+            )
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// The latest release from GitHub's API, for releases without a manifest.
+fn api_release() -> Result<Lookup, String> {
+    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
+    match crate::github::get(&url, MAX_ANSWER) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Lookup::Found)
+            .map_err(|error| error.to_string()),
+        Err(crate::github::Error::Status(404)) => Ok(Lookup::Missing),
+        Err(crate::github::Error::Limited(until)) => Ok(Lookup::Limited(until)),
+        Err(crate::github::Error::Status(status)) => Err(msg!(
+            "GitHub answered the update check with an error (HTTP {status})."
+        )),
+        Err(crate::github::Error::TooLarge) => {
+            Err(msg_str!("GitHub’s answer to the update check was too large.").into())
+        }
+        Err(crate::github::Error::Other(error)) => Err(error),
+    }
+}
+
+/// What the window says while GitHub limits requests from this network: the minutes left,
+/// counted each time the window asks, so it stays true.
+pub fn limit_message(until: u64, now: u64) -> String {
+    if until <= now {
+        return msg_str!("GitHub was limiting requests from your network. Try again now, or download the update from the releases page.").into();
+    }
+    let minutes = (until - now).div_ceil(60);
+    msg!("GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.")
 }
 
 /// The asset for this system in a release, or a message saying there is none.
@@ -183,7 +320,9 @@ fn pick_asset<'a>(release: &'a Release, asset_name: &str) -> Result<&'a Asset, S
         .ok_or_else(|| msg!("This release has no {file} download.", file = asset_name))
 }
 
-fn download_release(release: &Release) -> Result<DownloadedUpdate, String> {
+/// Downloads the release's file for this system: `Downloaded`, or `Limited` while GitHub
+/// refuses for now.
+fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result<State, String> {
     let asset = pick_asset(release, ASSET)?;
     let digest = asset
         .digest
@@ -195,17 +334,32 @@ fn download_release(release: &Release) -> Result<DownloadedUpdate, String> {
     if asset.size == 0 || asset.size > MAX_BYTES {
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
+    // github.com's download link, never the API's asset endpoint, which the API's limit counts.
     let url = format!("{RELEASES}/download/{}/{ASSET}", release.tag_name);
-    let response = agent()
-        .get(&url)
-        .call()
-        .map_err(|error| error.to_string())?;
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .take(asset.size + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+    let response = match agent().get(&url).call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(status, response)) => {
+            let header = |name: &str| response.header(name).map(str::to_owned);
+            return match crate::github::limit_of(status, header, "", crate::github::now()) {
+                Some(until) => Ok(State::Limited(until)),
+                None => Err(ureq::Error::Status(status, response).to_string()),
+            };
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    progress.total.store(asset.size, Ordering::Relaxed);
+    let reader = response.into_reader().take(asset.size + 1);
+    let mut told = 0u64;
+    let step = (asset.size / 100).max(1);
+    let bytes = read_counting(reader, asset.size, |got| {
+        progress.got.store(got, Ordering::Relaxed);
+        // The window hears of it about every 1%, not for every chunk.
+        if got - told >= step {
+            told = got;
+            ctx.request_repaint();
+        }
+    })
+    .map_err(|error| error.to_string())?;
     if !matches_asset(&bytes, asset.size, digest) {
         return Err(
             msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),
@@ -222,11 +376,32 @@ fn download_release(release: &Release) -> Result<DownloadedUpdate, String> {
         let _ = fs::remove_file(temporary);
         return Err(error.to_string());
     }
-    Ok(DownloadedUpdate {
+    Ok(State::Downloaded(DownloadedUpdate {
         path: executable,
         size: asset.size,
         digest: digest.to_owned(),
-    })
+    }))
+}
+
+/// Reads `reader` to its end, telling `got` the bytes so far after each chunk. An
+/// interrupted read is tried again, as `read_to_end` does.
+fn read_counting(
+    mut reader: impl Read,
+    size: u64,
+    mut got: impl FnMut(u64),
+) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(size as usize);
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let read = match reader.read(&mut chunk) {
+            Ok(0) => return Ok(bytes),
+            Ok(read) => read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        bytes.extend_from_slice(&chunk[..read]);
+        got(bytes.len() as u64);
+    }
 }
 
 /// Replaces the running launcher and starts the new one. Windows: the
@@ -338,10 +513,8 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
         .file_name()
         .ok_or("The app bundle has no name.")?
         .to_owned();
-    let backup = parent.join(format!(
-        ".{}.previous",
-        name.to_string_lossy().trim_end_matches(".app")
-    ));
+    let stem = name.to_string_lossy().trim_end_matches(".app").to_owned();
+    let backup = parent.join(format!(".{stem}.previous"));
     let source = fs::File::open(&update.path).map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();
     source
@@ -385,54 +558,52 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
         return Err("The update's app bundle holds no program.".into());
     }
 
-    // Into place beside the bundle, then swap with renames.
-    let target = parent.join(&name);
-    if let Err(error) = copy_bundle(&staged_app, &target) {
+    // Into place beside the bundle under its own hidden name (never the bundle's own path,
+    // which `ditto` would merge into and a failed swap would then delete), then swap with
+    // renames.
+    let target = parent.join(format!(".{stem}.incoming.app"));
+    if parent_is_read_only(&parent) {
+        // A bundle owned by another user: ask for an administrator to do the same steps.
+        let script = format!(
+            "rm -rf {target} && /usr/bin/ditto {staged} {target} && rm -rf {bundle} && mv {target} {bundle}",
+            target = quoted(&target),
+            staged = quoted(&staged_app),
+            bundle = quoted(&bundle),
+        );
+        let script = script.replace('\\', "\\\\").replace('"', "\\\"");
+        let status = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                &format!("do shell script \"{script}\" with administrator privileges"),
+            ])
+            .status()
+            .map_err(|error| {
+                format!("{error} (the update is ready in {})", staged_app.display())
+            })?;
+        if !status.success() {
+            return Err(format!(
+                "macOS did not allow replacing the app. Move it to a folder you own, or install the update from {} yourself.",
+                staged_app.display()
+            ));
+        }
+    } else {
         let _ = fs::remove_dir_all(&target);
-        return Err(format!("Could not put the update in place: {error}"));
-    }
-    clear_quarantine(&target);
-    let swap = |target: &PathBuf| -> Result<(), String> {
-        let _ = fs::remove_dir_all(&backup);
-        fs::rename(&bundle, &backup)
-            .map_err(|error| format!("Could not move the running launcher aside: {error}"))?;
-        if let Err(error) = fs::rename(target, &bundle) {
-            let _ = fs::rename(&backup, &bundle);
+        if let Err(error) = copy_bundle(&staged_app, &target) {
+            let _ = fs::remove_dir_all(&target);
             return Err(format!("Could not put the update in place: {error}"));
         }
-        Ok(())
-    };
-    match swap(&target) {
-        Ok(()) => {}
-        Err(_error) if parent_is_read_only(&parent) => {
-            // A mounted DMG or a bundle owned by another user: ask for an administrator.
-            let script = format!(
-                "rm -rf {} && mv {} {} && rm -rf {}",
-                quoted(&bundle),
-                quoted(&target),
-                quoted(&bundle),
-                quoted(&backup)
-            );
-            let script = script.replace('\\', "\\\\").replace('"', "\\\"");
-            let status = std::process::Command::new("/usr/bin/osascript")
-                .args([
-                    "-e",
-                    &format!("do shell script \"{script}\" with administrator privileges"),
-                ])
-                .status()
-                .map_err(|error| {
-                    format!("{error} (the update is ready in {})", target.display())
-                })?;
-            if !status.success() {
-                return Err(format!(
-                    "macOS did not allow replacing the app. Move it to a folder you own, or install the update from {} yourself.",
-                    target.display()
-                ));
-            }
-        }
-        Err(error) => {
+        clear_quarantine(&target);
+        let _ = fs::remove_dir_all(&backup);
+        if let Err(error) = fs::rename(&bundle, &backup) {
             let _ = fs::remove_dir_all(&target);
-            return Err(error);
+            return Err(format!(
+                "Could not move the running launcher aside: {error}"
+            ));
+        }
+        if let Err(error) = fs::rename(&target, &bundle) {
+            let _ = fs::rename(&backup, &bundle);
+            let _ = fs::remove_dir_all(&target);
+            return Err(format!("Could not put the update in place: {error}"));
         }
     }
     let started = std::process::Command::new("/usr/bin/open")
@@ -565,4 +736,70 @@ fn rejects_changed_or_truncated_downloads() {
     assert!(matches_asset(b"abc", 3, known));
     assert!(!matches_asset(b"abd", 3, known));
     assert!(!matches_asset(b"abc", 4, known));
+}
+
+#[cfg(test)]
+#[test]
+fn a_download_read_goes_on_after_an_interruption() {
+    /// Gives each part in turn to one read: bytes, an interruption, or an error.
+    struct Flaky {
+        parts: Vec<std::io::Result<Vec<u8>>>,
+    }
+    impl Read for Flaky {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.parts.is_empty() {
+                return Ok(0);
+            }
+            let part = self.parts.remove(0)?;
+            out[..part.len()].copy_from_slice(&part);
+            Ok(part.len())
+        }
+    }
+    let interrupted = || Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+    let reader = Flaky {
+        parts: vec![
+            interrupted(),
+            Ok(b"ab".to_vec()),
+            interrupted(),
+            Ok(b"c".to_vec()),
+        ],
+    };
+    let mut seen = Vec::new();
+    let bytes = read_counting(reader, 3, |got| seen.push(got)).unwrap();
+    assert_eq!(bytes, b"abc");
+    assert_eq!(seen, [2, 3]);
+
+    let broken = Flaky {
+        parts: vec![Ok(b"a".to_vec()), Err(std::io::Error::other("reset"))],
+    };
+    assert!(read_counting(broken, 3, |_| {}).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn the_manifest_describes_the_release_as_the_api_does() {
+    let digest = "ab".repeat(32);
+    let manifest = format!(
+        r#"{{"version":"9.1.0","tag_name":"v9.1.0","assets":[
+            {{"name":"VILauncher.exe","size":12,"sha256":"{digest}","url":"{RELEASES}/download/v9.1.0/VILauncher.exe"}},
+            {{"name":"VILauncher-macos.app.tar.gz","size":34,"sha256":"not hex"}}]}}"#
+    );
+    let release = parse_manifest(manifest.as_bytes()).unwrap();
+    assert_eq!(release.tag_name, "v9.1.0");
+    assert_eq!(release.assets[0].name, "VILauncher.exe");
+    assert_eq!(release.assets[0].size, 12);
+    assert_eq!(release.assets[0].digest, Some(format!("sha256:{digest}")));
+    // A checksum that is not one is dropped, so that download is refused.
+    assert_eq!(release.assets[1].digest, None);
+    // Not a manifest, or a tag that is not a version: the API is asked instead.
+    assert!(parse_manifest(b"<html>").is_none());
+    assert!(parse_manifest(br#"{"tag_name":"nightly","assets":[]}"#).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn the_limit_message_counts_the_minutes_left() {
+    assert!(limit_message(1_000 + 61, 1_000).contains("Try again in 2 min"));
+    assert!(limit_message(1_000 + 5, 1_000).contains("Try again in 1 min"));
+    assert!(limit_message(1_000, 1_000).contains("Try again now"));
 }

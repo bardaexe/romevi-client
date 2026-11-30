@@ -2,7 +2,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    io::Read,
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
@@ -109,31 +108,18 @@ fn fetch(key: &Key) -> Result<Notes, String> {
     }
     let endpoint =
         format!("https://api.github.com/repos/{repo}/compare/{base}...{head}?per_page=100");
-    let response = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .redirects(0)
-        .build()
-        .get(&endpoint)
-        .set("User-Agent", "VILauncher")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| {
-            match e {
-                ureq::Error::Status(403 | 429, _) => "rateLimit",
-                ureq::Error::Status(404 | 422, _) => "missingBase",
-                _ => "error",
-            }
-            .to_string()
-        })?;
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .take(2_000_001)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "error")?;
-    if bytes.len() > 2_000_000 {
-        return Err("unavailable".into());
-    }
+    // Through `github`: it sends the last answer's ETag and waits out GitHub's rate limit
+    // instead of asking again.
+    let bytes = crate::github::get(&endpoint, 2_000_000).map_err(|e| {
+        use crate::github::Error;
+        match e {
+            Error::Limited(_) | Error::Status(403 | 429) => "rateLimit",
+            Error::Status(404 | 422) => "missingBase",
+            Error::TooLarge => "unavailable",
+            _ => "error",
+        }
+        .to_string()
+    })?;
     let data: Compare = serde_json::from_slice(&bytes).map_err(|_| "error")?;
     summarize(repo, base, head, data)
 }

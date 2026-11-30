@@ -88,6 +88,15 @@ export default {
     restart: "Uruchom ponownie",
     failed: "Nie udało się zaktualizować do {tag}",
     page: "Strona pobierania",
+    /** GitHub limits requests from the player's network; {time} is when it stops. */
+    limited: "GitHub ogranicza teraz żądania z Twojej sieci. Spróbuj ponownie po {time} albo pobierz aktualizację ze strony wydań.",
+    preparing: "Przygotowywanie aktualizacji…",
+    fetching: "Pobieranie aktualizacji…",
+    installing: "Instalowanie aktualizacji…",
+    restarting: "Ponowne uruchamianie…",
+    unfinished: "Aktualizacja nie została ukończona",
+    progress: "{got} z {total}",
+    notNow: "Nie teraz",
   },
   /** Kilka projektów naraz: zaznaczenie, jego kolejka i „Zaktualizuj wszystkie”. */
   bulk: {
