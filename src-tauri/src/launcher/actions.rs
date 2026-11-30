@@ -113,6 +113,25 @@ pub(crate) enum Action {
     SetAgentAccess {
         enabled: bool,
     },
+    /// The community benchmark's issue for one recorded session (bench.rs): the payload and
+    /// the link. Nothing is sent; the window opens the link.
+    BenchShare {
+        repo: String,
+        at: u64,
+        log: bool,
+    },
+    /// Saves the project's last job log, scrubbed, to drag into the issue, and shows it.
+    BenchSaveLog {
+        repo: String,
+    },
+    /// "Players with a card like yours" for a project, from the published aggregate.
+    BenchCommunity {
+        repo: String,
+    },
+    /// No question when a session ends.
+    SetNeverAskShare {
+        value: bool,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -594,6 +613,75 @@ impl App {
             }
             Action::SetAgentAccess { enabled } => {
                 self.saved.agent_access = enabled;
+                Value::Null
+            }
+            Action::BenchShare { repo, at, log } => {
+                let p = self.project(&repo)?;
+                let record = self
+                    .saved
+                    .play_stats
+                    .sessions(&project_key(&p.repo))
+                    .into_iter()
+                    .find(|r| r.at == at)
+                    .ok_or(msg_str!("That session is no longer recorded."))?;
+                let (session, pc) = crate::bench::from_record(&record).ok_or(msg_str!(
+                    "This session's build was not recorded, so it cannot be shared."
+                ))?;
+                let key = crate::bench::project_key(&p.repo, !p.custom);
+                let payload = crate::bench::payload(&session, &pc, &key, log, &self.private_text());
+                // The same rules the benchmark's Action applies: a payload it would refuse
+                // is not offered (a measurement bug, not the player's doing).
+                let text = serde_json::to_string(&payload).map_err(|error| error.to_string())?;
+                if let Err(refusal) = crate::bench::validate_text(&text) {
+                    let reason = refusal.detail;
+                    return Err(msg!("This session can't be shared: {reason}."));
+                }
+                serde_json::to_value(crate::bench::share(&payload))
+                    .map_err(|error| error.to_string())?
+            }
+            Action::BenchSaveLog { repo } => {
+                let p = self.project(&repo)?;
+                let path =
+                    crate::bench::save_log(&workspace(), &slug(&p.repo), &self.private_text())?;
+                // Shown in the file manager, ready to drag into the issue.
+                let _ = reveal(&path);
+                Value::String(path.display().to_string())
+            }
+            Action::BenchCommunity { repo } => {
+                let p = self.project(&repo)?;
+                let sessions = self.saved.play_stats.sessions(&project_key(&p.repo));
+                let last = sessions.last();
+                let wanted = crate::bench::Wanted {
+                    rt: last.and_then(|r| r.cfg.rt),
+                    up: last.and_then(|r| r.cfg.up.clone()),
+                    fg: last.and_then(|r| r.cfg.fg),
+                    run: last.and_then(|r| r.run.clone()),
+                };
+                let build = build_identity(&p).or_else(|| last.and_then(|r| r.b.clone()));
+                let gpu = self
+                    .system
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|s| crate::system::main_gpu(&s.gpus).map(|g| g.name.clone()));
+                let ctx = self.ctx.clone();
+                let (aggregate, fetching) =
+                    crate::bench::aggregate(&workspace().join("bench"), move || {
+                        ctx.request_repaint()
+                    });
+                let mut view = crate::bench::community(
+                    aggregate.as_deref(),
+                    &crate::bench::project_key(&p.repo, !p.custom),
+                    build.as_deref(),
+                    gpu.as_deref(),
+                    &wanted,
+                    std::env::consts::OS,
+                );
+                view.fetching = fetching;
+                serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::SetNeverAskShare { value } => {
+                self.saved.never_ask_share = value;
                 Value::Null
             }
             Action::Acknowledge { id } => {

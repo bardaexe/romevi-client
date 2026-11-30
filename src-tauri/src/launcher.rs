@@ -196,6 +196,9 @@ pub(crate) struct Saved {
     save_protection: bool,
     /// Let AI agents read logs and, when the player confirms each step, apply patches. Off by default.
     agent_access: bool,
+    /// No question when a session ends whether to share it (sharing stays a click). Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    never_ask_share: bool,
     /// Keyboard keys drive the game's controller controls (controller_keys.rs). Off by default.
     controller_keys_on: bool,
     /// The key the player chose for a controller control, by control id; absent: the layer's own.
@@ -5409,14 +5412,7 @@ fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_recor
         os: std::env::consts::OS.to_owned(),
         osb: system.and_then(|s| s.os_version.clone()),
         gpu: gpu.map(|g| g.name.clone()),
-        gvend: match gpu.map(|g| g.vendor) {
-            Some(Vendor::Nvidia) => "nvidia",
-            Some(Vendor::Amd) => "amd",
-            Some(Vendor::Intel) => "intel",
-            Some(Vendor::Apple) => "apple",
-            _ => "other",
-        }
-        .to_owned(),
+        gvend: crate::bench::vendor_word(gpu.map_or(Vendor::Other, |g| g.vendor)).to_owned(),
         drv: system.zip(gpu).and_then(|(s, g)| s.driver_of(&g.name)),
         vram: gpu.and_then(|g| g.vram_gb).map(|gb| gb.round() as u32),
         ram: system.and_then(|s| s.ram_gb).map(|gb| gb.round() as u32),

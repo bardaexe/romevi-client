@@ -3,6 +3,8 @@ import { Toaster } from "sonner"
 import { Sidebar } from "@/components/shell/sidebar"
 import { WindowControls } from "@/components/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ShareDialog } from "@/features/bench/share-dialog"
+import { useSharePrompt } from "@/features/bench/share-prompt"
 import { Dialogs } from "@/features/dialogs/dialogs"
 import { useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
@@ -16,6 +18,7 @@ export function App() {
   const ready = useStore((s) => s.snap !== null)
   const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const view = useStore((s) => s.view)
+  useSharePrompt()
   useEffect(() => {
     let off: (() => void) | undefined
     void getBackend().then(async (b) => {
@@ -42,6 +45,7 @@ export function App() {
         </main>
       </div>
       <Dialogs />
+      <ShareDialog />
       <Toaster
         position="bottom-right"
         theme="dark"

@@ -11,6 +11,7 @@
 mod i18n;
 mod addons;
 mod backgrounds;
+mod bench;
 mod brand;
 mod build_activity;
 mod build_zip;

@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Copy, Download, Square, Trash2, Wrench } fro
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { SessionReports } from "@/features/bench/session-report"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { copyText, getBackend, openUrl, saveFile } from "@/lib/api"
@@ -204,6 +205,7 @@ export function ActivityTab({ project }: { project: Project }) {
       >
         {lines.length ? shown.map((b) => <LogBlock key={b.key} text={b.text} />) : <span className="text-fg-4">{t("library.activity.empty")}</span>}
       </pre>
+      <SessionReports project={project} />
     </div>
   )
 }

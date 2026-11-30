@@ -264,6 +264,8 @@ struct SettingsView {
     skip_update_warning: bool,
     save_protection: bool,
     agent_access: bool,
+    /// No question when a session ends whether to share it.
+    never_ask_share: bool,
     controller_keys: ControllerKeysView,
     mods: Option<ModsView>,
     acknowledged: Vec<String>,
@@ -477,6 +479,7 @@ impl App {
                 skip_update_warning: self.saved.skip_update_warning,
                 save_protection: self.saved.save_protection,
                 agent_access: self.saved.agent_access,
+                never_ask_share: self.saved.never_ask_share,
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
                 acknowledged: self.saved.acknowledged.clone(),

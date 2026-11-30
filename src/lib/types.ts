@@ -310,6 +310,8 @@ export interface Snapshot {
     controller_keys: ControllerKeys
     /** VIctory-NVIDIA's mods folder; null where there is none (off Windows). */
     mods: ModsView | null
+    /** Off by default: on, no prompt to share a session when one ends (sharing stays a click on its report). */
+    never_ask_share?: boolean
   }
   files: {
     chosen: boolean
@@ -534,6 +536,10 @@ export type Action =
   | { type: "clear_previous"; repo: string }
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
+  | { type: "bench_share"; repo: string; at: number; log: boolean }
+  | { type: "bench_save_log"; repo: string }
+  | { type: "bench_community"; repo: string }
+  | { type: "set_never_ask_share"; value: boolean }
 
 export interface UpdateNotes {
   base: string
@@ -544,4 +550,45 @@ export interface UpdateNotes {
   partial: boolean
   category: "maintenance" | "other"
   commits: { sha: string; title: string; parent_count: number }[]
+}
+
+// --- Community benchmark (src-tauri/src/bench.rs, src-tauri/src/session_record.rs) ---
+
+/** The share dialog's issue: the payload and the link (bench.rs `Share`). */
+export interface BenchShare {
+  title: string
+  payload: string
+  pretty: string
+  url: string
+  /** The link carries the payload; false: the form asks for the clipboard's. */
+  in_link: boolean
+}
+
+export interface BenchBucket {
+  build: string
+  yours: boolean
+  cfg: { rt: boolean | null; up: string | null; fg: boolean | null; run: string | null; os: string | null }
+  gpu: string
+  n: number
+  pcs: number
+  level: "none" | "early" | "full"
+  fps: { med: number; iqr: [number, number]; p1: number; n: number } | null
+  hours: number | null
+  crashes_per_hour: number | null
+  mem: { ram_med: number | null; ram_p90: number | null; vram_med: number | null; vram_p90: number | null; vram_limit_share: number | null } | null
+  tel: { ttff_med: number | null; pcache_hit_med: number | null; prefused_share: number | null; devrm_per_hour: number | null; dips_per_hour_med: number | null } | null
+  /** Known problems by share of contributors; null when the bucket has no numbers. */
+  kp: Record<string, number> | null
+}
+
+/** "Players with a card like yours" for one project (bench.rs `CommunityView`). */
+export interface CommunityView {
+  status: "missing" | "ready"
+  fetching: boolean
+  generated: string | null
+  threshold: { early: number; accounts: number; pcs: number }
+  your_class: string | null
+  matched: "model" | "tier" | null
+  yours: number | null
+  classes: { gpu: string; rows: BenchBucket[] }[]
 }

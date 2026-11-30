@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react"
+import { NeverAskShareRow } from "@/features/bench/never-ask-row"
 import { ExternalLink, FolderOpen, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Segmented } from "@/components/ui/segmented"
@@ -65,6 +66,7 @@ export function SettingsView() {
           <Row label={t("settings.privacy.screenshot")} hint={t("settings.privacy.screenshotHint")}>
             <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
           </Row>
+          <NeverAskShareRow />
         </Group>
 
         {screenshot ? (
