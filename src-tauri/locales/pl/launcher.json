@@ -199,5 +199,11 @@
   "That session is no longer recorded.": "Ta sesja nie jest już zapisana.",
   "There is no log for this project yet.": "Ten projekt nie ma jeszcze dziennika.",
   "This session can't be shared: {reason}.": "Nie można udostępnić tej sesji: {reason}.",
-  "This session's build was not recorded, so it cannot be shared.": "Kompilacja tej sesji nie została zapisana, więc nie można jej udostępnić."
+  "This session's build was not recorded, so it cannot be shared.": "Kompilacja tej sesji nie została zapisana, więc nie można jej udostępnić.",
+  "No project was chosen.": "Nie wybrano żadnego projektu.",
+  "It is not installed by VILauncher.": "Nie został zainstalowany przez VILauncher.",
+  "There is no update for it.": "Nie ma dla niego aktualizacji.",
+  "It has no shaders to warm up.": "Nie ma shaderów do przygotowania.",
+  "It is already installed.": "Jest już zainstalowany.",
+  "It was not marked as trusted.": "Nie został oznaczony jako zaufany."
 }

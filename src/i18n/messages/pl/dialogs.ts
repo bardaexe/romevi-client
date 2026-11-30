@@ -110,4 +110,25 @@ export default {
     },
     accept: "Ufam autorowi tego projektu i chcę kompilować i uruchamiać jego kod.",
   },
+  /** Przed działaniem na wielu projektach (bulk-dialog.tsx). */
+  bulk: {
+    title: {
+      install: "Zainstalować te projekty?",
+      update: "Zaktualizować te projekty?",
+      warm: "Przygotować shadery tych projektów?",
+      uninstall: "Odinstalować te projekty?",
+    },
+    description: {
+      install: "Po kolei każdy jest pobierany i kompilowany: jego skrypty kompilacji i kod działają na tym PC, a każda kompilacja trwa kilka minut. Jeśli jeden się nie powiedzie, pozostałe będą kontynuowane.",
+      update: "Po kolei każdy jest ponownie pobierany i kompilowany: jego skrypty kompilacji i kod działają na tym PC, a każda kompilacja trwa kilka minut. Każda poprzednia kompilacja zostaje zachowana, więc można ją raz przywrócić. Niezatwierdzone zmiany w folderze projektu są najpierw zapisywane jako plik łatki. Twoje zapisy gry pozostają nietknięte. Jeśli jeden się nie powiedzie, pozostałe będą kontynuowane.",
+      warm: "Po kolei każdy projekt tłumaczy shadery gry do swojej pamięci podręcznej. Za pierwszym razem zajmuje to kilka minut na projekt, a z włączonymi potokami GPU nawet godziny.",
+      uninstall: "Zostaną usunięte pobrane pliki, kompilacja i pamięć podręczna shaderów każdego projektu. Twoje zapisy gry zostaną, a projekty możesz później zainstalować ponownie.",
+    },
+    remove: "Usuń {name} z listy",
+    back: "Wstecz",
+    trust: {
+      body: "Niektóre z nich nigdy nie były instalowane. Instalacja pobiera kod źródłowy każdego z nich, kompiluje go i uruchamia na twoim PC z uprawnieniami twojego konta. VILauncher nie sprawdza żadnego projektu ani za niego nie ręczy.",
+      accept: "Ufam autorom tych projektów i chcę kompilować i uruchamiać ich kod.",
+    },
+  },
 } as const
