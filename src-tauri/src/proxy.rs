@@ -169,7 +169,7 @@ mod tests {
 
         // Neither the address nor a password set by the player reaches a report.
         std::env::set_var("all_proxy", "http://bob:hunter2@proxy.example:3128");
-        let private = crate::report::private_paths(std::path::Path::new("workspace"));
+        let private = crate::report::private_text(std::path::Path::new("workspace"), []);
         let line = format!("via {address} and http://bob:hunter2@proxy.example:3128");
         let scrubbed = crate::report::scrub(&line, &private);
         for secret in [address.as_str(), "hunter2", "bob", "proxy.example"] {

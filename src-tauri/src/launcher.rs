@@ -215,6 +215,17 @@ impl Saved {
     pub(crate) fn proxy_url(&self) -> &str {
         &self.proxy_url
     }
+
+    /// The folders the player chose (install, cache, saves, game), for
+    /// [`crate::report::private_text`]: none of them leaves the PC.
+    pub(crate) fn chosen_dirs(&self) -> Vec<String> {
+        vec![
+            self.install_dir.clone(),
+            self.cache_dir.clone(),
+            self.saves_dir.clone(),
+            self.game_dir.clone(),
+        ]
+    }
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
@@ -2331,6 +2342,14 @@ impl App {
             },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
+        // What the saved log must not hold: the folders the player chose, and a local program's.
+        let mut chosen = self.saved.chosen_dirs();
+        chosen.extend(
+            p.local_exe
+                .as_deref()
+                .and_then(|exe| Path::new(exe).parent())
+                .map(|dir| dir.to_string_lossy().into_owned()),
+        );
         std::thread::spawn(move || {
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
@@ -2398,7 +2417,16 @@ impl App {
                 let j = job.lock().unwrap();
                 (j.stage.clone(), j.log.clone())
             };
-            job_log::write(&workspace(), &slug(&p.repo), &final_stage, &output);
+            // The game folder the job used, which a fixer may have moved from the saved one.
+            chosen.push(launch.game_dir.to_string_lossy().into_owned());
+            let private = crate::report::private_text(&workspace(), chosen);
+            job_log::write(
+                &workspace(),
+                &slug(&p.repo),
+                &final_stage,
+                &output,
+                &private,
+            );
             if matches!(kind, Kind::Install | Kind::Uninstall | Kind::Rollback) {
                 let st = repo_state(&p);
                 repos.lock().unwrap().insert(p.repo.clone(), st);
