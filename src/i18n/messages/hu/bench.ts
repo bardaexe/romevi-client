@@ -161,6 +161,7 @@ export default {
     cfgFg: "képkocka-generálás",
     cfgRt: "sugárkövetés",
     cfgNative: "felskálázó nélkül",
+    cfgUpUnknown: "felskálázó nem ismert",
     trackerNote: "A fejlécben látható FPS a trackeré. Ezeket a játékosok indítói mérték.",
     readingsNote: "Az alsó 1% itt a renderelő méréseiből számolódik, nem egyes képkockákból.",
     updated: "Frissítve: {date}",

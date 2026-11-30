@@ -161,6 +161,7 @@ export default {
     cfgFg: "génération d’images",
     cfgRt: "ray tracing",
     cfgNative: "sans upscaler",
+    cfgUpUnknown: "upscaler inconnu",
     trackerNote: "La fréquence d’images de l’en-tête est celle du tracker. Celles-ci sont mesurées par les lanceurs des joueurs.",
     readingsNote: "Ici, le 1 % bas porte sur les mesures du moteur de rendu, pas sur des images isolées.",
     updated: "Mis à jour le {date}",

@@ -161,6 +161,7 @@ export default {
     cfgFg: "generación de fotogramas",
     cfgRt: "trazado de rayos",
     cfgNative: "sin escalador",
+    cfgUpUnknown: "escalador desconocido",
     trackerNote: "Los FPS de la cabecera son los del tracker. Estos los miden los launchers de los jugadores.",
     readingsNote: "Aquí el 1 % bajo es de las lecturas del renderizador, no de fotogramas sueltos.",
     updated: "Actualizado el {date}",

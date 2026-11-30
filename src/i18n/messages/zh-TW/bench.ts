@@ -161,6 +161,7 @@ export default {
     cfgFg: "畫格生成",
     cfgRt: "光線追蹤",
     cfgNative: "不使用超解析度",
+    cfgUpUnknown: "超解析度不明",
     trackerNote: "標題中的幀率來自追蹤網站。這些數據由玩家的啟動器測得。",
     readingsNote: "這裡的 1% 低值取自渲染器讀數，而不是單一畫格。",
     updated: "更新於 {date}",

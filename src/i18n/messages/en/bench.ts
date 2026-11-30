@@ -165,6 +165,7 @@ export default {
     cfgFg: "frame generation",
     cfgRt: "ray tracing",
     cfgNative: "no upscaler",
+    cfgUpUnknown: "upscaler not known",
     trackerNote: "The frame rate in the header is the tracker's. These are measured by players' launchers.",
     readingsNote: "1 % low here is of the renderer's readings, not of single frames.",
     updated: "Updated {date}",

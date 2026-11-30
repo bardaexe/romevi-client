@@ -161,6 +161,7 @@ export default {
     cfgFg: "geração de quadros",
     cfgRt: "ray tracing",
     cfgNative: "sem upscaler",
+    cfgUpUnknown: "upscaler desconhecido",
     trackerNote: "O FPS do cabeçalho é o do tracker. Estes são medidos pelos launchers dos jogadores.",
     readingsNote: "Aqui o 1 % mínimo vem das leituras do renderizador, não de quadros isolados.",
     updated: "Atualizado em {date}",

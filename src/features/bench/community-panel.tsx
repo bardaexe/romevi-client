@@ -117,7 +117,8 @@ function levelNote(b: BenchBucket, th: CommunityView["threshold"], t: ReturnType
 function cfgText(b: BenchBucket, t: ReturnType<typeof useT>) {
   const parts: string[] = []
   if (b.cfg.rt) parts.push(t("bench.community.cfgRt"))
-  parts.push(b.cfg.up && b.cfg.up !== "off" ? b.cfg.up : t("bench.community.cfgNative"))
+  // No upscaler switch from the launcher means not known (the build or its menu decides), not off.
+  parts.push(b.cfg.up == null ? t("bench.community.cfgUpUnknown") : b.cfg.up === "off" ? t("bench.community.cfgNative") : b.cfg.up)
   if (b.cfg.fg) parts.push(t("bench.community.cfgFg"))
   if (b.cfg.run) parts.push(b.cfg.run)
   return parts.join(", ")

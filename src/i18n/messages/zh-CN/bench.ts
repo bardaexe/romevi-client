@@ -161,6 +161,7 @@ export default {
     cfgFg: "帧生成",
     cfgRt: "光线追踪",
     cfgNative: "不使用超分辨率",
+    cfgUpUnknown: "超分辨率未知",
     trackerNote: "标题中的帧率来自追踪网站。这些数据由玩家的启动器测得。",
     readingsNote: "这里的 1% 低值取自渲染器读数，而不是单帧。",
     updated: "更新于 {date}",
