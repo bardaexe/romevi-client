@@ -505,7 +505,7 @@ impl Drop for Session {
 }
 
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
-fn renderer_fps(line: &str) -> Option<f64> {
+pub(crate) fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
     if !prefix.contains("victory_gpu::host") {
         return None;
