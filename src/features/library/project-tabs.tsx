@@ -6,6 +6,7 @@ import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ActivityTab } from "./activity-tab"
 import { GraphicsTab } from "./graphics-tab"
+import { ChangesTab } from "./changes-tab"
 import { LaunchTab } from "./launch-tab"
 import { NotesTab } from "./notes-tab"
 import { OverviewTab } from "./overview-tab"
@@ -15,6 +16,7 @@ const TABS = [
   { id: "overview", labelKey: "library.tabs.overview" },
   { id: "graphics", labelKey: "library.tabs.graphics" },
   { id: "launch", labelKey: "library.tabs.launch" },
+  { id: "changes", labelKey: "library.tabs.changes" },
   { id: "notes", labelKey: "library.tabs.notes" },
   { id: "activity", labelKey: "library.tabs.activity" },
 ] as const satisfies readonly { id: ProjectTab; labelKey: Key }[]
@@ -29,7 +31,7 @@ export function ProjectTabs({ project }: { project: Project }) {
   const running = useStore((s) => s.snap?.job.running || (s.snap?.active_builds ?? 0) > 0)
   const screenshot = useStore((s) => s.screenshot)
   const listRef = useRef<HTMLDivElement>(null)
-  const hidden = screenshot && (tab === "launch" || tab === "notes" || tab === "activity")
+  const hidden = screenshot && (tab === "launch" || tab === "notes" || tab === "activity" || tab === "changes")
   // Arrow keys move between tabs and open them (the WAI-ARIA tabs pattern, automatic activation).
   const onKey = (e: React.KeyboardEvent) => {
     const i = TABS.findIndex((x) => x.id === tab)
@@ -42,7 +44,7 @@ export function ProjectTabs({ project }: { project: Project }) {
   }
   return (
     <div className="max-w-[1280px] px-10 pb-16">
-      <div ref={listRef} role="tablist" aria-label={t("library.tabs.label")} onKeyDown={onKey} className="flex gap-8 border-b border-line">
+      <div ref={listRef} role="tablist" aria-label={t("library.tabs.label")} onKeyDown={onKey} className="flex flex-wrap gap-x-8 border-b border-line">
         {TABS.map((x) => (
           <button
             key={x.id}
@@ -82,6 +84,8 @@ export function ProjectTabs({ project }: { project: Project }) {
           <GraphicsTab project={project} />
         ) : tab === "launch" ? (
           <LaunchTab project={project} />
+        ) : tab === "changes" ? (
+          <ChangesTab project={project} />
         ) : tab === "notes" ? (
           <NotesTab project={project} />
         ) : (

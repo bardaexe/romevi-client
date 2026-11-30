@@ -68,6 +68,7 @@ export default {
     dontShow: "Ne plus afficher ce message",
   },
   tabs: {
+    changes: "Modifications",
     label: "Projet",
     overview: "Aperçu",
     graphics: "Graphismes",
@@ -76,6 +77,17 @@ export default {
     activity: "Activité",
     running: "En cours",
     hidden: "Masqué en mode capture d’écran.",
+  },
+  changes: {
+    installed: "Commit installé",
+    available: "Mise à jour disponible",
+    previous: "Build précédent",
+    noUpdate: "Aucune mise à jour proposée",
+    compare: "Comparer les commits sur GitHub",
+    releases: "Versions et journal des modifications",
+    hint: "Les liens ouvrent GitHub sans rien installer. L’historique peut être indisponible pour les autres hébergeurs ou les builds locaux.",
+    confirm: "Restaurer le build précédent ?",
+    restoreHint: "Cela échange le build installé et le précédent, sans restaurer de sauvegarde.",
   },
   overview: {
     changes: {

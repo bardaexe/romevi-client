@@ -68,6 +68,7 @@ export default {
     dontShow: "Ne jelenjen meg újra",
   },
   tabs: {
+    changes: "Változások",
     label: "Projekt",
     overview: "Áttekintés",
     graphics: "Grafika",
@@ -76,6 +77,17 @@ export default {
     activity: "Tevékenység",
     running: "Fut",
     hidden: "Képernyőkép módban elrejtve.",
+  },
+  changes: {
+    installed: "Telepített commit",
+    available: "Elérhető frissítés",
+    previous: "Előző verzió",
+    noUpdate: "Nincs elérhető frissítés",
+    compare: "Commitok összehasonlítása a GitHubon",
+    releases: "Kiadások és változásnapló",
+    hint: "A linkek a GitHubot nyitják meg, semmit nem telepítenek. Más szolgáltatóknál vagy helyi verzióknál a commitelőzmények nem mindig érhetők el.",
+    confirm: "Visszaállítod az előző verziót?",
+    restoreHint: "Ez felcseréli a telepített és az előző verziót. Mentett játékállást nem állít vissza.",
   },
   overview: {
     changes: {

@@ -68,6 +68,7 @@ export default {
     dontShow: "不再显示",
   },
   tabs: {
+    changes: "变更",
     label: "项目",
     overview: "概览",
     graphics: "图形",
@@ -76,6 +77,17 @@ export default {
     activity: "活动",
     running: "运行中",
     hidden: "截图模式下不显示。",
+  },
+  changes: {
+    installed: "已安装的提交",
+    available: "可用更新",
+    previous: "上一个构建版本",
+    noUpdate: "暂无可用更新",
+    compare: "在 GitHub 上比较提交",
+    releases: "发布版本与变更记录",
+    hint: "链接只打开 GitHub，不会安装任何内容。其他托管平台或本地构建版本可能没有提交历史。",
+    confirm: "还原上一个构建版本？",
+    restoreHint: "这会交换已安装版本和上一个构建版本，不会还原游戏存档。",
   },
   overview: {
     changes: {

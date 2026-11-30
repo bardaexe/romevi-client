@@ -68,6 +68,7 @@ export default {
     dontShow: "Não mostrar de novo",
   },
   tabs: {
+    changes: "Mudanças",
     label: "Projeto",
     overview: "Visão geral",
     graphics: "Gráficos",
@@ -76,6 +77,17 @@ export default {
     activity: "Atividade",
     running: "Em execução",
     hidden: "Oculto no Modo captura de tela.",
+  },
+  changes: {
+    installed: "Commit instalado",
+    available: "Atualização disponível",
+    previous: "Compilação anterior",
+    noUpdate: "Nenhuma atualização oferecida",
+    compare: "Comparar commits no GitHub",
+    releases: "Versões e changelog",
+    hint: "Os links abrem o GitHub sem instalar nada. O histórico de commits pode não estar disponível para outros servidores ou compilações locais.",
+    confirm: "Restaurar a compilação anterior?",
+    restoreHint: "Isso troca a compilação instalada pela anterior. Não restaura um save.",
   },
   overview: {
     changes: {

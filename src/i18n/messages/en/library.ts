@@ -71,6 +71,7 @@ export default {
     dontShow: "Don't show this again",
   },
   tabs: {
+    changes: "Changes",
     label: "Project",
     overview: "Overview",
     graphics: "Graphics",
@@ -79,6 +80,17 @@ export default {
     activity: "Activity",
     running: "Running",
     hidden: "Hidden in Screenshot mode.",
+  },
+  changes: {
+    installed: "Installed commit",
+    available: "Available update",
+    previous: "Previous build",
+    noUpdate: "No update offered",
+    compare: "Compare commits on GitHub",
+    releases: "Releases and changelog",
+    hint: "Links open GitHub without installing anything. Commit history may be unavailable for other hosts or local builds.",
+    confirm: "Restore previous build?",
+    restoreHint: "This swaps the installed and previous build. It does not restore a saved game.",
   },
   overview: {
     changes: {
