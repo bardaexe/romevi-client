@@ -365,31 +365,45 @@ pub(crate) fn payload(
             .map(|t| clean(t, max))
             .filter(|t| !t.is_empty())
     };
-    let ram_total = pc.ram_gb.unwrap_or(0.0);
-    let vram_total = pc.vram_gb.unwrap_or(0.0);
+    // The totals as the payload states them (whole GB within the schema's range): the peaks
+    // are checked against these, not against the unrounded ones.
+    let ram_total = pc.ram_gb.unwrap_or(0.0).round().clamp(1.0, MAX_RAM_GB);
+    let vram_total = pc.vram_gb.unwrap_or(0.0).round().clamp(0.0, MAX_VRAM_GB);
+    let len = session.len.min(MAX_SECONDS);
+    // A frame rate above the schema's 1000 (an uncapped menu) is counted as 1000.
+    let rate = |x: f64| round1(x).clamp(0.0, MAX_FPS);
     let fps = session.fps.as_ref().filter(|f| f.n > 0).map(|f| {
-        let (med, p5, p1) = (round1(f.med), round1(f.p5), round1(f.p1));
+        let (med, p5, p1) = (rate(f.med), rate(f.p5), rate(f.p1));
         // Rounding must keep the lows in order.
         let p5 = p5.min(med);
         Fps {
-            n: f.n,
-            t0: f.t0.min(session.len + 1),
+            n: f.n.min(MAX_COUNT),
+            t0: f.t0.min(len + 1).min(MAX_SECONDS),
             // The last reading counted is within the session (a second of slack).
-            t1: f.t1.max(f.t0).min(session.len + 1),
-            avg: round1(f.avg).max(0.0),
-            med: med.max(0.0),
-            p5: p5.max(0.0),
-            p1: p1.min(p5).max(0.0),
+            t1: f.t1.max(f.t0).min(len + 1).min(MAX_SECONDS),
+            avg: rate(f.avg),
+            med,
+            p5,
+            p1: p1.min(p5),
             bands: fix_bands(f.bands),
+            // Rounded down, so the reading-count check is never tighter than the measurement;
+            // under 0.01 s it says nothing.
             iv: f
                 .iv
-                .filter(|x| x.is_finite() && *x > 0.0 && *x <= 3600.0)
-                .map(|x| round1(x).max(0.1)),
+                .filter(|x| x.is_finite() && *x <= 3600.0)
+                .map(|x| (x * 100.0).floor() / 100.0)
+                .filter(|x| *x > 0.0),
         }
     });
     let gb = |x: Option<f64>, limit: f64| {
         x.filter(|x| x.is_finite() && *x >= 0.0)
             .map(|x| round1(x.min(limit)))
+    };
+    let count = |x: Option<u64>, max: u64| x.map(|x| x.min(max));
+    let seconds = |x: Option<f64>| {
+        x.filter(|x| x.is_finite() && *x >= 0.0)
+            .map(round1)
+            .filter(|x| *x <= MAX_TEL_SECONDS)
     };
     let ids = |list: &[String]| -> Vec<String> {
         list.iter()
@@ -403,6 +417,7 @@ pub(crate) fn payload(
         None => session.tel.dips.filter(|d| *d == 0),
         Some(f) => session.tel.dips.map(|d| d.min(f.n)),
     };
+    let tel = &session.tel;
     let cfg = &session.cfg;
     Payload {
         v: VERSION,
@@ -429,8 +444,8 @@ pub(crate) fn payload(
             _ => "other".to_string(),
         },
         drv: clean_opt(&pc.driver, 32),
-        vram: vram_total.round().clamp(0.0, 256.0) as u32,
-        ram: ram_total.round().clamp(1.0, 4096.0) as u32,
+        vram: vram_total as u32,
+        ram: ram_total as u32,
         cpu: pc
             .cpu
             .as_deref()
@@ -452,39 +467,35 @@ pub(crate) fn payload(
             msav: clean_opt(&cfg.msav, 16),
         },
         fps,
-        len: session.len,
+        len,
         exit: match session.exit.as_str() {
             e @ ("ok" | "crash" | "stopped" | "killed") => e.to_string(),
             _ => "unknown".to_string(),
         },
         mem: Mem {
-            ram: gb(session.mem.ram, ram_total.max(1.0) + 8.0),
+            ram: gb(session.mem.ram, ram_total + 8.0),
             vram: gb(session.mem.vram, vram_total + 0.5),
             vlim: session.mem.vlim,
         },
         tel: Tel {
-            rv: clean_opt(&session.tel.rv, 64),
+            rv: clean_opt(&tel.rv, 64),
             // A first frame after the session ended is a misreading: not known.
-            ttff: session
-                .tel
-                .ttff
-                .filter(|x| x.is_finite() && *x >= 0.0)
-                .map(round1)
-                .filter(|x| *x <= (session.len + 1) as f64),
+            ttff: seconds(tel.ttff).filter(|x| *x <= (len + 1) as f64),
+            shp: seconds(tel.shp),
+            pmade: count(tel.pmade, MAX_COUNT),
+            ploaded: count(tel.ploaded, MAX_COUNT),
+            prej: count(tel.prej, MAX_COUNT),
+            prefused: count(tel.prefused, MAX_COUNT),
+            mguard: count(tel.mguard, MAX_COUNT),
+            devrm: count(tel.devrm, MAX_DEVICE_LOST),
             // Dips are readings: none without readings, at most all of them.
             dips,
-            shp: session
-                .tel
-                .shp
-                .filter(|x| x.is_finite() && *x >= 0.0)
-                .map(round1),
-            ..session.tel.clone()
         },
         diag: Diag {
             kp: ids(&session.diag.kp),
             fix: ids(&session.diag.fix),
             agi: clean_opt(&session.diag.agi, 32),
-            sw: session.diag.sw,
+            sw: session.diag.sw.min(MAX_SWITCHES),
         },
         log,
     }
@@ -501,6 +512,15 @@ const BAND_FLOORS: [f64; 6] = [60.0, 30.0, 20.0, 10.0, 5.0, 0.0];
 const BAND_CEILINGS: [f64; 6] = [1000.0, 60.0, 30.0, 20.0, 10.0, 5.0];
 /// Tolerance for values rounded to one decimal.
 const ROUNDING: f64 = 0.05 + 1e-9;
+/// The schema's upper bounds that a measurement can exceed (`payload` keeps within them).
+const MAX_FPS: f64 = 1000.0;
+const MAX_RAM_GB: f64 = 4096.0;
+const MAX_VRAM_GB: f64 = 256.0;
+const MAX_SECONDS: u64 = 31_536_000;
+const MAX_TEL_SECONDS: f64 = 86_400.0;
+const MAX_COUNT: u64 = 10_000_000;
+const MAX_DEVICE_LOST: u64 = 1000;
+const MAX_SWITCHES: u32 = 1000;
 
 /// Why the Action would refuse a payload: its code (as in the shared fixtures' names,
 /// `invalid/<code>--<name>.json`) and a detail in English, for logs and tests.
@@ -641,10 +661,31 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
                     format!("{at} has a field that bench-v1 does not define"),
                 );
             }
-            for (key, sub) in properties.into_iter().flatten() {
+            // In the schema's document order, as the Action walks it (serde_json's map is
+            // sorted by key): `required` lists every property in that order.
+            let order: Vec<&str> = schema
+                .get("required")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .chain(
+                    properties
+                        .into_iter()
+                        .flat_map(|p| p.keys().map(String::as_str)),
+                )
+                .collect();
+            let mut walked = std::collections::BTreeSet::new();
+            for key in order {
+                if !walked.insert(key) {
+                    continue;
+                }
+                let Some(sub) = properties.and_then(|p| p.get(key)) else {
+                    continue;
+                };
                 if let Some(v) = map.get(key) {
                     let inner = if path.is_empty() {
-                        key.clone()
+                        key.to_string()
                     } else {
                         format!("{path}.{key}")
                     };
@@ -1179,25 +1220,18 @@ pub(crate) fn gpu_model(name: &str) -> String {
         "RTX", "GTX", "GT", "RX", "XT", "XTX", "GRE", "Ti", "Super", "Laptop", "Arc", "Pro", "Max",
         "Ultra",
     ];
-    let mut text = name.to_string();
-    for mark in ["®", "™", "©"] {
-        text = text.replace(mark, "");
-    }
-    for mark in ["(r)", "(tm)", "(c)"] {
-        while let Some(at) = text.to_ascii_lowercase().find(mark) {
-            text.replace_range(at..at + mark.len(), "");
-        }
-    }
+    // One pass each, in lib/gpu.mjs's order.
+    static MARKS: OnceLock<regex::Regex> = OnceLock::new();
+    let marks = MARKS.get_or_init(|| regex::Regex::new(r"\(([rR]|[tT][mM]|[cC])\)").unwrap());
+    let mut text = marks.replace_all(name, "").replace(['®', '™', '©'], "");
     if let Some(slash) = text.find('/') {
         text.truncate(slash);
     }
-    // Innermost brackets first, as the repeated `\([^()]*\)` replacement does.
-    while let Some(close) = text.find(')') {
-        let Some(open) = text[..close].rfind('(') else {
-            break;
-        };
-        text.replace_range(open..=close, " ");
-    }
+    // Every innermost bracketed group, in one pass, as lib/gpu.mjs's `\([^()]*\)` replacement
+    // does: an outer group around one ("(a (b) c)") and an unmatched bracket are kept.
+    static GROUP: OnceLock<regex::Regex> = OnceLock::new();
+    let group = GROUP.get_or_init(|| regex::Regex::new(r"\([^()]*\)").unwrap());
+    let text = group.replace_all(&text, " ");
     let cleaned: Vec<&str> = text.split_whitespace().collect();
     let mut laptop = false;
     let mut out: Vec<String> = Vec::new();
@@ -1942,6 +1976,71 @@ mod tests {
         for (input, expected) in cases {
             assert_eq!(gpu_class(&gpu_model(&input)), expected, "{input}");
         }
+        // Brackets go in one pass, as lib/gpu.mjs's replacement does (its answers).
+        assert_eq!(gpu_model("foo ) (bar) RTX"), "foo ) RTX");
+        assert_eq!(
+            gpu_model("NVIDIA GeForce RTX 4070 (a (b) c)"),
+            "RTX 4070 (a c)"
+        );
+    }
+
+    #[test]
+    fn a_payload_with_several_faults_is_refused_for_the_first_the_action_finds() {
+        // The Action walks the schema in its own order (v, lv, p, …), not by key name.
+        let text =
+            std::fs::read_to_string(fixture_dir().join("valid/windows-nvidia-full.json")).unwrap();
+        let mut v: Value = serde_json::from_str(&text).unwrap();
+        v["lv"] = 5.into();
+        v["cfg"]["up"] = "DLSS Q".into();
+        assert_eq!(validate(&v).unwrap_err().code, "type");
+        v["lv"] = "1.0.0".into();
+        v["os"] = "bsd".into();
+        v["diag"]["kp"] = "x".into();
+        assert_eq!(validate(&v).unwrap_err().code, "range");
+    }
+
+    #[test]
+    fn measurements_past_the_schema_s_limits_still_make_a_valid_payload() {
+        let gpus = [gpu("NVIDIA GeForce RTX 5090", Vendor::Nvidia, 999.0)];
+        let mut s = session();
+        // An uncapped menu: readings above 1000 fps.
+        let f = s.fps.as_mut().unwrap();
+        (f.avg, f.med, f.p5, f.p1, f.bands) =
+            (1480.2, 1500.0, 1300.0, 1210.0, [100, 0, 0, 0, 0, 0]);
+        // Readings 25 times a second (iv 0.04) over the window.
+        (f.n, f.iv) = (35_000, Some(0.04));
+        s.mem = Mem {
+            ram: Some(5000.0),
+            vram: Some(400.0),
+            vlim: Some(true),
+        };
+        s.tel.pmade = Some(u64::from(u32::MAX));
+        s.tel.mguard = Some(u64::from(u32::MAX));
+        s.tel.devrm = Some(5000);
+        s.tel.shp = Some(1e9);
+        s.diag.sw = u32::MAX;
+        let mut machine = pc(&gpus);
+        machine.ram_gb = Some(99_999.0);
+        let p = payload(&s, &machine, "owner/repo", false, &[]);
+        validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
+        let f = p.fps.as_ref().unwrap();
+        assert_eq!((f.avg, f.med, f.iv), (1000.0, 1000.0, Some(0.04)));
+        assert_eq!((p.ram, p.vram), (4096, 256));
+        assert_eq!((p.mem.ram, p.mem.vram), (Some(4104.0), Some(256.5)));
+        assert_eq!(
+            (p.tel.pmade, p.tel.devrm, p.tel.shp),
+            (Some(10_000_000), Some(1000), None)
+        );
+        assert_eq!(p.diag.sw, 1000);
+        // A card of 12.4 GB is stated as 12: its peak is checked against 12.5, as the Action does.
+        let mut machine = pc(&[gpu("NVIDIA GeForce RTX 4070", Vendor::Nvidia, 12.4)]);
+        machine.ram_gb = Some(16.4);
+        let mut s = session();
+        s.mem.vram = Some(12.9);
+        s.mem.ram = Some(24.4);
+        let p = payload(&s, &machine, "owner/repo", false, &[]);
+        validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!((p.mem.ram, p.mem.vram), (Some(24.0), Some(12.5)));
     }
 
     fn aggregate_fixture() -> Aggregate {
