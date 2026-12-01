@@ -60,14 +60,15 @@ def open_piece(src, name):
     return Image.open(os.path.join(src, name + "_landscape.jpg")).convert("RGB")
 
 
-def build(im, out, slug):
+def build(im, out, slug, quality=80):
     """Scales im to the page's height, adds the sky and the soft left, and saves it with its thumbnail."""
     im = im.resize((round(im.width * H / im.height), H), Image.LANCZOS)
     thumb = im.resize((320, round(320 * im.height / im.width)), Image.LANCZOS)
     im = extend_top(im)
     im = extend_left(im)
-    im.save(os.path.join(out, slug + ".jpg"), quality=80, optimize=True, progressive=True)
-    thumb.save(os.path.join(out, "thumbs", slug + ".jpg"), quality=80, optimize=True)
+    # WebP keeps the launcher's exe small: launchers 1.1.0 to 2.1.0 refuse an update over 64 MiB.
+    im.save(os.path.join(out, slug + ".webp"), "WEBP", quality=quality, method=6)
+    thumb.save(os.path.join(out, "thumbs", slug + ".webp"), "WEBP", quality=80, method=6)
     return im
 
 

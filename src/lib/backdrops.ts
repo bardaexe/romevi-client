@@ -28,8 +28,8 @@ export interface Backdrop {
 const art = (id: string, name: string, anchor: number, more: Partial<Backdrop> = {}): Backdrop => ({
   id,
   name,
-  src: `/gta6/art/${id}.jpg`,
-  thumb: `/gta6/art/thumbs/${id}.jpg`,
+  src: `/gta6/art/${id}.webp`,
+  thumb: `/gta6/art/thumbs/${id}.webp`,
   aspect: 3200 / 1641,
   anchor,
   target: 0.72,
@@ -39,7 +39,7 @@ const art = (id: string, name: string, anchor: number, more: Partial<Backdrop> =
 
 export const BACKDROPS: Backdrop[] = [
   // The artwork's own titles, kept as Rockstar names them (see docs/I18N.md: names stay as they are).
-  { id: "robbery", name: "Jason and Lucia: Robbery", src: "/gta6/hero-bg.jpg", thumb: "/gta6/art/thumbs/robbery.jpg", aspect: 2707 / 2000, anchor: 0.7067, target: 0.816, ty: 1 }, // i18n-ignore
+  { id: "robbery", name: "Jason and Lucia: Robbery", src: "/gta6/hero-bg.webp", thumb: "/gta6/art/thumbs/robbery.webp", aspect: 2707 / 2000, anchor: 0.7067, target: 0.816, ty: 1 }, // i18n-ignore
   art("beach", "Jason and Lucia: Beach", 0.696), // i18n-ignore
   art("rooftop", "Jason and Lucia: Rooftop", 0.744), // i18n-ignore
   art("jason-lucia-01", "Jason and Lucia", 0.656, { ty: 0.4 }), // i18n-ignore
