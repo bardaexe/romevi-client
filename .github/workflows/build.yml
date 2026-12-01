@@ -145,7 +145,10 @@ jobs:
 
   build-linux:
     name: Build for Linux
-    runs-on: ubuntu-latest
+    # A program only runs on systems whose glibc is at least as new as the one it was
+    # built against. Build on the oldest Ubuntu LTS still in standard support, the system
+    # the AppImage catalog tests on (appimage.github.io#12787); ubuntu-latest is too new.
+    runs-on: ubuntu-22.04
     defaults:
       run:
         shell: bash
@@ -235,6 +238,32 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           for appimage in src-tauri/target/release/bundle/appimage/*.AppImage; do
             APPIMAGETOOL="$RUNNER_TEMP/appimagetool" scripts/appimage-system-webkit.sh "$appimage"
+          done
+
+      # Fails when anything in the AppImage needs a newer glibc than Ubuntu 22.04 has,
+      # so a runner change cannot quietly make the AppImage refuse to start on older systems.
+      - name: Check the AppImage's glibc needs
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          MAX_GLIBC: '2.35'
+        run: |
+          for appimage in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            work="$(mktemp -d)"
+            path="$(realpath "$appimage")"
+            (cd "$work" && "$path" --appimage-extract >/dev/null)
+            needed=$(find "$work/squashfs-root" -type f \( -name '*.so*' -o -perm -u+x \) -print0 \
+              | xargs -0 -r objdump -T 2>/dev/null | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -V -u | tail -n 1 || true)
+            # objdump errors on files that are not ELF; finding no glibc at all means the check broke.
+            if [ -z "$needed" ]; then
+              echo "::error::found no glibc symbol versions in $(basename "$appimage")"
+              exit 1
+            fi
+            echo "$(basename "$appimage") needs glibc $needed (limit $MAX_GLIBC)"
+            if [ "$(printf '%s\n%s\n' "$needed" "$MAX_GLIBC" | sort -V | tail -n 1)" != "$MAX_GLIBC" ]; then
+              echo "::error::$(basename "$appimage") needs glibc $needed, newer than $MAX_GLIBC"
+              exit 1
+            fi
+            rm -rf "$work"
           done
 
       - name: Print the SHA-256 digests
