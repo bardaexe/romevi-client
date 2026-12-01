@@ -314,6 +314,92 @@ fn dlss_mode(mode: Option<&str>) -> String {
     }
 }
 
+/// What a build started through its own `play` ran with, in that command's order: its options
+/// (`--series-s`, `--dlss`, `--framegen`), what the F1 menu saved over them (`VICTORY_MENU_*`, then
+/// the menu's plain switches), and `--set` over both. None where nothing says.
+#[derive(Debug, Default, PartialEq)]
+struct NativePlay {
+    series_s: bool,
+    dlss: Option<bool>,
+    mode: Option<String>,
+    fg: Option<bool>,
+}
+
+fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
+    let mut out = NativePlay::default();
+    let mut sets: Vec<(String, String)> = Vec::new();
+    let value = |i: usize, inline: Option<&str>| -> Option<String> {
+        inline
+            .map(str::to_owned)
+            .or_else(|| args.get(i + 1).filter(|v| !v.starts_with("--")).cloned())
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let (flag, inline) = args[i]
+            .split_once('=')
+            .filter(|(flag, _)| flag.starts_with("--"))
+            .map_or((args[i].as_str(), None), |(flag, v)| (flag, Some(v)));
+        let skip = usize::from(inline.is_none());
+        match flag {
+            "--series-s" => out.series_s = true,
+            "--console" => {
+                out.series_s = value(i, inline).as_deref() == Some("series-s");
+                i += skip;
+            }
+            "--dlss" => {
+                let mode = value(i, inline);
+                out.dlss = mode.as_deref().map(|m| m != "off");
+                out.mode = mode.filter(|m| m != "off");
+                i += skip;
+            }
+            "--framegen" => {
+                out.fg = value(i, inline).map(|n| !matches!(n.as_str(), "0" | "off"));
+                i += skip;
+            }
+            "--set" => {
+                if let Some((k, v)) = value(i, inline)
+                    .as_deref()
+                    .and_then(|kv| kv.split_once('='))
+                {
+                    sets.push((k.trim().to_owned(), v.trim().to_owned()));
+                }
+                i += skip;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let saved = |k: &str| {
+        menu.iter()
+            .rev()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
+    };
+    if let Some(console) = saved("VICTORY_MENU_CONSOLE") {
+        out.series_s = console == "series-s";
+    }
+    if let Some(mode) = saved("VICTORY_MENU_DLSS").filter(|m| !m.is_empty()) {
+        out.dlss = Some(mode != "off");
+        out.mode = (mode != "off").then(|| mode.to_owned());
+    }
+    if let Some(n) = saved("VICTORY_MENU_FRAMEGEN") {
+        out.fg = Some(n.parse::<u32>().is_ok_and(|n| (1..=6).contains(&n)));
+    }
+    // The menu's plain switches, then `--set`: the switches themselves have the last word.
+    let plain = menu.iter().filter(|(k, _)| !k.starts_with("VICTORY_MENU_"));
+    for (k, v) in plain.chain(sets.iter()) {
+        match k.as_str() {
+            "VICTORY_DLSS" => out.dlss = Some(on(v)),
+            "VICTORY_DLSS_MODE" if !v.is_empty() => out.mode = Some(v.clone()),
+            "VICTORY_FRAMEGEN" | "VICTORY_FSR_FRAMEGEN" => out.fg = Some(on(v)),
+            // Frame generation made ready but not on.
+            "VICTORY_FRAMEGEN_X" if v == "0" => out.fg = Some(false),
+            _ => {}
+        }
+    }
+    out
+}
+
 pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
     let envs = facts.envs;
     // Ray tracing is opt-in in these builds: no switch, no ray tracing.
@@ -324,6 +410,28 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
             .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
             .collect()
     });
+    let scale = env(envs, "VICTORY_RENDER_SCALE")
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0);
+    // A build started through its own `play` (#202): its options, the F1 menu and `--set`.
+    if facts.native_menu.is_some() || facts.args.first().is_some_and(|a| a == "play") {
+        let native = native_play(facts.args, menu.as_deref().unwrap_or(&[]));
+        let up = match native.dlss {
+            Some(true) if facts.metalfx => Some("metalfx".to_string()),
+            Some(true) => Some(dlss_mode(native.mode.as_deref())),
+            _ if env(envs, "VICTORY_FSR_DLL").is_some() => Some("fsr".to_string()),
+            _ => None,
+        };
+        return LaunchCfg {
+            rt,
+            up,
+            fg: native.fg,
+            preset: facts.preset.map(str::to_owned),
+            scale,
+            ss: Some(native.series_s),
+            msav: facts.memory_saver.map(str::to_owned),
+        };
+    }
     let source = menu.as_deref().unwrap_or(envs);
     let dlss = env(source, "VICTORY_DLSS").is_some_and(on);
     let up = if dlss && facts.metalfx {
@@ -337,9 +445,6 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
         None
     };
     let fg = Some(env(source, "VICTORY_FRAMEGEN").is_some_and(on));
-    let scale = env(envs, "VICTORY_RENDER_SCALE")
-        .and_then(|v| v.parse::<f64>().ok())
-        .filter(|v| v.is_finite() && *v > 0.0);
     let console = facts
         .args
         .iter()
@@ -555,6 +660,70 @@ mod tests {
             memory_saver: None,
         });
         assert_eq!((cfg.up.as_deref(), cfg.fg), (Some("dlss-p"), Some(true)));
+    }
+
+    #[test]
+    fn a_native_play_session_records_its_options_the_menu_and_set() {
+        // #202: VIctory-Neo through its own play, with the player's arguments.
+        let args: Vec<String> = [
+            "play",
+            "G:/GTA6/game_scarlett_master.exe",
+            "--set",
+            "VICTORY_FULLSCREEN=1",
+            "--series-s",
+            "--dlss",
+            "performance",
+            "--framegen",
+            "3",
+            "--fg-type",
+            "dlss",
+            "--set",
+            "VICTORY_NATIVE_1440P=1",
+            "--set",
+            "VICTORY_DLSS_MODE=performance",
+        ]
+        .map(String::from)
+        .to_vec();
+        let facts = |menu: Option<&str>, args: &[String]| {
+            launch_cfg(&LaunchFacts {
+                envs: &[],
+                args,
+                native_menu: menu,
+                metalfx: false,
+                preset: Some("custom"),
+                memory_saver: Some("normal"),
+            })
+        };
+        let cfg = facts(Some(""), &args);
+        assert_eq!(
+            (cfg.up.as_deref(), cfg.fg, cfg.ss),
+            (Some("dlss-p"), Some(true), Some(true))
+        );
+        // The menu's saved choices win over the options; `--set` wins over the menu.
+        let menu =
+            "VICTORY_MENU_CONSOLE=series-x\nVICTORY_MENU_DLSS=quality\nVICTORY_MENU_FRAMEGEN=0\n";
+        let cfg = facts(Some(menu), &args);
+        assert_eq!(
+            (cfg.up.as_deref(), cfg.fg, cfg.ss),
+            (Some("dlss-p"), Some(false), Some(false))
+        );
+        let cfg = facts(Some("VICTORY_MENU_DLSS=off\n"), &args[..2]);
+        assert_eq!((cfg.up, cfg.fg), (None, None));
+        // Nothing said about DLSS or frame generation: unknown, not off.
+        let cfg = facts(None, &args[..2]);
+        assert_eq!((cfg.up, cfg.fg, cfg.ss), (None, None, Some(false)));
+        // Inline values, and `--set` turning frame generation off.
+        let inline: Vec<String> = [
+            "play",
+            "x",
+            "--dlss=dlaa",
+            "--framegen=2",
+            "--set=VICTORY_FRAMEGEN=0",
+        ]
+        .map(String::from)
+        .to_vec();
+        let cfg = facts(None, &inline);
+        assert_eq!((cfg.up.as_deref(), cfg.fg), (Some("dlaa"), Some(false)));
     }
 
     #[test]
