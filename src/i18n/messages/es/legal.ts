@@ -57,5 +57,15 @@ export default {
       title: "¿Aplicar este parche?",
       body: "Este parche modificará el código fuente del proyecto y ejecutará su compilación en este PC. Las partidas guardadas no se tocan. El parche ha sido escrito por un agente y no ha sido revisado por los autores del proyecto.",
     },
+    agentAutoApprove: {
+      title: "¿Aprobar cada paso automáticamente?",
+      body: "El ejecutor de agentes dejará de preguntarte antes de que el agente aplique un parche, recompile, ejecute pruebas o inicie una compilación. Cada paso se ejecuta en cuanto el agente lo pide.",
+      risks: {
+        unasked: "El agente puede cambiar el código fuente de un proyecto y ejecutar compilaciones y pruebas sin preguntarte.",
+        wrong: "Puede entender mal la tarea y romper una compilación.",
+        logged: "Cada paso se sigue registrando en logs/agent-actions.log y en la transcripción de la ejecución.",
+        off: "Puedes desactivarlo en cualquier momento, y Detener termina una ejecución al instante.",
+      },
+    },
   },
 } satisfies Translation<typeof en>

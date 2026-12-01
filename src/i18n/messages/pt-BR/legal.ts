@@ -57,5 +57,15 @@ export default {
       title: "Aplicar este patch?",
       body: "Este patch vai alterar o código-fonte do projeto e executar a compilação dele neste PC. Os saves não são alterados. O patch foi escrito por um agente e não foi revisado pelos autores do projeto.",
     },
+    agentAutoApprove: {
+      title: "Aprovar todas as etapas automaticamente?",
+      body: "O executor de agentes vai deixar de perguntar a você antes de o agente aplicar um patch, recompilar, rodar testes ou iniciar uma compilação. Cada etapa roda assim que o agente pedir.",
+      risks: {
+        unasked: "O agente pode alterar o código-fonte de um projeto e rodar compilações e testes sem perguntar a você.",
+        wrong: "Ele pode entender mal a tarefa e quebrar uma compilação.",
+        logged: "Cada etapa continua registrada em logs/agent-actions.log e na transcrição da execução.",
+        off: "Você pode desativar isto a qualquer momento, e Parar encerra uma execução na hora.",
+      },
+    },
   },
 } satisfies Translation<typeof en>

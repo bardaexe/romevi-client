@@ -56,6 +56,16 @@ export default {
     "agentPatch": {
       "title": "Diesen Patch anwenden?",
       "body": "Dieser Patch ändert den Quellcode des Projekts und führt dessen Build auf diesem PC aus. Spielstände werden nicht verändert. Der Patch stammt von einem Agenten und wurde von den Projektautoren nicht überprüft."
+    },
+    "agentAutoApprove": {
+      "title": "Jeden Schritt automatisch zulassen?",
+      "body": "Der Agenten-Runner fragt dich nicht mehr, bevor der Agent einen Patch anwendet, neu baut, Tests ausführt oder einen Build startet. Jeder Schritt läuft, sobald der Agent ihn anfordert.",
+      "risks": {
+        "unasked": "Der Agent kann den Quellcode eines Projekts ändern und Builds und Tests ausführen, ohne dich zu fragen.",
+        "wrong": "Er kann die Aufgabe falsch verstehen und einen Build kaputt machen.",
+        "logged": "Jeder Schritt wird weiterhin in logs/agent-actions.log und im Transkript des Laufs festgehalten.",
+        "off": "Du kannst dies jederzeit ausschalten, und Stoppen beendet einen Lauf sofort."
+      }
     }
   }
 } satisfies Translation<typeof en>

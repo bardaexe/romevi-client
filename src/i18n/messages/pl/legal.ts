@@ -61,5 +61,15 @@ export default {
       title: "Nałożyć tę łatkę?",
       body: "Ta łatka zmieni kod źródłowy projektu i uruchomi jego kompilację na tym PC. Zapisy gry pozostaną nietknięte. Łatkę napisał agent i nie sprawdzili jej autorzy projektu.",
     },
+    agentAutoApprove: {
+      title: "Zatwierdzać każdy krok automatycznie?",
+      body: "Uruchamianie agenta przestanie cię pytać, zanim agent nałoży łatkę, ponownie skompiluje, uruchomi testy lub uruchomi kompilację. Każdy krok zostanie wykonany, gdy tylko agent o niego poprosi.",
+      risks: {
+        unasked: "Agent może zmieniać kod źródłowy projektu oraz uruchamiać kompilacje i testy bez pytania cię o zgodę.",
+        wrong: "Może źle zrozumieć zadanie i zepsuć kompilację.",
+        logged: "Każdy krok jest nadal zapisywany w logs/agent-actions.log i w zapisie przebiegu.",
+        off: "Możesz to wyłączyć w dowolnej chwili, a Zatrzymaj od razu kończy przebieg.",
+      },
+    },
   },
 } as const

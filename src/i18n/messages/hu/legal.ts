@@ -57,5 +57,15 @@ export default {
       title: "Alkalmazod ezt a javítást?",
       body: "A javítás módosítja a projekt forráskódját, majd elindítja a fordítást ezen a gépen. A mentéseket nem módosítja. A javítást egy ügynök írta, és a projekt szerzői nem vizsgálták felül.",
     },
+    agentAutoApprove: {
+      title: "Minden lépést automatikusan jóváhagysz?",
+      body: "Az ügynökfuttató többé nem kérdez meg, mielőtt az ügynök javítást alkalmaz, újrafordít, teszteket futtat vagy elindít egy fordítást. Minden lépés lefut, amint az ügynök kéri.",
+      risks: {
+        unasked: "Az ügynök kérdezés nélkül módosíthatja egy projekt forráskódját, és futtathat fordításokat és teszteket.",
+        wrong: "Félreértheti a feladatot, és elronthat egy fordítást.",
+        logged: "Minden lépés továbbra is bekerül a logs/agent-actions.log fájlba és a futtatás átiratába.",
+        off: "Ezt bármikor kikapcsolhatod, és a Leállítás azonnal befejezi a futtatást.",
+      },
+    },
   },
 } satisfies Translation<typeof en>
