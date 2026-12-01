@@ -226,18 +226,18 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: pnpm tauri build --bundles appimage,deb
 
-      # Tauri bundles the WebKitGTK it was built against, but WebKit's helper processes
-      # load the player's own copy: two versions that do not talk to each other, so the
-      # window stays white (#55, #60, #62). The .deb depends on the system's copy; so does
-      # the AppImage once the bundled one is taken out.
-      - name: Leave WebKitGTK to the system in the AppImage
+      # Tauri bundles WebKitGTK, but its helper processes look for libraries only in their
+      # own folder. The launcher takes the AppImage out of LD_LIBRARY_PATH at start, so the
+      # helpers loaded the player's WebKitGTK, a different version (white or black window,
+      # #55, #60, #62), or none at all (appimage.github.io#12787). Point them at the bundle.
+      - name: Make the bundled WebKitGTK helpers use the AppImage's libraries
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$RUNNER_TEMP/appimagetool"
           for appimage in src-tauri/target/release/bundle/appimage/*.AppImage; do
-            APPIMAGETOOL="$RUNNER_TEMP/appimagetool" scripts/appimage-system-webkit.sh "$appimage"
+            APPIMAGETOOL="$RUNNER_TEMP/appimagetool" scripts/appimage-webkit-helpers.sh "$appimage"
           done
 
       # Fails when anything in the AppImage needs a newer glibc than Ubuntu 22.04 has,
@@ -265,6 +265,28 @@ jobs:
             fi
             rm -rf "$work"
           done
+
+      # Starts the AppImage, offline, on a system with a newer WebKitGTK of its own (the
+      # white-window case) and on one with none (the AppImage catalog's case), and fails
+      # unless the window comes up drawn. The window screenshots are kept with the build.
+      - name: Smoke-test the AppImage on Arch Linux and Ubuntu 22.04
+        run: |
+          mkdir -p smoke
+          for appimage in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            for system in archlinux ubuntu:22.04; do
+              echo "::group::$(basename "$appimage") on $system"
+              SMOKE_OUT="$PWD/smoke/${system%%:*}" scripts/appimage-smoke-test.sh "$appimage" "$system"
+              echo "::endgroup::"
+            done
+          done
+
+      - name: Keep the smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VILauncher-linux-smoke-test
+          path: smoke/
+          if-no-files-found: ignore
 
       - name: Print the SHA-256 digests
         run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb
