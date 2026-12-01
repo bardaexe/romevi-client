@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub fn metadata(workspace: &Path) -> Result<Value, String> {
-    let mut command = tools::cargo();
+    let mut command = tools::cargo_for(workspace);
     command
         .args(["metadata", "--no-deps", "--format-version", "1"])
         .current_dir(workspace);

@@ -27,12 +27,11 @@ const MANIFEST: &str = "latest.json";
 pub const SELF_UPDATE: bool = cfg!(any(windows, target_os = "macos"));
 /// The largest manifest or API answer read.
 const MAX_ANSWER: u64 = 1024 * 1024;
-/// The largest download accepted: the portable exe on Windows, the app
-/// bundle's tarball on macOS.
-#[cfg(windows)]
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
-#[cfg(not(windows))]
-const MAX_BYTES: u64 = 400 * 1024 * 1024;
+/// The largest download accepted: the portable exe on Windows, the app bundle's tarball on
+/// macOS. Only a guard against a nonsense size, since GitHub's size and SHA-256 are checked
+/// after: 2.0's exe (87 MB, with the GTA VI art) went past the old 64 MB bound and every
+/// Windows launcher refused it (#223), so it leaves room for years of growth.
+const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Clone, Deserialize)]
 pub struct Release {
@@ -331,7 +330,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
         .ok_or(msg_str!(
             "GitHub did not provide a SHA-256 checksum for the download."
         ))?;
-    if asset.size == 0 || asset.size > MAX_BYTES {
+    if !size_accepted(asset.size) {
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
     // github.com's download link, never the API's asset endpoint, which the API's limit counts.
@@ -381,6 +380,11 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
         size: asset.size,
         digest: digest.to_owned(),
     }))
+}
+
+/// Whether a release file of `size` bytes is downloaded at all: not empty, not past `MAX_BYTES`.
+fn size_accepted(size: u64) -> bool {
+    size > 0 && size <= MAX_BYTES
 }
 
 /// Reads `reader` to its end, telling `got` the bytes so far after each chunk. An
@@ -794,6 +798,18 @@ fn the_manifest_describes_the_release_as_the_api_does() {
     // Not a manifest, or a tag that is not a version: the API is asked instead.
     assert!(parse_manifest(b"<html>").is_none());
     assert!(parse_manifest(br#"{"tag_name":"nightly","assets":[]}"#).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn release_files_the_size_of_2_1_are_accepted() {
+    // 2.1.0's VILauncher.exe and macOS tarball (#223: the exe was refused at 64 MB).
+    assert!(size_accepted(87_407_104));
+    assert!(size_accepted(148_879_395));
+    // Room for the files to grow several times over.
+    assert!(size_accepted(600 * 1024 * 1024));
+    assert!(!size_accepted(0));
+    assert!(!size_accepted(MAX_BYTES + 1));
 }
 
 #[cfg(test)]

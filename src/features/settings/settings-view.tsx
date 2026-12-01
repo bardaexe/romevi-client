@@ -62,7 +62,8 @@ export function SettingsView() {
           <NeverAskShareRow />
         </Group>
         {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
-        <Group title={t("settings.updates.title")}>
+        {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}
+        <Group title={t("settings.updates.title")} description={t("settings.updates.version", { version: snap.version })}>
           <Row
             label={
               u.state === "available"
@@ -77,7 +78,7 @@ export function SettingsView() {
                         ? t("settings.updates.failed")
                         : t("settings.updates.current")
             }
-            hint={u.restart_error ?? updateError(u, t) ?? t("settings.updates.version", { version: snap.version })}
+            hint={u.restart_error ?? updateError(u, t)}
           >
             {/* Linux updates from the release's page, which update_now opens there. */}
             {u.state === "available" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "update_now" })}>{u.self_update ? t("settings.updates.install") : t("shell.update.page")}</Button>}

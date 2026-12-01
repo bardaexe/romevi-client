@@ -186,6 +186,47 @@ pub fn cargo() -> Command {
     command(current().and_then(|t| t.cargo), "cargo")
 }
 
+/// Cargo for building the project in `workspace`. A project that pins its Rust version in
+/// `rust-toolchain.toml` (or `rust-toolchain`) is built with rustup's own cargo, which reads
+/// that file and fetches the pinned version, and without an inherited `RUSTUP_TOOLCHAIN`,
+/// which would win over the file. A cargo found first on the PATH can be another install that
+/// ignores the pin and builds with an older Rust than the project needs (#196).
+pub fn cargo_for(workspace: &Path) -> Command {
+    let proxy = if pins_toolchain(workspace) {
+        rustup().and_then(|rustup| rustup_cargo(&rustup))
+    } else {
+        None
+    };
+    let pinned = proxy.is_some();
+    let mut c = command(proxy.or_else(|| current().and_then(|t| t.cargo)), "cargo");
+    if pinned {
+        c.env_remove("RUSTUP_TOOLCHAIN");
+    }
+    c
+}
+
+/// Whether `dir` or a folder above it pins the Rust toolchain, as rustup looks for it.
+pub(crate) fn pins_toolchain(dir: &Path) -> bool {
+    dir.ancestors()
+        .any(|d| d.join("rust-toolchain.toml").is_file() || d.join("rust-toolchain").is_file())
+}
+
+/// The cargo rustup installs beside itself (its proxy, which honours a toolchain file).
+fn rustup_cargo(rustup: &Path) -> Option<PathBuf> {
+    let dir = match rustup.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(dir) => dir.to_path_buf(),
+        // Found by name on the PATH: its usual folder is where the proxies are.
+        None => cargo_places("rustup")
+            .into_iter()
+            .flatten()
+            .find(|p| p.is_file())?
+            .parent()?
+            .to_path_buf(),
+    };
+    let cargo = dir.join(platform::exe_name("cargo"));
+    cargo.is_file().then_some(cargo)
+}
+
 /// Whether the launcher can install the tools here: winget on Windows,
 /// Apple's installer and rustup on macOS, rustup on Linux (for the player's own
 /// account, no root needed). Git and the C compiler come from the Linux system's
@@ -400,6 +441,34 @@ pub fn git_version() -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_toolchain_file_in_the_workspace_or_above_pins_the_toolchain() {
+        let root = std::env::temp_dir().join(format!("vil-pin-{}", std::process::id()));
+        let workspace = root.join("repo").join("crates");
+        std::fs::create_dir_all(&workspace).unwrap();
+        assert!(!super::pins_toolchain(&workspace));
+        let file = root.join("repo").join("rust-toolchain.toml");
+        std::fs::write(&file, "[toolchain]\nchannel = \"1.98.1\"\n").unwrap();
+        assert!(super::pins_toolchain(&workspace));
+        assert!(super::pins_toolchain(&root.join("repo")));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(workspace.join("rust-toolchain"), "1.98.1\n").unwrap();
+        assert!(super::pins_toolchain(&workspace));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rustups_own_cargo_is_the_one_beside_it() {
+        let dir = std::env::temp_dir().join(format!("vil-proxy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rustup = dir.join(super::platform::exe_name("rustup"));
+        assert_eq!(super::rustup_cargo(&rustup), None);
+        let cargo = dir.join(super::platform::exe_name("cargo"));
+        std::fs::write(&cargo, b"").unwrap();
+        assert_eq!(super::rustup_cargo(&rustup), Some(cargo));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]

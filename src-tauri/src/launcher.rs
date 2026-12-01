@@ -3079,7 +3079,7 @@ fn build_project(
         "release"
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
-    let mut cargo = tools::cargo();
+    let mut cargo = tools::cargo_for(&workspace);
     cargo.args(["build", "--profile", profile, "--target-dir"]);
     cargo.arg(target);
     if has_lockfile {
