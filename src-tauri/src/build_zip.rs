@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 const MAX_EXPANDED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
-fn valid_component(part: &str) -> bool {
+/// Whether `part` is a safe file or folder name on every system.
+pub(crate) fn valid_component(part: &str) -> bool {
     let stem = part
         .split('.')
         .next()

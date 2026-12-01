@@ -10,6 +10,7 @@ export default {
   loading: "Chargement de la bibliothèque",
   identity: {
     build: "build {commit}",
+    release: "version publiée {tag}",
   },
   status: {
     notInstalled: "Non installé",
@@ -207,6 +208,9 @@ export default {
     source: "Source",
     sourceZip: "ZIP importé",
     sourceLibrary: "Bibliothèque VIPortLive",
+    installedFrom: "Installé depuis",
+    release: "Version publiée sur GitHub ({file}) : sa source ne peut pas être compilée ici",
+    repoFiles: "Fichiers du dépôt ({file})",
     repository: "Dépôt",
     installed: "Installé",
     installedYes: "Oui",
@@ -227,6 +231,17 @@ export default {
       other: "{count} threads. Les builds n’indiquent pas de quel processeur ils ont besoin",
     },
     noCpuNeed: "Les builds n’indiquent pas de quel processeur ils ont besoin",
+    verdict: {
+      good: "Votre PC peut faire tourner ceci",
+      slow: "Votre PC peut faire tourner ceci, mais lentement",
+      close: "Votre PC devrait faire tourner ceci, près de ses limites",
+      concern: "Votre PC risque d’avoir du mal",
+      unknown: "On ne sait pas encore si votre PC peut faire tourner ceci",
+      fps: "Environ {fps} sur les cartes comme la vôtre",
+      noFps: "Aucun joueur avec une carte comme la vôtre n’a encore partagé sa fréquence d’images",
+      source: "D’après le rapport de l’auteur et les sessions des joueurs",
+      sourceAuthor: "D’après le rapport de l’auteur",
+    },
     mark: {
       good: "Correct",
       close: "Proche de la limite",

@@ -61,6 +61,8 @@ export default {
       checking: "正在檢查 Git、Rust 和 C++ 建置工具…",
       ready: "Git、Rust 和 C++ 建置工具都已就緒。",
       missing: "缺少 {tools}。會透過 winget 安裝，Windows 會請你授權。",
+      missingMac: "缺少 {tools}。VILauncher 會安裝 Xcode Command Line Tools 和 Rust（rustup）。",
+      missingLinux: "缺少 {tools}。VILauncher 會用 rustup 設定 Rust；Git 和 C 編譯器由系統的套件管理員安裝。",
       installing: "安裝中",
     },
     files: {

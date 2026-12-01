@@ -11,7 +11,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { copyText, openUrl, pickFolder } from "@/lib/api"
 import { useBackdrop } from "@/lib/backdrops"
-import { fps, gpuText, hideHome, shortCommit } from "@/lib/format"
+import { fps, gpuText, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -372,7 +372,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
     case "busy":
       label = (
-        // One line in the fixed-size button: the full stage is in the status line below.
+        // One line in the fixed-size button (a short stage, cut if a language runs long): the full stage is in the status line below.
         <span className="flex min-w-0 items-center justify-center gap-3 px-4 whitespace-nowrap">
           <Spinner className="size-5 shrink-0" /> <span className="truncate">{state.label}</span>
         </span>
@@ -422,6 +422,12 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
   }
 
+  if (failed && job) {
+    if (state.kind !== "busy") label = <span className="block px-4">{shortStage(job.stage_kind, job.stage)}</span>
+    tone = "red"
+    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · </>}{link(t("library.note.viewLog"), showLog)}</>
+  }
+
   return (
     <>
       <Identity project={p} />
@@ -455,7 +461,8 @@ function ProjectControls({ project: p }: { project: Project }) {
  */
 function DownloadsLine({ project: p }: { project: Project }) {
   const t = useT()
-  const commit = p.built ? shortCommit(p.built) : null
+  const tagged = p.release && p.release.kind !== "repo" ? p.release : null
+  const commit = p.built && !tagged ? shortCommit(p.built) : null
   const snap = useStore((s) => s.snap)!
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
@@ -464,6 +471,12 @@ function DownloadsLine({ project: p }: { project: Project }) {
   const busy = snap.job.running
   return (
     <p className="mt-[22px] flex flex-wrap items-center gap-x-[16px] gap-y-1 text-[13px] leading-[18px] whitespace-nowrap text-white/60 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_6px_rgb(20_10_35/0.6)]">
+      {tagged && (
+        <>
+          <span>{t("library.identity.release", { tag: tagged.tag })}</span>
+          <span aria-hidden className="-mx-[6px] text-white/30">·</span>
+        </>
+      )}
       {commit && (
         <>
           <span>{t("library.identity.build", { commit })}</span>

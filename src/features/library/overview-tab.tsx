@@ -1,7 +1,8 @@
-import { AlertTriangle, Check, ExternalLink, Minus } from "lucide-react"
-import { useMemo } from "react"
+import { AlertTriangle, Check, ChevronDown, ExternalLink, Minus } from "lucide-react"
+import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { CommunityPanel } from "@/features/bench/community-panel"
+import { ClassPicker, CommunityDetails, CommunityFinePrint, CommunityLevel, CommunityNumbers, communityMain, DetailRow, DetailSection, useCommunity } from "@/features/bench/community-panel"
+import { fps } from "@/features/bench/format"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
 import { openUrl } from "@/lib/api"
@@ -46,12 +47,17 @@ export function OverviewTab({ project: p }: { project: Project }) {
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
-        <CommunityPanel project={p} />
         <Group title={t("library.details.title")}>
           <Row
             label={t("library.details.source")}
             hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
           />
+          {p.release && (
+            <Row
+              label={t("library.details.installedFrom")}
+              hint={<span className="break-all">{t(p.release.kind === "repo" ? "library.details.repoFiles" : "library.details.release", { file: p.release.asset })}</span>}
+            />
+          )}
           {p.kind === "git" && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
@@ -66,7 +72,9 @@ export function OverviewTab({ project: p }: { project: Project }) {
             hint={
               !p.installed
                 ? t("library.details.notYet")
-                : p.kind === "git" && !screenshot
+                : p.release && p.release.kind !== "repo" && !screenshot
+                  ? t("library.details.version", { version: p.release.tag })
+                  : p.kind === "git" && !screenshot
                   ? built
                     ? t("library.details.version", { version: built })
                     : t("library.details.versionUnknown")
@@ -138,80 +146,159 @@ function Mark({ level }: { level: Level }) {
   }
 }
 
-/** How this build suits the player's PC, from the author's report and the launcher's look at the hardware. */
+/**
+ * A processor's name as people say it: "13th Gen Intel(R) Core(TM) i5-13400F" is
+ * "Intel Core i5-13400F", "AMD Ryzen 7 5800X 8-Core Processor" is "AMD Ryzen 7 5800X".
+ */
+export function shortCpu(name: string): string {
+  return (
+    name
+      .replace(/\((R|TM|C)\)/gi, "")
+      .replace(/\b\d+(st|nd|rd|th) Gen\b/i, "")
+      .replace(/\b\d+-Core\b/i, "")
+      .replace(/\b(Processor|CPU)\b/gi, "")
+      .replace(/@.*$/, "")
+      .replace(/\s+/g, " ")
+      .trim() || name
+  )
+}
+
+/** Below this median frame rate, players' numbers turn "can run" into "can run, but slowly". */
+const SLOW_FPS = 20
+
+/**
+ * One verdict from the author's report (`author`) and other players' median frame rate on a
+ * card like the player's (`med`, null when none was shared): the author's word on whether it
+ * fits, the players' on how well it runs.
+ */
+export function verdict(author: Level, med: number | null): { key: "good" | "slow" | "close" | "concern" | "unknown"; level: Level } {
+  if (author === "concern") return { key: "concern", level: "concern" }
+  if (author === "unknown" && med == null) return { key: "unknown", level: "unknown" }
+  if (med != null && med < SLOW_FPS) return { key: "slow", level: "close" }
+  if (author === "close") return { key: "close", level: "close" }
+  return { key: "good", level: "good" }
+}
+
+/**
+ * How this build suits the player's PC, in one panel: the verdict from the author's report,
+ * other players' numbers on a card like theirs, and their hardware at a glance. Explanations,
+ * the extra figures and the fine print are behind Details.
+ */
 function YourPc({ project: p }: { project: Project }) {
   const t = useT()
   const detected = useStore((s) => s.snap?.system ?? null)
   const spec = useStore((s) => s.snap?.settings)
   const system = useMemo(() => withSpec(detected, spec), [detected, spec])
   const filter = useStore((s) => s.snap?.settings.gpu_filter ?? 0)
+  const community = useCommunity(p)
+  const [open, setOpen] = useState(false)
   const a = assess(p, system)
   // Builds don't say which processor they need, so the processor is shown, not compared.
-  const cpu: CompatCheck = {
+  const cpuFull: CompatCheck = {
     label: t("library.pc.processor"),
     value: system?.cpu ?? null,
     level: "unknown",
     note: system?.cpu_cores ? t("library.pc.threads", { count: system.cpu_cores }) : t("library.pc.noCpuNeed"),
   }
+  // At a glance the processor's name without its trademarks and generation words, so it fits.
+  const cpu: CompatCheck = { ...cpuFull, value: cpuFull.value && shortCpu(cpuFull.value) }
   const vendor = mainGpu(system)?.vendor
   const target = vendor === "NVIDIA" ? 1 : 2
   const offerFilter = system && a.level === "concern" && matchesCard(p, system) === false && filter !== target
+  const glance = [a.gpu, a.ram, a.vram, cpu]
+  const main = communityMain(community)
+  const med = main?.fps?.med ?? null
+  const v = verdict(a.level, med)
   return (
-    <section className="space-y-2">
-      <h3 className="px-1 text-body font-semibold text-fg">{t("library.pc.title")}</h3>
+    <section className="space-y-2.5">
+      <div className="flex min-h-7 items-center justify-between gap-3 px-1">
+        <h3 className="text-body font-semibold text-fg">{t("library.pc.title")}</h3>
+        <ClassPicker c={community} />
+      </div>
       {!system ? (
-        <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-fill-1" aria-busy aria-label={t("library.pc.looking")}>
-          <div className="px-4 py-3">
-            <div className="h-4 w-4/5 animate-pulse rounded-xs bg-fill-3" />
-          </div>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="space-y-2 px-4 py-3">
-              <div className="flex justify-between gap-4">
-                <div className="h-4 w-24 animate-pulse rounded-xs bg-fill-3" />
-                <div className="h-4 w-16 animate-pulse rounded-xs bg-fill-2" />
-              </div>
-              <div className="h-3 w-40 animate-pulse rounded-xs bg-fill-2" />
-            </div>
-          ))}
+        <div className="space-y-3 rounded-lg border border-line bg-fill-1 px-4 py-4" aria-busy aria-label={t("library.pc.looking")}>
+          <div className="h-4 w-4/5 animate-pulse rounded-xs bg-fill-3" />
+          <div className="h-8 w-1/3 animate-pulse rounded-xs bg-fill-2" />
+          <div className="h-3 w-3/5 animate-pulse rounded-xs bg-fill-2" />
         </div>
       ) : (
-        <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-fill-1">
-          <p className="px-4 py-3 text-body text-fg">{a.headline}</p>
-          {[a.gpu, a.ram, a.vram, a.commit, cpu].map((c) => (
-            <CheckRow key={c.label} check={c} />
-          ))}
-          {offerFilter && (
-            <div className="px-4 py-2">
-              <Button variant="ghost" size="sm" className="-ml-3" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
+        <div className="overflow-hidden rounded-lg border border-line bg-fill-1">
+          {/* The verdict: one sentence, the frame rate, where it comes from. */}
+          <div className="px-4 pt-4 pb-4">
+            <div className="flex gap-2.5">
+              <span className="grid h-7 w-4 shrink-0 place-items-center">
+                <Mark level={v.level} />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="font-display text-[17px] leading-7 font-semibold text-fg">{t(`library.pc.verdict.${v.key}`)}</p>
+                <p className={cn("text-body", med == null ? "text-fg-3" : "text-fg-2")}>
+                  {med == null ? t("library.pc.verdict.noFps") : t("library.pc.verdict.fps", { fps: fps(med) })}
+                </p>
+                <p className="text-caption text-fg-4">
+                  {main ? t("library.pc.verdict.source") : t("library.pc.verdict.sourceAuthor")}
+                  {main && (
+                    <>
+                      {" · "}
+                      <CommunityLevel c={community} />
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            {offerFilter && (
+              <Button variant="ghost" size="sm" className="mt-2 ml-4" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
                 {t("library.pc.showForCard")}
               </Button>
+            )}
+          </div>
+
+          {/* Players' figures at a glance. */}
+          {main && (
+            <div className="border-t border-line px-4 py-3.5">
+              <CommunityNumbers c={community} />
             </div>
           )}
+
+          {/* The player's hardware, one line each. */}
+          <dl className="border-t border-line px-4 py-2">
+            {glance.map((c) => (
+              <div key={c.label} className="flex items-center gap-2.5 py-1.5">
+                <span className="grid w-4 shrink-0 place-items-center">
+                  <Mark level={c.level} />
+                </span>
+                <dt className="shrink-0 text-secondary text-fg-2">{c.label}</dt>
+                <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", c.value == null ? "text-fg-4" : "text-fg")} title={c.value ?? undefined}>
+                  {c.value ?? t("common.unknown")}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          {open && (
+            <div className="space-y-6 border-t border-line bg-fill-2/30 px-4 py-4">
+              <DetailSection title={t("library.pc.title")} lead={a.headline}>
+                {[a.gpu, a.ram, a.vram, a.commit, cpuFull].map((c) => (
+                  <DetailRow key={c.label} label={c.label} value={c.value ?? null} note={c.note} />
+                ))}
+              </DetailSection>
+              <CommunityDetails c={community} />
+              <p className="text-caption leading-relaxed text-fg-4">
+                {t("library.pc.memoryNote")} <CommunityFinePrint c={community} />
+              </p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            className="flex w-full cursor-pointer items-center gap-1.5 border-t border-line px-4 py-2.5 text-caption font-medium text-fg-3 transition-colors hover:text-fg"
+          >
+            <ChevronDown className={cn("size-3.5 transition-transform duration-150", open && "rotate-180")} aria-hidden />
+            {open ? t("bench.report.less") : t("bench.report.more")}
+          </button>
         </div>
       )}
-      <p className="px-1 text-caption text-fg-4">{t("library.pc.memoryNote")}</p>
     </section>
-  )
-}
-
-function CheckRow({ check: c }: { check: CompatCheck }) {
-  const t = useT()
-  const value = c.value ?? t("common.unknown")
-  return (
-    <div className="flex gap-3 px-4 py-3">
-      <span className="grid h-5 w-4 shrink-0 place-items-center">
-        <Mark level={c.level} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-4">
-          <span className="shrink-0 text-body text-fg">{c.label}</span>
-          <span className={cn("min-w-0 truncate text-right text-body", c.value == null ? "text-fg-4" : "text-fg-2")} title={value}>
-            {value}
-          </span>
-        </div>
-        <p className="mt-0.5 text-caption text-fg-3">{c.note}</p>
-      </div>
-    </div>
   )
 }
 

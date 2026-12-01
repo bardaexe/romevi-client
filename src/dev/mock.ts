@@ -75,7 +75,7 @@ const state = {
   installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
-  job: (mode === "job" ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string },
+  job: (mode === "job" ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -112,9 +112,12 @@ const state = {
 }
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
-function stageKind(stage: string): StageKind {
+function stageKind(stage: string, failed = false): StageKind {
+  if (failed && !stage.startsWith("Update failed:")) return "failed"
   if (!stage) return "none"
   if (stage === "Playing") return "playing"
+  if (stage.startsWith("Update failed:")) return "update_failed"
+  if (stage.startsWith("Preparing the game's shaders") || stage.startsWith("Preparing the pipelines of earlier runs")) return "warming"
   for (const [prefix, kind] of [["Downloading", "downloading"], ["Building", "building"], ["Warming", "warming"], ["Installing tools", "installing_tools"], ["Uninstalling", "uninstalling"], ["Moving", "moving"], ["Extracting", "importing"], ["Checking", "checking"]] as const) {
     if (stage.startsWith(prefix)) return kind
   }
@@ -123,6 +126,8 @@ function stageKind(stage: string): StageKind {
 
 function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
+  // ?release=1 shows the second project as installed from its GitHub release.
+  const fromRelease = installed && index === 1 && !!params.get("release")
   return {
     ...s,
     favorite: state.favorites.has(s.repo),
@@ -151,10 +156,11 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     web_url: `https://github.com/${s.repo}`,
     installed,
     checking: false,
-    built: installed ? "a1b2c3d4e5f6" : null,
+    built: fromRelease ? "v1.0.14" : installed ? "a1b2c3d4e5f6" : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && index === 4 ? "9a8b7c6d5e4f" : null,
-    standalone: false,
+    release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
+    standalone: fromRelease,
     runnable: true,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
@@ -173,7 +179,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
 }
 
 /** The team's name as the launcher sends it: translated, from each language's core.json in src-tauri/locales. */
-const TEAM: Record<string, string> = { en: "VIPortLive team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
+const TEAM: Record<string, string> = { en: "VIPortLive team", de: "VIPortLive-Team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
 
 // The mocked PC follows the previewed platform, so both states look real.
 const system: Snapshot["system"] =
@@ -256,8 +262,8 @@ function snapshot(): Snapshot {
       generation: 0,
       repo: state.job?.repo ?? null,
       stage: state.job?.stage ?? "",
-      stage_kind: stageKind(state.job?.stage ?? ""),
-      failed: false,
+      stage_kind: stageKind(state.job?.stage ?? "", state.job?.failed),
+      failed: state.job?.failed ?? false,
       stoppable: false,
       log_lines: state.log.length,
       import_error: null,

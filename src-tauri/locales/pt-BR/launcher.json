@@ -34,6 +34,10 @@
   "Downloading the new version": "Baixando a nova versão",
   "Downloading the project": "Baixando o projeto",
   "Building (the first time takes several minutes)": "Compilando (a primeira vez leva vários minutos)",
+  "Installing from the project's release": "Instalando a partir da versão publicada do projeto",
+  "Downloading the project's release": "Baixando a versão publicada do projeto",
+  "Running the project's setup": "Executando o instalador do projeto",
+  "Installing the program in the project's files": "Instalando o programa incluído nos arquivos do projeto",
   "Restoring the previous build": "Restaurando a compilação anterior",
   "Uninstalling": "Desinstalando",
   "could not remove {path}: {error}": "não foi possível remover {path}: {error}",
@@ -206,5 +210,14 @@
   "There is no log for this project yet.": "Este projeto ainda não tem log.",
   "Only the latest session's log is kept, so this session's log can't be saved.": "Só o log da sessão mais recente é mantido, então o log desta sessão não pode ser salvo.",
   "This session can't be shared: {reason}.": "Não é possível compartilhar esta sessão: {reason}.",
-  "This session's build was not recorded, so it cannot be shared.": "A build desta sessão não foi registrada, então ela não pode ser compartilhada."
+  "This session's build was not recorded, so it cannot be shared.": "A build desta sessão não foi registrada, então ela não pode ser compartilhada.",
+  "Building again with the launcher's own Cargo folder": "Compilando de novo com a pasta do Cargo do launcher",
+  "Repairing the Rust toolchain": "Reparando o conjunto de ferramentas do Rust",
+  "Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.": "O Rust está configurado para MinGW (o conjunto -gnu), e o vinculador dele não encontra a libgcc do MinGW. O launcher compila com Visual C++ quando as ferramentas de compilação C++ estão instaladas: clique em Corrigir e verificar para instalá-las e depois em Instalar. Ou execute `rustup default stable-msvc` em um terminal.",
+  "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again.": "O conjunto de ferramentas do Rust está danificado e o reparo não funcionou: {still}. Execute `rustup toolchain uninstall stable` e depois `rustup default stable` em um terminal, ou reinstale o Rust pelo rustup.rs, e clique em Instalar.",
+  "Setting up the Rust toolchain": "Configurando o conjunto de ferramentas do Rust",
+  "Setting up the missing tools": "Preparando as ferramentas que faltam",
+  "The download failed {tries} times because the server or the network did not answer ({error}). Check the internet connection, or try again in a few minutes: the site may be busy.": "O download falhou {tries} vezes porque o servidor ou a rede não respondeu ({error}). Verifique a conexão com a internet ou tente de novo em alguns minutos: o site pode estar ocupado.",
+  "Windows blocked the programs the build makes (os error 4551: an Application Control policy). Smart App Control, or a policy set by your school or workplace, refuses new unsigned programs, and building a project from source makes many. Check Windows Security, App & browser control, Smart App Control: while it is On, projects cannot be built on this PC. Turning it off is your choice; on some Windows versions it cannot be turned back on without resetting Windows. On a managed PC, ask its administrator. Antivirus exclusions do not change this policy.": "O Windows bloqueou os programas que a compilação cria (os error 4551: uma política de Controle de Aplicativos). O Controle Inteligente de Aplicativos, ou uma política da sua escola ou empresa, recusa programas novos sem assinatura, e compilar um projeto a partir do código-fonte cria muitos. Confira em Segurança do Windows, Controle de aplicativos e do navegador, Controle Inteligente de Aplicativos: enquanto ele estiver ativado, não é possível compilar projetos neste PC. Desativá-lo é escolha sua; em algumas versões do Windows ele só pode ser reativado redefinindo o Windows. Em um PC gerenciado, fale com o administrador. Exclusões do antivírus não mudam essa política.",
+  "Windows refused access to Rust's download folder (.cargo), so Cargo could not keep the project's libraries. The launcher tried its own Cargo folder too. Antivirus may be holding the files: allow the launcher's install folder and the .cargo folder in your user folder, or delete the .cargo\\registry folder there, then press Install again.": "O Windows negou acesso à pasta de downloads do Rust (.cargo), então o Cargo não conseguiu guardar as bibliotecas do projeto. O launcher também tentou a própria pasta do Cargo. Um antivírus pode estar segurando os arquivos: permita a pasta de instalação do launcher e a pasta .cargo na sua pasta de usuário, ou apague a pasta .cargo\\registry de lá, e clique em Instalar."
 }

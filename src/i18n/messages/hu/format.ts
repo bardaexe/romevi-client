@@ -3,6 +3,8 @@ import type { Translation } from "../../types"
 
 export default {
   stage: {
+    update_failed: "A frissítés sikertelen",
+    failed: "Sikertelen",
     downloading: "Letöltés",
     building: "Fordítás",
     warming: "Előmelegítés",

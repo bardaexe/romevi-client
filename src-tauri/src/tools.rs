@@ -51,6 +51,55 @@ pub const BUILD_TOOLS: &str = msg_str!("C compiler");
 /// The last look, shared with the build commands.
 static FOUND: Mutex<Option<Tools>> = Mutex::new(None);
 
+/// A Cargo folder of the launcher's own, used in place of `~/.cargo` when Windows refuses
+/// access to that one's downloads (#246). Set for the rest of the session once needed.
+static CARGO_HOME: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Builds from now on keep Cargo's downloads in `dir` (see [`CARGO_HOME`]).
+pub fn use_cargo_home(dir: PathBuf) {
+    *CARGO_HOME.lock().unwrap() = Some(dir);
+}
+
+/// The Cargo folder the launcher's builds use instead of the player's, if any.
+pub fn cargo_home_override() -> Option<PathBuf> {
+    CARGO_HOME.lock().unwrap().clone()
+}
+
+/// The player's own Cargo folder: `CARGO_HOME`, else `~/.cargo`.
+pub fn player_cargo_home() -> Option<PathBuf> {
+    env_path("CARGO_HOME").or_else(|| {
+        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|home| home.join(".cargo"))
+    })
+}
+
+/// Whether the launcher can write in Cargo's download folders under `cargo_home`
+/// (`registry`, its `index` and `cache` folders and the first few folders in them; made
+/// when missing). A folder made by another account, or by an installer run as
+/// administrator, can refuse it (#246).
+pub fn cargo_home_writable(cargo_home: &Path) -> bool {
+    let registry = cargo_home.join("registry");
+    let mut folders = vec![registry.clone()];
+    for sub in ["index", "cache"] {
+        let dir = registry.join(sub);
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            folders.extend(
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| path.is_dir())
+                    .take(4),
+            );
+        }
+        folders.push(dir);
+    }
+    folders.iter().all(|dir| {
+        let probe = dir.join(".vilauncher-write-probe");
+        let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"probe").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        ok
+    })
+}
+
 pub fn current() -> Option<Tools> {
     FOUND.lock().unwrap().clone()
 }
@@ -175,6 +224,9 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     if let Some(value) = value {
         c.env("PATH", value);
     }
+    if let Some(home) = cargo_home_override() {
+        c.env("CARGO_HOME", home);
+    }
     c
 }
 
@@ -184,6 +236,190 @@ pub fn git() -> Command {
 
 pub fn cargo() -> Command {
     command(current().and_then(|t| t.cargo), "cargo")
+}
+
+/// Cargo for building the project in `workspace`. A project that pins its Rust version in
+/// `rust-toolchain.toml` (or `rust-toolchain`) is built with rustup's own cargo, which reads
+/// that file and fetches the pinned version, and without an inherited `RUSTUP_TOOLCHAIN`,
+/// which would win over the file. A cargo found first on the PATH can be another install that
+/// ignores the pin and builds with an older Rust than the project needs (#196).
+pub fn cargo_for(workspace: &Path) -> Command {
+    let proxy = if pins_toolchain(workspace) {
+        rustup().and_then(|rustup| rustup_cargo(&rustup))
+    } else {
+        None
+    };
+    let pinned = proxy.is_some();
+    let mut c = command(proxy.or_else(|| current().and_then(|t| t.cargo)), "cargo");
+    if pinned {
+        c.env_remove("RUSTUP_TOOLCHAIN");
+    }
+    c
+}
+
+/// Whether `dir` or a folder above it pins the Rust toolchain, as rustup looks for it.
+pub(crate) fn pins_toolchain(dir: &Path) -> bool {
+    dir.ancestors()
+        .any(|d| d.join("rust-toolchain.toml").is_file() || d.join("rust-toolchain").is_file())
+}
+
+/// The cargo rustup installs beside itself (its proxy, which honours a toolchain file).
+fn rustup_cargo(rustup: &Path) -> Option<PathBuf> {
+    let dir = match rustup.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(dir) => dir.to_path_buf(),
+        // Found by name on the PATH: its usual folder is where the proxies are.
+        None => cargo_places("rustup")
+            .into_iter()
+            .flatten()
+            .find(|p| p.is_file())?
+            .parent()?
+            .to_path_buf(),
+    };
+    let cargo = dir.join(platform::exe_name("cargo"));
+    cargo.is_file().then_some(cargo)
+}
+
+/// `rustc`, from the folder cargo (else rustup) was found in: rustup's proxies sit side by
+/// side.
+pub fn rustc() -> Command {
+    let beside = current()
+        .and_then(|t| t.cargo)
+        .or_else(rustup)
+        .map(|found| found.with_file_name(platform::exe_name("rustc")));
+    command(beside, "rustc")
+}
+
+/// What is wrong with the Rust toolchain, from rustup's or rustc's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToolchainProblem {
+    /// rustup is installed but no toolchain is its default (#183, and rustup from a Linux
+    /// package manager, #189).
+    NoDefault,
+    /// The toolchain's files are incomplete, from an interrupted install (#163).
+    Broken(String),
+    /// The toolchain a project asks for (rust-toolchain.toml) is not installed.
+    NotInstalled(String),
+}
+
+/// The text between the quotes after `marker` in `text`: `'name'`, `` `name` `` or `"name"`.
+fn quoted_after(text: &str, marker: &str) -> Option<String> {
+    let quotes = ['\'', '`', '"'];
+    let rest = &text[text.find(marker)? + marker.len()..];
+    let rest = rest.trim_start().strip_prefix(quotes)?;
+    let end = rest.find(quotes)?;
+    Some(rest[..end].trim().to_owned()).filter(|name| !name.is_empty())
+}
+
+/// The toolchain problem `output` (rustup's or rustc's text) shows, if any.
+pub fn toolchain_problem(output: &str) -> Option<ToolchainProblem> {
+    let lower = output.to_ascii_lowercase();
+    if lower.contains("missing manifest in toolchain") {
+        let name = quoted_after(output, "missing manifest in toolchain")
+            .unwrap_or_else(|| "stable".into());
+        return Some(ToolchainProblem::Broken(name));
+    }
+    if lower.contains("no default is configured")
+        || lower.contains("no default toolchain")
+        || lower.contains("could not choose a version of")
+    {
+        return Some(ToolchainProblem::NoDefault);
+    }
+    if lower.contains("is not installed") {
+        if let Some(name) = quoted_after(output, "toolchain") {
+            return Some(ToolchainProblem::NotInstalled(name));
+        }
+    }
+    None
+}
+
+/// The rustup commands that repair `problem`, in order. A broken toolchain is removed and
+/// installed again: `rustup toolchain install` alone keeps the damaged files.
+pub fn toolchain_repair(problem: &ToolchainProblem) -> Vec<Vec<String>> {
+    let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    match problem {
+        ToolchainProblem::NoDefault => vec![args(&["default", "stable"])],
+        ToolchainProblem::Broken(name) => vec![
+            args(&["toolchain", "uninstall", name]),
+            args(&["toolchain", "install", name]),
+        ],
+        ToolchainProblem::NotInstalled(name) => vec![args(&["toolchain", "install", name])],
+    }
+}
+
+/// rustup's toolchains folder: `RUSTUP_HOME`, else `~/.rustup`.
+pub fn rustup_toolchains() -> Option<PathBuf> {
+    env_path("RUSTUP_HOME")
+        .or_else(|| {
+            env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+                .map(|home| home.join(".rustup"))
+        })
+        .map(|home| home.join("toolchains"))
+}
+
+/// The host triple in `rustc -vV`'s answer (`host: x86_64-pc-windows-msvc`).
+pub fn rustc_host(version_output: &str) -> Option<&str> {
+    version_output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("host:"))
+        .map(str::trim)
+}
+
+/// Whether a Windows toolchain links with MinGW (`-gnu`, `-gnullvm`) instead of the
+/// Visual C++ linker the launcher sets up. Such a toolchain needs MinGW's libgcc, and a
+/// clang without it fails with "unable to find library -lgcc" (#166).
+pub fn is_windows_gnu(triple: &str) -> bool {
+    triple.contains("-windows-gnu")
+}
+
+/// The MSVC twin of a Windows GNU toolchain name: `stable-x86_64-pc-windows-gnu` and
+/// `nightly-2025-01-01-x86_64-pc-windows-gnullvm` become their `-pc-windows-msvc` name.
+/// A name without a host gets this PC's (`stable` to `stable-x86_64-pc-windows-msvc`).
+pub fn msvc_toolchain(name: &str) -> String {
+    for gnu in ["-pc-windows-gnullvm", "-pc-windows-gnu"] {
+        if let Some(stem) = name.strip_suffix(gnu) {
+            return format!("{stem}-pc-windows-msvc");
+        }
+    }
+    if name.contains("-pc-windows-") {
+        return name.to_owned();
+    }
+    let arch = if std::env::consts::ARCH == "aarch64" {
+        "aarch64"
+    } else {
+        "x86_64"
+    };
+    format!("{name}-{arch}-pc-windows-msvc")
+}
+
+/// Whether a failed git download looks passing: a server's 5xx or 429, a dropped or reset
+/// connection, a timeout or a failed name lookup (#191, #224). A missing repository or a
+/// refused login is not, so it is not tried again.
+pub fn transient_network_error<S: AsRef<str>>(lines: &[S]) -> bool {
+    const PASSING: [&str; 19] = [
+        "returned error: 500",
+        "returned error: 502",
+        "returned error: 503",
+        "returned error: 504",
+        "returned error: 429",
+        "recv failure",
+        "connection was reset",
+        "connection reset",
+        "connection timed out",
+        "operation timed out",
+        "could not resolve host",
+        "failed to connect to",
+        "early eof",
+        "rpc failed",
+        "unexpected disconnect",
+        "the remote end hung up unexpectedly",
+        "ssl_read",
+        "schannel: failed to receive",
+        "http/2 stream",
+    ];
+    lines.iter().any(|line| {
+        let line = line.as_ref().to_ascii_lowercase();
+        PASSING.iter().any(|needle| line.contains(needle))
+    })
 }
 
 /// Whether the launcher can install the tools here: winget on Windows,
@@ -259,8 +495,13 @@ pub fn by_hand_hint(missing: &[&str]) -> String {
         .iter()
         .map(|what| format!("{what} from {}", manual_install_page(what)))
         .collect();
+    let winget = if cfg!(windows) {
+        " A winget install can report success while the tool does not run."
+    } else {
+        ""
+    };
     format!(
-        "Install {} by hand, then press Fix again. A winget install can report success while the tool does not run.",
+        "Install {} by hand, then press Fix again.{winget}",
         steps.join("; ")
     )
 }
@@ -324,7 +565,9 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
                 &["--override", "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"],
             );
         }
-        if t.cargo.is_none() {
+        // An installed rustup without a working toolchain is repaired with rustup itself
+        // (the caller runs it), not installed again.
+        if t.cargo.is_none() && rustup().is_none() {
             step("Rust", "Rustlang.Rustup", &["--silent"]);
         }
         steps
@@ -349,7 +592,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
                 opens_installer: false,
             });
         }
-        if t.cargo.is_none() {
+        if t.cargo.is_none() && rustup().is_none() {
             steps.extend(rustup_steps("/usr/bin/curl"));
         }
         steps
@@ -357,13 +600,18 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Rust only: Git and the C compiler need the system's package manager (and root),
-        // so the player is told what to run (`LINUX_PACKAGES_HINT`).
+        // so the player is told what to run (`LINUX_PACKAGES_HINT`). Never winget. A rustup
+        // that is already there (a distribution's package, #189) is used as it is: the
+        // caller sets up its stable toolchain.
+        if t.cargo.is_some() || rustup().is_some() {
+            return Vec::new();
+        }
         let downloader = ["curl", "wget"]
             .into_iter()
             .find(|program| answers(Path::new(program)));
         match downloader {
-            Some(downloader) if t.cargo.is_none() => rustup_steps(downloader),
-            _ => Vec::new(),
+            Some(downloader) => rustup_steps(downloader),
+            None => Vec::new(),
         }
     }
 }
@@ -400,6 +648,34 @@ pub fn git_version() -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_toolchain_file_in_the_workspace_or_above_pins_the_toolchain() {
+        let root = std::env::temp_dir().join(format!("vil-pin-{}", std::process::id()));
+        let workspace = root.join("repo").join("crates");
+        std::fs::create_dir_all(&workspace).unwrap();
+        assert!(!super::pins_toolchain(&workspace));
+        let file = root.join("repo").join("rust-toolchain.toml");
+        std::fs::write(&file, "[toolchain]\nchannel = \"1.98.1\"\n").unwrap();
+        assert!(super::pins_toolchain(&workspace));
+        assert!(super::pins_toolchain(&root.join("repo")));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(workspace.join("rust-toolchain"), "1.98.1\n").unwrap();
+        assert!(super::pins_toolchain(&workspace));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rustups_own_cargo_is_the_one_beside_it() {
+        let dir = std::env::temp_dir().join(format!("vil-proxy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rustup = dir.join(super::platform::exe_name("rustup"));
+        assert_eq!(super::rustup_cargo(&rustup), None);
+        let cargo = dir.join(super::platform::exe_name("cargo"));
+        std::fs::write(&cargo, b"").unwrap();
+        assert_eq!(super::rustup_cargo(&rustup), Some(cargo));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]
@@ -445,6 +721,108 @@ mod tests {
             }
             assert_eq!(by_hand_hint(&["Git"]), LINUX_PACKAGES_HINT);
         }
+    }
+
+    #[test]
+    fn toolchain_problems_are_read_from_rustups_answer() {
+        // #163
+        let broken = "error: process didn't exit successfully: `rustc -vV` (exit code: 1)\n--- stderr\nerror: missing manifest in toolchain 'stable-x86_64-pc-windows-msvc'\nhelp: this may happen if the toolchain installation was interrupted";
+        assert_eq!(
+            toolchain_problem(broken),
+            Some(ToolchainProblem::Broken(
+                "stable-x86_64-pc-windows-msvc".into()
+            ))
+        );
+        assert_eq!(
+            toolchain_repair(&ToolchainProblem::Broken(
+                "stable-x86_64-pc-windows-msvc".into()
+            )),
+            vec![
+                vec!["toolchain", "uninstall", "stable-x86_64-pc-windows-msvc"],
+                vec!["toolchain", "install", "stable-x86_64-pc-windows-msvc"],
+            ]
+        );
+        // #183
+        let no_default = "error: rustup could not choose a version of cargo to run, because one wasn't specified explicitly, and no default is configured.\nhelp: run 'rustup default stable' to download the latest stable release of Rust and set it as your default toolchain.";
+        assert_eq!(
+            toolchain_problem(no_default),
+            Some(ToolchainProblem::NoDefault)
+        );
+        assert_eq!(
+            toolchain_repair(&ToolchainProblem::NoDefault),
+            vec![vec!["default", "stable"]]
+        );
+        // A project's pinned toolchain that is not installed.
+        assert_eq!(
+            toolchain_problem(
+                "error: toolchain 'nightly-2025-06-01-x86_64-pc-windows-msvc' is not installed"
+            ),
+            Some(ToolchainProblem::NotInstalled(
+                "nightly-2025-06-01-x86_64-pc-windows-msvc".into()
+            ))
+        );
+        assert_eq!(toolchain_problem("error[E0463]: can't find crate"), None);
+    }
+
+    #[test]
+    fn a_mingw_toolchain_gets_its_msvc_twin() {
+        let version = "rustc 1.91.0 (f8297e351 2025-10-28)\nbinary: rustc\nhost: x86_64-pc-windows-gnu\nrelease: 1.91.0";
+        let host = rustc_host(version).unwrap();
+        assert_eq!(host, "x86_64-pc-windows-gnu");
+        assert!(is_windows_gnu(host));
+        assert!(is_windows_gnu("aarch64-pc-windows-gnullvm"));
+        assert!(!is_windows_gnu("x86_64-pc-windows-msvc"));
+        assert!(!is_windows_gnu("x86_64-unknown-linux-gnu"));
+        assert_eq!(
+            msvc_toolchain("stable-x86_64-pc-windows-gnu"),
+            "stable-x86_64-pc-windows-msvc"
+        );
+        assert_eq!(
+            msvc_toolchain("nightly-2025-01-01-x86_64-pc-windows-gnullvm"),
+            "nightly-2025-01-01-x86_64-pc-windows-msvc"
+        );
+        assert_eq!(
+            msvc_toolchain("stable-x86_64-pc-windows-msvc"),
+            "stable-x86_64-pc-windows-msvc"
+        );
+        assert!(msvc_toolchain("1.85.0").starts_with("1.85.0-"));
+        assert!(msvc_toolchain("1.85.0").ends_with("-pc-windows-msvc"));
+    }
+
+    #[test]
+    fn passing_network_errors_are_told_from_lasting_ones() {
+        // #191 and #224.
+        assert!(transient_network_error(&[
+            "fatal: unable to access 'https://codeberg.org/x/y/': The requested URL returned error: 504"
+        ]));
+        assert!(transient_network_error(&[
+            "fatal: unable to access 'https://github.com/x/y.git/': Recv failure: Connection was reset"
+        ]));
+        assert!(transient_network_error(&[
+            "error: RPC failed; curl 92 HTTP/2 stream 0 was not closed cleanly"
+        ]));
+        assert!(!transient_network_error(&[
+            "remote: Repository not found.",
+            "fatal: repository 'https://github.com/x/y.git/' not found"
+        ]));
+        assert!(!transient_network_error(&[
+            "fatal: unable to access 'https://x/': The requested URL returned error: 403"
+        ]));
+    }
+
+    #[test]
+    fn a_cargo_folder_that_refuses_writing_is_found() {
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-cargo-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(cargo_home_writable(&root));
+        assert!(root.join("registry").join("cache").is_dir());
+        // A file where the registry folder should be: nothing can be written under it.
+        let blocked = root.join("blocked");
+        std::fs::create_dir_all(&blocked).unwrap();
+        std::fs::write(blocked.join("registry"), b"not a folder").unwrap();
+        assert!(!cargo_home_writable(&blocked));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

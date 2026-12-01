@@ -3,6 +3,7 @@ export default {
   /** Lista się nie wczytała (library-view.tsx). */
   identity: {
     build: "kompilacja {commit}",
+    release: "wydanie {tag}",
   },
   status: {
     notInstalled: "Nie zainstalowano",
@@ -210,6 +211,9 @@ export default {
     source: "Źródło",
     sourceZip: "Zaimportowany ZIP",
     sourceLibrary: "Biblioteka VIPortLive",
+    installedFrom: "Zainstalowano z",
+    release: "Wydanie na GitHubie ({file}): jego kodu źródłowego nie da się tu skompilować",
+    repoFiles: "Pliki w repozytorium ({file})",
     repository: "Repozytorium",
     installed: "Zainstalowano",
     installedYes: "Tak",
@@ -233,6 +237,17 @@ export default {
       other: "{count} wątku. Kompilacje nie podają, jakiego procesora wymagają",
     },
     noCpuNeed: "Kompilacje nie podają, jakiego procesora wymagają",
+    verdict: {
+      good: "Twój PC uruchomi tę kompilację",
+      slow: "Twój PC uruchomi tę kompilację, ale wolno",
+      close: "Twój PC powinien ją uruchomić, blisko swoich limitów",
+      concern: "Twój PC może mieć z tym problem",
+      unknown: "Nie wiadomo jeszcze, czy Twój PC to uruchomi",
+      fps: "Około {fps} na kartach takich jak Twoja",
+      noFps: "Gracze z kartą taką jak Twoja nie udostępnili jeszcze liczby klatek",
+      source: "Na podstawie raportu autora i sesji graczy",
+      sourceAuthor: "Na podstawie raportu autora",
+    },
     mark: {
       good: "W porządku",
       close: "Blisko limitu",

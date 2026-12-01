@@ -362,6 +362,9 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
   if (working) {
     line = <><Spinner className="size-3 text-accent-fg" /> {shortStage(job.stage_kind, job.stage)}</>
     tone = "text-accent-fg"
+  } else if (job?.stage_kind === "update_failed" || job?.stage_kind === "failed") {
+    line = <><AlertTriangle className="size-3 shrink-0" /> {shortStage(job.stage_kind, job.stage)}</>
+    tone = "text-bad"
   } else if (p.listing.nuked) {
     line = t(p.installed ? "shell.row.keptCopy" : "shell.row.takenDown")
     tone = "text-warn"

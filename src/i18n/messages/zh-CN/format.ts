@@ -3,6 +3,8 @@ import type { Translation } from "../../types"
 
 export default {
   stage: {
+    update_failed: "更新失败",
+    failed: "失败",
     downloading: "下载中",
     building: "构建中",
     warming: "预编译着色器",

@@ -270,7 +270,7 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             n={1}
             done={toolsOk}
             title={t("dialogs.setup.tools.title")}
-            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? snap.job.stage : t("dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
+            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? snap.job.stage : t(snap.brand.platform === "macos" ? "dialogs.setup.tools.missingMac" : snap.brand.platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
           >
             {tools && !tools.ready && (
               <Button size="sm" disabled={snap.job.running} onClick={() => void run({ type: "install_tools" })}>
@@ -374,7 +374,7 @@ function Choice({ selected, onSelect, title, detail, icon }: { selected: boolean
       {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-medium text-fg">{title}</span>
-        {detail && <span className="block truncate text-secondary text-fg-3">{detail}</span>}
+        {detail && <span className="block break-words whitespace-normal text-secondary text-fg-3">{detail}</span>}
       </span>
     </button>
   )

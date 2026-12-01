@@ -2,6 +2,32 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 2.1.1
+
+Hello, this is v2.1.1. It fixes the problems behind the 100+ reports you sent in the last day, and the launcher's own updates on Windows.
+
+### Fixed
+- **Launcher updates on Windows:** since 2.0.0 the launcher grew past the 64 MB its updater accepted, so no Windows launcher could update itself. The pictures are now WebP (the launcher is about 52 MB again, so older launchers can update to this one), the updater accepts larger downloads, and a release check keeps it under the old limit. The current version now shows next to the Updates heading.
+- **Projects the launcher cannot build install from their release.** FurrVI is a Tauri app whose bundle takes files that only come with its maker's setup, so Install failed in its build script. When a project has no Rust source, or is a Tauri app missing what `tauri build` makes, or its build fails that way, Install now takes the download for this PC from the repo's latest GitHub release: a ZIP or program is unpacked as an imported build is, and a Windows setup (NSIS, Inno Setup or MSI) runs quietly into the project's folder. The build's details say *Installed from: GitHub release*, Update follows new releases, and Uninstall runs the setup's own uninstaller.
+- **Projects that ship their program in the repo install too** (RAZDA4A-XEN): with no Rust source and no release, Install uses a program for this PC from the repo's own files, named like the project, leaving out runtimes' installers and uninstallers.
+- **Builds that quit at once with exit code 2** (AnyXboxX, Leonida Continued, vesper): their program has another name than VIctory's, so it was started with no arguments. The launcher now reads the build's own options and starts it the way it expects.
+- **miranda:** the DLSS preset "auto" is sent as `default`, which it accepts.
+- **A VILauncher folder inside the game folder:** the build's cache now goes outside it, so the build no longer refuses to start. Native play also finds NVIDIA's files downloaded by the launcher.
+- **Benchmark with native play** reported the wrong DLSS, frame generation and console profile: it now reads them from the start options and the F1 menu.
+- **Rust:** a missing or damaged toolchain (`missing manifest`, `no default is configured`) is repaired before the build and by Fix and verify; a project's pinned Rust version is followed through rustup; a MinGW Rust builds with Visual C++ instead of failing on `-lgcc`; a `.cargo` folder Windows won't let Cargo write falls back to the launcher's own.
+- **Linux** no longer says it installs Rust with winget, and uses the system's rustup when there is one.
+- **Smart App Control** blocking a build (os error 4551) is explained, with what you can do.
+- **Downloads** from GitHub or Codeberg retry after a server or network error before giving up.
+- **Updating a project** no longer stops when one of its files can't be read for the patch of your changes.
+- **Fix and verify** says which game files are missing, and keeps looking past a folder that has only some of them.
+
+### Changed
+- **Your PC, in one panel:** a plain verdict ("Your PC can run this", "…but slowly") from the author's report and other players' numbers, with the frame rate on cards like yours, then your hardware at a glance. The rest is under *Details*.
+- **Very light memory saver keeps title buffers off 8 GB cards:** it now also sets `VICTORY_CARD_WINDOWS_MB=0`, so VIctory-based builds keep about 630 MB more free on an 8 GB card. A value of your own still wins.
+
+### New
+- **German**, thanks to neocromicon.
+
 ## 2.1.0
 
 Hello, this is v2.1.0 of the launcher. It's mostly a redesign of the redesign: while merging, some conflicts broke things and removed parts of the demo released last night, so I went back and fixed them.

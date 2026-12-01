@@ -113,6 +113,19 @@ jobs:
       - name: Build the launcher and installer
         run: pnpm tauri build
 
+      # Launchers 1.1.0 to 2.1.0 refuse an update larger than 64 MiB (MAX_BYTES in
+      # src-tauri/src/updater.rs), so a bigger VILauncher.exe would leave those players unable
+      # to update in-app. Most of the exe is the UI's pictures (public/gta6, kept as WebP).
+      - name: Check VILauncher.exe fits old updaters
+        run: |
+          limit=$((64 * 1024 * 1024))
+          size=$(stat -c %s src-tauri/target/release/VILauncher.exe)
+          echo "VILauncher.exe is $size bytes (limit $limit)."
+          if [ "$size" -gt "$limit" ]; then
+            echo "::error file=src-tauri/target/release/VILauncher.exe::VILauncher.exe is $size bytes, over 64 MiB ($limit). Launchers 1.1.0 to 2.1.0 refuse an update this large, so their players could not update. Shrink the embedded assets (public/), e.g. recompress the pictures in public/gta6."
+            exit 1
+          fi
+
       - name: Print the SHA-256 digests
         run: sha256sum src-tauri/target/release/VILauncher.exe src-tauri/target/release/bundle/nsis/*.exe
 

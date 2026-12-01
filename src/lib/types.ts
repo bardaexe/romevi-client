@@ -255,6 +255,8 @@ export interface Project {
   update: string | null
   /** The build before the last update, when it can be restored: its commit ("" if not recorded). */
   previous_build: string | null
+  /** Installed from its GitHub release, as the launcher can't build its source (src-tauri/src/release.rs); `built` and `update` are then release tags. Kind "repo": a ready-made program in the repo's own files, versioned by commit as a build is. */
+  release: { tag: string; asset: string; kind: "zip" | "program" | "setup" | "msi" | "repo" } | null
   standalone: boolean
   runnable: boolean
   activity: {
@@ -426,6 +428,8 @@ export type BulkKind = "install" | "update" | "warm" | "uninstall"
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
 export type StageKind =
+  | "update_failed"
+  | "failed"
   | "none"
   | "playing"
   | "downloading"

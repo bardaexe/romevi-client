@@ -103,6 +103,8 @@ export default {
     ready: "A Git, a Rust és a C++ fordítóeszközök készen állnak",
     missing: "Hiányzó eszközök: {tools}",
     hint: "A telepítést a winget végzi. A Windows engedélyt kér hozzá.",
+    hintMac: "Telepíti az Xcode Command Line Tools csomagot és a Rustot (rustup). A macOS engedélyt kér hozzá.",
+    hintLinux: "A Rustot rustuppal állítja be, a rendszerét használva, ha van. A Git és a C fordító a rendszer csomagkezelőjéből jön.",
     install: "Hiányzó eszközök telepítése",
   },
   graphics: {

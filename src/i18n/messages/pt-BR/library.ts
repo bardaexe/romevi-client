@@ -4,6 +4,7 @@ import type { Translation } from "../../types"
 export default {
   identity: {
     build: "compilação {commit}",
+    release: "versão publicada {tag}",
   },
   status: {
     notInstalled: "Não instalado",
@@ -207,6 +208,9 @@ export default {
     source: "Origem",
     sourceZip: "ZIP importado",
     sourceLibrary: "Biblioteca do VIPortLive",
+    installedFrom: "Instalado de",
+    release: "Versão publicada no GitHub ({file}): o código-fonte não pode ser compilado aqui",
+    repoFiles: "Arquivos do repositório ({file})",
     repository: "Repositório",
     installed: "Instalado",
     installedYes: "Sim",
@@ -227,6 +231,17 @@ export default {
       other: "{count} threads. As compilações não dizem de qual processador precisam",
     },
     noCpuNeed: "As compilações não dizem de qual processador precisam",
+    verdict: {
+      good: "Seu PC consegue rodar isto",
+      slow: "Seu PC consegue rodar isto, mas devagar",
+      close: "Seu PC deve rodar isto, perto do limite",
+      concern: "Seu PC pode ter dificuldade com isto",
+      unknown: "Ainda não se sabe se seu PC consegue rodar isto",
+      fps: "Cerca de {fps} em placas como a sua",
+      noFps: "Nenhum jogador com uma placa como a sua compartilhou a taxa de quadros ainda",
+      source: "Com base no relatório do autor e nas sessões dos jogadores",
+      sourceAuthor: "Com base no relatório do autor",
+    },
     mark: {
       good: "Tudo certo",
       close: "Perto do limite",

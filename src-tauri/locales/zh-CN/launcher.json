@@ -45,6 +45,10 @@
   "Downloading the new version": "正在下载新版本",
   "Downloading the project": "正在下载项目",
   "Building (the first time takes several minutes)": "正在构建（首次需要几分钟）",
+  "Installing from the project's release": "正在从项目的发行版安装",
+  "Downloading the project's release": "正在下载项目的发行版",
+  "Running the project's setup": "正在运行项目的安装程序",
+  "Installing the program in the project's files": "正在安装项目文件中的程序",
   "Restoring the previous build": "正在还原上一个构建版本",
   "Uninstalling": "正在卸载",
   "could not remove {path}: {error}": "无法删除 {path}：{error}",
@@ -206,5 +210,14 @@
   "There is no log for this project yet.": "这个项目还没有日志。",
   "Only the latest session's log is kept, so this session's log can't be saved.": "只保留最近一次会话的日志，所以无法保存这次会话的日志。",
   "This session can't be shared: {reason}.": "无法分享这次游玩：{reason}。",
-  "This session's build was not recorded, so it cannot be shared.": "这次游玩没有记下所用的版本，因此无法分享。"
+  "This session's build was not recorded, so it cannot be shared.": "这次游玩没有记下所用的版本，因此无法分享。",
+  "Building again with the launcher's own Cargo folder": "改用启动器自己的 Cargo 文件夹重新构建",
+  "Repairing the Rust toolchain": "正在修复 Rust 工具链",
+  "Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.": "Rust 设置为 MinGW（-gnu 工具链），而它的链接器找不到 MinGW 的 libgcc。安装了 C++ 构建工具时，启动器会改用 Visual C++ 构建：按“修复并验证”安装它们，然后再按“安装”。或在终端中运行 `rustup default stable-msvc`。",
+  "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again.": "Rust 工具链已损坏，修复未成功：{still}。请在终端中运行 `rustup toolchain uninstall stable`，再运行 `rustup default stable`，或从 rustup.rs 重新安装 Rust，然后再按“安装”。",
+  "Setting up the Rust toolchain": "正在设置 Rust 工具链",
+  "Setting up the missing tools": "正在设置缺少的工具",
+  "The download failed {tries} times because the server or the network did not answer ({error}). Check the internet connection, or try again in a few minutes: the site may be busy.": "下载失败了 {tries} 次，因为服务器或网络没有响应（{error}）。请检查网络连接，或过几分钟再试：网站可能正忙。",
+  "Windows blocked the programs the build makes (os error 4551: an Application Control policy). Smart App Control, or a policy set by your school or workplace, refuses new unsigned programs, and building a project from source makes many. Check Windows Security, App & browser control, Smart App Control: while it is On, projects cannot be built on this PC. Turning it off is your choice; on some Windows versions it cannot be turned back on without resetting Windows. On a managed PC, ask its administrator. Antivirus exclusions do not change this policy.": "Windows 阻止了构建生成的程序（os error 4551：应用程序控制策略）。智能应用控制，或学校、公司设置的策略，会拒绝未签名的新程序，而从源代码构建项目会生成许多这类程序。请到 Windows 安全中心 > 应用和浏览器控制 > 智能应用控制查看：只要它处于开启状态，这台电脑就无法构建项目。是否关闭由你决定；在某些 Windows 版本上，关闭后必须重置 Windows 才能再开启。受管理的电脑请咨询管理员。杀毒软件的排除项不会改变这项策略。",
+  "Windows refused access to Rust's download folder (.cargo), so Cargo could not keep the project's libraries. The launcher tried its own Cargo folder too. Antivirus may be holding the files: allow the launcher's install folder and the .cargo folder in your user folder, or delete the .cargo\\registry folder there, then press Install again.": "Windows 拒绝访问 Rust 的下载文件夹（.cargo），所以 Cargo 无法保存项目的库。启动器也试过它自己的 Cargo 文件夹。杀毒软件可能锁住了这些文件：请允许启动器的安装文件夹和用户文件夹中的 .cargo 文件夹，或删除那里的 .cargo\\registry 文件夹，然后再按“安装”。"
 }

@@ -103,6 +103,8 @@ export default {
     ready: "O Git, o Rust e as ferramentas de compilação do C++ estão prontos",
     missing: "Falta: {tools}",
     hint: "Instala com o winget; o Windows pede permissão.",
+    hintMac: "Instala as Xcode Command Line Tools e o Rust (rustup); o macOS pede permissão.",
+    hintLinux: "Configura o Rust com o rustup, o do sistema quando ele já tem um. O Git e um compilador C vêm do gerenciador de pacotes do sistema.",
     install: "Instalar o que falta",
   },
   graphics: {

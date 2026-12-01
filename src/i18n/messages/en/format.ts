@@ -2,6 +2,8 @@
 export default {
   /** Short job stages, by the launcher's stage_kind. */
   stage: {
+    update_failed: "Update failed",
+    failed: "Failed",
     downloading: "Downloading",
     building: "Building",
     warming: "Warming up",

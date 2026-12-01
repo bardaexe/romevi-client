@@ -15,6 +15,7 @@
 import { Fragment, type ReactNode, useSyncExternalStore } from "react"
 import { isLocale, type Locale, systemLocale } from "./locales"
 import { en, type Messages } from "./messages/en"
+import { de } from "./messages/de"
 import { es } from "./messages/es"
 import { fr } from "./messages/fr"
 import { hu } from "./messages/hu"
@@ -27,7 +28,7 @@ import type { MessageAt, MessageKey, MessageTree, ParamNames, ParamValue, Plural
 
 export { LOCALE_NAMES, LOCALES, type Locale, matchLocale, systemLocale } from "./locales"
 
-const CATALOGS: Record<Locale, MessageTree> = { en, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl }
+const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl }
 const STORAGE_KEY = "vilauncher.locale"
 
 export type Key = MessageKey<Messages>

@@ -4,6 +4,7 @@ import type { Translation } from "../../types"
 export default {
   identity: {
     build: "建置 {commit}",
+    release: "發行版 {tag}",
   },
   status: {
     notInstalled: "未安裝",
@@ -207,6 +208,9 @@ export default {
     source: "來源",
     sourceZip: "匯入的 ZIP",
     sourceLibrary: "VIPortLive 專案庫",
+    installedFrom: "安裝來源",
+    release: "GitHub 發行版（{file}）：它的原始碼無法在這裡建置",
+    repoFiles: "儲存庫中的檔案（{file}）",
     repository: "儲存庫",
     installed: "安裝狀態",
     installedYes: "已安裝",
@@ -226,6 +230,17 @@ export default {
       other: "{count} 個執行緒。建置版本不會說明需要哪種處理器",
     },
     noCpuNeed: "建置版本不會說明需要哪種處理器",
+    verdict: {
+      good: "你的電腦可以執行",
+      slow: "你的電腦可以執行，但比較慢",
+      close: "你的電腦應該可以執行，但接近極限",
+      concern: "你的電腦執行起來可能吃力",
+      unknown: "還不確定你的電腦能否執行",
+      fps: "在與你相似的顯示卡上約 {fps}",
+      noFps: "還沒有使用與你相似顯示卡的玩家分享影格率",
+      source: "根據作者的報告和玩家的遊戲紀錄",
+      sourceAuthor: "根據作者的報告",
+    },
     mark: {
       good: "沒問題",
       close: "接近上限",
