@@ -26,6 +26,7 @@ mod bulk_tests;
 mod parallel_install_tests;
 mod presets;
 mod reported;
+mod start_fixes;
 mod view;
 
 pub(crate) use actions::{Action, Outcome};
@@ -1534,7 +1535,13 @@ fn normalize_dir(s: &str) -> PathBuf {
 /// The folder holding the game's exe: `dir` itself or a folder under it, at
 /// most `depth` levels down.
 fn find_game_in(dir: &Path, depth: u32) -> Option<PathBuf> {
-    if dir.join(EXE_NAME).is_file() {
+    find_game_where(dir, depth, &|_| true)
+}
+
+/// [`find_game_in`], taking only a folder `accept` agrees to: a folder with the game's program
+/// but not every file (a partial copy) does not hide a whole one further on.
+fn find_game_where(dir: &Path, depth: u32, accept: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    if dir.join(EXE_NAME).is_file() && accept(dir) {
         return Some(dir.to_path_buf());
     }
     if depth == 0 {
@@ -1561,7 +1568,7 @@ fn find_game_in(dir: &Path, depth: u32) -> Option<PathBuf> {
             continue;
         }
         if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            if let Some(found) = find_game_in(&e.path(), depth - 1) {
+            if let Some(found) = find_game_where(&e.path(), depth - 1, accept) {
                 return Some(found);
             }
         }
@@ -1653,6 +1660,22 @@ fn cache_root() -> PathBuf {
 /// The build's shader cache (`VICTORY_CACHE_DIR`).
 fn project_cache(repo: &str) -> PathBuf {
     cache_root().join(slug(repo))
+}
+
+/// The cache folder a run of `repo` gets: [`project_cache`], unless that is inside the game
+/// folder (a workspace placed in it), which builds refuse to keep the game files untouched (#244);
+/// then the default workspace's cache, else one in the system's temporary folder.
+fn run_cache(repo: &str, game_dir: &Path) -> PathBuf {
+    start_fixes::cache_outside_game(
+        project_cache(repo),
+        game_dir,
+        &[
+            default_workspace().join("cache").join(slug(repo)),
+            std::env::temp_dir()
+                .join("VILauncher-cache")
+                .join(slug(repo)),
+        ],
+    )
 }
 
 /// The shared saves folder, when the player chose one.
@@ -2998,7 +3021,7 @@ fn install(
         .filter(|exe| !p.runs_standalone() || diagnose::exe_names_agility(exe));
     if let Some(exe) = runtime {
         let data = project_data(&p.repo);
-        let cache = project_cache(&p.repo);
+        let cache = run_cache(&p.repo, &l.game_dir);
         let check = diagnose::Check {
             exe: &exe,
             game_dir: &l.game_dir,
@@ -3435,6 +3458,32 @@ fn the_game_folder_is_found_again_with_every_file() {
 }
 
 #[test]
+fn a_partial_copy_does_not_hide_the_whole_game_folder() {
+    // #213, #218, #240: a folder with the program but not every file came first and stopped
+    // the search; the log now says which files the chosen folder lacks.
+    let root = std::env::temp_dir().join(format!("vilauncher-partial-game-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let partial = root.join("a-partial");
+    let real = root.join("b-real");
+    std::fs::create_dir_all(&partial).unwrap();
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(partial.join(EXE_NAME), b"file").unwrap();
+    for name in REQUIRED {
+        std::fs::write(real.join(name), b"file").unwrap();
+    }
+    assert_eq!(missing_game_files(&real), Vec::<&str>::new());
+    assert_eq!(missing_game_files(&partial).len(), REQUIRED.len() - 1);
+    let mut launch = test_launch(partial.clone());
+    let lines = Mutex::new(Vec::new());
+    let _ = fix_game_files(&mut launch, &|line| lines.lock().unwrap().push(line));
+    assert!(lines.lock().unwrap()[0].contains("shaders.rpf"));
+    let mut launch = test_launch(root.clone());
+    fix_game_files(&mut launch, &|_| {}).unwrap();
+    assert_eq!(launch.game_dir, real);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn an_out_of_memory_fix_lowers_and_records_the_settings() {
     let job = Arc::new(Mutex::new(Job::default()));
     let p = test_project();
@@ -3481,7 +3530,7 @@ fn a_broken_cache_is_deleted_and_checked() {
     std::fs::write(dir.join("pipelines").join("host-pipelines.bin"), b"bad").unwrap();
     let job = Arc::new(Mutex::new(Job::default()));
 
-    let done = fix_cache(&p, &job).unwrap();
+    let done = fix_cache(&p, &job, Path::new("")).unwrap();
     assert!(done.contains("Deleted"));
     assert!(!dir.exists());
 }
@@ -3610,7 +3659,7 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     let data = project_data(&p.repo);
     let _ = std::fs::create_dir_all(&data);
     c.env("VICTORY_DATA_DIR", &data);
-    c.env("VICTORY_CACHE_DIR", project_cache(&p.repo));
+    c.env("VICTORY_CACHE_DIR", run_cache(&p.repo, &l.game_dir));
     for line in l.extra.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
@@ -3619,6 +3668,16 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
                 c.env(k, v.trim());
             }
         }
+    }
+    // `auto`, from whichever source, is refused by builds that know only `default` and the
+    // model letters (#195); it is the default model.
+    let preset = c
+        .get_envs()
+        .find(|(key, _)| *key == "VICTORY_DLSS_PRESET")
+        .and_then(|(_, value)| value)
+        .map(|value| value.to_string_lossy().into_owned());
+    if let Some(fixed) = preset.as_deref().and_then(start_fixes::dlss_preset) {
+        c.env("VICTORY_DLSS_PRESET", fixed);
     }
 }
 
@@ -4156,7 +4215,7 @@ fn prepare_ahead(
     l: &Launch,
     exe: &Path,
 ) -> Result<(), String> {
-    let cache = project_cache(&p.repo);
+    let cache = run_cache(&p.repo, &l.game_dir);
     let rpf = l.game_dir.join("shaders.rpf");
     // The player's own warm-up (Settings) translated them already for this Play.
     if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
@@ -4353,24 +4412,41 @@ fn game_program_problem(dir: &Path) -> Option<String> {
 }
 
 fn game_files_ok(dir: &Path) -> bool {
-    REQUIRED.iter().all(|name| dir.join(name).is_file())
+    missing_game_files(dir).is_empty()
+}
+
+/// The required game files `dir` lacks, for the log: which one is missing says whether the
+/// copy is partial or another kind of package.
+fn missing_game_files(dir: &Path) -> Vec<&'static str> {
+    REQUIRED
+        .iter()
+        .copied()
+        .filter(|name| !dir.join(name).is_file())
+        .collect()
 }
 
 /// Finds the game folder again: in the chosen folder, under it, on another drive under
 /// the same path, else anywhere on the drives. Accepts only a folder with every file.
 fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
     let chosen = l.game_dir.clone();
+    if chosen.is_dir() {
+        let missing = missing_game_files(&chosen);
+        if !missing.is_empty() {
+            log(format!("Not in the chosen folder: {}.", missing.join(", ")));
+        }
+    }
     log(format!(
         "Searching for the game files from {} onwards.",
         chosen.display()
     ));
+    let complete = |dir: &Path| game_files_ok(dir);
     let mut candidates = Vec::new();
     if chosen.is_dir() {
-        candidates.extend(find_game_in(&chosen, 3));
+        candidates.extend(find_game_where(&chosen, 3, &complete));
     }
     candidates.extend(find_moved_game(&chosen));
     for root in crate::platform::game_search_roots() {
-        candidates.extend(find_game_in(&root, 3));
+        candidates.extend(find_game_where(&root, 3, &complete));
     }
     for candidate in candidates {
         if game_files_ok(&candidate) {
@@ -4596,8 +4672,8 @@ fn clear_shader_cache(p: &Project) -> Result<String, String> {
     ))
 }
 
-fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
-    let dir = project_cache(&p.repo);
+fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<String, String> {
+    let dir = run_cache(&p.repo, game_dir);
     if !dir.exists() {
         return Ok("The cache folder was already gone.".into());
     }
@@ -4660,9 +4736,9 @@ fn fix_exec_bit(exe: &Path) -> Result<String, String> {
 }
 
 /// Clears read-only flags and proves both folders can be written.
-fn fix_permissions(p: &Project) -> Result<String, String> {
+fn fix_permissions(p: &Project, game_dir: &Path) -> Result<String, String> {
     let data = project_data(&p.repo);
-    let cache = project_cache(&p.repo);
+    let cache = run_cache(&p.repo, game_dir);
     clear_read_only(&data);
     clear_read_only(&cache);
     if !diagnose::writable(&data) {
@@ -4932,9 +5008,9 @@ fn apply_finding(
         diagnose::FIX_GAME_FILES => fix_game_files(l, &logger),
         diagnose::FIX_TOOLS => fix_tools(job, ctx),
         diagnose::FIX_BUILD => fix_build(job, ctx, p, l),
-        diagnose::FIX_CACHE => fix_cache(p, job),
+        diagnose::FIX_CACHE => fix_cache(p, job, &l.game_dir),
         diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(p),
-        diagnose::FIX_PERMISSIONS => fix_permissions(p),
+        diagnose::FIX_PERMISSIONS => fix_permissions(p, &l.game_dir),
         diagnose::FIX_DISK => fix_disk(p, job),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
         diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
@@ -4967,7 +5043,7 @@ fn run_fixes(
     let exe = project_exe(p)?;
     let ws = workspace();
     let data = project_data(&p.repo);
-    let cache = project_cache(&p.repo);
+    let cache = run_cache(&p.repo, &l.game_dir);
     let last_log = job.lock().unwrap().last_log.clone();
     let check = diagnose::Check {
         exe: &exe,
@@ -5379,6 +5455,100 @@ VICTORY_PIPELINE_WORKERS = '4'
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// The Streamline folder a build's own `play` is given: its `nvidia-sdk` copy, else the player's
+/// checked download in `fetched`.
+fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathBuf> {
+    let own = root.join("nvidia-sdk/Streamline/bin/x64");
+    if own.join("sl.interposer.dll").is_file() {
+        return Some(own);
+    }
+    let base = crate::streamline::needed(false, false);
+    crate::streamline::missing(fetched, &base)
+        .is_none()
+        .then(|| fetched.to_path_buf())
+}
+
+#[test]
+fn an_auto_dlss_preset_is_sent_as_the_default_model() {
+    // #195: miranda refuses VICTORY_DLSS_PRESET=auto ("not one of default, e, f, j, k, l, m").
+    let root = std::env::temp_dir().join(format!("vilauncher-dlss-preset-{}", std::process::id()));
+    let mut launch = test_launch(root.clone());
+    launch.extra = "VICTORY_DLSS_PRESET=auto\nVICTORY_AMBIENT=0.6".into();
+    let p = test_project();
+    let help = "--series-s --res --dlss --set --no-framegen-ready";
+    let (args, _) = native_nvidia_args(&launch, help).unwrap();
+    let command = native_nvidia_command(&root.join("victory.exe"), &root, &p, &launch, &args);
+    let command_args: Vec<_> = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert!(command_args
+        .iter()
+        .any(|a| a == "VICTORY_DLSS_PRESET=default"));
+    assert!(!command_args.iter().any(|a| a == "VICTORY_DLSS_PRESET=auto"));
+    let mut run = Command::new("victory");
+    victory_env(&mut run, &p, &launch);
+    let preset = run
+        .get_envs()
+        .find(|(key, _)| *key == "VICTORY_DLSS_PRESET")
+        .and_then(|(_, value)| value)
+        .map(|value| value.to_string_lossy().into_owned());
+    assert_eq!(preset.as_deref(), Some("default"));
+    // A model letter is left as it is.
+    launch.extra = "VICTORY_DLSS_PRESET=k".into();
+    let mut run = Command::new("victory");
+    victory_env(&mut run, &p, &launch);
+    assert!(run
+        .get_envs()
+        .any(|(key, value)| key == "VICTORY_DLSS_PRESET" && value.is_some_and(|v| v == "k")));
+}
+
+#[test]
+fn a_cache_inside_the_game_folder_is_not_given_to_the_build() {
+    // #244: the workspace inside the game folder; the build refuses such a cache.
+    let inside = project_cache("owner/test");
+    let game = inside.parent().unwrap().parent().unwrap().to_path_buf();
+    let cache = run_cache("owner/test", &game);
+    assert!(!cache.starts_with(&game), "{}", cache.display());
+    let elsewhere = PathBuf::from("Z:/nowhere/game");
+    assert_eq!(
+        run_cache("owner/test", &elsewhere),
+        project_cache("owner/test")
+    );
+}
+
+#[test]
+fn native_play_is_given_the_players_nvidia_files_when_the_build_has_none() {
+    let root = std::env::temp_dir().join(format!("vilauncher-native-sl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let build = root.join("build");
+    let fetched = root.join("streamline");
+    std::fs::create_dir_all(&build).unwrap();
+    // Nothing anywhere: nothing is given.
+    assert_eq!(native_streamline_dir(&build, &fetched), None);
+    // The player's checked download.
+    std::fs::create_dir_all(&fetched).unwrap();
+    for file in crate::streamline::needed(false, false) {
+        std::fs::write(fetched.join(file), file).unwrap();
+    }
+    assert_eq!(
+        native_streamline_dir(&build, &fetched),
+        None,
+        "not checked yet"
+    );
+    crate::streamline::record_for_tests(&fetched, &crate::streamline::needed(false, false));
+    assert_eq!(
+        native_streamline_dir(&build, &fetched),
+        Some(fetched.clone())
+    );
+    // The build's own copy wins.
+    let own = build.join("nvidia-sdk/Streamline/bin/x64");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("sl.interposer.dll"), b"x").unwrap();
+    assert_eq!(native_streamline_dir(&build, &fetched), Some(own));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn native_nvidia_command(
     exe: &Path,
     root: &Path,
@@ -5419,6 +5589,11 @@ fn native_nvidia_command(
             && !key.starts_with("VICTORY_MENU_")
         {
             named.insert(key);
+            let value = if key == "VICTORY_DLSS_PRESET" {
+                start_fixes::dlss_preset(value).unwrap_or(value)
+            } else {
+                value
+            };
             if defaults.get(key).copied() == Some(value) {
                 switches.remove(key);
             } else {
@@ -5444,15 +5619,25 @@ fn native_nvidia_command(
         .and_then(|file| std::fs::read_to_string(file).ok())
         .unwrap_or_default();
     without_f1_saved(&mut switches, &saved);
+    // A DLSS model the menu of another build saved as `auto`, which this one refuses (#195).
+    let saved_auto = f1_menu_switches(&saved)
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "VICTORY_DLSS_PRESET")
+        .is_some_and(|(_, value)| start_fixes::dlss_preset(value).is_some());
+    if saved_auto && !named.contains("VICTORY_DLSS_PRESET") {
+        switches.insert("VICTORY_DLSS_PRESET", "default");
+    }
     command
         .env("VICTORY_GAME_DIR", &l.game_dir)
         .env("VICTORY_DATA_DIR", project_data(&p.repo))
-        .env("VICTORY_CACHE_DIR", project_cache(&p.repo));
-    let streamline = root.join("nvidia-sdk/Streamline/bin/x64");
-    if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none()
-        && streamline.join("sl.interposer.dll").is_file()
-    {
-        command.env("VICTORY_STREAMLINE_DIR", streamline);
+        .env("VICTORY_CACHE_DIR", run_cache(&p.repo, &l.game_dir));
+    // NVIDIA's files: the build's own copy, else the ones the player got with "Get NVIDIA's
+    // files" (checked as NVIDIA's). Without either the build says frame generation is off.
+    if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none() {
+        if let Some(dir) = native_streamline_dir(root, &crate::streamline::default_dir()) {
+            command.env("VICTORY_STREAMLINE_DIR", dir);
+        }
     }
     for (key, value) in switches {
         command.arg("--set").arg(format!("{key}={value}"));
@@ -5517,6 +5702,18 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
     std::fs::remove_dir(root).unwrap();
 }
 
+/// The program of a project that is not started the VIctory way: its archive's program, else
+/// the one its Rust build made.
+fn standalone_program(p: &Project) -> Result<PathBuf, String> {
+    if let Some(exe) = p.archive_program() {
+        return Ok(exe);
+    }
+    let exe = rust_install(&p.repo)
+        .and_then(|install| install.executable)
+        .ok_or("This Rust workspace has no runnable binary.")?;
+    Ok(target_dir(&p.repo).join(exe))
+}
+
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 fn play(
     job: &Arc<Mutex<Job>>,
@@ -5535,15 +5732,29 @@ fn play(
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
-    if p.runs_standalone() && !fork {
-        let raw = if let Some(exe) = p.archive_program() {
-            exe
-        } else {
-            let exe = rust_install(&p.repo)
-                .and_then(|install| install.executable)
-                .ok_or("This Rust workspace has no runnable binary.")?;
-            target_dir(&p.repo).join(exe)
-        };
+    // Another program the player gave no arguments of their own to: its `run` command, when it
+    // has one, says how it starts a game. Run bare, such a program only prints its help and
+    // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
+    let standalone_cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
+        standalone_program(p)
+            .ok()
+            .map(|exe| crate::platform::program_for(&exe).0)
+            .filter(|exe| {
+                std::fs::read(exe).is_ok_and(|bytes| start_fixes::names_console_titles(&bytes))
+            })
+            .and_then(|exe| victory_help(&exe, "run"))
+            .and_then(|help| start_fixes::run_cli(&help))
+    } else {
+        None
+    };
+    let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
+    if fork_run {
+        job.lock().unwrap().log.push(
+            "This build has VIctory's run command: starting it with run and the game.".into(),
+        );
+    }
+    if p.runs_standalone() && !fork && !fork_run {
+        let raw = standalone_program(p)?;
         // A `.app` runs its own program; anything else is checked first.
         let (exe, dir) = crate::platform::program_for(&runnable(raw)?);
         let mut command = Command::new(&exe);
@@ -5551,6 +5762,35 @@ fn play(
             command.current_dir(dir);
         }
         command.args(&l.program_args);
+        if let Some(start_fixes::RunCli::GameDir { console, repo }) = standalone_cli {
+            let root = repo_dir(&p.repo);
+            let source = root
+                .is_dir()
+                .then(|| cargo_workspace(&root).unwrap_or(root));
+            command.args(start_fixes::game_dir_args(
+                console,
+                repo,
+                &l.game_dir,
+                l.series_s,
+                source.as_deref(),
+            ));
+            // Such a wrapper builds and starts VIctory itself: it gets the tools' PATH, and the
+            // launcher's saves and cache folders.
+            let tools = tools::cargo();
+            for (key, value) in tools.get_envs() {
+                if let Some(value) = value {
+                    command.env(key, value);
+                }
+            }
+            let data = project_data(&p.repo);
+            let _ = std::fs::create_dir_all(&data);
+            command
+                .env("VICTORY_DATA_DIR", data)
+                .env("VICTORY_CACHE_DIR", run_cache(&p.repo, &l.game_dir));
+            job.lock().unwrap().log.push(
+                "This build starts the game with run --game-dir: giving it the game folder.".into(),
+            );
+        }
         stage(job, ctx, msg_str!("Checking known problems"));
         run_fixes(job, ctx, p, l, false)?;
         prepare_pad_bridge(job, &exe);
@@ -5583,6 +5823,13 @@ fn play(
     // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
+    }
+    let cache = run_cache(&p.repo, &l.game_dir);
+    if cache != project_cache(&p.repo) {
+        job.lock().unwrap().log.push(format!(
+            "The launcher's folder is inside the game folder, where builds refuse a cache: this run's cache is {}. Choose an install folder outside the game folder (Settings) to keep everything in one place.",
+            cache.display()
+        ));
     }
     // After the fixes, which may have put the Agility SDK beside the program.
     let agility = diagnose::agility_in_use(&exe, &repo_dir(&p.repo));
@@ -5694,8 +5941,12 @@ fn play(
     };
     let result = if native_start {
         let result = run_with(job, ctx, &mut c, spawned);
-        // The build applied the F1 menu's choices itself: the session record reads them back.
-        job.lock().unwrap().native_menu = Some(f1_menu_text().unwrap_or_default());
+        // The build applied the F1 menu's choices itself: the session record reads them back,
+        // from the file its `play` reads (`victory-settings.txt`), else Neptune's menu file.
+        let menu = victory_menu_file()
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .or_else(f1_menu_text);
+        job.lock().unwrap().native_menu = Some(menu.unwrap_or_default());
         result
     } else {
         run_until_f1_restart(job, ctx, &mut c, l, spawned)
