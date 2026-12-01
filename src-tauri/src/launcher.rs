@@ -8,7 +8,7 @@
 
 use crate::notify::Ctx;
 use crate::{
-    brand, build_activity, build_zip, diagnose, fullscreen, job_log, patches, previous,
+    brand, build_activity, build_zip, diagnose, fullscreen, job_log, patches, previous, release,
     rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
@@ -1471,6 +1471,25 @@ fn repo_state(p: &Project) -> RepoState {
             ..RepoState::default()
         };
     }
+    // Installed from its release: the version is the release's tag, and the newest is the latest
+    // release's (an answer GitHub has not changed costs nothing from the hourly limit).
+    if release::read(&target_dir(&p.repo)).is_some() {
+        return RepoState {
+            checking: false,
+            installed: project_installed(&p.repo),
+            built: std::fs::read_to_string(built_file(&p.repo))
+                .ok()
+                .map(|s| s.trim().to_string()),
+            remote: if p.listing.nuked.is_some() {
+                None
+            } else {
+                release::github_repo(&p.repo)
+                    .and_then(|repo| release::latest(&repo).ok().flatten())
+                    .map(|latest| latest.tag)
+            },
+            activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+        };
+    }
     RepoState {
         checking: false,
         installed: project_installed(&p.repo),
@@ -2516,6 +2535,10 @@ impl App {
     /// Resolve endpoints here, never trust a webview-supplied base or head.
     pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
+        // A release install's versions are tags, not commits to compare.
+        if release::read(&target_dir(repo)).is_some() {
+            return None;
+        }
         let head = self.update_for(&p)?;
         let base = std::fs::read_to_string(built_file(repo))
             .ok()?
@@ -2888,6 +2911,17 @@ fn install(
     let ws = workspace();
     std::fs::create_dir_all(ws.join("repos"))
         .map_err(|e| format!("cannot make {}: {e}", ws.display()))?;
+    // A project installed from its release is updated from its release: its source, which the
+    // launcher cannot build, is not downloaded again.
+    if let Some(record) = release::read(&target_dir(&p.repo)) {
+        let found = release_for(job, p, l)?.ok_or_else(|| {
+            format!(
+                "This project was installed from its release {}, and its latest release has no download for this PC now.",
+                record.tag
+            )
+        })?;
+        return install_from_release(job, ctx, p, updating, found);
+    }
     // Where the build being replaced runs from, read before the download changes anything.
     let replaced = updating.then(|| installed_exe(&p.repo));
     let dir = repo_dir(&p.repo);
@@ -2968,6 +3002,33 @@ fn install(
             sparse_checkout(job, ctx, &dir, &folder)?;
         }
     }
+    // Source the launcher cannot build (no Rust, or a Tauri app missing what `tauri build`
+    // makes): its release is installed instead when it has a download for this PC.
+    let unbuildable = if p.is_source_archive() {
+        None
+    } else {
+        release::unbuildable(&dir)
+    };
+    if let Some(why) = &unbuildable {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("The launcher cannot build this project: {why}."));
+        match release_for(job, p, l) {
+            Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
+            Ok(None) => {}
+            Err(error) => job
+                .lock()
+                .unwrap()
+                .log
+                .push(format!("Could not look at its release: {error}")),
+        }
+        if let Err(error) = cargo_workspace(&dir) {
+            return Err(format!(
+                "{error} Its GitHub release has no download for this PC either."
+            ));
+        }
+    }
     stage(
         job,
         ctx,
@@ -2986,6 +3047,26 @@ fn install(
                     .unwrap()
                     .log
                     .push(format!("Could not put the old version back: {restore}"));
+            }
+        }
+        // A failure only the maker's release gets round (Tauri's build missing its files): its
+        // release is installed instead, when it has a download for this PC. Not looked for
+        // twice when the source was already found unbuildable before the build.
+        let needs_release =
+            unbuildable.is_none() && release::build_needs_release(&job.lock().unwrap().log);
+        if needs_release {
+            job.lock()
+                .unwrap()
+                .log
+                .push("The build needs files that come only with the maker's release.".to_owned());
+            match release_for(job, p, l) {
+                Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
+                Ok(None) => {}
+                Err(lookup) => job
+                    .lock()
+                    .unwrap()
+                    .log
+                    .push(format!("Could not look at its release: {lookup}")),
             }
         }
         return Err(error);
@@ -3152,6 +3233,177 @@ fn build_project(
     Ok(())
 }
 
+/// A release download for this PC: the release and the file to install. None when the project
+/// is not on GitHub, has no release, or its release has nothing for this PC (the log says why).
+fn release_for(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+) -> Result<Option<(release::Release, release::Asset, release::Kind)>, String> {
+    let Some(repo) = release::github_repo(&p.repo) else {
+        return Ok(None);
+    };
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let Some(found) = release::latest(&repo)? else {
+        say(format!("{repo} has no GitHub release."));
+        return Ok(None);
+    };
+    let pc = release::Pc::this(l.hardware.os_build);
+    let Some((asset, kind)) = release::choose(&found.assets, &pc) else {
+        let windows = release::Pc {
+            os: release::Os::Windows,
+            arm: false,
+            windows10: false,
+        };
+        if pc.os != release::Os::Windows && release::choose(&found.assets, &windows).is_some() {
+            say(format!(
+                "Its release {} has Windows downloads only: install it on a Windows PC.",
+                found.tag
+            ));
+        } else {
+            say(format!(
+                "Its release {} has no download for this PC.",
+                found.tag
+            ));
+        }
+        return Ok(None);
+    };
+    let asset = asset.clone();
+    Ok(Some((found, asset, kind)))
+}
+
+/// Installs `p` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
+/// runs a setup quietly into the project's install folder; then records the program for Play
+/// and the release for Update and Uninstall.
+fn install_from_release(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    updating: bool,
+    (found, asset, kind): (release::Release, release::Asset, release::Kind),
+) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Installing from the project's release"));
+    job.lock().unwrap().log.push(format!(
+        "Installing {} from its GitHub release {}: {}.",
+        p.name, found.tag, asset.name
+    ));
+    let target = target_dir(&p.repo);
+    let root = target.join(release::FOLDER);
+    let downloads = root.join("download");
+    let app = root.join("app");
+    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    let file = downloads.join(&asset.name);
+    stage(job, ctx, msg_str!("Downloading the project's release"));
+    release::download(&asset, &file, &|line| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    })?;
+    // What runs from the folder now is closed, so its files can be replaced.
+    if app.exists() {
+        crate::platform::stop_programs_under(&app);
+    }
+    let program = match kind {
+        release::Kind::Zip => {
+            if app.exists() {
+                remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
+            }
+            match build_zip::extract(&file, &app)? {
+                build_zip::Extracted::Program(exe) => exe,
+                build_zip::Extracted::Source => {
+                    return Err(format!(
+                        "{} holds source, not a program, so there is nothing ready to install.",
+                        asset.name
+                    ))
+                }
+            }
+        }
+        release::Kind::Program => {
+            std::fs::create_dir_all(&app).map_err(|error| error.to_string())?;
+            let program = app.join(&asset.name);
+            std::fs::copy(&file, &program).map_err(|error| error.to_string())?;
+            crate::platform::make_executable(&program);
+            PathBuf::from(&asset.name)
+        }
+        release::Kind::Setup | release::Kind::Msi => {
+            if !cfg!(windows) {
+                return Err(format!(
+                    "{} is a Windows setup: install this project on a Windows PC.",
+                    asset.name
+                ));
+            }
+            stage(job, ctx, msg_str!("Running the project's setup"));
+            std::fs::create_dir_all(&app).map_err(|error| error.to_string())?;
+            let (program, arguments) = if kind == release::Kind::Msi {
+                (
+                    PathBuf::from("msiexec"),
+                    format!(
+                        "/i \"{}\" /passive /norestart INSTALLDIR=\"{}\"",
+                        file.display(),
+                        app.display()
+                    ),
+                )
+            } else {
+                let maker = release::setup_maker_of(&file).ok_or_else(|| {
+                    format!(
+                        "{} is not a setup the launcher can run quietly (NSIS or Inno Setup). Download and run it yourself from {}.",
+                        asset.name, asset.url
+                    )
+                })?;
+                (file.clone(), release::setup_arguments(maker, &app))
+            };
+            job.lock().unwrap().log.push(format!(
+                "Running {} quietly into {}",
+                asset.name,
+                app.display()
+            ));
+            ctx.request_repaint();
+            let code = crate::platform::run_setup(&program, &arguments)?;
+            if code != 0 {
+                return Err(format!(
+                    "{} ended with exit code {code}: nothing was installed.",
+                    asset.name
+                ));
+            }
+            release::installed_program(&app, &asset.name).ok_or_else(|| {
+                format!(
+                    "{} finished, but no program is in {}.",
+                    asset.name,
+                    app.display()
+                )
+            })?
+        }
+    };
+    let program = Path::new(release::FOLDER).join("app").join(program);
+    job.lock()
+        .unwrap()
+        .log
+        .push(format!("Installed {}", target.join(&program).display()));
+    record_rust_install(
+        &p.repo,
+        &RustInstall {
+            victory: build_zip::is_victory(&program),
+            executable: Some(program),
+        },
+    )?;
+    release::write(
+        &target,
+        &release::Record {
+            tag: found.tag.clone(),
+            asset: asset.name.clone(),
+            kind,
+        },
+    )?;
+    let record = std::fs::write(built_file(&p.repo), &found.tag)
+        .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
+    if let Err(error) = record {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("Could not record the install: {error}"));
+    }
+    Ok(())
+}
+
 /// A failed build's error, or what to do when its log shows a known cause: the linker could
 /// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
 fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
@@ -3208,6 +3460,7 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
     }
     stage(job, ctx, msg_str!("Uninstalling"));
     crate::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
+    uninstall_release(job, p);
     for dir in [
         repo_dir(&p.repo),
         target_dir(&p.repo),
@@ -3223,6 +3476,45 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
         }
     }
     Ok(())
+}
+
+/// For a project a release's setup installed: its own uninstaller runs first, so the setup's
+/// shortcuts and its entry in the system's list of programs go too. A failure is logged; the
+/// folder is deleted after it either way.
+fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
+    let target = target_dir(&p.repo);
+    let Some(record) = release::read(&target) else {
+        return;
+    };
+    let app = target.join(release::FOLDER).join("app");
+    crate::platform::stop_programs_under(&app);
+    let command = match record.kind {
+        release::Kind::Setup => release::uninstaller(&app),
+        release::Kind::Msi => {
+            let package = target
+                .join(release::FOLDER)
+                .join("download")
+                .join(&record.asset);
+            package.is_file().then(|| {
+                (
+                    PathBuf::from("msiexec"),
+                    format!("/x \"{}\" /passive /norestart", package.display()),
+                )
+            })
+        }
+        release::Kind::Zip | release::Kind::Program => None,
+    };
+    if let Some((program, arguments)) = command {
+        let line = match crate::platform::run_setup(&program, &arguments) {
+            Ok(0) => format!("Ran the uninstaller of {}", record.asset),
+            Ok(code) => format!(
+                "The uninstaller of {} ended with exit code {code}",
+                record.asset
+            ),
+            Err(error) => format!("Could not run the uninstaller of {}: {error}", record.asset),
+        };
+        job.lock().unwrap().log.push(line);
+    }
 }
 
 /// Deletes `dir` even when a program still runs from it or its files are read-only (git's objects are, on Windows).
@@ -4545,6 +4837,13 @@ fn fix_build(
             expected.display()
         )
     })?;
+    // A release's program is a finished app: started with --version, it would open.
+    if release::read(&target_dir(&p.repo)).is_some() {
+        return Ok(format!(
+            "Installed again from its release: {}.",
+            found.display()
+        ));
+    }
     let (exe, _) = crate::platform::program_for(&found);
     let mut c = Command::new(&exe);
     c.arg("--version");

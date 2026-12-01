@@ -123,6 +123,8 @@ function stageKind(stage: string): StageKind {
 
 function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
+  // ?release=1 shows the second project as installed from its GitHub release.
+  const fromRelease = installed && index === 1 && !!params.get("release")
   return {
     ...s,
     favorite: state.favorites.has(s.repo),
@@ -151,10 +153,11 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     web_url: `https://github.com/${s.repo}`,
     installed,
     checking: false,
-    built: installed ? "a1b2c3d4e5f6" : null,
+    built: fromRelease ? "v1.0.14" : installed ? "a1b2c3d4e5f6" : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && index === 4 ? "9a8b7c6d5e4f" : null,
-    standalone: false,
+    release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
+    standalone: fromRelease,
     runnable: true,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {

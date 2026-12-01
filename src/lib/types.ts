@@ -255,6 +255,8 @@ export interface Project {
   update: string | null
   /** The build before the last update, when it can be restored: its commit ("" if not recorded). */
   previous_build: string | null
+  /** Installed from its GitHub release, as the launcher can't build its source (src-tauri/src/release.rs); `built` and `update` are then release tags. */
+  release: { tag: string; asset: string; kind: "zip" | "program" | "setup" | "msi" } | null
   standalone: boolean
   runnable: boolean
   activity: {

@@ -10,6 +10,7 @@ export default {
   loading: "Cargando la biblioteca",
   identity: {
     build: "compilación {commit}",
+    release: "versión publicada {tag}",
   },
   status: {
     notInstalled: "No instalado",
@@ -207,6 +208,8 @@ export default {
     source: "Fuente",
     sourceZip: "ZIP importado",
     sourceLibrary: "Biblioteca VIPortLive",
+    installedFrom: "Instalado desde",
+    release: "Versión publicada en GitHub ({file}): su código fuente no se puede compilar aquí",
     repository: "Repositorio",
     installed: "Instalado",
     installedYes: "Sí",

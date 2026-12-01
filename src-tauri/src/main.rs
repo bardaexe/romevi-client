@@ -31,6 +31,7 @@ mod platform;
 mod play_stats;
 mod previous;
 mod proxy;
+mod release;
 mod report;
 mod runner;
 mod rust_project;

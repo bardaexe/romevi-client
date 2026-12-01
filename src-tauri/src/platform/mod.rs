@@ -351,6 +351,22 @@ pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     }
 }
 
+/// Runs a Windows setup (or `msiexec`) and waits for it: its exit code. `arguments` is the
+/// command line after the program, as the setup reads it (NSIS's `/D=` takes the rest of the
+/// line unquoted, so it is passed as it is). A setup that asks for administrator rights is
+/// started through the shell, which asks the player. Elsewhere an error: setups are Windows'.
+pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> {
+    #[cfg(windows)]
+    {
+        windows::run_setup(program, arguments)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (program, arguments);
+        Err("A Windows setup runs on Windows only.".into())
+    }
+}
+
 /// Ends every program running from a folder (the game and the runner), so an
 /// uninstall or a rollback can delete it.
 pub(crate) fn stop_programs_under(dir: &Path) {

@@ -3,6 +3,7 @@ export default {
   /** The line over the project's name (library-view.tsx). */
   identity: {
     build: "build {commit}",
+    release: "release {tag}",
   },
   /** The status line under the main button (library-view.tsx). */
   status: {
@@ -215,6 +216,8 @@ export default {
     source: "Source",
     sourceZip: "Imported ZIP",
     sourceLibrary: "VIPortLive library",
+    installedFrom: "Installed from",
+    release: "GitHub release ({file}): its source can't be built here",
     repository: "Repository",
     installed: "Installed",
     installedYes: "Yes",

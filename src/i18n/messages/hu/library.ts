@@ -4,6 +4,7 @@ import type { Translation } from "../../types"
 export default {
   identity: {
     build: "{commit} verzió",
+    release: "{tag} kiadás",
   },
   status: {
     notInstalled: "Nincs telepítve",
@@ -207,6 +208,8 @@ export default {
     source: "Forrás",
     sourceZip: "Importált ZIP-fájl",
     sourceLibrary: "VIPortLive-könyvtár",
+    installedFrom: "Telepítve innen",
+    release: "GitHub-kiadás ({file}): a forráskódja itt nem fordítható le",
     repository: "Tároló",
     installed: "Telepítve",
     installedYes: "Igen",

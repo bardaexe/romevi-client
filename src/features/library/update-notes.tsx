@@ -46,7 +46,8 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
     }).catch((e: unknown) => { if (active) setError(String(e)) })
     return () => { active = false }
   }, [open, screenshot, p.repo, p.branch, p.built, p.update])
-  if (!p.update) return null
+  // A release install's versions are tags: there are no commits to compare.
+  if (!p.update || p.release) return null
   const version = shortCommit(p.update)!
   const built = shortCommit(p.built)
   const versions = built

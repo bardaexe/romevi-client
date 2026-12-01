@@ -4,6 +4,7 @@ import type { Translation } from "../../types"
 export default {
   identity: {
     build: "建置 {commit}",
+    release: "發行版 {tag}",
   },
   status: {
     notInstalled: "未安裝",
@@ -207,6 +208,8 @@ export default {
     source: "來源",
     sourceZip: "匯入的 ZIP",
     sourceLibrary: "VIPortLive 專案庫",
+    installedFrom: "安裝來源",
+    release: "GitHub 發行版（{file}）：它的原始碼無法在這裡建置",
     repository: "儲存庫",
     installed: "安裝狀態",
     installedYes: "已安裝",
