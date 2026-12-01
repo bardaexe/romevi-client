@@ -3,6 +3,8 @@ import type { Translation } from "../../types"
 
 export default {
   stage: {
+    update_failed: "Échec de la mise à jour",
+    failed: "Échec",
     downloading: "Téléchargement",
     building: "Compilation",
     warming: "Préchauffage",

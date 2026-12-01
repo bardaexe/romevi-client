@@ -1,0 +1,19 @@
+{
+  "Unknown language: {tag}": "Unbekannte Sprache: {tag}",
+  "Installed {when}": "Installiert: {when}",
+  "Updated {when}": "Aktualisiert: {when}",
+  "just now": "gerade eben",
+  "1 minute ago": "vor 1 Minute",
+  "{minutes} minutes ago": "vor {minutes} Minuten",
+  "1 hour ago": "vor 1 Stunde",
+  "{hours} hours ago": "vor {hours} Stunden",
+  "1 day ago": "vor 1 Tag",
+  "{days} days ago": "vor {days} Tagen",
+  "New install · Not run yet": "Neu installiert · Noch nicht gestartet",
+  "Updated · Not run yet": "Aktualisiert · Noch nicht gestartet",
+  "C++ build tools": "C++-Build-Werkzeuge",
+  "Xcode Command Line Tools": "Xcode Command Line Tools",
+  "C compiler": "C-Compiler",
+  "VIPortLive team": "VIPortLive-Team",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Installiere Git und einen C-Compiler mit der Paketverwaltung deines Systems und klicke dann erneut auf „Reparieren und überprüfen“: unter Debian und Ubuntu `sudo apt install git build-essential curl`, unter Fedora `sudo dnf install git gcc curl`, unter Arch `sudo pacman -S git base-devel curl`."
+}

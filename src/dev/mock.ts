@@ -75,7 +75,7 @@ const state = {
   installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
-  job: (mode === "job" ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string },
+  job: (mode === "job" ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -112,9 +112,12 @@ const state = {
 }
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
-function stageKind(stage: string): StageKind {
+function stageKind(stage: string, failed = false): StageKind {
+  if (failed && !stage.startsWith("Update failed:")) return "failed"
   if (!stage) return "none"
   if (stage === "Playing") return "playing"
+  if (stage.startsWith("Update failed:")) return "update_failed"
+  if (stage.startsWith("Preparing the game's shaders") || stage.startsWith("Preparing the pipelines of earlier runs")) return "warming"
   for (const [prefix, kind] of [["Downloading", "downloading"], ["Building", "building"], ["Warming", "warming"], ["Installing tools", "installing_tools"], ["Uninstalling", "uninstalling"], ["Moving", "moving"], ["Extracting", "importing"], ["Checking", "checking"]] as const) {
     if (stage.startsWith(prefix)) return kind
   }
@@ -176,7 +179,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
 }
 
 /** The team's name as the launcher sends it: translated, from each language's core.json in src-tauri/locales. */
-const TEAM: Record<string, string> = { en: "VIPortLive team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
+const TEAM: Record<string, string> = { en: "VIPortLive team", de: "VIPortLive-Team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive" }
 
 // The mocked PC follows the previewed platform, so both states look real.
 const system: Snapshot["system"] =
@@ -259,8 +262,8 @@ function snapshot(): Snapshot {
       generation: 0,
       repo: state.job?.repo ?? null,
       stage: state.job?.stage ?? "",
-      stage_kind: stageKind(state.job?.stage ?? ""),
-      failed: false,
+      stage_kind: stageKind(state.job?.stage ?? "", state.job?.failed),
+      failed: state.job?.failed ?? false,
       stoppable: false,
       log_lines: state.log.length,
       import_error: null,

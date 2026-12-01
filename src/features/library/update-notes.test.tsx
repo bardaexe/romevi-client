@@ -116,7 +116,7 @@ it("retains loading and all existing error states", () => {
   }
 })
 
-it.each(["en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl"])("renders merge controls and warnings in %s", (locale) => {
+it.each(["de", "en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl"])("renders merge controls and warnings in %s", (locale) => {
   setLocale(locale)
   const html = render({ ...notes, commits: [commits[1]] })
   expect(html).toContain('type="checkbox"')

@@ -27,9 +27,9 @@ function Point({ n, id }: { n: number; id: (typeof POINTS)[number] }) {
 /** The window's language, as in Settings, so the notice can be read in it before agreeing. */
 function LanguagePicker() {
   return (
-    <div className="mr-auto flex items-center gap-2">
+    <div className="mr-auto flex min-w-0 max-w-full items-center gap-2">
       <Languages aria-hidden className="size-4 shrink-0 text-fg-3" />
-      <LanguageSelect />
+      <LanguageSelect className="min-w-0 max-w-full" />
     </div>
   )
 }
@@ -53,7 +53,7 @@ export function NoticeDialog() {
       onOpenChange={(o) => !o && accepted && open(null)}
       title={t("legal.notice.title")}
       description={t("legal.notice.intro")}
-      className="w-[min(600px,calc(100vw-48px))]"
+      className="w-[min(600px,calc(100vw-48px))] [&_footer]:flex-wrap"
       footer={
         accepted ? (
           <>
@@ -62,7 +62,7 @@ export function NoticeDialog() {
           </>
         ) : (
           <>
-            <Button variant="primary" onClick={() => void run({ type: "accept_notice" })}>{t("legal.notice.agree")}</Button>
+            <Button variant="primary" className="h-auto min-h-9 max-w-full whitespace-normal py-2" onClick={() => void run({ type: "accept_notice" })}>{t("legal.notice.agree")}</Button>
             <Button
               variant="ghost"
               onClick={async () => {

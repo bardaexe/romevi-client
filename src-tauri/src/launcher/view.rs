@@ -398,7 +398,11 @@ impl From<&Job> for JobView {
             generation: job.generation,
             repo: job.repo.clone(),
             stage: localize(&job.stage),
-            stage_kind: stage_kind(&job.stage),
+            stage_kind: if job.failed && !job.stage.starts_with("Update failed:") {
+                "failed"
+            } else {
+                stage_kind(&job.stage)
+            },
             failed: job.failed,
             stoppable: job.running && job.stoppable,
             log_lines: job.omitted_log_lines + job.log.len(),
@@ -441,15 +445,70 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
     match stage {
         "" => "none",
         "Playing" => "playing",
+        s if s.starts_with("Update failed:") => "update_failed",
         s if s.starts_with("Downloading") => "downloading",
         s if s.starts_with("Building") => "building",
-        s if s.starts_with("Warming") => "warming",
+        s if s.starts_with("Warming")
+            || s.starts_with("Preparing the game's shaders")
+            || s.starts_with("Preparing the pipelines of earlier runs") =>
+        {
+            "warming"
+        }
         s if s.starts_with("Installing tools") => "installing_tools",
         s if s.starts_with("Uninstalling") => "uninstalling",
         s if s.starts_with("Moving") => "moving",
         s if s.starts_with("Extracting") => "importing",
         s if s.starts_with("Checking") => "checking",
         _ => "other",
+    }
+}
+
+#[test]
+fn shader_preparation_uses_the_compact_stage_without_changing_the_detail() {
+    for detail in [
+        "Preparing the game's shaders for this build (once per build)",
+        "Preparing the pipelines of earlier runs (only new ones)",
+        "Warming up shaders and pipelines (this can take hours)",
+        "Warming up shaders (the first time takes minutes)",
+    ] {
+        let job = Job {
+            stage: detail.into(),
+            ..Job::default()
+        };
+        let view = JobView::from(&job);
+        assert_eq!(view.stage_kind, "warming");
+        assert_eq!(view.stage, crate::i18n::localize(detail));
+        assert_eq!(job.stage, detail);
+    }
+    assert_eq!(stage_kind("Playing"), "playing");
+    assert_eq!(stage_kind("Unexpected diagnostic"), "other");
+}
+
+#[test]
+fn failed_jobs_have_compact_kinds_but_keep_their_detail_and_running_state() {
+    for (detail, kind) in [
+        (
+            "Update failed: the old version is still installed (see the log)",
+            "update_failed",
+        ),
+        ("Install failed (see the log)", "failed"),
+        ("Warm-up failed (see the log)", "failed"),
+        ("An unexpected failure with diagnostic details", "failed"),
+    ] {
+        for running in [false, true] {
+            let job = Job {
+                stage: detail.into(),
+                failed: true,
+                running,
+                ..Job::default()
+            };
+            let view = JobView::from(&job);
+            assert_eq!(view.stage_kind, kind);
+            assert_eq!(view.stage, crate::i18n::localize(detail));
+            assert!(view.failed);
+            assert_eq!(view.running, running);
+            assert_eq!(job.stage, detail);
+        }
     }
 }
 

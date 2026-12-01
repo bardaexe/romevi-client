@@ -89,6 +89,8 @@ export function shortStage(kind: StageKind, stage: string) {
     case "importing":
     case "checking":
     case "playing":
+    case "update_failed":
+    case "failed":
       return t(`format.stage.${kind}`)
     default:
       return stage

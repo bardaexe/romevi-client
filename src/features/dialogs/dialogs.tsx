@@ -374,7 +374,7 @@ function Choice({ selected, onSelect, title, detail, icon }: { selected: boolean
       {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-medium text-fg">{title}</span>
-        {detail && <span className="block truncate text-secondary text-fg-3">{detail}</span>}
+        {detail && <span className="block break-words whitespace-normal text-secondary text-fg-3">{detail}</span>}
       </span>
     </button>
   )

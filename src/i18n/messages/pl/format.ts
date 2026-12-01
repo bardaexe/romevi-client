@@ -2,6 +2,8 @@
 export default {
   /** Krótkie etapy zadania, według stage_kind launchera. */
   stage: {
+    update_failed: "Aktualizacja nie powiodła się",
+    failed: "Niepowodzenie",
     downloading: "Pobieranie",
     building: "Kompilowanie",
     warming: "Przygotowanie shaderów",
