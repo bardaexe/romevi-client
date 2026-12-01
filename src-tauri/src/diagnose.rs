@@ -378,18 +378,185 @@ pub(crate) fn exe_names_agility(exe: &Path) -> bool {
     })
 }
 
-/// The files to install: the project's own pinned set, else Microsoft's current one.
-pub(crate) fn agility_for(repo: &Path) -> Agility {
-    let pinned: Agility = AGILITY_PINNED
+/// Microsoft's packages by the SDK version a program exports as `D3D12SDKVersion` (the middle
+/// number: 614 for 1.614.x), newest patch of each: the package, D3D12Core.dll, d3d12SDKLayers.dll.
+/// The D3D12 loader uses `D3D12\` only when its D3D12Core.dll is that exact SDK version, so
+/// a program asking for 614 fails to load 1.620's (#269, #284: vesper).
+const AGILITY_BY_SDK: &[(u32, &str, &str, &str)] = &[
+    (
+        608,
+        "1.608.3",
+        "76d7f037d3e1473881ca52a3e4678b0ebe81e753e81512711f7d2a0e61d70683",
+        "6bb9830981a5d53e6002ed9efd80a3f83b00cc9498c1958b3b7101e1a3e5f4b7",
+    ),
+    (
+        610,
+        "1.610.5",
+        "55f32e6e464cdb507059b052e2d0bf89caa0a6e6a522fff6a8e35babc7a43385",
+        "429902beb81627e80180b6f023ff1dab91962e8581b7ef0c69f7577fbe43464a",
+    ),
+    (
+        611,
+        "1.611.2",
+        "31f364f2b3aa1753e7ba9ff912d0721c8f424be5fa14503efddafbb30c635d3b",
+        "5dfc320d5ee27190181b1a63e74eb481b07ea727513dbeb38a96db6157969d24",
+    ),
+    (
+        613,
+        "1.613.3",
+        "25054b020e107b19bb8cceaa7d07f9f727e3c10d4b53ff992ff4e9591ba471f2",
+        "9a7b9784a62736b16ddd468b66821960b3588130c7adb060319d734bb19ef72e",
+    ),
+    (
+        614,
+        "1.614.1",
+        "8a23d826b25b4329522ff451cb52b7f2b34d7f2913cfeb878371ce8bd765fe2d",
+        "10a1bb05c914ff8dcea45b50166759edb970677e9458c34a1a99f7e0aee7be87",
+    ),
+    (
+        615,
+        "1.615.1",
+        "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24",
+        "ec8027b0183d79b9877715e1f482ec516c2b878d4281e391d8445215ac54de33",
+    ),
+    (
+        616,
+        "1.616.1",
+        "9e47f236fd3244ad88443a61f7d549eced052b42cb9bd78bbeb35a5918c25bb9",
+        "0840ff2fbb677fc0019200d85eaf4bfe401b37b151e38311090f8dda47ea9173",
+    ),
+    (
+        618,
+        "1.618.5",
+        "560f9574372a52ab66ad95ee1222f1eb4c9f6161d8f6b7b025d89f684b07246c",
+        "bcec9e1315fb4dbc767371926fb5eb8281de1b3ab1fb530a636b3c193a9a2bbd",
+    ),
+    (
+        619,
+        "1.619.6",
+        "37fa14281a58cc834076971873006feb8a8d25cddc908d1a345bda1b149ffc7d",
+        "7ab48d56d1c18708ebcf16c7c9259b2d783e2b935b85add4a244573b9f03cab4",
+    ),
+    (
+        620,
+        "1.620.2",
+        "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0",
+        "3140822f550003d322b0a0681e0c40af7364c561296a1d7eeb96b3258c9cd32d",
+    ),
+    (
+        621,
+        "1.621.0",
+        "156098a8827828f378fc62d1a148b44cd062429e7dec14f109540f7b5b2048df",
+        "c88965578df1e99c12beb178c77aee0c0359c85f0f50e506cb08afe12ec10cdd",
+    ),
+];
+
+fn known_set(core: &str, layers: &str) -> Agility {
+    vec![
+        ("D3D12Core.dll".to_string(), vec![core.to_string()]),
+        ("d3d12SDKLayers.dll".to_string(), vec![layers.to_string()]),
+    ]
+}
+
+/// The Microsoft package a known set of files comes from: the launcher's pinned one, or the
+/// one for an SDK version in [`AGILITY_BY_SDK`].
+fn known_package(agility: &Agility) -> Option<&'static str> {
+    let pinned = known_set(AGILITY_PINNED[0].1, AGILITY_PINNED[1].1);
+    if *agility == pinned {
+        return Some(PINNED_PACKAGE);
+    }
+    AGILITY_BY_SDK
         .iter()
-        .map(|(name, sha)| ((*name).to_string(), vec![(*sha).to_string()]))
-        .collect();
+        .find(|(_, _, core, layers)| *agility == known_set(core, layers))
+        .map(|(_, package, _, _)| *package)
+}
+
+/// The value of a 32-bit data export of a Windows program (`D3D12SDKVersion`), read from its
+/// export table. `None` for another kind of file, or one that does not export `name`.
+fn pe_export_u32(bytes: &[u8], name: &str) -> Option<u32> {
+    let u16_at = |at: usize| {
+        bytes
+            .get(at..at.checked_add(2)?)
+            .map(|s| u16::from_le_bytes([s[0], s[1]]))
+    };
+    let u32_at = |at: usize| {
+        bytes
+            .get(at..at.checked_add(4)?)
+            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
+    if bytes.get(0..2)? != b"MZ" {
+        return None;
+    }
+    let pe = u32_at(0x3c)? as usize;
+    if bytes.get(pe..pe + 4)? != b"PE\0\0" {
+        return None;
+    }
+    let coff = pe + 4;
+    let sections = usize::from(u16_at(coff + 2)?);
+    let optional = coff + 20;
+    let directories = match u16_at(optional)? {
+        0x20b => optional + 112,
+        0x10b => optional + 96,
+        _ => return None,
+    };
+    let section_table = optional + usize::from(u16_at(coff + 16)?);
+    let offset = |rva: u32| -> Option<usize> {
+        (0..sections.min(96)).find_map(|i| {
+            let at = section_table + i * 40;
+            let size = u32_at(at + 8)?.max(u32_at(at + 16)?);
+            let va = u32_at(at + 12)?;
+            let raw = u32_at(at + 20)?;
+            (rva >= va && u64::from(rva) < u64::from(va) + u64::from(size))
+                .then(|| (rva - va) as usize + raw as usize)
+        })
+    };
+    let exports = u32_at(directories)?;
+    if exports == 0 {
+        return None;
+    }
+    let table = offset(exports)?;
+    let count = u32_at(table + 24)? as usize;
+    let functions = offset(u32_at(table + 28)?)?;
+    let names = offset(u32_at(table + 32)?)?;
+    let ordinals = offset(u32_at(table + 36)?)?;
+    for i in 0..count.min(1 << 16) {
+        let at = offset(u32_at(names + i * 4)?)?;
+        let end = at + name.len();
+        if bytes.get(at..end)? == name.as_bytes() && bytes.get(end) == Some(&0) {
+            let ordinal = usize::from(u16_at(ordinals + i * 2)?);
+            return u32_at(offset(u32_at(functions + ordinal * 4)?)?);
+        }
+    }
+    None
+}
+
+/// The Agility SDK version a program asks the D3D12 loader for (614 for 1.614.x).
+pub(crate) fn exe_agility_sdk(exe: &Path) -> Option<u32> {
+    pe_export_u32(&std::fs::read(exe).ok()?, "D3D12SDKVersion")
+}
+
+/// The files to install: the project's own pinned set, else Microsoft's current one.
+#[cfg(test)]
+pub(crate) fn agility_for(repo: &Path) -> Agility {
     let own = agility_from_project(repo);
     if own.iter().any(|(name, _)| name == "D3D12Core.dll") {
         own
     } else {
-        pinned
+        known_set(AGILITY_PINNED[0].1, AGILITY_PINNED[1].1)
     }
+}
+
+/// The files to install for the program `exe`: the project's own pinned set, else Microsoft's
+/// package of the SDK version the program exports, else the launcher's pinned one.
+pub(crate) fn agility_for_exe(exe: &Path, repo: &Path) -> Agility {
+    let own = agility_from_project(repo);
+    if own.iter().any(|(name, _)| name == "D3D12Core.dll") {
+        return own;
+    }
+    exe_agility_sdk(exe)
+        .and_then(|sdk| AGILITY_BY_SDK.iter().find(|(v, ..)| *v == sdk))
+        .map(|(_, _, core, layers)| known_set(core, layers))
+        .unwrap_or_else(|| known_set(AGILITY_PINNED[0].1, AGILITY_PINNED[1].1))
 }
 
 /// The Agility SDK package version beside `exe` now (`1.620.2`), when its files are the ones
@@ -399,7 +566,7 @@ pub(crate) fn agility_in_use(exe: &Path, repo: &Path) -> Option<String> {
     if !cfg!(windows) {
         return None;
     }
-    let agility = agility_for(repo);
+    let agility = agility_for_exe(exe, repo);
     if !agility_ok(exe.parent()?, &agility) {
         return None;
     }
@@ -409,7 +576,7 @@ pub(crate) fn agility_in_use(exe: &Path, repo: &Path) -> Option<String> {
     if own {
         pinned_versions(repo).into_iter().next()
     } else {
-        Some(PINNED_PACKAGE.to_string())
+        known_package(&agility).map(str::to_owned)
     }
 }
 
@@ -498,11 +665,7 @@ fn resolve_package(
             .collect();
         return Ok((dir, actual));
     }
-    let pinned = agility
-        == &AGILITY_PINNED
-            .iter()
-            .map(|(name, sha)| ((*name).to_string(), vec![(*sha).to_string()]))
-            .collect::<Agility>();
+    let known = known_package(agility);
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
 
@@ -553,11 +716,11 @@ fn resolve_package(
         Ok(Some((dir.clone(), actual)))
     };
 
-    if pinned {
-        return match attempt(PINNED_PACKAGE)? {
+    if let Some(package) = known {
+        return match attempt(package)? {
             Some(result) => Ok(result),
             None => Err(format!(
-                "Microsoft's pinned {PINNED_PACKAGE} package did not hold the expected files."
+                "Microsoft's {package} package did not hold the expected files."
             )),
         };
     }
@@ -609,7 +772,7 @@ fn agility_source(
     cache: &Path,
     log: &dyn Fn(String),
 ) -> Result<(PathBuf, Agility), String> {
-    let agility = agility_for(repo);
+    let agility = agility_for_exe(exe, repo);
     if let Some(dir) = exe.parent() {
         log(format!(
             "Looking for the build's D3D12 files under {}.",
@@ -643,7 +806,7 @@ fn fix_agility(
     log: &dyn Fn(String),
 ) -> Result<String, String> {
     let dir = exe.parent().ok_or("The game has no folder.")?;
-    let agility = agility_for(repo);
+    let agility = agility_for_exe(exe, repo);
     let dest = dir.join("D3D12");
     if agility_ok(dir, &agility) {
         log(format!(
@@ -836,7 +999,7 @@ pub(crate) fn preflight(check: &Check) -> Vec<Finding> {
 
 pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool) -> Vec<Finding> {
     let mut found = Vec::new();
-    let agility = agility_for(check.repo_dir);
+    let agility = agility_for_exe(check.exe, check.repo_dir);
     if !check.installed {
         found.push(Finding {
             title: "The build is missing or its program was deleted.".to_string(),
@@ -1397,6 +1560,90 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    /// A minimal 64-bit Windows program with one section that exports `name` as a u32 `value`.
+    fn program_exporting(name: &str, value: u32) -> Vec<u8> {
+        let mut b = vec![0u8; 0x400];
+        let put16 =
+            |b: &mut Vec<u8>, at: usize, v: u16| b[at..at + 2].copy_from_slice(&v.to_le_bytes());
+        let put32 =
+            |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        b[0..2].copy_from_slice(b"MZ");
+        put32(&mut b, 0x3c, 0x40);
+        b[0x40..0x44].copy_from_slice(b"PE\0\0");
+        put16(&mut b, 0x44, 0x8664);
+        put16(&mut b, 0x46, 1); // one section
+        put16(&mut b, 0x44 + 16, 240); // optional header size
+        put16(&mut b, 0x58, 0x20b); // PE32+
+        put32(&mut b, 0x58 + 112, 0x1000); // export directory
+        put32(&mut b, 0x58 + 116, 0x90);
+        let section = 0x58 + 240;
+        b[section..section + 5].copy_from_slice(b".data");
+        put32(&mut b, section + 8, 0x200);
+        put32(&mut b, section + 12, 0x1000);
+        put32(&mut b, section + 16, 0x200);
+        put32(&mut b, section + 20, 0x200);
+        // Export directory at 0x1000 (file 0x200): one name.
+        put32(&mut b, 0x200 + 24, 1);
+        put32(&mut b, 0x200 + 28, 0x1040);
+        put32(&mut b, 0x200 + 32, 0x1050);
+        put32(&mut b, 0x200 + 36, 0x1060);
+        put32(&mut b, 0x240, 0x1080); // function 0
+        put32(&mut b, 0x250, 0x1070); // name 0
+        put16(&mut b, 0x260, 0); // ordinal 0
+        b[0x270..0x270 + name.len()].copy_from_slice(name.as_bytes());
+        put32(&mut b, 0x280, value);
+        b
+    }
+
+    #[test]
+    fn agility_follows_the_sdk_version_the_program_exports() {
+        let program = program_exporting("D3D12SDKVersion", 614);
+        assert_eq!(pe_export_u32(&program, "D3D12SDKVersion"), Some(614));
+        assert_eq!(pe_export_u32(&program, "D3D12SDKPath"), None);
+        assert_eq!(pe_export_u32(b"MZ not a program", "D3D12SDKVersion"), None);
+        assert_eq!(
+            pe_export_u32(
+                &program_exporting("D3D12SDKVersionX", 614),
+                "D3D12SDKVersion"
+            ),
+            None
+        );
+
+        let root = temp("sdk-version");
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let exe = root.join("vesper.exe");
+        // #269: vesper exports 614; 1.620's files are not loaded for it.
+        std::fs::write(&exe, &program).unwrap();
+        let agility = agility_for_exe(&exe, &repo);
+        assert_eq!(
+            agility[0].1[0],
+            AGILITY_BY_SDK.iter().find(|e| e.0 == 614).unwrap().2
+        );
+        assert_eq!(known_package(&agility), Some("1.614.1"));
+        // An SDK version the launcher has no files for, and a program that exports none, keep
+        // the pinned package.
+        std::fs::write(&exe, program_exporting("D3D12SDKVersion", 9)).unwrap();
+        assert_eq!(
+            known_package(&agility_for_exe(&exe, &repo)),
+            Some(PINNED_PACKAGE)
+        );
+        std::fs::write(&exe, b"MZ").unwrap();
+        assert_eq!(agility_for_exe(&exe, &repo), agility_for(&repo));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_pinned_package_is_the_table_entry_of_its_sdk_version() {
+        let (_, package, core, layers) = AGILITY_BY_SDK.iter().find(|e| e.0 == 620).unwrap();
+        assert_eq!(*package, PINNED_PACKAGE);
+        assert_eq!(*core, AGILITY_PINNED[0].1);
+        assert_eq!(*layers, AGILITY_PINNED[1].1);
+        for (sdk, package, ..) in AGILITY_BY_SDK {
+            assert!(package.starts_with(&format!("1.{sdk}.")), "{package}");
+        }
     }
 
     #[test]

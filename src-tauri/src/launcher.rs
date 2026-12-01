@@ -6059,6 +6059,7 @@ fn run_fixes(
     }
     let mut tried = 0;
     let mut failures = Vec::new();
+    let without_game = runs_without_game(p, l);
     for finding in &findings {
         if finding.heavy && !all {
             job.lock().unwrap().log.push(format!(
@@ -6067,12 +6068,13 @@ fn run_fixes(
             ));
             continue;
         }
-        // A standalone program can run without the game folder, and without the Agility
-        // SDK when it does not name it; the others cannot.
-        if p.runs_standalone()
-            && (finding.fix == Some(diagnose::FIX_GAME_FILES)
-                || (finding.fix == Some(diagnose::FIX_AGILITY)
-                    && !diagnose::exe_names_agility(&exe)))
+        // A standalone program can run without the game folder, unless it is started the
+        // VIctory way with the game; and without the Agility SDK when it does not name it.
+        // The others cannot.
+        if (without_game && finding.fix == Some(diagnose::FIX_GAME_FILES))
+            || (p.runs_standalone()
+                && finding.fix == Some(diagnose::FIX_AGILITY)
+                && !diagnose::exe_names_agility(&exe))
         {
             continue;
         }
@@ -6707,6 +6709,37 @@ fn standalone_program(p: &Project) -> Result<PathBuf, String> {
     Ok(target_dir(&p.repo).join(exe))
 }
 
+/// How a standalone project starts: whether it is a VIctory fork shipped under another name,
+/// and the `run` command of another program, when it has one.
+fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
+    // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
+    // not run bare: it exports the Agility symbols and has a `run` command.
+    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
+    // Another program the player gave no arguments of their own to: its `run` command, when it
+    // has one, says how it starts a game. Run bare, such a program only prints its help and
+    // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
+    let cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
+        standalone_program(p)
+            .ok()
+            .map(|exe| crate::platform::program_for(&exe).0)
+            .filter(|exe| {
+                std::fs::read(exe).is_ok_and(|bytes| start_fixes::names_console_titles(&bytes))
+            })
+            .and_then(|exe| victory_help(&exe, "run"))
+            .and_then(|help| start_fixes::run_cli(&help))
+    } else {
+        None
+    };
+    (fork, cli)
+}
+
+/// A standalone program that starts without the game folder: not a fork, and no `run`
+/// command that is given the game (#285, #292: vesper was started with a game program that
+/// the skipped game-files check would have found missing).
+fn runs_without_game(p: &Project, l: &Launch) -> bool {
+    p.runs_standalone() && standalone_start(p, l) == (false, None)
+}
+
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 fn play(
     job: &Arc<Mutex<Job>>,
@@ -6722,24 +6755,7 @@ fn play(
             switches: l.extra.clone(),
             agility: None,
         }));
-    // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
-    // not run bare: it exports the Agility symbols and has a `run` command.
-    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
-    // Another program the player gave no arguments of their own to: its `run` command, when it
-    // has one, says how it starts a game. Run bare, such a program only prints its help and
-    // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
-    let standalone_cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
-        standalone_program(p)
-            .ok()
-            .map(|exe| crate::platform::program_for(&exe).0)
-            .filter(|exe| {
-                std::fs::read(exe).is_ok_and(|bytes| start_fixes::names_console_titles(&bytes))
-            })
-            .and_then(|exe| victory_help(&exe, "run"))
-            .and_then(|help| start_fixes::run_cli(&help))
-    } else {
-        None
-    };
+    let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
     if fork_run {
         job.lock().unwrap().log.push(
