@@ -91,6 +91,7 @@ export default {
   },
   menu: {
     favorite: "添加到收藏",
+    devRun: "在控制台中运行",
     unfavorite: "取消收藏",
     watch: "关注",
     unwatch: "取消关注",

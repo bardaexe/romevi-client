@@ -91,6 +91,7 @@ export default {
   /** Menu projektu: menu „Więcej” w nagłówku i menu wiersza na pasku bocznym (prawy przycisk myszy). */
   menu: {
     favorite: "Dodaj do ulubionych",
+    devRun: "Uruchom w konsoli",
     unfavorite: "Usuń z ulubionych",
     watch: "Śledź",
     unwatch: "Przestań śledzić",

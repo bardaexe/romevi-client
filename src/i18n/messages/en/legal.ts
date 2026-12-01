@@ -48,9 +48,29 @@ export default {
         off: "You can turn this off at any time.",
       },
     },
+    devMode: {
+      title: "Turn on Developer mode?",
+      body: "Developer mode is for people who build, test and debug projects. It changes how builds are made and logged, and lets you install developer tools and connect AI agents. It is not needed to play, and what it does can break a build.",
+      risks: {
+        builds: "Diagnostics and verbose builds are slower, use more disk, and can behave differently from what players get.",
+        logs: "Logs get much longer. Names and folders are removed from them, but read a log before you share it.",
+        tools: "Tools you install from here are installed for your whole account, by their own installers.",
+        agents: "Agents you connect act on this PC. They can be wrong, and what they change is your responsibility.",
+      },
+    },
     agentPatch: {
       title: "Apply this patch?",
       body: "This patch will change the project's source and run its build on this PC. Saves are not touched. The patch is written by an agent and has not been reviewed by the project's authors.",
+    },
+    agentAutoApprove: {
+      title: "Approve every step automatically?",
+      body: "The agent runner will stop asking you before the agent applies a patch, rebuilds, runs tests or starts a build. Each step runs as soon as the agent asks for it.",
+      risks: {
+        unasked: "The agent can change a project's source and run builds and tests without asking you.",
+        wrong: "It can misread the task and break a build.",
+        logged: "Every step is still recorded in logs/agent-actions.log and in the run's transcript.",
+        off: "You can turn this off at any time, and Stop ends a run at once.",
+      },
     },
   },
 } as const

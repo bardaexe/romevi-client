@@ -91,6 +91,7 @@ export default {
   },
   menu: {
     favorite: "Añadir a favoritos",
+    devRun: "Ejecutar en consola",
     unfavorite: "Quitar de favoritos",
     watch: "Seguir",
     unwatch: "Dejar de seguir",

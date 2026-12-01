@@ -10,16 +10,22 @@
 #[macro_use]
 mod i18n;
 mod addons;
+mod agent_runner;
 mod backgrounds;
 mod bench;
 mod brand;
 mod build_activity;
 mod build_zip;
+mod cli;
 mod controller_keys;
+mod dev_kit;
+mod dev_run;
+mod dev_tools;
 mod diagnose;
 mod download;
 mod fullscreen;
 mod github;
+mod harness;
 mod job_log;
 mod known_problems;
 mod launcher;
@@ -35,6 +41,7 @@ mod proxy;
 mod release;
 mod report;
 mod runner;
+mod runtime_deps;
 mod rust_project;
 mod save_zip;
 mod saves;
@@ -114,6 +121,12 @@ fn log(from: usize, repo: Option<String>, state: tauri::State<'_, Shared>) -> la
         .project_log_from(repo.as_deref(), from)
 }
 
+/// The agent runner's events from number `from` on (agent_runner.rs), as `log` gives a job's lines.
+#[tauri::command]
+fn agent_events(from: usize) -> agent_runner::EventsView {
+    agent_runner::events_from(from)
+}
+
 /// What a link in Add a build is (download.rs): a Git repository, or the files it offers and
 /// which fits this PC. Asked off the window's thread; the launcher is not held meanwhile.
 #[tauri::command]
@@ -157,59 +170,9 @@ fn main() {
     // Also before any thread: the saved proxy goes in the environment, where ureq,
     // Git and Cargo read it. A changed proxy applies at the next start.
     proxy::apply(settings_store::load().proxy_url());
-    // Fix and verify without a window, for the agent tool (scripts\vilauncher-agent.mjs fix):
-    // `--fix <repo>` prints the job's log and a STAGE line. Debug and release builds alike.
-    // It refuses (exit 1) unless AI agent access is on, and while another launcher window runs.
-    if let Some(at) = std::env::args().position(|a| a == "--fix") {
-        let Some(repo) = std::env::args().nth(at + 1) else {
-            eprintln!("--fix needs a repo");
-            return;
-        };
-        if let Err(reason) = fix_allowed() {
-            eprintln!("refused: {reason}");
-            std::process::exit(1);
-        }
-        let mut app = App::new(notify::Ctx::new(|| {}), settings_store::load());
-        for _ in 0..100 {
-            if app.list_ready() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
-        if let Err(error) = app.act(Action::Fix { repo }) {
-            eprintln!("could not start the fix: {error}");
-            return;
-        }
-        loop {
-            let _ = app.snapshot();
-            let (running, stage) = app.job_running();
-            if !running {
-                let _ = app.snapshot();
-                settings_store::save(&app.saved, &mut String::new());
-                println!("STAGE: {stage}");
-                println!("{}", app.log_from(0).lines.join("\n"));
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
-    }
-    // Check without a window: the launcher's first snapshot, as JSON.
-    if std::env::args().any(|a| a == "--dump-snapshot") {
-        let mut app = App::new(notify::Ctx::new(|| {}), settings_store::load());
-        for tries in 0..40 {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            let snapshot = serde_json::to_value(app.snapshot()).unwrap();
-            // The list, and the PC's look unless it takes almost all the time.
-            if snapshot["list"]["status"] != "loading"
-                && (!snapshot["system"].is_null() || tries >= 36)
-            {
-                println!("{}", serde_json::to_string_pretty(&snapshot).unwrap());
-                return;
-            }
-        }
-        eprintln!("the project list did not arrive in 10 s");
-        return;
-    }
+    // The command line without a window (cli.rs): `cli <command>`, and the old flags
+    // `--fix`, `--dev-run`, `--runtime-deps` and `--dump-snapshot`. Exits when it ran.
+    cli::run_if_asked();
     launcher::migrate_old_folders();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -261,29 +224,13 @@ fn main() {
             snapshot,
             act,
             log,
+            agent_events,
             project_update_notes,
             probe_link,
             window_look
         ])
         .run(tauri::generate_context!())
         .expect("VILauncher could not start");
-}
-
-/// Why `--fix` may not run now, or `Ok` when it may: AI agent access must be on in
-/// settings.json, and no other VILauncher.exe (the window) may be running.
-fn fix_allowed() -> Result<(), String> {
-    let text = std::fs::read_to_string(settings_store::file()).unwrap_or_default();
-    let settings: serde_json::Value =
-        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-    if settings.get("agent_access") != Some(&serde_json::Value::Bool(true)) {
-        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in VILauncher Settings. Nothing was changed.".into());
-    }
-    if other_launcher_running()? {
-        return Err(
-            "VILauncher is running. Close it first: Fix may need the files it holds.".into(),
-        );
-    }
-    Ok(())
 }
 
 /// The macOS application menu: App (about, services, hide, quit), Edit
@@ -342,16 +289,6 @@ fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&app_menu, &edit, &window])?;
     app.set_menu(menu)?;
     Ok(())
-}
-
-/// Whether another launcher runs besides this process (tasklist on Windows, ps on macOS,
-/// /proc on Linux).
-/// A `--dump-snapshot` run is a check, not a window, so it never counts as one.
-fn other_launcher_running() -> Result<bool, String> {
-    if std::env::args().any(|a| a == "--dump-snapshot") {
-        return Ok(false);
-    }
-    platform::other_launcher_running(std::process::id())
 }
 
 /// The system's own glass behind the window at start, dark until the window

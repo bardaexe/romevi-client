@@ -43,6 +43,16 @@ export default {
         "off": "Du kannst diese Funktion jederzeit ausschalten."
       }
     },
+    "devMode": {
+      "title": "Entwicklermodus einschalten?",
+      "body": "Der Entwicklermodus ist für alle, die Projekte bauen, testen und debuggen. Er ändert, wie Builds erstellt und protokolliert werden, und lässt dich Entwicklerwerkzeuge installieren und KI-Agenten verbinden. Zum Spielen ist er nicht nötig, und was er tut, kann einen Build kaputt machen.",
+      "risks": {
+        "builds": "Diagnose- und ausführliche Builds sind langsamer, brauchen mehr Speicherplatz und können sich anders verhalten als das, was Spieler bekommen.",
+        "logs": "Logs werden deutlich länger. Namen und Ordner werden daraus entfernt, aber lies ein Log, bevor du es teilst.",
+        "tools": "Werkzeuge, die du von hier installierst, werden von ihren eigenen Installationsprogrammen für dein ganzes Konto installiert.",
+        "agents": "Agenten, die du verbindest, handeln auf diesem PC. Sie können sich irren, und was sie ändern, liegt in deiner Verantwortung."
+      }
+    },
     "agentPatch": {
       "title": "Diesen Patch anwenden?",
       "body": "Dieser Patch ändert den Quellcode des Projekts und führt dessen Build auf diesem PC aus. Spielstände werden nicht verändert. Der Patch stammt von einem Agenten und wurde von den Projektautoren nicht überprüft."

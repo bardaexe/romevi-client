@@ -129,5 +129,16 @@ export default {
     "unfinished": "Das Update wurde nicht abgeschlossen",
     "progress": "{got} von {total}",
     "notNow": "Nicht jetzt"
+  },
+  "offline": {
+    "title": "{drives} ist nicht verbunden.",
+    "body": "Es enthält {folders}. Installationen, Updates, Spielen und Spielstände, die sie nutzen, funktionieren erst wieder, wenn du es wieder anschließt oder andere Ordner wählst.",
+    "change": "Ordner ändern",
+    "folders": {
+      "install": "deinen Installationsordner",
+      "cache": "deinen Shader-Cache-Ordner",
+      "saves": "deinen Spielstandordner",
+      "game": "deine Spieldateien"
+    }
   }
 } satisfies Translation<typeof en>

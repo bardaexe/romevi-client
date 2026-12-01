@@ -43,6 +43,16 @@ export default {
         off: "Vous pouvez désactiver cette option à tout moment.",
       },
     },
+    devMode: {
+      title: "Activer le mode développeur ?",
+      body: "Le mode développeur s’adresse aux personnes qui construisent, testent et déboguent des projets. Il change la façon dont les builds sont faits et journalisés, et permet d’installer des outils de développement et de connecter des agents IA. Il n’est pas nécessaire pour jouer, et ce qu’il fait peut casser un build.",
+      risks: {
+        builds: "Les diagnostics et les builds détaillés sont plus lents, prennent plus de place sur le disque et peuvent se comporter autrement que ce que reçoivent les joueurs.",
+        logs: "Les journaux deviennent bien plus longs. Les noms et les dossiers en sont retirés, mais relisez un journal avant de le partager.",
+        tools: "Les outils installés d’ici le sont pour tout votre compte, par leurs propres installateurs.",
+        agents: "Les agents que vous connectez agissent sur ce PC. Ils peuvent se tromper, et ce qu’ils modifient est sous votre responsabilité.",
+      },
+    },
     agentPatch: {
       title: "Appliquer ce correctif ?",
       body: "Ce correctif va modifier le code source du projet et exécuter son build sur ce PC. Les sauvegardes ne sont pas touchées. Le correctif est écrit par un agent et n’a pas été relu par les auteurs du projet.",

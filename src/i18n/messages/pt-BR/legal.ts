@@ -43,6 +43,16 @@ export default {
         off: "Você pode desativar isto a qualquer momento.",
       },
     },
+    devMode: {
+      title: "Ativar o modo desenvolvedor?",
+      body: "O modo desenvolvedor é para quem compila, testa e depura projetos. Ele muda como as compilações são feitas e registradas, e permite instalar ferramentas de desenvolvimento e conectar agentes de IA. Não é necessário para jogar, e o que ele faz pode quebrar uma compilação.",
+      risks: {
+        builds: "Diagnósticos e compilações detalhadas são mais lentos, usam mais disco e podem se comportar de forma diferente do que os jogadores recebem.",
+        logs: "Os logs ficam bem mais longos. Nomes e pastas são removidos deles, mas leia um log antes de compartilhar.",
+        tools: "As ferramentas instaladas daqui são instaladas para toda a sua conta, pelos próprios instaladores.",
+        agents: "Os agentes que você conecta agem neste PC. Eles podem errar, e o que alteram é responsabilidade sua.",
+      },
+    },
     agentPatch: {
       title: "Aplicar este patch?",
       body: "Este patch vai alterar o código-fonte do projeto e executar a compilação dele neste PC. Os saves não são alterados. O patch foi escrito por um agente e não foi revisado pelos autores do projeto.",

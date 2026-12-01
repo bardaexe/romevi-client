@@ -128,4 +128,15 @@ export default {
     progress: "{got} de {total}",
     notNow: "Ahora no",
   },
+  offline: {
+    title: "{drives} no está conectado.",
+    body: "Contiene {folders}. Las instalaciones, actualizaciones, Jugar y las partidas guardadas que los usan dejan de funcionar hasta que lo vuelvas a conectar o elijas otras carpetas.",
+    change: "Cambiar carpetas",
+    folders: {
+      install: "tu carpeta de instalación",
+      cache: "tu carpeta de caché de shaders",
+      saves: "tu carpeta de partidas guardadas",
+      game: "tus archivos del juego",
+    },
+  },
 } satisfies Translation<typeof en>

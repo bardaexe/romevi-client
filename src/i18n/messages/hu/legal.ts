@@ -43,6 +43,16 @@ export default {
         off: "Ezt bármikor kikapcsolhatod.",
       },
     },
+    devMode: {
+      title: "Bekapcsolod a fejlesztői módot?",
+      body: "A fejlesztői mód azoknak szól, akik projekteket fordítanak, tesztelnek és hibakeresnek. Megváltoztatja, hogyan készülnek és naplózódnak a fordítások, és lehetővé teszi fejlesztői eszközök telepítését és MI-ügynökök csatlakoztatását. A játékhoz nem kell, és amit csinál, az elronthat egy fordítást.",
+      risks: {
+        builds: "A diagnosztikai és részletes fordítások lassabbak, több lemezhelyet foglalnak, és másként viselkedhetnek, mint amit a játékosok kapnak.",
+        logs: "A naplók sokkal hosszabbak lesznek. A nevek és mappák kikerülnek belőlük, de megosztás előtt olvasd el a naplót.",
+        tools: "Az innen telepített eszközök a saját telepítőjükkel, a teljes fiókodra települnek.",
+        agents: "A csatlakoztatott ügynökök ezen a gépen dolgoznak. Tévedhetnek, és amit módosítanak, azért te felelsz.",
+      },
+    },
     agentPatch: {
       title: "Alkalmazod ezt a javítást?",
       body: "A javítás módosítja a projekt forráskódját, majd elindítja a fordítást ezen a gépen. A mentéseket nem módosítja. A javítást egy ügynök írta, és a projekt szerzői nem vizsgálták felül.",

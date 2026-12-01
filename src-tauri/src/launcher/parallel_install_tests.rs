@@ -190,7 +190,7 @@ fn renamed_victory_is_installed(root: &Path, ctx: &Ctx) {
         };
         let job = Arc::new(Mutex::new(Job::default()));
         let target = target_dir(&project.repo);
-        build_project(&job, ctx, &project, &dir, &target)
+        build_project(&job, ctx, &project, &dir, &target, false, false)
             .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().log.join("\n")));
         assert_eq!(
             project_exe(&project).unwrap(),

@@ -91,6 +91,7 @@ export default {
   },
   menu: {
     favorite: "Hozzáadás a kedvencekhez",
+    devRun: "Futtatás konzolban",
     unfavorite: "Eltávolítás a kedvencek közül",
     watch: "Figyelés",
     unwatch: "Figyelés leállítása",

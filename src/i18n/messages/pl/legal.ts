@@ -47,6 +47,16 @@ export default {
         off: "Możesz to wyłączyć w dowolnej chwili.",
       },
     },
+    devMode: {
+      title: "Włączyć tryb programisty?",
+      body: "Tryb programisty jest dla osób, które kompilują, testują i debugują projekty. Zmienia sposób tworzenia i zapisywania w dziennikach kompilacji oraz pozwala instalować narzędzia programistyczne i łączyć agentów AI. Nie jest potrzebny do grania, a to, co robi, może zepsuć kompilację.",
+      risks: {
+        builds: "Kompilacje diagnostyczne i szczegółowe są wolniejsze, zajmują więcej miejsca na dysku i mogą działać inaczej niż to, co dostają gracze.",
+        logs: "Dzienniki robią się dużo dłuższe. Nazwy i foldery są z nich usuwane, ale przeczytaj dziennik, zanim go udostępnisz.",
+        tools: "Narzędzia instalowane stąd są instalowane dla całego twojego konta, przez ich własne instalatory.",
+        agents: "Połączeni agenci działają na tym PC. Mogą się mylić, a za to, co zmienią, odpowiadasz ty.",
+      },
+    },
     agentPatch: {
       title: "Nałożyć tę łatkę?",
       body: "Ta łatka zmieni kod źródłowy projektu i uruchomi jego kompilację na tym PC. Zapisy gry pozostaną nietknięte. Łatkę napisał agent i nie sprawdzili jej autorzy projektu.",
