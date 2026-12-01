@@ -59,6 +59,9 @@ pub(crate) enum Kind {
     Setup,
     /// A Windows Installer package.
     Msi,
+    /// A ready-made program in the repo's own files (no release): it runs from the checkout,
+    /// and updates come from the repo's commits as for a build.
+    Repo,
 }
 
 /// What the launcher installed from a release, written to [`RECORD`].
@@ -324,7 +327,7 @@ pub(crate) fn choose<'a>(assets: &'a [Asset], pc: &Pc) -> Option<(&'a Asset, Kin
                 Kind::Setup => 2,
                 Kind::Msi => 3,
                 Kind::Zip => 4,
-                Kind::Program => 5,
+                Kind::Program | Kind::Repo => 5,
             };
             Some(((variant_rank, arch_rank, kind_rank, at), asset, kind))
         })
@@ -631,6 +634,111 @@ pub(crate) fn installed_program(folder: &Path, asset: &str) -> Option<PathBuf> {
         .map(|(path, _)| path.clone())
 }
 
+/// Programs that come with a build but are not it: runtimes' and drivers' installers, the
+/// build's own setup or uninstaller.
+const NOT_THE_PROGRAM: &[&str] = &[
+    "redist",
+    "vcredist",
+    "vc_redist",
+    "directx",
+    "dxsetup",
+    "dxwebsetup",
+    "dotnet",
+    "ndp",
+    "windowsdesktop",
+    "webview2",
+    "uninstall",
+    "unins",
+    "setup",
+    "install",
+    "installer",
+];
+
+/// The ready-made program a checkout ships for this system (relative to `repo`), when its
+/// source cannot be built and it has no release: a Windows `.exe`, a Linux AppImage or a
+/// macOS `.app`, at the top or one folder down. Runtimes' installers (vc_redist, DirectX),
+/// setups and uninstallers are not it. One that is named like the project (`RAZDA4A_XEN.exe`
+/// for RAZDA4A-XEN) wins over one that only has the name in it (`RAZDA4A XEN Launcher.exe`);
+/// then the top folder wins. Several with no such name are no guess: None.
+pub(crate) fn prebuilt_program(repo: &Path, names: &[&str], os: Os) -> Option<PathBuf> {
+    let squash = |s: &str| -> String {
+        s.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
+    let names: Vec<String> = names
+        .iter()
+        .map(|name| squash(name))
+        .filter(|name| !name.is_empty())
+        .collect();
+    let is_program = |path: &Path, is_dir: bool| {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        let extension = name.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+        let fits = match os {
+            Os::Windows => !is_dir && extension == "exe",
+            Os::Linux => !is_dir && extension == "appimage",
+            Os::Macos => is_dir && extension == "app",
+        };
+        let squashed = squash(&name);
+        fits && !NOT_THE_PROGRAM
+            .iter()
+            .any(|word| squashed.contains(&squash(word)))
+    };
+    // (how well it is named, how deep, the path); and the folders one level down.
+    let mut found: Vec<(u8, u8, PathBuf)> = Vec::new();
+    let mut folders: Vec<PathBuf> = Vec::new();
+    let mut queue = vec![(repo.to_owned(), 0u8)];
+    while let Some((dir, depth)) = queue.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            if name.starts_with('.') {
+                continue;
+            }
+            if is_program(&path, is_dir) {
+                let stem = squash(&path.file_stem().unwrap_or_default().to_string_lossy());
+                let named = if names.contains(&stem) {
+                    0
+                } else if !stem.is_empty()
+                    && names
+                        .iter()
+                        .any(|n| stem.contains(n.as_str()) || n.contains(&stem))
+                {
+                    1
+                } else {
+                    2
+                };
+                if let Ok(relative) = path.strip_prefix(repo) {
+                    found.push((named, depth, relative.to_owned()));
+                }
+            } else if is_dir
+                && depth == 0
+                && !NOT_THE_PROGRAM.iter().any(|word| name.contains(word))
+            {
+                folders.push(path);
+            }
+        }
+        if depth == 0 {
+            queue.extend(folders.drain(..).map(|folder| (folder, 1)));
+        }
+    }
+    found.sort();
+    match found.as_slice() {
+        [] => None,
+        [(_, _, only)] => Some(only.clone()),
+        [(named, depth, first), (next_named, next_depth, _), ..] => {
+            let clear = *named < 2 && (named, depth) != (next_named, next_depth);
+            clear.then(|| first.clone())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -864,6 +972,46 @@ mod tests {
         );
         assert!(uninstaller(&installed).is_some());
         let _ = std::fs::remove_dir_all(installed);
+    }
+
+    #[test]
+    fn a_repo_s_own_program_is_found_by_its_name() {
+        // RAZDA4A-XEN: the build and its launcher at the top, runtimes' installers elsewhere.
+        let repo = temp("prebuilt");
+        for file in [
+            "RAZDA4A XEN Launcher.exe",
+            "RAZDA4A_XEN.exe",
+            "VC_redist.x64.exe",
+            "unins000.exe",
+            "README.md",
+        ] {
+            std::fs::write(repo.join(file), b"MZ").unwrap();
+        }
+        std::fs::create_dir_all(repo.join("redist")).unwrap();
+        std::fs::write(repo.join("redist/dxwebsetup.exe"), b"MZ").unwrap();
+        let names = ["RAZDA4A-XEN", "RAZDA4A XEN"];
+        assert_eq!(
+            prebuilt_program(&repo, &names, Os::Windows),
+            Some(PathBuf::from("RAZDA4A_XEN.exe"))
+        );
+        // The same rules as a release: no Windows program for Linux or macOS.
+        assert_eq!(prebuilt_program(&repo, &names, Os::Linux), None);
+        assert_eq!(prebuilt_program(&repo, &names, Os::Macos), None);
+        // Several programs not named like the project are no guess; a lone one is the program.
+        assert_eq!(prebuilt_program(&repo, &["Other"], Os::Windows), None);
+        let lone = temp("prebuilt-lone");
+        std::fs::create_dir_all(lone.join("bin")).unwrap();
+        std::fs::write(lone.join("bin/game.exe"), b"MZ").unwrap();
+        std::fs::write(lone.join("bin/vcredist_x64.exe"), b"MZ").unwrap();
+        assert_eq!(
+            prebuilt_program(&lone, &["Other"], Os::Windows),
+            Some(PathBuf::from("bin").join("game.exe"))
+        );
+        let empty = temp("prebuilt-empty");
+        assert_eq!(prebuilt_program(&empty, &names, Os::Windows), None);
+        for dir in [repo, lone, empty] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     #[test]

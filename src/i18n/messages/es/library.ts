@@ -210,6 +210,7 @@ export default {
     sourceLibrary: "Biblioteca VIPortLive",
     installedFrom: "Instalado desde",
     release: "Versión publicada en GitHub ({file}): su código fuente no se puede compilar aquí",
+    repoFiles: "Archivos del repositorio ({file})",
     repository: "Repositorio",
     installed: "Instalado",
     installedYes: "Sí",

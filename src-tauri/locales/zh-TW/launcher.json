@@ -48,6 +48,7 @@
   "Installing from the project's release": "正在從專案的發行版安裝",
   "Downloading the project's release": "正在下載專案的發行版",
   "Running the project's setup": "正在執行專案的安裝程式",
+  "Installing the program in the project's files": "正在安裝專案檔案中的程式",
   "Restoring the previous build": "正在還原上一個建置版本",
   "Uninstalling": "正在解除安裝",
   "could not remove {path}: {error}": "無法刪除 {path}：{error}",

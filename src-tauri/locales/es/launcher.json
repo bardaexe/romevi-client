@@ -48,6 +48,7 @@
   "Installing from the project's release": "Instalando desde la versión publicada del proyecto",
   "Downloading the project's release": "Descargando la versión publicada del proyecto",
   "Running the project's setup": "Ejecutando el instalador del proyecto",
+  "Installing the program in the project's files": "Instalando el programa incluido en los archivos del proyecto",
   "Restoring the previous build": "Restaurando la compilación anterior",
   "Uninstalling": "Desinstalando",
   "could not remove {path}: {error}": "no se pudo eliminar {path}: {error}",

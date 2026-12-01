@@ -1473,7 +1473,7 @@ fn repo_state(p: &Project) -> RepoState {
     }
     // Installed from its release: the version is the release's tag, and the newest is the latest
     // release's (an answer GitHub has not changed costs nothing from the hourly limit).
-    if release::read(&target_dir(&p.repo)).is_some() {
+    if release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo) {
         return RepoState {
             checking: false,
             installed: project_installed(&p.repo),
@@ -2536,7 +2536,7 @@ impl App {
     pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
         // A release install's versions are tags, not commits to compare.
-        if release::read(&target_dir(repo)).is_some() {
+        if release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo) {
             return None;
         }
         let head = self.update_for(&p)?;
@@ -2913,7 +2913,9 @@ fn install(
         .map_err(|e| format!("cannot make {}: {e}", ws.display()))?;
     // A project installed from its release is updated from its release: its source, which the
     // launcher cannot build, is not downloaded again.
-    if let Some(record) = release::read(&target_dir(&p.repo)) {
+    if let Some(record) =
+        release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
+    {
         let found = release_for(job, p, l)?.ok_or_else(|| {
             format!(
                 "This project was installed from its release {}, and its latest release has no download for this PC now.",
@@ -3024,8 +3026,12 @@ fn install(
                 .push(format!("Could not look at its release: {error}")),
         }
         if let Err(error) = cargo_workspace(&dir) {
+            // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
+            if let Some(program) = repo_program(p, &dir) {
+                return install_repo_program(job, ctx, p, updating, &dir, &program);
+            }
             return Err(format!(
-                "{error} Its GitHub release has no download for this PC either."
+                "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
             ));
         }
     }
@@ -3272,6 +3278,93 @@ fn release_for(
     Ok(Some((found, asset, kind)))
 }
 
+/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
+fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
+    let repo_name = repo_link_parts(&p.repo)
+        .0
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let pc = release::Pc::this(None);
+    release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
+}
+
+/// Records `program`, a ready-made program in `p`'s checkout, as the one Play starts. It runs
+/// from the checkout; the commit is recorded, so updates come from the repo as for a build.
+fn install_repo_program(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    updating: bool,
+    dir: &Path,
+    program: &Path,
+) -> Result<(), String> {
+    stage(
+        job,
+        ctx,
+        msg_str!("Installing the program in the project's files"),
+    );
+    let full = dir.join(program);
+    job.lock().unwrap().log.push(format!(
+        "Installing {} from the program in its repository: {}.",
+        p.name,
+        program.display()
+    ));
+    crate::platform::make_executable(&full);
+    let target = target_dir(&p.repo);
+    std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    // Kept relative to the install folder (workspace/target/<slug> to workspace/repos/<slug>),
+    // so the record holds when the player moves the install folder.
+    let executable = Path::new("..")
+        .join("..")
+        .join("repos")
+        .join(slug(&p.repo))
+        .join(program);
+    // A VIctory fork under its own name (RAZDA4A_XEN.exe) is played the VIctory way.
+    let victory = build_zip::is_victory(program) || is_victory_fork(&full);
+    record_rust_install(
+        &p.repo,
+        &RustInstall {
+            executable: Some(executable),
+            victory,
+        },
+    )?;
+    let commit = {
+        let mut c = tools::git();
+        c.args(["rev-parse", "HEAD"]).current_dir(dir);
+        hide_window(&mut c);
+        c.output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .unwrap_or_default()
+    };
+    release::write(
+        &target,
+        &release::Record {
+            tag: commit.clone(),
+            asset: program
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            kind: release::Kind::Repo,
+        },
+    )?;
+    let record = std::fs::write(built_file(&p.repo), &commit)
+        .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
+    if let Err(error) = record {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("Could not record the install: {error}"));
+    }
+    Ok(())
+}
+
 /// Installs `p` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
 /// runs a setup quietly into the project's install folder; then records the program for Play
 /// and the release for Update and Uninstall.
@@ -3323,6 +3416,9 @@ fn install_from_release(
             std::fs::copy(&file, &program).map_err(|error| error.to_string())?;
             crate::platform::make_executable(&program);
             PathBuf::from(&asset.name)
+        }
+        release::Kind::Repo => {
+            return Err("a release download is never the repo's own files".into())
         }
         release::Kind::Setup | release::Kind::Msi => {
             if !cfg!(windows) {
@@ -3502,7 +3598,7 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
                 )
             })
         }
-        release::Kind::Zip | release::Kind::Program => None,
+        release::Kind::Zip | release::Kind::Program | release::Kind::Repo => None,
     };
     if let Some((program, arguments)) = command {
         let line = match crate::platform::run_setup(&program, &arguments) {
@@ -3869,7 +3965,13 @@ fn project_exe(p: &Project) -> Result<PathBuf, String> {
 /// Play: the project's own env vars (from its scripts/play.ps1) first, then
 /// the mode, its data and cache folders, and the player's switches.
 fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
-    if let Some(program) = p.archive_program() {
+    // A ZIP build's program, or one in the repo's own files: its folder and launch scripts.
+    let shipped = p.archive_program().or_else(|| {
+        release::read(&target_dir(&p.repo))
+            .filter(|r| r.kind == release::Kind::Repo)
+            .map(|_| installed_exe(&p.repo))
+    });
+    if let Some(program) = shipped {
         if let Some(directory) = program.parent() {
             c.current_dir(directory);
             if !l.use_script_defaults {

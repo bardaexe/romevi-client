@@ -210,6 +210,7 @@ export default {
     sourceLibrary: "VIPortLive-könyvtár",
     installedFrom: "Telepítve innen",
     release: "GitHub-kiadás ({file}): a forráskódja itt nem fordítható le",
+    repoFiles: "A tároló fájljai ({file})",
     repository: "Tároló",
     installed: "Telepítve",
     installedYes: "Igen",

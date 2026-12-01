@@ -210,6 +210,7 @@ export default {
     sourceLibrary: "VIPortLive 项目库",
     installedFrom: "安装来源",
     release: "GitHub 发行版（{file}）：它的源代码无法在这里构建",
+    repoFiles: "仓库中的文件（{file}）",
     repository: "仓库",
     installed: "安装状态",
     installedYes: "已安装",
