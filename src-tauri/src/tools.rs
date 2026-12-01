@@ -68,8 +68,7 @@ pub fn cargo_home_override() -> Option<PathBuf> {
 /// The player's own Cargo folder: `CARGO_HOME`, else `~/.cargo`.
 pub fn player_cargo_home() -> Option<PathBuf> {
     env_path("CARGO_HOME").or_else(|| {
-        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-            .map(|home| home.join(".cargo"))
+        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|home| home.join(".cargo"))
     })
 }
 
@@ -730,10 +729,14 @@ mod tests {
         let broken = "error: process didn't exit successfully: `rustc -vV` (exit code: 1)\n--- stderr\nerror: missing manifest in toolchain 'stable-x86_64-pc-windows-msvc'\nhelp: this may happen if the toolchain installation was interrupted";
         assert_eq!(
             toolchain_problem(broken),
-            Some(ToolchainProblem::Broken("stable-x86_64-pc-windows-msvc".into()))
+            Some(ToolchainProblem::Broken(
+                "stable-x86_64-pc-windows-msvc".into()
+            ))
         );
         assert_eq!(
-            toolchain_repair(&ToolchainProblem::Broken("stable-x86_64-pc-windows-msvc".into())),
+            toolchain_repair(&ToolchainProblem::Broken(
+                "stable-x86_64-pc-windows-msvc".into()
+            )),
             vec![
                 vec!["toolchain", "uninstall", "stable-x86_64-pc-windows-msvc"],
                 vec!["toolchain", "install", "stable-x86_64-pc-windows-msvc"],
@@ -741,14 +744,19 @@ mod tests {
         );
         // #183
         let no_default = "error: rustup could not choose a version of cargo to run, because one wasn't specified explicitly, and no default is configured.\nhelp: run 'rustup default stable' to download the latest stable release of Rust and set it as your default toolchain.";
-        assert_eq!(toolchain_problem(no_default), Some(ToolchainProblem::NoDefault));
+        assert_eq!(
+            toolchain_problem(no_default),
+            Some(ToolchainProblem::NoDefault)
+        );
         assert_eq!(
             toolchain_repair(&ToolchainProblem::NoDefault),
             vec![vec!["default", "stable"]]
         );
         // A project's pinned toolchain that is not installed.
         assert_eq!(
-            toolchain_problem("error: toolchain 'nightly-2025-06-01-x86_64-pc-windows-msvc' is not installed"),
+            toolchain_problem(
+                "error: toolchain 'nightly-2025-06-01-x86_64-pc-windows-msvc' is not installed"
+            ),
             Some(ToolchainProblem::NotInstalled(
                 "nightly-2025-06-01-x86_64-pc-windows-msvc".into()
             ))
@@ -790,14 +798,22 @@ mod tests {
         assert!(transient_network_error(&[
             "fatal: unable to access 'https://github.com/x/y.git/': Recv failure: Connection was reset"
         ]));
-        assert!(transient_network_error(&["error: RPC failed; curl 92 HTTP/2 stream 0 was not closed cleanly"]));
-        assert!(!transient_network_error(&["remote: Repository not found.", "fatal: repository 'https://github.com/x/y.git/' not found"]));
-        assert!(!transient_network_error(&["fatal: unable to access 'https://x/': The requested URL returned error: 403"]));
+        assert!(transient_network_error(&[
+            "error: RPC failed; curl 92 HTTP/2 stream 0 was not closed cleanly"
+        ]));
+        assert!(!transient_network_error(&[
+            "remote: Repository not found.",
+            "fatal: repository 'https://github.com/x/y.git/' not found"
+        ]));
+        assert!(!transient_network_error(&[
+            "fatal: unable to access 'https://x/': The requested URL returned error: 403"
+        ]));
     }
 
     #[test]
     fn a_cargo_folder_that_refuses_writing_is_found() {
-        let root = std::env::temp_dir().join(format!("vilauncher-cargo-home-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-cargo-home-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         assert!(cargo_home_writable(&root));
         assert!(root.join("registry").join("cache").is_dir());

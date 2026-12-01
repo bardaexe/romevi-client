@@ -3107,7 +3107,11 @@ fn install(
         && cargo_folder_refused(&job.lock().unwrap().log)
     {
         use_own_cargo_home(job);
-        stage(job, ctx, msg_str!("Building again with the launcher's own Cargo folder"));
+        stage(
+            job,
+            ctx,
+            msg_str!("Building again with the launcher's own Cargo folder"),
+        );
         built = build_project(job, ctx, p, &dir, &target);
     }
     if let Err(error) = built {
@@ -3600,7 +3604,8 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
 /// Whether a failed build's log shows Windows refusing Cargo's download folder (#246).
 fn cargo_folder_refused(log: &[String]) -> bool {
     log.iter().any(|line| {
-        (line.contains("Access is denied. (os error 5)") || line.contains("Permission denied (os error 13)"))
+        (line.contains("Access is denied. (os error 5)")
+            || line.contains("Permission denied (os error 13)"))
             && (line.contains(".cargo") || line.contains("registry"))
     })
 }
@@ -3636,7 +3641,8 @@ fn prepare_rust(
         return Ok(None);
     };
     let mut show = Command::new(&rustup);
-    show.args(["show", "active-toolchain"]).current_dir(workspace);
+    show.args(["show", "active-toolchain"])
+        .current_dir(workspace);
     hide_window(&mut show);
     let active = show
         .output()
@@ -3735,10 +3741,10 @@ fn repair_rust_toolchain(
             {
                 let folder = toolchains.join(name);
                 if folder.is_dir() {
-                    job.lock()
-                        .unwrap()
-                        .log
-                        .push(format!("Removing the damaged toolchain folder {}", folder.display()));
+                    job.lock().unwrap().log.push(format!(
+                        "Removing the damaged toolchain folder {}",
+                        folder.display()
+                    ));
                     let _ = std::fs::remove_dir_all(&folder);
                 }
             }
@@ -3785,21 +3791,30 @@ fn build_failures_with_a_known_cause_are_explained() {
     let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
     // #209, #211, #220
     let blocked = lines("error: failed to run custom build command for `quote v1.0.47`\nCaused by:\n  An Application Control policy has blocked this file. (os error 4551)");
-    assert!(build_failure_hint(&blocked).unwrap().contains("Smart App Control"));
+    assert!(build_failure_hint(&blocked)
+        .unwrap()
+        .contains("Smart App Control"));
     // #246
     let denied = lines("error: failed to open `C:\\Users\\x\\.cargo\\registry\\cache\\index.crates.io-1949cf8c6b5b557f\\mimalloc-0.1.52.crate`\nCaused by:\n  Access is denied. (os error 5)");
     assert!(build_failure_hint(&denied).unwrap().contains(".cargo"));
     assert!(cargo_folder_refused(&lines(
         "warning: failed to write cache, path: C:\\Users\\x\\.cargo\\registry\\index\\i/mi, error: Access is denied. (os error 5)"
     )));
-    assert!(!cargo_folder_refused(&lines("Access is denied. (os error 5)")));
+    assert!(!cargo_folder_refused(&lines(
+        "Access is denied. (os error 5)"
+    )));
     // #166
     let gnu = lines("  = note: lld: error: unable to find library -lgcc_eh\n          lld: error: unable to find library -lgcc");
     assert!(build_failure_hint(&gnu).unwrap().contains("MinGW"));
     // #208: the Windows SDK, in any language of the linker's text.
-    let sdk = lines("  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"");
+    let sdk = lines(
+        "  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"",
+    );
     assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
-    assert_eq!(build_failure_hint(&lines("error[E0308]: mismatched types")), None);
+    assert_eq!(
+        build_failure_hint(&lines("error[E0308]: mismatched types")),
+        None
+    );
 }
 
 #[cfg(test)]
@@ -3813,11 +3828,17 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
         tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut c = if cfg!(windows) {
             let mut c = Command::new("cmd");
-            c.args(["/C", "echo fatal: The requested URL returned error: 504 1>&2 && exit 128"]);
+            c.args([
+                "/C",
+                "echo fatal: The requested URL returned error: 504 1>&2 && exit 128",
+            ]);
             c
         } else {
             let mut c = Command::new("sh");
-            c.args(["-c", "echo 'fatal: The requested URL returned error: 504' >&2; exit 128"]);
+            c.args([
+                "-c",
+                "echo 'fatal: The requested URL returned error: 504' >&2; exit 128",
+            ]);
             c
         };
         c.stdin(Stdio::null());

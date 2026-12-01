@@ -154,11 +154,14 @@ fn tracked_changes(status: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// A changed file git could not read for the patch, with git's reason.
+type Unreadable = (String, String);
+
 /// The tracked changes as `git diff HEAD` makes them. When git cannot read a changed file
 /// (antivirus holding it, a file the system refuses: "cannot hash", #242), the diff is made
 /// file by file instead and the unreadable ones are returned with git's reason, so one such
 /// file does not stop the update.
-fn tracked_diff(repo: &Path) -> Result<(Vec<u8>, Vec<(String, String)>), String> {
+fn tracked_diff(repo: &Path) -> Result<(Vec<u8>, Vec<Unreadable>), String> {
     let whole = git(repo, &["diff", "HEAD"])?;
     if whole.status.success() {
         return Ok((whole.stdout, Vec::new()));
