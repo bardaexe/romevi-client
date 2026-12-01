@@ -128,21 +128,90 @@ fn checked(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
+/// A saved patch, and the changed files that could not be read into it with why.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Saved {
+    pub path: PathBuf,
+    pub skipped: Vec<(String, String)>,
+}
+
+/// The paths in `git <args> -z` output (NUL-separated).
+fn nul_paths(bytes: &[u8]) -> Vec<String> {
+    bytes
+        .split(|b| *b == 0)
+        .filter(|part| !part.is_empty())
+        .map(|part| String::from_utf8_lossy(part).into_owned())
+        .collect()
+}
+
+/// The tracked files in `git status --porcelain -z --no-renames` output: every entry but
+/// the untracked (`??`) and ignored (`!!`) ones.
+fn tracked_changes(status: &[u8]) -> Vec<String> {
+    nul_paths(status)
+        .into_iter()
+        .filter(|entry| entry.len() > 3 && !entry.starts_with("??") && !entry.starts_with("!!"))
+        .map(|entry| entry[3..].to_owned())
+        .collect()
+}
+
+/// The tracked changes as `git diff HEAD` makes them. When git cannot read a changed file
+/// (antivirus holding it, a file the system refuses: "cannot hash", #242), the diff is made
+/// file by file instead and the unreadable ones are returned with git's reason, so one such
+/// file does not stop the update.
+fn tracked_diff(repo: &Path) -> Result<(Vec<u8>, Vec<(String, String)>), String> {
+    let whole = git(repo, &["diff", "HEAD"])?;
+    if whole.status.success() {
+        return Ok((whole.stdout, Vec::new()));
+    }
+    // `git status` lists the changed files without reading them all into one diff.
+    let changed = tracked_changes(&checked(
+        repo,
+        &["status", "--porcelain", "-z", "--no-renames"],
+    )?);
+    let mut diff = Vec::new();
+    let mut skipped = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for path in changed {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let out = git(repo, &["diff", "HEAD", "--", &path])?;
+        if out.status.success() {
+            diff.extend_from_slice(&out.stdout);
+        } else {
+            let why = String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .next()
+                .unwrap_or("git could not read it")
+                .trim()
+                .to_owned();
+            skipped.push((path, why));
+        }
+    }
+    if skipped.is_empty() {
+        // Every file read on its own: the whole diff failed for another reason.
+        return Err(format!(
+            "git diff HEAD failed: {}",
+            String::from_utf8_lossy(&whole.stderr).trim()
+        ));
+    }
+    Ok((diff, skipped))
+}
+
 /// Writes the uncommitted changes of `repo` to a new patch file in `folder` and returns its
 /// path. Returns None when the working tree is clean. Tracked changes come from `git diff HEAD`;
-/// untracked (not ignored) files are listed in a header and included as new-file diffs.
-pub(crate) fn save(repo: &Path, folder: &Path, slug: &str) -> Result<Option<PathBuf>, String> {
+/// untracked (not ignored) files are listed in a header and included as new-file diffs. A
+/// changed file git cannot read is left out, named in the header and in [`Saved::skipped`].
+pub(crate) fn save(repo: &Path, folder: &Path, slug: &str) -> Result<Option<Saved>, String> {
     let status = checked(repo, &["status", "--porcelain"])?;
     if status.iter().all(|b| b.is_ascii_whitespace()) {
         return Ok(None);
     }
-    let diff = checked(repo, &["diff", "HEAD"])?;
-    let untracked: Vec<String> =
-        checked(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?
-            .split(|b| *b == 0)
-            .filter(|part| !part.is_empty())
-            .map(|part| String::from_utf8_lossy(part).into_owned())
-            .collect();
+    let (diff, mut skipped) = tracked_diff(repo)?;
+    let untracked = nul_paths(&checked(
+        repo,
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+    )?);
 
     let mut body = format!(
         "# VILauncher saved these uncommitted changes from {} before an update.\n\
@@ -156,19 +225,26 @@ pub(crate) fn save(repo: &Path, folder: &Path, slug: &str) -> Result<Option<Path
     for path in &untracked {
         body.push_str(&format!("#   {path}\n"));
     }
-    let mut bytes = body.into_bytes();
-    bytes.extend_from_slice(&diff);
+    let mut new_files = Vec::new();
     for path in &untracked {
         // git diff --no-index exits with 1 when the files differ, which is the normal case here.
         let out = git(repo, &["diff", "--no-index", "--", "/dev/null", path])?;
         if out.status.code().is_none_or(|code| code > 1) {
-            return Err(format!(
-                "git diff of {path} failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            skipped.push((path.clone(), why));
+            continue;
         }
-        bytes.extend_from_slice(&out.stdout);
+        new_files.extend_from_slice(&out.stdout);
     }
+    if !skipped.is_empty() {
+        body.push_str("# Changed files git could not read, so they are NOT in this patch:\n");
+        for (path, why) in &skipped {
+            body.push_str(&format!("#   {path} ({})\n", why.replace('\n', " ")));
+        }
+    }
+    let mut bytes = body.into_bytes();
+    bytes.extend_from_slice(&diff);
+    bytes.extend_from_slice(&new_files);
 
     fs::create_dir_all(folder)
         .map_err(|error| format!("could not make {}: {error}", folder.display()))?;
@@ -181,7 +257,7 @@ pub(crate) fn save(repo: &Path, folder: &Path, slug: &str) -> Result<Option<Path
     file.write_all(&bytes)
         .and_then(|_| file.sync_all())
         .map_err(|error| format!("could not write {}: {error}", path.display()))?;
-    Ok(Some(path))
+    Ok(Some(Saved { path, skipped }))
 }
 
 #[cfg(test)]
@@ -300,10 +376,57 @@ mod save_tests {
         let saved = save(&repo, &folder, "owner/game")
             .unwrap()
             .expect("a patch is written");
-        assert!(saved.starts_with(&folder), "{}", saved.display());
-        let text = std::fs::read_to_string(&saved).unwrap();
+        assert!(saved.path.starts_with(&folder), "{}", saved.path.display());
+        assert!(saved.skipped.is_empty(), "{:?}", saved.skipped);
+        let text = std::fs::read_to_string(&saved.path).unwrap();
         assert!(text.contains("+two"), "{text}");
         assert!(text.contains("new.txt"), "{text}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn status_entries_name_the_tracked_changes_only() {
+        let status = b" M a.txt\0D  gone.txt\0?? new.txt\0MM both.txt\0";
+        assert_eq!(
+            tracked_changes(status),
+            vec!["a.txt", "gone.txt", "both.txt"]
+        );
+    }
+
+    /// A changed file git cannot open (held by another program, #242) is left out of the
+    /// patch and named, and the other changes are still saved.
+    #[cfg(windows)]
+    #[test]
+    fn an_unreadable_changed_file_is_skipped_not_fatal() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-save-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let repo = root.join("repo");
+        let folder = root.join("patches");
+        std::fs::create_dir_all(&repo).unwrap();
+        git_in(&repo, &["init", "-q"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        std::fs::write(repo.join("locked.ps1"), "one\n").unwrap();
+        git_in(&repo, &["add", "a.txt", "locked.ps1"]);
+        git_in(&repo, &["commit", "-q", "-m", "init"]);
+        std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+        std::fs::write(repo.join("locked.ps1"), "changed, longer\n").unwrap();
+        // No sharing: git's open fails as antivirus holding the file makes it fail.
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(repo.join("locked.ps1"))
+            .unwrap();
+        let saved = save(&repo, &folder, "owner/game")
+            .unwrap()
+            .expect("a patch is written");
+        drop(lock);
+        let text = std::fs::read_to_string(&saved.path).unwrap();
+        assert!(text.contains("+two"), "{text}");
+        assert_eq!(saved.skipped.len(), 1, "{:?}", saved.skipped);
+        assert_eq!(saved.skipped[0].0, "locked.ps1");
+        assert!(text.contains("NOT in this patch"), "{text}");
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -41,6 +41,8 @@ export default {
       checking: "Sprawdzanie Git, Rust i narzędzi kompilacji C++…",
       ready: "Git, Rust i narzędzia kompilacji C++ są gotowe.",
       missing: "Brakuje: {tools}. Instalacja przez winget; Windows poprosi o pozwolenie.",
+      missingMac: "Brakuje: {tools}. VILauncher instaluje Xcode Command Line Tools i Rust (rustup).",
+      missingLinux: "Brakuje: {tools}. VILauncher konfiguruje Rust przez rustup; Git i kompilator C instaluje się menedżerem pakietów systemu.",
       installing: "Instalowanie",
     },
     files: {

@@ -61,6 +61,8 @@ export default {
       checking: "Verificando o Git, o Rust e as ferramentas de compilação do C++…",
       ready: "O Git, o Rust e as ferramentas de compilação do C++ estão prontos.",
       missing: "Falta: {tools}. A instalação usa o winget; o Windows pede permissão.",
+      missingMac: "Falta: {tools}. O VILauncher instala as Xcode Command Line Tools e o Rust (rustup).",
+      missingLinux: "Falta: {tools}. O VILauncher configura o Rust com o rustup; o Git e um compilador C vêm do gerenciador de pacotes do sistema.",
       installing: "Instalando",
     },
     files: {

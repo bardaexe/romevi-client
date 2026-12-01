@@ -2818,11 +2818,12 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
         return Ok(());
     }
     stage(job, ctx, "Downloading the project's submodules");
-    run(
+    run_download(
         job,
         ctx,
-        tools::git()
-            .args([
+        || {
+            let mut c = tools::git();
+            c.args([
                 "submodule",
                 "update",
                 "--init",
@@ -2830,7 +2831,10 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
                 "--depth",
                 "1",
             ])
-            .current_dir(dir),
+            .current_dir(dir);
+            c
+        },
+        || {},
     )
 }
 
@@ -2900,12 +2904,16 @@ fn install(
     } else if dir.join(".git").is_dir() {
         stage(job, ctx, msg_str!("Downloading the new version"));
         let refspec = p.branch.clone().unwrap_or_else(|| "HEAD".into());
-        run(
+        run_download(
             job,
             ctx,
-            tools::git()
-                .args(["fetch", "--depth", "1", "origin", &refspec])
-                .current_dir(&dir),
+            || {
+                let mut c = tools::git();
+                c.args(["fetch", "--depth", "1", "origin", &refspec])
+                    .current_dir(&dir);
+                c
+            },
+            || {},
         )?;
         if let Some(folder) = p.subdir() {
             sparse_checkout(job, ctx, &dir, folder)?;
@@ -2915,10 +2923,17 @@ fn install(
         match patches::save(&dir, &patches_dir, &slug(&p.repo)) {
             Ok(None) => {}
             Ok(Some(saved)) => {
-                job.lock().unwrap().log.push(format!(
+                let mut j = job.lock().unwrap();
+                j.log.push(format!(
                     "Your uncommitted changes were saved to {} before the update.",
-                    saved.display()
+                    saved.path.display()
                 ));
+                for (path, why) in &saved.skipped {
+                    j.log.push(format!(
+                        "Could not read {path}, so its changes are not in the patch ({why}). Antivirus or another program may be holding it."
+                    ));
+                }
+                drop(j);
                 if let Err(error) = patches::rotate(&patches_dir, &slug(&p.repo), patches::KEEP) {
                     job.lock()
                         .unwrap()
@@ -2943,16 +2958,29 @@ fn install(
         init_submodules(job, ctx, &dir)?;
     } else {
         stage(job, ctx, msg_str!("Downloading the project"));
-        let mut c = tools::git();
-        c.args(["clone", "--depth", "1"]);
-        if p.subdir().is_some() {
-            c.arg("--sparse");
-        }
-        if let Some(b) = &p.branch {
-            c.args(["--branch", b]);
-        }
-        c.arg("--").arg(&url).arg(&dir);
-        run(job, ctx, &mut c)?;
+        let existed = dir.exists();
+        run_download(
+            job,
+            ctx,
+            || {
+                let mut c = tools::git();
+                c.args(["clone", "--depth", "1"]);
+                if p.subdir().is_some() {
+                    c.arg("--sparse");
+                }
+                if let Some(b) = &p.branch {
+                    c.args(["--branch", b]);
+                }
+                c.arg("--").arg(&url).arg(&dir);
+                c
+            },
+            // A failed clone can leave its half-made folder, which the next clone refuses.
+            || {
+                if !existed {
+                    let _ = std::fs::remove_dir_all(&dir);
+                }
+            },
+        )?;
         if let Some(folder) = p.subdir() {
             sparse_checkout(job, ctx, &dir, folder)?;
         }
@@ -2979,7 +3007,17 @@ fn install(
     if let Some(old) = &replaced {
         previous::keep_for_update(old, &built_file(&p.repo), &previous)?;
     }
-    if let Err(error) = build_project(job, ctx, p, &dir, &target) {
+    let mut built = build_project(job, ctx, p, &dir, &target);
+    // Windows refused Cargo's download folder (#246): once more with the launcher's own.
+    if built.is_err()
+        && tools::cargo_home_override().is_none()
+        && cargo_folder_refused(&job.lock().unwrap().log)
+    {
+        use_own_cargo_home(job);
+        stage(job, ctx, msg_str!("Building again with the launcher's own Cargo folder"));
+        built = build_project(job, ctx, p, &dir, &target);
+    }
+    if let Err(error) = built {
         if replaced.is_some() {
             if let Err(restore) = previous::restore_failed(&previous) {
                 job.lock()
@@ -3067,6 +3105,7 @@ fn build_project(
     target: &Path,
 ) -> Result<(), String> {
     let workspace = cargo_workspace(dir)?;
+    let toolchain = prepare_rust(job, ctx, &workspace)?;
     let metadata = rust_project::metadata(&workspace)?;
     // A listed project is built by name only when its workspace has the `victory` program
     // (under any name); otherwise the whole workspace is built and its program found from
@@ -3080,6 +3119,9 @@ fn build_project(
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
     let mut cargo = tools::cargo();
+    if let Some(toolchain) = &toolchain {
+        cargo.env("RUSTUP_TOOLCHAIN", toolchain);
+    }
     cargo.args(["build", "--profile", profile, "--target-dir"]);
     cargo.arg(target);
     if has_lockfile {
@@ -3156,10 +3198,191 @@ fn build_project(
 /// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
 fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
     let log = &job.lock().unwrap().log;
+    build_failure_hint(log).map_or(error, str::to_owned)
+}
+
+/// What to do about a failed build whose log shows a cause the player can act on.
+fn build_failure_hint(log: &[String]) -> Option<&'static str> {
+    let has = |needle: &str| log.iter().any(|line| line.contains(needle));
     if windows_sdk_missing(log) {
-        msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.").to_string()
-    } else {
-        error
+        return Some(msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
+    }
+    // Smart App Control or an organisation's App Control (WDAC) policy refuses programs it
+    // does not know, and every build makes new ones (#209, #211, #220).
+    if has("os error 4551") || has("Application Control policy has blocked") {
+        return Some(msg_str!("Windows blocked the programs the build makes (os error 4551: an Application Control policy). Smart App Control, or a policy set by your school or workplace, refuses new unsigned programs, and building a project from source makes many. Check Windows Security, App & browser control, Smart App Control: while it is On, projects cannot be built on this PC. Turning it off is your choice; on some Windows versions it cannot be turned back on without resetting Windows. On a managed PC, ask its administrator. Antivirus exclusions do not change this policy."));
+    }
+    // Cargo's download folder belongs to another account or refuses writing (#246).
+    if has("Access is denied. (os error 5)") && (has(".cargo") || has("cargo-home")) {
+        return Some(msg_str!("Windows refused access to Rust's download folder (.cargo), so Cargo could not keep the project's libraries. The launcher tried its own Cargo folder too. Antivirus may be holding the files: allow the launcher's install folder and the .cargo folder in your user folder, or delete the .cargo\\registry folder there, then press Install again."));
+    }
+    // A MinGW (-gnu) Rust toolchain linking through a clang without MinGW's libgcc (#166).
+    if has("unable to find library -lgcc") || has("cannot find -lgcc") {
+        return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
+    }
+    None
+}
+
+/// Whether a failed build's log shows Windows refusing Cargo's download folder (#246).
+fn cargo_folder_refused(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        (line.contains("Access is denied. (os error 5)") || line.contains("Permission denied (os error 13)"))
+            && (line.contains(".cargo") || line.contains("registry"))
+    })
+}
+
+/// Gets Rust ready to build `workspace`: repairs a toolchain rustup cannot use (#163, #183),
+/// keeps Cargo's downloads in the launcher's own folder when Windows refuses the player's
+/// (#246), and on Windows builds with the MSVC toolchain when the active one is MinGW's
+/// (#166). Returns the toolchain the build runs with (`RUSTUP_TOOLCHAIN`), when not the
+/// project's own choice.
+fn prepare_rust(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    workspace: &Path,
+) -> Result<Option<String>, String> {
+    if tools::cargo_home_override().is_none() {
+        if let Some(home) = tools::player_cargo_home() {
+            if !tools::cargo_home_writable(&home) {
+                use_own_cargo_home(job);
+            }
+        }
+    }
+    let version = repair_rust_toolchain(job, ctx, Some(workspace))?;
+    if !cfg!(windows) {
+        return Ok(None);
+    }
+    let Some(host) = version.as_deref().and_then(tools::rustc_host) else {
+        return Ok(None);
+    };
+    if !tools::is_windows_gnu(host) || !crate::platform::build_tools_installed() {
+        return Ok(None);
+    }
+    let Some(rustup) = tools::rustup() else {
+        return Ok(None);
+    };
+    let mut show = Command::new(&rustup);
+    show.args(["show", "active-toolchain"]).current_dir(workspace);
+    hide_window(&mut show);
+    let active = show
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .next()
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "stable".into());
+    let msvc = tools::msvc_toolchain(&active);
+    job.lock().unwrap().log.push(format!(
+        "Rust's active toolchain is {active} (MinGW). The launcher links with Visual C++, so this build uses {msvc}."
+    ));
+    stage(job, ctx, msg_str!("Setting up the Rust toolchain"));
+    let mut install = Command::new(&rustup);
+    install.args(["toolchain", "install", &msvc, "--profile", "minimal"]);
+    match run(job, ctx, &mut install) {
+        Ok(()) => Ok(Some(msvc)),
+        Err(error) => {
+            job.lock().unwrap().log.push(format!(
+                "Could not install {msvc} ({error}); building with {active}."
+            ));
+            Ok(None)
+        }
+    }
+}
+
+/// From now on the launcher's builds keep Cargo's downloads in `<workspace>/cargo-home`.
+fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
+    let own = workspace().join("cargo-home");
+    job.lock().unwrap().log.push(format!(
+        "The .cargo folder in your user folder refuses writing, so Cargo keeps this build's downloads in {}.",
+        own.display()
+    ));
+    tools::use_cargo_home(own);
+}
+
+/// Checks that rustc answers (in `dir`, so a project's rust-toolchain.toml counts) and
+/// repairs the toolchain with rustup when it does not: no default toolchain set, or one
+/// whose install was interrupted. Returns rustc's `-vV` answer when it answers.
+fn repair_rust_toolchain(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    dir: Option<&Path>,
+) -> Result<Option<String>, String> {
+    let check = || -> Result<String, String> {
+        let mut c = tools::rustc();
+        c.arg("-vV");
+        if let Some(dir) = dir {
+            c.current_dir(dir);
+        }
+        hide_window(&mut c);
+        let out = c
+            .output()
+            .map_err(|error| format!("could not start rustc: {error}"))?;
+        let text = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if out.status.success() {
+            Ok(text)
+        } else {
+            Err(text.trim().to_owned())
+        }
+    };
+    let failure = match check() {
+        Ok(version) => return Ok(Some(version)),
+        Err(failure) => failure,
+    };
+    let Some(rustup) = tools::rustup() else {
+        // No rustup to repair with: the build reports Rust's own error.
+        return Ok(None);
+    };
+    let problem = tools::toolchain_problem(&failure).unwrap_or(tools::ToolchainProblem::NoDefault);
+    stage(job, ctx, msg_str!("Repairing the Rust toolchain"));
+    job.lock()
+        .unwrap()
+        .log
+        .push(format!("rustc did not answer: {failure}"));
+    for args in tools::toolchain_repair(&problem) {
+        let mut c = Command::new(&rustup);
+        c.args(&args);
+        if let Some(dir) = dir {
+            c.current_dir(dir);
+        }
+        let result = run(job, ctx, &mut c);
+        if args.get(1).map(String::as_str) == Some("uninstall") {
+            // rustup can refuse to uninstall a toolchain whose manifest is gone: remove
+            // its folder, so the install after it starts clean.
+            if let (Err(_), Some(name), Some(toolchains)) =
+                (&result, args.get(2), tools::rustup_toolchains())
+            {
+                let folder = toolchains.join(name);
+                if folder.is_dir() {
+                    job.lock()
+                        .unwrap()
+                        .log
+                        .push(format!("Removing the damaged toolchain folder {}", folder.display()));
+                    let _ = std::fs::remove_dir_all(&folder);
+                }
+            }
+            continue;
+        }
+        result.map_err(|error| format!("Rust: {error}"))?;
+    }
+    match check() {
+        Ok(version) => {
+            job.lock()
+                .unwrap()
+                .log
+                .push("The Rust toolchain answers again.".into());
+            Ok(Some(version))
+        }
+        Err(still) => Err(msg!(
+            "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+        )),
     }
 }
 
@@ -3180,6 +3403,73 @@ fn a_missing_windows_sdk_is_told_from_the_linker_error() {
     let other =
         vec!["  = note: LINK : fatal error LNK1181: cannot open input file 'foo.lib'".to_string()];
     assert!(!windows_sdk_missing(&other));
+}
+
+#[cfg(test)]
+#[test]
+fn build_failures_with_a_known_cause_are_explained() {
+    let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+    // #209, #211, #220
+    let blocked = lines("error: failed to run custom build command for `quote v1.0.47`\nCaused by:\n  An Application Control policy has blocked this file. (os error 4551)");
+    assert!(build_failure_hint(&blocked).unwrap().contains("Smart App Control"));
+    // #246
+    let denied = lines("error: failed to open `C:\\Users\\x\\.cargo\\registry\\cache\\index.crates.io-1949cf8c6b5b557f\\mimalloc-0.1.52.crate`\nCaused by:\n  Access is denied. (os error 5)");
+    assert!(build_failure_hint(&denied).unwrap().contains(".cargo"));
+    assert!(cargo_folder_refused(&lines(
+        "warning: failed to write cache, path: C:\\Users\\x\\.cargo\\registry\\index\\i/mi, error: Access is denied. (os error 5)"
+    )));
+    assert!(!cargo_folder_refused(&lines("Access is denied. (os error 5)")));
+    // #166
+    let gnu = lines("  = note: lld: error: unable to find library -lgcc_eh\n          lld: error: unable to find library -lgcc");
+    assert!(build_failure_hint(&gnu).unwrap().contains("MinGW"));
+    // #208: the Windows SDK, in any language of the linker's text.
+    let sdk = lines("  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"");
+    assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
+    assert_eq!(build_failure_hint(&lines("error[E0308]: mismatched types")), None);
+}
+
+#[cfg(test)]
+#[test]
+fn a_download_after_a_network_error_is_tried_again_then_explained() {
+    let job = Arc::new(Mutex::new(Job::default()));
+    let ctx = Ctx::new(|| {});
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    // A command that prints a 504 and fails, as git does on a busy server (#191).
+    let failing = || {
+        tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "echo fatal: The requested URL returned error: 504 1>&2 && exit 128"]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", "echo 'fatal: The requested URL returned error: 504' >&2; exit 128"]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let started = Instant::now();
+    let error = run_download_with(&job, &ctx, failing, || {}, &[0, 0]).unwrap_err();
+    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 3);
+    assert!(error.contains("3 times"), "{error}");
+    assert!(started.elapsed().as_secs() < 30);
+    // A lasting error is not tried again.
+    let lasting = || {
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "echo fatal: repository not found 1>&2 && exit 128"]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", "echo 'fatal: repository not found' >&2; exit 128"]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let error = run_download_with(&job, &ctx, lasting, || {}, &[0, 0]).unwrap_err();
+    assert!(!error.contains("times"), "{error}");
 }
 
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
@@ -4390,14 +4680,27 @@ fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String
 
 /// Installs the missing build tools with the system's own installer and looks again.
 fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
-    let have = tools::detect();
+    let mut have = tools::detect();
     if have.ready() {
         return Ok(());
+    }
+    // rustup is there but cargo does not answer: no default toolchain (#183, a Linux
+    // distribution's rustup, #189) or a damaged one (#163). rustup repairs it; no installer.
+    if have.cargo.is_none() && tools::rustup().is_some() {
+        repair_rust_toolchain(job, ctx, None)?;
+        have = tools::detect();
+        if have.ready() {
+            return Ok(());
+        }
+    }
+    let steps = tools::install_steps(&have);
+    if steps.is_empty() && cfg!(all(unix, not(target_os = "macos"))) {
+        return Err(tools::LINUX_PACKAGES_HINT.to_string());
     }
     if !tools::has_manager() {
         return Err(install_by_hand());
     }
-    for step in tools::install_steps(&have) {
+    for step in steps {
         let what = step.what;
         stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
         if step.program == "winget" {
@@ -4423,13 +4726,8 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
         }
     }
     // Rustup can be present while its stable toolchain is not, and then cargo never appears.
-    if tools::detect().cargo.is_none() {
-        if let Some(rustup) = tools::rustup() {
-            stage(job, ctx, "Setting up the stable Rust toolchain");
-            let mut c = Command::new(rustup);
-            c.args(["default", "stable"]);
-            run(job, ctx, &mut c).map_err(|error| format!("Rust: {error}"))?;
-        }
+    if tools::detect().cargo.is_none() && tools::rustup().is_some() {
+        repair_rust_toolchain(job, ctx, None)?;
     }
     // On Linux the launcher installs only Rust (with curl or wget); Git and the C
     // compiler need the system's package manager, so say what to run when a tool is
@@ -5752,6 +6050,69 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> 
     run_with(job, ctx, c, |_| {})
 }
 
+/// [`run`], and the lines it added to the job's log (for reading why it failed).
+fn run_logged(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    c: &mut Command,
+) -> (Result<(), String>, Vec<String>) {
+    let total = |j: &Job| j.omitted_log_lines + j.log.len();
+    let before = total(&job.lock().unwrap());
+    let result = run(job, ctx, c);
+    let j = job.lock().unwrap();
+    let added = total(&j).saturating_sub(before).min(j.log.len());
+    let lines = j.log[j.log.len() - added..].to_vec();
+    (result, lines)
+}
+
+/// How long a download waits before each new try after a passing network error.
+const DOWNLOAD_RETRY_WAITS: [u64; 2] = [3, 10];
+
+/// Runs the git download `make` builds, again after a pause (3 s, then 10 s) when it failed
+/// on a passing network error: a busy server's 502/504, a reset connection (#191, #224).
+/// `before_retry` clears what the failed try left. Other failures stop at once.
+fn run_download(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    make: impl Fn() -> Command,
+    before_retry: impl Fn(),
+) -> Result<(), String> {
+    run_download_with(job, ctx, make, before_retry, &DOWNLOAD_RETRY_WAITS)
+}
+
+/// [`run_download`] with its pauses (seconds) given: one more try than pauses.
+fn run_download_with(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    make: impl Fn() -> Command,
+    before_retry: impl Fn(),
+    waits: &[u64],
+) -> Result<(), String> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let (result, lines) = run_logged(job, ctx, &mut make());
+        let error = match result {
+            Ok(()) => return Ok(()),
+            Err(error) if tools::transient_network_error(&lines) => error,
+            Err(error) => return Err(error),
+        };
+        let Some(wait) = waits.get(tries - 1).copied() else {
+            return Err(msg!(
+                "The download failed {tries} times because the server or the network did not answer ({error}). Check the internet connection, or try again in a few minutes: the site may be busy."
+            ));
+        };
+        job.lock().unwrap().log.push(format!(
+            "The download failed on a network error; trying again in {wait} s (try {} of {}).",
+            tries + 1,
+            waits.len() + 1
+        ));
+        ctx.request_repaint();
+        before_retry();
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+    }
+}
+
 /// [`run`], telling `spawned` the process id once it started.
 fn run_with(
     job: &Arc<Mutex<Job>>,
@@ -6053,7 +6414,7 @@ fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
 }
 
 impl App {
-    /// Installs what is missing with winget, then looks again.
+    /// Installs what is missing (winget on Windows, rustup elsewhere), then looks again.
     fn start_tools(&mut self, ctx: &Ctx) {
         if self.builds.running() > 0 {
             return;
@@ -6066,7 +6427,12 @@ impl App {
             }
             *j = Job {
                 running: true,
-                stage: msg_str!("Installing tools (Windows will ask for permission)").into(),
+                stage: if cfg!(windows) {
+                    msg_str!("Installing tools (Windows will ask for permission)")
+                } else {
+                    msg_str!("Setting up the missing tools")
+                }
+                .into(),
                 ..Default::default()
             };
         }
