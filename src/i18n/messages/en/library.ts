@@ -274,6 +274,8 @@ export default {
     consoleHint: "Series S renders at the scale above and upscales.",
     output: "Output resolution",
     outputHint: "Needs support in the build.",
+
+    outputSeriesS: "Series S keeps the game's own output size.",
     fixes: "Fixes and display",
     fix8gb: "8 GB graphics card fix",
     fix8gbHint: "Smaller textures, and grey in place of missing ones.",

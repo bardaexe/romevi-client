@@ -4327,6 +4327,32 @@ fn project_exe(p: &Project) -> Result<PathBuf, String> {
 /// The environment victory.exe runs with, the same for the warm-up and for
 /// Play: the project's own env vars (from its scripts/play.ps1) first, then
 /// the mode, its data and cache folders, and the player's switches.
+/// The `VICTORY_OUTPUT` a start sends: the chosen output size, but none on Series S (see
+/// [`victory_env`]), where the title keeps its own.
+fn output_switch(l: &Launch) -> Option<String> {
+    if l.series_s {
+        return None;
+    }
+    l.output.dimensions()
+}
+
+#[cfg(test)]
+#[test]
+fn series_s_starts_keep_the_titles_output_size() {
+    let mut l = test_launch(std::env::temp_dir());
+    l.output = OutputResolution::P1440;
+    l.series_s = true;
+    assert_eq!(
+        output_switch(&l),
+        None,
+        "#237: Series S with 2560x1440 stopped at start"
+    );
+    l.series_s = false;
+    assert_eq!(output_switch(&l).as_deref(), Some("2560x1440"));
+    l.output = OutputResolution::Default;
+    assert_eq!(output_switch(&l), None);
+}
+
 fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     // A ZIP build's program, or one in the repo's own files: its folder and launch scripts.
     let shipped = p.archive_program().or_else(|| {
@@ -4360,7 +4386,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
             c.env("VICTORY_OWN_UPSCALER", "1");
             c.env("VICTORY_RENDER_SCALE", format!("{:.2}", l.scale));
         }
-        if let Some(size) = l.output.dimensions() {
+        // Not on Series S: the output-size patch was worked out on Series X, and on a Series S
+        // start (victory-amd, RX 9070 XT, #237) the title stopped in its back-buffer setup 0.7 s
+        // in with it; with the title's own output it played. Series S keeps the title's size.
+        if let Some(size) = output_switch(l) {
             c.env("VICTORY_OUTPUT", size);
         }
     }

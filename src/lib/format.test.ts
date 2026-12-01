@@ -6,7 +6,7 @@ import type { Graphics, Project, SystemInfo } from "./types"
 beforeAll(() => setLocale("en"))
 
 const graphics = (over: Partial<Graphics> = {}): Graphics =>
-  ({ series_s: true, render_scale: 0.5, output: "Screen", memory: "Light", ...over }) as Graphics
+  ({ series_s: true, render_scale: 0.5, output: "Default", memory: "Light", ...over }) as Graphics
 
 describe("graphics modes", () => {
   it("reads each mode back from the settings it writes", () => {
@@ -16,15 +16,17 @@ describe("graphics modes", () => {
   })
 
   it("writes the whole setup for a mode: profile, scale, output and memory saver", () => {
-    const old = graphics({ output: "Default", memory: "Normal" })
-    expect(withMode(old, "fast")).toMatchObject({ series_s: true, render_scale: 0.5, output: "Screen", memory: "Light" })
-    expect(withMode(old, "balanced")).toMatchObject({ series_s: true, render_scale: 0.75, output: "Screen", memory: "Normal" })
+    const old = graphics({ output: "P1080", memory: "Normal" })
+    expect(withMode(old, "fast")).toMatchObject({ series_s: true, render_scale: 0.5, output: "Default", memory: "Light" })
+    expect(withMode(old, "balanced")).toMatchObject({ series_s: true, render_scale: 0.75, output: "Default", memory: "Normal" })
     expect(withMode(old, "best")).toMatchObject({ series_s: false, render_scale: 1, output: "Screen", memory: "Normal" })
   })
 
-  it("is null once the output or the memory saver differs from the mode's", () => {
+  it("is null once the memory saver differs, or the output on Series X", () => {
     expect(graphicsMode(graphics())).toBe("fast")
-    expect(graphicsMode(graphics({ output: "P1080" }))).toBeNull()
+    // Series S sends no output size (#237), so a saved one does not change the mode.
+    expect(graphicsMode(graphics({ output: "Screen" }))).toBe("fast")
+    expect(graphicsMode(graphics({ series_s: false, render_scale: 1, memory: "Normal", output: "P1080" }))).toBeNull()
     expect(graphicsMode(graphics({ memory: "VeryLight" }))).toBeNull()
   })
 
@@ -33,7 +35,7 @@ describe("graphics modes", () => {
   })
 
   it("matches Best quality whatever the scale, since it has no Series S profile", () => {
-    expect(graphicsMode(graphics({ series_s: false, render_scale: 0.3, memory: "Normal" }))).toBe("best")
+    expect(graphicsMode(graphics({ series_s: false, render_scale: 0.3, memory: "Normal", output: "Screen" }))).toBe("best")
   })
 })
 

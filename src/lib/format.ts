@@ -3,12 +3,13 @@ import type { Graphics, MemorySaver, OutputResolution, Project, StageKind, Syste
 
 /**
  * The graphics presets: a whole setup each, the console profile, render scale, output and memory
- * saver together (after KLBF Lab's Console S / Console X / Low spec). Every one fits the output to
- * the screen at 16:9. Labels: `modeLabel`, `modeDetail`.
+ * saver together (after KLBF Lab's Console S / Console X / Low spec). Best quality fits the output to
+ * the screen at 16:9; the Series S ones keep the game's own, since the launcher sends no output size
+ * on Series S (#237). Labels: `modeLabel`, `modeDetail`.
  */
 export const MODES = [
-  { id: "fast", seriesS: true, scale: 0.5, output: "Screen", memory: "Light" },
-  { id: "balanced", seriesS: true, scale: 0.75, output: "Screen", memory: "Normal" },
+  { id: "fast", seriesS: true, scale: 0.5, output: "Default", memory: "Light" },
+  { id: "balanced", seriesS: true, scale: 0.75, output: "Default", memory: "Normal" },
   { id: "best", seriesS: false, scale: 1, output: "Screen", memory: "Normal" },
 ] as const satisfies readonly { id: string; seriesS: boolean; scale: number; output: OutputResolution; memory: MemorySaver }[]
 
@@ -26,7 +27,8 @@ export function graphicsMode(g: Graphics): ModeId | null {
     (m) =>
       g.series_s === m.seriesS &&
       (!m.seriesS || Math.abs(g.render_scale - m.scale) < 0.01) &&
-      g.output === m.output &&
+      // On Series S no output size is sent, so a Series S setup saved with one is still the mode.
+      (m.seriesS || g.output === m.output) &&
       g.memory === m.memory,
   )
   return m?.id ?? null

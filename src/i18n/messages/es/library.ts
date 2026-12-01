@@ -265,6 +265,8 @@ export default {
     consoleHint: "Series S renderiza a la escala superior y reescala.",
     output: "Resolución de salida",
     outputHint: "Requiere soporte en la compilación.",
+
+    outputSeriesS: "Series S mantiene la resolución de salida propia del juego.",
     fixes: "Correcciones y pantalla",
     fix8gb: "Corrección para gráfica de 8 GB",
     fix8gbHint: "Texturas más pequeñas y gris en lugar de las que falten.",

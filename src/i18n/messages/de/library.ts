@@ -267,6 +267,8 @@ export default {
     "consoleHint": "Series S rendert mit der oben gewählten Auflösungsskalierung und rechnet das Bild anschließend hoch.",
     "output": "Ausgabeauflösung",
     "outputHint": "Muss vom Build unterstützt werden.",
+
+    "outputSeriesS": "Series S behält die eigene Ausgabegröße des Spiels.",
     "fixes": "Korrekturen und Anzeige",
     "fix8gb": "Korrektur für 8-GB-Grafikkarten",
     "fix8gbHint": "Kleinere Texturen und graue Flächen anstelle fehlender Texturen.",

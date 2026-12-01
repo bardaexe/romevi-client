@@ -264,6 +264,8 @@ export default {
     consoleHint: "Series S 會以上方的比例渲染，再放大輸出。",
     output: "輸出解析度",
     outputHint: "需要建置版本支援。",
+
+    outputSeriesS: "Series S 使用遊戲本身的輸出尺寸。",
     fixes: "修正與顯示",
     fix8gb: "8 GB 顯示卡修正",
     fix8gbHint: "使用較小的材質，缺少的材質以灰色代替。",
