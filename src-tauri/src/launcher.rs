@@ -370,6 +370,9 @@ impl MemorySaver {
             ("TEXTURE_MAX_DIM", "512"),
             ("TEXTURE_MAX_DIM_AUX", "256"),
             ("TEXTURE_PRESSURE_CAP", "1"),
+            // The title buffers kept on the card (about 630 MB on an 8 GB card by default) stay in
+            // the PC's memory instead: shaders read them over the bus, the card keeps the room.
+            ("CARD_WINDOWS_MB", "0"),
         ];
         match self {
             Self::Normal => &[],
@@ -6019,6 +6022,9 @@ fn a_screen_that_is_not_16_9_gets_the_old_picture_size() {
 /// - Very light: the VRAM kept for render targets that may come later, lowered from its
 ///   2,560 MiB (8 GB card) default to 768 MiB and given back once the targets settle (8 s):
 ///   with the default it was never given back on Series S, where targets stay under 1.5 GiB.
+///   Also no title buffers on the card (`VICTORY_CARD_WINDOWS_MB=0`, from 9% of the card's
+///   budget, about 630 MiB on an 8 GB card): 8 GB testers saw fewer stalls and distant
+///   buildings drawn again once the card was full.
 fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'static str)] {
     match memory {
         MemorySaver::Normal => &[],
@@ -6027,6 +6033,7 @@ fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'sta
             ("VICTORY_PIPELINE_WORKERS", "2"),
             ("VICTORY_CARD_ROOM_FOR_TARGETS_MB", "768"),
             ("VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS", "8000"),
+            ("VICTORY_CARD_WINDOWS_MB", "0"),
         ],
     }
 }
@@ -6063,6 +6070,7 @@ fn memory_saver_on_native_play_sends_switches_the_build_reads() {
     launch.graphics.memory = MemorySaver::VeryLight;
     let very = set(&launch);
     assert!(very.contains(&"VICTORY_CARD_ROOM_FOR_TARGETS_MB=768".to_string()));
+    assert!(very.contains(&"VICTORY_CARD_WINDOWS_MB=0".to_string()));
     // The player's own value wins.
     launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
     let own = set(&launch);

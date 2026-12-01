@@ -4,6 +4,9 @@ The release notes for each tag are taken from the section for that version.
 
 ## Unreleased
 
+### Changed
+- **Very light memory saver keeps title buffers off 8 GB cards.** It now also sets `VICTORY_CARD_WINDOWS_MB=0` (on `victory play` starts and under both switch names on others): VIctory-based builds otherwise keep about 630 MB of the game's buffers on an 8 GB card. Testers on 8 GB cards reported fewer stalls in busy areas and distant buildings no longer drawn black. A value of your own still wins.
+
 ### Fixed
 - **Projects the launcher cannot build install from their release.** FurrVI is a Tauri app whose bundle takes files that only come with its maker's setup, so Install failed in its build script. When a project has no Rust source, or is a Tauri app missing what `tauri build` makes, or its build fails that way, Install now takes the download for this PC from the repo's latest GitHub release: a ZIP or program is unpacked as an imported build is, and a Windows setup (NSIS, Inno Setup or MSI) runs quietly into the project's folder. The build's details say *Installed from: GitHub release*, Update follows new releases, and Uninstall runs the setup's own uninstaller. Setups are Windows-only; on macOS and Linux the log says so.
 - **Projects that ship their program in the repo install too.** With no Rust source and no release, Install now looks in the repo's own files (top folder or one down) for a program for this PC, named like the project (RAZDA4A-XEN's `RAZDA4A_XEN.exe`), leaving out runtimes' installers such as vc_redist and DirectX, setups and uninstallers. Play starts it from the checkout, and the details say *Installed from: Files in the repository*.
