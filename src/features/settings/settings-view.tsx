@@ -131,7 +131,7 @@ export function SettingsView() {
         <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
           <Row
             label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
-            hint={snap.tools && !snap.tools.ready ? t("settings.tools.hint") : undefined}
+            hint={snap.tools && !snap.tools.ready ? t(snap.brand.platform === "macos" ? "settings.tools.hintMac" : snap.brand.platform === "linux" ? "settings.tools.hintLinux" : "settings.tools.hint") : undefined}
           >
             {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
             {snap.tools?.ready && <Dot ok />}

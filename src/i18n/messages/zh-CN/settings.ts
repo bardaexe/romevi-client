@@ -103,6 +103,8 @@ export default {
     ready: "Git、Rust 和 C++ 构建工具均已就绪",
     missing: "缺少 {tools}",
     hint: "通过 winget 安装；Windows 会请求你的许可。",
+    hintMac: "安装 Xcode Command Line Tools 和 Rust（rustup）；macOS 会请求你的许可。",
+    hintLinux: "用 rustup 设置 Rust，系统已有 rustup 时就用系统的。Git 和 C 编译器由系统的包管理器安装。",
     install: "安装缺少的工具",
   },
   graphics: {

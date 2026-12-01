@@ -61,6 +61,8 @@ export default {
       checking: "A Git, a Rust és a C++ fordítóeszközök ellenőrzése…",
       ready: "A Git, a Rust és a C++ fordítóeszközök készen állnak.",
       missing: "Hiányzó eszközök: {tools}. A telepítés a winget segítségével történik. A Windows engedélyt kér hozzá.",
+      missingMac: "Hiányzó eszközök: {tools}. A VILauncher telepíti az Xcode Command Line Tools csomagot és a Rustot (rustup).",
+      missingLinux: "Hiányzó eszközök: {tools}. A VILauncher rustuppal állítja be a Rustot; a Git és a C fordító a rendszer csomagkezelőjéből jön.",
       installing: "Telepítés folyamatban",
     },
     files: {
