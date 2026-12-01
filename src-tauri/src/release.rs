@@ -303,42 +303,49 @@ pub(crate) fn choose<'a>(assets: &'a [Asset], pc: &Pc) -> Option<(&'a Asset, Kin
         .iter()
         .enumerate()
         .filter_map(|(at, asset)| {
-            let words = words(&asset.name);
-            let kind = kind_of(&asset.name, &words, pc.os)?;
-            let arch = arch_of(&asset.name, &words);
-            let arch_rank = match (pc.arm, arch) {
-                (false, Some(Arch::Arm)) => return None,
-                (false, Some(Arch::X64) | None) | (true, Some(Arch::Arm)) => 0,
-                (false, Some(Arch::X86)) | (true, None) => 1,
-                (true, Some(Arch::X64)) => 2,
-                (true, Some(Arch::X86)) => 3,
-            };
-            let variant_rank = match (pc.os, windows_variant(&words)) {
-                (Os::Windows, Some(10)) if pc.windows10 => 0,
-                (Os::Windows, None) if pc.windows10 => 1,
-                (Os::Windows, Some(_)) if pc.windows10 => 2,
-                (Os::Windows, Some(10)) => 1,
-                _ => 0,
-            };
-            let says_build = arch.is_some()
-                || words.iter().any(|word| {
-                    word == "portable"
-                        || WINDOWS_WORDS.contains(&word.as_str())
-                        || MAC_WORDS.contains(&word.as_str())
-                        || LINUX_WORDS.contains(&word.as_str())
-                });
-            let kind_rank = match kind {
-                Kind::Zip if says_build => 0,
-                Kind::Program if says_build || pc.os == Os::Linux => 1,
-                Kind::Setup => 2,
-                Kind::Msi => 3,
-                Kind::Zip => 4,
-                Kind::Program | Kind::Repo | Kind::Source => 5,
-            };
+            let ((variant_rank, arch_rank, kind_rank), kind) = rank(&asset.name, pc)?;
             Some(((variant_rank, arch_rank, kind_rank, at), asset, kind))
         })
         .min_by_key(|(rank, _, _)| *rank)
         .map(|(_, asset, kind)| (asset, kind))
+}
+
+/// A download's place in [`choose`]'s rule (lower first; the release's own order aside), and
+/// what it is. None when it does not run on `pc`. Also used for download links (download.rs).
+pub(crate) fn rank(name: &str, pc: &Pc) -> Option<((u8, u8, u8), Kind)> {
+    let words = words(name);
+    let kind = kind_of(name, &words, pc.os)?;
+    let arch = arch_of(name, &words);
+    let arch_rank = match (pc.arm, arch) {
+        (false, Some(Arch::Arm)) => return None,
+        (false, Some(Arch::X64) | None) | (true, Some(Arch::Arm)) => 0,
+        (false, Some(Arch::X86)) | (true, None) => 1,
+        (true, Some(Arch::X64)) => 2,
+        (true, Some(Arch::X86)) => 3,
+    };
+    let variant_rank = match (pc.os, windows_variant(&words)) {
+        (Os::Windows, Some(10)) if pc.windows10 => 0,
+        (Os::Windows, None) if pc.windows10 => 1,
+        (Os::Windows, Some(_)) if pc.windows10 => 2,
+        (Os::Windows, Some(10)) => 1,
+        _ => 0,
+    };
+    let says_build = arch.is_some()
+        || words.iter().any(|word| {
+            word == "portable"
+                || WINDOWS_WORDS.contains(&word.as_str())
+                || MAC_WORDS.contains(&word.as_str())
+                || LINUX_WORDS.contains(&word.as_str())
+        });
+    let kind_rank = match kind {
+        Kind::Zip if says_build => 0,
+        Kind::Program if says_build || pc.os == Os::Linux => 1,
+        Kind::Setup => 2,
+        Kind::Msi => 3,
+        Kind::Zip => 4,
+        Kind::Program | Kind::Repo | Kind::Source => 5,
+    };
+    Some(((variant_rank, arch_rank, kind_rank), kind))
 }
 
 /// Why the checkout at `repo` cannot be built by Cargo alone, or None when it can be tried.

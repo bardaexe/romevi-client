@@ -23,6 +23,8 @@ export default {
     matched: "Escolhido para sua placa de vídeo {maker}.",
     neutral: "Nenhum é feito para sua placa de vídeo, então foi escolhido o que não depende de um fabricante.",
     unsure: "Não foi possível saber qual arquivo combina com sua placa de vídeo. Escolha um.",
+    system: "Foi escolhida a build para a versão do Windows e o processador deste PC.",
+    offVendor: "Feito para placas {maker}; este PC tem uma placa {pc}.",
     helper: "Vem com a build (um launcher ou scripts)",
     noMaker: "Não depende de um fabricante de placas",
     severalMakers: "Menciona mais de um fabricante de placas",

@@ -238,5 +238,7 @@
   "That file is not offered at the link any more.": "Ten plik nie jest już dostępny pod tym linkiem.",
   "The link offers several files, and none clearly fits this PC's graphics card. Add it again from Add a build and choose one.": "Link oferuje kilka plików i żaden nie pasuje wyraźnie do karty graficznej tego komputera. Dodaj go ponownie w Dodaj build i wybierz jeden.",
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "Za mało wolnego miejsca na dysku na pobranie: potrzeba {need} GB, a wolne jest {free} GB.",
-  "The download holds no program, and no source the launcher can build.": "Pobrany plik nie zawiera programu ani kodu źródłowego, który launcher może zbudować."
+  "The download holds no program, and no source the launcher can build.": "Pobrany plik nie zawiera programu ani kodu źródłowego, który launcher może zbudować.",
+  "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "Link udostępniania nie zwrócił pliku: może być błędny, usunięty lub nieudostępniony publicznie.",
+  "That link is a web page, not a download or a Git repository.": "Ten link to strona internetowa, a nie plik do pobrania ani repozytorium Git."
 }

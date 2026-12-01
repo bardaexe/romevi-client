@@ -23,6 +23,8 @@ export default {
     matched: "Picked for your {maker} graphics card.",
     neutral: "None of these is made for your graphics card, so the one not tied to a card maker is picked.",
     unsure: "Couldn't tell which file fits your graphics card. Choose one.",
+    system: "Picked the build for this PC's Windows version and processor.",
+    offVendor: "Made for {maker} cards; this PC's card is {pc}.",
     helper: "Comes with the build (a launcher or scripts)",
     noMaker: "Not tied to a card maker",
     severalMakers: "Mentions more than one card maker",

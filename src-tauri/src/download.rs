@@ -133,6 +133,8 @@ pub(crate) struct Candidate {
     /// A helper that comes with the build (a launcher, scripts), not the build itself.
     pub extra: bool,
     pub clues: Vec<Clue>,
+    /// The card maker its clues point to, if one scores above the others.
+    pub leans: Option<Vendor>,
 }
 
 /// How the file for this PC was chosen.
@@ -147,6 +149,10 @@ pub(crate) enum Decision {
     Neutral,
     /// The clues do not tell: the player chooses.
     Unsure,
+    /// The clues do not tell, and this one's name says it is the build for this PC's system and
+    /// processor (release.rs's rule: the Windows 10 build only on Windows 10, x64 over 32-bit,
+    /// a portable build before a setup).
+    System,
 }
 
 /// What a download link gives.
@@ -323,6 +329,15 @@ const GIT_HOSTS: &[&str] = &[
     "gitea.com",
     "git.sr.ht",
 ];
+
+/// Google Drive and Dropbox: their pages are never a listing or a repository.
+fn share_host(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    host.ends_with("drive.google.com")
+        || host == "docs.google.com"
+        || host == "dropbox.com"
+        || host.ends_with(".dropbox.com")
+}
 
 /// Whether a link is a Git repository's page or clone link (not a file or a release on it).
 pub(crate) fn is_git_page(url: &Url) -> bool {
@@ -613,6 +628,7 @@ pub(crate) fn parse_manifest(
                 clues.extend(name_clues(key, ClueKind::Key));
             }
             Some(Candidate {
+                leans: None,
                 key,
                 name,
                 url: url.to_string(),
@@ -938,6 +954,39 @@ pub(crate) fn decide(files: &[Candidate], vendor: Option<Vendor>) -> (Option<usi
     }
 }
 
+/// The card maker `clues` point to: the one that scores above the others.
+pub(crate) fn leaning(clues: &[Clue]) -> Option<Vendor> {
+    let score = scores(clues);
+    let best = (0..3).max_by_key(|&i| score[i])?;
+    (score[best] > 0 && (0..3).all(|i| i == best || score[i] < score[best]))
+        .then(|| [Vendor::Nvidia, Vendor::Amd, Vendor::Intel][best])
+}
+
+/// After [`decide`] left it to the player: when the files do not differ by card maker (all
+/// lean the same way, or none does), the one whose name fits this PC's system and processor
+/// best, if only one does.
+pub(crate) fn by_system(files: &[Candidate], pc: &crate::release::Pc) -> Option<usize> {
+    let main: Vec<usize> = (0..files.len()).filter(|&i| !files[i].extra).collect();
+    let lean = files.get(*main.first()?)?.leans;
+    if main.len() < 2 || main.iter().any(|&i| files[i].leans != lean) {
+        return None;
+    }
+    let ranked: Vec<(usize, (u8, u8, u8))> = main
+        .iter()
+        .filter_map(|&i| Some((i, crate::release::rank(&files[i].name, pc)?.0)))
+        .collect();
+    let best = ranked.iter().map(|(_, rank)| *rank).min()?;
+    match ranked
+        .iter()
+        .filter(|(_, rank)| *rank == best)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [(one, _)] => Some(*one),
+        _ => None,
+    }
+}
+
 /// The file to install: the one saved for the project (its key or name), else the one that
 /// fits this PC.
 pub(crate) fn pick<'a>(offer: &'a Offer, saved: Option<&str>) -> Option<&'a Candidate> {
@@ -1248,10 +1297,14 @@ fn serves_git(agent: &ureq::Agent, url: &Url) -> bool {
         "{}/info/refs?service=git-upload-pack",
         url.as_str().trim_end_matches('/')
     );
-    agent.get(&probe).call().is_ok_and(|r| {
-        r.header("content-type")
-            .is_some_and(|t| t.contains("git-upload-pack"))
-    })
+    agent
+        .get(&probe)
+        .timeout(Duration::from_secs(8))
+        .call()
+        .is_ok_and(|r| {
+            r.header("content-type")
+                .is_some_and(|t| t.contains("git-upload-pack"))
+        })
 }
 
 /// A GitHub release page (`/owner/name/releases`, `/releases/latest`, `/releases/tag/x`): its
@@ -1314,6 +1367,7 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
                 _ => return None,
             };
             Some(Candidate {
+                leans: None,
                 key: None,
                 clues: name_clues(&asset.name, ClueKind::Name),
                 extra: is_extra(&asset.name),
@@ -1337,7 +1391,12 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
 /// Looks at a link: a Git repository, or the files it offers and which fits this PC's card
 /// (`vendor`). `scan` looks inside the ZIPs for clues (for the dialog); Install and Update
 /// leave it off when the file is already chosen.
-pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Probed, String> {
+pub(crate) fn probe(
+    link: &str,
+    vendor: Option<Vendor>,
+    os_build: Option<u32>,
+    scan: bool,
+) -> Result<Probed, String> {
     let given = checked(link)?;
     if is_git_page(&given) {
         return Ok(Probed::Git);
@@ -1392,6 +1451,7 @@ pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Pr
                     clues.extend(binary_clues(&head.start));
                 }
                 files = vec![Candidate {
+                    leans: None,
                     key: None,
                     extra: false,
                     clues,
@@ -1413,6 +1473,13 @@ pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Pr
                 version = newest;
                 files = found;
             }
+            // A share host's page instead of its file: the file is gone, or not shared.
+            Sniffed::Html if share_host(&given) => {
+                return Err(msg_str!(
+                    "The share link did not give a file: it may be wrong, removed, or not shared publicly."
+                )
+                .into());
+            }
             Sniffed::Html => {
                 if serves_git(&agent, &given) {
                     return Ok(Probed::Git);
@@ -1421,8 +1488,10 @@ pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Pr
                 let base = Url::parse(&at).map_err(|error| error.to_string())?;
                 let links = listing_links(&base, &String::from_utf8_lossy(&bytes));
                 if links.is_empty() {
-                    // A page with no files: a repository on a server the launcher does not know.
-                    return Ok(Probed::Git);
+                    return Err(msg_str!(
+                        "That link is a web page, not a download or a Git repository."
+                    )
+                    .into());
                 }
                 files = Vec::new();
                 for link in links.into_iter().take(MAX_FILES) {
@@ -1441,6 +1510,7 @@ pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Pr
                         classify(&name, &head.content_type, &head.start)
                     {
                         files.push(Candidate {
+                            leans: None,
                             key: None,
                             extra: is_extra(&name),
                             clues: name_clues(&name, ClueKind::Name),
@@ -1503,7 +1573,15 @@ pub(crate) fn probe(link: &str, vendor: Option<Vendor>, scan: bool) -> Result<Pr
             file.clues.sort_by_key(|clue| clue.kind);
         }
     }
-    let (chosen, decision) = decide(&files, vendor);
+    for file in &mut files {
+        file.leans = leaning(&file.clues);
+    }
+    let (mut chosen, mut decision) = decide(&files, vendor);
+    if decision == Decision::Unsure {
+        if let Some(one) = by_system(&files, &crate::release::Pc::this(os_build)) {
+            (chosen, decision) = (Some(one), Decision::System);
+        }
+    }
     let name = title
         .or_else(|| chosen.map(|i| stem(&files[i].name)))
         .unwrap_or_else(|| stem(&files[0].name));
@@ -1528,7 +1606,7 @@ fn stem(name: &str) -> String {
 /// The version the link offers now for the file in `source`, for Update. None when the link
 /// cannot be asked or the file is gone.
 pub(crate) fn current_tag(source: &Source) -> Option<String> {
-    let Ok(Probed::Download(offer)) = probe(&source.link, None, false) else {
+    let Ok(Probed::Download(offer)) = probe(&source.link, None, None, false) else {
         return None;
     };
     let file = pick(&offer, Some(source.key.as_deref().unwrap_or(&source.file)))
@@ -1581,6 +1659,7 @@ mod tests {
 
     fn file(name: &str, clues: Vec<Clue>) -> Candidate {
         Candidate {
+            leans: None,
             key: None,
             name: name.into(),
             url: format!("https://example.com/{name}"),
@@ -1880,6 +1959,46 @@ mod tests {
     }
 
     #[test]
+    fn a_release_s_builds_for_windows_10_and_11_are_told_apart_by_the_system() {
+        let release = vec![
+            file("FurrVI-Win10_1.0.14_x64-setup.exe", Vec::new()),
+            file("FurrVI_1.0.14_x64-setup.exe", Vec::new()),
+            file("FurrVI_1.0.14_arm64-setup.exe", Vec::new()),
+        ];
+        assert_eq!(
+            decide(&release, Some(Vendor::Nvidia)),
+            (None, Decision::Unsure)
+        );
+        let pc = |windows10| crate::release::Pc {
+            os: crate::release::Os::Windows,
+            arm: false,
+            windows10,
+        };
+        assert_eq!(by_system(&release, &pc(false)), Some(1));
+        assert_eq!(by_system(&release, &pc(true)), Some(0));
+        // Files for different card makers are not told apart by their system.
+        let mut makers = vec![
+            file("game-nvidia.zip", Vec::new()),
+            file("game-amd.zip", Vec::new()),
+        ];
+        makers[0].leans = Some(Vendor::Nvidia);
+        makers[1].leans = Some(Vendor::Amd);
+        assert_eq!(by_system(&makers, &pc(false)), None);
+        // Two files the rule ranks the same: still the player's choice.
+        let same = vec![file("a.zip", Vec::new()), file("b.zip", Vec::new())];
+        assert_eq!(by_system(&same, &pc(false)), None);
+    }
+
+    #[test]
+    fn a_file_s_clues_say_which_maker_it_leans_to() {
+        let amd = name_clues("whiplash-amd-source.zip", ClueKind::Name);
+        assert_eq!(leaning(&amd), Some(Vendor::Amd));
+        assert_eq!(leaning(&[]), None);
+        let both = zip_clues(&[], &[("README.md".into(), "NVIDIA or AMD".into())]);
+        assert_eq!(leaning(&both), None);
+    }
+
+    #[test]
     fn a_program_s_libraries_are_read_from_its_bytes() {
         let bytes = b"MZ....KERNEL32.dll\0nvapi64.dll\0NVNGX_DLSS.DLL\0";
         let clues = binary_clues(bytes);
@@ -1942,6 +2061,7 @@ mod tests {
         let Probed::Download(offer) = probe(
             "https://files.zortos.me/whiplash/index.json",
             Some(Vendor::Nvidia),
+            None,
             true,
         )
         .unwrap() else {

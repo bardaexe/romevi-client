@@ -557,6 +557,8 @@ export interface DownloadFile {
   /** A helper that comes with the build (a launcher, scripts), not offered by default. */
   extra: boolean
   clues: DownloadClue[]
+  /** The card maker its clues point to, when one scores above the others. */
+  leans: GpuMaker | null
 }
 
 /** What a link in Add a build is (main.rs probe_link). */
@@ -570,7 +572,8 @@ export type LinkProbe =
       link: string
       files: DownloadFile[]
       chosen: number | null
-      decision: "only" | "matched" | "neutral" | "unsure"
+      /** "system": the clues did not tell, and its name fits this PC's Windows and processor. */
+      decision: "only" | "matched" | "neutral" | "unsure" | "system"
       vendor: GpuMaker | null
     }
 

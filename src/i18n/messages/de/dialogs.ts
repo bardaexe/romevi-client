@@ -23,6 +23,8 @@ export default {
     "matched": "Für deine {maker}-Grafikkarte ausgewählt.",
     "neutral": "Keine davon ist für deine Grafikkarte gemacht, daher wurde die ausgewählt, die an keinen Hersteller gebunden ist.",
     "unsure": "Es ließ sich nicht erkennen, welche Datei zu deiner Grafikkarte passt. Wähle eine aus.",
+    "system": "Der Build für die Windows-Version und den Prozessor dieses PCs wurde ausgewählt.",
+    "offVendor": "Für {maker}-Karten gemacht; dieser PC hat eine {pc}-Karte.",
     "helper": "Gehört zum Build (ein Launcher oder Skripte)",
     "noMaker": "An keinen Kartenhersteller gebunden",
     "severalMakers": "Nennt mehr als einen Kartenhersteller",

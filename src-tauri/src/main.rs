@@ -121,8 +121,14 @@ async fn probe_link(
     link: String,
     state: tauri::State<'_, Shared>,
 ) -> Result<download::Probed, String> {
-    let vendor = download::Vendor::from_word(state.app.lock().unwrap().gpu_vendor());
-    tauri::async_runtime::spawn_blocking(move || download::probe(&link, vendor, true))
+    let (vendor, os_build) = {
+        let app = state.app.lock().unwrap();
+        (
+            download::Vendor::from_word(app.gpu_vendor()),
+            app.hardware().os_build,
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || download::probe(&link, vendor, os_build, true))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| i18n::localize(&error))

@@ -3491,7 +3491,7 @@ fn install_from_download(
     stage(job, ctx, msg_str!("Looking at the download link"));
     let saved = p.download.as_deref().filter(|file| !file.is_empty());
     let vendor = download::Vendor::from_word(l.gpu_vendor);
-    let offer = match download::probe(&p.repo, vendor, saved.is_none())? {
+    let offer = match download::probe(&p.repo, vendor, l.hardware.os_build, saved.is_none())? {
         download::Probed::Download(offer) => offer,
         download::Probed::Git => {
             return Err(
@@ -3500,6 +3500,14 @@ fn install_from_download(
         }
     };
     let file = match download::pick(&offer, saved) {
+        Some(file) if file.leans.is_some() && file.leans != vendor => {
+            job.lock().unwrap().log.push(format!(
+                "{} looks made for {:?} cards, not this PC's card.",
+                file.name,
+                file.leans.expect("checked")
+            ));
+            file.clone()
+        }
         Some(file) => file.clone(),
         None if saved.is_some() => {
             return Err(msg_str!("That file is not offered at the link any more.").into())

@@ -92,6 +92,22 @@ const SHOTS = [
       s?.querySelector("button[aria-expanded=false]")?.click(); await new Promise((r) => setTimeout(r, 200)); s?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96`,
     wait: 800,
   },
+  // Add a build with a download link: what the link offers, the error, and a build for another card.
+  ...[
+    ["dialog-download-manifest", "manifest"],
+    ["dialog-download-offvendor", "single-off-vendor"],
+    ["dialog-download-error", "error"],
+  ].map(([name, probe]) => ({
+    name,
+    platforms: ["windows"],
+    query: `probe=${probe}`,
+    run: `(await store()).open({ kind: "import" }); await new Promise((r) => setTimeout(r, 300))
+      const input = document.querySelector("[role=dialog] input")
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "https://files.example.com/whiplash/index.json")
+      input.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 100))
+      ;[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("Add to library"))?.click()`,
+    wait: 1200,
+  })),
   // GitHub limiting the update check: the card at the foot of the sidebar.
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   { name: "mods-empty", platforms: ["windows"], query: "catalog=empty", run: `(await store()).setView("mods")`, wait: 2000 },

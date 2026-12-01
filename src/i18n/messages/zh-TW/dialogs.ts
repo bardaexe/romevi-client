@@ -23,6 +23,8 @@ export default {
     matched: "已為你的 {maker} 顯示卡選擇。",
     neutral: "沒有專為你的顯示卡製作的檔案，因此選擇了不綁定顯示卡廠商的那個。",
     unsure: "無法判斷哪個檔案適合你的顯示卡。請選擇一個。",
+    system: "已選擇適合這台電腦的 Windows 版本和處理器的建置版本。",
+    offVendor: "為 {maker} 顯示卡製作；這台電腦使用的是 {pc} 顯示卡。",
     helper: "隨建置版本附帶（啟動器或指令碼）",
     noMaker: "不綁定顯示卡廠商",
     severalMakers: "提到了多個顯示卡廠商",

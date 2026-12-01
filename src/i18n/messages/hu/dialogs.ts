@@ -23,6 +23,8 @@ export default {
     matched: "A(z) {maker} videokártyádhoz kiválasztva.",
     neutral: "Egyik sem a videokártyádhoz készült, ezért a gyártótól független lett kiválasztva.",
     unsure: "Nem derült ki, melyik fájl illik a videokártyádhoz. Válassz egyet.",
+    system: "A gép Windows-verziójához és processzorához való build lett kiválasztva.",
+    offVendor: "{maker} kártyákhoz készült; ebben a gépben {pc} kártya van.",
     helper: "A buildhez tartozik (launcher vagy szkriptek)",
     noMaker: "Nem kötődik kártyagyártóhoz",
     severalMakers: "Több kártyagyártót is említ",

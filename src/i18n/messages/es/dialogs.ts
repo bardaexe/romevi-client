@@ -23,6 +23,8 @@ export default {
     matched: "Elegido para tu tarjeta gráfica {maker}.",
     neutral: "Ninguno está hecho para tu tarjeta gráfica, así que se eligió el que no depende de un fabricante.",
     unsure: "No se pudo saber qué archivo encaja con tu tarjeta gráfica. Elige uno.",
+    system: "Se eligió la compilación para la versión de Windows y el procesador de este PC.",
+    offVendor: "Hecho para tarjetas {maker}; este PC tiene una tarjeta {pc}.",
     helper: "Viene con la compilación (un launcher o scripts)",
     noMaker: "No depende de un fabricante de tarjetas",
     severalMakers: "Menciona más de un fabricante de tarjetas",

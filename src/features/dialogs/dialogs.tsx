@@ -227,7 +227,12 @@ function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkProbe, { 
         ? t("dialogs.import.neutral")
         : offer.decision === "unsure"
           ? t("dialogs.import.unsure")
-          : null
+          : offer.decision === "system"
+            ? t("dialogs.import.system")
+            : null
+  // A file made for another card maker can still be added, with a plain warning.
+  const file = picked === null ? null : offer.files[picked]
+  const offVendor = file?.leans && offer.vendor && file.leans !== offer.vendor ? { file: file.leans, pc: offer.vendor } : null
   return (
     <div className="pt-1">
       <p className="text-body font-medium text-fg">{offer.name}</p>
@@ -264,6 +269,12 @@ function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkProbe, { 
         ))}
       </div>
       {note && <p className="mt-2 text-caption text-fg-3">{note}</p>}
+      {offVendor && (
+        <p className="mt-2 flex items-center gap-1.5 text-caption text-warn">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          {t("dialogs.import.offVendor", { maker: t(`dialogs.import.makers.${offVendor.file}`), pc: t(`dialogs.import.makers.${offVendor.pc}`) })}
+        </p>
+      )}
     </div>
   )
 }

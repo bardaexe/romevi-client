@@ -641,12 +641,21 @@ function macRunnerView(): MacRunner {
   return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir }
 }
 
-// A link ending in .json is a manifest with one file per card maker (as files.zortos.me's), one
-// ending in .zip a single file, anything else a Git repo; "private" fails as the launcher would.
+// What Add a build finds at a link. `?probe=manifest|single-off-vendor|unsure|git|error` picks a
+// case for screenshots; otherwise a link ending in .json is a manifest with one file per card
+// maker (as files.zortos.me's), one ending in .zip a single file, anything else a Git repo, and a
+// private address fails as the launcher would.
 async function mockProbe(link: string): Promise<LinkProbe> {
   await new Promise((r) => setTimeout(r, 400))
-  if (/localhost|127\.0\.0\.1|192\.168\./.test(link)) throw "That link points to this PC or a private network, which the launcher does not download from."
+  const mode = params.get("probe")
+  if (mode === "error" || /localhost|127\.0\.0\.1|192\.168\./.test(link))
+    throw mode === "error"
+      ? "The file needs a login or is not shared publicly (the server answered 403)."
+      : "That link points to this PC or a private network, which the launcher does not download from."
+  if (mode === "git") return { kind: "git" }
+  const leans = (clues: DownloadFile["clues"]): DownloadFile["leans"] => clues[0]?.vendor ?? null
   const file = (key: string | null, name: string, size: number, clues: DownloadFile["clues"], extra = false): DownloadFile => ({
+    leans: leans(clues),
     key,
     name,
     url: `https://files.example.com/${name}`,
@@ -657,7 +666,24 @@ async function mockProbe(link: string): Promise<LinkProbe> {
     extra,
     clues,
   })
-  if (link.endsWith(".json")) {
+  if (mode === "single-off-vendor") {
+    const amd = file(null, "whiplash-amd-source.zip", 2362731, [{ vendor: "amd", kind: "name", detail: "whiplash-amd-source.zip" }])
+    return { kind: "download", name: "whiplash-amd-source", version: "2026-11-30 08:54", host: "files.example.com", link, files: [amd], chosen: 0, decision: "only", vendor: "nvidia" }
+  }
+  if (mode === "unsure") {
+    return {
+      kind: "download",
+      name: "Builds",
+      version: null,
+      host: "files.example.com",
+      link,
+      files: [file(null, "build-a.zip", 104857600, []), file(null, "build-b.zip", 98566144, [])],
+      chosen: null,
+      decision: "unsure",
+      vendor: "nvidia",
+    }
+  }
+  if (mode === "manifest" || link.endsWith(".json")) {
     return {
       kind: "download",
       name: "Whiplash source mirror",

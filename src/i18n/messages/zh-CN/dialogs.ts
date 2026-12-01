@@ -23,6 +23,8 @@ export default {
     matched: "已为你的 {maker} 显卡选择。",
     neutral: "没有专为你的显卡制作的文件，因此选择了不绑定显卡厂商的那个。",
     unsure: "无法判断哪个文件适合你的显卡。请选择一个。",
+    system: "已选择适合这台电脑的 Windows 版本和处理器的构建版本。",
+    offVendor: "为 {maker} 显卡制作；这台电脑使用的是 {pc} 显卡。",
     helper: "随构建版本附带（启动器或脚本）",
     noMaker: "不绑定显卡厂商",
     severalMakers: "提到了多个显卡厂商",
