@@ -211,6 +211,7 @@ export default {
     installedFrom: "Installé depuis",
     release: "Version publiée sur GitHub ({file}) : sa source ne peut pas être compilée ici",
     repoFiles: "Fichiers du dépôt ({file})",
+    download: "Téléchargement depuis {host} ({file})",
     repository: "Dépôt",
     installed: "Installé",
     installedYes: "Oui",
@@ -265,6 +266,8 @@ export default {
     consoleHint: "La Series S effectue le rendu à l’échelle ci-dessus, puis met à l’échelle.",
     output: "Résolution de sortie",
     outputHint: "Nécessite la prise en charge par le build.",
+
+    outputSeriesS: "Series S garde la taille de sortie propre au jeu.",
     fixes: "Correctifs et affichage",
     fix8gb: "Correctif pour carte graphique de 8 GB",
     fix8gbHint: "Textures plus petites, et du gris à la place de celles qui manquent.",

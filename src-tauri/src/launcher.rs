@@ -76,6 +76,10 @@ pub(crate) struct Project {
     local_exe: Option<String>,
     #[serde(default)]
     archive_exe: Option<PathBuf>,
+    /// Added from a download link (download.rs): the file chosen in Add a build (its manifest
+    /// key or name), empty when the link's choice for this PC is taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    download: Option<String>,
     /// What works, from the tracker.
     #[serde(default)]
     highlights: Vec<String>,
@@ -1477,7 +1481,10 @@ fn repo_state(p: &Project) -> RepoState {
     }
     // Installed from its release: the version is the release's tag, and the newest is the latest
     // release's (an answer GitHub has not changed costs nothing from the hourly limit).
-    if release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo) {
+    // From a download link: the newest is what the link offers now (download.rs).
+    if let Some(record) =
+        release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
+    {
         return RepoState {
             checking: false,
             installed: project_installed(&p.repo),
@@ -1486,6 +1493,8 @@ fn repo_state(p: &Project) -> RepoState {
                 .map(|s| s.trim().to_string()),
             remote: if p.listing.nuked.is_some() {
                 None
+            } else if let Some(source) = &record.source {
+                crate::download::current_tag(source)
             } else {
                 release::github_repo(&p.repo)
                     .and_then(|repo| release::latest(&repo).ok().flatten())
@@ -1501,7 +1510,7 @@ fn repo_state(p: &Project) -> RepoState {
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
-        remote: if p.is_source_archive() || p.listing.nuked.is_some() {
+        remote: if p.is_source_archive() || p.listing.nuked.is_some() || is_download(p) {
             None
         } else {
             remote_head(p)
@@ -2236,6 +2245,7 @@ fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
                 custom: false,
                 local_exe: None,
                 archive_exe: None,
+                download: None,
                 repo,
             })
         })
@@ -2334,6 +2344,7 @@ impl App {
                     name,
                     repo,
                     archive_exe: executable,
+                    download: None,
                     custom: true,
                     branch: None,
                     gpu: Vec::new(),
@@ -2394,6 +2405,22 @@ impl App {
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
         }
+    }
+
+    /// This PC's main graphics card maker: `nvidia`, `amd`, `intel` or `other`; None before
+    /// the system is read.
+    pub(crate) fn gpu_vendor(&self) -> Option<&'static str> {
+        self.system
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|system| system.gpus.first())
+            .map(|gpu| match gpu.vendor {
+                crate::system::Vendor::Nvidia => "nvidia",
+                crate::system::Vendor::Amd => "amd",
+                crate::system::Vendor::Intel => "intel",
+                _ => "other",
+            })
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
@@ -2679,18 +2706,7 @@ impl App {
         let settings = self.saved.project_launch.get(&project_key(&p.repo));
         let (args, extra) = self.saved.launch_overrides(&p.repo);
         let graphics = self.saved.graphics_for(&p.repo);
-        let gpu_vendor = self
-            .system
-            .lock()
-            .unwrap()
-            .as_ref()
-            .and_then(|system| system.gpus.first())
-            .map(|gpu| match gpu.vendor {
-                crate::system::Vendor::Nvidia => "nvidia",
-                crate::system::Vendor::Amd => "amd",
-                crate::system::Vendor::Intel => "intel",
-                _ => "other",
-            });
+        let gpu_vendor = self.gpu_vendor();
         let mut launch = Launch {
             save_protection: self.saved.save_protection,
             game_dir: PathBuf::from(&self.saved.game_dir),
@@ -2941,10 +2957,20 @@ fn install(
     let ws = workspace();
     std::fs::create_dir_all(ws.join("repos"))
         .map_err(|e| format!("cannot make {}: {e}", ws.display()))?;
+    // A download link: its file is downloaded and installed; a ZIP of source goes on to the
+    // build below, with the link's version as what was built.
+    let downloaded = if is_download(p) {
+        match install_from_download(job, ctx, p, updating, l)? {
+            None => return Ok(()),
+            Some(tag) => Some(tag),
+        }
+    } else {
+        None
+    };
     // A project installed from its release is updated from its release: its source, which the
     // launcher cannot build, is not downloaded again.
-    if let Some(record) =
-        release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
+    if let Some(record) = release::read(&target_dir(&p.repo))
+        .filter(|r| r.kind != release::Kind::Repo && downloaded.is_none())
     {
         let found = release_for(job, p, l)?.ok_or_else(|| {
             format!(
@@ -2958,7 +2984,9 @@ fn install(
     let replaced = updating.then(|| installed_exe(&p.repo));
     let dir = repo_dir(&p.repo);
     let url = p.clone_url();
-    if p.is_source_archive() {
+    if downloaded.is_some() {
+        // The download's source was put in its folder above.
+    } else if p.is_source_archive() {
         // The source tree is already in its folder (imported from a ZIP): nothing to download.
         if !dir.is_dir() {
             return Err("the imported source folder is missing; import the ZIP again".into());
@@ -3060,7 +3088,7 @@ fn install(
     }
     // Source the launcher cannot build (no Rust, or a Tauri app missing what `tauri build`
     // makes): its release is installed instead when it has a download for this PC.
-    let unbuildable = if p.is_source_archive() {
+    let unbuildable = if p.is_source_archive() || downloaded.is_some() {
         None
     } else {
         release::unbuildable(&dir)
@@ -3192,6 +3220,8 @@ fn install(
     // The commit built; a source tree has none, so it is marked as built from its ZIP.
     let stamp = if p.is_source_archive() {
         Some("source".to_owned())
+    } else if let Some(tag) = &downloaded {
+        Some(tag.clone())
     } else {
         let mut c = tools::git();
         c.args(["rev-parse", "HEAD"]).current_dir(&dir);
@@ -3424,6 +3454,7 @@ fn install_repo_program(
                 .to_string_lossy()
                 .into_owned(),
             kind: release::Kind::Repo,
+            source: None,
         },
     )?;
     let record = std::fs::write(built_file(&p.repo), &commit)
@@ -3435,6 +3466,179 @@ fn install_repo_program(
             .push(format!("Could not record the install: {error}"));
     }
     Ok(())
+}
+
+/// Whether `p` installs from a download link (download.rs) rather than a Git clone: added
+/// from Add a build as one, installed from one before, or a list link to a file.
+fn is_download(p: &Project) -> bool {
+    p.download.is_some()
+        || release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())
+        || (p.repo.contains("://") && crate::download::looks_like_download(&p.repo))
+}
+
+/// Installs `p` from its download link: asks the link for its files, takes the one chosen in
+/// Add a build (or the one for this PC's card), downloads and checks it, and installs it as a
+/// release's file. A ZIP of source is moved to the project's folder and its version returned,
+/// for the build that follows; a program or setup is installed, and None returned.
+fn install_from_download(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    updating: bool,
+    l: &Launch,
+) -> Result<Option<String>, String> {
+    use crate::download;
+    stage(job, ctx, msg_str!("Looking at the download link"));
+    let saved = p.download.as_deref().filter(|file| !file.is_empty());
+    let vendor = download::Vendor::from_word(l.gpu_vendor);
+    let offer = match download::probe(&p.repo, vendor, l.hardware.os_build, saved.is_none())? {
+        download::Probed::Download(offer) => offer,
+        download::Probed::Git => {
+            return Err(
+                "This link is a Git repository, not a download. Remove it and add it again.".into(),
+            )
+        }
+    };
+    let file = match download::pick(&offer, saved) {
+        Some(file) if file.leans.is_some() && file.leans != vendor => {
+            job.lock().unwrap().log.push(format!(
+                "{} looks made for {:?} cards, not this PC's card.",
+                file.name,
+                file.leans.expect("checked")
+            ));
+            file.clone()
+        }
+        Some(file) => file.clone(),
+        None if saved.is_some() => {
+            return Err(msg_str!("That file is not offered at the link any more.").into())
+        }
+        None => {
+            let names: Vec<&str> = offer.files.iter().map(|f| f.name.as_str()).collect();
+            job.lock()
+                .unwrap()
+                .log
+                .push(format!("The link offers: {}", names.join(", ")));
+            return Err(msg_str!(
+                "The link offers several files, and none clearly fits this PC's graphics card. Add it again from Add a build and choose one."
+            )
+            .into());
+        }
+    };
+    job.lock().unwrap().log.push(format!(
+        "Installing {} from {}: {}{}.",
+        p.name,
+        offer.host,
+        file.name,
+        file.version
+            .as_deref()
+            .map(|v| format!(" ({v})"))
+            .unwrap_or_default()
+    ));
+    let target = target_dir(&p.repo);
+    let downloads = target.join(release::FOLDER).join("download");
+    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    if let (Some(size), Some(free)) = (file.size, crate::platform::free_bytes(&downloads)) {
+        // A ZIP needs room for itself and what it unpacks to.
+        let need = if file.format == download::Format::Zip {
+            size * 3
+        } else {
+            size * 2
+        };
+        if free < need {
+            let (need, free) = (
+                format!("{:.1}", need as f64 / 1e9),
+                format!("{:.1}", free as f64 / 1e9),
+            );
+            return Err(msg!(
+                "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free."
+            ));
+        }
+    }
+    let path = downloads.join(&file.name);
+    stage(job, ctx, msg_str!("Downloading the file"));
+    let hex = download::fetch(&file, &path, &|line| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    })?;
+    job.lock().unwrap().log.push(format!(
+        "Downloaded {} (SHA-256 {hex}{}).",
+        file.name,
+        if file.sha256.is_some() {
+            ", as the link gives"
+        } else {
+            ""
+        }
+    ));
+    // The file's hash is the build's identity, as for an imported ZIP.
+    if let Err(error) = std::fs::write(archive_hash_file(&p.repo), &hex) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("Could not record the download's hash: {error}"));
+    }
+    let mut kind = file.format.kind();
+    if kind == release::Kind::Program && release::setup_maker_of(&path).is_some() {
+        kind = release::Kind::Setup;
+    }
+    let tag = download::tag_of(&file).unwrap_or_else(|| hex[..12].to_owned());
+    let source = download::Source {
+        link: p.repo.clone(),
+        host: offer.host.clone(),
+        file: file.name.clone(),
+        key: file.key.clone(),
+        sha256: Some(hex),
+    };
+    if kind == release::Kind::Zip {
+        stage(job, ctx, msg_str!("Unpacking the download"));
+    }
+    let installed = install_file(
+        job,
+        ctx,
+        p,
+        updating,
+        &path,
+        (&file.name, &file.url),
+        kind,
+        &tag,
+        Some(source.clone()),
+    )?;
+    if kind == release::Kind::Zip {
+        // Unpacked: the ZIP itself is not needed again.
+        let _ = std::fs::remove_file(&path);
+    }
+    if installed {
+        return Ok(None);
+    }
+    // Source: it moves to the project's folder and is built there, as a repo is.
+    let app = target.join(release::FOLDER).join("app");
+    if cargo_workspace(&app).is_err() {
+        let _ = std::fs::remove_dir_all(&app);
+        return Err(msg_str!(
+            "The download holds no program, and no source the launcher can build."
+        )
+        .into());
+    }
+    let dir = repo_dir(&p.repo);
+    if dir.exists() {
+        remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+    }
+    std::fs::rename(&app, &dir).map_err(|error| error.to_string())?;
+    // A program recorded before (an earlier version's) is not the one the build makes.
+    let _ = std::fs::remove_file(rust_install_file(&p.repo));
+    release::write(
+        &target,
+        &release::Record {
+            tag: tag.clone(),
+            asset: file.name.clone(),
+            kind: release::Kind::Source,
+            source: Some(source),
+        },
+    )?;
+    job.lock()
+        .unwrap()
+        .log
+        .push("The download is source: building it.".to_owned());
+    Ok(Some(tag))
 }
 
 /// Installs `p` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
@@ -3455,7 +3659,6 @@ fn install_from_release(
     let target = target_dir(&p.repo);
     let root = target.join(release::FOLDER);
     let downloads = root.join("download");
-    let app = root.join("app");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
     let file = downloads.join(&asset.name);
     stage(job, ctx, msg_str!("Downloading the project's release"));
@@ -3463,6 +3666,39 @@ fn install_from_release(
         job.lock().unwrap().log.push(line);
         ctx.request_repaint();
     })?;
+    install_file(
+        job,
+        ctx,
+        p,
+        updating,
+        &file,
+        (&asset.name, &asset.url),
+        kind,
+        &found.tag,
+        None,
+    )?;
+    Ok(())
+}
+
+/// Installs a downloaded file (a release's or a download link's, `asset` is its name and link):
+/// unpacks a ZIP, keeps a lone program, or runs a setup quietly into the project's install
+/// folder; then records the program for Play and the version for Update and Uninstall.
+/// False when a download link's ZIP holds source: it is left unpacked in `from-release/app`
+/// for the caller to build.
+#[allow(clippy::too_many_arguments)]
+fn install_file(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    updating: bool,
+    file: &Path,
+    (asset_name, asset_url): (&str, &str),
+    kind: release::Kind,
+    tag: &str,
+    source: Option<crate::download::Source>,
+) -> Result<bool, String> {
+    let target = target_dir(&p.repo);
+    let app = target.join(release::FOLDER).join("app");
     // What runs from the folder now is closed, so its files can be replaced.
     if app.exists() {
         crate::platform::stop_programs_under(&app);
@@ -3472,31 +3708,30 @@ fn install_from_release(
             if app.exists() {
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
             }
-            match build_zip::extract(&file, &app)? {
+            match build_zip::extract(file, &app)? {
                 build_zip::Extracted::Program(exe) => exe,
+                build_zip::Extracted::Source if source.is_some() => return Ok(false),
                 build_zip::Extracted::Source => {
                     return Err(format!(
-                        "{} holds source, not a program, so there is nothing ready to install.",
-                        asset.name
+                        "{asset_name} holds source, not a program, so there is nothing ready to install."
                     ))
                 }
             }
         }
         release::Kind::Program => {
             std::fs::create_dir_all(&app).map_err(|error| error.to_string())?;
-            let program = app.join(&asset.name);
-            std::fs::copy(&file, &program).map_err(|error| error.to_string())?;
+            let program = app.join(asset_name);
+            std::fs::copy(file, &program).map_err(|error| error.to_string())?;
             crate::platform::make_executable(&program);
-            PathBuf::from(&asset.name)
+            PathBuf::from(asset_name)
         }
-        release::Kind::Repo => {
+        release::Kind::Repo | release::Kind::Source => {
             return Err("a release download is never the repo's own files".into())
         }
         release::Kind::Setup | release::Kind::Msi => {
             if !cfg!(windows) {
                 return Err(format!(
-                    "{} is a Windows setup: install this project on a Windows PC.",
-                    asset.name
+                    "{asset_name} is a Windows setup: install this project on a Windows PC."
                 ));
             }
             stage(job, ctx, msg_str!("Running the project's setup"));
@@ -3511,31 +3746,27 @@ fn install_from_release(
                     ),
                 )
             } else {
-                let maker = release::setup_maker_of(&file).ok_or_else(|| {
+                let maker = release::setup_maker_of(file).ok_or_else(|| {
                     format!(
-                        "{} is not a setup the launcher can run quietly (NSIS or Inno Setup). Download and run it yourself from {}.",
-                        asset.name, asset.url
+                        "{asset_name} is not a setup the launcher can run quietly (NSIS or Inno Setup). Download and run it yourself from {asset_url}."
                     )
                 })?;
-                (file.clone(), release::setup_arguments(maker, &app))
+                (file.to_path_buf(), release::setup_arguments(maker, &app))
             };
             job.lock().unwrap().log.push(format!(
-                "Running {} quietly into {}",
-                asset.name,
+                "Running {asset_name} quietly into {}",
                 app.display()
             ));
             ctx.request_repaint();
             let code = crate::platform::run_setup(&program, &arguments)?;
             if code != 0 {
                 return Err(format!(
-                    "{} ended with exit code {code}: nothing was installed.",
-                    asset.name
+                    "{asset_name} ended with exit code {code}: nothing was installed."
                 ));
             }
-            release::installed_program(&app, &asset.name).ok_or_else(|| {
+            release::installed_program(&app, asset_name).ok_or_else(|| {
                 format!(
-                    "{} finished, but no program is in {}.",
-                    asset.name,
+                    "{asset_name} finished, but no program is in {}.",
                     app.display()
                 )
             })?
@@ -3556,12 +3787,13 @@ fn install_from_release(
     release::write(
         &target,
         &release::Record {
-            tag: found.tag.clone(),
-            asset: asset.name.clone(),
+            tag: tag.to_owned(),
+            asset: asset_name.to_owned(),
             kind,
+            source,
         },
     )?;
-    let record = std::fs::write(built_file(&p.repo), &found.tag)
+    let record = std::fs::write(built_file(&p.repo), tag)
         .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
     if let Err(error) = record {
         job.lock()
@@ -3569,7 +3801,7 @@ fn install_from_release(
             .log
             .push(format!("Could not record the install: {error}"));
     }
-    Ok(())
+    Ok(true)
 }
 
 /// A failed build's error, or what to do when its log shows a known cause: the linker could
@@ -3935,7 +4167,10 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
                 )
             })
         }
-        release::Kind::Zip | release::Kind::Program | release::Kind::Repo => None,
+        release::Kind::Zip
+        | release::Kind::Program
+        | release::Kind::Repo
+        | release::Kind::Source => None,
     };
     if let Some((program, arguments)) = command {
         let line = match crate::platform::run_setup(&program, &arguments) {
@@ -4041,6 +4276,7 @@ fn test_project() -> Project {
         summary: String::new(),
         local_exe: None,
         archive_exe: None,
+        download: None,
         custom: true,
         highlights: Vec::new(),
         blockers: Vec::new(),
@@ -4327,6 +4563,32 @@ fn project_exe(p: &Project) -> Result<PathBuf, String> {
 /// The environment victory.exe runs with, the same for the warm-up and for
 /// Play: the project's own env vars (from its scripts/play.ps1) first, then
 /// the mode, its data and cache folders, and the player's switches.
+/// The `VICTORY_OUTPUT` a start sends: the chosen output size, but none on Series S (see
+/// [`victory_env`]), where the title keeps its own.
+fn output_switch(l: &Launch) -> Option<String> {
+    if l.series_s {
+        return None;
+    }
+    l.output.dimensions()
+}
+
+#[cfg(test)]
+#[test]
+fn series_s_starts_keep_the_titles_output_size() {
+    let mut l = test_launch(std::env::temp_dir());
+    l.output = OutputResolution::P1440;
+    l.series_s = true;
+    assert_eq!(
+        output_switch(&l),
+        None,
+        "#237: Series S with 2560x1440 stopped at start"
+    );
+    l.series_s = false;
+    assert_eq!(output_switch(&l).as_deref(), Some("2560x1440"));
+    l.output = OutputResolution::Default;
+    assert_eq!(output_switch(&l), None);
+}
+
 fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     // A ZIP build's program, or one in the repo's own files: its folder and launch scripts.
     let shipped = p.archive_program().or_else(|| {
@@ -4360,7 +4622,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
             c.env("VICTORY_OWN_UPSCALER", "1");
             c.env("VICTORY_RENDER_SCALE", format!("{:.2}", l.scale));
         }
-        if let Some(size) = l.output.dimensions() {
+        // Not on Series S: the output-size patch was worked out on Series X, and on a Series S
+        // start (victory-amd, RX 9070 XT, #237) the title stopped in its back-buffer setup 0.7 s
+        // in with it; with the title's own output it played. Series S keeps the title's size.
+        if let Some(size) = output_switch(l) {
             c.env("VICTORY_OUTPUT", size);
         }
     }

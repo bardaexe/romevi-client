@@ -81,7 +81,7 @@ export function GraphicsGroups({ graphics: g, onChange }: { graphics: Graphics; 
         <Row label={t("library.graphics.console")} hint={t("library.graphics.consoleHint")}>
           <Select label={t("library.graphics.console")} value={g.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => onChange({ ...g, series_s: v === "s" })} />
         </Row>
-        <Row label={t("library.graphics.output")} hint={t("library.graphics.outputHint")}>
+        <Row label={t("library.graphics.output")} hint={g.series_s ? t("library.graphics.outputSeriesS") : t("library.graphics.outputHint")}>
           <Select
             label={t("library.graphics.output")}
             value={g.output}

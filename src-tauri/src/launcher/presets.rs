@@ -423,6 +423,7 @@ fn accepting_current_settings_or_a_preset_skips_future_prompts() {
         custom: true,
         local_exe: None,
         archive_exe: None,
+        download: None,
         highlights: Vec::new(),
         blockers: Vec::new(),
         listing: Default::default(),

@@ -211,6 +211,7 @@ export default {
     installedFrom: "安装来源",
     release: "GitHub 发行版（{file}）：它的源代码无法在这里构建",
     repoFiles: "仓库中的文件（{file}）",
+    download: "{host} 下载（{file}）",
     repository: "仓库",
     installed: "安装状态",
     installedYes: "已安装",
@@ -264,6 +265,8 @@ export default {
     consoleHint: "Series S 会按上方的比例渲染，再放大输出。",
     output: "输出分辨率",
     outputHint: "需要构建版本支持。",
+
+    outputSeriesS: "Series S 使用游戏自身的输出尺寸。",
     fixes: "修复与显示",
     fix8gb: "8 GB 显卡修复",
     fix8gbHint: "使用较小的纹理，缺失的纹理以灰色代替。",

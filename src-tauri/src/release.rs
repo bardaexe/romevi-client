@@ -62,6 +62,9 @@ pub(crate) enum Kind {
     /// A ready-made program in the repo's own files (no release): it runs from the checkout,
     /// and updates come from the repo's commits as for a build.
     Repo,
+    /// A source tree from a download link (download.rs), built as a repo is; updates come from
+    /// the link.
+    Source,
 }
 
 /// What the launcher installed from a release, written to [`RECORD`].
@@ -70,6 +73,9 @@ pub(crate) struct Record {
     pub tag: String,
     pub asset: String,
     pub kind: Kind,
+    /// Installed from a download link, not a GitHub release (download.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::download::Source>,
 }
 
 pub(crate) fn read(target: &Path) -> Option<Record> {
@@ -297,42 +303,49 @@ pub(crate) fn choose<'a>(assets: &'a [Asset], pc: &Pc) -> Option<(&'a Asset, Kin
         .iter()
         .enumerate()
         .filter_map(|(at, asset)| {
-            let words = words(&asset.name);
-            let kind = kind_of(&asset.name, &words, pc.os)?;
-            let arch = arch_of(&asset.name, &words);
-            let arch_rank = match (pc.arm, arch) {
-                (false, Some(Arch::Arm)) => return None,
-                (false, Some(Arch::X64) | None) | (true, Some(Arch::Arm)) => 0,
-                (false, Some(Arch::X86)) | (true, None) => 1,
-                (true, Some(Arch::X64)) => 2,
-                (true, Some(Arch::X86)) => 3,
-            };
-            let variant_rank = match (pc.os, windows_variant(&words)) {
-                (Os::Windows, Some(10)) if pc.windows10 => 0,
-                (Os::Windows, None) if pc.windows10 => 1,
-                (Os::Windows, Some(_)) if pc.windows10 => 2,
-                (Os::Windows, Some(10)) => 1,
-                _ => 0,
-            };
-            let says_build = arch.is_some()
-                || words.iter().any(|word| {
-                    word == "portable"
-                        || WINDOWS_WORDS.contains(&word.as_str())
-                        || MAC_WORDS.contains(&word.as_str())
-                        || LINUX_WORDS.contains(&word.as_str())
-                });
-            let kind_rank = match kind {
-                Kind::Zip if says_build => 0,
-                Kind::Program if says_build || pc.os == Os::Linux => 1,
-                Kind::Setup => 2,
-                Kind::Msi => 3,
-                Kind::Zip => 4,
-                Kind::Program | Kind::Repo => 5,
-            };
+            let ((variant_rank, arch_rank, kind_rank), kind) = rank(&asset.name, pc)?;
             Some(((variant_rank, arch_rank, kind_rank, at), asset, kind))
         })
         .min_by_key(|(rank, _, _)| *rank)
         .map(|(_, asset, kind)| (asset, kind))
+}
+
+/// A download's place in [`choose`]'s rule (lower first; the release's own order aside), and
+/// what it is. None when it does not run on `pc`. Also used for download links (download.rs).
+pub(crate) fn rank(name: &str, pc: &Pc) -> Option<((u8, u8, u8), Kind)> {
+    let words = words(name);
+    let kind = kind_of(name, &words, pc.os)?;
+    let arch = arch_of(name, &words);
+    let arch_rank = match (pc.arm, arch) {
+        (false, Some(Arch::Arm)) => return None,
+        (false, Some(Arch::X64) | None) | (true, Some(Arch::Arm)) => 0,
+        (false, Some(Arch::X86)) | (true, None) => 1,
+        (true, Some(Arch::X64)) => 2,
+        (true, Some(Arch::X86)) => 3,
+    };
+    let variant_rank = match (pc.os, windows_variant(&words)) {
+        (Os::Windows, Some(10)) if pc.windows10 => 0,
+        (Os::Windows, None) if pc.windows10 => 1,
+        (Os::Windows, Some(_)) if pc.windows10 => 2,
+        (Os::Windows, Some(10)) => 1,
+        _ => 0,
+    };
+    let says_build = arch.is_some()
+        || words.iter().any(|word| {
+            word == "portable"
+                || WINDOWS_WORDS.contains(&word.as_str())
+                || MAC_WORDS.contains(&word.as_str())
+                || LINUX_WORDS.contains(&word.as_str())
+        });
+    let kind_rank = match kind {
+        Kind::Zip if says_build => 0,
+        Kind::Program if says_build || pc.os == Os::Linux => 1,
+        Kind::Setup => 2,
+        Kind::Msi => 3,
+        Kind::Zip => 4,
+        Kind::Program | Kind::Repo | Kind::Source => 5,
+    };
+    Some(((variant_rank, arch_rank, kind_rank), kind))
 }
 
 /// Why the checkout at `repo` cannot be built by Cargo alone, or None when it can be tried.
@@ -460,10 +473,35 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
             ureq::Error::Status(code, _) => format!("GitHub answered {code} for {}", asset.name),
             other => format!("Could not download {}: {other}", asset.name),
         })?;
+    let hex = save(response, &asset.name, Some(asset.size), MAX_BYTES, to, say)?;
+    if let Some(expected) = asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+    {
+        if !expected.eq_ignore_ascii_case(&hex) {
+            let _ = std::fs::remove_file(to);
+            return Err("The download does not match GitHub's SHA-256 checksum".into());
+        }
+    }
+    Ok(())
+}
+
+/// Saves a download's body to `to` (through `<to>.part`), checking its size when known and
+/// taking no more than `max` bytes; returns its SHA-256. `say` hears the progress about every
+/// two seconds. Also used for download links (download.rs).
+pub(crate) fn save(
+    response: ureq::Response,
+    name: &str,
+    size: Option<u64>,
+    max: u64,
+    to: &Path,
+    say: &dyn Fn(String),
+) -> Result<String, String> {
     let partial = to.with_extension("part");
     let result = (|| {
         let mut file = std::fs::File::create(&partial).map_err(|error| error.to_string())?;
-        let mut reader = response.into_reader().take(asset.size + 1);
+        let mut reader = response.into_reader().take(size.unwrap_or(max) + 1);
         let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
         let mut buffer = vec![0u8; 1 << 20];
         let (mut got, mut told) = (0u64, Instant::now());
@@ -475,23 +513,23 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
                 Err(error) => return Err(format!("The download stopped at {got} bytes: {error}")),
             };
             got += read as u64;
+            if got > max {
+                return Err(format!("{name} is larger than the launcher downloads"));
+            }
             digest.update(&buffer[..read]);
             file.write_all(&buffer[..read])
                 .map_err(|error| error.to_string())?;
             if told.elapsed() > Duration::from_secs(2) {
                 told = Instant::now();
-                say(format!(
-                    "Downloading {}: {} of {} MB",
-                    asset.name,
-                    got >> 20,
-                    asset.size >> 20
-                ));
+                say(match size {
+                    Some(size) => format!("Downloading {name}: {} of {} MB", got >> 20, size >> 20),
+                    None => format!("Downloading {name}: {} MB", got >> 20),
+                });
             }
         }
-        if got != asset.size {
+        if let Some(size) = size.filter(|&size| got != size) {
             return Err(format!(
-                "The download is {got} bytes, not the {} GitHub gives",
-                asset.size
+                "The download is {got} bytes, not the {size} the server gives"
             ));
         }
         let hex: String = digest
@@ -500,18 +538,10 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        if let Some(expected) = asset
-            .digest
-            .as_deref()
-            .and_then(|d| d.strip_prefix("sha256:"))
-        {
-            if !expected.eq_ignore_ascii_case(&hex) {
-                return Err("The download does not match GitHub's SHA-256 checksum".into());
-            }
-        }
         file.sync_all().map_err(|error| error.to_string())?;
         drop(file);
-        std::fs::rename(&partial, to).map_err(|error| error.to_string())
+        std::fs::rename(&partial, to).map_err(|error| error.to_string())?;
+        Ok(hex)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);
@@ -1021,6 +1051,7 @@ mod tests {
             tag: "v1.0.14".into(),
             asset: "FurrVI_1.0.14_x64-setup.exe".into(),
             kind: Kind::Setup,
+            source: None,
         };
         write(&dir, &record).unwrap();
         assert_eq!(read(&dir), Some(record));

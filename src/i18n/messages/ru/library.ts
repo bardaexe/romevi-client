@@ -214,6 +214,7 @@ export default {
     installedFrom: "Установлено из",
     release: "Релиз на GitHub ({file}): его исходный код здесь собрать нельзя",
     repoFiles: "Файлы в репозитории ({file})",
+    download: "Загрузка с {host} ({file})",
     repository: "Репозиторий",
     installed: "Установлен",
     installedYes: "Да",
@@ -271,6 +272,8 @@ export default {
     consoleHint: "Series S рендерит в масштабе выше и затем масштабирует изображение.",
     output: "Выходное разрешение",
     outputHint: "Требуется поддержка в сборке.",
+
+    outputSeriesS: "Series S сохраняет собственный выходной размер игры.",
     fixes: "Исправления и экран",
     fix8gb: "Исправление для видеокарт с 8 ГБ",
     fix8gbHint: "Уменьшенные текстуры и серый цвет вместо отсутствующих.",

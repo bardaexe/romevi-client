@@ -255,8 +255,13 @@ export interface Project {
   update: string | null
   /** The build before the last update, when it can be restored: its commit ("" if not recorded). */
   previous_build: string | null
-  /** Installed from its GitHub release, as the launcher can't build its source (src-tauri/src/release.rs); `built` and `update` are then release tags. Kind "repo": a ready-made program in the repo's own files, versioned by commit as a build is. */
-  release: { tag: string; asset: string; kind: "zip" | "program" | "setup" | "msi" | "repo" } | null
+  /** Installed from its GitHub release, as the launcher can't build its source (src-tauri/src/release.rs); `built` and `update` are then release tags. Kind "repo": a ready-made program in the repo's own files, versioned by commit as a build is. With `source`, installed from a download link instead (src-tauri/src/download.rs); kind "source" is then a downloaded source tree built here. */
+  release: {
+    tag: string
+    asset: string
+    kind: "zip" | "program" | "setup" | "msi" | "repo" | "source"
+    source?: DownloadSource | null
+  } | null
   standalone: boolean
   runnable: boolean
   activity: {
@@ -521,6 +526,57 @@ export interface AddonView {
 }
 
 /** The warnings a player must accept before a risky step. Mirrors the Rust whitelist. */
+/** Where a download project came from (download.rs Source). */
+export interface DownloadSource {
+  link: string
+  host: string
+  file: string
+  key: string | null
+  sha256: string | null
+}
+
+export type GpuMaker = "nvidia" | "amd" | "intel"
+
+/** One sign of the card maker a file is made for, strongest kind first (download.rs Clue). */
+export interface DownloadClue {
+  vendor: GpuMaker
+  kind: "dll" | "program" | "cargo" | "name" | "key" | "text"
+  /** What was found (a file name, a word), shown as it is. */
+  detail: string
+}
+
+/** A file a download link offers (download.rs Candidate). */
+export interface DownloadFile {
+  key: string | null
+  name: string
+  url: string
+  size: number | null
+  sha256: string | null
+  format: "zip" | "program" | "setup" | "msi"
+  version: string | null
+  /** A helper that comes with the build (a launcher, scripts), not offered by default. */
+  extra: boolean
+  clues: DownloadClue[]
+  /** The card maker its clues point to, when one scores above the others. */
+  leans: GpuMaker | null
+}
+
+/** What a link in Add a build is (main.rs probe_link). */
+export type LinkProbe =
+  | { kind: "git" }
+  | {
+      kind: "download"
+      name: string
+      version: string | null
+      host: string
+      link: string
+      files: DownloadFile[]
+      chosen: number | null
+      /** "system": the clues did not tell, and its name fits this PC's Windows and processor. */
+      decision: "only" | "matched" | "neutral" | "unsure" | "system"
+      vendor: GpuMaker | null
+    }
+
 export type ResponsibilityId = "import-repo" | "agent-access" | "agent-patch"
 
 export type Action =
@@ -560,6 +616,8 @@ export type Action =
   | { type: "stop" }
   | { type: "remove_custom"; repo: string }
   | { type: "add_repo_link"; link: string }
+  /** Adds a download link and installs it; `file` is the chosen file's manifest key or name. */
+  | { type: "add_download"; link: string; file?: string | null; name?: string | null }
   | { type: "import_build_zip"; path: string }
   | { type: "dismiss_import_error" }
   | { type: "install_tools" }

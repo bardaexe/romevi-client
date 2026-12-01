@@ -211,6 +211,7 @@ export default {
     installedFrom: "Instalado de",
     release: "Versão publicada no GitHub ({file}): o código-fonte não pode ser compilado aqui",
     repoFiles: "Arquivos do repositório ({file})",
+    download: "Download de {host} ({file})",
     repository: "Repositório",
     installed: "Instalado",
     installedYes: "Sim",
@@ -265,6 +266,8 @@ export default {
     consoleHint: "O Series S renderiza na escala acima e faz upscaling.",
     output: "Resolução de saída",
     outputHint: "Precisa de suporte na compilação.",
+
+    outputSeriesS: "O Series S mantém o tamanho de saída do próprio jogo.",
     fixes: "Correções e tela",
     fix8gb: "Correção para placas de 8 GB",
     fix8gbHint: "Texturas menores, e cinza no lugar das que faltam.",

@@ -10,9 +10,9 @@ import { startPlay } from "@/features/library/primary-action"
 import { UpdateWarningDialog } from "@/features/library/update-button"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
-import { pickFile, pickFolder, saveFile } from "@/lib/api"
+import { pickFile, pickFolder, probeLink, saveFile } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
-import type { PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
+import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
 import { NoticeDialog } from "./notice-dialog"
@@ -48,10 +48,16 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   const [mode, setMode] = useState<"link" | "zip">("link")
   const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
+  // A download link's files, once the link was looked at; `picked` is the one to add.
+  const [offer, setOffer] = useState<Extract<LinkProbe, { kind: "download" }> | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
+  const [checking, setChecking] = useState(false)
   useEffect(() => {
     if (open) {
       setLink("")
       setError(null)
+      setOffer(null)
+      setPicked(null)
     }
   }, [open])
   const acknowledged = useStore((s) => s.snap!.settings.acknowledged)
@@ -59,15 +65,39 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   const add = async () => {
     try {
       const { act } = await import("@/lib/api")
-      await act({ type: "add_repo_link", link })
-      toast.success(t("dialogs.import.added"))
+      if (offer) {
+        const file = picked === null ? null : offer.files[picked]
+        if (!file) return
+        await act({ type: "add_download", link: offer.link, file: file.key ?? file.name, name: offer.name })
+        toast.success(t("dialogs.import.downloading", { name: file.name }))
+      } else {
+        await act({ type: "add_repo_link", link })
+        toast.success(t("dialogs.import.added"))
+      }
       onClose()
     } catch (e) {
       setError(String(e))
     }
   }
   // The first repo import asks the player to take responsibility; later ones go straight through.
-  const submit = () => (acknowledged.includes("import-repo") ? void add() : setAskImport(true))
+  const confirm = () => (acknowledged.includes("import-repo") ? void add() : setAskImport(true))
+  // The link is looked at first: a download shows its files before anything is added.
+  const submit = async () => {
+    if (offer) return confirm()
+    setChecking(true)
+    setError(null)
+    try {
+      const found = await probeLink(link.trim())
+      if (found.kind === "download") {
+        setOffer(found)
+        setPicked(found.chosen)
+      } else confirm()
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setChecking(false)
+    }
+  }
   const [zipPath, setZipPath] = useState<string | null>(null)
   const importZip = (path: string) => {
     void run({ type: "import_build_zip", path })
@@ -83,7 +113,13 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
       footer={
         mode === "link" ? (
           <>
-            <Button variant="primary" disabled={!link.trim()} onClick={submit}><Plus /> {t("dialogs.import.add")}</Button>
+            {offer ? (
+              <Button variant="primary" disabled={picked === null || busy} onClick={() => void submit()}><Download /> {t("dialogs.import.download")}</Button>
+            ) : (
+              <Button variant="primary" disabled={!link.trim() || checking} onClick={() => void submit()}>
+                {checking ? <Spinner /> : <Plus />} {checking ? t("dialogs.import.checking") : t("dialogs.import.add")}
+              </Button>
+            )}
             <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
           </>
         ) : (
@@ -126,8 +162,10 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
               onChange={(e) => {
                 setLink(e.target.value)
                 setError(null)
+                setOffer(null)
+                setPicked(null)
               }}
-              onKeyDown={(e) => e.key === "Enter" && link.trim() && submit()}
+              onKeyDown={(e) => e.key === "Enter" && link.trim() && !checking && void submit()}
               // i18n-ignore: an example address
               placeholder="https://github.com/owner/project"
               aria-label={t("dialogs.import.link")}
@@ -135,7 +173,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
             />
           </label>
           {error && <p className="text-secondary text-bad">{error}</p>}
-          <p className="text-caption text-fg-3">{t("dialogs.import.hosts")}</p>
+          {offer ? <DownloadOffer offer={offer} picked={picked} onPick={setPicked} /> : <p className="text-caption text-fg-3">{t("dialogs.import.hosts")}</p>}
         </div>
       ) : (
         <p className="mt-5 text-body text-fg-2">{t("dialogs.import.zipHint")}</p>
@@ -160,6 +198,84 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
       }}
     />
     </>
+  )
+}
+
+const CLUE_WEIGHT = { dll: 6, program: 5, cargo: 4, name: 3, key: 3, text: 2 } as const
+
+/** Why a file looks made for one card maker: its strongest clue for the maker it leans to. */
+function FileReason({ file }: { file: DownloadFile }) {
+  const t = useT()
+  if (file.extra) return <>{t("dialogs.import.helper")}</>
+  const score = { nvidia: 0, amd: 0, intel: 0 }
+  for (const clue of file.clues) score[clue.vendor] += CLUE_WEIGHT[clue.kind]
+  const ranked = (Object.keys(score) as (keyof typeof score)[]).sort((a, b) => score[b] - score[a])
+  const top = ranked[0]
+  if (score[top] === 0) return <>{t("dialogs.import.noMaker")}</>
+  if (score[top] === score[ranked[1]]) return <>{t("dialogs.import.severalMakers")}</>
+  const clue = file.clues.filter((c) => c.vendor === top).sort((a, b) => CLUE_WEIGHT[b.kind] - CLUE_WEIGHT[a.kind])[0]
+  return <>{t(`dialogs.import.why.${clue.kind}`, { maker: t(`dialogs.import.makers.${top}`), detail: clue.detail })}</>
+}
+
+/** What a download link offers: its name and version, and its files to choose from. */
+function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkProbe, { kind: "download" }>; picked: number | null; onPick(index: number): void }) {
+  const t = useT()
+  const note =
+    offer.decision === "matched" && offer.vendor
+      ? t("dialogs.import.matched", { maker: t(`dialogs.import.makers.${offer.vendor}`) })
+      : offer.decision === "neutral"
+        ? t("dialogs.import.neutral")
+        : offer.decision === "unsure"
+          ? t("dialogs.import.unsure")
+          : offer.decision === "system"
+            ? t("dialogs.import.system")
+            : null
+  // A file made for another card maker can still be added, with a plain warning.
+  const file = picked === null ? null : offer.files[picked]
+  const offVendor = file?.leans && offer.vendor && file.leans !== offer.vendor ? { file: file.leans, pc: offer.vendor } : null
+  return (
+    <div className="pt-1">
+      <p className="text-body font-medium text-fg">{offer.name}</p>
+      <p className="text-caption text-fg-3">
+        {offer.version ? t("dialogs.import.from", { host: offer.host, version: offer.version }) : offer.host}
+      </p>
+      <div role="radiogroup" aria-label={t("dialogs.import.files")} className="mt-3 divide-y divide-line rounded-lg border border-line bg-fill-1">
+        {offer.files.map((file, index) => (
+          <button
+            key={file.url}
+            type="button"
+            role="radio"
+            aria-checked={picked === index}
+            onClick={() => onPick(index)}
+            className={cn(
+              "flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors duration-150 first:rounded-t-lg last:rounded-b-lg hover:bg-fill-2 focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
+              picked === index && "bg-fill-2",
+            )}
+          >
+            <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", picked === index ? "border-accent bg-accent" : "border-line-2")}>
+              {picked === index && <Check className="size-3 text-white" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-secondary text-fg">{file.name}</span>
+              <span className="block text-caption text-fg-3">
+                <FileReason file={file} />
+              </span>
+            </span>
+            <span className="shrink-0 text-caption text-fg-3 tabular-nums">
+              {t(`dialogs.import.format.${file.format}`)}
+              {file.size !== null && <> · {t("dialogs.import.size", { mb: Math.max(1, Math.round(file.size / 1048576)) })}</>}
+            </span>
+          </button>
+        ))}
+      </div>
+      {note && <p className="mt-2 text-caption text-fg-3">{note}</p>}
+      {offVendor && (
+        <p className="mt-2 flex items-center gap-1.5 text-caption text-warn">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          {t("dialogs.import.offVendor", { maker: t(`dialogs.import.makers.${offVendor.file}`), pc: t(`dialogs.import.makers.${offVendor.pc}`) })}
+        </p>
+      )}
+    </div>
   )
 }
 

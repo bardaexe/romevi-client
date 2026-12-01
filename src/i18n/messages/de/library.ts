@@ -220,7 +220,8 @@ export default {
     "lastPlayed": "Zuletzt gespielt",
     "installedFrom": "Installiert aus",
     "release": "GitHub-Release ({file}): Der Quellcode lässt sich hier nicht kompilieren",
-    "repoFiles": "Dateien im Repository ({file})"
+    "repoFiles": "Dateien im Repository ({file})",
+    "download": "Download von {host} ({file})"
   },
   "pc": {
     "title": "Dein PC",
@@ -267,6 +268,8 @@ export default {
     "consoleHint": "Series S rendert mit der oben gewählten Auflösungsskalierung und rechnet das Bild anschließend hoch.",
     "output": "Ausgabeauflösung",
     "outputHint": "Muss vom Build unterstützt werden.",
+
+    "outputSeriesS": "Series S behält die eigene Ausgabegröße des Spiels.",
     "fixes": "Korrekturen und Anzeige",
     "fix8gb": "Korrektur für 8-GB-Grafikkarten",
     "fix8gbHint": "Kleinere Texturen und graue Flächen anstelle fehlender Texturen.",

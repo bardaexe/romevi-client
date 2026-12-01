@@ -211,6 +211,7 @@ export default {
     installedFrom: "Telepítve innen",
     release: "GitHub-kiadás ({file}): a forráskódja itt nem fordítható le",
     repoFiles: "A tároló fájljai ({file})",
+    download: "Letöltés innen: {host} ({file})",
     repository: "Tároló",
     installed: "Telepítve",
     installedYes: "Igen",
@@ -265,6 +266,8 @@ export default {
     consoleHint: "A Series S a fenti skálán renderel, majd felskálázza a képet.",
     output: "Kimeneti felbontás",
     outputHint: "A verziónak támogatnia kell.",
+
+    outputSeriesS: "A Series S megtartja a játék saját kimeneti méretét.",
     fixes: "Javítások és megjelenítés",
     fix8gb: "Javítás 8 GB-os videokártyákhoz",
     fix8gbHint: "Kisebb textúrák használata, a hiányzó textúrák helyén szürke felülettel.",

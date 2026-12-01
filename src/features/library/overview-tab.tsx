@@ -55,7 +55,13 @@ export function OverviewTab({ project: p }: { project: Project }) {
           {p.release && (
             <Row
               label={t("library.details.installedFrom")}
-              hint={<span className="break-all">{t(p.release.kind === "repo" ? "library.details.repoFiles" : "library.details.release", { file: p.release.asset })}</span>}
+              hint={
+                <span className="break-all">
+                  {p.release.source
+                    ? t("library.details.download", { host: p.release.source.host, file: p.release.asset })
+                    : t(p.release.kind === "repo" ? "library.details.repoFiles" : "library.details.release", { file: p.release.asset })}
+                </span>
+              }
             />
           )}
           {p.kind === "git" && (
