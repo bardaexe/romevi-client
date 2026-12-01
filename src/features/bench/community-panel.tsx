@@ -9,14 +9,24 @@ import { buildShort, duration, fps, gb, num1, percent } from "./format"
 /** How often the panel asks again while a newer aggregate downloads. */
 const POLL_MS = 4000
 
+type BenchClass = CommunityView["classes"][number]
+
+export type Community = {
+  view: CommunityView | null
+  classes: BenchClass[]
+  /** The card class shown: the one picked, else the player's own. */
+  shown: BenchClass | null
+  /** Whether the shown class is the player's tier rather than their exact card. */
+  tier: boolean
+  pick: (gpu: string) => void
+}
+
 /**
  * "Players with a card like yours": the shared results for the player's GPU class (or its
  * tier) and the configuration they last played, per build. The numbers come from players'
  * launchers through the public benchmark; nothing is sent from here.
  */
-export function CommunityPanel({ project: p }: { project: Project }) {
-  const t = useT()
-  const screenshot = useStore((s) => s.screenshot)
+export function useCommunity(p: Project): Community {
   const [view, setView] = useState<CommunityView | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const lastBuild = p.sessions.at(-1)?.b ?? ""
@@ -42,67 +52,103 @@ export function CommunityPanel({ project: p }: { project: Project }) {
   const classes = view?.classes ?? []
   const yours = view?.yours != null ? classes[view.yours] : null
   const shown = (picked && classes.find((c) => c.gpu === picked)) || yours || null
+  return { view, classes, shown, tier: !!shown && shown === yours && view?.matched === "tier", pick: setPicked }
+}
 
+/** The installed build's bucket when it has numbers, else the build with the most players. */
+function mainBucket(rows: BenchBucket[]) {
+  const withData = rows.filter((r) => r.level !== "none")
+  return { withData, main: rows.find((r) => r.yours && r.level !== "none") ?? withData[0] ?? rows[0] }
+}
+
+/** The other card classes, for the panel's header. */
+export function ClassPicker({ c }: { c: Community }) {
+  const t = useT()
+  if (c.classes.length < 2) return null
   return (
-    <section className="space-y-2">
-      <h3 className="px-1 text-body font-semibold text-fg">{t("bench.community.title")}</h3>
-      <div className="overflow-hidden rounded-lg border border-line bg-fill-1">
-        {!view ? (
-          <div className="space-y-2 px-4 py-3" aria-busy aria-label={t("bench.community.loading")}>
-            <div className="h-4 w-3/5 animate-pulse rounded-xs bg-fill-3" />
-            <div className="h-3 w-4/5 animate-pulse rounded-xs bg-fill-2" />
-          </div>
-        ) : view.status === "missing" ? (
-          <p className="px-4 py-3 text-secondary text-fg-3">{view.fetching ? t("bench.community.loading") : t("bench.community.missing")}</p>
-        ) : classes.length === 0 ? (
-          <p className="px-4 py-3 text-secondary text-fg-3">{t("bench.community.noBuckets")}</p>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-              <p className="min-w-0 truncate text-caption text-fg-3">
-                {view.your_class ? t("bench.community.yourClass", { gpu: view.your_class }) : t("bench.community.noCard")}
-              </p>
-              {classes.length > 1 && (
-                <Select
-                  label={t("bench.community.otherClasses")}
-                  className="h-7 min-w-0 max-w-44 shrink-0 text-caption"
-                  value={shown?.gpu ?? ""}
-                  placeholder={t("bench.community.otherClasses")}
-                  options={classes.map((c) => ({ value: c.gpu, label: c.gpu }))}
-                  onChange={setPicked}
-                />
-              )}
-            </div>
-            {shown ? (
-              <ClassBody rows={shown.rows} gpu={shown.gpu} view={view} tier={shown === yours && view.matched === "tier"} screenshot={screenshot} />
-            ) : (
-              <p className="px-4 py-3 text-secondary text-fg-3">{t("bench.community.noBuckets")}</p>
-            )}
-          </>
-        )}
+    <Select
+      label={t("bench.community.otherClasses")}
+      className="h-7 min-w-0 max-w-48 shrink-0 text-caption"
+      value={c.shown?.gpu ?? ""}
+      placeholder={t("bench.community.otherClasses")}
+      options={c.classes.map((k) => ({ value: k.gpu, label: k.gpu }))}
+      onChange={c.pick}
+    />
+  )
+}
+
+function Level({ bucket: b }: { bucket: BenchBucket }) {
+  const t = useT()
+  const label = b.level === "full" ? t("bench.community.level.full") : b.level === "early" ? t("bench.community.level.early", { count: b.n }) : t("bench.community.level.none")
+  return <span className={cn("shrink-0 text-caption", b.level === "full" ? "text-ok" : b.level === "early" ? "text-warn" : "text-fg-3")}>{label}</span>
+}
+
+/** One headline number: its value, with a short label under it (so values line up when a label wraps). */
+function Tile({ label, value }: { label: string; value: string | null }) {
+  const t = useT()
+  return (
+    <div className="min-w-0">
+      <p className={cn("text-body font-semibold tabular-nums", value == null ? "text-fg-4" : "text-fg")}>{value ?? t("bench.unit.unknown")}</p>
+      <p className="mt-0.5 text-caption leading-snug text-fg-3">{label}</p>
+    </div>
+  )
+}
+
+/**
+ * A row of the Details lists: label and value on one line, an optional note under them. The
+ * same row for the PC's checks and the players' figures, so the two lists read alike.
+ */
+export function DetailRow({ label, value, note }: { label: string; value: string | null; note?: React.ReactNode }) {
+  const t = useT()
+  return (
+    <div className="py-2.5">
+      <div className="flex items-baseline justify-between gap-4">
+        <dt className="shrink-0 text-secondary text-fg-2">{label}</dt>
+        <dd className={cn("min-w-0 truncate text-right text-secondary tabular-nums", value == null ? "text-fg-4" : "text-fg")} title={value ?? undefined}>
+          {value ?? t("bench.unit.unknown")}
+        </dd>
       </div>
-      {view?.status === "ready" && classes.length > 0 && (
-        <p className="px-1 text-caption text-fg-4">
-          {t("bench.community.trackerNote")} {t("bench.community.readingsNote")}
-          {view.generated && <> {t("bench.community.updated", { date: view.generated })}</>}
-        </p>
-      )}
+      {note && <p className="mt-0.5 text-caption leading-relaxed text-fg-3">{note}</p>}
+    </div>
+  )
+}
+
+/** A titled part of Details: a small heading, an optional lead line, then rows. */
+export function DetailSection({ title, lead, children }: { title: string; lead?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section>
+      <h4 className="text-caption font-semibold text-fg">{title}</h4>
+      {lead && <p className="mt-1 text-caption leading-relaxed text-fg-3">{lead}</p>}
+      <dl className="mt-1.5 divide-y divide-line">{children}</dl>
     </section>
   )
 }
 
-function LevelBadge({ bucket: b }: { bucket: BenchBucket }) {
+/** The shown class's bucket with numbers (the installed build's, else the busiest), or null. */
+export function communityMain(c: Community): BenchBucket | null {
+  if (!c.view || c.view.status === "missing" || !c.shown) return null
+  const { main } = mainBucket(c.shown.rows)
+  return main && main.level !== "none" ? main : null
+}
+
+/** How much the players' numbers count: "Early data, 2 players". */
+export function CommunityLevel({ c }: { c: Community }) {
+  const main = c.shown ? mainBucket(c.shown.rows).main : null
+  return main ? <Level bucket={main} /> : null
+}
+
+/** Other players' numbers at a glance: three figures beside the frame rate the verdict gives. */
+export function CommunityNumbers({ c }: { c: Community }) {
   const t = useT()
-  const label = b.level === "full" ? t("bench.community.level.full") : b.level === "early" ? t("bench.community.level.early", { count: b.n }) : t("bench.community.level.none")
+  const main = communityMain(c)
+  if (!main) return null
+  const f = main.fps
   return (
-    <span
-      className={cn(
-        "shrink-0 rounded-sm px-1.5 py-0.5 text-caption font-medium",
-        b.level === "full" ? "bg-ok/12 text-ok" : b.level === "early" ? "bg-warn/12 text-warn" : "bg-fill-3 text-fg-3",
-      )}
-    >
-      {label}
-    </span>
+    <div className="grid grid-cols-3 gap-4">
+      <Tile label={t("bench.report.fps.p1")} value={f ? fps(f.p1) : null} />
+      <Tile label={t("bench.community.crashes")} value={main.crashes_per_hour == null ? null : formatNumber(main.crashes_per_hour, { maximumFractionDigits: 1 })} />
+      <Tile label={t("bench.report.memory.title")} value={main.mem?.vram_med == null ? null : gb(main.mem.vram_med)} />
+    </div>
   )
 }
 
@@ -124,82 +170,79 @@ function cfgText(b: BenchBucket, t: ReturnType<typeof useT>) {
   return parts.join(", ")
 }
 
-function Stat({ label, value, note }: { label: string; value: string | null; note?: string | null }) {
+/** The players' part of Details: how much data there is, the figures, and what they were measured on. */
+export function CommunityDetails({ c }: { c: Community }) {
   const t = useT()
+  const screenshot = useStore((s) => s.screenshot)
+  const { view, shown } = c
+  if (!view || !shown) return null
+  const { withData, main } = mainBucket(shown.rows)
+  const f = main.fps
+  const hasNumbers = main.level !== "none"
+  const lead = (
+    <>
+      {levelNote(main, view.threshold, t)}
+      {c.tier && <> {t("bench.community.tierNote")}</>}
+    </>
+  )
   return (
-    <div className="flex items-baseline justify-between gap-4 py-1">
-      <dt className="min-w-0 text-secondary text-fg-2">
-        {label}
-        {note && <span className="block text-caption text-fg-4">{note}</span>}
-      </dt>
-      <dd className={cn("shrink-0 text-secondary tabular-nums", value == null ? "text-fg-4" : "text-fg")}>{value ?? t("bench.unit.unknown")}</dd>
-    </div>
+    <DetailSection title={t("bench.community.title")} lead={lead}>
+      {hasNumbers && (
+        <>
+          <DetailRow
+            label={t("bench.community.median")}
+            value={f ? fps(f.med) : null}
+            note={f ? t("bench.community.iqr", { low: num1(f.iqr[0]), high: num1(f.iqr[1]) }) : null}
+          />
+          <DetailRow label={t("bench.report.fps.p1")} value={f ? fps(f.p1) : null} />
+          <DetailRow
+            label={t("bench.community.crashes")}
+            value={main.crashes_per_hour == null ? null : formatNumber(main.crashes_per_hour, { maximumFractionDigits: 2 })}
+            note={main.hours == null || main.hours < 1 ? null : t("bench.community.hours", { count: Math.round(main.hours) })}
+          />
+          <DetailRow label={t("bench.community.ram")} value={main.mem?.ram_med == null ? null : gb(main.mem.ram_med)} />
+          <DetailRow
+            label={t("bench.community.vram")}
+            value={main.mem?.vram_med == null ? null : gb(main.mem.vram_med)}
+            note={main.mem?.vram_limit_share ? t("bench.community.vramLimit", { value: formatNumber(Math.round(main.mem.vram_limit_share * 100)) }) : null}
+          />
+          <DetailRow label={t("bench.community.ttff")} value={main.tel?.ttff_med == null ? null : duration(main.tel.ttff_med)} />
+          <DetailRow label={t("bench.community.pcache")} value={main.tel?.pcache_hit_med == null ? null : percent(main.tel.pcache_hit_med)} />
+        </>
+      )}
+      <div className="space-y-2 py-2.5 text-caption text-fg-3">
+        <p>{t("bench.community.cfg", { cfg: cfgText(main, t) })}</p>
+        {!screenshot && (
+          <>
+            <div>
+              <p>{t("bench.community.commits")}</p>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {shown.rows.map((r) => (
+                  <span key={r.build} className="whitespace-nowrap">
+                    <span className="font-mono text-fg-2">{buildShort(r.build)}</span>
+                    {r.yours && <span className="text-accent-fg"> ({t("bench.community.yourBuild")})</span>}
+                  </span>
+                ))}
+              </p>
+            </div>
+            {!main.yours && hasNumbers && <p className="leading-relaxed">{t("bench.community.notYourBuild", { build: buildShort(main.build) ?? "" })}</p>}
+            {withData.length >= 2 && <BuildVsBuild rows={withData} />}
+          </>
+        )}
+      </div>
+    </DetailSection>
   )
 }
 
-function ClassBody({ rows, gpu, view, tier, screenshot }: { rows: BenchBucket[]; gpu: string; view: CommunityView; tier: boolean; screenshot: boolean }) {
+/** The players' fine print, for the foot of Details. */
+export function CommunityFinePrint({ c }: { c: Community }) {
   const t = useT()
-  // The installed build's bucket when it has numbers, else the build with the most players.
-  const withData = rows.filter((r) => r.level !== "none")
-  const main = rows.find((r) => r.yours && r.level !== "none") ?? withData[0] ?? rows[0]
-  const f = main.fps
+  if (!c.view || !c.shown) return null
   return (
-    <div className="px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {gpu !== view.your_class && <p className="text-body font-medium text-fg">{gpu}</p>}
-          <p className="text-caption text-fg-3">{levelNote(main, view.threshold, t)}</p>
-        </div>
-        <LevelBadge bucket={main} />
-      </div>
-      {tier && <p className="mt-1 text-caption text-fg-3">{t("bench.community.tierNote")}</p>}
-
-      {main.level !== "none" && (
-        <>
-          {f && (
-            <div className="mt-3">
-              <p className="text-caption text-fg-3">{t("bench.community.median")}</p>
-              <p className="font-display text-section font-semibold text-fg tabular-nums">{fps(f.med)}</p>
-              <p className="text-caption text-fg-3 tabular-nums">{t("bench.community.iqr", { low: num1(f.iqr[0]), high: num1(f.iqr[1]) })}</p>
-            </div>
-          )}
-          <dl className="mt-2 divide-y divide-line">
-            <Stat label={t("bench.community.p1")} value={f ? fps(f.p1) : null} />
-            <Stat
-              label={t("bench.community.crashes")}
-              value={main.crashes_per_hour == null ? null : formatNumber(main.crashes_per_hour, { maximumFractionDigits: 2 })}
-              note={main.hours == null ? null : t("bench.community.hours", { count: Math.round(main.hours) })}
-            />
-            <Stat label={t("bench.community.ram")} value={main.mem?.ram_med == null ? null : gb(main.mem.ram_med)} />
-            <Stat
-              label={t("bench.community.vram")}
-              value={main.mem?.vram_med == null ? null : gb(main.mem.vram_med)}
-              note={main.mem?.vram_limit_share ? t("bench.community.vramLimit", { value: formatNumber(Math.round(main.mem.vram_limit_share * 100)) }) : null}
-            />
-            <Stat label={t("bench.community.ttff")} value={main.tel?.ttff_med == null ? null : duration(main.tel.ttff_med)} />
-            <Stat label={t("bench.community.pcache")} value={main.tel?.pcache_hit_med == null ? null : percent(main.tel.pcache_hit_med)} />
-          </dl>
-        </>
-      )}
-
-      <p className="mt-3 text-caption text-fg-3">{t("bench.community.cfg", { cfg: cfgText(main, t) })}</p>
-      {!screenshot && (
-        <>
-          <p className="mt-2 text-caption text-fg-3">
-            {t("bench.community.commits")}:{" "}
-            {rows.map((r, i) => (
-              <span key={r.build}>
-                {i > 0 && ", "}
-                <span className="font-mono text-fg-2">{buildShort(r.build)}</span>
-                {r.yours && <span className="text-accent-fg"> ({t("bench.community.yourBuild")})</span>}
-              </span>
-            ))}
-          </p>
-          {!main.yours && main.level !== "none" && <p className="mt-1 text-caption text-fg-3">{t("bench.community.notYourBuild", { build: buildShort(main.build) ?? "" })}</p>}
-          {withData.length >= 2 && <BuildVsBuild rows={withData} />}
-        </>
-      )}
-    </div>
+    <>
+      {t("bench.community.trackerNote")} {t("bench.community.readingsNote")}
+      {c.view.generated && <> {t("bench.community.updated", { date: c.view.generated })}</>}
+    </>
   )
 }
 
@@ -207,7 +250,7 @@ function ClassBody({ rows, gpu, view, tier, screenshot }: { rows: BenchBucket[];
 function BuildVsBuild({ rows }: { rows: BenchBucket[] }) {
   const t = useT()
   return (
-    <div className="mt-3">
+    <div className="pt-1">
       <p className="text-caption font-medium text-fg-3">{t("bench.community.compare")}</p>
       <table className="mt-1 w-full text-caption">
         <thead>

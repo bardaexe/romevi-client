@@ -230,6 +230,17 @@ export default {
       other: "{count} 個執行緒。建置版本不會說明需要哪種處理器",
     },
     noCpuNeed: "建置版本不會說明需要哪種處理器",
+    verdict: {
+      good: "你的電腦可以執行",
+      slow: "你的電腦可以執行，但比較慢",
+      close: "你的電腦應該可以執行，但接近極限",
+      concern: "你的電腦執行起來可能吃力",
+      unknown: "還不確定你的電腦能否執行",
+      fps: "在與你相似的顯示卡上約 {fps}",
+      noFps: "還沒有使用與你相似顯示卡的玩家分享影格率",
+      source: "根據作者的報告和玩家的遊戲紀錄",
+      sourceAuthor: "根據作者的報告",
+    },
     mark: {
       good: "沒問題",
       close: "接近上限",

@@ -231,6 +231,17 @@ export default {
       other: "{count} szál. A verziókhoz nincs megadva processzorkövetelmény",
     },
     noCpuNeed: "A verziókhoz nincs megadva processzorkövetelmény",
+    verdict: {
+      good: "A géped elfuttatja",
+      slow: "A géped elfuttatja, de lassan",
+      close: "A géped valószínűleg elfuttatja, a határain",
+      concern: "A gépednek nehézséget okozhat",
+      unknown: "Még nem tudni, hogy a géped elfuttatja-e",
+      fps: "Nagyjából {fps} a tiédhez hasonló kártyákon",
+      noFps: "A tiédhez hasonló kártyájú játékosok még nem osztottak meg képkockasebességet",
+      source: "A szerző jelentése és a játékosok munkamenetei alapján",
+      sourceAuthor: "A szerző jelentése alapján",
+    },
     mark: {
       good: "Megfelelő",
       close: "Közel a határhoz",

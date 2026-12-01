@@ -230,6 +230,17 @@ export default {
       other: "{count} 线程。构建版本不会说明需要哪种处理器",
     },
     noCpuNeed: "构建版本不会说明需要哪种处理器",
+    verdict: {
+      good: "你的电脑可以运行",
+      slow: "你的电脑可以运行，但比较慢",
+      close: "你的电脑应该可以运行，但接近极限",
+      concern: "你的电脑运行起来可能吃力",
+      unknown: "还不确定你的电脑能否运行",
+      fps: "在与你相似的显卡上约 {fps}",
+      noFps: "还没有使用与你相似显卡的玩家分享帧率",
+      source: "根据作者的报告和玩家的游戏记录",
+      sourceAuthor: "根据作者的报告",
+    },
     mark: {
       good: "没问题",
       close: "接近上限",

@@ -231,6 +231,17 @@ export default {
       other: "{count} hilos. Las compilaciones no indican qué procesador necesitan",
     },
     noCpuNeed: "Las compilaciones no indican qué procesador necesitan",
+    verdict: {
+      good: "Tu PC puede ejecutar esto",
+      slow: "Tu PC puede ejecutar esto, pero lento",
+      close: "Tu PC debería ejecutar esto, cerca de su límite",
+      concern: "Puede que a tu PC le cueste ejecutar esto",
+      unknown: "Aún no se sabe si tu PC puede ejecutar esto",
+      fps: "Unos {fps} en tarjetas como la tuya",
+      noFps: "Aún no hay jugadores con una tarjeta como la tuya que hayan compartido su tasa de fotogramas",
+      source: "Según el informe del autor y las sesiones de los jugadores",
+      sourceAuthor: "Según el informe del autor",
+    },
     mark: {
       good: "Bien",
       close: "Cerca del límite",

@@ -73,6 +73,25 @@ const SHOTS = [
       const list = document.querySelector("#library-details article")?.closest("section")
       if (list) { list.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96 }`,
   },
+  // "Your PC": the verdict, other players' numbers and the hardware at a glance, then with Details open.
+  {
+    name: "builds-your-pc",
+    platforms: ["windows"],
+    query: "select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setTab("overview"); await new Promise((r) => setTimeout(r, 600)); details()
+      const h = [...document.querySelectorAll("#library-details h3")].find((e) => e.closest("section")?.querySelector("button[aria-expanded]"))
+      h?.closest("section")?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96`,
+    wait: 800,
+  },
+  {
+    name: "builds-your-pc-details",
+    platforms: ["windows"],
+    query: "select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setTab("overview"); await new Promise((r) => setTimeout(r, 600)); details()
+      const s = [...document.querySelectorAll("#library-details section")].find((e) => e.querySelector("h3") && e.querySelector(":scope > div > button[aria-expanded]"))
+      s?.querySelector("button[aria-expanded=false]")?.click(); await new Promise((r) => setTimeout(r, 200)); s?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96`,
+    wait: 800,
+  },
   // GitHub limiting the update check: the card at the foot of the sidebar.
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   { name: "mods-empty", platforms: ["windows"], query: "catalog=empty", run: `(await store()).setView("mods")`, wait: 2000 },

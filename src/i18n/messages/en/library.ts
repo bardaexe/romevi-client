@@ -240,6 +240,17 @@ export default {
       other: "{count} threads. Builds don't say which processor they need",
     },
     noCpuNeed: "Builds don't say which processor they need",
+    verdict: {
+      good: "Your PC can run this",
+      slow: "Your PC can run this, but slowly",
+      close: "Your PC should run this, near its limits",
+      concern: "Your PC may struggle with this",
+      unknown: "Not sure yet if your PC can run this",
+      fps: "About {fps} on cards like yours",
+      noFps: "No frame rate shared yet by players with a card like yours",
+      source: "From the author's report and players' sessions",
+      sourceAuthor: "From the author's report",
+    },
     mark: {
       good: "Fine",
       close: "Close to the limit",
