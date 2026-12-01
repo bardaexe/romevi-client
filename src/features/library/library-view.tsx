@@ -455,7 +455,8 @@ function ProjectControls({ project: p }: { project: Project }) {
  */
 function DownloadsLine({ project: p }: { project: Project }) {
   const t = useT()
-  const commit = p.built ? shortCommit(p.built) : null
+  const tagged = p.release && p.release.kind !== "repo" ? p.release : null
+  const commit = p.built && !tagged ? shortCommit(p.built) : null
   const snap = useStore((s) => s.snap)!
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
@@ -464,6 +465,12 @@ function DownloadsLine({ project: p }: { project: Project }) {
   const busy = snap.job.running
   return (
     <p className="mt-[22px] flex flex-wrap items-center gap-x-[16px] gap-y-1 text-[13px] leading-[18px] whitespace-nowrap text-white/60 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_6px_rgb(20_10_35/0.6)]">
+      {tagged && (
+        <>
+          <span>{t("library.identity.release", { tag: tagged.tag })}</span>
+          <span aria-hidden className="-mx-[6px] text-white/30">·</span>
+        </>
+      )}
       {commit && (
         <>
           <span>{t("library.identity.build", { commit })}</span>

@@ -113,6 +113,37 @@ pub(super) fn free_bytes(dir: &Path) -> Option<u64> {
     digits.parse().ok()
 }
 
+/// See `platform::run_setup`. ERROR_ELEVATION_REQUIRED (740) means the setup's manifest asks
+/// for administrator rights, which CreateProcess cannot give: PowerShell's `Start-Process
+/// -Verb RunAs` asks the player through the system's prompt and waits. The program and its
+/// command line reach PowerShell as environment variables, never inside its script.
+pub(super) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> {
+    use std::os::windows::process::CommandExt;
+    let mut direct = Command::new(program);
+    direct.raw_arg(arguments);
+    match direct.status() {
+        Ok(status) => Ok(status.code().unwrap_or(-1)),
+        Err(error) if error.raw_os_error() == Some(740) => {
+            let mut shell = Command::new("powershell");
+            shell.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$p = Start-Process -FilePath $env:VILAUNCHER_SETUP -ArgumentList $env:VILAUNCHER_SETUP_ARGS -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+            ]);
+            shell
+                .env("VILAUNCHER_SETUP", program)
+                .env("VILAUNCHER_SETUP_ARGS", arguments);
+            hide_window(&mut shell);
+            shell
+                .status()
+                .map(|status| status.code().unwrap_or(-1))
+                .map_err(|error| error.to_string())
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 /// Ends every process whose program lives under `dir` (the game and the runner).
 pub(super) fn stop_programs_under(dir: &Path) {
     let folder = dir.display().to_string().replace('\'', "''");

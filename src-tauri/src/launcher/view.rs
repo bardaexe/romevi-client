@@ -196,6 +196,8 @@ pub(crate) struct ProjectView {
     update: Option<String>,
     /// The build before the last update, when one can be restored: its commit (empty if not recorded).
     previous_build: Option<String>,
+    /// Installed from its GitHub release (its source cannot be built here): the tag and file.
+    release: Option<crate::release::Record>,
     /// Runs on its own (a Rust program or a ZIP build), not through the game files.
     standalone: bool,
     /// Has a program to start once installed.
@@ -790,6 +792,7 @@ impl App {
             built: state.built.clone(),
             update: self.update_for(p),
             previous_build: previous::previous_commit(&previous_dir(&p.repo)),
+            release: crate::release::read(&target_dir(&p.repo)),
             standalone,
             runnable,
             activity: state.activity.as_ref().map(|a| ActivityView {

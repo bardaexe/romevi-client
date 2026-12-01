@@ -2,6 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### Fixed
+- **Projects the launcher cannot build install from their release.** FurrVI is a Tauri app whose bundle takes files that only come with its maker's setup, so Install failed in its build script. When a project has no Rust source, or is a Tauri app missing what `tauri build` makes, or its build fails that way, Install now takes the download for this PC from the repo's latest GitHub release: a ZIP or program is unpacked as an imported build is, and a Windows setup (NSIS, Inno Setup or MSI) runs quietly into the project's folder. The build's details say *Installed from: GitHub release*, Update follows new releases, and Uninstall runs the setup's own uninstaller. Setups are Windows-only; on macOS and Linux the log says so.
+- **Projects that ship their program in the repo install too.** With no Rust source and no release, Install now looks in the repo's own files (top folder or one down) for a program for this PC, named like the project (RAZDA4A-XEN's `RAZDA4A_XEN.exe`), leaving out runtimes' installers such as vc_redist and DirectX, setups and uninstallers. Play starts it from the checkout, and the details say *Installed from: Files in the repository*.
+
 ## 2.1.0
 
 Hello, this is v2.1.0 of the launcher. It's mostly a redesign of the redesign: while merging, some conflicts broke things and removed parts of the demo released last night, so I went back and fixed them.

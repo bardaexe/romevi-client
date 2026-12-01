@@ -4,6 +4,7 @@ import type { Translation } from "../../types"
 export default {
   identity: {
     build: "compilação {commit}",
+    release: "versão publicada {tag}",
   },
   status: {
     notInstalled: "Não instalado",
@@ -207,6 +208,9 @@ export default {
     source: "Origem",
     sourceZip: "ZIP importado",
     sourceLibrary: "Biblioteca do VIPortLive",
+    installedFrom: "Instalado de",
+    release: "Versão publicada no GitHub ({file}): o código-fonte não pode ser compilado aqui",
+    repoFiles: "Arquivos do repositório ({file})",
     repository: "Repositório",
     installed: "Instalado",
     installedYes: "Sim",

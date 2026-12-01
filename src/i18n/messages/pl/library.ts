@@ -3,6 +3,7 @@ export default {
   /** Lista się nie wczytała (library-view.tsx). */
   identity: {
     build: "kompilacja {commit}",
+    release: "wydanie {tag}",
   },
   status: {
     notInstalled: "Nie zainstalowano",
@@ -210,6 +211,9 @@ export default {
     source: "Źródło",
     sourceZip: "Zaimportowany ZIP",
     sourceLibrary: "Biblioteka VIPortLive",
+    installedFrom: "Zainstalowano z",
+    release: "Wydanie na GitHubie ({file}): jego kodu źródłowego nie da się tu skompilować",
+    repoFiles: "Pliki w repozytorium ({file})",
     repository: "Repozytorium",
     installed: "Zainstalowano",
     installedYes: "Tak",

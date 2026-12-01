@@ -52,6 +52,12 @@ export function OverviewTab({ project: p }: { project: Project }) {
             label={t("library.details.source")}
             hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
           />
+          {p.release && (
+            <Row
+              label={t("library.details.installedFrom")}
+              hint={<span className="break-all">{t(p.release.kind === "repo" ? "library.details.repoFiles" : "library.details.release", { file: p.release.asset })}</span>}
+            />
+          )}
           {p.kind === "git" && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
@@ -66,7 +72,9 @@ export function OverviewTab({ project: p }: { project: Project }) {
             hint={
               !p.installed
                 ? t("library.details.notYet")
-                : p.kind === "git" && !screenshot
+                : p.release && p.release.kind !== "repo" && !screenshot
+                  ? t("library.details.version", { version: p.release.tag })
+                  : p.kind === "git" && !screenshot
                   ? built
                     ? t("library.details.version", { version: built })
                     : t("library.details.versionUnknown")
