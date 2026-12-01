@@ -7,7 +7,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import type { Action, AddonView, Graphics, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, DownloadFile, Graphics, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -615,6 +615,7 @@ async function act(a: Action): Promise<unknown> {
 export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
+  probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
   log: async (from: number): Promise<LogView> => ({ from, lines: state.log.slice(from), omitted: 0 }),
@@ -638,6 +639,48 @@ function macRunnerView(): MacRunner {
           ? "Choose a Wine prefix folder in Settings."
           : null
   return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir }
+}
+
+// A link ending in .json is a manifest with one file per card maker (as files.zortos.me's), one
+// ending in .zip a single file, anything else a Git repo; "private" fails as the launcher would.
+async function mockProbe(link: string): Promise<LinkProbe> {
+  await new Promise((r) => setTimeout(r, 400))
+  if (/localhost|127\.0\.0\.1|192\.168\./.test(link)) throw "That link points to this PC or a private network, which the launcher does not download from."
+  const file = (key: string | null, name: string, size: number, clues: DownloadFile["clues"], extra = false): DownloadFile => ({
+    key,
+    name,
+    url: `https://files.example.com/${name}`,
+    size,
+    sha256: null,
+    format: "zip",
+    version: "2026.11.30",
+    extra,
+    clues,
+  })
+  if (link.endsWith(".json")) {
+    return {
+      kind: "download",
+      name: "Whiplash source mirror",
+      version: "2026.11.30",
+      host: "files.example.com",
+      link,
+      files: [
+        file("nvidia", "whiplash-nvidia-source.zip", 3470847, [
+          { vendor: "nvidia", kind: "name", detail: "whiplash-nvidia-source.zip" },
+          { vendor: "nvidia", kind: "key", detail: "nvidia" },
+        ]),
+        file("amd", "whiplash-amd-source.zip", 2362731, [{ vendor: "amd", kind: "dll", detail: "amd_fidelityfx_dx12.dll" }]),
+        file("launcher", "whiplash-launcher-source.zip", 611704, [], true),
+      ],
+      chosen: 0,
+      decision: "matched",
+      vendor: "nvidia",
+    }
+  }
+  if (link.endsWith(".zip")) {
+    return { kind: "download", name: "build", version: null, host: "files.example.com", link, files: [file(null, "build.zip", 52428800, [])], chosen: 0, decision: "only", vendor: "nvidia" }
+  }
+  return { kind: "git" }
 }
 
 // The offered update's comparison for the one mock project with an update (base and head match it).

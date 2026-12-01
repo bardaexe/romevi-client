@@ -184,6 +184,15 @@ pub(crate) enum Action {
     AddRepoLink {
         link: String,
     },
+    /// Adds a download link (download.rs) and installs it: `file` is the file chosen in the
+    /// dialog (its manifest key or name), `name` the name the link gives.
+    AddDownload {
+        link: String,
+        #[serde(default)]
+        file: Option<String>,
+        #[serde(default)]
+        name: Option<String>,
+    },
     ImportBuildZip {
         path: String,
     },
@@ -853,6 +862,28 @@ impl App {
                 ))?;
                 let repo = parsed.repo.clone();
                 self.add_custom(repo.clone(), parsed.branch);
+                json!(repo)
+            }
+            Action::AddDownload { link, file, name } => {
+                let repo = crate::download::checked(&link)?.to_string();
+                if self.job.lock().unwrap().running {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                self.add_custom(repo.clone(), None);
+                if let Some(added) = self.saved.custom.first_mut() {
+                    added.download = Some(file.unwrap_or_default());
+                    let name: String = name
+                        .unwrap_or_default()
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(80)
+                        .collect();
+                    if !name.trim().is_empty() {
+                        added.name = name.trim().to_owned();
+                    }
+                }
+                let p = self.project(&repo)?;
+                self.start(&ctx, p, Kind::Install);
                 json!(repo)
             }
             Action::ImportBuildZip { path } => {
@@ -1652,6 +1683,7 @@ impl App {
                 custom: true,
                 local_exe: None,
                 archive_exe: None,
+                download: None,
                 highlights: Vec::new(),
                 blockers: Vec::new(),
                 listing: Default::default(),

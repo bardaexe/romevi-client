@@ -28,6 +28,7 @@ Hello, this is v2.1.1. It fixes the problems behind the 100+ reports you sent in
 
 ### New
 - **German**, thanks to neocromicon.
+- **Add a build takes download links.** Paste a public link to a ZIP, a program or a setup (a direct link, a GitHub release or its asset, a repo's archive ZIP, Google Drive, Dropbox, a folder listing, or a download manifest such as `index.json`) and the launcher looks at it first: it shows the file, its size, and for several files which one fits your graphics card and why (NVIDIA DLSS files inside it, its crates, its notes, its name), without downloading them. *Download and add* downloads it with progress, checks its SHA-256 when the link gives one, and installs it: a program is ready to play, source is built. Update asks the link again for a newer version, and Details says where it was installed from (*Installed from: files.example.com download*). Links in All projects that point to a download install the same way. Links to this PC or a private network, MEGA, and 7-Zip or RAR files are refused with a reason.
 
 ## 2.1.0
 

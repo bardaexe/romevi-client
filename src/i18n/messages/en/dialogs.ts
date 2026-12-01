@@ -2,9 +2,9 @@
 export default {
   import: {
     title: "Import a project",
-    description: "Add a Rust project by its Git link, or a prebuilt Windows build from a ZIP.",
+    description: "Add a project by its Git link or a download link, or a prebuilt Windows build from a ZIP.",
     what: "What to import",
-    link: "Git link",
+    link: "Link",
     /** The tab, and the file type in the file picker. */
     zip: "Build ZIP",
     add: "Add to library",
@@ -12,9 +12,40 @@ export default {
     chooseZip: "Choose ZIP…",
     /** The file picker's title. */
     pickZip: "Import a build ZIP",
-    hosts: "GitHub, GitLab, Codeberg, Gitea or your own server.",
+    hosts: "A Git repo (GitHub, GitLab, Codeberg, Gitea or your own server), or a public download: a ZIP, a program or a setup, a GitHub release, Google Drive, Dropbox or a download manifest.",
     zipHint: "A ZIP with a Windows program and its files. Builds of VIctory (victory.exe) start with your game files; anything else starts on its own.",
     trust: "VILauncher builds and runs this code on your PC. Add only projects from people you trust: fake repos with malware exist.",
+    checking: "Checking the link…",
+    download: "Download and add",
+    downloading: "Downloading {name}",
+    files: "Files at this link",
+    from: "{host} · version {version}",
+    matched: "Picked for your {maker} graphics card.",
+    neutral: "None of these is made for your graphics card, so the one not tied to a card maker is picked.",
+    unsure: "Couldn't tell which file fits your graphics card. Choose one.",
+    helper: "Comes with the build (a launcher or scripts)",
+    noMaker: "Not tied to a card maker",
+    severalMakers: "Mentions more than one card maker",
+    size: "{mb} MB",
+    why: {
+      dll: "Has {maker} files ({detail})",
+      program: "Its program uses {maker} files ({detail})",
+      cargo: "Built with {maker} support ({detail})",
+      name: "Named for {maker} ({detail})",
+      key: "Listed for {maker} ({detail})",
+      text: "Its notes mention {maker} ({detail})",
+    },
+    format: {
+      zip: "ZIP",
+      program: "Program",
+      setup: "Setup",
+      msi: "Installer",
+    },
+    makers: {
+      nvidia: "NVIDIA",
+      amd: "AMD",
+      intel: "Intel",
+    },
   },
   uninstall: {
     title: "Uninstall {name}?",

@@ -219,6 +219,7 @@ export default {
     installedFrom: "Installed from",
     release: "GitHub release ({file}): its source can't be built here",
     repoFiles: "Files in the repository ({file})",
+    download: "{host} download ({file})",
     repository: "Repository",
     installed: "Installed",
     installedYes: "Yes",

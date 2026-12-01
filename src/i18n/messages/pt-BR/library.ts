@@ -211,6 +211,7 @@ export default {
     installedFrom: "Instalado de",
     release: "Versão publicada no GitHub ({file}): o código-fonte não pode ser compilado aqui",
     repoFiles: "Arquivos do repositório ({file})",
+    download: "Download de {host} ({file})",
     repository: "Repositório",
     installed: "Instalado",
     installedYes: "Sim",

@@ -4,17 +4,48 @@ import type { Translation } from "../../types"
 export default {
   "import": {
     "title": "Projekt importieren",
-    "description": "Füge ein Rust-Projekt per Git-Link oder einen fertigen Windows-Build aus einer ZIP-Datei hinzu.",
+    "description": "Füge ein Projekt per Git-Link oder Download-Link hinzu, oder einen fertigen Windows-Build aus einer ZIP-Datei.",
     "what": "Was möchtest du importieren?",
-    "link": "Git-Link",
+    "link": "Link",
     "zip": "Build-ZIP",
     "add": "Zur Bibliothek hinzufügen",
     "added": "Zu deiner Bibliothek hinzugefügt",
     "chooseZip": "ZIP auswählen…",
     "pickZip": "Build-ZIP importieren",
-    "hosts": "GitHub, GitLab, Codeberg, Gitea oder dein eigener Server.",
+    "hosts": "Ein Git-Repository (GitHub, GitLab, Codeberg, Gitea oder dein eigener Server) oder ein öffentlicher Download: eine ZIP-Datei, ein Programm oder Setup, ein GitHub-Release, Google Drive, Dropbox oder ein Download-Manifest.",
     "zipHint": "Eine ZIP-Datei mit einem Windows-Programm und seinen Dateien. VIctory-Builds (victory.exe) starten mit deinen Spieldateien; andere Programme starten eigenständig.",
-    "trust": "VILauncher kompiliert diesen Code und führt ihn auf deinem PC aus. Füge nur Projekte von Personen hinzu, denen du vertraust: Es gibt gefälschte Repositories mit Schadsoftware."
+    "trust": "VILauncher kompiliert diesen Code und führt ihn auf deinem PC aus. Füge nur Projekte von Personen hinzu, denen du vertraust: Es gibt gefälschte Repositories mit Schadsoftware.",
+    "checking": "Link wird geprüft…",
+    "download": "Herunterladen und hinzufügen",
+    "downloading": "{name} wird heruntergeladen",
+    "files": "Dateien unter diesem Link",
+    "from": "{host} · Version {version}",
+    "matched": "Für deine {maker}-Grafikkarte ausgewählt.",
+    "neutral": "Keine davon ist für deine Grafikkarte gemacht, daher wurde die ausgewählt, die an keinen Hersteller gebunden ist.",
+    "unsure": "Es ließ sich nicht erkennen, welche Datei zu deiner Grafikkarte passt. Wähle eine aus.",
+    "helper": "Gehört zum Build (ein Launcher oder Skripte)",
+    "noMaker": "An keinen Kartenhersteller gebunden",
+    "severalMakers": "Nennt mehr als einen Kartenhersteller",
+    "size": "{mb} MB",
+    "why": {
+      "dll": "Enthält {maker}-Dateien ({detail})",
+      "program": "Sein Programm nutzt {maker}-Dateien ({detail})",
+      "cargo": "Mit {maker}-Unterstützung gebaut ({detail})",
+      "name": "Nach {maker} benannt ({detail})",
+      "key": "Für {maker} aufgeführt ({detail})",
+      "text": "Die Hinweise nennen {maker} ({detail})"
+    },
+    "format": {
+      "zip": "ZIP",
+      "program": "Programm",
+      "setup": "Setup",
+      "msi": "Installer"
+    },
+    "makers": {
+      "nvidia": "NVIDIA",
+      "amd": "AMD",
+      "intel": "Intel"
+    }
   },
   "uninstall": {
     "title": "{name} deinstallieren?",

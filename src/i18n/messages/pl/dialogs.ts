@@ -2,9 +2,9 @@
 export default {
   import: {
     title: "Importuj projekt",
-    description: "Dodaj projekt w Rust przez jego link Git albo gotową kompilację dla Windows z pliku ZIP.",
+    description: "Dodaj projekt przez jego link Git lub link do pobrania albo gotową kompilację dla Windows z pliku ZIP.",
     what: "Co zaimportować",
-    link: "Link Git",
+    link: "Link",
     /** Karta oraz typ pliku w oknie wyboru pliku. */
     zip: "ZIP z kompilacją",
     add: "Dodaj do biblioteki",
@@ -12,9 +12,40 @@ export default {
     chooseZip: "Wybierz ZIP…",
     /** Tytuł okna wyboru pliku. */
     pickZip: "Importuj ZIP z kompilacją",
-    hosts: "GitHub, GitLab, Codeberg, Gitea albo własny serwer.",
+    hosts: "Repozytorium Git (GitHub, GitLab, Codeberg, Gitea albo własny serwer) lub publiczny plik do pobrania: ZIP, program lub instalator, wydanie na GitHubie, Google Drive, Dropbox albo manifest pobierania.",
     zipHint: "ZIP z programem dla Windows i jego plikami. Kompilacje VIctory (victory.exe) uruchamiają się z twoimi plikami gry; wszystko inne uruchamia się samodzielnie.",
     trust: "VILauncher kompiluje i uruchamia ten kod na twoim PC. Dodawaj tylko projekty od osób, którym ufasz: istnieją fałszywe repozytoria ze złośliwym oprogramowaniem.",
+    checking: "Sprawdzanie linku…",
+    download: "Pobierz i dodaj",
+    downloading: "Pobieranie {name}",
+    files: "Pliki pod tym linkiem",
+    from: "{host} · wersja {version}",
+    matched: "Wybrano dla twojej karty graficznej {maker}.",
+    neutral: "Żaden nie jest przeznaczony dla twojej karty graficznej, więc wybrano ten niezwiązany z producentem.",
+    unsure: "Nie udało się ustalić, który plik pasuje do twojej karty graficznej. Wybierz jeden.",
+    helper: "Dołączony do buildu (launcher lub skrypty)",
+    noMaker: "Niezwiązany z producentem kart",
+    severalMakers: "Wymienia więcej niż jednego producenta kart",
+    size: "{mb} MB",
+    why: {
+      dll: "Zawiera pliki {maker} ({detail})",
+      program: "Jego program używa plików {maker} ({detail})",
+      cargo: "Zbudowany ze wsparciem {maker} ({detail})",
+      name: "Nazwany dla {maker} ({detail})",
+      key: "Wymieniony dla {maker} ({detail})",
+      text: "Jego opis wspomina {maker} ({detail})",
+    },
+    format: {
+      zip: "ZIP",
+      program: "Program",
+      setup: "Instalator",
+      msi: "Instalator MSI",
+    },
+    makers: {
+      nvidia: "NVIDIA",
+      amd: "AMD",
+      intel: "Intel",
+    },
   },
   uninstall: {
     title: "Odinstalować {name}?",

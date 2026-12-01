@@ -17,6 +17,7 @@ mod build_activity;
 mod build_zip;
 mod controller_keys;
 mod diagnose;
+mod download;
 mod fullscreen;
 mod github;
 mod job_log;
@@ -111,6 +112,20 @@ fn log(from: usize, repo: Option<String>, state: tauri::State<'_, Shared>) -> la
         .lock()
         .unwrap()
         .project_log_from(repo.as_deref(), from)
+}
+
+/// What a link in Add a build is (download.rs): a Git repository, or the files it offers and
+/// which fits this PC. Asked off the window's thread; the launcher is not held meanwhile.
+#[tauri::command]
+async fn probe_link(
+    link: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<download::Probed, String> {
+    let vendor = download::Vendor::from_word(state.app.lock().unwrap().gpu_vendor());
+    tauri::async_runtime::spawn_blocking(move || download::probe(&link, vendor, true))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -241,6 +256,7 @@ fn main() {
             act,
             log,
             project_update_notes,
+            probe_link,
             window_look
         ])
         .run(tauri::generate_context!())

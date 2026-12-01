@@ -211,6 +211,7 @@ export default {
     installedFrom: "安裝來源",
     release: "GitHub 發行版（{file}）：它的原始碼無法在這裡建置",
     repoFiles: "儲存庫中的檔案（{file}）",
+    download: "{host} 下載（{file}）",
     repository: "儲存庫",
     installed: "安裝狀態",
     installedYes: "已安裝",

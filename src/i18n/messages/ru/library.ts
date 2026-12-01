@@ -214,6 +214,7 @@ export default {
     installedFrom: "Установлено из",
     release: "Релиз на GitHub ({file}): его исходный код здесь собрать нельзя",
     repoFiles: "Файлы в репозитории ({file})",
+    download: "Загрузка с {host} ({file})",
     repository: "Репозиторий",
     installed: "Установлен",
     installedYes: "Да",

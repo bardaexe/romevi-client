@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Action, LogView, Snapshot } from "./types"
+import type { Action, LinkProbe, LogView, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -59,6 +59,13 @@ export function getBackend(): Promise<Backend> {
     backend = inTauri ? Promise.resolve(tauriBackend) : import("@/dev/mock").then((m) => m.mockBackend)
   }
   return backend
+}
+
+/** What a link in Add a build is: a Git repository, or the files it offers (download.rs). */
+export async function probeLink(link: string): Promise<LinkProbe> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.probeLink(link)
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<LinkProbe>("probe_link", { link })
 }
 
 export async function act<T = unknown>(action: Action): Promise<T> {

@@ -220,7 +220,8 @@ export default {
     "lastPlayed": "Zuletzt gespielt",
     "installedFrom": "Installiert aus",
     "release": "GitHub-Release ({file}): Der Quellcode lässt sich hier nicht kompilieren",
-    "repoFiles": "Dateien im Repository ({file})"
+    "repoFiles": "Dateien im Repository ({file})",
+    "download": "Download von {host} ({file})"
   },
   "pc": {
     "title": "Dein PC",
