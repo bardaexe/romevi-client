@@ -367,6 +367,31 @@ pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
     }
 }
 
+/// Whether starting a program failed because it asks for administrator rights (Windows'
+/// `ERROR_ELEVATION_REQUIRED`, 740: a program whose manifest says `requireAdministrator`).
+pub(crate) fn needs_elevation(error: &std::io::Error) -> bool {
+    cfg!(windows) && error.raw_os_error() == Some(740)
+}
+
+/// Starts `c`'s program with administrator rights, as the shell's "Run as administrator"
+/// does: Windows asks the player first. Its arguments and folder are passed; its environment
+/// and output are not (Windows starts it apart from the launcher). `started` gets its process
+/// id; then it is waited for. Ok(None) when the player said no. Elsewhere an error.
+pub(crate) fn run_elevated(
+    c: &Command,
+    started: impl FnOnce(u32),
+) -> Result<Option<std::process::ExitStatus>, String> {
+    #[cfg(windows)]
+    {
+        windows::run_elevated(c, started)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (c, started);
+        Err("Starting a program as administrator is for Windows only.".into())
+    }
+}
+
 /// Ends every program running from a folder (the game and the runner), so an
 /// uninstall or a rollback can delete it.
 pub(crate) fn stop_programs_under(dir: &Path) {

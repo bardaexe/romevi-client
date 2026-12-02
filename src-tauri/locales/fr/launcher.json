@@ -242,5 +242,6 @@
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "Le lien de partage n'a donné aucun fichier : il est peut-être erroné, supprimé ou non partagé publiquement.",
   "That link is a web page, not a download or a Git repository.": "Ce lien est une page web, pas un téléchargement ni un dépôt Git.",
   "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "GitHub a retiré le dépôt de ce projet à la suite d’une notification DMCA : il ne peut plus être téléchargé ni mis à jour. Une copie déjà installée reste jouable.",
-  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "Le dépôt de ce projet n’est plus disponible : l’hébergeur indique qu’il a été supprimé, rendu privé ou bloqué, il ne peut donc pas être téléchargé."
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "Le dépôt de ce projet n’est plus disponible : l’hébergeur indique qu’il a été supprimé, rendu privé ou bloqué, il ne peut donc pas être téléchargé.",
+  "{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.": "{name} a besoin des droits d'administrateur, et la demande de Windows a reçu la réponse Non : il n'a donc pas été lancé. Appuyez de nouveau sur Jouer et choisissez Oui pour le lancer."
 }

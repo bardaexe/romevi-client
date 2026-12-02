@@ -242,5 +242,6 @@
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "该分享链接没有提供文件：可能链接有误、文件已删除，或未公开分享。",
   "That link is a web page, not a download or a Git repository.": "该链接是一个网页，不是下载文件，也不是 Git 仓库。",
   "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "GitHub 已因 DMCA 通知下架此项目的仓库，因此无法再下载或更新。已安装的版本仍可游玩。",
-  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "此项目的仓库已无法获取：托管方表示它已被删除、设为私有或封禁，因此无法下载。"
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "此项目的仓库已无法获取：托管方表示它已被删除、设为私有或封禁，因此无法下载。",
+  "{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.": "{name} 需要管理员权限，而 Windows 的提示被回答为“否”，因此未启动。请再次按“开始游戏”，并选择“是”来启动它。"
 }

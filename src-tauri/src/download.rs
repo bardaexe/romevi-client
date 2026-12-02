@@ -2081,7 +2081,7 @@ mod tests {
             hex,
             "7e73b51eee094225e1a9fd2a3acf89557b5bbc3dba7c24e4abd5b880662f36bf"
         );
-        let found = crate::build_zip::extract(&to, &dir.join("x")).unwrap();
+        let found = crate::build_zip::extract(&to, &dir.join("x"), &[]).unwrap();
         eprintln!("extracted: {found:?}");
         assert_eq!(found, crate::build_zip::Extracted::Source);
         // A wrong checksum is refused and the file removed.
