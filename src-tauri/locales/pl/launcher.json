@@ -240,5 +240,6 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "Za mało wolnego miejsca na dysku na pobranie: potrzeba {need} GB, a wolne jest {free} GB.",
   "The download holds no program, and no source the launcher can build.": "Pobrany plik nie zawiera programu ani kodu źródłowego, który launcher może zbudować.",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "Link udostępniania nie zwrócił pliku: może być błędny, usunięty lub nieudostępniony publicznie.",
-  "That link is a web page, not a download or a Git repository.": "Ten link to strona internetowa, a nie plik do pobrania ani repozytorium Git."
+  "That link is a web page, not a download or a Git repository.": "Ten link to strona internetowa, a nie plik do pobrania ani repozytorium Git.",
+  "{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.": "{name} wymaga uprawnień administratora, a na pytanie systemu Windows odpowiedziano Nie, więc nie został uruchomiony. Naciśnij ponownie Graj i wybierz Tak, aby go uruchomić."
 }

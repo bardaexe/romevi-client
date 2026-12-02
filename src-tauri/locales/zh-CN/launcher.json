@@ -240,5 +240,6 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "磁盘空间不足，无法下载：需要 {need} GB，可用 {free} GB。",
   "The download holds no program, and no source the launcher can build.": "下载内容中没有程序，也没有启动器可以构建的源代码。",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "该分享链接没有提供文件：可能链接有误、文件已删除，或未公开分享。",
-  "That link is a web page, not a download or a Git repository.": "该链接是一个网页，不是下载文件，也不是 Git 仓库。"
+  "That link is a web page, not a download or a Git repository.": "该链接是一个网页，不是下载文件，也不是 Git 仓库。",
+  "{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.": "{name} 需要管理员权限，而 Windows 的提示被回答为“否”，因此未启动。请再次按“开始游戏”，并选择“是”来启动它。"
 }

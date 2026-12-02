@@ -2301,7 +2301,7 @@ impl App {
                 let archive_hash = crate::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
-                let executable = match build_zip::extract(&input, &folder)? {
+                let executable = match build_zip::extract(&input, &folder, &[name.as_str()])? {
                     build_zip::Extracted::Program(exe) => Some(exe),
                     build_zip::Extracted::Source => {
                         let is_victory = cargo_workspace(&folder).is_ok_and(|workspace| {
@@ -3380,16 +3380,21 @@ fn release_for(
     Ok(Some((found, asset, kind)))
 }
 
-/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
-fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
-    let repo_name = repo_link_parts(&p.repo)
+/// The last part of `p`'s repo link: `OpenScarlett` for `californiaAlmonds/OpenScarlett`.
+fn repo_name(p: &Project) -> String {
+    repo_link_parts(&p.repo)
         .0
         .trim_end_matches('/')
         .trim_end_matches(".git")
         .rsplit('/')
         .next()
         .unwrap_or_default()
-        .to_owned();
+        .to_owned()
+}
+
+/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
+fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
+    let repo_name = repo_name(p);
     let pc = release::Pc::this(None);
     release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
 }
@@ -3708,7 +3713,9 @@ fn install_file(
             if app.exists() {
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
             }
-            match build_zip::extract(file, &app)? {
+            let repo_name = repo_name(p);
+            let names = [repo_name.as_str(), p.name.as_str(), asset_name];
+            match build_zip::extract(file, &app, &names)? {
                 build_zip::Extracted::Program(exe) => exe,
                 build_zip::Extracted::Source if source.is_some() => return Ok(false),
                 build_zip::Extracted::Source => {
@@ -7211,9 +7218,14 @@ fn run_with_output(
     }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
-    let mut child = c
-        .spawn()
-        .map_err(|e| format!("could not start {:?}: {e}", c.get_program()))?;
+    let mut child = match c.spawn() {
+        Ok(child) => child,
+        // A program that asks for administrator rights (FurrVI's launcher, issue #267).
+        Err(error) if crate::platform::needs_elevation(&error) => {
+            return run_elevated(job, c, spawned);
+        }
+        Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
+    };
     spawned(child.id());
     {
         // What this start of a Play was given, for its session record.
@@ -7340,6 +7352,44 @@ fn run_with_output(
     }
     drop(j);
     Err(format!("{:?} ended with {status}", c.get_program()))
+}
+
+/// Starts `c`'s program as administrator, after Windows asks the player (it refused a plain
+/// start with "requires elevation"), and waits for it. Its output does not reach the log.
+fn run_elevated(
+    job: &Arc<Mutex<Job>>,
+    c: &Command,
+    spawned: impl FnOnce(u32),
+) -> Result<(), String> {
+    let name = Path::new(c.get_program())
+        .file_name()
+        .unwrap_or(c.get_program())
+        .to_string_lossy()
+        .into_owned();
+    job.lock().unwrap().log.push(format!(
+        "{name} asks for administrator rights: starting it through Windows' administrator prompt. Its output is not shown here."
+    ));
+    let status = crate::platform::run_elevated(c, spawned)
+        .map_err(|error| format!("could not start {name} as administrator: {error}"))?
+        .ok_or_else(|| {
+            msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.")
+        })?;
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
+        if let Some(session) = j.session.as_mut() {
+            session.process_ended(Some(status), by_launcher, Default::default());
+        }
+        if let Some(session) = &j.session {
+            let summary = session.summary();
+            j.log.push(summary);
+        }
+    }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{name} ended with {status}"))
+    }
 }
 
 /// The line the log gets when a build failed because the project's code uses a crate

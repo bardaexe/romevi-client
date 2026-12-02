@@ -41,18 +41,24 @@ pub enum Extracted {
     Source,
 }
 
-pub fn extract(input: &Path, destination: &Path) -> Result<Extracted, String> {
+/// Unpacks `input` into `destination`. `names` are the project's names (its repo, its title,
+/// the download's name): among several programs, the one named like them is the one to run.
+pub fn extract(input: &Path, destination: &Path, names: &[&str]) -> Result<Extracted, String> {
     let file = File::open(input).map_err(|error| error.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
     fs::create_dir(destination).map_err(|error| error.to_string())?;
-    let result = extract_contents(&mut zip, destination);
+    let result = extract_contents(&mut zip, destination, names);
     if result.is_err() {
         let _ = fs::remove_dir_all(destination);
     }
     result.map_err(|error| error.to_string())
 }
 
-fn extract_contents(zip: &mut zip::ZipArchive<File>, destination: &Path) -> io::Result<Extracted> {
+fn extract_contents(
+    zip: &mut zip::ZipArchive<File>,
+    destination: &Path,
+    names: &[&str],
+) -> io::Result<Extracted> {
     if zip.len() > 50_000 {
         return Err(io::Error::other(msg_str!(
             "The build ZIP contains too many entries."
@@ -134,19 +140,30 @@ fn extract_contents(zip: &mut zip::ZipArchive<File>, destination: &Path) -> io::
     // Apple's quarantine would block a freshly unpacked game on first start.
     crate::platform::clear_quarantine(destination);
     let mut victory = executables.iter().filter(|path| is_victory(path));
-    let chosen = match (victory.next(), victory.next(), executables.as_slice()) {
-        (Some(exe), None, _) => Ok(Extracted::Program(exe.clone())),
+    // A release's folder of programs (its tools and tests beside it): the one named like the
+    // project, when that settles it.
+    let named = (!manifest && executables.len() > 1)
+        .then(|| main_program(&executables, names))
+        .flatten();
+    let chosen = match (
+        victory.next(),
+        victory.next(),
+        executables.as_slice(),
+        named,
+    ) {
+        (Some(exe), None, _, _) => Ok(Extracted::Program(exe.clone())),
         // A lone program that is not victory, in a source tree, is one of its scripts (a git
         // hook): the tree is built, not that script run.
-        (None, None, [exe]) if !manifest => Ok(Extracted::Program(exe.clone())),
-        (None, None, []) if bundles.len() == 1 => Ok(Extracted::Program(bundles[0].clone())),
+        (None, None, [exe], _) if !manifest => Ok(Extracted::Program(exe.clone())),
+        (None, None, [], _) if bundles.len() == 1 => Ok(Extracted::Program(bundles[0].clone())),
+        (None, None, _, Some(exe)) => Ok(Extracted::Program(exe)),
         // A source tree has its own scripts (git hooks, build helpers) that look like
         // programs; it is built rather than run, so it is not refused for them.
         _ if manifest => Ok(Extracted::Source),
-        (None, None, []) if bundles.is_empty() => {
+        (None, None, [], _) if bundles.is_empty() => {
             Err(io::Error::other(msg_str!("The ZIP contains no program.")))
         }
-        (None, None, []) => Err(io::Error::other(msg_str!(
+        (None, None, [], _) => Err(io::Error::other(msg_str!(
             "The ZIP contains multiple possible launch programs."
         ))),
         _ => Err(io::Error::other(msg_str!(
@@ -158,6 +175,147 @@ fn extract_contents(zip: &mut zip::ZipArchive<File>, destination: &Path) -> io::
         crate::platform::make_executable(&destination.join(exe));
     }
     Ok(chosen)
+}
+
+/// Words in a program's name that make it a tool shipped beside the game, not the game: tests,
+/// updaters, crash reporters, setups and uninstallers, runtimes' installers.
+const TOOL_WORDS: &[&str] = &[
+    "test",
+    "tests",
+    "unittest",
+    "bench",
+    "benchmark",
+    "updater",
+    "update",
+    "crash",
+    "crashpad",
+    "crashhandler",
+    "crashreporter",
+    "reporter",
+    "helper",
+    "setup",
+    "install",
+    "installer",
+    "uninstall",
+    "uninstaller",
+    "redist",
+    "vcredist",
+    "dxsetup",
+    "elevate",
+    "server",
+    "dedicated",
+];
+
+/// Words that end the product's name in a download's or folder's name: its version, system,
+/// architecture or kind (`OpenScarlett-v0.6.0-alpha-win64` is `openscarlett`).
+const NAME_ENDS: &[&str] = &[
+    "win", "windows", "win32", "win64", "x64", "x86", "amd64", "arm64", "portable", "setup",
+    "release", "build", "alpha", "beta",
+];
+
+/// The lower-case words of a name, split at anything not a letter or digit and where a
+/// capital follows a small letter (`OpenScarlettLauncher` is `open`, `scarlett`, `launcher`).
+fn name_words(name: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut previous_lower = false;
+    for ch in name.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            words.push(String::new());
+            previous_lower = false;
+            continue;
+        }
+        if ch.is_ascii_uppercase() && previous_lower {
+            words.push(String::new());
+        }
+        previous_lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+        words
+            .last_mut()
+            .expect("never empty")
+            .push(ch.to_ascii_lowercase());
+    }
+    words.retain(|word| !word.is_empty());
+    words
+}
+
+/// A project name squashed to its letters and digits, without a version or system after it.
+fn product(name: &str) -> String {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .take_while(|word| {
+            let versioned = word.starts_with(|c: char| c.is_ascii_digit())
+                || (word.starts_with('v') && word[1..].starts_with(|c: char| c.is_ascii_digit()));
+            !versioned && !NAME_ENDS.contains(&word.as_str())
+        })
+        .collect()
+}
+
+/// The program to start among several in a release (`executables`, relative to its top):
+/// tools (tests, updaters, crash reporters, uninstallers) are left out; of the rest, those
+/// named like the project (`names`) win; then the least deep; then a front end
+/// (`OpenScarlettLauncher.exe` over the bare `openscarlett.exe`, a command-line tool); then the
+/// one named exactly like the project. None when that still leaves more than one.
+pub(crate) fn main_program(executables: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    let names: Vec<String> = names
+        .iter()
+        .map(|name| product(name))
+        .filter(|name| name.len() >= 3)
+        .collect();
+    let stem = |path: &PathBuf| {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let programs: Vec<&PathBuf> = executables
+        .iter()
+        .filter(|path| {
+            let words = name_words(&stem(path));
+            // Inno Setup's uninstaller is `unins000`.
+            !words
+                .iter()
+                .any(|word| TOOL_WORDS.contains(&word.as_str()) || word.starts_with("unins"))
+        })
+        .collect();
+    if let [only] = programs.as_slice() {
+        return Some((*only).clone());
+    }
+    let squashed = |path: &PathBuf| -> String {
+        stem(path)
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
+    let named: Vec<&PathBuf> = programs
+        .iter()
+        .copied()
+        .filter(|path| {
+            let squashed = squashed(path);
+            names.iter().any(|name| squashed.contains(name.as_str()))
+        })
+        .collect();
+    if named.is_empty() {
+        return None;
+    }
+    let rank = |path: &PathBuf| {
+        let words = name_words(&stem(path));
+        let front_end = words
+            .iter()
+            .any(|word| matches!(word.as_str(), "launcher" | "gui" | "frontend"));
+        let exact = names.contains(&squashed(path));
+        (path.components().count(), !front_end, !exact)
+    };
+    let best = named.iter().map(|path| rank(path)).min()?;
+    match named
+        .iter()
+        .filter(|path| rank(path) == best)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [only] => Some((**only).clone()),
+        _ => None,
+    }
 }
 
 /// Whether a path is the victory program, named either way.
@@ -303,6 +461,77 @@ mod tests {
         );
     }
 
+    fn paths(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn a_release_with_tools_and_tests_beside_its_program_starts_the_one_named_like_it() {
+        // OpenScarlett's release (issue #287): its front end, its command-line tool, samples,
+        // a shader compiler and dozens of tests.
+        let top = "OpenScarlett-v0.6.0-alpha-win64";
+        let files: Vec<String> = [
+            "dxc.exe",
+            "gdk_3d_scene.exe",
+            "openscarlett.exe",
+            "OpenScarlettLauncher.exe",
+            "ScarlettArena.exe",
+            "SimpleTriangle_GDKX.exe",
+            "test_launcher_updater.exe",
+            "test_gdk_live.exe",
+        ]
+        .iter()
+        .map(|file| format!("{top}/{file}"))
+        .collect();
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        let names = [
+            "OpenScarlett",
+            "OpenScarlett",
+            "OpenScarlett-v0.6.0-alpha-win64.zip",
+        ];
+        assert_eq!(
+            main_program(&paths(&files), &names),
+            Some(PathBuf::from(format!("{top}/OpenScarlettLauncher.exe")))
+        );
+        // Its download's name alone is enough (an imported ZIP).
+        assert_eq!(
+            main_program(&paths(&files), &[top]),
+            Some(PathBuf::from(format!("{top}/OpenScarlettLauncher.exe")))
+        );
+        // Tools left out leave one program: that one, whatever its name.
+        assert_eq!(
+            main_program(
+                &paths(&[
+                    "Game.exe",
+                    "unins000.exe",
+                    "CrashReporter.exe",
+                    "updater.exe"
+                ]),
+                &["Other"]
+            ),
+            Some(PathBuf::from("Game.exe"))
+        );
+        // The top folder's wins over a copy deeper down; the exact name over a longer one.
+        assert_eq!(
+            main_program(&paths(&["bin/Furr.exe", "Furr.exe"]), &["Furr"]),
+            Some(PathBuf::from("Furr.exe"))
+        );
+        assert_eq!(
+            main_program(&paths(&["FurrEditor.exe", "Furr.exe"]), &["Furr"]),
+            Some(PathBuf::from("Furr.exe"))
+        );
+        // Several programs, none named like the project: no guess.
+        assert_eq!(
+            main_program(&paths(&["alpha.exe", "beta.exe"]), &["Other"]),
+            None
+        );
+        // Two front ends named like it are still two.
+        assert_eq!(
+            main_program(&paths(&["FooLauncher.exe", "Foo-gui.exe"]), &["Foo"]),
+            None
+        );
+    }
+
     #[test]
     fn imports_nested_victory_with_support_files_and_rejects_traversal() {
         let root =
@@ -321,7 +550,7 @@ mod tests {
 
         let destination = root.join("build");
         assert_eq!(
-            extract(&archive, &destination).unwrap(),
+            extract(&archive, &destination, &[]).unwrap(),
             Extracted::Program(PathBuf::from("cool_fox/victory.exe"))
         );
         assert_eq!(
@@ -344,7 +573,7 @@ mod tests {
         writer.write_all(b"#!/bin/sh\n").unwrap();
         writer.finish().unwrap();
         assert_eq!(
-            extract(&source, &root.join("source")).unwrap(),
+            extract(&source, &root.join("source"), &[]).unwrap(),
             Extracted::Source
         );
 
@@ -359,15 +588,32 @@ mod tests {
         writer.write_all(b"#!/bin/sh\n").unwrap();
         writer.finish().unwrap();
         assert_eq!(
-            extract(&hooked, &root.join("hooked")).unwrap(),
+            extract(&hooked, &root.join("hooked"), &[]).unwrap(),
             Extracted::Source
+        );
+
+        // A release ZIP whose program has tests and a crash reporter beside it.
+        let release = root.join("release.zip");
+        let mut writer = zip::ZipWriter::new(File::create(&release).unwrap());
+        for file in [
+            "Cool-1.0/cool.exe",
+            "Cool-1.0/test_cool.exe",
+            "Cool-1.0/crashpad_handler.exe",
+        ] {
+            writer.start_file(file, options).unwrap();
+            writer.write_all(b"MZ").unwrap();
+        }
+        writer.finish().unwrap();
+        assert_eq!(
+            extract(&release, &root.join("release"), &["Cool"]).unwrap(),
+            Extracted::Program(PathBuf::from("Cool-1.0/cool.exe"))
         );
 
         let malicious = root.join("unsafe.zip");
         let mut writer = zip::ZipWriter::new(File::create(&malicious).unwrap());
         writer.start_file("../escape.exe", options).unwrap();
         writer.finish().unwrap();
-        assert!(extract(&malicious, &root.join("unsafe")).is_err());
+        assert!(extract(&malicious, &root.join("unsafe"), &[]).is_err());
         assert!(!root.join("unsafe").exists());
         assert!(!root.join("escape.exe").exists());
         fs::remove_dir_all(root).unwrap();

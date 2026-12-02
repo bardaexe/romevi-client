@@ -240,5 +240,6 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "Недостаточно свободного места для загрузки: нужно {need} ГБ, свободно {free} ГБ.",
   "The download holds no program, and no source the launcher can build.": "В загрузке нет ни программы, ни исходного кода, который лаунчер может собрать.",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "Ссылка общего доступа не дала файл: возможно, она неверна, файл удалён или не открыт для всех.",
-  "That link is a web page, not a download or a Git repository.": "Эта ссылка ведёт на веб-страницу, а не на загрузку или Git-репозиторий."
+  "That link is a web page, not a download or a Git repository.": "Эта ссылка ведёт на веб-страницу, а не на загрузку или Git-репозиторий.",
+  "{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.": "{name} требуются права администратора, а на запрос Windows был дан ответ «Нет», поэтому программа не запущена. Нажмите «Играть» ещё раз и выберите «Да», чтобы запустить её."
 }
