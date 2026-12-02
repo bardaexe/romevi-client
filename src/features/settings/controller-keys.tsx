@@ -107,7 +107,7 @@ export function ControllerKeysGroup() {
           label={controlLabel(control)}
           hint={control.key !== control.default_key ? t("settings.controllerKeys.keyDefault", { key: keyLabel(control.default_key) }) : undefined}
         >
-          <span className="min-w-14 text-right font-mono text-secondary text-fg-2">{keyLabel(control.key)}</span>
+          <span className="min-w-14 text-right font-mono text-secondary text-fg-2 tabular-nums">{keyLabel(control.key)}</span>
           <Button
             size="sm"
             variant={capturing === control.id ? "primary" : "ghost"}

@@ -2,7 +2,7 @@ import { AlertTriangle, ChevronDown, Share2 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
-import { formatNumber, useT } from "@/i18n"
+import { formatNumber, Trans, useT } from "@/i18n"
 import type { Project, SessionRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { BANDS, buildShort, cacheHitRate, duration, fps, gb, percent, sessionWhen } from "./format"
@@ -61,7 +61,9 @@ function SessionCard({ project, session: s, open: initiallyOpen }: { project: Pr
         <h4 className="text-body font-medium text-fg">{sessionWhen(s.at)}</h4>
         <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-3">
           {build ? (
-            <span className="font-mono">{t("bench.report.build", { build })}</span>
+            <span className="tabular-nums">
+              <Trans k="bench.report.build" values={{ build: <span className="font-mono" dir="ltr">{build}</span> }} />
+            </span>
           ) : (
             <Tooltip label={<span className="block max-w-64">{t("bench.report.shareNoBuild")}</span>}>
               <span tabIndex={0} className="cursor-help underline decoration-dotted decoration-fg-4 underline-offset-2">
@@ -73,7 +75,7 @@ function SessionCard({ project, session: s, open: initiallyOpen }: { project: Pr
           <ExitMark exit={s.exit} />
         </p>
         {s.b && (
-          <Button size="sm" variant="ghost" className="ml-auto -mr-2" onClick={() => share({ repo: project.repo, at: s.at })}>
+          <Button size="sm" variant="ghost" className="ms-auto -me-2" onClick={() => share({ repo: project.repo, at: s.at })}>
             <Share2 /> {t("bench.report.share")}
           </Button>
         )}
@@ -275,7 +277,7 @@ function BuildComparison({ sessions }: { sessions: SessionRecord[] }) {
       </p>
       <table className="mt-2 w-full max-w-2xl text-secondary">
         <thead>
-          <tr className="text-left text-caption text-fg-4">
+          <tr className="text-start text-caption text-fg-4">
             <th className="py-1 font-normal">{t("bench.report.compare.metric")}</th>
             <th className="py-1 text-right font-normal">{t("bench.report.compare.before")}</th>
             <th className="py-1 text-right font-normal">{t("bench.report.compare.after")}</th>

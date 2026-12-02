@@ -32,7 +32,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
         )}
         <section>
           <h2 className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{t("library.overview.about")}</h2>
-          <p className="mt-3 max-w-[68ch] text-lead text-fg-2" data-selectable>
+          <p className="mt-3 max-w-[68ch] text-lead text-fg-2" data-selectable dir="auto">
             {screenshot
               ? t("library.overview.descriptionHidden")
               : aboutText(p.summary) ||
@@ -252,7 +252,7 @@ function YourPc({ project: p }: { project: Project }) {
               </div>
             </div>
             {offerFilter && (
-              <Button variant="ghost" size="sm" className="mt-2 ml-4" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
+              <Button variant="ghost" size="sm" className="mt-2 ms-4" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
                 {t("library.pc.showForCard")}
               </Button>
             )}
@@ -274,7 +274,7 @@ function YourPc({ project: p }: { project: Project }) {
                 </span>
                 <dt className="shrink-0 text-secondary text-fg-2">{c.label}</dt>
                 <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", c.value == null ? "text-fg-4" : "text-fg")} title={c.value ?? undefined}>
-                  {c.value ?? t("common.unknown")}
+                  {c.value != null ? <span dir="ltr">{c.value}</span> : t("common.unknown")}
                 </dd>
               </div>
             ))}

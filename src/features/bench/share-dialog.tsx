@@ -112,7 +112,7 @@ export function ShareDialog() {
       </div>
 
       <h3 className="mt-5 text-secondary font-semibold text-fg">{t("bench.share.contains")}</h3>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-secondary text-fg-2">
+      <ul className="mt-2 list-disc space-y-1 ps-5 text-secondary text-fg-2">
         {ITEMS.map((item) => (
           <li key={item}>{t(`bench.share.items.${item}`)}</li>
         ))}
@@ -121,7 +121,7 @@ export function ShareDialog() {
 
       <div className="mt-5 flex items-center justify-between gap-4">
         <h3 className="text-secondary font-semibold text-fg">{t("bench.share.payload")}</h3>
-        <Button size="sm" variant="ghost" className="-mr-2" disabled={!share || screenshot} onClick={() => void copy()}>
+        <Button size="sm" variant="ghost" className="-me-2" disabled={!share || screenshot} onClick={() => void copy()}>
           {copied ? <Check /> : <Copy />} {copied ? t("bench.share.copied") : t("bench.share.copy")}
         </Button>
       </div>

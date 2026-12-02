@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, CloudOff, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
-import { formatBytes, formatList, useLocale, useT } from "@/i18n"
+import { formatBytes, formatList, intlLocale, useLocale, useT } from "@/i18n"
 import { act, openUrl } from "@/lib/api"
 import { allProjects, useStore } from "@/lib/store"
 import type { CatalogMod, CatalogRuntime, CatalogView } from "@/lib/types"
@@ -168,9 +168,9 @@ function Centred({ title, body, alert, art, children }: { title: string; body: s
 
 function Stale({ generated }: { generated: string }) {
   const t = useT()
-  const locale = useLocale()
   const when = new Date(generated)
-  const date = Number.isNaN(when.getTime()) ? generated : new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(when)
+  // useT subscribes to the language, so the date is built again when it changes.
+  const date = Number.isNaN(when.getTime()) ? generated : new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium" }).format(when)
   return <p className="mb-4 text-secondary text-warn">{t("library.mods.stale", { date })}</p>
 }
 
@@ -265,10 +265,10 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
   const summary = own?.summary || mod.summary
   const runtimes = mod.runtimes.map((id) => view.runtimes.find((r) => r.id === id)).filter((r): r is CatalogRuntime => !!r)
   const needs = mod.requires.map((id) => view.mods.find((m) => m.id === id)?.name ?? id)
-  const meta = [
+  const meta: React.ReactNode[] = [
     kindLabel(mod.kind),
     mod.license && mod.license !== "NOASSERTION" ? mod.license : null,
-    mod.delivery === "source" ? t("library.mods.card.source") : mod.size > 0 ? formatBytes(mod.size) : null,
+    mod.delivery === "source" ? t("library.mods.card.source") : mod.size > 0 ? <span dir="ltr">{formatBytes(mod.size)}</span> : null,
   ].filter(Boolean)
 
   return (
@@ -314,9 +314,9 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
-        <p className="min-w-0 text-caption text-fg-3">{meta.join(" · ")}</p>
+        <p className="min-w-0 text-caption text-fg-3">{meta.map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}</p>
         {mod.source && (
-          <Button size="sm" variant="ghost" className="-mr-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => void openUrl(mod.source!)}>
+          <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => void openUrl(mod.source!)}>
             {t("library.mods.card.open")} <ArrowUpRight />
           </Button>
         )}

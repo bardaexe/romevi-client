@@ -1,4 +1,4 @@
-import { formatNumber, getLocale, t } from "@/i18n"
+import { formatNumber, intlLocale, t } from "@/i18n"
 import type { SessionRecord } from "@/lib/types"
 
 /** A number with one decimal at most, the language's way. */
@@ -26,7 +26,7 @@ export function buildShort(build: string): string | null {
 
 /** When a session started, in the language's short date and time. */
 export function sessionWhen(at: number): string {
-  return new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * 1000))
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * 1000))
 }
 
 /** The pipeline cache's share of pipelines loaded rather than made; null when the build said neither. */

@@ -13,9 +13,10 @@
 // used on this PC, else the system's.
 
 import { Fragment, type ReactNode, useSyncExternalStore } from "react"
-import { isLocale, type Locale, systemLocale } from "./locales"
+import { isLocale, isRtl, type Locale, systemLocale } from "./locales"
 import { en, type Messages } from "./messages/en"
 import { de } from "./messages/de"
+import { fa } from "./messages/fa"
 import { es } from "./messages/es"
 import { fr } from "./messages/fr"
 import { hu } from "./messages/hu"
@@ -27,9 +28,13 @@ import { zhCN } from "./messages/zh-CN"
 import { zhTW } from "./messages/zh-TW"
 import type { MessageAt, MessageKey, MessageTree, ParamNames, ParamValue, PluralForms } from "./types"
 
-export { LOCALE_NAMES, LOCALES, type Locale, matchLocale, systemLocale } from "./locales"
+export { isRtl, LOCALE_NAMES, LOCALES, type Locale, matchLocale, systemLocale } from "./locales"
 
-const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl, tr }
+const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl, tr, fa }
+
+/** The tag Intl formats with: Persian keeps Latin digits and the Gregorian calendar. */
+const INTL_TAGS: Readonly<Record<string, string>> = { fa: "fa-u-ca-gregory-nu-latn" }
+const intlTag = (locale: Locale) => INTL_TAGS[locale] ?? locale
 const STORAGE_KEY = "vilauncher.locale"
 
 export type Key = MessageKey<Messages>
@@ -53,13 +58,21 @@ let current: Locale = initialLocale()
 const listeners = new Set<() => void>()
 
 function apply() {
-  if (typeof document !== "undefined") document.documentElement.lang = current
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = current
+    document.documentElement.dir = isRtl(current) ? "rtl" : "ltr"
+  }
 }
 apply()
 
 /** The language the window is in now. */
 export function getLocale(): Locale {
   return current
+}
+
+/** The tag Intl formats with: Persian keeps Latin digits and the Gregorian calendar. */
+export function intlLocale(): string {
+  return intlTag(current)
 }
 
 /** Shows the window in `locale` (the launcher's, from the snapshot). Unknown tags are ignored. */
@@ -103,7 +116,7 @@ function numberFormat(locale: Locale, options?: Intl.NumberFormatOptions) {
   const id = `${locale}|${JSON.stringify(options ?? {})}`
   let format = numberFormats.get(id)
   if (!format) {
-    format = new Intl.NumberFormat(locale, options)
+    format = new Intl.NumberFormat(intlTag(locale), options)
     numberFormats.set(id, format)
   }
   return format
@@ -155,7 +168,70 @@ function pieces(text: string): (string | { name: string })[] {
 }
 
 function written(value: unknown, locale: Locale): string {
-  return typeof value === "number" ? numberFormat(locale).format(value) : String(value)
+  const text = typeof value === "number" ? numberFormat(locale).format(value) : String(value)
+  // Catalogs stay free of bidi control characters: a value is isolated only when it is
+  // rendered, so «3.4 MB» keeps its order while a Persian value still reads right to left.
+  return isRtl(locale) ? `\u2068${text}\u2069` : text
+}
+
+const LTR_CORE = /[A-Za-z0-9\u00C0-\u024F]/
+const LTR_JOIN = new Set([" ", ".", "_", ":", "/", "\\", "%", "+", ",", "#", "@", "&", "=", "?", ";", "~", "$", "|", "'", "’", "-"])
+// A token suffix such as "%", "C++" or a path's last "/" stays with its run; a space or
+// sentence punctuation after it does not.
+const LTR_SUFFIX = new Set(["%", "+", "#", "/", "\\"])
+
+/**
+ * Wraps each maximal Latin run in FSI…PDI, so «8 GB» cannot become «GB 8» inside a Persian
+ * sentence. Catalogs stay free of bidi control characters; this is applied at render time for
+ * right-to-left output only. Existing isolates (from `written`) are skipped, so values are not
+ * wrapped twice.
+ */
+export function isolateLtrRuns(text: string): string {
+  let out = ""
+  let i = 0
+  let depth = 0
+  while (i < text.length) {
+    const ch = text[i]
+    if (ch === "\u2068") {
+      depth++
+    } else if (ch === "\u2069" && depth > 0) {
+      depth--
+    } else if (depth === 0 && LTR_CORE.test(ch)) {
+      // The run ends after the last core character; trailing join characters stay outside.
+      let end = i + 1
+      let j = end
+      while (j < text.length) {
+        if (LTR_CORE.test(text[j])) {
+          end = ++j
+        } else if (LTR_JOIN.has(text[j])) {
+          let next = j
+          while (next < text.length && LTR_JOIN.has(text[next])) next++
+          if (next < text.length && LTR_CORE.test(text[next])) {
+            j = next
+          } else {
+            // A trailing "%" or "C++" belongs to the value; a trailing space or sentence
+            // punctuation stays outside the isolate.
+            if (LTR_SUFFIX.has(text[j])) {
+              let endOfSuffix = j
+              while (endOfSuffix < text.length && LTR_SUFFIX.has(text[endOfSuffix])) endOfSuffix++
+              end = endOfSuffix
+            }
+            break
+          }
+        } else {
+          break
+        }
+      }
+      out += `\u2068${text.slice(i, end)}\u2069`
+      i = end
+      continue
+    }
+    out += ch
+    i++
+  }
+  // A value's own isolate may be followed by a fixed suffix such as the "%" in "{percent}%":
+  // keep the suffix with the value instead of leaving it outside the isolate.
+  return out.replace(/\u2069([%+#\/\\]+)/g, "$1\u2069")
 }
 
 /**
@@ -165,9 +241,10 @@ function written(value: unknown, locale: Locale): string {
 export function t<K extends Key>(key: K, ...[params]: ParamsFor<K>): string {
   const locale = current
   const values = params as Record<string, unknown> | undefined
-  return pieces(template(locale, key, values))
+  const text = pieces(template(locale, key, values))
     .map((piece) => (typeof piece === "string" ? piece : piece.name in (values ?? {}) ? written(values![piece.name], locale) : `{${piece.name}}`))
     .join("")
+  return isRtl(locale) ? isolateLtrRuns(text) : text
 }
 
 /** `t` for components: the same function, and the component re-renders when the language changes. */
@@ -209,7 +286,16 @@ export function Trans<K extends Key>({
       stack[stack.length - 1].children.push(<Fragment key={n++}>{tags![done.tag!](<>{done.children}</>)}</Fragment>)
     } else {
       for (const piece of pieces(token)) {
-        const node = typeof piece === "string" ? piece : piece.name in (params ?? {}) ? (typeof params![piece.name] === "number" ? written(params![piece.name], locale) : (params![piece.name] as ReactNode)) : `{${piece.name}}`
+        const node =
+          typeof piece === "string"
+            ? isRtl(locale)
+              ? isolateLtrRuns(piece)
+              : piece
+            : piece.name in (params ?? {})
+              ? typeof params![piece.name] === "string" || typeof params![piece.name] === "number"
+                ? written(params![piece.name], locale)
+                : (params![piece.name] as ReactNode)
+              : `{${piece.name}}`
         stack[stack.length - 1].children.push(<Fragment key={n++}>{node}</Fragment>)
       }
     }
@@ -244,7 +330,7 @@ export function formatBytes(bytes: number): string {
  * between Chinese and Latin letters or digits (docs/I18N.md), which Intl.ListFormat leaves out.
  */
 export function formatList(items: readonly string[], type: "conjunction" | "disjunction" | "unit" = "conjunction"): string {
-  const list = new Intl.ListFormat(current, { style: "long", type }).format(items)
+  const list = new Intl.ListFormat(intlTag(current), { style: "long", type }).format(items)
   return current.startsWith("zh") ? spaceBetweenScripts(list) : list
 }
 

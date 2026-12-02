@@ -136,8 +136,11 @@ export function Sidebar() {
         folded ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
       )}
     >
-      <div className="relative flex h-full w-[clamp(232px,22vw,272px)] flex-col">
-      <div data-tauri-drag-region="deep" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
+      <div
+        dir={folded ? "ltr" : undefined}
+        className="absolute inset-y-0 left-0 flex w-[clamp(232px,22vw,272px)] flex-col"
+      >
+      <div data-tauri-drag-region="deep" dir="ltr" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
         {folded ? (
           <img src="/logo.svg" alt="VILauncher" className="ml-[2px] size-[28px] animate-[fade-in_200ms_ease-out] rounded-[7px]" draggable={false} />
         ) : (
@@ -158,10 +161,10 @@ export function Sidebar() {
       {!collapsed && (
         // Search and its filter as one row, the same height: no title between the brand and the list.
         // One field: the search, with the list's filter at its end.
-        <div className="shrink-0 animate-[fade-in_250ms_ease-out] pt-[24px] pr-[20px] pl-(--edge)">
-          <div className="flex h-9 items-center rounded-md bg-fill-2 pr-1 transition-colors focus-within:bg-fill-3 focus-within:ring-2 focus-within:ring-accent/30 hover:bg-fill-3">
+        <div className="shrink-0 animate-[fade-in_250ms_ease-out] pt-[24px] pe-[20px] ps-(--edge)">
+          <div className="flex h-9 items-center rounded-md bg-fill-2 pe-1 transition-colors focus-within:bg-fill-3 focus-within:ring-2 focus-within:ring-accent/30 hover:bg-fill-3">
           <label className="relative block h-full min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-4" />
+            <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-fg-4" />
             <input
               ref={searchRef}
               value={screenshot ? "" : search}
@@ -171,7 +174,7 @@ export function Sidebar() {
               aria-label={t("shell.search")}
               aria-controls="sidebar-projects"
               spellCheck={false}
-              className="h-full w-full bg-transparent pr-2 pl-9 text-secondary text-fg placeholder:text-fg-4 focus-visible:outline-none"
+              className="h-full w-full bg-transparent pe-2 ps-9 text-secondary text-fg placeholder:text-fg-4 focus-visible:outline-none"
             />
           </label>
           {snap ? <FilterMenu settings={snap.settings} system={snap.system} /> : <Bone className="size-7 shrink-0 rounded-[5px]" />}
@@ -181,7 +184,7 @@ export function Sidebar() {
       {collapsed && (
         // Folded, search keeps its place as a button: it opens the sidebar with the cursor in the box.
         // The folded rail is one grid, 52 px a step: the logo's centre, search's, then every row's.
-        <div className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-start pt-[16px] pl-[calc(var(--edge)-6px)]">
+        <div dir="ltr" className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-start pt-[16px] pl-[calc(var(--edge)-6px)]">
           <Tooltip label={t("shell.search")} side="right">
             <button
               type="button"
@@ -242,15 +245,15 @@ export function Sidebar() {
           <div className="px-[20px] pt-6">
             <p className="text-secondary text-fg-2">{query ? t("shell.list.noMatch", { query: search.trim() }) : t("shell.list.noneForCard")}</p>
             {query ? (
-              <Button variant="ghost" size="sm" className="mt-2 -ml-3" onClick={() => setSearch("")}>{t("shell.list.clearSearch")}</Button>
+              <Button variant="ghost" size="sm" className="mt-2 -ms-3" onClick={() => setSearch("")}>{t("shell.list.clearSearch")}</Button>
             ) : filter !== 0 ? (
-              <Button variant="ghost" size="sm" className="mt-2 -ml-3" onClick={() => void run({ type: "set_gpu_filter", value: 0 })}>{t("shell.list.showAllCards")}</Button>
+              <Button variant="ghost" size="sm" className="mt-2 -ms-3" onClick={() => void run({ type: "set_gpu_filter", value: 0 })}>{t("shell.list.showAllCards")}</Button>
             ) : null}
           </div>
         )}
       </div>
 
-      <div className="shrink-0 pt-[22px] pr-[14px] pb-[22px] pl-(--edge)">
+      <div className="shrink-0 pt-[22px] pe-[14px] pb-[22px] ps-(--edge)">
         {!collapsed && (
           <div className="mb-[14px] space-y-2 empty:hidden">
             <LauncherUpdate />
@@ -259,7 +262,7 @@ export function Sidebar() {
             <JobCard />
           </div>
         )}
-        <div className="flex items-center gap-3">
+        <div dir={collapsed ? "ltr" : undefined} className="flex items-center gap-3">
           <Tooltip label={collapsed ? t("shell.list.unfold") : t("shell.list.fold")} side="right">
             <button
               type="button"
@@ -311,7 +314,7 @@ function Section({ title, collapsed, first, children }: { title: string; collaps
         <h2
           id={id}
           className={cn(
-            "absolute bottom-[6px] left-0 pl-(--edge) text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase transition-opacity duration-200",
+            "absolute bottom-[6px] start-0 ps-(--edge) text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase transition-opacity duration-200",
             collapsed && "opacity-0",
           )}
         >
@@ -386,6 +389,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     <button
       type="button"
       data-row
+      dir={collapsed ? "ltr" : undefined}
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onFocus(p.repo)}
       aria-current={selected ? "true" : undefined}
@@ -406,7 +410,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
         void run({ type: "select", repo: p.repo })
       }}
       className={cn(
-        "group relative flex h-[52px] cursor-pointer items-center gap-[12px] pr-[20px] pl-(--edge) text-left outline-none",
+        "group relative flex h-[52px] cursor-pointer items-center gap-[12px] pe-[20px] ps-(--edge) text-start outline-none",
         // Folded, the row is only as wide as the rail, so its tooltip opens beside the icon.
         collapsed ? "w-(--rail)" : "w-full",
       )}
@@ -415,9 +419,9 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
         className={cn(
           // Folded: a 44 px square on the rail's centre line, 6 px around the avatar, its corners
           // following the avatar's (7.7 + 6 px); the 8 px between two rows' tiles is the rail's gap.
-          "absolute inset-y-[4px] left-[calc(var(--edge)-6px)] transition-[width,background-color] duration-[250ms] ease-out motion-reduce:transition-none",
+          "absolute inset-y-[4px] transition-[width,background-color] duration-[250ms] ease-out motion-reduce:transition-none",
           "group-focus-visible:bg-fill-2 group-focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
-          collapsed ? "w-[44px] rounded-[14px]" : "w-[calc(100%-var(--edge)-4px)] rounded-lg",
+          collapsed ? "left-[calc(var(--edge)-6px)] w-[44px] rounded-[14px]" : "start-[calc(var(--edge)-6px)] w-[calc(100%-var(--edge)-4px)] rounded-lg",
           selected ? "bg-fill-2" : "group-hover:bg-fill-1",
         )}
       />
@@ -437,9 +441,9 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
                   <AlertTriangle aria-label={warning} className="size-3.5 shrink-0 text-warn" />
                 </Tooltip>
               )}
-              {p.activity?.pending && !working && <span className="ml-1 size-1.5 shrink-0 rounded-full bg-fg-3" aria-label={p.activity.pending} />}
+              {p.activity?.pending && !working && <span className="ms-1 size-1.5 shrink-0 rounded-full bg-fg-3" aria-label={p.activity.pending} />}
             </span>
-            <span className={cn("mt-[3px] flex items-center gap-1 truncate text-[12px] leading-[16px]", tone)}>{line}</span>
+            <span className={cn("mt-[3px] flex items-center gap-1 truncate text-[12px] leading-[16px] [unicode-bidi:plaintext]", tone)}>{line}</span>
           </span>
           {p.personal_fps != null && (
             <span className="relative shrink-0 rounded-md bg-fill-2 px-1.5 py-0.5 text-[11px] tabular-nums text-fg-2" title={t("library.hero.personalFps")}>
@@ -449,7 +453,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
           {badge && (
             <span
               className={cn(
-                "relative grid h-[18px] shrink-0 place-items-center rounded-[4px] border px-[6px] pl-[calc(6px+0.1em)] text-[9px] leading-none font-bold tracking-[0.1em]",
+                "relative grid h-[18px] shrink-0 place-items-center rounded-[4px] border px-[6px] ps-[calc(6px+0.1em)] text-[9px] leading-none font-bold tracking-[0.1em]",
                 badge.tone === "warn" && "border-warn/70 text-warn",
                 badge.tone === "bad" && "border-bad/70 text-bad",
               )}

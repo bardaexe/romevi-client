@@ -64,7 +64,7 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
   )
   return (
     <section aria-labelledby={`${id}-title`} className="min-w-0 rounded-lg border border-line bg-fill-1">
-      <div className="flex items-start gap-2 py-4 pr-3 pl-5">
+      <div className="flex items-start gap-2 py-4 pe-3 ps-5">
         <h2 id={`${id}-title`} className="flex min-w-0 flex-1">
           {screenshot ? heading : (
             <button
@@ -72,7 +72,7 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
               aria-expanded={open}
               aria-controls={`${id}-body`}
               onClick={() => setOpen((o) => !o)}
-              className="group/toggle flex min-w-0 flex-1 items-start gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              className="group/toggle flex min-w-0 flex-1 items-start gap-3 rounded-md text-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
               {heading}
               <ChevronDown className="mt-1 size-4 shrink-0 text-fg-3 transition-transform group-hover/toggle:text-fg group-aria-expanded/toggle:rotate-180 motion-reduce:transition-none" aria-hidden />

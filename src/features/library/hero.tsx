@@ -56,7 +56,7 @@ export function Hero({ project: p }: { project: Project }) {
             </h1>
           </div>
         </div>
-        {lead && <p className="mt-4 max-w-[640px] text-lead text-pretty text-fg-2" data-selectable>{lead}</p>}
+        {lead && <p className="mt-4 max-w-[640px] text-lead text-pretty text-fg-2" data-selectable dir="auto">{lead}</p>}
         <Stats project={p} />
         <div className="mt-6 flex items-center gap-2">
           <PrimaryAction project={p} />
@@ -94,9 +94,9 @@ function Stats({ project: p }: { project: Project }) {
     <dl className="mt-6 flex flex-wrap items-stretch gap-y-3">
       {stats.map((s, i) => {
         const body = (
-          <div className={cn("flex flex-col-reverse", i > 0 && "border-l border-line-2 pl-6", i < stats.length - 1 && "pr-6", s.tip && "cursor-help rounded-xs")} tabIndex={s.tip ? 0 : undefined}>
+          <div className={cn("flex flex-col-reverse", i > 0 && "border-s border-line-2 ps-6", i < stats.length - 1 && "pe-6", s.tip && "cursor-help rounded-xs")} tabIndex={s.tip ? 0 : undefined}>
             <dt className="text-caption text-fg-3">{s.label}</dt>
-            <dd className="font-display text-section font-semibold tracking-[-0.01em] text-fg tabular-nums">{s.value}</dd>
+            <dd className="font-display text-section font-semibold tracking-[-0.01em] text-fg tabular-nums"><span dir="ltr">{s.value}</span></dd>
           </div>
         )
         return s.tip ? <Tooltip key={s.label} label={s.tip}>{body}</Tooltip> : <div key={s.label} className="contents">{body}</div>

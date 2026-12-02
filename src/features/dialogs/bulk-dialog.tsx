@@ -61,7 +61,7 @@ export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos
     >
       <ul className="max-h-64 space-y-1 overflow-y-auto">
         {rows.map((p) => (
-          <li key={p.repo} className="flex min-h-9 items-center gap-2 rounded-md bg-fill-1 py-1 pr-1 pl-3">
+          <li key={p.repo} className="flex min-h-9 items-center gap-2 rounded-md bg-fill-1 py-1 pe-1 ps-3">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-body text-fg">{alias(p).name}</span>
               {untrusted.includes(p) && !screenshot && <span className="block truncate text-caption text-fg-3">{source(p)}</span>}

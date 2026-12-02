@@ -85,7 +85,7 @@ function Card({ spec, name, on, onPick }: { spec: ThemeSpec; name: string; on: b
       aria-checked={on}
       onClick={onPick}
       className={cn(
-        "group relative flex cursor-pointer flex-col overflow-hidden rounded-md text-left ring-1 transition-shadow duration-150",
+        "group relative flex cursor-pointer flex-col overflow-hidden rounded-md text-start ring-1 transition-shadow duration-150",
         on ? "ring-2 ring-accent" : "ring-line hover:ring-line-2",
       )}
     >
@@ -174,7 +174,7 @@ function ColourRow(props: { label: string; hint: string; pick: string; value: st
           title={props.pick}
           value={props.value}
           onChange={(e) => props.onChange(e.target.value)}
-          className="ml-1 h-7 w-9 cursor-pointer rounded-md border border-line bg-fill-1 p-0.5"
+          className="ms-1 h-7 w-9 cursor-pointer rounded-md border border-line bg-fill-1 p-0.5"
         />
       </div>
     </Row>

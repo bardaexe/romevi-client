@@ -254,7 +254,7 @@ function BuildVsBuild({ rows }: { rows: BenchBucket[] }) {
       <p className="text-caption font-medium text-fg-3">{t("bench.community.compare")}</p>
       <table className="mt-1 w-full text-caption">
         <thead>
-          <tr className="text-left text-fg-4">
+          <tr className="text-start text-fg-4">
             <th className="py-1 font-normal">{t("bench.community.build")}</th>
             <th className="py-1 text-right font-normal">{t("bench.community.players")}</th>
             <th className="py-1 text-right font-normal">{t("bench.report.fps.med")}</th>

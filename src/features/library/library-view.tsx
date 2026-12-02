@@ -141,7 +141,7 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
       >
         <div
           ref={column}
-          className="box-content w-[min(calc(600px*var(--ui)),calc(100%-96px))] origin-bottom-left px-[56px] pt-[96px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
+          className="box-content mr-auto w-[min(calc(600px*var(--ui)),calc(100%-96px))] origin-bottom-left px-[56px] pt-[96px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
           style={{ paddingBottom: below ? "calc(72px - var(--squish) * 40px)" : 48 }}
         >
           {/* zoom, not a transform: the smaller column also takes less room, so the art shows more. */}
@@ -288,6 +288,7 @@ function Identity({ project: p }: { project: Project }) {
         <p
           className="mt-[14px] max-w-[460px] text-[15px] leading-[22px] text-pretty text-white/80 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_10px_rgb(20_10_35/0.7)]"
           data-selectable
+          dir="auto"
         >
           {lead}
         </p>
@@ -312,9 +313,9 @@ function Stats({ project: p }: { project: Project }) {
     <dl className="mt-[28px] flex flex-wrap items-stretch gap-y-3 [text-shadow:0_1px_10px_rgb(20_10_35/0.6)]">
       {stats.map((s, i) => {
         const body = (
-          <div className={cn("flex flex-col-reverse", i > 0 && "border-l border-white/20 pl-[22px]", i < stats.length - 1 && "pr-[22px]", s.tip && "cursor-help rounded-xs")} tabIndex={s.tip ? 0 : undefined}>
+          <div className={cn("flex flex-col-reverse", i > 0 && "border-s border-white/20 ps-[22px]", i < stats.length - 1 && "pe-[22px]", s.tip && "cursor-help rounded-xs")} tabIndex={s.tip ? 0 : undefined}>
             <dt className="mt-[2px] text-[12.5px] leading-4 text-white/60">{s.label}</dt>
-            <dd className="font-display text-[20px] leading-[24px] font-semibold tracking-[-0.01em] text-white tabular-nums">{s.value}</dd>
+            <dd className="font-display text-[20px] leading-[24px] font-semibold tracking-[-0.01em] text-white tabular-nums"><span dir="ltr">{s.value}</span></dd>
           </div>
         )
         return s.tip ? <Tooltip key={s.label} label={s.tip}>{body}</Tooltip> : <div key={s.label} className="contents">{body}</div>
@@ -485,7 +486,7 @@ function DownloadsLine({ project: p }: { project: Project }) {
       )}
       <span>{t("library.downloads.to")}</span>
       <Tooltip label={<span className="font-mono break-all">{path}</span>}>
-        <span tabIndex={0} className="-ml-[10px] inline-block max-w-[150px] cursor-default truncate rounded-[2px] align-bottom" aria-label={t("library.downloads.folder", { path })}>
+        <span tabIndex={0} className="-ms-[10px] inline-block max-w-[150px] cursor-default truncate rounded-[2px] align-bottom" aria-label={t("library.downloads.folder", { path })} dir="ltr">
           {path}
         </span>
       </Tooltip>

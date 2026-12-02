@@ -24,7 +24,7 @@ export function TopNav({ onArt }: { onArt: boolean }) {
             onClick={() => setView(item.view)}
             aria-current={current ? "page" : undefined}
             className={cn(
-              "no-drag relative -mr-[0.1em] cursor-pointer rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150 [text-shadow:0_1px_10px_rgb(20_10_40/0.45)]",
+              "no-drag relative -me-[0.1em] cursor-pointer rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150 [text-shadow:0_1px_10px_rgb(20_10_40/0.45)]",
               // Over the art the words stay white; on the other pages they follow the theme.
               // No underline: the current page is told by brightness alone.
               onArt ? (current ? "text-white" : "text-white/55 hover:text-white/85") : current ? "text-fg" : "text-fg-3 hover:text-fg-2",

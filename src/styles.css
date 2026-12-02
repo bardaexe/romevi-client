@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/vazirmatn";
 @import "@fontsource/yellowtail/400.css";
 
 /*
@@ -85,9 +86,44 @@
  */
 :root {
   --font-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC";
+  /* Persian and Latin from one face, for a Persian window (below). */
+  --font-arabic: "Vazirmatn Variable", "Inter Variable", var(--font-cjk), system-ui, sans-serif;
 }
 :root:lang(zh-CN) {
   --font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC";
+}
+/*
+ * Persian: Vazirmatn takes the interface's faces; the monospace and the wordmark keep theirs.
+ * The window's <html dir> is set by src/i18n.
+ */
+:root:lang(fa) {
+  --font-sans: var(--font-arabic);
+  --font-display: var(--font-arabic);
+}
+
+/* Persian joins its letters, so letter spacing is zero and case is meaningless. */
+:root:lang(fa) :where([class*="tracking-["]) {
+  letter-spacing: 0;
+}
+:root:lang(fa) :where(.uppercase) {
+  text-transform: none;
+}
+
+/* Latin technical text inside Persian keeps its own direction. */
+:root:lang(fa) :is(code, .font-mono) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+/* Log and command blocks also start at the physical left. */
+:root:lang(fa) :is(pre, .whitespace-pre, .whitespace-pre-wrap) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+/* A lone value (fps, size, percent) keeps its left-to-right order inside Persian. */
+:root:lang(fa) .tabular-nums {
+  unicode-bidi: plaintext;
 }
 
 @layer base {

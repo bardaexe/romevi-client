@@ -19,9 +19,9 @@ export function ChangesTab({ project: p }: { project: Project }) {
     <section className="max-w-[760px] space-y-4">
       <h2 className="font-semibold">{t("library.tabs.changes")}</h2>
       <dl className="space-y-3 rounded-xl border border-line p-4 text-body">
-        <div><dt className="text-fg-3">{t("library.changes.installed")}</dt><dd className="break-all font-mono">{value(p.built)}</dd></div>
-        <div><dt className="text-fg-3">{t("library.changes.available")}</dt><dd className="break-all font-mono">{p.update ? value(p.update) : t("library.changes.noUpdate")}</dd></div>
-        <div><dt className="text-fg-3">{t("library.changes.previous")}</dt><dd className="break-all font-mono">{p.previous_build === null ? "—" : value(p.previous_build)}</dd></div>
+        <div><dt className="text-fg-3">{t("library.changes.installed")}</dt><dd className={p.built ? "break-all font-mono" : "break-all"}>{value(p.built)}</dd></div>
+        <div><dt className="text-fg-3">{t("library.changes.available")}</dt><dd className={p.update ? "break-all font-mono" : "break-all"}>{p.update ? value(p.update) : t("library.changes.noUpdate")}</dd></div>
+        <div><dt className="text-fg-3">{t("library.changes.previous")}</dt><dd className={p.previous_build !== null ? "break-all font-mono" : "break-all"}>{p.previous_build === null ? "—" : value(p.previous_build)}</dd></div>
       </dl>
       <div className="flex flex-wrap gap-2">
         {p.kind === "git" && !p.listing.nuked && <Button disabled={p.checking || busy} onClick={() => void run({ type: "check_repo", repo: p.repo })}>{t("library.menu.checkUpdates")}</Button>}

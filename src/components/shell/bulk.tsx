@@ -50,7 +50,7 @@ export function PickBar() {
   return (
     <div role="toolbar" aria-label={t("shell.bulk.toolbar")} className="rounded-lg border border-line bg-fill-2 px-3 pt-2.5 pb-1.5">
       <p className="truncate text-secondary font-medium text-fg">{t("shell.bulk.picked", { count: projects.length })}</p>
-      <div className="-ml-2 mt-1 flex items-center gap-1">
+      <div className="-ms-2 mt-1 flex items-center gap-1">
         {KINDS.map(({ kind, icon }) => {
           const repos = bulkTargets(kind, projects).map((p) => p.repo)
           const label = t(`shell.bulk.action.${kind}`)
@@ -63,7 +63,7 @@ export function PickBar() {
           )
         })}
         <Tooltip label={t("shell.bulk.clear")} side="top">
-          <Button variant="ghost" size="icon" className="ml-auto" aria-label={t("shell.bulk.clear")} onClick={clear}>
+          <Button variant="ghost" size="icon" className="ms-auto" aria-label={t("shell.bulk.clear")} onClick={clear}>
             <X />
           </Button>
         </Tooltip>
@@ -142,9 +142,9 @@ export function BulkCard() {
           </Tooltip>
         )}
       </div>
-      {bulk.running && bulk.current && <p className="mt-0.5 truncate pl-6 text-caption text-fg-3">{name(bulk.current)}</p>}
+      {bulk.running && bulk.current && <p className="mt-0.5 truncate ps-6 text-caption text-fg-3">{name(bulk.current)}</p>}
       {bulk.failed.length > 0 && (
-        <ul className="mt-1 max-h-24 overflow-y-auto pl-6 text-caption text-bad">
+        <ul className="mt-1 max-h-24 overflow-y-auto ps-6 text-caption text-bad">
           {bulk.failed.map((f) => (
             <li key={f.repo}>{f.reason ? t("shell.bulk.notStarted", { name: name(f.repo), reason: f.reason }) : t("shell.bulk.failed", { name: name(f.repo) })}</li>
           ))}

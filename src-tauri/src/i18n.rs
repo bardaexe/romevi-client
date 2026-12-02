@@ -52,10 +52,11 @@ pub enum Locale {
     PtBr,
     Pl,
     Tr,
+    Fa,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 11] = [
+    pub const ALL: [Locale; 12] = [
         Locale::En,
         Locale::De,
         Locale::ZhTw,
@@ -67,6 +68,7 @@ impl Locale {
         Locale::PtBr,
         Locale::Pl,
         Locale::Tr,
+        Locale::Fa,
     ];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
@@ -83,7 +85,13 @@ impl Locale {
             Locale::PtBr => "pt-BR",
             Locale::Pl => "pl",
             Locale::Tr => "tr",
+            Locale::Fa => "fa",
         }
+    }
+
+    /// Languages written right to left (fa today).
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Locale::Fa)
     }
 
     /// One of the tags [`Locale::tag`] gives (any case); none for others.
@@ -109,6 +117,7 @@ impl Locale {
             "pt" => Some(Locale::PtBr),
             "pl" => Some(Locale::Pl),
             "tr" => Some(Locale::Tr),
+            "fa" => Some(Locale::Fa),
             "zh" => {
                 let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
                 Some(if traditional {
@@ -145,8 +154,16 @@ pub fn set_current(locale: Locale) {
 /// `text`, an English message, in the current language. Text that is not a
 /// known message comes back as it is.
 pub fn localize(text: &str) -> String {
-    match catalog(current()) {
-        Some(catalog) => catalog.localize(text, 0),
+    let locale = current();
+    match catalog(locale) {
+        Some(catalog) => {
+            let localized = catalog.localize(text, 0);
+            if locale.is_rtl() {
+                isolate_ltr_runs(&localized)
+            } else {
+                localized
+            }
+        }
         None => text.to_owned(),
     }
 }
@@ -309,6 +326,21 @@ const CATALOG_FILES: &[(Locale, &str, &str)] = &[
         "tr/services.json",
         include_str!("../locales/tr/services.json"),
     ),
+    (
+        Locale::Fa,
+        "fa/core.json",
+        include_str!("../locales/fa/core.json"),
+    ),
+    (
+        Locale::Fa,
+        "fa/launcher.json",
+        include_str!("../locales/fa/launcher.json"),
+    ),
+    (
+        Locale::Fa,
+        "fa/services.json",
+        include_str!("../locales/fa/services.json"),
+    ),
 ];
 
 fn catalog(locale: Locale) -> Option<&'static Catalog> {
@@ -469,16 +501,73 @@ impl Catalog {
                 .iter()
                 .map(|piece| match piece {
                     Piece::Text(t) => t.clone(),
-                    Piece::Slot(name) => filled
-                        .get(name.as_str())
-                        .cloned()
-                        .unwrap_or_else(|| format!("{{{name}}}")),
+                    Piece::Slot(name) => match filled.get(name.as_str()) {
+                        Some(value) if current().is_rtl() => format!("\u{2068}{value}\u{2069}"),
+                        Some(value) => value.clone(),
+                        None => format!("{{{name}}}"),
+                    },
                 })
                 .collect();
             best = Some((rank, out));
         }
         best.map(|((score, _), out)| (score, out))
     }
+}
+
+/// A letter or digit that starts and continues an LTR run.
+fn is_ltr_core(c: char) -> bool {
+    c.is_ascii_alphanumeric() || ('\u{00C0}'..='\u{024F}').contains(&c)
+}
+
+/// A character allowed between LTR core characters, never at an end.
+fn is_ltr_join(c: char) -> bool {
+    " ._:/\\%+,#@&=?;~$|'’-".contains(c)
+}
+
+/// Wrap each Latin run in an isolate so numbers and units keep their order in RTL.
+fn isolate_ltr_runs(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    let mut inside = 0usize;
+    while let Some((_, c)) = chars.next() {
+        match c {
+            '\u{2068}' => {
+                inside += 1;
+                out.push(c);
+            }
+            '\u{2069}' => {
+                inside = inside.saturating_sub(1);
+                out.push(c);
+            }
+            _ if inside > 0 => out.push(c),
+            _ if is_ltr_core(c) => {
+                let mut run = String::from(c);
+                let mut joins = String::new();
+                while let Some(&(_, next)) = chars.peek() {
+                    if is_ltr_core(next) {
+                        chars.next();
+                        run.push_str(&joins);
+                        joins.clear();
+                        run.push(next);
+                    } else if is_ltr_join(next) {
+                        chars.next();
+                        joins.push(next);
+                    } else {
+                        break;
+                    }
+                }
+                while matches!(joins.chars().next(), Some('%' | '+' | '#' | '/' | '\\')) {
+                    run.push(joins.remove(0));
+                }
+                out.push('\u{2068}');
+                out.push_str(&run);
+                out.push('\u{2069}');
+                out.push_str(&joins);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 fn text_of(pieces: &[Piece]) -> String {
@@ -576,6 +665,11 @@ mod tests {
         assert_eq!(resolve(Some("tr"), &["en-US".into()]), Locale::Tr);
         assert_eq!(resolve(None, &["tr-TR".into(), "en".into()]), Locale::Tr);
         assert_eq!(resolve(None, &["tr_CY".into()]), Locale::Tr);
+        assert_eq!(Locale::from_tag(" FA "), Some(Locale::Fa));
+        assert_eq!(Locale::matching("fa-AF"), Some(Locale::Fa));
+        assert_eq!(Locale::matching("fa_IR"), Some(Locale::Fa));
+        assert_eq!(resolve(None, &["ja".into(), "fa-IR".into()]), Locale::Fa);
+        assert_eq!(resolve(Some("fa"), &["en-US".into()]), Locale::Fa);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 
@@ -644,6 +738,42 @@ mod tests {
         assert_eq!(
             c.localize("Stopped\nInstall failed: x", 0),
             "已停止\n安裝失敗：x"
+        );
+    }
+
+    #[test]
+    fn latin_runs_are_isolated_in_right_to_left_text() {
+        assert_eq!(
+            isolate_ltr_runs("برای کارت‌های 8 GB یا رم 16 GB"),
+            "برای کارت‌های \u{2068}8 GB\u{2069} یا رم \u{2068}16 GB\u{2069}"
+        );
+        assert_eq!(isolate_ltr_runs("فقط متن فارسی."), "فقط متن فارسی.");
+        assert_eq!(
+            isolate_ltr_runs("قبل \u{2068}8 GB\u{2069} بعد"),
+            "قبل \u{2068}8 GB\u{2069} بعد"
+        );
+        assert_eq!(isolate_ltr_runs("پوشش 50%"), "پوشش \u{2068}50%\u{2069}");
+        assert_eq!(isolate_ltr_runs("پوشش 50%."), "پوشش \u{2068}50%\u{2069}.");
+        assert_eq!(isolate_ltr_runs("8 GB،"), "\u{2068}8 GB\u{2069}،");
+        assert_eq!(
+            isolate_ltr_runs("https://example.com/?q=1"),
+            "\u{2068}https://example.com/?q=1\u{2069}"
+        );
+        assert_eq!(
+            isolate_ltr_runs("VICTORY_NAME=value"),
+            "\u{2068}VICTORY_NAME=value\u{2069}"
+        );
+        assert_eq!(
+            isolate_ltr_runs("ابزارهای C++"),
+            "ابزارهای \u{2068}C++\u{2069}"
+        );
+        assert_eq!(
+            isolate_ltr_runs("C# و C++"),
+            "\u{2068}C#\u{2069} و \u{2068}C++\u{2069}"
+        );
+        assert_eq!(
+            isolate_ltr_runs("مسیر C:\\Games\\"),
+            "مسیر \u{2068}C:\\Games\\\u{2069}"
         );
     }
 
