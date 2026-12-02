@@ -1032,7 +1032,7 @@ pub(crate) struct App {
     /// Says that something changed, so the window asks for a new snapshot.
     pub(crate) ctx: Ctx,
     /// Which projects are on disk, and when that was looked at.
-    installed_cache: Mutex<std::collections::HashMap<String, (Instant, bool)>>,
+    installed_cache: Arc<Mutex<std::collections::HashMap<String, (Instant, bool)>>>,
     /// The memory each project's text reports, with a hash of that text: read again only when it changes.
     reported_cache: Mutex<std::collections::HashMap<String, (u64, reported::Reported)>>,
     /// The player's PC, once it was looked at (in the background at start).
@@ -2560,7 +2560,7 @@ impl App {
             started: Instant::now(),
             find_error: None,
             ctx,
-            installed_cache: Mutex::new(std::collections::HashMap::new()),
+            installed_cache: Arc::new(Mutex::new(std::collections::HashMap::new())),
             reported_cache: Mutex::new(std::collections::HashMap::new()),
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
@@ -2606,6 +2606,8 @@ impl App {
         }
         set_install_dir(&app.saved.install_dir);
         set_cache_dir(&app.saved.cache_dir);
+        // Folders an uninstall moved aside before the launcher closed are deleted now.
+        empty_trash_in_background();
         set_saves_dir(&app.saved.saves_dir);
         app.updater.check(&ctx);
         app.refresh_projects(&ctx);
@@ -2905,6 +2907,7 @@ impl App {
             },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
+        let installed_cache = self.installed_cache.clone();
         let system = self.system.lock().unwrap().clone();
         let preset = settings
             .and_then(|settings| settings.selected_preset.as_deref())
@@ -3013,6 +3016,9 @@ impl App {
             ) {
                 let st = repo_state(&p);
                 repos.lock().unwrap().insert(p.repo.clone(), st);
+                // The window's short-lived answer from disk is stale now: an uninstall can finish
+                // within the two seconds it is kept.
+                installed_cache.lock().unwrap().remove(&p.repo);
             } else if matches!(kind, Kind::Play(_)) && p.local_exe.is_none() {
                 if let Some(state) = repos.lock().unwrap().get_mut(&p.repo) {
                     state.activity = build_activity::BuildActivity::read(&target_dir(&p.repo));
@@ -4428,6 +4434,7 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
     stage(job, ctx, msg_str!("Uninstalling"));
     crate::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
     uninstall_release(job, p);
+    let mut moved = false;
     for dir in [
         repo_dir(&p.repo),
         target_dir(&p.repo),
@@ -4439,10 +4446,104 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
                 .log
                 .push(format!("removing {}", dir.display()));
             ctx.request_repaint();
-            remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+            // A build's folder holds tens of thousands of files, which Windows deletes slowly:
+            // moved aside at once, it is deleted after the job, and the project is uninstalled now.
+            if move_to_trash(&dir).is_some() {
+                moved = true;
+            } else {
+                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+            }
         }
     }
+    if moved {
+        empty_trash_in_background();
+    }
     Ok(())
+}
+
+/// Where uninstalled folders wait to be deleted: in the install folder, so moving one there is
+/// a rename on the same drive.
+fn trash_dir() -> PathBuf {
+    workspace().join("trash")
+}
+
+/// Moves `dir` into the trash folder, stopping programs that run from it if the first try is
+/// refused. None when it cannot be moved (another drive, a locked file): then it is deleted
+/// where it is.
+fn move_to_trash(dir: &Path) -> Option<PathBuf> {
+    move_to_trash_in(&trash_dir(), dir)
+}
+
+fn move_to_trash_in(trash: &Path, dir: &Path) -> Option<PathBuf> {
+    std::fs::create_dir_all(trash).ok()?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let name = dir.file_name()?.to_string_lossy();
+    let kind = dir
+        .parent()
+        .and_then(Path::file_name)
+        .map(|kind| kind.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let to = trash.join(format!("{kind}-{name}-{stamp}"));
+    if std::fs::rename(dir, &to).is_ok() {
+        return Some(to);
+    }
+    stop_programs_under(dir);
+    std::fs::rename(dir, &to).ok().map(|()| to)
+}
+
+/// Deletes what is in the trash folder, on its own thread: what this uninstall moved there, or
+/// what an earlier one left when the launcher closed before it was done.
+pub(crate) fn empty_trash_in_background() {
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        // Folders moved in while it runs are taken on the next pass.
+        loop {
+            let entries: Vec<PathBuf> = std::fs::read_dir(trash_dir())
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.path())
+                .collect();
+            if entries.is_empty() {
+                break;
+            }
+            let mut removed = false;
+            for path in entries {
+                removed |= remove_tree_forcibly(&path, &|_| {}).is_ok();
+            }
+            if !removed {
+                break;
+            }
+        }
+        let _ = std::fs::remove_dir(trash_dir());
+        RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+#[test]
+fn an_uninstalled_folder_is_moved_aside_and_then_deleted() {
+    let root = std::env::temp_dir().join(format!("vilauncher-trash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("target").join("owner_repo");
+    std::fs::create_dir_all(dir.join("release")).unwrap();
+    std::fs::write(dir.join("release").join("victory.exe"), b"MZ").unwrap();
+    let to = move_to_trash_in(&root.join("trash"), &dir).unwrap();
+    assert!(!dir.exists());
+    assert!(to.starts_with(root.join("trash")));
+    assert!(to
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .starts_with("target-owner_repo-"));
+    remove_tree_forcibly(&to, &|_| {}).unwrap();
+    assert!(!to.exists());
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// For a project a release's setup installed: its own uninstaller runs first, so the setup's
@@ -4490,6 +4591,11 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
 /// Deletes `dir` even when a program still runs from it or its files are read-only (git's objects are, on Windows).
 /// Each try stops the programs running from `dir`, clears read-only flags and deletes; it retries before giving up.
 fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
+    // Most folders go in one pass. Clearing read-only flags walks every file once more, so it
+    // waits for a refusal (git's objects are read-only on Windows).
+    if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+        return Ok(());
+    }
     let mut last = None;
     for attempt in 1..=10u64 {
         stop_programs_under(dir);
