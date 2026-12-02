@@ -3117,23 +3117,40 @@ fn install(
             .unwrap()
             .log
             .push(format!("The launcher cannot build this project: {why}."));
-        match release_for(job, p, l) {
+        let lookup_failed = match release_for(job, p, l) {
             Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
-            Ok(None) => {}
-            Err(error) => job
-                .lock()
-                .unwrap()
-                .log
-                .push(format!("Could not look at its release: {error}")),
-        }
-        if let Err(error) = cargo_workspace(&dir) {
-            // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
-            if let Some(program) = repo_program(p, &dir) {
-                return install_repo_program(job, ctx, p, updating, &dir, &program);
+            Ok(None) => None,
+            Err(error) => {
+                job.lock()
+                    .unwrap()
+                    .log
+                    .push(format!("Could not look at its release: {error}"));
+                Some(error)
             }
-            return Err(format!(
-                "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
-            ));
+        };
+        match cargo_workspace(&dir) {
+            Err(error) => {
+                // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
+                if let Some(program) = repo_program(p, &dir) {
+                    return install_repo_program(job, ctx, p, updating, &dir, &program);
+                }
+                return Err(format!(
+                    "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
+                ));
+            }
+            // A Tauri app missing what only its release has: building it can only fail with
+            // Tauri's "resource path doesn't exist" (#262, #286, #291). Say why instead.
+            Ok(_) if why.contains("Tauri app") => {
+                return Err(match lookup_failed {
+                    Some(error) => format!(
+                        "The launcher cannot build this project ({why}), and its GitHub release could not be read: {error}. Press Install again in a few minutes."
+                    ),
+                    None => format!(
+                        "The launcher cannot build this project ({why}), and its GitHub release has no download for this PC."
+                    ),
+                });
+            }
+            Ok(_) => {}
         }
     }
     stage(
