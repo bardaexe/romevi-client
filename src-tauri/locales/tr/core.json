@@ -1,0 +1,19 @@
+{
+  "Unknown language: {tag}": "Bilinmeyen dil: {tag}",
+  "Installed {when}": "Yüklendi: {when}",
+  "Updated {when}": "Güncellendi: {when}",
+  "just now": "az önce",
+  "1 minute ago": "1 dakika önce",
+  "{minutes} minutes ago": "{minutes} dakika önce",
+  "1 hour ago": "1 saat önce",
+  "{hours} hours ago": "{hours} saat önce",
+  "1 day ago": "1 gün önce",
+  "{days} days ago": "{days} gün önce",
+  "New install · Not run yet": "Yeni kurulum · Henüz çalıştırılmadı",
+  "Updated · Not run yet": "Güncellendi · Henüz çalıştırılmadı",
+  "C++ build tools": "C++ derleme araçları",
+  "Xcode Command Line Tools": "Xcode Komut Satırı Araçları",
+  "C compiler": "C derleyicisi",
+  "VIPortLive team": "VIPortLive ekibi",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Sistemin paket yöneticisiyle Git’i ve bir C derleyicisini yükle, ardından tekrar Onar ve doğrula’ya bas: Debian ve Ubuntu’da `sudo apt install git build-essential curl`, Fedora’da `sudo dnf install git gcc curl`, Arch’ta `sudo pacman -S git base-devel curl`."
+}
