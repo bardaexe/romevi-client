@@ -3134,8 +3134,14 @@ fn install(
         backup_before_port_change(job, ctx, p, "update")?;
     }
     let ws = workspace();
-    std::fs::create_dir_all(ws.join("repos"))
-        .map_err(|e| format!("cannot make {}: {e}", ws.display()))?;
+    std::fs::create_dir_all(ws.join("repos")).map_err(|e| {
+        // The install folder's drive is gone (an external one unplugged or dropping out).
+        if !drive_connected(&ws) || drive_dropped(&[e.to_string()]) {
+            msg_str!("The drive with the install folder is not connected or not responding. Plug it back in (an external drive works best plugged straight into the PC), or choose an install folder on another drive in Settings › Storage. Then press Install again.").to_owned()
+        } else {
+            format!("cannot make {}: {e}", ws.display())
+        }
+    })?;
     // A download link: its file is downloaded and installed; a ZIP of source goes on to the
     // build below, with the link's version as what was built.
     let downloaded = if is_download(p) {
@@ -4034,6 +4040,11 @@ fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
 /// What to do about a failed build whose log shows a cause the player can act on.
 fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     let has = |needle: &str| log.iter().any(|line| line.contains(needle));
+    // The drive dropped out under the build (an external one, mid-build): every write after
+    // fails, with Windows' "device does not exist", "not connected" or "not ready".
+    if drive_dropped(log) {
+        return Some(msg_str!("The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again."));
+    }
     if windows_sdk_missing(log) {
         return Some(msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
@@ -4060,6 +4071,23 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
         return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
     None
+}
+
+/// Whether a build log shows the drive going away: Windows' codes for a device that no longer
+/// exists (433), is not connected (1167) or not ready (21), and I/O or hardware errors (1117,
+/// 483). The codes, unlike their text, are the same in every language of Windows.
+fn drive_dropped(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        [
+            "(os error 433)",
+            "(os error 1167)",
+            "(os error 21)",
+            "(os error 1117)",
+            "(os error 483)",
+        ]
+        .iter()
+        .any(|code| line.contains(code))
+    })
 }
 
 /// Whether a build log shows a MinGW toolchain whose gcc or dlltool is not installed (#277).
@@ -8234,4 +8262,22 @@ fn a_launcher_goes_by_its_own_name_without_what_the_release_adds() {
         launcher_name("Open-Scarlett_Launcher.exe"),
         "Open-Scarlett_Launcher"
     );
+}
+
+#[test]
+fn a_drive_dropping_out_mid_build_is_named() {
+    let log: Vec<String> = [
+        r"error: failed to load metadata for path `D:\x\target\p\release\.fingerprint\strsim-1\invoked.timestamp`",
+        "Caused by:",
+        "  A device which does not exist was specified. (os error 433)",
+        "error: could not compile `syn` (lib) due to 1 previous error",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert!(drive_dropped(&log));
+    assert!(build_failure_hint(&log).unwrap().contains("disconnected"));
+    // Path errors alone are not a drive going away.
+    let other = vec!["The system cannot find the path specified. (os error 3)".to_owned()];
+    assert!(!drive_dropped(&other));
+    assert!(!drive_dropped(&["  (os error 4331)".to_owned()]));
 }
