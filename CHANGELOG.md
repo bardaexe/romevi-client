@@ -8,6 +8,7 @@ The release notes for each tag are taken from the section for that version.
 - **Turkish:** the window now speaks Türkçe, chosen from the system language or under *Settings → Appearance → Language*. Any `tr` system language uses it (#279). The translation is machine-written; corrections from Turkish players are welcome.
 
 ### Fixed
+- **C++ build tools not found (#303):** the launcher said they were missing without saying what, and Install missing tools did nothing when Visual Studio was already there. It now names the missing part (the x64 compiler and linker, their C runtime libraries, or a Windows SDK), finds a Windows SDK installed on another drive and preview Visual Studio installs, and asks Visual Studio 2026 for the SDK it offers.
 - **Taken-down projects:** an installed build of a project whose repository was taken down disappeared from the launcher, and *Show taken-down projects* showed nothing. The list left out every project whose repository GitHub no longer serves, and every taken-down one is among them. They now stay in the list marked Down: an installed copy keeps playing (it just can't be updated), and the switch lists the others.
 
 ## 2.1.1

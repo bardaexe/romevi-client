@@ -5643,6 +5643,13 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
     // Visual Studio is there without the C++ libraries or the Windows SDK (#268, #87):
     // its own installer adds them; winget would report the Build Tools as installed.
     if !have.clt {
+        let missing = crate::platform::build_tools_missing();
+        if !missing.is_empty() {
+            job.lock().unwrap().log.push(format!(
+                "The C++ build tools are missing: {}.",
+                missing.join(", ")
+            ));
+        }
         if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
             add_build_tools_parts(job, ctx, &installer, &arguments);
             have = tools::detect();
@@ -5686,6 +5693,15 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
     // Rustup can be present while its stable toolchain is not, and then cargo never appears.
     if tools::detect().cargo.is_none() && tools::rustup().is_some() {
         repair_rust_toolchain(job, ctx, None)?;
+    }
+    // Every installer ran and Visual Studio still lacks a part (winget says the Build Tools are
+    // installed, #303): name the parts, so the player can add them in its installer.
+    let missing = crate::platform::build_tools_missing();
+    if !missing.is_empty() && !tools::detect().clt {
+        let parts = missing.join(", ");
+        return Err(msg!(
+            "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again."
+        ));
     }
     // On Linux the launcher installs only Rust (with curl or wget); Git and the C
     // compiler need the system's package manager, so say what to run when a tool is
