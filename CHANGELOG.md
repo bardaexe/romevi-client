@@ -9,6 +9,7 @@ The release notes for each tag are taken from the section for that version.
 - **Turkish:** the window now speaks Türkçe, chosen from the system language or under *Settings → Appearance → Language*. Any `tr` system language uses it (#279). The translation is machine-written; corrections from Turkish players are welcome.
 
 ### Fixed
+- **VIctory-NVIDIA stopping some seconds into play on Series X with DLSS on:** this release keeps the game's memory in an address range that can fill up while playing, and Series X with DLSS upscaling asks the most of it. The problem report named it only when the reservation itself was refused; when the commit failed instead (the game stopping on 0xe06d7363) it blamed the launch switches. It now names both, and says what avoids it until a release fixes it: Console profile set to Series S, DLSS off in the F1 menu, or Restore previous build.
 - **Taken-down projects:** an installed build of a project whose repository was taken down disappeared from the launcher, and *Show taken-down projects* showed nothing. The list left out every project whose repository GitHub no longer serves, and every taken-down one is among them. They now stay in the list marked Down: an installed copy keeps playing (it just can't be updated), and the switch lists the others.
 
 ## 2.1.1

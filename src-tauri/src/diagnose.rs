@@ -1303,6 +1303,16 @@ pub(crate) const DEVICE_REMOVED_TOKENS: &[&str] = &[
     "device removed",
 ];
 
+/// Whether `line` is VIctory-NVIDIA's title memory refused for want of room in the title's
+/// address window (Windows error 8): the reservation refused, or its commit failed. Its
+/// "no room at first" warning alone is not: the runtime may still find room after it.
+fn title_window_refused(line: &str) -> bool {
+    line.contains("os error 8")
+        && (line.contains("XMemVirtualAlloc refused")
+            || line.contains("victory_hle::modules::xmem")
+                && line.contains("committing virtual memory failed"))
+}
+
 /// Problems the game's own output shows, read after it stopped.
 pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
     from_log_ids(lines)
@@ -1386,19 +1396,35 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
     // (upstream issues #2081, #2112, #2141, #2150, #2167; PR #2133 fixes it). RAM and the page
     // file are fine there, and the release before starts. The Windows text is in the player's
     // language, so the English token and the error number are matched.
-    let xmem = lines.iter().any(|line| {
-        let line = line.as_ref();
-        line.contains("XMemVirtualAlloc refused") && line.contains("os error 8")
-    });
+    // The same window also fills up while playing: Series X with DLSS upscaling asks the most of
+    // it, and a later allocation is refused (`XMemVirtualAlloc refused`, a 0x80000003 stop) or
+    // its commit fails (`committing virtual memory failed`, a C++ exception 0xe06d7363). Series
+    // S, or DLSS off, leaves room. Told apart from the start by frames having been shown.
+    let xmem = lines.iter().any(|line| title_window_refused(line.as_ref()));
     if xmem {
-        found.push((LOG_XMEM_RESERVE, Finding {
-            title: msg_str!("This build could not reserve the game's memory at the start.").to_string(),
-            detail: msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.").to_string(),
-            fix: None,
-            heavy: false,
-            data: None,
-            advice: None,
-        }));
+        let playing = has(&["frame presented", "victory_gpu::frame_times"]);
+        let (title, detail) = if playing {
+            (
+                msg_str!("The game ran out of the memory range this build keeps for it."),
+                msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA keeps the game's memory in an address range that can fill up while playing, soonest on Series X with DLSS on. Until a release fixes it, set Console profile to Series S in the project's graphics settings, or turn DLSS off in the game's F1 menu, or use Restore previous build on the project."),
+            )
+        } else {
+            (
+                msg_str!("This build could not reserve the game's memory at the start."),
+                msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out."),
+            )
+        };
+        found.push((
+            LOG_XMEM_RESERVE,
+            Finding {
+                title: title.to_string(),
+                detail: detail.to_string(),
+                fix: None,
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
     }
     // The game's own crash reporter prints this when its code stops on an exception before
     // or while the title starts. The usual cause is an experimental switch (not when the
@@ -2196,6 +2222,52 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].title.contains("reserve the game's memory"));
         assert!(found[0].detail.contains("Restore previous build"));
+    }
+
+    #[test]
+    fn a_title_window_filled_while_playing_points_at_series_s_and_dlss() {
+        // Series X with DLSS on, some seconds in: a later reservation is refused.
+        let lines = vec![
+            "INFO victory_gpu::queue: frame presented (since the last line: draws and dispatches, and those run on the host) frame=2048 draws=1022 drawn=1022 dispatches=362 dispatched=362".to_string(),
+            "WARN victory_hle::modules::xmem: XMemVirtualAlloc: no room at first in the title's window size=2171535360 kind=0x42000 flags=0x23 error=Not enough memory resources are available to process this command. (os error 8) largest_free_mb=1577 free_runs=19 spare_given_back=false at=0x0".to_string(),
+            "WARN victory_hle::modules::xmem: XMemVirtualAlloc refused size=2171535360 kind=0x42000 flags=0x23 error=Not enough memory resources are available to process this command. (os error 8)".to_string(),
+            "VIctory: unhandled exception 0x80000003 at victory-image-0000.dll+0x5eb1fcc (breakpoint cc eb f8 cc)".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, LOG_XMEM_RESERVE);
+        assert!(found[0].1.title.contains("ran out of the memory range"));
+        assert!(found[0].1.detail.contains("Series S"));
+        assert!(found[0].1.detail.contains("DLSS"));
+    }
+
+    #[test]
+    fn a_failed_commit_in_the_title_window_is_the_same_problem_not_the_switches() {
+        // The commit fails instead, and the game stops on a C++ exception (0xe06d7363);
+        // the frame-time summary comes after the stop.
+        let lines = vec![
+            "WARN victory_hle::modules::xmem: XMemVirtualAlloc: no room at first in the title's window size=8294400 kind=0x203000 flags=0x3 error=Not enough memory resources are available to process this command. (os error 8) largest_free_mb=1 free_runs=3 spare_given_back=false at=0x0".to_string(),
+            "WARN victory_hle::modules::xmem: committing virtual memory failed len=8294400 error=Not enough memory resources are available to process this command. (os error 8)".to_string(),
+            "VIctory: unhandled exception 0xe06d7363 at KERNELBASE.dll+0xc73fa (C++ .H = 0x00000001 thrown)".to_string(),
+            "INFO victory_gpu::frame_times: frame times: 446 frames, median 1.4 ms, p95 2.1, p99 25.3, longest 219.3; 1 over 50 ms, 1 over 100 ms".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, LOG_XMEM_RESERVE);
+        assert!(found[0].1.detail.contains("Console profile"));
+    }
+
+    #[test]
+    fn room_found_after_a_first_miss_is_not_a_refusal() {
+        let lines = vec![
+            "WARN victory_hle::modules::xmem: XMemVirtualAlloc: no room at first in the title's window size=8294400 kind=0x203000 flags=0x3 error=Not enough memory resources are available to process this command. (os error 8) largest_free_mb=1 free_runs=3 spare_given_back=true at=0x0".to_string(),
+        ];
+        assert!(!from_log_ids(&lines)
+            .iter()
+            .any(|(id, _)| *id == LOG_XMEM_RESERVE));
+        assert!(!title_window_refused(
+            "committing virtual memory failed len=4096 (os error 1455)"
+        ));
     }
 
     #[test]
