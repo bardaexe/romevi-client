@@ -160,6 +160,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
+    own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
@@ -407,6 +408,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "play":
       return { next: "saves" }
+    case "open_own_launcher":
+      state.log = ["== Downloading the project's own launcher", "Getting VesperLauncher.exe from release v0.9.1.", "== Opening the project's own launcher"]
+      break
     case "fix":
       state.job = { repo: a.repo, stage: "Fix and verify" }
       state.log = [
