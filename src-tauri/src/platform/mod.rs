@@ -625,6 +625,20 @@ pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {
     }
 }
 
+/// The Visual Studio Installer and its command line (for [`run_setup`]) that add the C++
+/// tools and the Windows SDK to a Visual Studio install already on this PC (Windows). None
+/// elsewhere, and on Windows when no Visual Studio install is there.
+pub(crate) fn build_tools_modify() -> Option<(PathBuf, String)> {
+    #[cfg(windows)]
+    {
+        windows::build_tools_modify()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Whether `path` is something that can be started: a file, or a `.app` bundle.
 pub(crate) fn is_program(path: &Path) -> bool {
     path.is_file() || (path.extension().is_some_and(|ext| ext == "app") && path.is_dir())

@@ -3278,6 +3278,15 @@ fn build_project(
     // Cargo's output.
     let victory = rust_project::victory_program(&metadata)
         .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
+    // VIctory games are Windows-only (their code calls Windows' own libraries): off Windows
+    // the build would end in dozens of compile errors (#255, #263), so it is not started.
+    if victory.is_some() && !cfg!(windows) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(WINDOWS_ONLY_PROJECT.to_owned());
+        return Err(WINDOWS_ONLY_PROJECT.to_owned());
+    }
     let profile = if victory.is_some() {
         detect_build_profile(&workspace)
     } else {
@@ -3864,7 +3873,38 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if has("unable to find library -lgcc") || has("cannot find -lgcc") {
         return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
     }
+    // A MinGW (-gnu) Rust toolchain without MinGW's own tools: no gcc for build scripts, no
+    // dlltool for the windows crates (#277).
+    if mingw_tools_missing(log) {
+        return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
+    }
+    // The C++ build tools' linker without their C runtime libraries (#268).
+    if cpp_libraries_missing(log) {
+        return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
+    }
     None
+}
+
+/// Whether a build log shows a MinGW toolchain whose gcc or dlltool is not installed (#277).
+fn mingw_tools_missing(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        (line.contains("failed to find tool") && line.contains("gcc"))
+            || line.contains("error calling dlltool")
+            || (line.contains("dlltool") && line.contains("program not found"))
+    })
+}
+
+/// Whether a build log has the linker's LNK1104 error for a library of the C++ build tools'
+/// C runtime (`msvcrt.lib`, `vcruntime.lib`, `libcmt.lib`, `msvcprt.lib`) (#268).
+fn cpp_libraries_missing(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.contains("lnk1104")
+            && ["msvcrt.lib", "vcruntime.lib", "libcmt.lib", "msvcprt.lib"]
+                .iter()
+                .any(|lib| line.contains(lib))
+    })
 }
 
 /// Whether a failed build's log shows Windows refusing Cargo's download folder (#246).
@@ -4072,6 +4112,21 @@ fn build_failures_with_a_known_cause_are_explained() {
     // #166
     let gnu = lines("  = note: lld: error: unable to find library -lgcc_eh\n          lld: error: unable to find library -lgcc");
     assert!(build_failure_hint(&gnu).unwrap().contains("MinGW"));
+    // #277: MinGW's gcc and dlltool are not installed.
+    let no_mingw = lines("  error occurred in cc-rs: failed to find tool \"gcc.exe\": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)\nwarning: build failed, waiting for other jobs to finish...\nerror: error calling dlltool 'dlltool.exe': program not found\nerror: could not compile `windows-sys` (lib) due to 1 previous error");
+    assert!(build_failure_hint(&no_mingw).unwrap().contains("dlltool"));
+    assert!(mingw_tools_missing(&lines(
+        "error: error calling dlltool 'dlltool.exe': program not found"
+    )));
+    assert!(!mingw_tools_missing(&lines(
+        "warning: unused variable: `gcc`"
+    )));
+    // #268: the linker without the C runtime's libraries.
+    let no_crt = lines("  = note: some arguments are omitted. use `--verbose` to show all linker arguments\n  = note: LINK : fatal error LNK1104: cannot open file 'msvcrt.lib'");
+    assert!(build_failure_hint(&no_crt).unwrap().contains("LNK1104"));
+    assert!(!cpp_libraries_missing(&lines(
+        "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
+    )));
     // #208: the Windows SDK, in any language of the linker's text.
     let sdk = lines(
         "  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"",
@@ -5528,6 +5583,17 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
             return Ok(());
         }
     }
+    // Visual Studio is there without the C++ libraries or the Windows SDK (#268, #87):
+    // its own installer adds them; winget would report the Build Tools as installed.
+    if !have.clt {
+        if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
+            add_build_tools_parts(job, ctx, &installer, &arguments);
+            have = tools::detect();
+            if have.ready() {
+                return Ok(());
+            }
+        }
+    }
     let steps = tools::install_steps(&have);
     if steps.is_empty() && cfg!(all(unix, not(target_os = "macos"))) {
         return Err(tools::LINUX_PACKAGES_HINT.to_string());
@@ -5574,6 +5640,34 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
         }
     }
     Ok(())
+}
+
+/// Adds the missing C++ tools to the Visual Studio install on this PC with its own installer
+/// (Windows asks for permission). A failure is logged; the look-again decides.
+fn add_build_tools_parts(job: &Arc<Mutex<Job>>, ctx: &Ctx, installer: &Path, arguments: &str) {
+    let what = tools::BUILD_TOOLS;
+    stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
+    job.lock().unwrap().log.push(format!(
+        "Visual Studio is installed without the C++ libraries or the Windows SDK; adding them: {} {arguments}",
+        installer.display()
+    ));
+    match crate::platform::run_setup(installer, arguments) {
+        // 3010: done, a restart of Windows is needed to finish.
+        Ok(0 | 3010) => {
+            // The installer can hand the work to its own window and return first.
+            if !tools::wait_until_installed(what, 600) {
+                job.lock().unwrap().log.push(
+                    "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
+                );
+            }
+        }
+        Ok(code) => job.lock().unwrap().log.push(format!(
+            "The Visual Studio Installer ended with code {code}."
+        )),
+        Err(error) => job.lock().unwrap().log.push(format!(
+            "Could not start the Visual Studio Installer: {error}"
+        )),
+    }
 }
 
 /// One winget install. "Already installed" is not a failure (the look-again decides), and
@@ -7589,22 +7683,45 @@ fn run_elevated(
         Err(format!("{name} ended with {status}"))
     }
 }
+/// Why a VIctory project, or another one whose code needs Windows' own libraries, cannot be
+/// built off Windows: the games are Windows-only.
+const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
 
 /// The line the log gets when a build failed because the project's code uses a crate
-/// that only builds for Windows (`windows_sys`): the games are Windows-only, so the
-/// project cannot be built on this system. None on Windows, or when the log does not
-/// show that error.
+/// that only builds for Windows (`windows_sys`, `windows`, `winapi`): the games are
+/// Windows-only, so the project cannot be built on this system. None on Windows, or when
+/// the log does not show that error.
 fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     if windows {
         return None;
     }
-    let names_windows_crate = lines.iter().any(|line| {
-        line.contains("`windows_sys`")
-            && (line.contains("cannot find") || line.contains("unresolved"))
-    });
-    names_windows_crate.then_some(
-        "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.",
-    )
+    lines
+        .iter()
+        .any(|line| names_missing_windows_crate(line))
+        .then_some(WINDOWS_ONLY_PROJECT)
+}
+
+/// Whether a compiler error line says a Windows crate, or a path in one, is not there:
+/// "cannot find module or crate `windows_sys`", "unresolved import `windows::Win32`",
+/// "failed to resolve: use of undeclared crate or module `winapi`" (#255, #263).
+fn names_missing_windows_crate(line: &str) -> bool {
+    const CRATES: [&str; 4] = ["windows_sys", "windows", "winapi", "windows_core"];
+    const MISSING: [&str; 6] = [
+        "cannot find",
+        "could not find",
+        "unresolved",
+        "undeclared",
+        "failed to resolve",
+        "unlinked crate",
+    ];
+    if !MISSING.iter().any(|needle| line.contains(needle)) {
+        return false;
+    }
+    // Each `quoted` name in the line, and the crate it starts with.
+    line.split('`')
+        .skip(1)
+        .step_by(2)
+        .any(|name| CRATES.contains(&name.split("::").next().unwrap_or_default()))
 }
 
 impl App {
@@ -7765,5 +7882,24 @@ mod windows_only_hint_tests {
         // An ordinary build failure gets no hint.
         let other = vec!["error[E0425]: cannot find function `host_resource`".to_string()];
         assert!(windows_only_hint(&other, false).is_none());
+        // #255: other rustc wordings, and the `windows` crate.
+        for line in [
+            "error[E0432]: unresolved import `windows_sys`",
+            "error[E0432]: unresolved import `windows::Win32::Graphics::Direct3D12`",
+            "error[E0433]: failed to resolve: use of undeclared crate or module `windows_sys`",
+            "error[E0433]: failed to resolve: use of unresolved module or unlinked crate `windows`",
+            "error[E0433]: failed to resolve: could not find `Win32` in `windows_sys`",
+        ] {
+            assert!(
+                windows_only_hint(&[line.to_string()], false).is_some(),
+                "{line}"
+            );
+        }
+        // A crate whose name only starts like one of them is not one.
+        let similar = vec!["error[E0432]: unresolved import `windows_shim`".to_string()];
+        assert!(windows_only_hint(&similar, false).is_none());
+        // Naming the crate without an error is not one either.
+        let fine = vec!["   Compiling windows-sys v0.59.0 (`windows_sys`)".to_string()];
+        assert!(windows_only_hint(&fine, false).is_none());
     }
 }
