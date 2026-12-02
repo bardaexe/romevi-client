@@ -734,6 +734,8 @@ pub(crate) struct Job {
     omitted_log_lines: usize,
     imported_project: Option<Project>,
     removed_archive: Option<String>,
+    /// The project whose download found its repository taken down (#282).
+    taken_down: Option<String>,
     import_error: Option<String>,
     failed: bool,
     /// The process running now, while the player may stop it (a warm-up).
@@ -1037,6 +1039,8 @@ pub(crate) struct App {
     pub(crate) system: Arc<Mutex<Option<crate::system::SystemInfo>>>,
     /// The system's languages in order of preference, as the window reported them.
     pub(crate) system_languages: Vec<String>,
+    /// Projects whose download found the repository taken down this session (#282), by key.
+    taken_down: std::collections::BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -1516,6 +1520,19 @@ fn repo_state(p: &Project) -> RepoState {
             remote_head(p)
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+    }
+}
+
+/// The note on a project whose download found its repository taken down. Settings only; the window shows its own wording.
+const TAKEN_DOWN_NOTE: &str = "Its repository was taken down after a DMCA notice.";
+
+/// Marks the projects whose repository a download found taken down (`gone`, by key),
+/// unless the list already says why they are down.
+fn mark_taken_down(projects: &mut [Project], gone: &std::collections::BTreeSet<String>) {
+    for p in projects {
+        if p.listing.nuked.is_none() && gone.contains(&project_key(&p.repo)) {
+            p.listing.nuked = Some(TAKEN_DOWN_NOTE.into());
+        }
     }
 }
 
@@ -2301,7 +2318,7 @@ impl App {
                 let archive_hash = crate::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
-                let executable = match build_zip::extract(&input, &folder)? {
+                let executable = match build_zip::extract(&input, &folder, &[name.as_str()])? {
                     build_zip::Extracted::Program(exe) => Some(exe),
                     build_zip::Extracted::Source => {
                         let is_victory = cargo_workspace(&folder).is_ok_and(|workspace| {
@@ -2404,6 +2421,7 @@ impl App {
             reported_cache: Mutex::new(std::collections::HashMap::new()),
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
+            taken_down: Default::default(),
         }
     }
 
@@ -2526,6 +2544,7 @@ impl App {
         let mut v: Vec<Project> = self.saved.custom.clone();
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
+        mark_taken_down(&mut v, &self.taken_down);
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -3098,23 +3117,40 @@ fn install(
             .unwrap()
             .log
             .push(format!("The launcher cannot build this project: {why}."));
-        match release_for(job, p, l) {
+        let lookup_failed = match release_for(job, p, l) {
             Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
-            Ok(None) => {}
-            Err(error) => job
-                .lock()
-                .unwrap()
-                .log
-                .push(format!("Could not look at its release: {error}")),
-        }
-        if let Err(error) = cargo_workspace(&dir) {
-            // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
-            if let Some(program) = repo_program(p, &dir) {
-                return install_repo_program(job, ctx, p, updating, &dir, &program);
+            Ok(None) => None,
+            Err(error) => {
+                job.lock()
+                    .unwrap()
+                    .log
+                    .push(format!("Could not look at its release: {error}"));
+                Some(error)
             }
-            return Err(format!(
-                "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
-            ));
+        };
+        match cargo_workspace(&dir) {
+            Err(error) => {
+                // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
+                if let Some(program) = repo_program(p, &dir) {
+                    return install_repo_program(job, ctx, p, updating, &dir, &program);
+                }
+                return Err(format!(
+                    "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
+                ));
+            }
+            // A Tauri app missing what only its release has: building it can only fail with
+            // Tauri's "resource path doesn't exist" (#262, #286, #291). Say why instead.
+            Ok(_) if why.contains("Tauri app") => {
+                return Err(match lookup_failed {
+                    Some(error) => format!(
+                        "The launcher cannot build this project ({why}), and its GitHub release could not be read: {error}. Press Install again in a few minutes."
+                    ),
+                    None => format!(
+                        "The launcher cannot build this project ({why}), and its GitHub release has no download for this PC."
+                    ),
+                });
+            }
+            Ok(_) => {}
         }
     }
     stage(
@@ -3259,6 +3295,15 @@ fn build_project(
     // Cargo's output.
     let victory = rust_project::victory_program(&metadata)
         .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
+    // VIctory games are Windows-only (their code calls Windows' own libraries): off Windows
+    // the build would end in dozens of compile errors (#255, #263), so it is not started.
+    if victory.is_some() && !cfg!(windows) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(WINDOWS_ONLY_PROJECT.to_owned());
+        return Err(WINDOWS_ONLY_PROJECT.to_owned());
+    }
     let profile = if victory.is_some() {
         detect_build_profile(&workspace)
     } else {
@@ -3352,7 +3397,15 @@ fn release_for(
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().log.push(line);
-    let Some(found) = release::latest(&repo)? else {
+    let latest = release::latest(&repo);
+    if latest
+        .as_ref()
+        .is_err_and(|error| error == release::TAKEN_DOWN)
+    {
+        let mut j = job.lock().unwrap();
+        j.taken_down = j.repo.clone();
+    }
+    let Some(found) = latest? else {
         say(format!("{repo} has no GitHub release."));
         return Ok(None);
     };
@@ -3380,16 +3433,21 @@ fn release_for(
     Ok(Some((found, asset, kind)))
 }
 
-/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
-fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
-    let repo_name = repo_link_parts(&p.repo)
+/// The last part of `p`'s repo link: `OpenScarlett` for `californiaAlmonds/OpenScarlett`.
+fn repo_name(p: &Project) -> String {
+    repo_link_parts(&p.repo)
         .0
         .trim_end_matches('/')
         .trim_end_matches(".git")
         .rsplit('/')
         .next()
         .unwrap_or_default()
-        .to_owned();
+        .to_owned()
+}
+
+/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
+fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
+    let repo_name = repo_name(p);
     let pc = release::Pc::this(None);
     release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
 }
@@ -3708,7 +3766,9 @@ fn install_file(
             if app.exists() {
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
             }
-            match build_zip::extract(file, &app)? {
+            let repo_name = repo_name(p);
+            let names = [repo_name.as_str(), p.name.as_str(), asset_name];
+            match build_zip::extract(file, &app, &names)? {
                 build_zip::Extracted::Program(exe) => exe,
                 build_zip::Extracted::Source if source.is_some() => return Ok(false),
                 build_zip::Extracted::Source => {
@@ -3830,7 +3890,38 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if has("unable to find library -lgcc") || has("cannot find -lgcc") {
         return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
     }
+    // A MinGW (-gnu) Rust toolchain without MinGW's own tools: no gcc for build scripts, no
+    // dlltool for the windows crates (#277).
+    if mingw_tools_missing(log) {
+        return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
+    }
+    // The C++ build tools' linker without their C runtime libraries (#268).
+    if cpp_libraries_missing(log) {
+        return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
+    }
     None
+}
+
+/// Whether a build log shows a MinGW toolchain whose gcc or dlltool is not installed (#277).
+fn mingw_tools_missing(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        (line.contains("failed to find tool") && line.contains("gcc"))
+            || line.contains("error calling dlltool")
+            || (line.contains("dlltool") && line.contains("program not found"))
+    })
+}
+
+/// Whether a build log has the linker's LNK1104 error for a library of the C++ build tools'
+/// C runtime (`msvcrt.lib`, `vcruntime.lib`, `libcmt.lib`, `msvcprt.lib`) (#268).
+fn cpp_libraries_missing(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.contains("lnk1104")
+            && ["msvcrt.lib", "vcruntime.lib", "libcmt.lib", "msvcprt.lib"]
+                .iter()
+                .any(|lib| line.contains(lib))
+    })
 }
 
 /// Whether a failed build's log shows Windows refusing Cargo's download folder (#246).
@@ -4038,6 +4129,21 @@ fn build_failures_with_a_known_cause_are_explained() {
     // #166
     let gnu = lines("  = note: lld: error: unable to find library -lgcc_eh\n          lld: error: unable to find library -lgcc");
     assert!(build_failure_hint(&gnu).unwrap().contains("MinGW"));
+    // #277: MinGW's gcc and dlltool are not installed.
+    let no_mingw = lines("  error occurred in cc-rs: failed to find tool \"gcc.exe\": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)\nwarning: build failed, waiting for other jobs to finish...\nerror: error calling dlltool 'dlltool.exe': program not found\nerror: could not compile `windows-sys` (lib) due to 1 previous error");
+    assert!(build_failure_hint(&no_mingw).unwrap().contains("dlltool"));
+    assert!(mingw_tools_missing(&lines(
+        "error: error calling dlltool 'dlltool.exe': program not found"
+    )));
+    assert!(!mingw_tools_missing(&lines(
+        "warning: unused variable: `gcc`"
+    )));
+    // #268: the linker without the C runtime's libraries.
+    let no_crt = lines("  = note: some arguments are omitted. use `--verbose` to show all linker arguments\n  = note: LINK : fatal error LNK1104: cannot open file 'msvcrt.lib'");
+    assert!(build_failure_hint(&no_crt).unwrap().contains("LNK1104"));
+    assert!(!cpp_libraries_missing(&lines(
+        "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
+    )));
     // #208: the Windows SDK, in any language of the linker's text.
     let sdk = lines(
         "  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"",
@@ -4097,6 +4203,48 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
     };
     let error = run_download_with(&job, &ctx, lasting, || {}, &[0, 0]).unwrap_err();
     assert!(!error.contains("times"), "{error}");
+    assert!(error.contains("no longer available"), "{error}");
+    assert!(job.lock().unwrap().taken_down.is_none());
+    // A DMCA takedown (#282): told plainly, tried once, and the project marked taken down.
+    job.lock().unwrap().repo = Some("owner/gone".into());
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let dmca = || {
+        tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args([
+                "/C",
+                "echo remote: Repository unavailable due to DMCA takedown. 1>&2 && echo fatal: The requested URL returned error: 403 1>&2 && exit 128",
+            ]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args([
+                "-c",
+                "echo 'remote: Repository unavailable due to DMCA takedown.' >&2; echo 'fatal: The requested URL returned error: 403' >&2; exit 128",
+            ]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let error = run_download_with(&job, &ctx, dmca, || {}, &[0, 0]).unwrap_err();
+    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(error, release::TAKEN_DOWN);
+    assert!(!error.contains("exit code"), "{error}");
+    assert_eq!(
+        job.lock().unwrap().taken_down.as_deref(),
+        Some("owner/gone")
+    );
+}
+
+#[test]
+fn a_taken_down_download_marks_its_project_down() {
+    let mut projects = vec![listed_project("Owner/Gone"), listed_project("owner/fine")];
+    let gone = std::iter::once(project_key("owner/gone")).collect();
+    mark_taken_down(&mut projects, &gone);
+    assert_eq!(projects[0].listing.nuked.as_deref(), Some(TAKEN_DOWN_NOTE));
+    assert!(projects[1].listing.nuked.is_none());
 }
 
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
@@ -5452,6 +5600,17 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
             return Ok(());
         }
     }
+    // Visual Studio is there without the C++ libraries or the Windows SDK (#268, #87):
+    // its own installer adds them; winget would report the Build Tools as installed.
+    if !have.clt {
+        if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
+            add_build_tools_parts(job, ctx, &installer, &arguments);
+            have = tools::detect();
+            if have.ready() {
+                return Ok(());
+            }
+        }
+    }
     let steps = tools::install_steps(&have);
     if steps.is_empty() && cfg!(all(unix, not(target_os = "macos"))) {
         return Err(tools::LINUX_PACKAGES_HINT.to_string());
@@ -5498,6 +5657,34 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
         }
     }
     Ok(())
+}
+
+/// Adds the missing C++ tools to the Visual Studio install on this PC with its own installer
+/// (Windows asks for permission). A failure is logged; the look-again decides.
+fn add_build_tools_parts(job: &Arc<Mutex<Job>>, ctx: &Ctx, installer: &Path, arguments: &str) {
+    let what = tools::BUILD_TOOLS;
+    stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
+    job.lock().unwrap().log.push(format!(
+        "Visual Studio is installed without the C++ libraries or the Windows SDK; adding them: {} {arguments}",
+        installer.display()
+    ));
+    match crate::platform::run_setup(installer, arguments) {
+        // 3010: done, a restart of Windows is needed to finish.
+        Ok(0 | 3010) => {
+            // The installer can hand the work to its own window and return first.
+            if !tools::wait_until_installed(what, 600) {
+                job.lock().unwrap().log.push(
+                    "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
+                );
+            }
+        }
+        Ok(code) => job.lock().unwrap().log.push(format!(
+            "The Visual Studio Installer ended with code {code}."
+        )),
+        Err(error) => job.lock().unwrap().log.push(format!(
+            "Could not start the Visual Studio Installer: {error}"
+        )),
+    }
 }
 
 /// One winget install. "Already installed" is not a failure (the look-again decides), and
@@ -5746,36 +5933,130 @@ fn free_bytes(dir: &Path) -> Option<u64> {
     crate::platform::free_bytes(dir)
 }
 
-fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
-    let ws = workspace();
-    let before = free_bytes(&ws);
-    let keep = slug(&p.repo);
-    let mut freed = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(cache_root()) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name == keep || name == "agility" || !entry.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
+/// What freeing space removed and what it left: (removed, skipped with the reason).
+type Freed = (Vec<String>, Vec<(String, String)>);
+
+/// Removes the other projects' cache folders under `root`, best effort: a folder whose
+/// game runs (`running`) is left alone, and one that cannot be removed (in use, access
+/// denied) is skipped and the next one tried. Nothing here stops a program.
+fn free_other_caches(
+    root: &Path,
+    keep: &str,
+    running: &dyn Fn(&str) -> bool,
+    remove: &dyn Fn(&Path) -> std::io::Result<()>,
+    log: &dyn Fn(String),
+) -> Freed {
+    let (mut removed, mut skipped) = (Vec::new(), Vec::new());
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return (removed, skipped);
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| !name.eq_ignore_ascii_case(keep) && name != "agility")
+        .collect();
+    names.sort();
+    for name in names {
+        if running(&name) {
+            log(format!("Kept the cache of {name}: its game is running."));
+            skipped.push((name, "its game is running".to_string()));
+            continue;
+        }
+        let dir = root.join(&name);
+        clear_read_only(&dir);
+        match remove(&dir) {
+            Ok(()) => removed.push(name),
+            Err(_) if !dir.exists() => removed.push(name),
+            Err(error) => {
+                log(format!("Skipped the cache of {name}: {error}"));
+                skipped.push((name, error.to_string()));
             }
-            remove_tree_forcibly(&entry.path(), &|line| job.lock().unwrap().log.push(line))?;
-            freed.push(name);
         }
     }
-    let Some(after) = free_bytes(&ws) else {
-        return Ok(format!("Removed {} old shader cache(s).", freed.len()));
+    (removed, skipped)
+}
+
+/// Whether a program runs from `name`'s install or build folder.
+fn game_running_from(name: &str) -> bool {
+    let ws = workspace();
+    [ws.join("repos").join(name), ws.join("target").join(name)]
+        .iter()
+        .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
+}
+
+fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+    let ws = workspace();
+    let (removed, skipped) = free_other_caches(
+        &cache_root(),
+        &slug(&p.repo),
+        &game_running_from,
+        &|dir| std::fs::remove_dir_all(dir),
+        &|line| job.lock().unwrap().log.push(line),
+    );
+    let kept = if skipped.is_empty() {
+        String::new()
+    } else {
+        format!(" {} in use were left alone.", skipped.len())
     };
-    let minimum = 6 * 1024 * 1024 * 1024u64;
-    if after < minimum && before.is_some_and(|before| after <= before) {
+    let Some(after) = free_bytes(&ws) else {
+        return Ok(format!(
+            "Removed {} old shader cache(s).{kept}",
+            removed.len()
+        ));
+    };
+    let gb = after as f64 / 1024.0 / 1024.0 / 1024.0;
+    if after < 6 * 1024 * 1024 * 1024u64 {
         return Err(format!(
-            "the install drive still has only {:.1} GB free.",
-            after as f64 / 1024.0 / 1024.0 / 1024.0
+            "removed {} old shader cache(s), but the install drive still has only {gb:.1} GB free.{kept} Free space on it, then run Fix and verify again.",
+            removed.len()
         ));
     }
     Ok(format!(
-        "Removed {} old shader cache(s); the install drive now has {:.1} GB free.",
-        freed.len(),
-        after as f64 / 1024.0 / 1024.0 / 1024.0
+        "Removed {} old shader cache(s); the install drive now has {gb:.1} GB free.{kept}",
+        removed.len()
     ))
+}
+
+#[test]
+fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
+    let root = std::env::temp_dir().join(format!("vilauncher-free-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for name in ["mine", "agility", "busy", "playing", "old"] {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("shaders.bin"), b"x").unwrap();
+    }
+    let lines = Mutex::new(Vec::new());
+    let (removed, skipped) = free_other_caches(
+        &root,
+        "MINE",
+        &|name| name == "playing",
+        &|dir| {
+            if dir.ends_with("busy") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "Access is denied. (os error 5)",
+                ))
+            } else {
+                std::fs::remove_dir_all(dir)
+            }
+        },
+        &|line| lines.lock().unwrap().push(line),
+    );
+    assert_eq!(removed, ["old"]);
+    assert_eq!(
+        skipped
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["busy", "playing"]
+    );
+    for name in ["mine", "agility", "busy", "playing"] {
+        assert!(root.join(name).is_dir(), "{name} must stay");
+    }
+    assert!(!root.join("old").exists());
+    assert_eq!(lines.lock().unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Sets `K=V` lines in a switch block, replacing an existing value of the same name.
@@ -6059,6 +6340,7 @@ fn run_fixes(
     }
     let mut tried = 0;
     let mut failures = Vec::new();
+    let without_game = runs_without_game(p, l);
     for finding in &findings {
         if finding.heavy && !all {
             job.lock().unwrap().log.push(format!(
@@ -6067,12 +6349,13 @@ fn run_fixes(
             ));
             continue;
         }
-        // A standalone program can run without the game folder, and without the Agility
-        // SDK when it does not name it; the others cannot.
-        if p.runs_standalone()
-            && (finding.fix == Some(diagnose::FIX_GAME_FILES)
-                || (finding.fix == Some(diagnose::FIX_AGILITY)
-                    && !diagnose::exe_names_agility(&exe)))
+        // A standalone program can run without the game folder, unless it is started the
+        // VIctory way with the game; and without the Agility SDK when it does not name it.
+        // The others cannot.
+        if (without_game && finding.fix == Some(diagnose::FIX_GAME_FILES))
+            || (p.runs_standalone()
+                && finding.fix == Some(diagnose::FIX_AGILITY)
+                && !diagnose::exe_names_agility(&exe))
         {
             continue;
         }
@@ -6707,6 +6990,37 @@ fn standalone_program(p: &Project) -> Result<PathBuf, String> {
     Ok(target_dir(&p.repo).join(exe))
 }
 
+/// How a standalone project starts: whether it is a VIctory fork shipped under another name,
+/// and the `run` command of another program, when it has one.
+fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
+    // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
+    // not run bare: it exports the Agility symbols and has a `run` command.
+    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
+    // Another program the player gave no arguments of their own to: its `run` command, when it
+    // has one, says how it starts a game. Run bare, such a program only prints its help and
+    // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
+    let cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
+        standalone_program(p)
+            .ok()
+            .map(|exe| crate::platform::program_for(&exe).0)
+            .filter(|exe| {
+                std::fs::read(exe).is_ok_and(|bytes| start_fixes::names_console_titles(&bytes))
+            })
+            .and_then(|exe| victory_help(&exe, "run"))
+            .and_then(|help| start_fixes::run_cli(&help))
+    } else {
+        None
+    };
+    (fork, cli)
+}
+
+/// A standalone program that starts without the game folder: not a fork, and no `run`
+/// command that is given the game (#285, #292: vesper was started with a game program that
+/// the skipped game-files check would have found missing).
+fn runs_without_game(p: &Project, l: &Launch) -> bool {
+    p.runs_standalone() && standalone_start(p, l) == (false, None)
+}
+
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 fn play(
     job: &Arc<Mutex<Job>>,
@@ -6722,24 +7036,7 @@ fn play(
             switches: l.extra.clone(),
             agility: None,
         }));
-    // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
-    // not run bare: it exports the Agility symbols and has a `run` command.
-    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
-    // Another program the player gave no arguments of their own to: its `run` command, when it
-    // has one, says how it starts a game. Run bare, such a program only prints its help and
-    // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
-    let standalone_cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
-        standalone_program(p)
-            .ok()
-            .map(|exe| crate::platform::program_for(&exe).0)
-            .filter(|exe| {
-                std::fs::read(exe).is_ok_and(|bytes| start_fixes::names_console_titles(&bytes))
-            })
-            .and_then(|exe| victory_help(&exe, "run"))
-            .and_then(|help| start_fixes::run_cli(&help))
-    } else {
-        None
-    };
+    let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
     if fork_run {
         job.lock().unwrap().log.push(
@@ -7040,6 +7337,9 @@ fn run_download_with(
         let (result, lines) = run_logged(job, ctx, &mut make());
         let error = match result {
             Ok(()) => return Ok(()),
+            Err(_) if tools::repository_gone(&lines).is_some() => {
+                return Err(repository_gone_error(job, &lines))
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
@@ -7056,6 +7356,22 @@ fn run_download_with(
         ctx.request_repaint();
         before_retry();
         std::thread::sleep(std::time::Duration::from_secs(wait));
+    }
+}
+
+/// The player's answer to a download whose repository is gone (#282), in place of git's
+/// exit code. A takedown also marks the job's project taken down for this session, so the
+/// list shows it as such and Install is not offered again.
+fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
+    match tools::repository_gone(lines) {
+        Some(tools::RepoGone::TakenDown) => {
+            let mut j = job.lock().unwrap();
+            j.taken_down = j.repo.clone();
+            release::TAKEN_DOWN.into()
+        }
+        _ => msg!(
+            "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded."
+        ),
     }
 }
 
@@ -7211,9 +7527,14 @@ fn run_with_output(
     }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
-    let mut child = c
-        .spawn()
-        .map_err(|e| format!("could not start {:?}: {e}", c.get_program()))?;
+    let mut child = match c.spawn() {
+        Ok(child) => child,
+        // A program that asks for administrator rights (FurrVI's launcher, issue #267).
+        Err(error) if crate::platform::needs_elevation(&error) => {
+            return run_elevated(job, c, spawned);
+        }
+        Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
+    };
     spawned(child.id());
     {
         // What this start of a Play was given, for its session record.
@@ -7342,21 +7663,82 @@ fn run_with_output(
     Err(format!("{:?} ended with {status}", c.get_program()))
 }
 
+/// Starts `c`'s program as administrator, after Windows asks the player (it refused a plain
+/// start with "requires elevation"), and waits for it. Its output does not reach the log.
+fn run_elevated(
+    job: &Arc<Mutex<Job>>,
+    c: &Command,
+    spawned: impl FnOnce(u32),
+) -> Result<(), String> {
+    let name = Path::new(c.get_program())
+        .file_name()
+        .unwrap_or(c.get_program())
+        .to_string_lossy()
+        .into_owned();
+    job.lock().unwrap().log.push(format!(
+        "{name} asks for administrator rights: starting it through Windows' administrator prompt. Its output is not shown here."
+    ));
+    let status = crate::platform::run_elevated(c, spawned)
+        .map_err(|error| format!("could not start {name} as administrator: {error}"))?
+        .ok_or_else(|| {
+            msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.")
+        })?;
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
+        if let Some(session) = j.session.as_mut() {
+            session.process_ended(Some(status), by_launcher, Default::default());
+        }
+        if let Some(session) = &j.session {
+            let summary = session.summary();
+            j.log.push(summary);
+        }
+    }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{name} ended with {status}"))
+    }
+}
+/// Why a VIctory project, or another one whose code needs Windows' own libraries, cannot be
+/// built off Windows: the games are Windows-only.
+const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
+
 /// The line the log gets when a build failed because the project's code uses a crate
-/// that only builds for Windows (`windows_sys`): the games are Windows-only, so the
-/// project cannot be built on this system. None on Windows, or when the log does not
-/// show that error.
+/// that only builds for Windows (`windows_sys`, `windows`, `winapi`): the games are
+/// Windows-only, so the project cannot be built on this system. None on Windows, or when
+/// the log does not show that error.
 fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     if windows {
         return None;
     }
-    let names_windows_crate = lines.iter().any(|line| {
-        line.contains("`windows_sys`")
-            && (line.contains("cannot find") || line.contains("unresolved"))
-    });
-    names_windows_crate.then_some(
-        "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.",
-    )
+    lines
+        .iter()
+        .any(|line| names_missing_windows_crate(line))
+        .then_some(WINDOWS_ONLY_PROJECT)
+}
+
+/// Whether a compiler error line says a Windows crate, or a path in one, is not there:
+/// "cannot find module or crate `windows_sys`", "unresolved import `windows::Win32`",
+/// "failed to resolve: use of undeclared crate or module `winapi`" (#255, #263).
+fn names_missing_windows_crate(line: &str) -> bool {
+    const CRATES: [&str; 4] = ["windows_sys", "windows", "winapi", "windows_core"];
+    const MISSING: [&str; 6] = [
+        "cannot find",
+        "could not find",
+        "unresolved",
+        "undeclared",
+        "failed to resolve",
+        "unlinked crate",
+    ];
+    if !MISSING.iter().any(|needle| line.contains(needle)) {
+        return false;
+    }
+    // Each `quoted` name in the line, and the crate it starts with.
+    line.split('`')
+        .skip(1)
+        .step_by(2)
+        .any(|name| CRATES.contains(&name.split("::").next().unwrap_or_default()))
 }
 
 impl App {
@@ -7517,5 +7899,24 @@ mod windows_only_hint_tests {
         // An ordinary build failure gets no hint.
         let other = vec!["error[E0425]: cannot find function `host_resource`".to_string()];
         assert!(windows_only_hint(&other, false).is_none());
+        // #255: other rustc wordings, and the `windows` crate.
+        for line in [
+            "error[E0432]: unresolved import `windows_sys`",
+            "error[E0432]: unresolved import `windows::Win32::Graphics::Direct3D12`",
+            "error[E0433]: failed to resolve: use of undeclared crate or module `windows_sys`",
+            "error[E0433]: failed to resolve: use of unresolved module or unlinked crate `windows`",
+            "error[E0433]: failed to resolve: could not find `Win32` in `windows_sys`",
+        ] {
+            assert!(
+                windows_only_hint(&[line.to_string()], false).is_some(),
+                "{line}"
+            );
+        }
+        // A crate whose name only starts like one of them is not one.
+        let similar = vec!["error[E0432]: unresolved import `windows_shim`".to_string()];
+        assert!(windows_only_hint(&similar, false).is_none());
+        // Naming the crate without an error is not one either.
+        let fine = vec!["   Compiling windows-sys v0.59.0 (`windows_sys`)".to_string()];
+        assert!(windows_only_hint(&fine, false).is_none());
     }
 }

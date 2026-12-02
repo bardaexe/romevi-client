@@ -422,6 +422,52 @@ pub fn transient_network_error<S: AsRef<str>>(lines: &[S]) -> bool {
     })
 }
 
+/// Why a git download can never work: the host took the repository down or it is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RepoGone {
+    /// Taken down after a legal notice (GitHub's "unavailable due to DMCA takedown", HTTP 451).
+    TakenDown,
+    /// Not found, disabled, or refused (HTTP 404 or 403): removed, made private or blocked.
+    Removed,
+}
+
+/// Whether a failed git download says the repository itself is gone (#282). Read before
+/// [`transient_network_error`] matters: none of these is passing, so none is tried again.
+pub fn repository_gone<S: AsRef<str>>(lines: &[S]) -> Option<RepoGone> {
+    const TAKEN_DOWN: [&str; 3] = [
+        "dmca",
+        "unavailable for legal reasons",
+        "returned error: 451",
+    ];
+    const REMOVED: [&str; 5] = [
+        "repository not found",
+        "repository unavailable",
+        "access to this repository has been disabled",
+        "returned error: 404",
+        "returned error: 403",
+    ];
+    let lower: Vec<String> = lines
+        .iter()
+        .map(|line| line.as_ref().to_ascii_lowercase())
+        .collect();
+    let has = |needles: &[&str]| {
+        lower
+            .iter()
+            .any(|line| needles.iter().any(|needle| line.contains(needle)))
+    };
+    if has(&TAKEN_DOWN) {
+        Some(RepoGone::TakenDown)
+    } else if has(&REMOVED)
+        || lower
+            .iter()
+            .any(|line| line.starts_with("fatal: repository '") && line.ends_with("' not found"))
+    {
+        Some(RepoGone::Removed)
+    } else {
+        None
+    }
+}
+
 /// Whether the launcher can install the tools here: winget on Windows,
 /// Apple's installer and rustup on macOS, rustup on Linux (for the player's own
 /// account, no root needed). Git and the C compiler come from the Linux system's
@@ -808,6 +854,51 @@ mod tests {
         assert!(!transient_network_error(&[
             "fatal: unable to access 'https://x/': The requested URL returned error: 403"
         ]));
+    }
+
+    #[test]
+    fn a_taken_down_or_removed_repository_is_told_apart() {
+        // The exact lines from #282.
+        assert_eq!(
+            repository_gone(&[
+                "Cloning into '<private>\repos\trustno1-coder_VIctory-NVIDIA'...",
+                "remote: Repository unavailable due to DMCA takedown.",
+                "remote: See the takedown notice for more details:",
+                "remote:   https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-2.md.",
+                "fatal: unable to access 'https://github.com/trustno1-coder/VIctory-NVIDIA.git/': The requested URL returned error: 403",
+            ]),
+            Some(RepoGone::TakenDown)
+        );
+        assert_eq!(
+            repository_gone(&[
+                "fatal: unable to access 'https://x/y.git/': The requested URL returned error: 451"
+            ]),
+            Some(RepoGone::TakenDown)
+        );
+        assert_eq!(
+            repository_gone(&[
+                "remote: Repository not found.",
+                "fatal: repository 'https://github.com/x/y.git/' not found"
+            ]),
+            Some(RepoGone::Removed)
+        );
+        assert_eq!(
+            repository_gone(&["fatal: repository 'https://github.com/x/y.git/' not found"]),
+            Some(RepoGone::Removed)
+        );
+        assert_eq!(
+            repository_gone(&[
+                "fatal: unable to access 'https://x/': The requested URL returned error: 403"
+            ]),
+            Some(RepoGone::Removed)
+        );
+        assert_eq!(
+            repository_gone(&[
+                "fatal: unable to access 'https://x/': The requested URL returned error: 504"
+            ]),
+            None
+        );
+        assert_eq!(repository_gone(&["error: some other failure"]), None);
     }
 
     #[test]
