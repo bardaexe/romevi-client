@@ -26,6 +26,7 @@ mod launcher;
 mod mod_catalog;
 mod mods;
 mod notify;
+mod own_launcher;
 mod pad_bridge;
 mod patches;
 mod platform;

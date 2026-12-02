@@ -5,10 +5,12 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **A project's own launcher:** some projects ship their own app beside the game program, with their performance overlay, a cutscene skip or more graphics settings (Vesper's VesperLauncher, XSEmu's XSEmuLauncher). The project's ••• menu now offers *Open VesperLauncher*. When it is not on this PC yet, *Get and open* downloads it from the project's latest release, checks it against GitHub's checksum and puts it beside the game program, where it expects to be.
 - **Turkish:** the window now speaks Türkçe, chosen from the system language or under *Settings → Appearance → Language*. Any `tr` system language uses it (#279). The translation is machine-written; corrections from Turkish players are welcome.
 
 ### Fixed
 - **C++ build tools not found (#303):** the launcher said they were missing without saying what, and Install missing tools did nothing when Visual Studio was already there. It now names the missing part (the x64 compiler and linker, their C runtime libraries, or a Windows SDK), finds a Windows SDK installed on another drive and preview Visual Studio installs, and asks Visual Studio 2026 for the SDK it offers.
+- **VIctory-NVIDIA stopping some seconds into play on Series X with DLSS on:** this release keeps the game's memory in an address range that can fill up while playing, and Series X with DLSS upscaling asks the most of it. The problem report named it only when the reservation itself was refused; when the commit failed instead (the game stopping on 0xe06d7363) it blamed the launch switches. It now names both, and says what avoids it until a release fixes it: Console profile set to Series S, DLSS off in the F1 menu, or Restore previous build.
 - **Taken-down projects:** an installed build of a project whose repository was taken down disappeared from the launcher, and *Show taken-down projects* showed nothing. The list left out every project whose repository GitHub no longer serves, and every taken-down one is among them. They now stay in the list marked Down: an installed copy keeps playing (it just can't be updated), and the switch lists the others.
 
 ## 2.1.1

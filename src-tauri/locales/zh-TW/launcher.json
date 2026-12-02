@@ -204,6 +204,8 @@
   "Fewer shader pipelines made at once (2 instead of up to 8), so the game stays under the Windows commit limit (RAM and page file) on a PC with 16 GB of RAM. Shaders take longer to finish the first time.": "同時準備的著色器管線更少（2 個，而不是最多 8 個），這樣在 16 GB 記憶體的電腦上，遊戲不會超出 Windows 的認可記憶體上限（記憶體和分頁檔）。第一次準備著色器會更久。",
   "This build could not reserve the game's memory at the start.": "此建置在啟動時無法預留遊戲所需的記憶體。",
   "It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out.": "這不是記憶體或分頁檔的問題：這個版本的 VIctory-NVIDIA 會在一段位址範圍內預留遊戲記憶體，而這段範圍在部分電腦上會不夠用，下一個版本會修復。在此之前，請在專案上使用「還原上一個建置版本」（上一個版本可以啟動），或等有新版本時更新。",
+  "The game ran out of the memory range this build keeps for it.": "遊戲用完了此建置為它保留的記憶體範圍。",
+  "It is not your RAM or page file: this release of VIctory-NVIDIA keeps the game's memory in an address range that can fill up while playing, soonest on Series X with DLSS on. Until a release fixes it, set Console profile to Series S in the project's graphics settings, or turn DLSS off in the game's F1 menu, or use Restore previous build on the project.": "這不是記憶體或分頁檔的問題：這個版本的 VIctory-NVIDIA 把遊戲記憶體放在一段位址範圍內，遊玩時這段範圍可能被佔滿，在 Series X 上開啟 DLSS 時最快。在新版本修復之前，請在專案的圖形設定中把「主機設定檔」設為 Series S，或在遊戲的 F1 選單中關閉 DLSS，或在專案上使用「還原上一個建置版本」。",
   "The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "缺少 Windows SDK，因此 Rust 無法連結程式（LNK1181：kernel32.lib）。按「修復並驗證」以安裝附帶它的 C++ 建置工具，或在 Visual Studio Installer 中加入 Windows 11 SDK（修改，個別元件），然後再按「安裝」。",
   "Could not save the log: {error}": "無法儲存記錄：{error}",
   "That session is no longer recorded.": "這次遊玩已不在記錄中。",
@@ -247,5 +249,10 @@
   "Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.": "Rust 設定為 MinGW（-gnu 工具鏈），而這台電腦上沒有 MinGW 的工具（gcc、dlltool）。安裝了 C++ 建置工具時，啟動器會改用 Visual C++ 編譯：按「修復並驗證」安裝它們，然後再按「安裝」。或在終端機中執行 `rustup default stable-msvc`。",
   "The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "C++ 建置工具缺少其程式庫，因此 Rust 無法連結程式（LNK1104：msvcrt.lib）。按「修復並驗證」加入它們，或在 Visual Studio Installer（修改，個別元件）中加入 MSVC C++ x64/x86 建置工具和 Windows SDK，然後再按「安裝」。",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.": "此專案的程式碼使用僅限 Windows 的程式庫（windows_sys），因此無法在此系統上編譯。VIctory 遊戲僅支援 Windows：請在 Windows 上編譯和遊玩。",
+  "Downloading the project's own launcher": "正在下載專案自帶的啟動器",
+  "Opening the project's own launcher": "正在開啟專案自帶的啟動器",
+  "The project's own launcher is open": "專案自帶的啟動器已開啟",
+  "The project's own launcher could not be opened (see the log)": "無法開啟專案自帶的啟動器（請查看記錄）",
+  "This project has no launcher of its own.": "此專案沒有自帶的啟動器。",
   "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "C++ 建置工具仍缺少：{parts}。請開啟 Visual Studio Installer，在你的 Visual Studio 上按「修改」，在「個別元件」中加入它們，然後再按一次「安裝缺少的工具」。"
 }

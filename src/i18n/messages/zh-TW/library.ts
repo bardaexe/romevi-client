@@ -96,6 +96,8 @@ export default {
     unwatch: "取消關注",
     checkUpdates: "檢查更新",
     warm: "預先編譯著色器",
+    openOwnLauncher: "開啟 {name}",
+    getOwnLauncher: "下載並開啟 {name}",
     reinstall: "重新安裝",
     showInFolder: "在資料夾中顯示",
     copyLink: "複製連結",
