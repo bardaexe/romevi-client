@@ -269,14 +269,29 @@ fn has_linker(root: &Path) -> bool {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|v| {
-            v.path()
-                .join("bin")
-                .join("Hostx64")
-                .join("x64")
-                .join("link.exe")
-                .is_file()
-        })
+        .any(|v| msvc_version_ready(&v.path(), false))
+}
+
+/// Whether one MSVC version folder (`VC\Tools\MSVC\<version>`) has the 64-bit linker and,
+/// when `libraries`, the C runtime's 64-bit libraries (`lib\x64\msvcrt.lib`) beside it.
+/// An install can have the linker without them, and then every Rust build fails with
+/// LNK1104 "cannot open file 'msvcrt.lib'" (#268).
+fn msvc_version_ready(version: &Path, libraries: bool) -> bool {
+    let linker = version
+        .join("bin")
+        .join("Hostx64")
+        .join("x64")
+        .join("link.exe");
+    linker.is_file() && (!libraries || version.join("lib").join("x64").join("msvcrt.lib").is_file())
+}
+
+/// Whether a Visual Studio install has the linker and the C runtime's libraries.
+fn has_cpp_tools(root: &Path) -> bool {
+    std::fs::read_dir(root.join("VC").join("Tools").join("MSVC"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|v| msvc_version_ready(&v.path(), true))
 }
 
 /// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` in
@@ -306,9 +321,43 @@ fn windows_sdk_installed() -> bool {
 }
 
 /// Whether a Visual Studio install (any edition, Build Tools too) has the
-/// 64-bit C++ linker, and the Windows SDK it links against is there.
+/// 64-bit C++ linker and the C runtime's libraries, and the Windows SDK it links against
+/// is there.
 pub(super) fn build_tools_installed() -> bool {
-    vs_roots().iter().any(|root| has_linker(root)) && windows_sdk_installed()
+    vs_roots().iter().any(|root| has_cpp_tools(root)) && windows_sdk_installed()
+}
+
+/// The Visual Studio Installer and its command line that add the C++ tools (the 64-bit
+/// compiler, linker and libraries) and a Windows SDK to a Visual Studio install already on
+/// this PC. winget cannot: for an installed Build Tools it reports that nothing is to be
+/// installed, and the missing parts stay missing (#268, #87). None when no install is there.
+pub(super) fn build_tools_modify() -> Option<(PathBuf, String)> {
+    let installer = PathBuf::from(std::env::var_os("ProgramFiles(x86)")?)
+        .join("Microsoft Visual Studio")
+        .join("Installer");
+    let setup = ["setup.exe", "vs_installer.exe"]
+        .into_iter()
+        .map(|name| installer.join(name))
+        .find(|path| path.is_file())?;
+    let root = vs_roots()
+        .into_iter()
+        .find(|root| root.join("VC").is_dir() || root.join("Common7").is_dir())?;
+    Some((setup, modify_arguments(&root)))
+}
+
+/// The Visual Studio Installer's `modify` command line for the install at `root`: the C++
+/// tools for x64 and the Windows SDK of that Visual Studio version (the 2022 one has the
+/// Windows 11 SDK, the 2019 one the Windows 10 SDK).
+fn modify_arguments(root: &Path) -> String {
+    let sdk = if root.components().any(|c| c.as_os_str() == "2019") {
+        "Microsoft.VisualStudio.Component.Windows10SDK.19041"
+    } else {
+        "Microsoft.VisualStudio.Component.Windows11SDK.22621"
+    };
+    format!(
+        "modify --installPath \"{}\" --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add {sdk} --passive --norestart",
+        root.display()
+    )
 }
 
 /// The `vcvars64.bat` of a Visual Studio install.
@@ -551,4 +600,43 @@ fn process_parents() -> Vec<(u32, u32)> {
         CloseHandle(snapshot);
     }
     out
+}
+
+#[cfg(test)]
+mod build_tools_tests {
+    use super::*;
+
+    #[test]
+    fn the_linker_without_the_c_runtime_libraries_is_not_enough() {
+        // #268: link.exe was there, msvcrt.lib was not.
+        let root = std::env::temp_dir().join(format!("vil-msvc-{}", std::process::id()));
+        let version = root.join("14.44.35207");
+        let bin = version.join("bin").join("Hostx64").join("x64");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("link.exe"), b"").unwrap();
+        assert!(msvc_version_ready(&version, false));
+        assert!(!msvc_version_ready(&version, true));
+        let lib = version.join("lib").join("x64");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("msvcrt.lib"), b"").unwrap();
+        assert!(msvc_version_ready(&version, true));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_installer_adds_the_cpp_tools_and_the_sdk_of_that_version() {
+        let args = modify_arguments(Path::new(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools",
+        ));
+        assert!(args.starts_with(
+            r#"modify --installPath "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools""#
+        ));
+        assert!(args.contains("--add Microsoft.VisualStudio.Component.VC.Tools.x86.x64"));
+        assert!(args.contains("Windows11SDK"));
+        assert!(args.contains("--passive"));
+        let old = modify_arguments(Path::new(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community",
+        ));
+        assert!(old.contains("Windows10SDK"));
+    }
 }

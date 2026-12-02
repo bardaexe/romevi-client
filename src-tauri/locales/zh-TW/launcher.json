@@ -240,5 +240,8 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "磁碟空間不足，無法下載：需要 {need} GB，可用 {free} GB。",
   "The download holds no program, and no source the launcher can build.": "下載內容中沒有程式，也沒有啟動器可以建置的原始碼。",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "此分享連結沒有提供檔案：可能連結有誤、檔案已刪除，或未公開分享。",
-  "That link is a web page, not a download or a Git repository.": "此連結是網頁，不是下載檔案，也不是 Git 儲存庫。"
+  "That link is a web page, not a download or a Git repository.": "此連結是網頁，不是下載檔案，也不是 Git 儲存庫。",
+  "Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.": "Rust 設定為 MinGW（-gnu 工具鏈），而這台電腦上沒有 MinGW 的工具（gcc、dlltool）。安裝了 C++ 建置工具時，啟動器會改用 Visual C++ 編譯：按「修復並驗證」安裝它們，然後再按「安裝」。或在終端機中執行 `rustup default stable-msvc`。",
+  "The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.": "C++ 建置工具缺少其程式庫，因此 Rust 無法連結程式（LNK1104：msvcrt.lib）。按「修復並驗證」加入它們，或在 Visual Studio Installer（修改，個別元件）中加入 MSVC C++ x64/x86 建置工具和 Windows SDK，然後再按「安裝」。",
+  "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.": "此專案的程式碼使用僅限 Windows 的程式庫（windows_sys），因此無法在此系統上編譯。VIctory 遊戲僅支援 Windows：請在 Windows 上編譯和遊玩。"
 }
