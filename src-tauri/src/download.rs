@@ -1329,8 +1329,10 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
         Some(tag) => {
             let api = format!("https://api.github.com/repos/{repo}/releases/tags/{tag}");
             crate::github::get(&api, 4 * 1024 * 1024)
-                .map_err(|_| {
-                    msg_str!("Nothing was found at that link (the server answered 404).").to_owned()
+                .map_err(|error| match error {
+                    crate::github::Error::Status(451) => crate::release::TAKEN_DOWN.to_owned(),
+                    _ => msg_str!("Nothing was found at that link (the server answered 404).")
+                        .to_owned(),
                 })
                 .and_then(|body| crate::release::parse(&body))
                 .map(Ok)

@@ -384,6 +384,23 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// Whether a program runs from a folder (a game the launcher did not start, or one
+/// still open after it closed). Unknown counts as running, so nothing is deleted under it.
+pub(crate) fn programs_running_under(dir: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        windows::programs_running_under(dir)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::programs_running_under(dir)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        linux::programs_running_under(dir)
+    }
+}
+
 /// Ends one program: a polite close first so the game can save, a forced one
 /// seconds later if it is still there. Never blocks the caller.
 pub(crate) fn stop_program(pid: u32) {

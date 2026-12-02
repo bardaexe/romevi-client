@@ -240,5 +240,7 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "磁盘空间不足，无法下载：需要 {need} GB，可用 {free} GB。",
   "The download holds no program, and no source the launcher can build.": "下载内容中没有程序，也没有启动器可以构建的源代码。",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "该分享链接没有提供文件：可能链接有误、文件已删除，或未公开分享。",
-  "That link is a web page, not a download or a Git repository.": "该链接是一个网页，不是下载文件，也不是 Git 仓库。"
+  "That link is a web page, not a download or a Git repository.": "该链接是一个网页，不是下载文件，也不是 Git 仓库。",
+  "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "GitHub 已因 DMCA 通知下架此项目的仓库，因此无法再下载或更新。已安装的版本仍可游玩。",
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "此项目的仓库已无法获取：托管方表示它已被删除、设为私有或封禁，因此无法下载。"
 }

@@ -734,6 +734,8 @@ pub(crate) struct Job {
     omitted_log_lines: usize,
     imported_project: Option<Project>,
     removed_archive: Option<String>,
+    /// The project whose download found its repository taken down (#282).
+    taken_down: Option<String>,
     import_error: Option<String>,
     failed: bool,
     /// The process running now, while the player may stop it (a warm-up).
@@ -1037,6 +1039,8 @@ pub(crate) struct App {
     pub(crate) system: Arc<Mutex<Option<crate::system::SystemInfo>>>,
     /// The system's languages in order of preference, as the window reported them.
     pub(crate) system_languages: Vec<String>,
+    /// Projects whose download found the repository taken down this session (#282), by key.
+    taken_down: std::collections::BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -1516,6 +1520,19 @@ fn repo_state(p: &Project) -> RepoState {
             remote_head(p)
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+    }
+}
+
+/// The note on a project whose download found its repository taken down. Settings only; the window shows its own wording.
+const TAKEN_DOWN_NOTE: &str = "Its repository was taken down after a DMCA notice.";
+
+/// Marks the projects whose repository a download found taken down (`gone`, by key),
+/// unless the list already says why they are down.
+fn mark_taken_down(projects: &mut [Project], gone: &std::collections::BTreeSet<String>) {
+    for p in projects {
+        if p.listing.nuked.is_none() && gone.contains(&project_key(&p.repo)) {
+            p.listing.nuked = Some(TAKEN_DOWN_NOTE.into());
+        }
     }
 }
 
@@ -2404,6 +2421,7 @@ impl App {
             reported_cache: Mutex::new(std::collections::HashMap::new()),
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
+            taken_down: Default::default(),
         }
     }
 
@@ -2526,6 +2544,7 @@ impl App {
         let mut v: Vec<Project> = self.saved.custom.clone();
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
+        mark_taken_down(&mut v, &self.taken_down);
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -3352,7 +3371,15 @@ fn release_for(
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().log.push(line);
-    let Some(found) = release::latest(&repo)? else {
+    let latest = release::latest(&repo);
+    if latest
+        .as_ref()
+        .is_err_and(|error| error == release::TAKEN_DOWN)
+    {
+        let mut j = job.lock().unwrap();
+        j.taken_down = j.repo.clone();
+    }
+    let Some(found) = latest? else {
         say(format!("{repo} has no GitHub release."));
         return Ok(None);
     };
@@ -4097,6 +4124,48 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
     };
     let error = run_download_with(&job, &ctx, lasting, || {}, &[0, 0]).unwrap_err();
     assert!(!error.contains("times"), "{error}");
+    assert!(error.contains("no longer available"), "{error}");
+    assert!(job.lock().unwrap().taken_down.is_none());
+    // A DMCA takedown (#282): told plainly, tried once, and the project marked taken down.
+    job.lock().unwrap().repo = Some("owner/gone".into());
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let dmca = || {
+        tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args([
+                "/C",
+                "echo remote: Repository unavailable due to DMCA takedown. 1>&2 && echo fatal: The requested URL returned error: 403 1>&2 && exit 128",
+            ]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args([
+                "-c",
+                "echo 'remote: Repository unavailable due to DMCA takedown.' >&2; echo 'fatal: The requested URL returned error: 403' >&2; exit 128",
+            ]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let error = run_download_with(&job, &ctx, dmca, || {}, &[0, 0]).unwrap_err();
+    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(error, release::TAKEN_DOWN);
+    assert!(!error.contains("exit code"), "{error}");
+    assert_eq!(
+        job.lock().unwrap().taken_down.as_deref(),
+        Some("owner/gone")
+    );
+}
+
+#[test]
+fn a_taken_down_download_marks_its_project_down() {
+    let mut projects = vec![listed_project("Owner/Gone"), listed_project("owner/fine")];
+    let gone = std::iter::once(project_key("owner/gone")).collect();
+    mark_taken_down(&mut projects, &gone);
+    assert_eq!(projects[0].listing.nuked.as_deref(), Some(TAKEN_DOWN_NOTE));
+    assert!(projects[1].listing.nuked.is_none());
 }
 
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
@@ -5746,36 +5815,130 @@ fn free_bytes(dir: &Path) -> Option<u64> {
     crate::platform::free_bytes(dir)
 }
 
-fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
-    let ws = workspace();
-    let before = free_bytes(&ws);
-    let keep = slug(&p.repo);
-    let mut freed = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(cache_root()) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name == keep || name == "agility" || !entry.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
+/// What freeing space removed and what it left: (removed, skipped with the reason).
+type Freed = (Vec<String>, Vec<(String, String)>);
+
+/// Removes the other projects' cache folders under `root`, best effort: a folder whose
+/// game runs (`running`) is left alone, and one that cannot be removed (in use, access
+/// denied) is skipped and the next one tried. Nothing here stops a program.
+fn free_other_caches(
+    root: &Path,
+    keep: &str,
+    running: &dyn Fn(&str) -> bool,
+    remove: &dyn Fn(&Path) -> std::io::Result<()>,
+    log: &dyn Fn(String),
+) -> Freed {
+    let (mut removed, mut skipped) = (Vec::new(), Vec::new());
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return (removed, skipped);
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| !name.eq_ignore_ascii_case(keep) && name != "agility")
+        .collect();
+    names.sort();
+    for name in names {
+        if running(&name) {
+            log(format!("Kept the cache of {name}: its game is running."));
+            skipped.push((name, "its game is running".to_string()));
+            continue;
+        }
+        let dir = root.join(&name);
+        clear_read_only(&dir);
+        match remove(&dir) {
+            Ok(()) => removed.push(name),
+            Err(_) if !dir.exists() => removed.push(name),
+            Err(error) => {
+                log(format!("Skipped the cache of {name}: {error}"));
+                skipped.push((name, error.to_string()));
             }
-            remove_tree_forcibly(&entry.path(), &|line| job.lock().unwrap().log.push(line))?;
-            freed.push(name);
         }
     }
-    let Some(after) = free_bytes(&ws) else {
-        return Ok(format!("Removed {} old shader cache(s).", freed.len()));
+    (removed, skipped)
+}
+
+/// Whether a program runs from `name`'s install or build folder.
+fn game_running_from(name: &str) -> bool {
+    let ws = workspace();
+    [ws.join("repos").join(name), ws.join("target").join(name)]
+        .iter()
+        .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
+}
+
+fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+    let ws = workspace();
+    let (removed, skipped) = free_other_caches(
+        &cache_root(),
+        &slug(&p.repo),
+        &game_running_from,
+        &|dir| std::fs::remove_dir_all(dir),
+        &|line| job.lock().unwrap().log.push(line),
+    );
+    let kept = if skipped.is_empty() {
+        String::new()
+    } else {
+        format!(" {} in use were left alone.", skipped.len())
     };
-    let minimum = 6 * 1024 * 1024 * 1024u64;
-    if after < minimum && before.is_some_and(|before| after <= before) {
+    let Some(after) = free_bytes(&ws) else {
+        return Ok(format!(
+            "Removed {} old shader cache(s).{kept}",
+            removed.len()
+        ));
+    };
+    let gb = after as f64 / 1024.0 / 1024.0 / 1024.0;
+    if after < 6 * 1024 * 1024 * 1024u64 {
         return Err(format!(
-            "the install drive still has only {:.1} GB free.",
-            after as f64 / 1024.0 / 1024.0 / 1024.0
+            "removed {} old shader cache(s), but the install drive still has only {gb:.1} GB free.{kept} Free space on it, then run Fix and verify again.",
+            removed.len()
         ));
     }
     Ok(format!(
-        "Removed {} old shader cache(s); the install drive now has {:.1} GB free.",
-        freed.len(),
-        after as f64 / 1024.0 / 1024.0 / 1024.0
+        "Removed {} old shader cache(s); the install drive now has {gb:.1} GB free.{kept}",
+        removed.len()
     ))
+}
+
+#[test]
+fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
+    let root = std::env::temp_dir().join(format!("vilauncher-free-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for name in ["mine", "agility", "busy", "playing", "old"] {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("shaders.bin"), b"x").unwrap();
+    }
+    let lines = Mutex::new(Vec::new());
+    let (removed, skipped) = free_other_caches(
+        &root,
+        "MINE",
+        &|name| name == "playing",
+        &|dir| {
+            if dir.ends_with("busy") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "Access is denied. (os error 5)",
+                ))
+            } else {
+                std::fs::remove_dir_all(dir)
+            }
+        },
+        &|line| lines.lock().unwrap().push(line),
+    );
+    assert_eq!(removed, ["old"]);
+    assert_eq!(
+        skipped
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["busy", "playing"]
+    );
+    for name in ["mine", "agility", "busy", "playing"] {
+        assert!(root.join(name).is_dir(), "{name} must stay");
+    }
+    assert!(!root.join("old").exists());
+    assert_eq!(lines.lock().unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Sets `K=V` lines in a switch block, replacing an existing value of the same name.
@@ -7056,6 +7219,9 @@ fn run_download_with(
         let (result, lines) = run_logged(job, ctx, &mut make());
         let error = match result {
             Ok(()) => return Ok(()),
+            Err(_) if tools::repository_gone(&lines).is_some() => {
+                return Err(repository_gone_error(job, &lines))
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
@@ -7072,6 +7238,22 @@ fn run_download_with(
         ctx.request_repaint();
         before_retry();
         std::thread::sleep(std::time::Duration::from_secs(wait));
+    }
+}
+
+/// The player's answer to a download whose repository is gone (#282), in place of git's
+/// exit code. A takedown also marks the job's project taken down for this session, so the
+/// list shows it as such and Install is not offered again.
+fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
+    match tools::repository_gone(lines) {
+        Some(tools::RepoGone::TakenDown) => {
+            let mut j = job.lock().unwrap();
+            j.taken_down = j.repo.clone();
+            release::TAKEN_DOWN.into()
+        }
+        _ => msg!(
+            "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded."
+        ),
     }
 }
 

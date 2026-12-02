@@ -156,6 +156,27 @@ pub(super) fn stop_programs_under(dir: &Path) {
     let _ = c.status();
 }
 
+/// Whether a process whose program lives under `dir` runs; `true` when that cannot be told.
+pub(super) fn programs_running_under(dir: &Path) -> bool {
+    // The trailing separator keeps `repos\a_b` from matching `repos\a_b2`.
+    let folder =
+        format!("{}\\", dir.display().to_string().trim_end_matches('\\')).replace('\'', "''");
+    let script = format!(
+        "@(Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{folder}', [StringComparison]::OrdinalIgnoreCase) }}).Count"
+    );
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    c.stdin(Stdio::null()).stderr(Stdio::null());
+    hide_window(&mut c);
+    match c.output() {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse::<u32>()
+            .map_or(true, |count| count > 0),
+        _ => true,
+    }
+}
+
 /// A window close first, so the game can save; forced only if it is still
 /// running a few seconds later.
 pub(super) fn stop_program(pid: u32) {

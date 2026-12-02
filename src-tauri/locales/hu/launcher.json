@@ -240,5 +240,7 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "Nincs elég szabad hely a letöltéshez: {need} GB kell, és {free} GB szabad.",
   "The download holds no program, and no source the launcher can build.": "A letöltésben nincs program, és olyan forráskód sincs, amelyet a launcher le tudna fordítani.",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "A megosztási link nem adott fájlt: lehet, hogy hibás, törölték, vagy nincs nyilvánosan megosztva.",
-  "That link is a web page, not a download or a Git repository.": "Ez a link egy weboldal, nem letöltés és nem Git-tároló."
+  "That link is a web page, not a download or a Git repository.": "Ez a link egy weboldal, nem letöltés és nem Git-tároló.",
+  "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "A GitHub DMCA-értesítés miatt eltávolította a projekt tárolóját, ezért többé nem tölthető le és nem frissíthető. A telepített példány továbbra is játszható.",
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "A projekt tárolója már nem érhető el: a szolgáltató szerint eltávolították, priváttá tették vagy letiltották, ezért nem tölthető le."
 }

@@ -240,5 +240,7 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "No hay suficiente espacio libre en disco para la descarga: necesita {need} GB y hay {free} GB libres.",
   "The download holds no program, and no source the launcher can build.": "La descarga no contiene ningún programa ni código fuente que el lanzador pueda compilar.",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "El enlace compartido no devolvió ningún archivo: puede que sea incorrecto, se haya eliminado o no se comparta públicamente.",
-  "That link is a web page, not a download or a Git repository.": "Ese enlace es una página web, no una descarga ni un repositorio Git."
+  "That link is a web page, not a download or a Git repository.": "Ese enlace es una página web, no una descarga ni un repositorio Git.",
+  "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "GitHub retiró el repositorio de este proyecto tras un aviso DMCA, así que ya no se puede descargar ni actualizar. Una copia instalada se puede seguir jugando.",
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "El repositorio de este proyecto ya no está disponible: el servidor indica que se eliminó, se hizo privado o se bloqueó, así que no se puede descargar."
 }
