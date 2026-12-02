@@ -96,6 +96,8 @@ export default {
     "unwatch": "Takibi bırak",
     "checkUpdates": "Güncellemeleri denetle",
     "warm": "Shader’ları hazırla",
+    "openOwnLauncher": "{name} uygulamasını aç",
+    "getOwnLauncher": "{name} uygulamasını indir ve aç",
     "reinstall": "Yeniden yükle",
     "showInFolder": "Klasörde göster",
     "copyLink": "Bağlantıyı kopyala",

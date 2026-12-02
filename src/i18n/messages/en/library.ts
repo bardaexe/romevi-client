@@ -101,6 +101,8 @@ export default {
     unwatch: "Stop watching",
     checkUpdates: "Check for updates",
     warm: "Warm up shaders",
+    openOwnLauncher: "Open {name}",
+    getOwnLauncher: "Get and open {name}",
     reinstall: "Reinstall",
     showInFolder: "Show in folder",
     copyLink: "Copy link",

@@ -88,6 +88,10 @@ pub(crate) enum Action {
     Warm {
         repo: String,
     },
+    /// Open the project's own launcher (Vesper's VesperLauncher), fetching it first if needed.
+    OpenOwnLauncher {
+        repo: String,
+    },
     /// Check the installed build for known problems, fix what can be fixed and verify it.
     Fix {
         repo: String,
@@ -603,6 +607,14 @@ impl App {
             Action::Warm { repo } => {
                 let p = self.project(&repo)?;
                 self.start(&ctx, p, Kind::Warm);
+                Value::Null
+            }
+            Action::OpenOwnLauncher { repo } => {
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                self.start(&ctx, p, Kind::OwnLauncher);
                 Value::Null
             }
             Action::Rollback { repo } => {

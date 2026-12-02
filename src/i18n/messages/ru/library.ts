@@ -96,6 +96,8 @@ export default {
     unwatch: "Не следить",
     checkUpdates: "Проверить обновления",
     warm: "Предкомпилировать шейдеры",
+    openOwnLauncher: "Открыть {name}",
+    getOwnLauncher: "Скачать и открыть {name}",
     reinstall: "Переустановить",
     showInFolder: "Показать в папке",
     copyLink: "Копировать ссылку",
