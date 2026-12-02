@@ -253,5 +253,6 @@
   "Opening the project's own launcher": "正在打开项目自带的启动器",
   "The project's own launcher is open": "项目自带的启动器已打开",
   "The project's own launcher could not be opened (see the log)": "无法打开项目自带的启动器（请查看日志）",
-  "This project has no launcher of its own.": "此项目没有自带的启动器。"
+  "This project has no launcher of its own.": "此项目没有自带的启动器。",
+  "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "C++ 生成工具仍缺少：{parts}。请打开 Visual Studio Installer，在你的 Visual Studio 上点“修改”，在“单个组件”中添加它们，然后再次点“安装缺少的工具”。"
 }

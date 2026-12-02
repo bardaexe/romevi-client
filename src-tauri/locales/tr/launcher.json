@@ -253,5 +253,6 @@
   "Opening the project's own launcher": "Projenin kendi başlatıcısı açılıyor",
   "The project's own launcher is open": "Projenin kendi başlatıcısı açık",
   "The project's own launcher could not be opened (see the log)": "Projenin kendi başlatıcısı açılamadı (günlüğe bakın)",
-  "This project has no launcher of its own.": "Bu projenin kendi başlatıcısı yok."
+  "This project has no launcher of its own.": "Bu projenin kendi başlatıcısı yok.",
+  "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "C++ derleme araçlarında hâlâ eksik olanlar: {parts}. Visual Studio Installer’ı açın, Visual Studio’nuzda Değiştir’e basın, bunları Tek tek bileşenler altından ekleyin, ardından Eksik araçları yükle’ye yeniden basın."
 }

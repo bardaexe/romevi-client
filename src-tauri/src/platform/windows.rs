@@ -365,7 +365,15 @@ fn vs_roots() -> Vec<PathBuf> {
             .join("vswhere.exe");
         if vswhere.is_file() {
             let mut c = Command::new(vswhere);
-            c.args(["-all", "-products", "*", "-property", "installationPath"]);
+            // Preview installs too (`Insiders`), which vswhere leaves out unless asked.
+            c.args([
+                "-all",
+                "-prerelease",
+                "-products",
+                "*",
+                "-property",
+                "installationPath",
+            ]);
             hide_window(&mut c);
             if let Ok(o) = c.output() {
                 roots.extend(
@@ -431,6 +439,8 @@ fn has_cpp_tools(root: &Path) -> bool {
 /// `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
 /// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'".
 fn windows_sdk_installed() -> bool {
+    // Where the SDK's installer says it put it (another drive, #303), and the usual folders.
+    let registered = kits_root().map(|root| root.join("Lib"));
     [
         std::env::var_os("ProgramFiles(x86)"),
         std::env::var_os("ProgramFiles"),
@@ -443,6 +453,7 @@ fn windows_sdk_installed() -> bool {
             .join("10")
             .join("Lib")
     })
+    .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
     .any(|v| {
         v.path()
@@ -453,11 +464,53 @@ fn windows_sdk_installed() -> bool {
     })
 }
 
+/// The Windows 10/11 SDK's folder as its installer registered it (`KitsRoot10`).
+fn kits_root() -> Option<PathBuf> {
+    let mut c = Command::new("reg");
+    c.args([
+        "query",
+        r"HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots",
+        "/v",
+        "KitsRoot10",
+    ]);
+    hide_window(&mut c);
+    let output = c.output().ok()?;
+    kits_root_from(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// `KitsRoot10` from `reg query`'s output: `    KitsRoot10    REG_SZ    D:\Windows Kits\10\`.
+fn kits_root_from(text: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let (_, value) = line.trim().split_once("REG_SZ")?;
+        line.trim()
+            .starts_with("KitsRoot10")
+            .then(|| PathBuf::from(value.trim()))
+            .filter(|path| !path.as_os_str().is_empty())
+    })
+}
+
 /// Whether a Visual Studio install (any edition, Build Tools too) has the
 /// 64-bit C++ linker and the C runtime's libraries, and the Windows SDK it links against
 /// is there.
 pub(super) fn build_tools_installed() -> bool {
-    vs_roots().iter().any(|root| has_cpp_tools(root)) && windows_sdk_installed()
+    build_tools_missing().is_empty()
+}
+
+/// What Rust still needs of the C++ build tools, by the names the Visual Studio Installer
+/// shows them under (Individual components): empty when nothing is missing. A Visual Studio
+/// can be installed with some of them (#303: "the MSVC component is installed").
+pub(super) fn build_tools_missing() -> Vec<&'static str> {
+    let roots = vs_roots();
+    let mut missing = Vec::new();
+    if !roots.iter().any(|root| has_linker(root)) {
+        missing.push("MSVC C++ x64/x86 build tools");
+    } else if !roots.iter().any(|root| has_cpp_tools(root)) {
+        missing.push("the C runtime libraries of the MSVC C++ x64/x86 build tools (msvcrt.lib)");
+    }
+    if !windows_sdk_installed() {
+        missing.push("a Windows 11 SDK");
+    }
+    missing
 }
 
 /// The Visual Studio Installer and its command line that add the C++ tools (the 64-bit
@@ -482,8 +535,12 @@ pub(super) fn build_tools_modify() -> Option<(PathBuf, String)> {
 /// tools for x64 and the Windows SDK of that Visual Studio version (the 2022 one has the
 /// Windows 11 SDK, the 2019 one the Windows 10 SDK).
 fn modify_arguments(root: &Path) -> String {
-    let sdk = if root.components().any(|c| c.as_os_str() == "2019") {
+    let version = |name: &str| root.components().any(|c| c.as_os_str() == name);
+    // Visual Studio 2026 installs under `18` and offers the 26100 SDK, not 22621 (#303).
+    let sdk = if version("2019") {
         "Microsoft.VisualStudio.Component.Windows10SDK.19041"
+    } else if version("18") {
+        "Microsoft.VisualStudio.Component.Windows11SDK.26100"
     } else {
         "Microsoft.VisualStudio.Component.Windows11SDK.22621"
     };
@@ -787,5 +844,35 @@ mod build_tools_tests {
             r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community",
         ));
         assert!(old.contains("Windows10SDK"));
+        // #303: Visual Studio 2026 installs under `18` and has the 26100 SDK.
+        let vs2026 = modify_arguments(Path::new(
+            r"C:\Program Files\Microsoft Visual Studio\18\Community",
+        ));
+        assert!(vs2026.contains("Windows11SDK.26100"));
+    }
+
+    #[test]
+    fn the_sdk_folder_is_read_from_its_registry_entry() {
+        let output = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots\r\n    KitsRoot10    REG_SZ    D:\\Windows Kits\\10\\\r\n\r\n";
+        assert_eq!(
+            kits_root_from(output),
+            Some(PathBuf::from(r"D:\Windows Kits\10\"))
+        );
+        assert_eq!(
+            kits_root_from(
+                "ERROR: The system was unable to find the specified registry key or value."
+            ),
+            None
+        );
+        assert_eq!(
+            kits_root_from("    KitsRoot81    REG_SZ    C:\\Kits\\8.1\\"),
+            None
+        );
+    }
+
+    #[test]
+    fn this_pc_s_build_tools_answer_with_their_missing_parts() {
+        // Whatever this PC has: installed exactly when nothing is missing.
+        assert_eq!(build_tools_installed(), build_tools_missing().is_empty());
     }
 }

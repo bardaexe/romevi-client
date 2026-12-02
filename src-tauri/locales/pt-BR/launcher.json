@@ -253,5 +253,6 @@
   "Opening the project's own launcher": "Abrindo o launcher próprio do projeto",
   "The project's own launcher is open": "O launcher próprio do projeto está aberto",
   "The project's own launcher could not be opened (see the log)": "Não foi possível abrir o launcher próprio do projeto (veja o log)",
-  "This project has no launcher of its own.": "Este projeto não tem launcher próprio."
+  "This project has no launcher of its own.": "Este projeto não tem launcher próprio.",
+  "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "Ainda falta às ferramentas de build do C++: {parts}. Abra o Visual Studio Installer, clique em Modificar no seu Visual Studio, adicione-as em Componentes individuais e clique de novo em Instalar ferramentas que faltam."
 }

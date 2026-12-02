@@ -253,5 +253,6 @@
   "Opening the project's own launcher": "A projekt saját indítójának megnyitása",
   "The project's own launcher is open": "A projekt saját indítója meg van nyitva",
   "The project's own launcher could not be opened (see the log)": "A projekt saját indítóját nem sikerült megnyitni (lásd a naplót)",
-  "This project has no launcher of its own.": "Ennek a projektnek nincs saját indítója."
+  "This project has no launcher of its own.": "Ennek a projektnek nincs saját indítója.",
+  "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "A C++ fordítóeszközökből még hiányzik: {parts}. Nyisd meg a Visual Studio Installert, kattints a Visual Studiónál a Módosítás gombra, add hozzá őket az Egyedi összetevők között, majd kattints újra a Hiányzó eszközök telepítése gombra."
 }

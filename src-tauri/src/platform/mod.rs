@@ -612,6 +612,19 @@ pub(crate) fn build_tools_installed() -> bool {
     }
 }
 
+/// What Rust still needs of the C++ build tools on Windows, by the Visual Studio Installer's
+/// names for them; empty when nothing is missing, and always elsewhere.
+pub(crate) fn build_tools_missing() -> Vec<&'static str> {
+    #[cfg(windows)]
+    {
+        windows::build_tools_missing()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 /// The developer environment for the C++ tools (Windows): what `vcvars64.bat` sets, read once.
 /// None elsewhere, and on Windows when no Visual Studio install has the linker.
 pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {

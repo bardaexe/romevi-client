@@ -253,5 +253,6 @@
   "Opening the project's own launcher": "Открытие собственного лаунчера проекта",
   "The project's own launcher is open": "Собственный лаунчер проекта открыт",
   "The project's own launcher could not be opened (see the log)": "Не удалось открыть собственный лаунчер проекта (см. журнал)",
-  "This project has no launcher of its own.": "У этого проекта нет собственного лаунчера."
+  "This project has no launcher of its own.": "У этого проекта нет собственного лаунчера.",
+  "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "Инструментам сборки C++ всё ещё не хватает: {parts}. Откройте Visual Studio Installer, нажмите «Изменить» у вашей Visual Studio, добавьте их в разделе «Отдельные компоненты», затем снова нажмите «Установить недостающие инструменты»."
 }
