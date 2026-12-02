@@ -2215,6 +2215,18 @@ fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
         .map_err(|error| msg!("{name} could not be reached: {error}."))?
         .into_json()
         .map_err(|error| msg!("{name} sent something unreadable: {error}."))?;
+    parse_list(name, &body)
+}
+
+/// The note on a project the list says is gone from GitHub (`stats.missing`) without saying why.
+/// Settings only; the window shows its own wording.
+const MISSING_NOTE: &str = "Its repository is no longer on GitHub.";
+
+/// The projects in one source's list. A project whose repository is gone (taken down, or
+/// `stats.missing`) stays in it, marked down: its installed copy still plays, and "Show
+/// taken-down projects" lists it. Every taken-down entry is also `missing`, so leaving those
+/// out hid installed builds and left the switch nothing to show.
+fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, String> {
     let efforts = body["efforts"]
         .as_array()
         .ok_or_else(|| msg!("{name}'s list has no projects."))?;
@@ -2227,9 +2239,12 @@ fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
             if names_the_game(&repo) || names_the_game(e["name"].as_str().unwrap_or("")) {
                 return None;
             }
-            if e["stats"]["missing"].as_bool() == Some(true)
-                || e["stats"]["archived"].as_bool() == Some(true)
-            {
+            let missing = e["stats"]["missing"].as_bool() == Some(true);
+            let nuked = e["nuked"]
+                .as_object()
+                .map(|_| clean_text(e["nuked"]["note"].as_str().unwrap_or("Taken down")))
+                .or_else(|| missing.then(|| MISSING_NOTE.to_owned()));
+            if nuked.is_none() && e["stats"]["archived"].as_bool() == Some(true) {
                 return None;
             }
             Some(Project {
@@ -2252,9 +2267,7 @@ fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
                 listing: Listing {
                     id: e["id"].as_str().map(str::to_string),
                     // `nuked` is an object (a note on the takedown) when the project was taken down.
-                    nuked: e["nuked"]
-                        .as_object()
-                        .map(|_| clean_text(e["nuked"]["note"].as_str().unwrap_or("Taken down"))),
+                    nuked,
                     tier: e["tier"].as_str().map(str::to_string),
                     stars: e["stats"]["stars"].as_u64(),
                     commits7d: e["stats"]["commits7d"].as_u64(),
@@ -4382,6 +4395,33 @@ fn listed_project(repo: &str) -> Project {
         repo: repo.into(),
         ..test_project()
     }
+}
+
+#[test]
+fn a_taken_down_or_missing_project_stays_in_the_list_marked_down() {
+    // As VIPortLive lists them on 2026-12-01: a taken-down repo is also `missing`.
+    let body = serde_json::json!({ "efforts": [
+        { "repo": "owner/live", "name": "Live", "stats": { "missing": false } },
+        { "repo": "owner/nuked", "name": "Nuked",
+          "nuked": { "at": "2026-12-01", "note": "Disabled by a DMCA notice.", "show": true },
+          "stats": { "missing": true, "archived": false } },
+        { "repo": "owner/missing", "name": "Missing", "stats": { "missing": true } },
+        { "repo": "owner/archived", "name": "Archived", "stats": { "archived": true } },
+    ]});
+    let list = parse_list("VIPortLive", &body).unwrap();
+    let note = |repo: &str| {
+        list.iter()
+            .find(|p| p.repo == repo)
+            .map(|p| p.listing.nuked.clone())
+    };
+    assert_eq!(note("owner/live"), Some(None));
+    assert_eq!(
+        note("owner/nuked"),
+        Some(Some("Disabled by a DMCA notice.".into()))
+    );
+    assert_eq!(note("owner/missing"), Some(Some(MISSING_NOTE.into())));
+    // An archived repo still downloads, but the list leaves it out as before.
+    assert_eq!(note("owner/archived"), None);
 }
 
 #[test]
