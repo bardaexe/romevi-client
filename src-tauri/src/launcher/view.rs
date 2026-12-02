@@ -957,7 +957,7 @@ impl App {
     }
 
     fn apply_job_results(&mut self, job: &Arc<Mutex<Job>>) {
-        let (imported, removed, fixed_dir, adjusted, switches) = {
+        let (imported, removed, fixed_dir, adjusted, switches, taken_down) = {
             let mut job = job.lock().unwrap();
             (
                 job.imported_project.take(),
@@ -965,8 +965,12 @@ impl App {
                 job.fixed_game_dir.take(),
                 job.adjusted_graphics.take(),
                 job.adjusted_switches.take(),
+                job.taken_down.take(),
             )
         };
+        if let Some(repo) = taken_down {
+            self.taken_down.insert(project_key(&repo));
+        }
         if let Some(dir) = fixed_dir {
             self.saved.game_dir = dir;
             self.files.clear();

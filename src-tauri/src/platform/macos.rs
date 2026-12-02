@@ -185,6 +185,11 @@ pub(super) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// Whether a process runs from `dir`.
+pub(super) fn programs_running_under(dir: &Path) -> bool {
+    !pids_under(dir).is_empty()
+}
+
 fn signal(pid: u32, name: &str) {
     let _ = Command::new("/bin/kill")
         .args([name, &pid.to_string()])

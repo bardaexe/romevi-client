@@ -240,5 +240,7 @@
   "There is not enough free disk space for the download: it needs {need} GB and {free} GB is free.": "Недостаточно свободного места для загрузки: нужно {need} ГБ, свободно {free} ГБ.",
   "The download holds no program, and no source the launcher can build.": "В загрузке нет ни программы, ни исходного кода, который лаунчер может собрать.",
   "The share link did not give a file: it may be wrong, removed, or not shared publicly.": "Ссылка общего доступа не дала файл: возможно, она неверна, файл удалён или не открыт для всех.",
-  "That link is a web page, not a download or a Git repository.": "Эта ссылка ведёт на веб-страницу, а не на загрузку или Git-репозиторий."
+  "That link is a web page, not a download or a Git repository.": "Эта ссылка ведёт на веб-страницу, а не на загрузку или Git-репозиторий.",
+  "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played.": "GitHub удалил репозиторий этого проекта по жалобе DMCA, поэтому его больше нельзя скачать или обновить. Установленная копия по-прежнему запускается.",
+  "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded.": "Репозиторий этого проекта больше недоступен: хостинг сообщает, что он удалён, сделан приватным или заблокирован, поэтому скачать его нельзя."
 }

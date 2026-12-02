@@ -73,6 +73,16 @@ pub(super) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// Whether a process whose program lives under `dir` runs; `true` when `/proc` is unreadable.
+pub(super) fn programs_running_under(dir: &Path) -> bool {
+    let Ok(pids) = other_pids(std::process::id()) else {
+        return true;
+    };
+    pids.into_iter().any(|pid| {
+        std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe.starts_with(dir))
+    })
+}
+
 /// A polite close first (SIGTERM), so the game can save; forced only if it is
 /// still there a few seconds later.
 pub(super) fn stop_program(pid: u32) {
