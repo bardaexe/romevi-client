@@ -5,6 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **A project's own launcher:** some projects ship their own app beside the game program, with their performance overlay, a cutscene skip or more graphics settings (Vesper's VesperLauncher, XSEmu's XSEmuLauncher). The project's ••• menu now offers *Open VesperLauncher*. When it is not on this PC yet, *Get and open* downloads it from the project's latest release, checks it against GitHub's checksum and puts it beside the game program, where it expects to be.
 - **Turkish:** the window now speaks Türkçe, chosen from the system language or under *Settings → Appearance → Language*. Any `tr` system language uses it (#279). The translation is machine-written; corrections from Turkish players are welcome.
 
 ## 2.1.1

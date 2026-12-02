@@ -8,8 +8,8 @@
 
 use crate::notify::Ctx;
 use crate::{
-    brand, build_activity, build_zip, diagnose, fullscreen, job_log, patches, previous, release,
-    rust_project, saves, script_preset, tools, updater,
+    brand, build_activity, build_zip, diagnose, fullscreen, job_log, own_launcher, patches,
+    previous, release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
@@ -1117,6 +1117,15 @@ pub(crate) struct RepoState {
     /// The newest commit online (`None` while unknown or unreachable).
     remote: Option<String>,
     activity: Option<build_activity::BuildActivity>,
+    /// The project's own launcher (own_launcher.rs), when it has one.
+    own_launcher: Option<OwnLauncher>,
+}
+
+/// A project's own launcher: its name, and whether it is on this PC or comes with its release.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub(crate) struct OwnLauncher {
+    pub name: String,
+    pub ready: bool,
 }
 
 /// What the background job does.
@@ -1133,6 +1142,8 @@ pub(crate) enum Kind {
     ClearCache,
     /// Swap the installed build with the previous one (previous.rs).
     Rollback,
+    /// Open the project's own launcher, fetching it from the release first (own_launcher.rs).
+    OwnLauncher,
 }
 
 /// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
@@ -1469,6 +1480,123 @@ fn remote_head(p: &Project) -> Option<String> {
 }
 
 fn repo_state(p: &Project) -> RepoState {
+    let mut state = repo_state_of_build(p);
+    if state.installed {
+        state.own_launcher = own_launcher_of(p);
+    }
+    state
+}
+
+/// The name a launcher goes by: its file's name without the extension, and without what a
+/// release adds after it (`XSEmuLauncher-windows.zip` is XSEmuLauncher).
+fn launcher_name(file: &str) -> String {
+    let stem = Path::new(file)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let cut = stem
+        .find(['-', '_', ' '])
+        .filter(|at| stem[..*at].to_ascii_lowercase().contains("launcher"));
+    cut.map_or(stem.clone(), |at| stem[..at].to_owned())
+}
+
+/// The installed project's own launcher: on this PC, else in its latest release (not looked
+/// for online when the project was taken down).
+fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
+    let target = target_dir(&p.repo);
+    let play = project_exe(p).ok();
+    if let Some(program) = own_launcher::installed(&target, play.as_deref()) {
+        let name = program.file_name()?.to_string_lossy().into_owned();
+        return Some(OwnLauncher {
+            name: launcher_name(&name),
+            ready: true,
+        });
+    }
+    if p.listing.nuked.is_some() || p.local_exe.is_some() {
+        return None;
+    }
+    let repo = release::github_repo(&p.repo)?;
+    let latest = release::latest(&repo).ok().flatten()?;
+    let installed_from = release::read(&target).map(|record| record.asset);
+    let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
+    Some(OwnLauncher {
+        name: launcher_name(&asset.name),
+        ready: false,
+    })
+}
+
+/// Opens the project's own launcher, fetching it from the latest release when it is not on
+/// this PC or a newer one is out. It runs beside VILauncher; the job ends once it starts.
+fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
+    let target = target_dir(&p.repo);
+    let play = project_exe(p).ok();
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let mut program = own_launcher::installed(&target, play.as_deref());
+    let online = (p.listing.nuked.is_none() && p.local_exe.is_none())
+        .then(|| release::github_repo(&p.repo))
+        .flatten();
+    if let Some(repo) = online {
+        match release::latest(&repo) {
+            Ok(Some(latest)) => {
+                let installed_from = release::read(&target).map(|record| record.asset);
+                let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref());
+                // A launcher the project installed itself is used as it is; one fetched from
+                // an older release is fetched again.
+                let stale = own_launcher::fetched_tag(&target).is_some_and(|tag| tag != latest.tag);
+                if let Some(asset) = asset.filter(|_| program.is_none() || stale) {
+                    stage(job, ctx, msg_str!("Downloading the project's own launcher"));
+                    say(format!(
+                        "Getting {} from release {}.",
+                        asset.name, latest.tag
+                    ));
+                    let beside = play
+                        .as_deref()
+                        .and_then(Path::parent)
+                        .map_or_else(|| target.clone(), Path::to_path_buf);
+                    program = Some(own_launcher::fetch(
+                        asset,
+                        &latest.tag,
+                        &target,
+                        &beside,
+                        &say,
+                    )?);
+                }
+            }
+            Ok(None) => {}
+            // Offline, or GitHub busy: a launcher already here still opens.
+            Err(error) if program.is_some() => {
+                say(format!("Could not look at its release: {error}"))
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let program = program
+        .ok_or_else(|| String::from(msg_str!("This project has no launcher of its own.")))?;
+    stage(job, ctx, msg_str!("Opening the project's own launcher"));
+    let (exe, dir) = crate::platform::program_for(&program);
+    let mut command = Command::new(&exe);
+    command.current_dir(dir.unwrap_or_else(|| {
+        program
+            .parent()
+            .map_or_else(|| target.clone(), Path::to_path_buf)
+    }));
+    crate::runner::adapt(&mut command);
+    say(format!("Opening {}.", program.display()));
+    match command.spawn() {
+        Ok(_) => Ok(()),
+        // A launcher that asks for administrator rights goes through Windows' prompt.
+        Err(error) if error.raw_os_error() == Some(740) => {
+            std::thread::spawn(move || {
+                let _ = crate::platform::run_elevated(&command, |_| {});
+            });
+            Ok(())
+        }
+        Err(error) => Err(format!("Could not open {}: {error}", program.display())),
+    }
+}
+
+/// What is installed of `p`, and the newest version online.
+fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(exe) = p.archive_program() {
         return RepoState {
             installed: crate::platform::is_program(&exe),
@@ -1505,6 +1633,7 @@ fn repo_state(p: &Project) -> RepoState {
                     .map(|latest| latest.tag)
             },
             activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+            own_launcher: None,
         };
     }
     RepoState {
@@ -1520,6 +1649,7 @@ fn repo_state(p: &Project) -> RepoState {
             remote_head(p)
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+        own_launcher: None,
     }
 }
 
@@ -2787,6 +2917,7 @@ impl App {
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
                 Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection),
+                Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
             };
             {
                 let mut j = job.lock().unwrap();
@@ -2818,6 +2949,9 @@ impl App {
                                 msg_str!("Restored the previous build: ready to play").into()
                             }
                             Kind::ClearCache => msg_str!("Shader cache cleared").into(),
+                            Kind::OwnLauncher => {
+                                msg_str!("The project's own launcher is open").into()
+                            }
                         }
                     }
                     Err(e) => {
@@ -2834,6 +2968,10 @@ impl App {
                             Kind::ClearCache => {
                                 msg_str!("Clearing the shader cache failed (see the log)").into()
                             }
+                            Kind::OwnLauncher => msg_str!(
+                                "The project's own launcher could not be opened (see the log)"
+                            )
+                            .into(),
                             _ => msg_str!("Failed").into(),
                         };
                         j.log.push(format!("ERROR: {e}"));
@@ -2856,7 +2994,10 @@ impl App {
                 &private,
                 matches!(kind, Kind::Play(_)),
             );
-            if matches!(kind, Kind::Install | Kind::Uninstall | Kind::Rollback) {
+            if matches!(
+                kind,
+                Kind::Install | Kind::Uninstall | Kind::Rollback | Kind::OwnLauncher
+            ) {
                 let st = repo_state(&p);
                 repos.lock().unwrap().insert(p.repo.clone(), st);
             } else if matches!(kind, Kind::Play(_)) && p.local_exe.is_none() {
@@ -7919,4 +8060,16 @@ mod windows_only_hint_tests {
         let fine = vec!["   Compiling windows-sys v0.59.0 (`windows_sys`)".to_string()];
         assert!(windows_only_hint(&fine, false).is_none());
     }
+}
+
+#[test]
+fn a_launcher_goes_by_its_own_name_without_what_the_release_adds() {
+    assert_eq!(launcher_name("VesperLauncher.exe"), "VesperLauncher");
+    assert_eq!(launcher_name("XSEmuLauncher-windows.zip"), "XSEmuLauncher");
+    assert_eq!(launcher_name("XSEmuLauncher.exe"), "XSEmuLauncher");
+    // A name whose first part is not the launcher keeps every part.
+    assert_eq!(
+        launcher_name("Open-Scarlett_Launcher.exe"),
+        "Open-Scarlett_Launcher"
+    );
 }

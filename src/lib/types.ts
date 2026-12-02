@@ -262,6 +262,8 @@ export interface Project {
     kind: "zip" | "program" | "setup" | "msi" | "repo" | "source"
     source?: DownloadSource | null
   } | null
+  /** The project's own launcher (Vesper's VesperLauncher): on this PC (ready), or fetched from its release when opened. */
+  own_launcher: { name: string; ready: boolean } | null
   standalone: boolean
   runnable: boolean
   activity: {
@@ -601,6 +603,7 @@ export type Action =
   | { type: "confirm_preset"; repo: string; index: number | null }
   | { type: "start_with_save"; repo: string; choice: SaveChoice }
   | { type: "warm"; repo: string }
+  | { type: "open_own_launcher"; repo: string }
   | { type: "fix"; repo: string }
   | { type: "clear_shader_cache"; repo: string }
   | { type: "rollback"; repo: string }

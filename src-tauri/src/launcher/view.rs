@@ -198,6 +198,9 @@ pub(crate) struct ProjectView {
     previous_build: Option<String>,
     /// Installed from its GitHub release (its source cannot be built here): the tag and file.
     release: Option<crate::release::Record>,
+    /// The project's own launcher (Vesper's VesperLauncher): its name, and whether it is on this PC
+    /// or comes from its release when opened.
+    own_launcher: Option<OwnLauncher>,
     /// Runs on its own (a Rust program or a ZIP build), not through the game files.
     standalone: bool,
     /// Has a program to start once installed.
@@ -852,6 +855,7 @@ impl App {
             update: self.update_for(p),
             previous_build: previous::previous_commit(&previous_dir(&p.repo)),
             release: crate::release::read(&target_dir(&p.repo)),
+            own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
             activity: state.activity.as_ref().map(|a| ActivityView {

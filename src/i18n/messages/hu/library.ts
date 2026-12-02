@@ -96,6 +96,8 @@ export default {
     unwatch: "Figyelés leállítása",
     checkUpdates: "Frissítések keresése",
     warm: "Shaderek előkészítése",
+    openOwnLauncher: "{name} megnyitása",
+    getOwnLauncher: "{name} letöltése és megnyitása",
     reinstall: "Újratelepítés",
     showInFolder: "Megjelenítés mappában",
     copyLink: "Hivatkozás másolása",
