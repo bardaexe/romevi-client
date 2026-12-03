@@ -98,6 +98,9 @@ export default {
     failed: "{name}：失败，请查看其日志",
     notStarted: "{name}：{reason}",
     stopRest: "取消仍在等待的项目",
+    moveUp: "上移",
+    moveDown: "下移",
+    remove: "移出队列",
   },
   job: {
     log: "构建日志",

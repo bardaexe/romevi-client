@@ -98,6 +98,9 @@ export default {
     failed: "{name}：失敗，請查看其記錄",
     notStarted: "{name}：{reason}",
     stopRest: "取消仍在等待的專案",
+    moveUp: "上移",
+    moveDown: "下移",
+    remove: "移出佇列",
   },
   job: {
     log: "建置記錄",

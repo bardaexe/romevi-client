@@ -8,6 +8,7 @@ export default {
   },
   status: {
     notInstalled: "Nincs telepítve",
+    queued: "Sorban áll · <link>eltávolítás a sorból</link>",
     update: "Frissítés érhető el · <link>ennek a verziónak az indítása</link>",
     lastPlayed: "Utoljára játszva: {time}",
     ready: "Telepítve",
@@ -110,6 +111,7 @@ export default {
   action: {
     download: "Letöltés",
     waiting: "Várakozás",
+    queued: "Sorban áll",
     setUp: "Beállítás",
     install: "Telepítés",
     update: "Frissítés",
@@ -125,6 +127,7 @@ export default {
     viewLog: "Napló megtekintése",
     waitingFor: "Várakozás a feladat befejezésére: {name}.",
     waitingForJob: "Várakozás a jelenlegi feladat befejezésére.",
+    queued: "Akkor indul, ha az előtte lévő fordítások elkészültek. <link>Eltávolítás a sorból</link>",
     install: "Letölti és egyszer lefordítja a gépeden. Az első fordítás több percet vesz igénybe.",
     update: "Új verzió érhető el. <link>Játék a jelenlegi verzióval</link>",
     lastPlayed: "Legutóbbi játék: {time}",

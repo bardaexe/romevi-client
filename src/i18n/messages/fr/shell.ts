@@ -99,6 +99,9 @@ export default {
     failed: "{name} : échec, voir son journal",
     notStarted: "{name} : {reason}",
     stopRest: "Annuler ceux qui attendent encore",
+    moveUp: "Monter",
+    moveDown: "Descendre",
+    remove: "Retirer de la file",
   },
   job: {
     log: "Journal de build",

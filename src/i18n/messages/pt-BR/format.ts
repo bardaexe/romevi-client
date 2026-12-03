@@ -13,6 +13,7 @@ export default {
     moving: "Movendo",
     importing: "Importando",
     checking: "Verificando",
+    queued: "Na fila",
     playing: "Jogando",
   },
   mode: {

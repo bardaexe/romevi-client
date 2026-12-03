@@ -13,6 +13,7 @@ export default {
     moving: "Áthelyezés",
     importing: "Importálás",
     checking: "Ellenőrzés",
+    queued: "Sorban áll",
     playing: "Játék folyamatban",
   },
   mode: {

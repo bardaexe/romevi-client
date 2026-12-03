@@ -99,6 +99,9 @@ export default {
     failed: "{name}: nem sikerült, lásd a naplóját",
     notStarted: "{name}: {reason}",
     stopRest: "A még várakozók leállítása",
+    moveUp: "Feljebb",
+    moveDown: "Lejjebb",
+    remove: "Eltávolítás a sorból",
   },
   job: {
     log: "Fordítási napló",

@@ -410,7 +410,8 @@ export interface Snapshot {
     running: boolean
     total: number
     done: number
-    waiting: number
+    /** The projects still waiting, in the order they start: Install or Update pressed while another project builds joins them. */
+    waiting: string[]
     /** The project at work. */
     current: string | null
     /** `reason`: why it was not started; null: its job failed, see its log. */
@@ -455,6 +456,7 @@ export type StageKind =
   | "moving"
   | "importing"
   | "checking"
+  | "queued"
   | "other"
 
 export interface LogView {
@@ -726,6 +728,8 @@ export type Action =
   | { type: "set_watched"; repo: string; on: boolean }
   | { type: "start_bulk"; kind: BulkKind; repos: string[] }
   | { type: "stop_bulk" }
+  | { type: "move_queued"; repo: string; up: boolean }
+  | { type: "unqueue"; repo: string }
   | { type: "cancel_autoplay" }
   | { type: "play"; repo: string }
   | { type: "confirm_preset"; repo: string; index: number | null }

@@ -101,7 +101,10 @@ export default {
     "finished": "Abgeschlossen: {done} von {total}",
     "failed": "{name}: fehlgeschlagen, siehe Projekt-Log",
     "notStarted": "{name}: {reason}",
-    "stopRest": "Noch wartende Vorgänge stoppen"
+    "stopRest": "Noch wartende Vorgänge stoppen",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "remove": "Aus der Warteschlange nehmen"
   },
   "job": {
     "log": "Build-Log",

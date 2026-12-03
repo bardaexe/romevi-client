@@ -101,7 +101,10 @@ export default {
     "finished": "Bitti: {done} / {total}",
     "failed": "{name}: başarısız, günlüğüne bak",
     "notStarted": "{name}: {reason}",
-    "stopRest": "Hâlâ bekleyenleri durdur"
+    "stopRest": "Hâlâ bekleyenleri durdur",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
+    "remove": "Kuyruktan çıkar"
   },
   "job": {
     "log": "Derleme günlüğü",

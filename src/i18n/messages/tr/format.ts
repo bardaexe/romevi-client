@@ -13,6 +13,7 @@ export default {
     "moving": "Taşınıyor",
     "importing": "İçe aktarılıyor",
     "checking": "Denetleniyor",
+    "queued": "Sırada",
     "playing": "Oyunda"
   },
   "mode": {

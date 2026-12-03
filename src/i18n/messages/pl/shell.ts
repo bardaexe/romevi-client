@@ -137,6 +137,9 @@ export default {
     failed: "{name}: nie powiodło się, zobacz jego dziennik",
     notStarted: "{name}: {reason}",
     stopRest: "Zatrzymaj te, które jeszcze czekają",
+    moveUp: "W górę",
+    moveDown: "W dół",
+    remove: "Usuń z kolejki",
   },
   offline: {
     title: "{drives} nie jest podłączony.",

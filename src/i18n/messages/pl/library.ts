@@ -7,6 +7,7 @@ export default {
   },
   status: {
     notInstalled: "Nie zainstalowano",
+    queued: "W kolejce · <link>usuń z kolejki</link>",
     update: "Dostępna aktualizacja · <link>zagraj w tę wersję</link>",
     lastPlayed: "Ostatnio grano: {time}",
     ready: "Zainstalowano",
@@ -111,6 +112,7 @@ export default {
   action: {
     download: "Pobierz",
     waiting: "Oczekiwanie",
+    queued: "W kolejce",
     setUp: "Skonfiguruj",
     install: "Zainstaluj",
     update: "Zaktualizuj",
@@ -127,6 +129,7 @@ export default {
     viewLog: "Pokaż dziennik",
     waitingFor: "Czekam, aż {name} się zakończy.",
     waitingForJob: "Czekam na zakończenie bieżącego zadania.",
+    queued: "Zacznie się, gdy skończą się wcześniejsze kompilacje. <link>Usuń z kolejki</link>",
     install: "Jednorazowo pobiera i kompiluje projekt na tym PC. Pierwsza kompilacja trwa kilka minut.",
     update: "Dostępna jest nowa wersja. <link>Zamiast tego zagraj w tę wersję</link>",
     lastPlayed: "Ostatnio grano {time}",

@@ -107,6 +107,9 @@ export default {
     failed: "{name}: ошибка, см. его журнал",
     notStarted: "{name}: {reason}",
     stopRest: "Отменить ожидающие",
+    moveUp: "Выше",
+    moveDown: "Ниже",
+    remove: "Убрать из очереди",
   },
   job: {
     log: "Журнал сборки",

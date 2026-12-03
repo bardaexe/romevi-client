@@ -99,6 +99,9 @@ export default {
     failed: "{name}: falló, consulta su registro",
     notStarted: "{name}: {reason}",
     stopRest: "Cancelar los que aún esperan",
+    moveUp: "Subir",
+    moveDown: "Bajar",
+    remove: "Quitar de la cola",
   },
   job: {
     log: "Registro de compilación",
