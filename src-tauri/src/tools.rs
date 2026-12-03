@@ -333,6 +333,19 @@ pub fn toolchain_problem(output: &str) -> Option<ToolchainProblem> {
     {
         return Some(ToolchainProblem::NoDefault);
     }
+    // A toolchain without one of its parts (an install cut short): "the 'cargo.exe' binary,
+    // normally provided by the 'cargo' component, is not applicable to the '1.98.1-…'
+    // toolchain" (#321), or "is not installed for the toolchain '…'". Installed again whole.
+    if lower.contains("is not applicable to the") {
+        if let Some(name) = quoted_after(output, "is not applicable to the") {
+            return Some(ToolchainProblem::Broken(name));
+        }
+    }
+    if lower.contains("is not installed for the toolchain") {
+        if let Some(name) = quoted_after(output, "is not installed for the toolchain") {
+            return Some(ToolchainProblem::Broken(name));
+        }
+    }
     if lower.contains("is not installed") {
         if let Some(name) = quoted_after(output, "toolchain") {
             return Some(ToolchainProblem::NotInstalled(name));
@@ -355,14 +368,29 @@ pub fn toolchain_repair(problem: &ToolchainProblem) -> Vec<Vec<String>> {
     }
 }
 
+/// rustup's own folder, where it unpacks toolchains: `RUSTUP_HOME`, else `~/.rustup`.
+pub fn rustup_home() -> Option<PathBuf> {
+    env_path("RUSTUP_HOME").or_else(|| {
+        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(|home| home.join(".rustup"))
+    })
+}
+
 /// rustup's toolchains folder: `RUSTUP_HOME`, else `~/.rustup`.
 pub fn rustup_toolchains() -> Option<PathBuf> {
-    env_path("RUSTUP_HOME")
-        .or_else(|| {
-            env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(|home| home.join(".rustup"))
-        })
-        .map(|home| home.join("toolchains"))
+    rustup_home().map(|home| home.join("toolchains"))
+}
+
+/// Whether a tool's output says the drive is full: Windows' "There is not enough space on the
+/// disk" (os error 112) or "disk full" (os error 39), and ENOSPC elsewhere ("No space left on
+/// device", os error 28). The codes, unlike the text, are the same in every language (#310).
+pub fn disk_full(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    ["(os error 112)", "(os error 39)", "no space left on device"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+        || (cfg!(unix) && lower.contains("(os error 28)"))
+        || lower.contains("not enough space on the disk")
 }
 
 /// The host triple in `rustc -vV`'s answer (`host: x86_64-pc-windows-msvc`).
@@ -828,6 +856,35 @@ mod tests {
             ))
         );
         assert_eq!(toolchain_problem("error[E0463]: can't find crate"), None);
+        // #321: a pinned toolchain whose cargo is missing is installed again whole.
+        let half = "error: the 'cargo.exe' binary, normally provided by the 'cargo' component, is not applicable to the '1.98.1-x86_64-pc-windows-msvc' toolchain";
+        let pinned = ToolchainProblem::Broken("1.98.1-x86_64-pc-windows-msvc".into());
+        assert_eq!(toolchain_problem(half), Some(pinned.clone()));
+        assert_eq!(
+            toolchain_repair(&pinned),
+            vec![
+                vec!["toolchain", "uninstall", "1.98.1-x86_64-pc-windows-msvc"],
+                vec!["toolchain", "install", "1.98.1-x86_64-pc-windows-msvc"],
+            ]
+        );
+        assert_eq!(
+            toolchain_problem("error: the 'cargo' binary, normally provided by the 'cargo' component, is not installed for the toolchain 'stable-x86_64-unknown-linux-gnu'"),
+            Some(ToolchainProblem::Broken("stable-x86_64-unknown-linux-gnu".into()))
+        );
+    }
+
+    #[test]
+    fn a_full_drive_is_told_from_the_error_code() {
+        // #310: rustup could not unpack a toolchain.
+        assert!(disk_full("error: failed to extract package: There is not enough space on the disk. (os error 112)"));
+        assert!(disk_full("error: failed to extract package: Il n'y a pas assez d'espace sur le disque. (os error 112)"));
+        assert!(disk_full(
+            "error: failed to write: No space left on device (os error 28)"
+        ));
+        assert!(!disk_full(
+            "error: failed to extract package: Access is denied. (os error 5)"
+        ));
+        assert!(!disk_full("error[E0308]: mismatched types"));
     }
 
     #[test]
