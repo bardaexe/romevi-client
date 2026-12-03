@@ -1284,6 +1284,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
 pub(crate) const LOG_AGILITY_RUNTIME: &str = "log-agility-runtime";
 pub(crate) const LOG_SHADER_MODEL: &str = "log-shader-model-6-6";
 pub(crate) const LOG_MALFORMED_IMAGE: &str = "log-malformed-image";
+pub(crate) const LOG_GAME_PROGRAM_NOT_FOUND: &str = "log-game-program-not-found";
 pub(crate) const LOG_OWN_LAUNCHER: &str = "log-own-launcher-only";
 pub(crate) const LOG_XMEM_RESERVE: &str = "log-xmem-reserve";
 pub(crate) const LOG_UNHANDLED_EXCEPTION: &str = "log-unhandled-exception";
@@ -1373,6 +1374,23 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
             title: "The game's program could not be loaded (malformed image).".to_string(),
             detail: "The game's loader found a file it could not read as a program. Copy the game files again from your own copy into the game folder, then press Play. A file of another kind under the game's name also causes this.".to_string(),
             fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        }));
+    }
+    // The build was given the game's program and could not open it (#320: vesper's
+    // "Error: reading …\game_scarlett_master.exe", caused by "cannot find the file", os
+    // error 2, or the path, os error 3). The code is the same in every language of Windows.
+    let reads_game = lines.iter().any(|line| {
+        let line = line.as_ref().to_ascii_lowercase();
+        line.contains("reading") && line.contains(crate::launcher::EXE_NAME)
+    });
+    if reads_game && has(&["(os error 2)", "(os error 3)"]) {
+        found.push((LOG_GAME_PROGRAM_NOT_FOUND, Finding {
+            title: msg_str!("The build could not find the game's program.").to_string(),
+            detail: msg_str!("It was started with game_scarlett_master.exe from the game folder chosen in Settings, and Windows answered that the file is not there. Choose the folder that holds game_scarlett_master.exe (your own copy of the game files) and check that its drive is connected, or press Fix and verify to search the drives for it. Then press Play.").to_string(),
+            fix: Some(FIX_GAME_FILES),
             heavy: false,
             data: None,
             advice: None,
@@ -2283,6 +2301,34 @@ mod tests {
         assert!(!from_log(&["all good".to_string()])
             .iter()
             .any(|f| f.title.contains("unhandled exception")));
+    }
+
+    #[test]
+    fn a_game_program_the_build_cannot_find_is_named() {
+        // #320: vesper was given the game's program and Windows did not find it.
+        let lines: Vec<String> = [
+            r"Error: reading D:\Games\GTA\game_scarlett_master.exe",
+            "",
+            "Caused by:",
+            "    The system cannot find the file specified. (os error 2)",
+        ]
+        .map(String::from)
+        .to_vec();
+        let found = from_log_ids(&lines);
+        let (_, hint) = found
+            .iter()
+            .find(|(id, _)| *id == LOG_GAME_PROGRAM_NOT_FOUND)
+            .expect("a game program finding");
+        assert_eq!(hint.fix, Some(FIX_GAME_FILES));
+        assert!(hint.detail.contains("game_scarlett_master.exe"));
+        // Another file not found is not this.
+        let other = vec![
+            r"Error: reading D:\x\vesper.toml".to_string(),
+            "The system cannot find the file specified. (os error 2)".to_string(),
+        ];
+        assert!(!from_log_ids(&other)
+            .iter()
+            .any(|(id, _)| *id == LOG_GAME_PROGRAM_NOT_FOUND));
     }
 
     #[test]
