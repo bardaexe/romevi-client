@@ -73,6 +73,16 @@ pub(super) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// Whether a process whose program lives under `dir` runs; `true` when `/proc` is unreadable.
+pub(super) fn programs_running_under(dir: &Path) -> bool {
+    let Ok(pids) = other_pids(std::process::id()) else {
+        return true;
+    };
+    pids.into_iter().any(|pid| {
+        std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe.starts_with(dir))
+    })
+}
+
 /// A polite close first (SIGTERM), so the game can save; forced only if it is
 /// still there a few seconds later.
 pub(super) fn stop_program(pid: u32) {
@@ -160,7 +170,8 @@ fn removable_mounted(dir: &Path, mounts: &str) -> bool {
     mounts
         .lines()
         .filter_map(|line| line.split_whitespace().nth(1))
-        .map(|point| point.replace("\040", " "))
+        // The kernel writes a space in a mount point as the four characters `\040`.
+        .map(|point| point.replace(r"\040", " "))
         .filter(|point| !["/", "/media", "/run", "/run/media", "/mnt"].contains(&point.as_str()))
         .any(|point| dir.starts_with(&point))
 }
@@ -172,7 +183,7 @@ mod drive_tests {
 
     #[test]
     fn unplugged_disks_are_seen() {
-        let mounts = "/dev/sda2 / ext4 rw 0 0\n/dev/sdb1 /media/me/SSD\040Two ext4 rw 0 0\n";
+        let mounts = "/dev/sda2 / ext4 rw 0 0\n/dev/sdb1 /media/me/SSD\\040Two ext4 rw 0 0\n";
         assert!(removable_mounted(
             Path::new("/media/me/SSD Two/VIL"),
             mounts

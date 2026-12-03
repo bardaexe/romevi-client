@@ -32,6 +32,7 @@ mod launcher;
 mod mod_catalog;
 mod mods;
 mod notify;
+mod own_launcher;
 mod pad_bridge;
 mod patches;
 mod platform;
@@ -76,19 +77,41 @@ impl Shared {
     }
 }
 
-#[tauri::command]
-fn snapshot(state: tauri::State<'_, Shared>) -> launcher::Snapshot {
-    let mut app = state.app.lock().unwrap();
-    let snapshot = app.snapshot();
-    state.persist(&app);
-    snapshot
+/// Runs `work` on a worker thread, not the window's. A synchronous command runs on the window's
+/// thread, and the launcher's work reads the disk: a drive that stops answering (an external one
+/// dropping out mid-build) then froze the window as "Not Responding" until Windows gave up on it.
+async fn off_window<T: Send + 'static>(
+    handle: tauri::AppHandle,
+    work: impl FnOnce(&Shared, &tauri::AppHandle) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<Shared>();
+        work(&state, &handle)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-fn act(
+async fn snapshot(handle: tauri::AppHandle) -> Result<launcher::Snapshot, String> {
+    off_window(handle, |state, _| {
+        let mut app = state.app.lock().unwrap();
+        let snapshot = app.snapshot();
+        state.persist(&app);
+        Ok(snapshot)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn act(action: Action, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    off_window(handle, move |state, handle| act_now(action, state, handle)).await
+}
+
+fn act_now(
     action: Action,
-    state: tauri::State<'_, Shared>,
-    handle: tauri::AppHandle,
+    state: &Shared,
+    handle: &tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
     let mut app = state.app.lock().unwrap();
     let outcome = app.act(action);
@@ -102,23 +125,30 @@ fn act(
             Ok(serde_json::Value::Null)
         }
         launcher::Outcome::OpenUpdateScreen => {
-            update_screen::open(&handle).map_err(|error| error.to_string())?;
+            update_screen::open(handle).map_err(|error| error.to_string())?;
             Ok(serde_json::Value::Null)
         }
         launcher::Outcome::CloseUpdateScreen => {
-            update_screen::close(&handle);
+            update_screen::close(handle);
             Ok(serde_json::Value::Null)
         }
     }
 }
 
 #[tauri::command]
-fn log(from: usize, repo: Option<String>, state: tauri::State<'_, Shared>) -> launcher::LogView {
-    state
-        .app
-        .lock()
-        .unwrap()
-        .project_log_from(repo.as_deref(), from)
+async fn log(
+    from: usize,
+    repo: Option<String>,
+    handle: tauri::AppHandle,
+) -> Result<launcher::LogView, String> {
+    off_window(handle, move |state, _| {
+        Ok(state
+            .app
+            .lock()
+            .unwrap()
+            .project_log_from(repo.as_deref(), from))
+    })
+    .await
 }
 
 /// The agent runner's events from number `from` on (agent_runner.rs), as `log` gives a job's lines.

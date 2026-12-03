@@ -22,13 +22,14 @@ import { hu } from "./messages/hu"
 import { pl } from "./messages/pl"
 import { ptBR } from "./messages/pt-BR"
 import { ru } from "./messages/ru"
+import { tr } from "./messages/tr"
 import { zhCN } from "./messages/zh-CN"
 import { zhTW } from "./messages/zh-TW"
 import type { MessageAt, MessageKey, MessageTree, ParamNames, ParamValue, PluralForms } from "./types"
 
 export { LOCALE_NAMES, LOCALES, type Locale, matchLocale, systemLocale } from "./locales"
 
-const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl }
+const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl, tr }
 const STORAGE_KEY = "vilauncher.locale"
 
 export type Key = MessageKey<Messages>

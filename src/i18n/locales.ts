@@ -1,7 +1,7 @@
 // The languages the window speaks. Keep in step with `Locale` in
 // src-tauri/src/i18n.rs, which matches system languages the same way.
 
-export const LOCALES = ["en", "de", "zh-TW", "zh-CN", "fr", "hu", "es", "ru", "pt-BR", "pl"] as const
+export const LOCALES = ["en", "de", "zh-TW", "zh-CN", "fr", "hu", "es", "ru", "pt-BR", "pl", "tr"] as const
 
 export type Locale = (typeof LOCALES)[number]
 
@@ -17,6 +17,7 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   ru: "Русский",
   "pt-BR": "Português (Brasil)",
   pl: "Polski",
+  tr: "Türkçe",
 }
 
 export function isLocale(tag: unknown): tag is Locale {
@@ -37,6 +38,7 @@ export function matchLocale(tag: string): Locale | null {
   if (parts[0] === "ru") return "ru"
   if (parts[0] === "pt") return "pt-BR"
   if (parts[0] === "pl") return "pl"
+  if (parts[0] === "tr") return "tr"
   if (parts[0] === "zh") return parts.slice(1).some((p) => ["hant", "tw", "hk", "mo"].includes(p)) ? "zh-TW" : "zh-CN"
   return null
 }

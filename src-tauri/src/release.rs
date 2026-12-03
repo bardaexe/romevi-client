@@ -179,14 +179,22 @@ pub(crate) fn parse(body: &[u8]) -> Result<Release, String> {
     Ok(Release { tag, assets })
 }
 
+/// What the player is told when GitHub took a project's repository down (#282): its API answers
+/// 451 "Repository access blocked", git's clone and fetch "Repository unavailable due to DMCA
+/// takedown". Nothing is fetched from anywhere else instead.
+pub(crate) const TAKEN_DOWN: &str = msg_str!(
+    "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played."
+);
+
 /// The repo's latest release (`releases/latest`: not a draft or a pre-release), or None when
-/// it has none.
+/// it has none. [`TAKEN_DOWN`] when GitHub blocked the repository.
 pub(crate) fn latest(repo: &str) -> Result<Option<Release>, String> {
     use crate::github::Error;
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     match crate::github::get(&url, 4 * 1024 * 1024) {
         Ok(body) => parse(&body).map(Some),
         Err(Error::Status(404)) => Ok(None),
+        Err(Error::Status(451)) => Err(TAKEN_DOWN.into()),
         Err(Error::Limited(until)) => Err(format!(
             "GitHub limits requests from this network for {} more minutes; try again then",
             until.saturating_sub(crate::github::now()).div_ceil(60)
@@ -470,6 +478,7 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
         .get(&asset.url)
         .call()
         .map_err(|error| match error {
+            ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
             ureq::Error::Status(code, _) => format!("GitHub answered {code} for {}", asset.name),
             other => format!("Could not download {}: {other}", asset.name),
         })?;

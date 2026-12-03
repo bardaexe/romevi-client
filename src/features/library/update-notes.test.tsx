@@ -116,7 +116,7 @@ it("retains loading and all existing error states", () => {
   }
 })
 
-it.each(["de", "en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl"])("renders merge controls and warnings in %s", (locale) => {
+it.each(["de", "en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl", "tr"])("renders merge controls and warnings in %s", (locale) => {
   setLocale(locale)
   const html = render({ ...notes, commits: [commits[1]] })
   expect(html).toContain('type="checkbox"')
@@ -133,6 +133,9 @@ it.each([
   ["pt-BR", 0, "0 commit"],
   ["pt-BR", 1, "1 commit"],
   ["pt-BR", 2, "2 commits"],
+  ["tr", 0, "0 commit"],
+  ["tr", 1, "1 commit"],
+  ["tr", 2, "2 commit"],
   ["pl", 0, "0 commitów"],
   ["pl", 1, "1 commit"],
   ["pl", 3, "3 commity"],

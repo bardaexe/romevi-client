@@ -103,7 +103,7 @@ chmod +x VILauncher_*_amd64.AppImage
 - **活动日志**：完整的 Git 和 Cargo 输出，可以复制和导出。每个任务的日志也会保存在磁盘上。
 - **AI 代理访问（默认关闭）**：让 AI 代理读取日志，并在你确认后应用补丁并运行项目的构建。请参阅[代理工具](#代理工具agent-tools)。
 - **截图模式**：隐藏名称、路径、笔记和日志，方便分享截图。
-- **语言**：English、繁體中文、简体中文、Français、Magyar、Español、Русский、Português (Brasil) 和 Polski。默认跟随系统语言，也可以在“设置 → 外观 → 语言”中选择。项目名称、说明和构建日志保持原文。要添加或改进语言，请参阅 [docs/I18N.md](docs/I18N.md)（英文）。
+- **语言**：English、繁體中文、简体中文、Français、Magyar、Español、Русский、Português (Brasil)、Polski 和 Türkçe。默认跟随系统语言，也可以在“设置 → 外观 → 语言”中选择。项目名称、说明和构建日志保持原文。要添加或改进语言，请参阅 [docs/I18N.md](docs/I18N.md)（英文）。
 
 ## 截图
 

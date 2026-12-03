@@ -144,6 +144,118 @@ pub(super) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
     }
 }
 
+/// See `platform::run_elevated`: ShellExecuteExW with the `runas` verb, which shows Windows'
+/// administrator prompt, then a wait on the process it started.
+pub(super) fn run_elevated(
+    c: &Command,
+    started: impl FnOnce(u32),
+) -> Result<Option<std::process::ExitStatus>, String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::process::ExitStatusExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, GetProcessId, WaitForSingleObject, INFINITE,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide = |s: &OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
+    let verb = wide(OsStr::new("runas"));
+    let file = wide(c.get_program());
+    let arguments: Vec<String> = c
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let parameters = wide(OsStr::new(&command_line(&arguments)));
+    let directory = c.get_current_dir().map(|dir| wide(dir.as_os_str()));
+    // SAFETY: SHELLEXECUTEINFOW is plain data; all-zero is its empty value.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = parameters.as_ptr();
+    info.lpDirectory = directory
+        .as_ref()
+        .map_or(std::ptr::null(), |dir| dir.as_ptr());
+    info.nShow = SW_SHOWNORMAL;
+    // SAFETY: every string is NUL-terminated and outlives the call; COM is set up for the
+    // call as ShellExecuteEx asks, and torn down only if this call set it up.
+    let (ok, error) = unsafe {
+        let com = CoInitializeEx(
+            std::ptr::null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        );
+        let ok = ShellExecuteExW(&mut info) != 0;
+        let error = GetLastError();
+        if com >= 0 {
+            CoUninitialize();
+        }
+        (ok, error)
+    };
+    if !ok {
+        if error == ERROR_CANCELLED {
+            return Ok(None);
+        }
+        return Err(std::io::Error::from_raw_os_error(error as i32).to_string());
+    }
+    let process = info.hProcess;
+    if process.is_null() {
+        return Err("Windows started the program but gave no handle to wait on.".into());
+    }
+    // SAFETY: `process` is the open handle ShellExecuteExW returned; it is closed once, here.
+    let code = unsafe {
+        started(GetProcessId(process));
+        WaitForSingleObject(process, INFINITE);
+        let mut code = 0u32;
+        let read = GetExitCodeProcess(process, &mut code) != 0;
+        CloseHandle(process);
+        read.then_some(code)
+    };
+    let code = code.ok_or("Could not read the program's exit code.")?;
+    Ok(Some(std::process::ExitStatus::from_raw(code)))
+}
+
+/// A command line from `arguments` that a Windows program splits back into them (the
+/// Microsoft C runtime's rules: quotes around an argument with a space, tab or quote; a quote
+/// escaped with a backslash; backslashes doubled only before a quote).
+pub(super) fn command_line(arguments: &[String]) -> String {
+    arguments
+        .iter()
+        .map(|arg| {
+            if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+                return arg.clone();
+            }
+            let mut quoted = String::from('"');
+            let mut backslashes = 0;
+            for ch in arg.chars() {
+                match ch {
+                    '\\' => backslashes += 1,
+                    '"' => {
+                        quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
+                        quoted.push('"');
+                        backslashes = 0;
+                    }
+                    _ => {
+                        quoted.push_str(&"\\".repeat(backslashes));
+                        quoted.push(ch);
+                        backslashes = 0;
+                    }
+                }
+            }
+            quoted.push_str(&"\\".repeat(backslashes * 2));
+            quoted.push('"');
+            quoted
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Ends every process whose program lives under `dir` (the game and the runner).
 pub(super) fn stop_programs_under(dir: &Path) {
     let folder = dir.display().to_string().replace('\'', "''");
@@ -154,6 +266,27 @@ pub(super) fn stop_programs_under(dir: &Path) {
     c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
     hide_window(&mut c);
     let _ = c.status();
+}
+
+/// Whether a process whose program lives under `dir` runs; `true` when that cannot be told.
+pub(super) fn programs_running_under(dir: &Path) -> bool {
+    // The trailing separator keeps `repos\a_b` from matching `repos\a_b2`.
+    let folder =
+        format!("{}\\", dir.display().to_string().trim_end_matches('\\')).replace('\'', "''");
+    let script = format!(
+        "@(Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{folder}', [StringComparison]::OrdinalIgnoreCase) }}).Count"
+    );
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    c.stdin(Stdio::null()).stderr(Stdio::null());
+    hide_window(&mut c);
+    match c.output() {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse::<u32>()
+            .map_or(true, |count| count > 0),
+        _ => true,
+    }
 }
 
 /// A window close first, so the game can save; forced only if it is still
@@ -285,7 +418,15 @@ fn vs_roots() -> Vec<PathBuf> {
             .join("vswhere.exe");
         if vswhere.is_file() {
             let mut c = Command::new(vswhere);
-            c.args(["-all", "-products", "*", "-property", "installationPath"]);
+            // Preview installs too (`Insiders`), which vswhere leaves out unless asked.
+            c.args([
+                "-all",
+                "-prerelease",
+                "-products",
+                "*",
+                "-property",
+                "installationPath",
+            ]);
             hide_window(&mut c);
             if let Ok(o) = c.output() {
                 roots.extend(
@@ -322,20 +463,37 @@ fn has_linker(root: &Path) -> bool {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|v| {
-            v.path()
-                .join("bin")
-                .join("Hostx64")
-                .join("x64")
-                .join("link.exe")
-                .is_file()
-        })
+        .any(|v| msvc_version_ready(&v.path(), false))
+}
+
+/// Whether one MSVC version folder (`VC\Tools\MSVC\<version>`) has the 64-bit linker and,
+/// when `libraries`, the C runtime's 64-bit libraries (`lib\x64\msvcrt.lib`) beside it.
+/// An install can have the linker without them, and then every Rust build fails with
+/// LNK1104 "cannot open file 'msvcrt.lib'" (#268).
+fn msvc_version_ready(version: &Path, libraries: bool) -> bool {
+    let linker = version
+        .join("bin")
+        .join("Hostx64")
+        .join("x64")
+        .join("link.exe");
+    linker.is_file() && (!libraries || version.join("lib").join("x64").join("msvcrt.lib").is_file())
+}
+
+/// Whether a Visual Studio install has the linker and the C runtime's libraries.
+fn has_cpp_tools(root: &Path) -> bool {
+    std::fs::read_dir(root.join("VC").join("Tools").join("MSVC"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|v| msvc_version_ready(&v.path(), true))
 }
 
 /// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` in
 /// `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
 /// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'".
 fn windows_sdk_installed() -> bool {
+    // Where the SDK's installer says it put it (another drive, #303), and the usual folders.
+    let registered = kits_root().map(|root| root.join("Lib"));
     [
         std::env::var_os("ProgramFiles(x86)"),
         std::env::var_os("ProgramFiles"),
@@ -348,6 +506,7 @@ fn windows_sdk_installed() -> bool {
             .join("10")
             .join("Lib")
     })
+    .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
     .any(|v| {
         v.path()
@@ -358,12 +517,93 @@ fn windows_sdk_installed() -> bool {
     })
 }
 
+/// The Windows 10/11 SDK's folder as its installer registered it (`KitsRoot10`).
+fn kits_root() -> Option<PathBuf> {
+    let mut c = Command::new("reg");
+    c.args([
+        "query",
+        r"HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots",
+        "/v",
+        "KitsRoot10",
+    ]);
+    hide_window(&mut c);
+    let output = c.output().ok()?;
+    kits_root_from(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// `KitsRoot10` from `reg query`'s output: `    KitsRoot10    REG_SZ    D:\Windows Kits\10\`.
+fn kits_root_from(text: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let (_, value) = line.trim().split_once("REG_SZ")?;
+        line.trim()
+            .starts_with("KitsRoot10")
+            .then(|| PathBuf::from(value.trim()))
+            .filter(|path| !path.as_os_str().is_empty())
+    })
+}
+
 /// Whether a Visual Studio install (any edition, Build Tools too) has the
-/// 64-bit C++ linker, and the Windows SDK it links against is there.
+/// 64-bit C++ linker and the C runtime's libraries, and the Windows SDK it links against
+/// is there.
 pub(super) fn build_tools_installed() -> bool {
-    vs_roots().iter().any(|root| has_linker(root))
-        && windows_sdk_installed()
-        && developer_lib_links()
+    build_tools_missing().is_empty()
+}
+
+/// What Rust still needs of the C++ build tools, by the names the Visual Studio Installer
+/// shows them under (Individual components): empty when nothing is missing. A Visual Studio
+/// can be installed with some of them (#303: "the MSVC component is installed").
+pub(super) fn build_tools_missing() -> Vec<&'static str> {
+    let roots = vs_roots();
+    let mut missing = Vec::new();
+    if !roots.iter().any(|root| has_linker(root)) {
+        missing.push("MSVC C++ x64/x86 build tools");
+    } else if !roots.iter().any(|root| has_cpp_tools(root)) {
+        missing.push("the C runtime libraries of the MSVC C++ x64/x86 build tools (msvcrt.lib)");
+    }
+    if !windows_sdk_installed() {
+        missing.push("a Windows 11 SDK");
+    } else if !developer_lib_links() {
+        // #208: the SDK version vcvars64.bat picks has no libraries (LNK1181 'kernel32.lib').
+        missing.push("the libraries of a Windows 11 SDK (kernel32.lib)");
+    }
+    missing
+}
+
+/// The Visual Studio Installer and its command line that add the C++ tools (the 64-bit
+/// compiler, linker and libraries) and a Windows SDK to a Visual Studio install already on
+/// this PC. winget cannot: for an installed Build Tools it reports that nothing is to be
+/// installed, and the missing parts stay missing (#268, #87). None when no install is there.
+pub(super) fn build_tools_modify() -> Option<(PathBuf, String)> {
+    let installer = PathBuf::from(std::env::var_os("ProgramFiles(x86)")?)
+        .join("Microsoft Visual Studio")
+        .join("Installer");
+    let setup = ["setup.exe", "vs_installer.exe"]
+        .into_iter()
+        .map(|name| installer.join(name))
+        .find(|path| path.is_file())?;
+    let root = vs_roots()
+        .into_iter()
+        .find(|root| root.join("VC").is_dir() || root.join("Common7").is_dir())?;
+    Some((setup, modify_arguments(&root)))
+}
+
+/// The Visual Studio Installer's `modify` command line for the install at `root`: the C++
+/// tools for x64 and the Windows SDK of that Visual Studio version (the 2022 one has the
+/// Windows 11 SDK, the 2019 one the Windows 10 SDK).
+fn modify_arguments(root: &Path) -> String {
+    let version = |name: &str| root.components().any(|c| c.as_os_str() == name);
+    // Visual Studio 2026 installs under `18` and offers the 26100 SDK, not 22621 (#303).
+    let sdk = if version("2019") {
+        "Microsoft.VisualStudio.Component.Windows10SDK.19041"
+    } else if version("18") {
+        "Microsoft.VisualStudio.Component.Windows11SDK.26100"
+    } else {
+        "Microsoft.VisualStudio.Component.Windows11SDK.22621"
+    };
+    format!(
+        "modify --installPath \"{}\" --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add {sdk} --passive --norestart",
+        root.display()
+    )
 }
 
 /// Whether the developer environment builds use (see [`msvc_env`]) finds `kernel32.lib` in
@@ -452,103 +692,6 @@ fn read_vcvars(bat: &Path) -> Option<Vec<(String, String)>> {
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect();
     (vars.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"))).then_some(vars)
-}
-
-/// The Visual Studio Installer, which adds components to an install that is already there.
-fn vs_installer() -> Option<PathBuf> {
-    let setup = PathBuf::from(std::env::var_os("ProgramFiles(x86)")?)
-        .join("Microsoft Visual Studio")
-        .join("Installer")
-        .join("setup.exe");
-    setup.is_file().then_some(setup)
-}
-
-/// The Visual Studio Installer's arguments that add the C++ tools and the Windows SDK to the
-/// install at `root`. Build Tools has the "C++ build tools" workload, the other editions
-/// "Desktop development with C++"; their recommended parts include the Windows SDK, which
-/// Rust links against (`kernel32.lib`). `--norestart` keeps a passive install from
-/// restarting the PC by itself.
-pub(super) fn cpp_modify_args(root: &Path) -> Vec<String> {
-    let workload = if is_build_tools(root) {
-        "Microsoft.VisualStudio.Workload.VCTools"
-    } else {
-        "Microsoft.VisualStudio.Workload.NativeDesktop"
-    };
-    [
-        "modify",
-        "--installPath",
-        &root.display().to_string(),
-        "--add",
-        workload,
-        "--add",
-        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-        "--includeRecommended",
-        "--passive",
-        "--norestart",
-    ]
-    .iter()
-    .map(|arg| arg.to_string())
-    .collect()
-}
-
-/// Whether the install at `root` is Visual Studio Build Tools (`...\2022\BuildTools`).
-fn is_build_tools(root: &Path) -> bool {
-    root.file_name()
-        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("BuildTools"))
-}
-
-/// A PowerShell line that starts `program` with `args` as administrator (Windows asks for
-/// permission), waits for it and exits with its exit code.
-pub(super) fn elevated_script(program: &Path, args: &[String]) -> String {
-    let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
-    // Start-Process joins the list with spaces: an argument with a space keeps its quotes.
-    let list: Vec<String> = args
-        .iter()
-        .map(|arg| {
-            if arg.contains(' ') {
-                quote(&format!("\"{arg}\""))
-            } else {
-                quote(arg)
-            }
-        })
-        .collect();
-    format!(
-        "$p = Start-Process -FilePath {} -ArgumentList @({}) -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
-        quote(&program.display().to_string()),
-        list.join(",")
-    )
-}
-
-/// The command that adds the C++ tools and the Windows SDK to a Visual Studio install that
-/// is already there (Build Tools first), as administrator. winget cannot: for an installed
-/// package it answers "no newer version" (0x8A15002B) and never passes the components on,
-/// so the SDK stayed missing (#87, #208). None without an install or its installer.
-pub(super) fn add_cpp_tools_command() -> Option<Command> {
-    let setup = vs_installer()?;
-    // A Visual Studio install has Common7; the folder walk also finds the Installer's own.
-    let mut roots: Vec<PathBuf> = vs_roots()
-        .into_iter()
-        .filter(|root| root.join("Common7").is_dir())
-        .collect();
-    roots.dedup();
-    let root = roots
-        .iter()
-        .find(|root| is_build_tools(root))
-        .or_else(|| roots.first())?
-        .clone();
-    let script = elevated_script(&setup, &cpp_modify_args(&root));
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let mut c = Command::new(crate::system::windows::powershell());
-    c.args([
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-EncodedCommand",
-        &crate::system::windows::base64(&utf16),
-    ]);
-    Some(c)
 }
 
 /// Unused on Windows but kept so both modules have the same helpers.
@@ -755,44 +898,86 @@ fn process_parents() -> Vec<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use super::command_line;
+
+    #[test]
+    fn a_command_line_quotes_what_windows_would_split() {
+        let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(command_line(&args(&["--fast", "-x"])), "--fast -x");
+        assert_eq!(
+            command_line(&args(&[r"C:\Games\My Game\", "", r#"say "hi""#])),
+            r#""C:\Games\My Game\\" "" "say \"hi\"""#
+        );
+        assert_eq!(command_line(&args(&[r"a\\b"])), r"a\\b");
+    }
+}
+
+#[cfg(test)]
+mod build_tools_tests {
     use super::*;
 
     #[test]
-    fn build_tools_get_their_workload_and_other_editions_the_desktop_one() {
-        let args = cpp_modify_args(Path::new(
-            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools",
-        ));
-        assert_eq!(args[0], "modify");
-        assert!(args.contains(&"Microsoft.VisualStudio.Workload.VCTools".to_string()));
-        assert!(args.contains(&"--includeRecommended".to_string()));
-        assert!(args.contains(&"--norestart".to_string()));
-        let args = cpp_modify_args(Path::new(
-            r"C:\Program Files\Microsoft Visual Studio\18\Community",
-        ));
-        assert!(args.contains(&"Microsoft.VisualStudio.Workload.NativeDesktop".to_string()));
-        assert!(!args.contains(&"Microsoft.VisualStudio.Workload.VCTools".to_string()));
+    fn the_linker_without_the_c_runtime_libraries_is_not_enough() {
+        // #268: link.exe was there, msvcrt.lib was not.
+        let root = std::env::temp_dir().join(format!("vil-msvc-{}", std::process::id()));
+        let version = root.join("14.44.35207");
+        let bin = version.join("bin").join("Hostx64").join("x64");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("link.exe"), b"").unwrap();
+        assert!(msvc_version_ready(&version, false));
+        assert!(!msvc_version_ready(&version, true));
+        let lib = version.join("lib").join("x64");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("msvcrt.lib"), b"").unwrap();
+        assert!(msvc_version_ready(&version, true));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn the_elevated_line_keeps_a_path_with_spaces_in_one_argument() {
-        let line = elevated_script(
-            Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe"),
-            &[
-                "modify".into(),
-                "--installPath".into(),
-                r"C:\Program Files\Visual Studio's\Community".into(),
-            ],
-        );
-        assert!(line.starts_with(
-            r"$p = Start-Process -FilePath 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe'"
+    fn the_installer_adds_the_cpp_tools_and_the_sdk_of_that_version() {
+        let args = modify_arguments(Path::new(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools",
         ));
-        assert!(
-            line.contains(
-                r#"-ArgumentList @('modify','--installPath','"C:\Program Files\Visual Studio''s\Community"')"#
-            ),
-            "{line}"
+        assert!(args.starts_with(
+            r#"modify --installPath "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools""#
+        ));
+        assert!(args.contains("--add Microsoft.VisualStudio.Component.VC.Tools.x86.x64"));
+        assert!(args.contains("Windows11SDK"));
+        assert!(args.contains("--passive"));
+        let old = modify_arguments(Path::new(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community",
+        ));
+        assert!(old.contains("Windows10SDK"));
+        // #303: Visual Studio 2026 installs under `18` and has the 26100 SDK.
+        let vs2026 = modify_arguments(Path::new(
+            r"C:\Program Files\Microsoft Visual Studio\18\Community",
+        ));
+        assert!(vs2026.contains("Windows11SDK.26100"));
+    }
+
+    #[test]
+    fn the_sdk_folder_is_read_from_its_registry_entry() {
+        let output = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots\r\n    KitsRoot10    REG_SZ    D:\\Windows Kits\\10\\\r\n\r\n";
+        assert_eq!(
+            kits_root_from(output),
+            Some(PathBuf::from(r"D:\Windows Kits\10\"))
         );
-        assert!(line.contains("-Verb RunAs -Wait -PassThru; exit $p.ExitCode"));
+        assert_eq!(
+            kits_root_from(
+                "ERROR: The system was unable to find the specified registry key or value."
+            ),
+            None
+        );
+        assert_eq!(
+            kits_root_from("    KitsRoot81    REG_SZ    C:\\Kits\\8.1\\"),
+            None
+        );
+    }
+
+    #[test]
+    fn this_pc_s_build_tools_answer_with_their_missing_parts() {
+        // Whatever this PC has: installed exactly when nothing is missing.
+        assert_eq!(build_tools_installed(), build_tools_missing().is_empty());
     }
 
     #[test]

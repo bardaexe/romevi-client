@@ -222,6 +222,9 @@ pub(crate) struct ProjectView {
     previous_build: Option<String>,
     /// Installed from its GitHub release (its source cannot be built here): the tag and file.
     release: Option<crate::release::Record>,
+    /// The project's own launcher (Vesper's VesperLauncher): its name, and whether it is on this PC
+    /// or comes from its release when opened.
+    own_launcher: Option<OwnLauncher>,
     /// Runs on its own (a Rust program or a ZIP build), not through the game files.
     standalone: bool,
     /// Has a program to start once installed.
@@ -920,6 +923,7 @@ impl App {
             update: self.update_for(p),
             previous_build: previous::previous_commit(&previous_dir(&p.repo)),
             release: crate::release::read(&target_dir(&p.repo)),
+            own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
             activity: state.activity.as_ref().map(|a| ActivityView {
@@ -1025,7 +1029,7 @@ impl App {
     }
 
     fn apply_job_results(&mut self, job: &Arc<Mutex<Job>>) {
-        let (imported, removed, fixed_dir, adjusted, switches) = {
+        let (imported, removed, fixed_dir, adjusted, switches, taken_down) = {
             let mut job = job.lock().unwrap();
             (
                 job.imported_project.take(),
@@ -1033,8 +1037,12 @@ impl App {
                 job.fixed_game_dir.take(),
                 job.adjusted_graphics.take(),
                 job.adjusted_switches.take(),
+                job.taken_down.take(),
             )
         };
+        if let Some(repo) = taken_down {
+            self.taken_down.insert(project_key(&repo));
+        }
         if let Some(dir) = fixed_dir {
             self.saved.game_dir = dir;
             self.files.clear();

@@ -103,7 +103,7 @@ chmod +x VILauncher_*_amd64.AppImage
 - **活動記錄**：完整的 Git 和 Cargo 輸出，可以複製和匯出。每個工作的記錄也會保存在磁碟上。
 - **AI 代理存取（預設關閉）**：讓 AI 代理讀取記錄，並在你確認後套用修補檔並執行專案的建置。請參閱[代理工具](#代理工具agent-tools)。
 - **截圖模式**：隱藏名稱、路徑、筆記和記錄，方便分享截圖。
-- **語言**：English、繁體中文、简体中文、Français、Magyar、Español、Русский、Português (Brasil) 和 Polski。預設跟隨系統語言，也可以在「設定 → 外觀 → 語言」中選擇。專案名稱、說明和建置記錄維持原文。要新增或改進語言，請參閱 [docs/I18N.md](docs/I18N.md)（英文）。
+- **語言**：English、繁體中文、简体中文、Français、Magyar、Español、Русский、Português (Brasil)、Polski 和 Türkçe。預設跟隨系統語言，也可以在「設定 → 外觀 → 語言」中選擇。專案名稱、說明和建置記錄維持原文。要新增或改進語言，請參閱 [docs/I18N.md](docs/I18N.md)（英文）。
 
 ## 截圖
 

@@ -97,6 +97,8 @@ export default {
     unwatch: "Przestań śledzić",
     checkUpdates: "Sprawdź aktualizacje",
     warm: "Przygotuj shadery",
+    openOwnLauncher: "Otwórz {name}",
+    getOwnLauncher: "Pobierz i otwórz {name}",
     reinstall: "Zainstaluj ponownie",
     showInFolder: "Pokaż w folderze",
     copyLink: "Kopiuj link",
