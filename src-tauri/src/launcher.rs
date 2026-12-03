@@ -19,6 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
+mod autoplay;
+pub(crate) use autoplay::plain_start;
 mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
@@ -202,6 +204,9 @@ pub(crate) struct Saved {
     spec_vram_gb: Option<f64>,
     /// Translate the shaders into the cache (`victory translate --cache`) before each Play.
     warm_before_play: bool,
+    /// When the launcher opens, play the game played last (or the only one installed), after
+    /// a countdown the player can cancel (#313). Off by default.
+    play_on_open: bool,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -1096,6 +1101,8 @@ pub(crate) struct App {
     pub(crate) system_languages: Vec<String>,
     /// Projects whose download found the repository taken down this session (#282), by key.
     taken_down: std::collections::BTreeSet<String>,
+    /// Play on open, for this start (autoplay.rs).
+    pub(crate) autoplay: autoplay::Autoplay,
 }
 
 #[derive(Default)]
@@ -2643,6 +2650,7 @@ impl App {
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
             taken_down: Default::default(),
+            autoplay: Default::default(),
         }
     }
 

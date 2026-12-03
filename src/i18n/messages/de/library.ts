@@ -117,7 +117,8 @@ export default {
     "built": "Kompiliert",
     "needsTools": "Für die Installation wird {tools} benötigt.",
     "needsFiles": "Zum Spielen brauchst du deine eigenen Spieldateien.",
-    "starting": "Wird gestartet…"
+    "starting": "Wird gestartet…",
+    "autoplay": "{name} startet in {seconds} s"
   },
   "note": {
     "viewLog": "Log ansehen",

@@ -118,6 +118,7 @@ export default {
     needsTools: "L’installation nécessite {tools}.",
     needsFiles: "Jouer nécessite vos propres fichiers de jeu.",
     starting: "Démarrage…",
+    autoplay: "Lancement de {name} dans {seconds} s",
   },
   note: {
     viewLog: "Voir le journal",

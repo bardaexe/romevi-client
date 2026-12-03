@@ -62,6 +62,8 @@ pub(crate) enum Action {
     },
     /// Drops the projects still waiting; after the end, drops the summary.
     StopBulk,
+    /// Play on open is done with: its countdown was cancelled, or the game was started.
+    CancelAutoplay,
     /// Adds a project to the favourites, or takes it off.
     SetFavorite {
         repo: String,
@@ -385,6 +387,7 @@ pub(crate) enum SaveChoice {
 pub(crate) struct SettingsPatch {
     proxy_url: Option<String>,
     warm_before_play: Option<bool>,
+    play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
     launch_args: Option<String>,
     extra_env: Option<String>,
@@ -542,6 +545,10 @@ impl App {
             }
             Action::StopBulk => {
                 self.stop_bulk();
+                Value::Null
+            }
+            Action::CancelAutoplay => {
+                self.autoplay = super::autoplay::Autoplay::Off;
                 Value::Null
             }
             Action::SetFavorite { repo, on } => {
@@ -936,6 +943,9 @@ impl App {
                 }
                 if let Some(v) = patch.warm_before_play {
                     self.saved.warm_before_play = v;
+                }
+                if let Some(v) = patch.play_on_open {
+                    self.saved.play_on_open = v;
                 }
                 if let Some(v) = patch.warm_pipelines {
                     self.saved.warm_pipelines = v;

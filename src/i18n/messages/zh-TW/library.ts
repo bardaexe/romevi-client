@@ -118,6 +118,7 @@ export default {
     needsTools: "安裝前需要 {tools}。",
     needsFiles: "遊玩需要你自己的遊戲檔案。",
     starting: "啟動中…",
+    autoplay: "{seconds} 秒後啟動 {name}",
   },
   note: {
     viewLog: "查看記錄",
