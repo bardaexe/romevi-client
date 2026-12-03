@@ -120,6 +120,7 @@ export default {
     needsTools: "A telepítéshez szükséges: {tools}.",
     needsFiles: "A játékhoz a saját játékfájljaidra van szükség.",
     starting: "Indítás…",
+    autoplay: "{name} indul {seconds} mp múlva",
   },
   note: {
     viewLog: "Napló megtekintése",

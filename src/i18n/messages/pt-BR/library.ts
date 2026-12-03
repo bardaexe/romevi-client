@@ -120,6 +120,7 @@ export default {
     needsTools: "Para instalar, falta: {tools}.",
     needsFiles: "Para jogar, você precisa dos arquivos do seu próprio jogo.",
     starting: "Iniciando…",
+    autoplay: "Iniciando {name} em {seconds} s",
   },
   note: {
     viewLog: "Ver log",

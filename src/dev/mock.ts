@@ -4,6 +4,7 @@
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
+// ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
@@ -91,6 +92,8 @@ const state = {
     ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[0]?.repo ?? null, failed: [] }
     : null) as Snapshot["bulk"],
   warm: false,
+  playOnOpen: !!params.get("autoplay"),
+  autoplay: (params.get("autoplay") ? SAMPLE[1]?.repo ?? null : null) as string | null,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
@@ -212,6 +215,7 @@ function snapshot(): Snapshot {
       saves_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\data",
       saves_shared: false,
       warm_before_play: state.warm,
+      play_on_open: state.playOnOpen,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -293,6 +297,7 @@ function snapshot(): Snapshot {
     presets: [],
     backgrounds: [],
     system,
+    autoplay: state.autoplay,
   }
 }
 
@@ -542,7 +547,11 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_settings":
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
+      if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
+      break
+    case "cancel_autoplay":
+      state.autoplay = null
       break
     case "accept_notice":
       state.notice = true

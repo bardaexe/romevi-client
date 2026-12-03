@@ -453,7 +453,11 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
         };
         fs::rename(&staged, &executable)
             .map_err(|error| restore(msg!("Could not put the update in place: {error}")))?;
-        if let Err(error) = std::process::Command::new(&executable).spawn() {
+        // `--updated`: started by the update, so it does not play on open (#313).
+        if let Err(error) = std::process::Command::new(&executable)
+            .arg("--updated")
+            .spawn()
+        {
             return Err(restore(msg!("Could not start the new version: {error}")));
         }
         Ok(())
@@ -610,9 +614,11 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
             return Err(format!("Could not put the update in place: {error}"));
         }
     }
+    // `--updated`: started by the update, so it does not play on open (#313).
     let started = std::process::Command::new("/usr/bin/open")
         .args(["-n"])
         .arg(&bundle)
+        .args(["--args", "--updated"])
         .spawn();
     let _ = fs::remove_dir_all(&staging);
     match started {

@@ -121,6 +121,7 @@ export default {
     needsTools: "Instalacja wymaga: {tools}.",
     needsFiles: "Do gry potrzebujesz własnych plików gry.",
     starting: "Uruchamianie…",
+    autoplay: "Uruchamianie {name} za {seconds} s",
   },
   /** Wiersz pod głównym przyciskiem. */
   note: {

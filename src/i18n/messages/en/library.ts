@@ -126,6 +126,7 @@ export default {
     needsTools: "Installing needs {tools}.",
     needsFiles: "Playing needs your own game files.",
     starting: "Starting…",
+    autoplay: "Starting {name} in {seconds} s",
   },
   /** The line under the main button. */
   note: {

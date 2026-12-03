@@ -169,6 +169,8 @@ export default {
     description: "VIctory can translate the game's shaders before you play, so the game doesn't stop to do it on the way. Each project keeps its own cache.",
     warm: "Warm up shaders before playing",
     warmHint: "Runs each time you press Play. The first one takes minutes and about 1.3 GB.",
+    playOnOpen: "Play when the launcher opens",
+    playOnOpenHint: "Starts the game you played last, or the only one installed, a few seconds after the launcher opens, with a moment to cancel. Not after the launcher updates itself.",
     pipelines: "Also build the GPU pipelines",
     pipelinesHint: "Slow: about 20 minutes on 16 threads, hours after a translator update.",
     args: "Default launch arguments",
