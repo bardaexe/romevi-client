@@ -70,6 +70,10 @@ mod tests {
         assert!(!plain_start(args(&["VILauncher.exe", "--updated"])));
         assert!(!plain_start(args(&["VILauncher.exe", "--fix", "a/b"])));
         assert!(!plain_start(args(&["VILauncher.exe", "--dump-snapshot"])));
+        // Developer mode's entry points (cli.rs) never start a game either.
+        assert!(!plain_start(args(&["VILauncher.exe", "cli", "status"])));
+        assert!(!plain_start(args(&["VILauncher.exe", "--dev-run", "a/b"])));
+        assert!(!plain_start(args(&["VILauncher.exe", "--runtime-deps"])));
     }
 
     #[test]

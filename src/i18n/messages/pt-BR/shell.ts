@@ -131,4 +131,15 @@ export default {
     progress: "{got} de {total}",
     notNow: "Agora não",
   },
+  offline: {
+    title: "{drives} não está conectado.",
+    body: "Ele contém {folders}. Instalações, atualizações, Jogar e saves que usam essas pastas param de funcionar até você conectá-lo de novo ou escolher outras pastas.",
+    change: "Alterar pastas",
+    folders: {
+      install: "sua pasta de instalação",
+      cache: "sua pasta de cache de shaders",
+      saves: "sua pasta de saves",
+      game: "seus arquivos do jogo",
+    },
+  },
 } satisfies Translation<typeof en>

@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Star, Trash2, Undo2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Star, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
@@ -563,6 +563,11 @@ function Kebab({ project: p }: { project: Project }) {
         {p.installed && (
           <MenuItem disabled={busy} onSelect={() => void run({ type: "fix", repo: p.repo })}>
             <ShieldCheck /> {t("library.fix")}
+          </MenuItem>
+        )}
+        {p.installed && snap.settings.developer.on && (
+          <MenuItem disabled={busy} onSelect={() => void run({ type: "dev_run", repo: p.repo })}>
+            <SquareTerminal /> {t("library.menu.devRun")}
           </MenuItem>
         )}
         {p.installed && !p.standalone && p.kind !== "local" && (

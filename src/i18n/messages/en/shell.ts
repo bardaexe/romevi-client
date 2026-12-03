@@ -135,4 +135,16 @@ export default {
     progress: "{got} of {total}",
     notNow: "Not now",
   },
+  /** A chosen folder is on a drive that is not connected (src/components/shell/offline-strip.tsx). */
+  offline: {
+    title: "{drives} is not connected.",
+    body: "Your {folders} are on it. Installs, updates, Play and saves that use them stop working until you plug it back in or choose other folders.",
+    change: "Change folders",
+    folders: {
+      install: "install folder",
+      cache: "shader cache folder",
+      saves: "saves folder",
+      game: "game files",
+    },
+  },
 } as const

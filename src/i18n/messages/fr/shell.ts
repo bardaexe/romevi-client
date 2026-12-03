@@ -131,4 +131,15 @@ export default {
     progress: "{got} sur {total}",
     notNow: "Pas maintenant",
   },
+  offline: {
+    title: "{drives} n’est pas connecté.",
+    body: "Il contient {folders}. Les installations, mises à jour, Jouer et les sauvegardes qui les utilisent ne fonctionnent plus tant que vous ne l’avez pas rebranché ou choisi d’autres dossiers.",
+    change: "Changer de dossiers",
+    folders: {
+      install: "votre dossier d’installation",
+      cache: "votre dossier du cache des shaders",
+      saves: "votre dossier de sauvegardes",
+      game: "vos fichiers du jeu",
+    },
+  },
 } satisfies Translation<typeof en>

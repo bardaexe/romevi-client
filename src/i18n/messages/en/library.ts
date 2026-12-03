@@ -97,6 +97,7 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     favorite: "Add to favourites",
+    devRun: "Run in console",
     unfavorite: "Remove from favourites",
     watch: "Watch",
     unwatch: "Stop watching",

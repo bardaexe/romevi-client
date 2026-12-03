@@ -33,7 +33,15 @@ The window speaks English, German, zh-TW, zh-CN, French, Hungarian, Spanish, Rus
 
 ## For AI agents
 
-`node scripts/vilauncher-agent.mjs <command> [--json]` (or `pnpm agent`) is the only tool to use on the launcher's projects. Run `help` for the list.
+The full guide is `docs/DEVELOPER.md`: Developer mode, the workflow, Run in console, runtime deps per OS, the debugging toolbox and the safety rules. Three tools work on the launcher's projects; use the first one available:
+
+- The MCP server `scripts/vilauncher-mcp.mjs` (copied to `<workspace>/agent/` in Developer mode; register it with `claude mcp add --transport stdio vilauncher -- node <kit>/vilauncher-mcp.mjs`).
+- The launcher's CLI: `VILauncher cli <command> [--json]` (`help`, `status`, `project <repo>`, `logs <repo>`, `deps`; changing: `install`, `update`, `play`, `fix`, `dev-run`, `set`, which need Developer mode, agent access and no launcher window).
+- The agent tool below.
+
+The Claude Code skill is `skills/vilauncher/` (SKILL.md plus `references/`); the agent kit ships it and Settings › Developer › Install skill copies it to `~/.claude/skills/vilauncher`. Keep the skill, `docs/DEVELOPER.md` and the tools in step.
+
+`node scripts/vilauncher-agent.mjs <command> [--json]` (or `pnpm agent`) is the agent tool. Run `help` for the list.
 
 - Read-only, always allowed: `status` (folders, agent access, tools, disk, projects, builds), `projects`, `log <repo>`, `patch-status <repo>`, `patch-export <repo> --out <file>` (writes only the new file, never overwrites).
 - Changing: `fix <repo> --yes` (runs the launcher's Fix and verify) and `patch-apply <repo> <file> --yes` (git apply to the working tree, never commits). Both need the player's **AI agent access** setting on (`agent_access: true` in the launcher's `settings.json`: `%APPDATA%\VILauncher` on Windows, `~/Library/Application Support/VILauncher` on macOS, `~/.local/share/VILauncher` on Linux; missing means off). Without it they exit 1 and change nothing.

@@ -149,3 +149,46 @@ mod tests {
         assert_eq!(without_folder("/tmp/.mount_X/usr/lib", "/tmp/.mount_X"), "");
     }
 }
+
+/// Whether the removable disk a folder is on is mounted. Folders under `/media`, `/run/media`
+/// and `/mnt` belong to a disk mounted there; when nothing is mounted at the folder or above it
+/// (below those roots), the disk is unplugged. Other folders count as connected.
+pub(super) fn drive_connected(dir: &Path) -> bool {
+    let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    removable_mounted(dir, &mounts)
+}
+
+fn removable_mounted(dir: &Path, mounts: &str) -> bool {
+    let text = dir.to_string_lossy();
+    let removable = ["/media/", "/run/media/", "/mnt/"]
+        .iter()
+        .any(|root| text.starts_with(root));
+    if !removable {
+        return true;
+    }
+    // A mount point at the folder or above it, other than the roots themselves.
+    mounts
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1))
+        // The kernel writes a space in a mount point as the four characters `\040`.
+        .map(|point| point.replace(r"\040", " "))
+        .filter(|point| !["/", "/media", "/run", "/run/media", "/mnt"].contains(&point.as_str()))
+        .any(|point| dir.starts_with(&point))
+}
+
+#[cfg(test)]
+mod drive_tests {
+    use super::removable_mounted;
+    use std::path::Path;
+
+    #[test]
+    fn unplugged_disks_are_seen() {
+        let mounts = "/dev/sda2 / ext4 rw 0 0\n/dev/sdb1 /media/me/SSD\\040Two ext4 rw 0 0\n";
+        assert!(removable_mounted(
+            Path::new("/media/me/SSD Two/VIL"),
+            mounts
+        ));
+        assert!(!removable_mounted(Path::new("/media/me/Other/VIL"), mounts));
+        assert!(removable_mounted(Path::new("/home/me/VIL"), mounts));
+    }
+}

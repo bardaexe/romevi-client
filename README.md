@@ -171,6 +171,10 @@ Each step prints PASS or FAIL with its timing; a failing step shows the last 40 
 
 Optional: the REA MCP server (`npx rea-agents@6.10.1 mcp`, MIT, from [morluto/rea](https://github.com/morluto/rea)) gives an agent reverse-engineering tools. Its native analysis needs Hopper, Ghidra, IDA or Kuna installed by you. Only point it at builds you are allowed to analyse. VILauncher does not bundle REA.
 
+## Developer mode and agents
+
+Settings › Developer turns on Developer mode, behind a warning: kept job logs, verbose and diagnostics builds, Run in console (one start of a build with its whole output and a script to run it again), a runtime check for each system, developer tools, and an agent kit with the agent tool, an MCP server for Claude Code, Codex, Cursor and Gemini CLI, and a Claude Code skill. The launcher also has a command line, `VILauncher cli <command>`. [docs/DEVELOPER.md](docs/DEVELOPER.md) is the full guide, for developers and AI agents.
+
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. In short: open an issue for anything large, run `pnpm ci:check`, and keep the change focused.

@@ -9,13 +9,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
+import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
 import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
-import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
@@ -31,10 +31,6 @@ export function SettingsView() {
   const screenshot = useStore((s) => s.screenshot)
   const setScreenshot = useStore((s) => s.setScreenshot)
   const s = snap.settings
-  const [askAgents, setAskAgents] = useState(false)
-  // Turning agents on needs the warning once; the switch only moves after Continue.
-  const turnOnAgents = () =>
-    s.acknowledged.includes("agent-access") ? void run({ type: "set_agent_access", enabled: true }) : setAskAgents(true)
   const [gameDir, setGameDir] = useDraft(s.game_dir, (v) => void run({ type: "set_game_dir", path: v }), 600)
   const [args, setArgs] = useDraft(s.launch_args, (v) => void run({ type: "set_settings", patch: { launch_args: v } }))
   const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
@@ -259,17 +255,7 @@ export function SettingsView() {
         <DiskSpace />
       </>
     ),
-    agents: () => (
-      <Group>
-        <Row label={t("settings.agents.access")} hint={t("settings.agents.hint")}>
-          <Switch
-            checked={snap.settings.agent_access}
-            onCheckedChange={(v) => (v ? turnOnAgents() : void run({ type: "set_agent_access", enabled: false }))}
-            aria-label={t("settings.agents.access")}
-          />
-        </Row>
-      </Group>
-    ),
+    developer: () => <DeveloperGroups />,
     about: () => (
       <Group>
         <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
@@ -303,7 +289,6 @@ export function SettingsView() {
           {bodies[current.id]()}
         </section>
       </FlatGroups>
-      <ResponsibilityDialog open={askAgents} onOpenChange={setAskAgents} id="agent-access" onAccept={() => void run({ type: "set_agent_access", enabled: true })} />
     </div>
   )
 }

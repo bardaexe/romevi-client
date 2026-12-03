@@ -92,6 +92,7 @@ export default {
   },
   "menu": {
     "favorite": "Favorilere ekle",
+    "devRun": "Konsolda çalıştır",
     "unfavorite": "Favorilerden çıkar",
     "watch": "Takip et",
     "unwatch": "Takibi bırak",

@@ -20,6 +20,8 @@ pub(crate) struct Snapshot {
     selected: Option<String>,
     settings: SettingsView,
     files: FilesView,
+    /// Chosen folders on a drive that is not connected now (install, cache, saves, game).
+    offline: Vec<OfflineFolder>,
     tools: Option<ToolsView>,
     job: JobView,
     active_builds: usize,
@@ -60,6 +62,28 @@ struct ListView {
 pub(crate) struct ControllerKeysView {
     on: bool,
     controls: Vec<ControlView>,
+}
+
+/// Settings › Developer (dev_kit.rs, job_log.rs).
+#[derive(Serialize)]
+pub(crate) struct DeveloperView {
+    /// Developer mode is on (agent access from before it existed counts).
+    on: bool,
+    keep_log_history: bool,
+    verbose_builds: bool,
+    diagnostics_builds: bool,
+    /// Where the job logs are (`<workspace>/logs`).
+    logs_dir: String,
+    /// The agent kit's folder once it is written (Developer mode on), else None.
+    kit_dir: Option<String>,
+    /// The recommended and optional developer tools (dev_tools.rs), with whether each is there.
+    tools: Vec<crate::dev_tools::DevToolView>,
+    /// The test harness is on (harness.rs).
+    harness_on: bool,
+    /// The newest harness verdict of any project, while Developer mode and the harness are on.
+    harness_last: Option<crate::harness::Summary>,
+    /// The agent runner (agent_runner.rs), while Developer mode is on.
+    agent_runner: Option<crate::agent_runner::RunnerView>,
 }
 
 /// The PS4/PS5 controller bridge (pad_bridge.rs).
@@ -281,6 +305,7 @@ struct SettingsView {
     skip_update_warning: bool,
     save_protection: bool,
     agent_access: bool,
+    developer: DeveloperView,
     /// No question when a session ends whether to share it.
     never_ask_share: bool,
     controller_keys: ControllerKeysView,
@@ -526,6 +551,47 @@ fn local_time(seconds: u64) -> Option<String> {
 }
 
 impl App {
+    fn developer_view(&self) -> DeveloperView {
+        let on = self.saved.developer();
+        let workspace = workspace();
+        DeveloperView {
+            on,
+            keep_log_history: self.saved.keep_log_history,
+            verbose_builds: self.saved.verbose_builds,
+            diagnostics_builds: self.saved.diagnostics_builds,
+            logs_dir: workspace.join("logs").display().to_string(),
+            kit_dir: on
+                .then(|| crate::dev_kit::ensure(&workspace))
+                .flatten()
+                .map(|dir| dir.display().to_string()),
+            tools: if on {
+                crate::dev_tools::view()
+            } else {
+                Vec::new()
+            },
+            harness_on: self.saved.harness_on,
+            harness_last: (on && self.saved.harness_on)
+                .then(|| {
+                    crate::harness::results(&workspace, None, 1)
+                        .into_iter()
+                        .next()
+                })
+                .flatten()
+                .map(|(file, verdict)| crate::harness::Summary::of(file, &verdict)),
+            agent_runner: on.then(|| {
+                crate::agent_runner::view(
+                    self.saved.agent_runner_on,
+                    self.saved.agent_runner_agent.as_deref(),
+                    crate::agent_runner::auto_approves(
+                        self.saved.agent_runner_auto_approve,
+                        on,
+                        self.saved.agent_access,
+                    ),
+                )
+            }),
+        }
+    }
+
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
@@ -613,6 +679,7 @@ impl App {
                 skip_update_warning: self.saved.skip_update_warning,
                 save_protection: self.saved.save_protection,
                 agent_access: self.saved.agent_access,
+                developer: self.developer_view(),
                 never_ask_share: self.saved.never_ask_share,
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
@@ -624,6 +691,7 @@ impl App {
                 trusted: self.saved.trusted.clone(),
                 language: self.saved.language.clone(),
             },
+            offline: self.saved.offline_folders(),
             files: FilesView {
                 chosen: !self.saved.game_dir.trim().is_empty(),
                 ok: self.files_ok(),

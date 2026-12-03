@@ -1,5 +1,6 @@
 import { useEffect } from "react"
 import { Toaster } from "sonner"
+import { OfflineStrip } from "@/components/shell/offline-strip"
 import { Sidebar } from "@/components/shell/sidebar"
 import { TopNav } from "@/components/shell/top-nav"
 import { WindowControls } from "@/components/shell/window-controls"
@@ -56,6 +57,7 @@ export function App() {
               <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : <SettingsView />}</div>
             </div>
           )}
+          {ready && <OfflineStrip />}
         </main>
       </div>
       <Dialogs />

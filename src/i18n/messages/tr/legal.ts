@@ -43,9 +43,29 @@ export default {
         "off": "Bunu istediğin zaman kapatabilirsin."
       }
     },
+    "devMode": {
+      "title": "Geliştirici modu açılsın mı?",
+      "body": "Geliştirici modu, projeleri derleyen, test eden ve hata ayıklayan kişiler içindir. Derlemelerin nasıl yapıldığını ve günlüğe yazıldığını değiştirir, geliştirici araçları yüklemene ve yapay zekâ ajanları bağlamana izin verir. Oynamak için gerekmez ve yaptıkları bir derlemeyi bozabilir.",
+      "risks": {
+        "builds": "Tanılama ve ayrıntılı derlemeler daha yavaştır, daha fazla disk kullanır ve oyuncuların aldığından farklı davranabilir.",
+        "logs": "Günlükler çok daha uzun olur. Adlar ve klasörler onlardan çıkarılır, ama paylaşmadan önce bir günlüğü oku.",
+        "tools": "Buradan yüklediğin araçlar kendi yükleyicileriyle tüm hesabın için yüklenir.",
+        "agents": "Bağladığın ajanlar bu bilgisayarda iş yapar. Yanılabilirler ve değiştirdikleri senin sorumluluğundadır."
+      }
+    },
     "agentPatch": {
       "title": "Bu yama uygulansın mı?",
       "body": "Bu yama projenin kaynağını değiştirecek ve derlemesini bu bilgisayarda çalıştıracak. Kayıtlara dokunulmaz. Yamayı bir ajan yazdı ve projenin yazarları tarafından incelenmedi."
+    },
+    "agentAutoApprove": {
+      "title": "Her adım otomatik onaylansın mı?",
+      "body": "Ajan çalıştırıcı, ajan bir yama uygulamadan, yeniden derlemeden, test çalıştırmadan ya da bir derleme başlatmadan önce sana sormayı bırakır. Her adım ajan istediği anda çalışır.",
+      "risks": {
+        "unasked": "Ajan sana sormadan bir projenin kaynağını değiştirebilir, derlemeler ve testler çalıştırabilir.",
+        "wrong": "Görevi yanlış anlayıp bir derlemeyi bozabilir.",
+        "logged": "Her adım yine de logs/agent-actions.log dosyasına ve çalıştırmanın dökümüne kaydedilir.",
+        "off": "Bunu istediğin zaman kapatabilirsin; Durdur da bir çalıştırmayı hemen bitirir."
+      }
     }
   }
 } satisfies Translation<typeof en>

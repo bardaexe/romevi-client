@@ -2230,7 +2230,7 @@ mod tests {
             "\x1b[32m INFO\x1b[0m loading C:\\Users\\alice\\game".into(),
             "bob was here".into(),
         ];
-        crate::job_log::write(&dir, "owner_x", "Playing", &lines, &[], true);
+        crate::job_log::write(&dir, "owner_x", "Playing", &lines, &[], true, false);
         let path = save_log(
             &dir,
             "owner_x",
@@ -2249,9 +2249,25 @@ mod tests {
     #[test]
     fn only_the_newest_session_gets_the_play_log() {
         let dir = std::env::temp_dir().join(format!("vil-bench-older-{}", std::process::id()));
-        crate::job_log::write(&dir, "owner_x", "Playing", &["frame".into()], &[], true);
+        crate::job_log::write(
+            &dir,
+            "owner_x",
+            "Playing",
+            &["frame".into()],
+            &[],
+            true,
+            false,
+        );
         // An Update after the Play overwrites the job log, not the Play's.
-        crate::job_log::write(&dir, "owner_x", "Updated", &["pulled".into()], &[], false);
+        crate::job_log::write(
+            &dir,
+            "owner_x",
+            "Updated",
+            &["pulled".into()],
+            &[],
+            false,
+            false,
+        );
         assert!(log_ready(&dir, "owner_x", 100, Some(100)));
         let path = save_log(&dir, "owner_x", 100, Some(100), &[]).unwrap();
         let text = std::fs::read_to_string(path).unwrap();
