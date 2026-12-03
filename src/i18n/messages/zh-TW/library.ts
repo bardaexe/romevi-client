@@ -8,6 +8,7 @@ export default {
   },
   status: {
     notInstalled: "未安裝",
+    queued: "排隊中 · <link>移出佇列</link>",
     update: "有可用的更新 · <link>玩目前這個版本</link>",
     lastPlayed: "上次遊玩：{time}",
     ready: "已安裝",
@@ -109,6 +110,7 @@ export default {
   action: {
     download: "下載",
     waiting: "等待中",
+    queued: "排隊中",
     setUp: "完成設定",
     install: "安裝",
     update: "更新",
@@ -123,6 +125,7 @@ export default {
     viewLog: "查看記錄",
     waitingFor: "正在等待 {name} 完成。",
     waitingForJob: "正在等待目前的工作完成。",
+    queued: "前面的建置完成後開始。<link>移出佇列</link>",
     install: "在這台電腦上下載並建置一次。第一次建置需要幾分鐘。",
     update: "有新版本了。<link>先玩目前的版本</link>",
     lastPlayed: "上次遊玩：{time}",

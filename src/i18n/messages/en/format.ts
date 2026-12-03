@@ -12,6 +12,7 @@ export default {
     moving: "Moving",
     importing: "Importing",
     checking: "Checking",
+    queued: "Queued",
     playing: "Playing",
   },
   /** Graphics modes (MODES in src/lib/format.ts). */

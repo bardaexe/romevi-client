@@ -57,6 +57,11 @@ One panel for every page, `bg-sidebar` (black in the dark look).
 - List edges fade only where there is more to scroll (`mask-image` with `--fade-top` up to 24 px,
   `--fade-bottom` up to 32 px). Scroll bars hidden.
 - Footer: `pt-[22px] pr-[14px] pb-[22px]`; job, update and bulk cards above the fold button.
+- The bulk card is also the queue of builds (#334, `builds-queue` shot): the projects waiting are
+  flat rows under the one at work, `divide-y divide-line` with a top rule, name in `text-fg-2`
+  and three 24 px icon buttons (up, down, remove) in `text-fg-3`; no handles, no drag. A
+  queued project's main button reads `QUEUED` with a grey dot and a "remove from the queue"
+  link in its status line.
 
 ### Settings in the sidebar
 

@@ -5,7 +5,8 @@ use std::{
 };
 
 const FIXTURE_ROOT: &str = "VILAUNCHER_TEST_PARALLEL_INSTALL_ROOT";
-const TEST_NAME: &str = "launcher::parallel_install_tests::two_installs_and_an_update_overlap";
+const TEST_NAME: &str =
+    "launcher::parallel_install_tests::two_installs_and_an_update_build_one_at_a_time";
 
 /// The launcher stores its install directory process-wide. Runs `test` again in its own
 /// process and workspace, so the rest of the suite stays isolated: the workspace's root
@@ -57,7 +58,7 @@ pub(super) fn test_install(ctx: &Ctx, project: &Project, root: &Path) {
 }
 
 #[test]
-fn two_installs_and_an_update_overlap() {
+fn two_installs_and_an_update_build_one_at_a_time() {
     let Some(root) = in_own_process(FIXTURE_ROOT, TEST_NAME) else {
         return;
     };
@@ -97,9 +98,9 @@ fn two_installs_and_an_update_overlap() {
 
     for name in names {
         let source = root.join(name);
-        fs::write(source.join("build.rs"), rendezvous(&ready, name, &names)).unwrap();
+        fs::write(source.join("build.rs"), alone(&ready, name)).unwrap();
         git(&source, &["add", "build.rs"]);
-        git(&source, &["commit", "-qm", "Require all concurrent builds"]);
+        git(&source, &["commit", "-qm", "Refuse a concurrent build"]);
     }
 
     thread::scope(|scope| {
@@ -134,12 +135,12 @@ fn two_installs_and_an_update_overlap() {
             .log
             .join("\n");
         assert!(
-            log.contains(&format!("overlap verified: {}", project.name)),
+            log.contains(&format!("built alone: {}", project.name)),
             "{log}"
         );
         for other in projects.iter().filter(|other| other.repo != project.repo) {
             assert!(
-                !log.contains(&format!("overlap verified: {}", other.name)),
+                !log.contains(&format!("built alone: {}", other.name)),
                 "{log}"
             );
         }
@@ -245,21 +246,22 @@ pub(super) fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-fn rendezvous(ready: &Path, name: &str, names: &[&str]) -> String {
-    // A build cannot finish until the other two Cargo builds are inside their
-    // own build scripts. Sequential execution fails at the bounded timeout.
+fn alone(ready: &Path, name: &str) -> String {
+    // The three jobs start together (their downloads run side by side), but their builds
+    // must not (#334): a build script that finds another one's mark fails the build.
     format!(
         r#"
 fn main() {{
-    let ready = std::path::Path::new({path:?});
+    let mark = std::path::Path::new({path:?}).join("building");
     let name = {name:?};
-    std::fs::write(ready.join(name), []).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
-    while !{names:?}.iter().all(|peer| ready.join(peer).is_file()) {{
-        assert!(std::time::Instant::now() < deadline, "other builds did not start");
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }}
-    println!("cargo:warning=overlap verified: {{name}}");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&mark)
+        .expect("another build is compiling at the same time");
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    std::fs::remove_file(&mark).unwrap();
+    println!("cargo:warning=built alone: {{name}}");
 }}
 "#,
         path = ready.to_str().unwrap(),

@@ -256,5 +256,7 @@
   "This project has no launcher of its own.": "此專案沒有自帶的啟動器。",
   "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again.": "C++ 建置工具仍缺少：{parts}。請開啟 Visual Studio Installer，在你的 Visual Studio 上按「修改」，在「個別元件」中加入它們，然後再按一次「安裝缺少的工具」。",
   "The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again.": "安裝資料夾所在的磁碟機在建置期間停止回應或已中斷連線，因此建置無法寫入檔案。這是磁碟機的問題，不是專案的問題：請檢查它的傳輸線與電源（外接磁碟機最好直接插在電腦上），讓 Windows 掃描並修復它，或在「設定 › 儲存空間」中把安裝資料夾移到內建磁碟機。然後再按一次「安裝」。",
-  "The drive with the install folder is not connected or not responding. Plug it back in (an external drive works best plugged straight into the PC), or choose an install folder on another drive in Settings › Storage. Then press Install again.": "安裝資料夾所在的磁碟機未連接或沒有回應。請重新連接它（外接磁碟機最好直接插在電腦上），或在「設定 › 儲存空間」中選擇另一個磁碟機上的安裝資料夾。然後再按一次「安裝」。"
+  "The drive with the install folder is not connected or not responding. Plug it back in (an external drive works best plugged straight into the PC), or choose an install folder on another drive in Settings › Storage. Then press Install again.": "安裝資料夾所在的磁碟機未連接或沒有回應。請重新連接它（外接磁碟機最好直接插在電腦上），或在「設定 › 儲存空間」中選擇另一個磁碟機上的安裝資料夾。然後再按一次「安裝」。",
+  "Waiting for the other build to finish": "正在等待另一個建置完成",
+  "It is not waiting in the queue.": "它不在佇列中等待。"
 }

@@ -13,6 +13,7 @@ export default {
     moving: "移动中",
     importing: "导入中",
     checking: "检查中",
+    queued: "排队中",
     playing: "游戏中",
   },
   mode: {

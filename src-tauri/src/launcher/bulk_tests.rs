@@ -60,7 +60,10 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
     let before: Vec<String> = repos.iter().map(|repo| built(repo)).collect();
 
     app.start_bulk(BulkKind::Update, repos.clone()).unwrap();
-    assert!(app.start_bulk(BulkKind::Update, repos.clone()).is_err());
+    // Pressed again while it runs: the same projects join the queue once (#334); a warm-up waits.
+    app.start_bulk(BulkKind::Update, repos.clone()).unwrap();
+    assert_eq!(app.bulk.as_ref().unwrap().total, 4);
+    assert!(app.start_bulk(BulkKind::Warm, repos.clone()).is_err());
     finish(&mut app);
     let bulk = app.bulk.as_ref().unwrap();
     assert_eq!((bulk.total, bulk.done), (4, 2));

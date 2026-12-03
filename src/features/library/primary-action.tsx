@@ -12,6 +12,8 @@ import { UpdateButton } from "./update-button"
 
 export type ActionState =
   | { kind: "busy"; label: string }
+  /** Waits in the queue for the builds before it (bulk.rs). */
+  | { kind: "queued" }
   /** `other`: the name of the project the job is for; null when it isn't one in the list. */
   | { kind: "waiting"; other: string | null }
   | { kind: "setup"; reason: string }
@@ -25,6 +27,7 @@ export type ActionState =
 export function actionState(p: Project, snap: Snapshot, name: (p: Project) => string): ActionState {
   const job = snap.job
   if (p.build_job?.running) return { kind: "busy", label: shortStage(p.build_job.stage_kind, p.build_job.stage) }
+  if (snap.bulk?.waiting.includes(p.repo)) return { kind: "queued" }
   // While the game runs, the main button stops it, as Steam does. "Playing" is the stage a game run sets.
   if (job.running && job.repo === p.repo && job.stoppable && job.stage_kind === "playing") return { kind: "stop" }
   if (job.running && job.repo === p.repo) return { kind: "busy", label: shortStage(job.stage_kind, job.stage) }
@@ -72,6 +75,12 @@ export function PrimaryAction({ project: p }: { project: Project }) {
       return (
         <Button variant="primary" size="lg" disabled>
           <Spinner className="text-white" /> {t("library.action.waiting")}
+        </Button>
+      )
+    case "queued":
+      return (
+        <Button variant="secondary" size="lg" disabled>
+          {t("library.action.queued")}
         </Button>
       )
     case "setup":
@@ -132,6 +141,9 @@ export function ActionNote({ project: p }: { project: Project }) {
       break
     case "waiting":
       text = state.other ? t("library.note.waitingFor", { name: state.other }) : t("library.note.waitingForJob")
+      break
+    case "queued":
+      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run({ type: "unqueue", repo: p.repo })) }} />
       break
     case "setup":
       text = state.reason

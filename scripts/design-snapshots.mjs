@@ -110,6 +110,8 @@ const SHOTS = [
   })),
   // GitHub limiting the update check: the card at the foot of the sidebar.
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
+  // A build at work with three projects waiting in the queue (#334); the selected one is queued.
+  { name: "builds-queue", platforms: ["windows"], query: "queue=1&select=DexNom/VIctory" },
   { name: "mods-empty", platforms: ["windows"], query: "catalog=empty", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-sample", platforms: ["windows", "macos"], query: "catalog=sample", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-offline", platforms: ["windows"], query: "catalog=offline", run: `(await store()).setView("mods")`, wait: 2000 },

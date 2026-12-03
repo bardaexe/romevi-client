@@ -13,6 +13,7 @@ export default {
     "moving": "Verschieben…",
     "importing": "Import…",
     "checking": "Prüfung…",
+    "queued": "In Warteschlange",
     "playing": "Spiel läuft"
   },
   "mode": {

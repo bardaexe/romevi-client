@@ -99,6 +99,9 @@ export default {
     failed: "{name}: falhou, veja o log dele",
     notStarted: "{name}: {reason}",
     stopRest: "Cancelar os que ainda esperam",
+    moveUp: "Subir",
+    moveDown: "Descer",
+    remove: "Remover da fila",
   },
   job: {
     log: "Log da compilação",
