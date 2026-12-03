@@ -27,7 +27,7 @@ function Point({ n, id }: { n: number; id: (typeof POINTS)[number] }) {
 /** The window's language, as in Settings, so the notice can be read in it before agreeing. */
 function LanguagePicker() {
   return (
-    <div className="mr-auto flex min-w-0 max-w-full items-center gap-2">
+    <div className="me-auto flex min-w-0 max-w-full items-center gap-2">
       <Languages aria-hidden className="size-4 shrink-0 text-fg-3" />
       <LanguageSelect className="min-w-0 max-w-full" />
     </div>

@@ -10,7 +10,7 @@ export function NotesTab({ project: p }: { project: Project }) {
   return (
     <div className="max-w-[760px]">
       <p className="mb-3 text-secondary text-fg-3">{t("library.notes.hint")}</p>
-      <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={12} placeholder={t("library.notes.placeholder")} aria-label={t("library.tabs.notes")} className="min-h-64 text-body" />
+      <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={12} placeholder={t("library.notes.placeholder")} aria-label={t("library.tabs.notes")} className="min-h-64 text-body" dir="auto" />
     </div>
   )
 }

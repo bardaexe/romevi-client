@@ -62,7 +62,7 @@ export function SettingsNav() {
   return (
     <nav aria-label={t("settings.nav.label")} className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-[28px] pb-[24px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <h2 className="pb-[10px] pl-[calc(var(--edge)+6px)] text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase">{t("settings.title")}</h2>
+        <h2 className="pb-[10px] ps-[calc(var(--edge)+6px)] text-[11px] leading-[16px] font-semibold tracking-[0.12em] whitespace-nowrap text-fg-4 uppercase">{t("settings.title")}</h2>
         <ul role="list">
           {shown.map((section) => {
             const on = section.id === current.id
@@ -73,12 +73,12 @@ export function SettingsNav() {
                   aria-current={on ? "true" : undefined}
                   aria-controls="settings-pane"
                   onClick={() => setActive(section.id)}
-                  className="group relative flex h-[40px] w-full cursor-pointer items-center pr-[20px] pl-[calc(var(--edge)+6px)] text-left outline-none"
+                  className="group relative flex h-[40px] w-full cursor-pointer items-center pe-[20px] ps-[calc(var(--edge)+6px)] text-start outline-none"
                 >
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute inset-y-[2px] right-[10px] left-[calc(var(--edge)-6px)] rounded-lg transition-colors duration-150 motion-reduce:transition-none",
+                      "absolute inset-y-[2px] end-[10px] start-[calc(var(--edge)-6px)] rounded-lg transition-colors duration-150 motion-reduce:transition-none",
                       "group-focus-visible:bg-fill-2 group-focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
                       on ? "bg-fill-2" : "group-hover:bg-fill-1",
                     )}
@@ -86,7 +86,7 @@ export function SettingsNav() {
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute inset-y-[11px] left-0 w-[3px] rounded-r-full bg-accent transition-opacity duration-150 motion-reduce:transition-none",
+                      "absolute inset-y-[11px] start-0 w-[3px] rounded-e-full bg-accent transition-opacity duration-150 motion-reduce:transition-none",
                       on ? "opacity-100" : "opacity-0",
                     )}
                   />
@@ -97,7 +97,7 @@ export function SettingsNav() {
           })}
         </ul>
       </div>
-      <p className="shrink-0 pr-[20px] pb-[22px] pl-[calc(var(--edge)+6px)] text-caption text-fg-4">{version}</p>
+      <p className="shrink-0 pe-[20px] pb-[22px] ps-[calc(var(--edge)+6px)] text-caption text-fg-4">{version}</p>
     </nav>
   )
 }

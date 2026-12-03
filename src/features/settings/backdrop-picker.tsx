@@ -92,7 +92,7 @@ function Tile({ backdrop: b, on, dim, label }: { backdrop: Backdrop; on: boolean
     >
       <img src={b.thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" />
       {label && (
-        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/75 to-transparent px-2 pt-4 pb-1.5 text-left text-caption text-white">{b.name}</span>
+        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/75 to-transparent px-2 pt-4 pb-1.5 text-start text-caption text-white">{b.name}</span>
       )}
       {on && (
         <span className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-accent text-white">

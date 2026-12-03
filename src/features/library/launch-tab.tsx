@@ -34,6 +34,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
               placeholder={p.branch ?? "main"}
               className="font-mono text-secondary"
               aria-label={t("library.launch.branchLabel")}
+              dir="ltr"
             />
             {p.branch_chosen && (
               <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_branch", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
@@ -50,6 +51,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
             placeholder={p.standalone ? t("library.launch.programArgs") : "--strict -- -windowed"}
             className="font-mono text-secondary"
             aria-label={t("library.launch.argsLabel")}
+            dir="ltr"
           />
           {l.args != null && !p.standalone && (
             <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_args", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
@@ -86,6 +88,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
               className="font-mono text-secondary"
               rows={4}
               aria-label={t("library.launch.switchesLabel")}
+              dir="ltr"
             />
             {l.switches != null && (
               <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_switches", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
@@ -285,7 +288,7 @@ function Presets({ project: p }: { project: Project }) {
         </Row>
       ) : pasting != null ? (
         <Row stacked label={t("library.presets.pasteTitle")}>
-          <Textarea autoFocus value={pasting} onChange={(e) => setPasting(e.target.value)} rows={3} className="font-mono text-secondary" aria-label={t("library.presets.text")} />
+          <Textarea autoFocus value={pasting} onChange={(e) => setPasting(e.target.value)} rows={3} className="font-mono text-secondary" aria-label={t("library.presets.text")} dir="ltr" />
           <Button size="sm" variant="primary" disabled={!pasting.trim()} onClick={() => void run<string>({ type: "import_preset_text", repo: p.repo, text: pasting }).then((n) => { if (n) { toast.success(t("library.presets.imported", { name: n })); setPasting(null) } })}>
             {t("library.presets.import")}
           </Button>

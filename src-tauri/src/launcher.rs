@@ -268,7 +268,7 @@ pub(crate) struct Saved {
     /// builds and runs their code, and does not vouch for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     trusted: Vec<String>,
-    /// The window's language as a tag ("en", "zh-TW", "zh-CN"); none: the system's.
+    /// The window's language as a tag ("en", "fa", "zh-TW", "zh-CN"); none: the system's.
     pub(crate) language: Option<String>,
 }
 

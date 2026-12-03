@@ -35,7 +35,7 @@ export function TrustPoints() {
       <p className="flex items-center gap-2 text-secondary font-medium text-fg">
         <ShieldAlert className="size-4 shrink-0 text-warn" /> {t("dialogs.trust.before")}
       </p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-secondary text-fg-2">
+      <ul className="mt-2 list-disc space-y-1 ps-5 text-secondary text-fg-2">
         {POINTS.map((point) => (
           <li key={point}>{t(`dialogs.trust.points.${point}`)}</li>
         ))}

@@ -32,11 +32,12 @@ export function ProjectTabs({ project }: { project: Project }) {
   const screenshot = useStore((s) => s.screenshot)
   const listRef = useRef<HTMLDivElement>(null)
   const hidden = screenshot && (tab === "launch" || tab === "notes" || tab === "activity" || tab === "changes")
-  // Arrow keys move between tabs and open them (the WAI-ARIA tabs pattern, automatic activation).
+  // Arrow keys move between tabs in reading order and open them (the WAI-ARIA tabs pattern, automatic activation).
   const onKey = (e: React.KeyboardEvent) => {
     const i = TABS.findIndex((x) => x.id === tab)
+    const rtl = document.documentElement.dir === "rtl"
     const next =
-      e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1
+      e.key === (rtl ? "ArrowLeft" : "ArrowRight") ? (i + 1) % TABS.length : e.key === (rtl ? "ArrowRight" : "ArrowLeft") ? (i - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1
     if (next < 0) return
     e.preventDefault()
     setTab(TABS[next].id)

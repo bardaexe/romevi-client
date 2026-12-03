@@ -118,7 +118,7 @@ export function ResponsibilityDialog({
           <p className="flex items-center gap-2 text-secondary font-medium text-fg">
             <AlertTriangle className="size-4 shrink-0 text-warn" /> {t("legal.responsibility.risks")}
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-secondary text-fg-2">
+          <ul className="mt-2 list-disc space-y-1 ps-5 text-secondary text-fg-2">
             {warning.riskKeys.map((risk) => (
               <li key={risk}>{t(risk)}</li>
             ))}

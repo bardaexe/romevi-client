@@ -107,7 +107,7 @@ export function DeveloperGroups() {
 /** A row that opens one of the section's pages. */
 function NavRow({ label, hint, open }: { label: string; hint: string; open(): void }) {
   return (
-    <button type="button" onClick={open} className="group block w-full cursor-pointer text-left">
+    <button type="button" onClick={open} className="group block w-full cursor-pointer text-start">
       <Row label={label} hint={hint}>
         <ChevronRight className="size-4 text-fg-4 group-hover:text-fg" aria-hidden />
       </Row>
@@ -318,7 +318,7 @@ function HarnessPage() {
         <Group title={t("settings.developer.harness.results")}>
           {verdicts.length === 0 && <Row label={t("settings.developer.harness.noResults")} />}
           {verdicts.map((v) => (
-            <button key={v.file} type="button" onClick={() => void run({ type: "harness_open", file: v.file })} className="group block w-full cursor-pointer text-left">
+            <button key={v.file} type="button" onClick={() => void run({ type: "harness_open", file: v.file })} className="group block w-full cursor-pointer text-start">
               <Row
                 label={<span className={RESULT_TONE[v.result]}>{resultWord(v.result)}</span>}
                 hint={[t("settings.developer.harness.row", { scenario: v.scenario, when: sessionWhen(v.finished_at) }), v.reasons[0]].filter(Boolean).join(". ")}

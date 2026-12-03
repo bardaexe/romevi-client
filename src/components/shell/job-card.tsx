@@ -75,12 +75,12 @@ export function JobCard() {
                 </button>
               )}
             </div>
-            <p title={job.stage} className="mt-1 break-words pl-6 text-caption text-fg-3">{job.running && !job.failed ? shortStage(job.stage_kind, job.stage) : job.stage}</p>
+            <p title={job.stage} className="mt-1 break-words ps-6 text-caption text-fg-3">{job.running && !job.failed ? shortStage(job.stage_kind, job.stage) : job.stage}</p>
             {builds.length > 1 && (
-              <ul className="mt-1 pl-6 text-caption text-fg-3">
+              <ul className="mt-1 ps-6 text-caption text-fg-3">
                 {builds.filter((p) => p.repo !== job.repo).map((p) => (
                   <li key={p.repo}>
-                    <button type="button" className="w-full truncate text-left hover:underline" onClick={() => {
+                    <button type="button" className="w-full truncate text-start hover:underline" onClick={() => {
                       void run({ type: "select", repo: p.repo })
                       setView("library")
                       setTab("activity")
@@ -90,7 +90,7 @@ export function JobCard() {
               </ul>
             )}
             {job.running && (
-              <div className="mt-2 ml-6 h-1 overflow-hidden rounded-full bg-fill-3">
+              <div className="mt-2 ms-6 h-1 overflow-hidden rounded-full bg-fill-3">
                 {still ? (
                   <div className="h-full w-full rounded-full bg-accent/50" />
                 ) : (

@@ -158,6 +158,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
             <Link2 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
             <Input
               autoFocus
+              dir="ltr"
               value={link}
               onChange={(e) => {
                 setLink(e.target.value)
@@ -248,7 +249,7 @@ function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkProbe, { 
             aria-checked={picked === index}
             onClick={() => onPick(index)}
             className={cn(
-              "flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors duration-150 first:rounded-t-lg last:rounded-b-lg hover:bg-fill-2 focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
+              "flex w-full items-start gap-3 px-3 py-2.5 text-start transition-colors duration-150 first:rounded-t-lg last:rounded-b-lg hover:bg-fill-2 focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
               picked === index && "bg-fill-2",
             )}
           >
@@ -480,7 +481,7 @@ function Choice({ selected, onSelect, title, detail, icon }: { selected: boolean
       aria-checked={selected}
       onClick={onSelect}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors duration-150",
+        "flex w-full cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-start transition-colors duration-150",
         selected ? "border-accent/50 bg-accent-soft" : "border-line bg-fill-1 hover:bg-fill-2",
       )}
     >
@@ -584,7 +585,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
               {label}
             </Button>
             <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
-            <div className="mr-auto flex gap-1">
+            <div className="me-auto flex gap-1">
               {!screenshot && (
                 <Button
                   size="sm"

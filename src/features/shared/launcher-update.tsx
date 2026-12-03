@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { getLocale, useT } from "@/i18n"
+import { intlLocale, useT } from "@/i18n"
 import { openUrl } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Snapshot } from "@/lib/types"
@@ -96,7 +96,7 @@ export function LauncherUpdate() {
  */
 export function updateError(u: Snapshot["updater"], t: ReturnType<typeof useT>): string | null {
   if (u.state === "failed" && u.limited_until && u.limited_until > Date.now()) {
-    const time = new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(u.limited_until))
+    const time = new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(u.limited_until))
     return t("shell.update.limited", { time })
   }
   return u.error

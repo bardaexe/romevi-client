@@ -207,7 +207,7 @@ function StreamRow({ event: e, answer, waiting }: { event: AgentEvent; answer?: 
         </p>
       )
     case "result":
-      return <p className={cn("line-clamp-3 whitespace-pre-wrap break-words pl-4 font-mono text-caption", e.error ? "text-bad" : "text-fg-4")}>{e.text}</p>
+      return <p className={cn("line-clamp-3 whitespace-pre-wrap break-words ps-4 font-mono text-caption", e.error ? "text-bad" : "text-fg-4")}>{e.text}</p>
     case "error":
       return <p className="whitespace-pre-wrap break-words font-mono text-secondary text-bad">{e.text}</p>
     case "answer":

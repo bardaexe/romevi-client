@@ -51,7 +51,7 @@ export function Dialog({ open, onOpenChange, title, description, eyebrow, childr
                 <D.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</D.Title>
                 {description && <D.Description className="mt-1.5 text-body text-fg-2">{description}</D.Description>}
               </div>
-              {dismissable && <D.Close className="-mt-1 -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg">
+              {dismissable && <D.Close className="-mt-1 -me-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg">
                 <X className="size-4" />
                 <span className="sr-only">{t("common.close")}</span>
               </D.Close>}

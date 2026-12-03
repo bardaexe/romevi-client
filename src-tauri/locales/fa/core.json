@@ -1,0 +1,19 @@
+{
+  "Unknown language: {tag}": "زبان ناشناخته: {tag}",
+  "Installed {when}": "{when} نصب شد",
+  "Updated {when}": "{when} به‌روزرسانی شد",
+  "just now": "همین حالا",
+  "1 minute ago": "1 دقیقه پیش",
+  "{minutes} minutes ago": "{minutes} دقیقه پیش",
+  "1 hour ago": "1 ساعت پیش",
+  "{hours} hours ago": "{hours} ساعت پیش",
+  "1 day ago": "1 روز پیش",
+  "{days} days ago": "{days} روز پیش",
+  "New install · Not run yet": "نصب جدید · هنوز اجرا نشده",
+  "Updated · Not run yet": "به‌روزرسانی‌شده · هنوز اجرا نشده",
+  "C++ build tools": "ابزار‌های ساخت C++",
+  "Xcode Command Line Tools": "Xcode Command Line Tools",
+  "C compiler": "کامپایلر C",
+  "VIPortLive team": "تیم VIPortLive",
+  "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Git و یک کامپایلر C را با استفاده از مدیر بسته‌های سیستم نصب کنید، سپس دوباره «تعمیر و بررسی» را بزنید: در Debian و Ubuntu دستور `sudo apt install git build-essential curl`، در Fedora دستور `sudo dnf install git gcc curl` و در Arch دستور `sudo pacman -S git base-devel curl`."
+}

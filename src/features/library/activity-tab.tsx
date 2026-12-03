@@ -151,7 +151,7 @@ export function ActivityTab({ project }: { project: Project }) {
       <div className="flex items-center gap-3">
         {job?.running ? <Spinner className="text-accent-fg" /> : job?.failed ? <AlertCircle className="size-4 text-bad" /> : job?.stage ? <CheckCircle2 className="size-4 text-ok" /> : null}
         <p className={job?.failed ? "text-body text-bad" : "text-body text-fg-2"}>{status}</p>
-        <div className="ml-auto flex gap-1">
+        <div className="ms-auto flex gap-1">
           {!anyBusy && project.installed && (
             <Button size="sm" variant="ghost" title={t("library.activity.fixTitle")} onClick={() => void run({ type: "fix", repo: project.repo })}>
               <Wrench /> {t("library.fix")}
@@ -203,7 +203,7 @@ export function ActivityTab({ project }: { project: Project }) {
         }}
         className="h-[420px] overflow-auto rounded-lg border border-line bg-black/35 p-4 font-mono text-caption leading-5 whitespace-pre-wrap text-fg-2"
       >
-        {lines.length ? shown.map((b) => <LogBlock key={b.key} text={b.text} />) : <span className="text-fg-4">{t("library.activity.empty")}</span>}
+        {lines.length ? shown.map((b) => <LogBlock key={b.key} text={b.text} />) : <span className="text-fg-4" dir="auto">{t("library.activity.empty")}</span>}
       </pre>
       <SessionReports project={project} />
     </div>

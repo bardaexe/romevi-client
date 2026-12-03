@@ -112,7 +112,7 @@ export function SettingsView() {
       <>
         <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
           <Row stacked label={t("settings.gameFiles.folder")}>
-            <Input value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
+            <Input dir="ltr" value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
             <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run({ type: "set_game_dir", path: d }) }}>
               <FolderOpen /> {t("common.choose")}
             </Button>
@@ -189,6 +189,7 @@ export function SettingsView() {
         </Row>
         <Row stacked label={t("settings.shaders.args")} hint={t("settings.shaders.argsHint")}>
           <Input
+            dir="ltr"
             value={args}
             onChange={(e) => setArgs(e.target.value)}
             // i18n-ignore: an example command line
@@ -199,6 +200,7 @@ export function SettingsView() {
         </Row>
         <Row stacked label={t("settings.shaders.switches")} hint={t("settings.shaders.switchesHint")}>
           <Textarea
+            dir="ltr"
             value={env}
             onChange={(e) => setEnv(e.target.value)}
             // i18n-ignore: an environment variable, as it is written
@@ -221,7 +223,7 @@ export function SettingsView() {
       <Group>
         <Row stacked label={t("settings.network.proxy")} hint={t("settings.network.hint")}>
           <div className="flex w-full gap-2">
-            <Input value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
+            <Input dir="ltr" value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
             <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run({ type: "set_settings", patch: { proxy_url: proxy.trim() } })}>{t("settings.network.save")}</Button>
           </div>
           {!proxyValid && <p className="text-caption text-bad">{t("settings.network.invalid")}</p>}
