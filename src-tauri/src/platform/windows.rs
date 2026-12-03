@@ -488,9 +488,10 @@ fn has_cpp_tools(root: &Path) -> bool {
         .any(|v| msvc_version_ready(&v.path(), true))
 }
 
-/// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` in
-/// `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
-/// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'".
+/// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` and `dbghelp.lib`
+/// in `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
+/// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'"
+/// (or 'dbghelp.lib' from an incomplete SDK, #311).
 fn windows_sdk_installed() -> bool {
     // Where the SDK's installer says it put it (another drive, #303), and the usual folders.
     let registered = kits_root().map(|root| root.join("Lib"));
@@ -509,11 +510,10 @@ fn windows_sdk_installed() -> bool {
     .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
     .any(|v| {
-        v.path()
-            .join("um")
-            .join("x64")
-            .join("kernel32.lib")
-            .is_file()
+        let libs = v.path().join("um").join("x64");
+        ["kernel32.lib", "dbghelp.lib"]
+            .iter()
+            .all(|lib| libs.join(lib).is_file())
     })
 }
 

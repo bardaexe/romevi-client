@@ -4362,8 +4362,12 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if drive_dropped(log) {
         return Some(msg_str!("The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again."));
     }
+    // The drive filled up while the build wrote its files or Cargo its downloads (#310).
+    if log.iter().any(|line| tools::disk_full(line)) {
+        return Some(msg_str!("The drive is full, so the build could not write its files. Free space on the drive with the install folder (Settings › Storage) and on the one with your user folder, where Rust keeps its downloads: a build needs several GB. Then press Install again."));
+    }
     if windows_sdk_missing(log) {
-        return Some(msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
+        return Some(msg_str!("The Windows SDK is missing or incomplete, so Rust cannot link the program (LNK1181: a Windows library such as kernel32.lib or dbghelp.lib was not found). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
     // Smart App Control or an organisation's App Control (WDAC) policy refuses programs it
     // does not know, and every build makes new ones (#209, #211, #220).
@@ -4534,16 +4538,42 @@ fn repair_rust_toolchain(
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        if out.status.success() {
-            Ok(text)
-        } else {
-            Err(text.trim().to_owned())
+        if !out.status.success() {
+            return Err(text.trim().to_owned());
         }
+        // rustc can answer while cargo of the same toolchain is missing, from an install cut
+        // short (#321): "the 'cargo.exe' binary … is not applicable to the '1.98.1-…'
+        // toolchain". Only a toolchain problem counts: a cargo not found is the build's to say.
+        let mut cargo = match dir {
+            Some(dir) => tools::cargo_for(dir),
+            None => tools::cargo(),
+        };
+        cargo.arg("-V");
+        if let Some(dir) = dir {
+            cargo.current_dir(dir);
+        }
+        hide_window(&mut cargo);
+        if let Ok(out) = cargo.output() {
+            let answer = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            if !out.status.success() && tools::toolchain_problem(&answer).is_some() {
+                return Err(answer);
+            }
+        }
+        Ok(text)
     };
     let failure = match check() {
         Ok(version) => return Ok(Some(version)),
         Err(failure) => failure,
     };
+    // rustup fetches a project's pinned toolchain when rustc is first asked: on a full drive
+    // that fails, and no repair can help (#310).
+    if tools::disk_full(&failure) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("rustc did not answer: {failure}"));
+        return Err(rust_drive_full());
+    }
     let Some(rustup) = tools::rustup() else {
         // No rustup to repair with: the build reports Rust's own error.
         return Ok(None);
@@ -4578,6 +4608,9 @@ fn repair_rust_toolchain(
             }
             continue;
         }
+        if result.is_err() && job_log_shows_full_drive(job) {
+            return Err(rust_drive_full());
+        }
         result.map_err(|error| format!("Rust: {error}"))?;
     }
     match check() {
@@ -4588,16 +4621,109 @@ fn repair_rust_toolchain(
                 .push("The Rust toolchain answers again.".into());
             Ok(Some(version))
         }
-        Err(still) => Err(msg!(
-            "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
-        )),
+        Err(still) if tools::disk_full(&still) => {
+            job.lock().unwrap().log.push(still);
+            Err(rust_drive_full())
+        }
+        Err(still) => Err(match problem {
+            tools::ToolchainProblem::Broken(toolchain)
+            | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
+                "Rust's toolchain {toolchain} is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall {toolchain}` and then `rustup toolchain install {toolchain}` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+            tools::ToolchainProblem::NoDefault => msg!(
+                "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+        }),
     }
 }
 
-/// Whether a build log has the linker's LNK1181 error for `kernel32.lib`.
+/// Whether the last lines of the job's log say the drive is full.
+fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
+    let job = job.lock().unwrap();
+    job.log
+        .iter()
+        .rev()
+        .take(40)
+        .any(|line| tools::disk_full(line))
+}
+
+/// What to do when rustup could not unpack Rust for want of space: the drive with rustup's
+/// folder (`.rustup`, or `RUSTUP_HOME`) is named, with the space left on it (#310).
+fn rust_drive_full() -> String {
+    let home = tools::rustup_home();
+    let free = home
+        .as_deref()
+        .and_then(|home| {
+            // The folder itself, else the nearest one above it that exists.
+            home.ancestors().find(|dir| dir.is_dir())
+        })
+        .and_then(free_bytes);
+    rust_drive_full_text(home.as_deref(), free)
+}
+
+/// [`rust_drive_full`]'s message for rustup's folder `home` with `free` bytes left on its drive.
+fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> String {
+    let folder = home.map_or_else(|| ".rustup".to_owned(), |home| home.display().to_string());
+    match free {
+        Some(bytes) => {
+            let free = format!("{:.1} GB", bytes as f64 / 1_073_741_824.0);
+            msg!(
+                "The drive with Rust's folder ({folder}) is full: rustup could not unpack the Rust toolchain this project needs, and only {free} is free there. A toolchain takes about 1.5 GB, and the build needs several more. Free at least 5 GB on that drive, then press Install again."
+            )
+        }
+        None => msg!(
+            "The drive with Rust's folder ({folder}) is full: rustup could not unpack the Rust toolchain this project needs. A toolchain takes about 1.5 GB, and the build needs several more. Free at least 5 GB on that drive, then press Install again."
+        ),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_full_drive_names_rusts_folder_and_its_free_space() {
+    let home = Path::new("D:/rust/.rustup");
+    let text = rust_drive_full_text(Some(home), Some(300 * 1024 * 1024));
+    assert!(text.contains("D:/rust/.rustup"), "{text}");
+    assert!(text.contains("0.3 GB"), "{text}");
+    assert!(!text.contains("damaged"), "{text}");
+    let unknown = rust_drive_full_text(None, None);
+    assert!(
+        unknown.contains(".rustup") && unknown.contains("is full"),
+        "{unknown}"
+    );
+}
+
+/// Libraries of the Windows SDK (`Windows Kits\10\Lib\<version>\um\x64`) that Rust programs
+/// and their build scripts link: std links kernel32, ntdll, ws2_32, bcrypt and others, and
+/// a build script dbghelp (#311).
+const WINDOWS_SDK_LIBS: &[&str] = &[
+    "kernel32.lib",
+    "dbghelp.lib",
+    "advapi32.lib",
+    "ntdll.lib",
+    "ws2_32.lib",
+    "bcrypt.lib",
+    "userenv.lib",
+    "user32.lib",
+    "gdi32.lib",
+    "ole32.lib",
+    "oleaut32.lib",
+    "shell32.lib",
+    "uuid.lib",
+    "synchronization.lib",
+    "crypt32.lib",
+    "secur32.lib",
+    "winmm.lib",
+    "d3d12.lib",
+    "dxgi.lib",
+    "dxguid.lib",
+];
+
+/// Whether a build log has the linker's LNK1181 error for a library of the Windows SDK.
 fn windows_sdk_missing(log: &[String]) -> bool {
-    log.iter()
-        .any(|line| line.contains("LNK1181") && line.to_ascii_lowercase().contains("kernel32.lib"))
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.contains("lnk1181") && WINDOWS_SDK_LIBS.iter().any(|lib| line.contains(lib))
+    })
 }
 
 #[cfg(test)]
@@ -4611,6 +4737,15 @@ fn a_missing_windows_sdk_is_told_from_the_linker_error() {
     let other =
         vec!["  = note: LINK : fatal error LNK1181: cannot open input file 'foo.lib'".to_string()];
     assert!(!windows_sdk_missing(&other));
+    // #311: serde's build script could not link dbghelp.lib.
+    let dbghelp = vec![
+        "  = note: LINK : fatal error LNK1181: cannot open input file 'dbghelp.lib'".to_string(),
+        "error: could not compile `serde` (build script) due to 1 previous error".to_string(),
+    ];
+    assert!(windows_sdk_missing(&dbghelp));
+    assert!(build_failure_hint(&dbghelp)
+        .unwrap()
+        .contains("Windows SDK"));
 }
 
 #[cfg(test)]
@@ -4654,6 +4789,13 @@ fn build_failures_with_a_known_cause_are_explained() {
         "  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"",
     );
     assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
+    // #310: the drive filled up during the build.
+    let full = lines("error: failed to write `C:\\x\\target\\release\\deps\\libserde.rlib`\nCaused by:\n  There is not enough space on the disk. (os error 112)");
+    assert!(build_failure_hint(&full).unwrap().contains("drive is full"));
+    let enospc = lines("error: could not write output to /x/target/release/deps/a.o: No space left on device (os error 28)");
+    assert!(build_failure_hint(&enospc)
+        .unwrap()
+        .contains("drive is full"));
     assert_eq!(
         build_failure_hint(&lines("error[E0308]: mismatched types")),
         None
@@ -6192,8 +6334,20 @@ fn game_program_problem(dir: &Path) -> Option<String> {
             "The game's program {} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
             path.display()
         )),
+        // Listed in the folder but not readable (#320): the build would stop at once with
+        // "reading …game_scarlett_master.exe" and exit code 1. A missing file is left to the
+        // file check.
+        Err(error) if path.is_file() => Some(game_program_unreadable(&path, &error)),
         Err(_) => None,
     }
+}
+
+/// What to do when the game's program at `path` is listed but cannot be opened.
+fn game_program_unreadable(path: &Path, error: &std::io::Error) -> String {
+    let path = path.display();
+    msg!(
+        "The game's program {path} is in the game folder but cannot be opened ({error}), so the build cannot start the game. Copy the game files from your own copy into a folder of your own (a game installed by the Xbox app or the Microsoft Store keeps its files closed to other programs), choose that folder in Settings, then press Play."
+    )
 }
 
 fn game_files_ok(dir: &Path) -> bool {
