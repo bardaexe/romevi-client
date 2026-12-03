@@ -6,6 +6,7 @@ The release notes for each tag are taken from the section for that version.
 
 ### New
 - **A project's own launcher:** some projects ship their own app beside the game program, with their performance overlay, a cutscene skip or more graphics settings (Vesper's VesperLauncher, XSEmu's XSEmuLauncher). The project's ••• menu now offers *Open VesperLauncher*. When it is not on this PC yet, *Get and open* downloads it from the project's latest release, checks it against GitHub's checksum and puts it beside the game program, where it expects to be.
+- **Play when the launcher opens (#313):** a new switch under *Settings → Shaders and launch*, off by default. With it on, opening the launcher starts the game you played last (or the only one installed) after a five-second countdown in a notification, with Cancel. It does nothing when the launcher restarts after updating itself, or when it was started for something else.
 - **Turkish:** the window now speaks Türkçe, chosen from the system language or under *Settings → Appearance → Language*. Any `tr` system language uses it (#279). The translation is machine-written; corrections from Turkish players are welcome.
 
 ### Fixed

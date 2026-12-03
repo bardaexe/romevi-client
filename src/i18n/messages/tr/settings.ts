@@ -170,6 +170,8 @@ export default {
     "description": "VIctory, oyunun shader’larını sen oynamadan önce çevirebilir; böylece oyun bunu yaparken arada durmaz. Her proje kendi önbelleğini tutar.",
     "warm": "Oynamadan önce shader’ları hazırla",
     "warmHint": "Oyna’ya her bastığında çalışır. İlki birkaç dakika sürer ve yaklaşık 1,3 GB yer kaplar.",
+    "playOnOpen": "Başlatıcı açılınca oyna",
+    "playOnOpenHint": "Başlatıcı açıldıktan birkaç saniye sonra en son oynadığın oyunu (ya da yüklü tek oyunu) başlatır; iptal etmek için kısa bir süre tanır. Başlatıcı kendini güncelledikten sonra başlatmaz.",
     "pipelines": "GPU pipeline’larını da derle",
     "pipelinesHint": "Yavaş: 16 iş parçacığıyla yaklaşık 20 dakika, çevirici güncellemesinden sonra saatler.",
     "args": "Varsayılan başlatma argümanları",

@@ -261,7 +261,9 @@ fn main() {
             let ctx = notify::Ctx::new(move || {
                 let _ = handle.emit("launcher://changed", ());
             });
-            let app = App::new(ctx, settings_store::load());
+            let mut app = App::new(ctx, settings_store::load());
+            // Play on open (#313), only when nothing else (the updater's restart) started it.
+            app.arm_autoplay(launcher::plain_start(std::env::args()));
             tauri_app.manage(Shared {
                 app: Mutex::new(app),
                 written: Mutex::new(String::new()),

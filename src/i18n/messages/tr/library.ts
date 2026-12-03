@@ -117,7 +117,8 @@ export default {
     "built": "Derlendi",
     "needsTools": "Yüklemek için gerekenler: {tools}.",
     "needsFiles": "Oynamak için kendi oyun dosyaların gerekir.",
-    "starting": "Başlatılıyor…"
+    "starting": "Başlatılıyor…",
+    "autoplay": "{name} {seconds} sn içinde başlıyor"
   },
   "note": {
     "viewLog": "Günlüğü gör",
