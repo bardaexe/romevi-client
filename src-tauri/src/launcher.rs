@@ -527,6 +527,59 @@ impl Saved {
         }
         (split_args(args), extra)
     }
+
+    /// Whether the project starts with the switches its own play script sets: its selected
+    /// preset is one read from the project's scripts, and the player has not changed them.
+    fn script_switches(&self, repo: &str) -> bool {
+        let key = project_key(repo);
+        let Some(launch) = self.project_launch.get(&key) else {
+            return false;
+        };
+        let Some(name) = launch.selected_preset.as_deref() else {
+            return false;
+        };
+        launch.switches.is_some()
+            && self.launch_presets.iter().any(|preset| {
+                preset.name == name
+                    && preset.repo_script.is_some()
+                    && preset.projects.contains(&key)
+                    && preset.switches == launch.switches
+            })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn switches_from_the_projects_own_script_are_told_from_the_players() {
+    let mut saved = Saved::default();
+    let preset = LaunchPreset {
+        name: "play".into(),
+        args: String::new(),
+        switches: Some("VICTORY_ASYNC_SUBMIT=1".into()),
+        script_options: Some(script_preset::Options::default()),
+        projects: Vec::new(),
+        repo_script: Some("play".into()),
+    };
+    let mut launch = ProjectLaunch::default();
+    presets::apply_to_profile(
+        &mut saved.launch_presets,
+        &mut launch,
+        "owner/revictory",
+        preset,
+    )
+    .unwrap();
+    saved
+        .project_launch
+        .insert("owner/revictory".into(), launch);
+    assert!(saved.script_switches("owner/revictory"));
+    assert!(!saved.script_switches("owner/other"));
+    // The player changed them: then they are the player's.
+    saved
+        .project_launch
+        .get_mut("owner/revictory")
+        .unwrap()
+        .switches = Some("VICTORY_ASYNC_SUBMIT=1\nVICTORY_EXPERIMENT=1".into());
+    assert!(!saved.script_switches("owner/revictory"));
 }
 
 #[cfg(test)]
@@ -779,6 +832,8 @@ struct Launch {
     extra: String,
     use_script_defaults: bool,
     foxhound_preset: bool,
+    /// The switches are the project's own play script's, unchanged ([`Saved::script_switches`]).
+    script_switches: bool,
     keep_game_settings: bool,
     fullscreen: bool,
     warm_first: bool,
@@ -2884,6 +2939,7 @@ impl App {
             foxhound_preset: settings.is_some_and(|settings| {
                 settings.confirmed_repo_script.as_deref() == Some("play-foxhound")
             }),
+            script_switches: self.saved.script_switches(&p.repo),
             keep_game_settings: self
                 .saved
                 .project_launch
@@ -4820,6 +4876,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         extra: String::new(),
         use_script_defaults: false,
         foxhound_preset: false,
+        script_switches: false,
         fullscreen: false,
         warm_first: false,
         pipelines: false,
@@ -7580,7 +7637,7 @@ fn play(
         j.stopped
     };
     if result.is_err() && !stopped {
-        report_known_problems(job, p);
+        report_known_problems(job, p, l);
     }
     result
 }
@@ -7593,20 +7650,23 @@ fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
     }
 }
 
-/// After the game stopped badly, names the known problems in its last output lines and
-/// keeps those lines for the next start, even across a launcher restart. Nothing is
-/// restarted: a fix that can be repaired runs before the next Play.
-fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
+/// After the game stopped badly, names the known problems in its output and keeps those
+/// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
+/// that can be repaired runs before the next Play.
+fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
     let mut j = job.lock().unwrap();
-    let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+    let lines = known_problem_lines(&j);
     let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
-        .and_then(|_| std::fs::write(data.join("last-run.txt"), tail.join("\n")));
+        .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));
     if let Err(error) = kept {
         j.log
             .push(format!("Could not keep the last output: {error}"));
     }
-    for finding in diagnose::from_log(&tail) {
+    let context = diagnose::LogContext {
+        script_switches: l.script_switches,
+    };
+    for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
             " It is repaired automatically before the next Play."
         } else {
@@ -7617,6 +7677,64 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
             finding.title, finding.detail
         ));
     }
+}
+
+/// The output read for known problems after the game stopped: the lines that named one
+/// earlier in the session (telemetry keeps them), then the last 400. A cause that scrolled
+/// out of the last lines still decides the advice and the fix, as it does the session's
+/// telemetry (#328: Windows' commit ran short long before the end, and only the card's
+/// memory fix was offered).
+fn known_problem_lines(j: &Job) -> Vec<String> {
+    let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+    let mut lines: Vec<String> = j
+        .telemetry
+        .as_ref()
+        .map(|telemetry| {
+            telemetry
+                .kept()
+                .iter()
+                .filter(|line| !tail.contains(line))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    lines.extend(tail);
+    lines
+}
+
+#[cfg(test)]
+#[test]
+fn the_whole_sessions_known_problems_decide_the_advice() {
+    // #328: Windows' commit ran short early; the end shows only a refusal and the lost device.
+    let early = "WARN victory_gpu::memguard: allocation found 112 MB left to commit (RAM and page file) size=268435456".to_string();
+    let mut job = Job {
+        telemetry: Some(crate::telemetry::Observer::new(
+            crate::telemetry::Context::default(),
+        )),
+        ..Default::default()
+    };
+    let mut log = vec![early.clone()];
+    log.extend((0..500).map(|n| format!("INFO title: streaming {n}")));
+    log.push(r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.into());
+    log.push("ERROR victory_gpu::device: DXGI_ERROR_DEVICE_REMOVED 0x887A0005".into());
+    for line in &log {
+        job.telemetry.as_mut().unwrap().observe(line);
+    }
+    job.log = log;
+    let lines = known_problem_lines(&job);
+    assert_eq!(lines.len(), 401, "the kept early line, then the last 400");
+    assert_eq!(lines[0], early);
+    let found = diagnose::from_log(&lines);
+    assert!(found
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_COMMIT_MEMORY)));
+    assert!(!found
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_GRAPHICS_MEMORY)));
+    // The last lines alone offered the card's memory fix.
+    assert!(diagnose::from_log(&lines[1..])
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_GRAPHICS_MEMORY)));
 }
 
 /// Runs `c`, its output lines into the job's log.
