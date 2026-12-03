@@ -32,6 +32,8 @@ pub(crate) struct Snapshot {
     backgrounds: Vec<String>,
     /// The player's PC; none while it is still being looked at.
     system: Option<crate::system::SystemInfo>,
+    /// Play on open (#313): the game the window counts down to, once, at the launcher's start.
+    autoplay: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -280,6 +282,7 @@ struct SettingsView {
     saves_dir: String,
     saves_shared: bool,
     warm_before_play: bool,
+    play_on_open: bool,
     warm_pipelines: bool,
     launch_args: String,
     extra_env: String,
@@ -605,8 +608,8 @@ impl App {
         // Installed projects the list does not carry (or not yet, while it loads) stay in the list.
         let kept = self.kept_missing(&listed);
         listed.extend(kept);
-        let items = listed.iter().map(|p| self.project_view(p)).collect();
-        let custom = self
+        let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
+        let custom: Vec<ProjectView> = self
             .saved
             .custom
             .clone()
@@ -614,6 +617,9 @@ impl App {
             .map(|p| self.project_view(p))
             .collect();
         let job = JobView::from(&*self.job.lock().unwrap());
+        if self.autoplay == super::autoplay::Autoplay::Armed && status != "loading" {
+            self.settle_autoplay(&custom, &items, self.job_running().0);
+        }
         let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
         Snapshot {
             version: env!("CARGO_PKG_VERSION"),
@@ -655,6 +661,7 @@ impl App {
                     .to_string(),
                 saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
+                play_on_open: self.saved.play_on_open,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
                 extra_env: self.saved.extra_env.clone(),
@@ -710,6 +717,10 @@ impl App {
                 .map(|p| p.display().to_string())
                 .collect(),
             system: self.system.lock().unwrap().clone(),
+            autoplay: match &self.autoplay {
+                super::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
+                _ => None,
+            },
         }
     }
 
@@ -1077,5 +1088,23 @@ impl App {
                 self.saved.selected = None;
             }
         }
+    }
+}
+
+impl App {
+    /// Chooses play on open's game once the list is there: the installed one played last (or
+    /// the only one), among those that can play now. Nothing when a job already runs.
+    fn settle_autoplay(&mut self, custom: &[ProjectView], items: &[ProjectView], busy: bool) {
+        let files_ok = self.files_ok();
+        let candidates: Vec<(String, Option<u64>)> = custom
+            .iter()
+            .chain(items)
+            .filter(|v| v.installed && v.runnable && (v.standalone || files_ok))
+            .map(|v| (v.repo.clone(), super::autoplay::last_run(&v.repo)))
+            .collect();
+        self.autoplay = match super::autoplay::choose(&candidates) {
+            Some(repo) if !busy => super::autoplay::Autoplay::Chosen(repo),
+            _ => super::autoplay::Autoplay::Off,
+        };
     }
 }

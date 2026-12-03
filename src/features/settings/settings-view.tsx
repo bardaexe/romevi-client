@@ -178,6 +178,9 @@ export function SettingsView() {
     ),
     launch: () => (
       <Group>
+        <Row label={t("settings.shaders.playOnOpen")} hint={t("settings.shaders.playOnOpenHint")}>
+          <Switch checked={s.play_on_open} onCheckedChange={(v) => void run({ type: "set_settings", patch: { play_on_open: v } })} aria-label={t("settings.shaders.playOnOpen")} />
+        </Row>
         <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
           <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
         </Row>

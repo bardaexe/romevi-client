@@ -120,6 +120,7 @@ export default {
     needsTools: "Для установки нужны {tools}.",
     needsFiles: "Для запуска нужны файлы вашей игры.",
     starting: "Запуск…",
+    autoplay: "Запуск {name} через {seconds} с",
   },
   /** Строка под основной кнопкой. */
   note: {

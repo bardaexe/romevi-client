@@ -336,6 +336,8 @@ export interface Snapshot {
     saves_dir: string
     saves_shared: boolean
     warm_before_play: boolean
+    /** Play the game played last (or the only one installed) when the launcher opens (#313). */
+    play_on_open: boolean
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -433,6 +435,8 @@ export interface Snapshot {
   backgrounds: string[]
   /** Null while the launcher is still looking. */
   system: SystemInfo | null
+  /** Play on open (#313): the game to count down to, once, at the launcher's start; null otherwise. */
+  autoplay: string | null
 }
 
 export type BulkKind = "install" | "update" | "warm" | "uninstall"
@@ -722,6 +726,7 @@ export type Action =
   | { type: "set_watched"; repo: string; on: boolean }
   | { type: "start_bulk"; kind: BulkKind; repos: string[] }
   | { type: "stop_bulk" }
+  | { type: "cancel_autoplay" }
   | { type: "play"; repo: string }
   | { type: "confirm_preset"; repo: string; index: number | null }
   | { type: "start_with_save"; repo: string; choice: SaveChoice }
@@ -766,7 +771,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }

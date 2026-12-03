@@ -171,6 +171,8 @@ export default {
     description: "A VIctory játék előtt lefordíthatja a shadereket, így a játék közben nem kell megvárnod a fordítást. Minden projektnek saját gyorsítótára van.",
     warm: "Shaderek előkészítése játék előtt",
     warmHint: "A Játék indítása gomb minden megnyomásakor lefut. Első alkalommal több percet és körülbelül 1,3 GB tárhelyet igényel.",
+    playOnOpen: "Játék indítása a launcher megnyitásakor",
+    playOnOpenHint: "A launcher megnyitása után néhány másodperccel elindítja a legutóbb játszott (vagy az egyetlen telepített) játékot, előtte még megszakíthatod. A launcher frissítése után nem.",
     pipelines: "A GPU-folyamatláncok összeállítása is",
     pipelinesHint: "Időigényes művelet: 16 szálon körülbelül 20 perc, a shaderfordító frissítése után akár több óra.",
     args: "Alapértelmezett indítási argumentumok",

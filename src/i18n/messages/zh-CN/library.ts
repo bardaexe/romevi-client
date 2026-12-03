@@ -119,6 +119,7 @@ export default {
     needsTools: "安装前需要 {tools}。",
     needsFiles: "游玩需要你自己的游戏文件。",
     starting: "启动中…",
+    autoplay: "{seconds} 秒后启动 {name}",
   },
   note: {
     viewLog: "查看日志",

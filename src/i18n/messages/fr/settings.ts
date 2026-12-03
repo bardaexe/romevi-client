@@ -135,6 +135,8 @@ export default {
     description: "VIctory peut traduire les shaders du jeu avant que vous ne jouiez, pour que le jeu ne s’arrête pas pour le faire en cours de route. Chaque projet garde son propre cache.",
     warm: "Précompiler les shaders avant de jouer",
     warmHint: "S’exécute à chaque appui sur Jouer. Le premier prend quelques minutes et environ 1,3 GB.",
+    playOnOpen: "Jouer à l’ouverture du launcher",
+    playOnOpenHint: "Lance le dernier jeu joué, ou le seul installé, quelques secondes après l’ouverture du launcher, avec un moment pour annuler. Pas après une mise à jour du launcher.",
     pipelines: "Construire aussi les pipelines GPU",
     pipelinesHint: "Lent : environ 20 minutes sur 16 threads, des heures après une mise à jour du traducteur.",
     args: "Arguments de lancement par défaut",
