@@ -101,6 +101,9 @@ export default {
     failed: "{name}: failed, see its log",
     notStarted: "{name}: {reason}",
     stopRest: "Stop the ones still waiting",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    remove: "Remove from the queue",
   },
   job: {
     log: "Build log",
@@ -131,5 +134,17 @@ export default {
     unfinished: "The update didn't finish",
     progress: "{got} of {total}",
     notNow: "Not now",
+  },
+  /** A chosen folder is on a drive that is not connected (src/components/shell/offline-strip.tsx). */
+  offline: {
+    title: "{drives} is not connected.",
+    body: "Your {folders} are on it. Installs, updates, Play and saves that use them stop working until you plug it back in or choose other folders.",
+    change: "Change folders",
+    folders: {
+      install: "install folder",
+      cache: "shader cache folder",
+      saves: "saves folder",
+      game: "game files",
+    },
   },
 } as const

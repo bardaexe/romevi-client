@@ -7,6 +7,7 @@ export default {
   },
   status: {
     notInstalled: "Nie zainstalowano",
+    queued: "W kolejce · <link>usuń z kolejki</link>",
     update: "Dostępna aktualizacja · <link>zagraj w tę wersję</link>",
     lastPlayed: "Ostatnio grano: {time}",
     ready: "Zainstalowano",
@@ -91,6 +92,7 @@ export default {
   /** Menu projektu: menu „Więcej” w nagłówku i menu wiersza na pasku bocznym (prawy przycisk myszy). */
   menu: {
     favorite: "Dodaj do ulubionych",
+    devRun: "Uruchom w konsoli",
     unfavorite: "Usuń z ulubionych",
     watch: "Śledź",
     unwatch: "Przestań śledzić",
@@ -110,6 +112,7 @@ export default {
   action: {
     download: "Pobierz",
     waiting: "Oczekiwanie",
+    queued: "W kolejce",
     setUp: "Skonfiguruj",
     install: "Zainstaluj",
     update: "Zaktualizuj",
@@ -119,12 +122,14 @@ export default {
     needsTools: "Instalacja wymaga: {tools}.",
     needsFiles: "Do gry potrzebujesz własnych plików gry.",
     starting: "Uruchamianie…",
+    autoplay: "Uruchamianie {name} za {seconds} s",
   },
   /** Wiersz pod głównym przyciskiem. */
   note: {
     viewLog: "Pokaż dziennik",
     waitingFor: "Czekam, aż {name} się zakończy.",
     waitingForJob: "Czekam na zakończenie bieżącego zadania.",
+    queued: "Zacznie się, gdy skończą się wcześniejsze kompilacje. <link>Usuń z kolejki</link>",
     install: "Jednorazowo pobiera i kompiluje projekt na tym PC. Pierwsza kompilacja trwa kilka minut.",
     update: "Dostępna jest nowa wersja. <link>Zamiast tego zagraj w tę wersję</link>",
     lastPlayed: "Ostatnio grano {time}",

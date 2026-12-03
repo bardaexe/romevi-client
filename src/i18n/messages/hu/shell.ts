@@ -99,6 +99,9 @@ export default {
     failed: "{name}: nem sikerült, lásd a naplóját",
     notStarted: "{name}: {reason}",
     stopRest: "A még várakozók leállítása",
+    moveUp: "Feljebb",
+    moveDown: "Lejjebb",
+    remove: "Eltávolítás a sorból",
   },
   job: {
     log: "Fordítási napló",
@@ -127,5 +130,16 @@ export default {
     unfinished: "A frissítés nem fejeződött be",
     progress: "{got} / {total}",
     notNow: "Most nem",
+  },
+  offline: {
+    title: "{drives} nincs csatlakoztatva.",
+    body: "Ezen található {folders}. Az ezeket használó telepítések, frissítések, a játék indítása és a mentések addig nem működnek, amíg vissza nem csatlakoztatod, vagy más mappákat nem választasz.",
+    change: "Mappák módosítása",
+    folders: {
+      install: "a telepítési mappád",
+      cache: "a shader-gyorsítótár mappád",
+      saves: "a mentési mappád",
+      game: "a játékfájljaid",
+    },
   },
 } satisfies Translation<typeof en>

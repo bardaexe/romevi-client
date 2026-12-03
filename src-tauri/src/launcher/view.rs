@@ -20,6 +20,8 @@ pub(crate) struct Snapshot {
     selected: Option<String>,
     settings: SettingsView,
     files: FilesView,
+    /// Chosen folders on a drive that is not connected now (install, cache, saves, game).
+    offline: Vec<OfflineFolder>,
     tools: Option<ToolsView>,
     job: JobView,
     active_builds: usize,
@@ -30,6 +32,8 @@ pub(crate) struct Snapshot {
     backgrounds: Vec<String>,
     /// The player's PC; none while it is still being looked at.
     system: Option<crate::system::SystemInfo>,
+    /// Play on open (#313): the game the window counts down to, once, at the launcher's start.
+    autoplay: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -58,6 +62,28 @@ struct ListView {
 pub(crate) struct ControllerKeysView {
     on: bool,
     controls: Vec<ControlView>,
+}
+
+/// Settings › Developer (dev_kit.rs, job_log.rs).
+#[derive(Serialize)]
+pub(crate) struct DeveloperView {
+    /// Developer mode is on (agent access from before it existed counts).
+    on: bool,
+    keep_log_history: bool,
+    verbose_builds: bool,
+    diagnostics_builds: bool,
+    /// Where the job logs are (`<workspace>/logs`).
+    logs_dir: String,
+    /// The agent kit's folder once it is written (Developer mode on), else None.
+    kit_dir: Option<String>,
+    /// The recommended and optional developer tools (dev_tools.rs), with whether each is there.
+    tools: Vec<crate::dev_tools::DevToolView>,
+    /// The test harness is on (harness.rs).
+    harness_on: bool,
+    /// The newest harness verdict of any project, while Developer mode and the harness are on.
+    harness_last: Option<crate::harness::Summary>,
+    /// The agent runner (agent_runner.rs), while Developer mode is on.
+    agent_runner: Option<crate::agent_runner::RunnerView>,
 }
 
 /// The PS4/PS5 controller bridge (pad_bridge.rs).
@@ -256,6 +282,7 @@ struct SettingsView {
     saves_dir: String,
     saves_shared: bool,
     warm_before_play: bool,
+    play_on_open: bool,
     warm_pipelines: bool,
     launch_args: String,
     extra_env: String,
@@ -278,6 +305,7 @@ struct SettingsView {
     skip_update_warning: bool,
     save_protection: bool,
     agent_access: bool,
+    developer: DeveloperView,
     /// No question when a session ends whether to share it.
     never_ask_share: bool,
     controller_keys: ControllerKeysView,
@@ -345,7 +373,8 @@ struct BulkView {
     running: bool,
     total: usize,
     done: usize,
-    waiting: usize,
+    /// The projects still waiting, in the order they start.
+    waiting: Vec<String>,
     /// The project at work.
     current: Option<String>,
     failed: Vec<BulkFailureView>,
@@ -361,12 +390,12 @@ struct BulkFailureView {
 impl From<&super::bulk::Bulk> for BulkView {
     fn from(bulk: &super::bulk::Bulk) -> Self {
         Self {
-            kind: bulk.kind,
+            kind: bulk.kind_now(),
             running: bulk.running(),
             total: bulk.total,
             done: bulk.done,
-            waiting: bulk.waiting.len(),
-            current: bulk.current.as_ref().map(|(repo, _)| repo.clone()),
+            waiting: bulk.waiting.iter().map(|item| item.repo.clone()).collect(),
+            current: bulk.current.as_ref().map(|(item, _)| item.repo.clone()),
             failed: bulk
                 .failed
                 .iter()
@@ -462,6 +491,7 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
         s if s.starts_with("Moving") => "moving",
         s if s.starts_with("Extracting") => "importing",
         s if s.starts_with("Checking") => "checking",
+        "Waiting for the other build to finish" => "queued",
         _ => "other",
     }
 }
@@ -521,6 +551,47 @@ fn local_time(seconds: u64) -> Option<String> {
 }
 
 impl App {
+    fn developer_view(&self) -> DeveloperView {
+        let on = self.saved.developer();
+        let workspace = workspace();
+        DeveloperView {
+            on,
+            keep_log_history: self.saved.keep_log_history,
+            verbose_builds: self.saved.verbose_builds,
+            diagnostics_builds: self.saved.diagnostics_builds,
+            logs_dir: workspace.join("logs").display().to_string(),
+            kit_dir: on
+                .then(|| crate::dev_kit::ensure(&workspace))
+                .flatten()
+                .map(|dir| dir.display().to_string()),
+            tools: if on {
+                crate::dev_tools::view()
+            } else {
+                Vec::new()
+            },
+            harness_on: self.saved.harness_on,
+            harness_last: (on && self.saved.harness_on)
+                .then(|| {
+                    crate::harness::results(&workspace, None, 1)
+                        .into_iter()
+                        .next()
+                })
+                .flatten()
+                .map(|(file, verdict)| crate::harness::Summary::of(file, &verdict)),
+            agent_runner: on.then(|| {
+                crate::agent_runner::view(
+                    self.saved.agent_runner_on,
+                    self.saved.agent_runner_agent.as_deref(),
+                    crate::agent_runner::auto_approves(
+                        self.saved.agent_runner_auto_approve,
+                        on,
+                        self.saved.agent_access,
+                    ),
+                )
+            }),
+        }
+    }
+
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
@@ -539,8 +610,8 @@ impl App {
         // Installed projects the list does not carry (or not yet, while it loads) stay in the list.
         let kept = self.kept_missing(&listed);
         listed.extend(kept);
-        let items = listed.iter().map(|p| self.project_view(p)).collect();
-        let custom = self
+        let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
+        let custom: Vec<ProjectView> = self
             .saved
             .custom
             .clone()
@@ -548,6 +619,9 @@ impl App {
             .map(|p| self.project_view(p))
             .collect();
         let job = JobView::from(&*self.job.lock().unwrap());
+        if self.autoplay == super::autoplay::Autoplay::Armed && status != "loading" {
+            self.settle_autoplay(&custom, &items, self.job_running().0);
+        }
         let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
         Snapshot {
             version: env!("CARGO_PKG_VERSION"),
@@ -589,6 +663,7 @@ impl App {
                     .to_string(),
                 saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
+                play_on_open: self.saved.play_on_open,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
                 extra_env: self.saved.extra_env.clone(),
@@ -604,6 +679,7 @@ impl App {
                 skip_update_warning: self.saved.skip_update_warning,
                 save_protection: self.saved.save_protection,
                 agent_access: self.saved.agent_access,
+                developer: self.developer_view(),
                 never_ask_share: self.saved.never_ask_share,
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
@@ -615,6 +691,7 @@ impl App {
                 trusted: self.saved.trusted.clone(),
                 language: self.saved.language.clone(),
             },
+            offline: self.saved.offline_folders(),
             files: FilesView {
                 chosen: !self.saved.game_dir.trim().is_empty(),
                 ok: self.files_ok(),
@@ -642,6 +719,10 @@ impl App {
                 .map(|p| p.display().to_string())
                 .collect(),
             system: self.system.lock().unwrap().clone(),
+            autoplay: match &self.autoplay {
+                super::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
+                _ => None,
+            },
         }
     }
 
@@ -1009,5 +1090,23 @@ impl App {
                 self.saved.selected = None;
             }
         }
+    }
+}
+
+impl App {
+    /// Chooses play on open's game once the list is there: the installed one played last (or
+    /// the only one), among those that can play now. Nothing when a job already runs.
+    fn settle_autoplay(&mut self, custom: &[ProjectView], items: &[ProjectView], busy: bool) {
+        let files_ok = self.files_ok();
+        let candidates: Vec<(String, Option<u64>)> = custom
+            .iter()
+            .chain(items)
+            .filter(|v| v.installed && v.runnable && (v.standalone || files_ok))
+            .map(|v| (v.repo.clone(), super::autoplay::last_run(&v.repo)))
+            .collect();
+        self.autoplay = match super::autoplay::choose(&candidates) {
+            Some(repo) if !busy => super::autoplay::Autoplay::Chosen(repo),
+            _ => super::autoplay::Autoplay::Off,
+        };
     }
 }

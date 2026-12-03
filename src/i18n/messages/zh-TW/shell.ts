@@ -98,6 +98,9 @@ export default {
     failed: "{name}：失敗，請查看其記錄",
     notStarted: "{name}：{reason}",
     stopRest: "取消仍在等待的專案",
+    moveUp: "上移",
+    moveDown: "下移",
+    remove: "移出佇列",
   },
   job: {
     log: "建置記錄",
@@ -126,5 +129,16 @@ export default {
     unfinished: "更新未完成",
     progress: "{got} / {total}",
     notNow: "稍後再說",
+  },
+  offline: {
+    title: "{drives} 未連接。",
+    body: "其中有你的{folders}。使用它們的安裝、更新、開始遊戲和存檔將無法運作，直到你重新連接它或選擇其他資料夾。",
+    change: "變更資料夾",
+    folders: {
+      install: "安裝資料夾",
+      cache: "著色器快取資料夾",
+      saves: "存檔資料夾",
+      game: "遊戲檔案",
+    },
   },
 } satisfies Translation<typeof en>

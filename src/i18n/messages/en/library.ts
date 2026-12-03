@@ -8,6 +8,7 @@ export default {
   /** The status line under the main button (library-view.tsx). */
   status: {
     notInstalled: "Not installed",
+    queued: "Queued · <link>remove from the queue</link>",
     update: "Update available · <link>play this version</link>",
     lastPlayed: "Last played {time}",
     ready: "Installed",
@@ -96,6 +97,7 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     favorite: "Add to favourites",
+    devRun: "Run in console",
     unfavorite: "Remove from favourites",
     watch: "Watch",
     unwatch: "Stop watching",
@@ -115,6 +117,7 @@ export default {
   action: {
     download: "Download",
     waiting: "Waiting",
+    queued: "Queued",
     setUp: "Set up",
     install: "Install",
     update: "Update",
@@ -124,12 +127,14 @@ export default {
     needsTools: "Installing needs {tools}.",
     needsFiles: "Playing needs your own game files.",
     starting: "Starting…",
+    autoplay: "Starting {name} in {seconds} s",
   },
   /** The line under the main button. */
   note: {
     viewLog: "View log",
     waitingFor: "Waiting for {name} to finish.",
     waitingForJob: "Waiting for the current job to finish.",
+    queued: "Starts when the builds before it are done. <link>Remove from the queue</link>",
     install: "Downloads and builds it on this PC once. The first build takes several minutes.",
     update: "A new version is out. <link>Play this version instead</link>",
     lastPlayed: "Last played {time}",

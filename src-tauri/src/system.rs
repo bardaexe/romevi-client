@@ -492,7 +492,7 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
 }
 
 #[cfg(windows)]
-mod windows {
+pub(crate) mod windows {
     use super::*;
     use std::io::Read;
     use std::process::{Command, Stdio};
@@ -534,7 +534,7 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
         run().and_then(|out| parse_report(&out)).unwrap_or_default()
     }
 
-    fn powershell() -> std::path::PathBuf {
+    pub(crate) fn powershell() -> std::path::PathBuf {
         let root = std::env::var_os("SystemRoot")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| "C:\\Windows".into());
@@ -589,7 +589,7 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
         reader.join().ok()
     }
 
-    fn base64(bytes: &[u8]) -> String {
+    pub(crate) fn base64(bytes: &[u8]) -> String {
         const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
         for chunk in bytes.chunks(3) {

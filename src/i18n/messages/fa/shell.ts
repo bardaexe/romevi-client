@@ -98,7 +98,10 @@ export default {
     "finished": "پایان: {done} از {total}",
     "failed": "{name}: ناموفق، لاگ آن را ببینید",
     "notStarted": "{name}: {reason}",
-    "stopRest": "توقف موارد در انتظار"
+    "stopRest": "توقف موارد در انتظار",
+    "moveUp": "انتقال به بالا",
+    "moveDown": "انتقال به پایین",
+    "remove": "حذف از صف"
   },
   "job": {
     "log": "لاگ بیلد",
@@ -126,5 +129,16 @@ export default {
     "unfinished": "به‌روزرسانی کامل نشد",
     "progress": "{got} از {total}",
     "notNow": "الآن نه"
+  },
+  "offline": {
+    "title": "{drives} متصل نیست.",
+    "body": "{folders} شما روی آن است. نصب، به‌روزرسانی، «بازی» و سیوهایی که از آن استفاده می‌کنند تا وقتی آن را دوباره وصل نکنید یا پوشه‌های دیگری انتخاب نکنید کار نمی‌کنند.",
+    "change": "تغییر پوشه‌ها",
+    "folders": {
+      "install": "پوشهٔ نصب",
+      "cache": "پوشهٔ کش شیدر",
+      "saves": "پوشهٔ سیو",
+      "game": "فایل‌های بازی"
+    }
   }
 } satisfies Translation<typeof en>

@@ -13,6 +13,7 @@ export default {
     "moving": "در حال جابه‌جایی",
     "importing": "در حال درون‌ریزی",
     "checking": "در حال بررسی",
+    "queued": "در صف",
     "playing": "در حال اجرا"
   },
   "mode": {

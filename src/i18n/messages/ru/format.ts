@@ -12,6 +12,7 @@ export default {
     moving: "Перемещение",
     importing: "Импорт",
     checking: "Проверка",
+    queued: "В очереди",
     playing: "В игре",
   },
   /** Режимы графики (MODES в src/lib/format.ts). */

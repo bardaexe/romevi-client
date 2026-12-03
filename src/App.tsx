@@ -1,12 +1,14 @@
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
+import { OfflineStrip } from "@/components/shell/offline-strip"
 import { Sidebar } from "@/components/shell/sidebar"
 import { TopNav } from "@/components/shell/top-nav"
 import { WindowControls } from "@/components/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ShareDialog } from "@/features/bench/share-dialog"
 import { useSharePrompt } from "@/features/bench/share-prompt"
+import { useAutoplay } from "@/features/library/autoplay"
 import { Dialogs } from "@/features/dialogs/dialogs"
 import { isRtl, useLocale, useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
@@ -23,6 +25,7 @@ export function App() {
   const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const view = useStore((s) => s.view)
   useSharePrompt()
+  useAutoplay()
   useEffect(() => {
     let off: (() => void) | undefined
     void getBackend().then(async (b) => {
@@ -57,6 +60,7 @@ export function App() {
                 <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : <SettingsView />}</div>
               </div>
             )}
+            {ready && <OfflineStrip />}
           </main>
         </div>
         <Dialogs />

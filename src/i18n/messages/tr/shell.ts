@@ -101,7 +101,10 @@ export default {
     "finished": "Bitti: {done} / {total}",
     "failed": "{name}: başarısız, günlüğüne bak",
     "notStarted": "{name}: {reason}",
-    "stopRest": "Hâlâ bekleyenleri durdur"
+    "stopRest": "Hâlâ bekleyenleri durdur",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
+    "remove": "Kuyruktan çıkar"
   },
   "job": {
     "log": "Derleme günlüğü",
@@ -129,5 +132,16 @@ export default {
     "unfinished": "Güncelleme tamamlanmadı",
     "progress": "{got} / {total}",
     "notNow": "Şimdi değil"
+  },
+  "offline": {
+    "title": "{drives} bağlı değil.",
+    "body": "Şunlar onun üzerinde: {folders}. Bunları kullanan yüklemeler, güncellemeler, Oyna ve kayıtlar, sürücüyü yeniden takana ya da başka klasörler seçene kadar çalışmaz.",
+    "change": "Klasörleri değiştir",
+    "folders": {
+      "install": "yükleme klasörü",
+      "cache": "gölgelendirici önbelleği klasörü",
+      "saves": "kayıt klasörü",
+      "game": "oyun dosyaları"
+    }
   }
 } satisfies Translation<typeof en>

@@ -12,6 +12,7 @@ export default {
     moving: "Przenoszenie",
     importing: "Importowanie",
     checking: "Sprawdzanie",
+    queued: "W kolejce",
     playing: "W grze",
   },
   /** Tryby grafiki (MODES w src/lib/format.ts). */

@@ -137,5 +137,19 @@ export default {
     failed: "{name}: nie powiodło się, zobacz jego dziennik",
     notStarted: "{name}: {reason}",
     stopRest: "Zatrzymaj te, które jeszcze czekają",
+    moveUp: "W górę",
+    moveDown: "W dół",
+    remove: "Usuń z kolejki",
+  },
+  offline: {
+    title: "{drives} nie jest podłączony.",
+    body: "Znajduje się na nim: {folders}. Instalacje, aktualizacje, Graj i zapisy gry, które z nich korzystają, nie będą działać, dopóki nie podłączysz go ponownie albo nie wybierzesz innych folderów.",
+    change: "Zmień foldery",
+    folders: {
+      install: "folder instalacji",
+      cache: "folder pamięci podręcznej shaderów",
+      saves: "folder zapisów gry",
+      game: "pliki gry",
+    },
   },
 } as const

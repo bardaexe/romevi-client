@@ -166,6 +166,10 @@ node scripts/ci.mjs --json                     # 同时写入 .ci/last-run.json
 
 可选：REA MCP 服务器（`npx rea-agents@6.10.1 mcp`，MIT 许可证，来自 [morluto/rea](https://github.com/morluto/rea)）为代理提供逆向工程工具。它的原生分析需要你自己安装 Hopper、Ghidra、IDA 或 Kuna。请只用它分析你有权分析的构建版本。VILauncher 不附带 REA。
 
+## 开发者模式与代理
+
+设置 › 开发者 中可以开启开发者模式（开启前会显示警告）：保留每次任务的日志、详细构建与诊断构建、在控制台运行（按“开始游戏”的方式启动一次构建，保存完整输出和可在终端重新运行的脚本）、各系统的运行环境检查、开发者工具，以及代理工具包：代理工具、供 Claude Code、Codex、Cursor 和 Gemini CLI 使用的 MCP 服务器，和一个 Claude Code 技能。启动器也有命令行：`VILauncher cli <命令>`。完整指南（面向开发者和 AI 代理）见 [docs/DEVELOPER.md](docs/DEVELOPER.md)。
+
 ## 参与贡献
 
 欢迎贡献。提交拉取请求前，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。简单来说：大的改动请先开 issue，运行 `pnpm ci:check`，并让改动保持专注。

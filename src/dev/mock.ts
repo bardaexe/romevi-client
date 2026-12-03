@@ -3,11 +3,13 @@
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
 // ?platform=macos (or windows) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
+// ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
+// ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import type { Action, AddonView, DownloadFile, Graphics, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -61,6 +63,33 @@ const changed = () => listeners.forEach((l) => l())
 
 const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
 const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
+
+/** The Developer section's tools, as dev_tools.rs lists them on Windows. */
+/** Settings › Developer › Test harness: two earlier verdicts, newest first. */
+const MOCK_HARNESS_VERDICTS: HarnessSummary[] = [
+  { file: "Belobug_VIctory-Belobug-AMD-20261130T201500Z.json", repo: "Belobug/VIctory-Belobug-AMD", scenario: "smoke", result: "fail", finished_at: 1796156100, duration_s: 41.2, reasons: ["Fail marker /0x887A0006/ at 41 s: host GPU device removed (0x887A0006)"] },
+  { file: "Belobug_VIctory-Belobug-AMD-20261130T193000Z.json", repo: "Belobug/VIctory-Belobug-AMD", scenario: "boot", result: "pass", finished_at: 1796153400, duration_s: 60, reasons: [] },
+]
+
+const MOCK_DEV_TOOLS: Omit<DevToolView, "install">[] = [
+  { id: "node", name: "Node.js", tier: "recommended", found: true, installable: true, page: "https://nodejs.org/en/download" },
+  { id: "python", name: "Python", tier: "recommended", found: true, installable: true, page: "https://www.python.org/downloads/" },
+  { id: "cmake", name: "CMake", tier: "recommended", found: false, installable: true, page: "https://cmake.org/download/" },
+  { id: "ninja", name: "Ninja", tier: "recommended", found: false, installable: true, page: "https://ninja-build.org" },
+  { id: "llvm", name: "LLVM (clang, lld)", tier: "recommended", found: false, installable: true, page: "https://releases.llvm.org" },
+  { id: "sccache", name: "sccache", tier: "recommended", found: false, installable: true, page: "https://github.com/mozilla/sccache" },
+  { id: "gh", name: "GitHub CLI", tier: "recommended", found: true, installable: true, page: "https://cli.github.com" },
+  { id: "vscode", name: "Visual Studio Code", tier: "recommended", found: true, installable: true, page: "https://code.visualstudio.com" },
+  { id: "claude", name: "Claude Code", tier: "optional", found: false, installable: true, page: "https://docs.claude.com/en/docs/claude-code/overview" },
+  { id: "codex", name: "Codex CLI", tier: "optional", found: false, installable: true, page: "https://github.com/openai/codex" },
+  { id: "gemini", name: "Gemini CLI", tier: "optional", found: false, installable: true, page: "https://github.com/google-gemini/gemini-cli" },
+  { id: "rea", name: "REA", tier: "optional", found: false, installable: true, page: "https://github.com/morluto/rea" },
+  { id: "ghidra", name: "Ghidra", tier: "optional", found: false, installable: false, page: "https://ghidra-sre.org" },
+  { id: "renderdoc", name: "RenderDoc", tier: "optional", found: false, installable: true, page: "https://renderdoc.org" },
+  { id: "windbg", name: "WinDbg", tier: "optional", found: false, installable: true, page: "https://aka.ms/windbg/download" },
+  { id: "procdump", name: "ProcDump", tier: "optional", found: false, installable: true, page: "https://learn.microsoft.com/sysinternals/downloads/procdump" },
+]
+
 const state = {
   proxyUrl: "",
   selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
@@ -75,7 +104,7 @@ const state = {
   installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
-  job: (mode === "job" ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
+  job: (mode === "job" || params.get("queue") ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -86,12 +115,22 @@ const state = {
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
   watched: new Set<string>(params.get("watched")?.split(",")),
-  bulk: null as Snapshot["bulk"],
+  bulk: (params.get("queue")
+    ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[0]?.repo ?? null, failed: [] }
+    : null) as Snapshot["bulk"],
   warm: false,
+  playOnOpen: !!params.get("autoplay"),
+  autoplay: (params.get("autoplay") ? SAMPLE[1]?.repo ?? null : null) as string | null,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
   agentAccess: false,
+  developer: { on: false, keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
+  // The agent runner: its switches, and a faked run (agentStart below).
+  agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
+  devInstalls: {} as Record<string, "running" | "done">,
+  harnessOn: false,
+  harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
   controllerKeysOn: false,
   psPadsOn: false,
@@ -117,6 +156,7 @@ function stageKind(stage: string, failed = false): StageKind {
   if (!stage) return "none"
   if (stage === "Playing") return "playing"
   if (stage.startsWith("Update failed:")) return "update_failed"
+  if (stage === "Waiting for the other build to finish") return "queued"
   if (stage.startsWith("Preparing the game's shaders") || stage.startsWith("Preparing the pipelines of earlier runs")) return "warming"
   for (const [prefix, kind] of [["Downloading", "downloading"], ["Building", "building"], ["Warming", "warming"], ["Installing tools", "installing_tools"], ["Uninstalling", "uninstalling"], ["Moving", "moving"], ["Extracting", "importing"], ["Checking", "checking"]] as const) {
     if (stage.startsWith(prefix)) return kind
@@ -208,6 +248,7 @@ function snapshot(): Snapshot {
       saves_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\data",
       saves_shared: false,
       warm_before_play: state.warm,
+      play_on_open: state.playOnOpen,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -230,6 +271,38 @@ function snapshot(): Snapshot {
       skip_update_warning: state.skipUpdateWarning,
       save_protection: state.saveProtection,
       agent_access: state.agentAccess,
+      developer: {
+        ...state.developer,
+        on: state.developer.on || state.agentAccess,
+        logs_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\logs",
+        kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\VILauncher\\agent" : null,
+        tools: MOCK_DEV_TOOLS.map((tool) => ({
+          ...tool,
+          found: tool.found || state.devInstalls[tool.id] === "done",
+          install: state.devInstalls[tool.id] ? { state: state.devInstalls[tool.id] } : null,
+        })),
+        harness_on: state.harnessOn,
+        harness_last: (state.developer.on || state.agentAccess) && state.harnessOn ? (state.harnessVerdicts[0] ?? null) : null,
+        agent_runner:
+          state.developer.on || state.agentAccess
+            ? {
+                on: state.agentRunner.on,
+                // ?agents=0 previews a PC with no agent installed.
+                agent: params.get("agents") === "0" ? null : state.agentRunner.agent,
+                agents: params.get("agents") === "0" ? [] : [{ id: "claude", name: "Claude Code" }, { id: "codex", name: "Codex CLI" }],
+                auto_approve: state.agentRunner.auto && state.agentAccess,
+                run: state.agentRunner.repo
+                  ? {
+                      repo: state.agentRunner.repo,
+                      agent: state.agentRunner.agent,
+                      running: state.agentRunner.running,
+                      events: state.agentRunner.events.length,
+                      pending: state.agentRunner.pending,
+                    }
+                  : null,
+              }
+            : null,
+      },
       never_ask_share: state.neverAskShare,
       controller_keys: {
         on: state.controllerKeysOn,
@@ -251,6 +324,13 @@ function snapshot(): Snapshot {
       trusted: state.trusted,
       language: state.language,
     },
+    // ?offline previews an unplugged external drive holding the install and game folders.
+    offline: new URLSearchParams(location.search).has("offline")
+      ? [
+          { what: "install", path: "D:\\VILauncher", drive: "D:" },
+          { what: "game", path: "D:\\Games\\VI", drive: "D:" },
+        ]
+      : [],
     files: { chosen: !!state.gameDir, ok: !!state.gameDir, empty: false, unplugged: false, missing: state.gameDir ? [] : [], searching: false, find_error: null },
     tools: {
       ready: state.toolsReady,
@@ -289,7 +369,26 @@ function snapshot(): Snapshot {
     presets: [],
     backgrounds: [],
     system,
+    autoplay: state.autoplay,
   }
+}
+
+/** The queue (bulk.rs): one project every second and a half; the second one fails, to show the summary. */
+function queueNext() {
+  const bulk = state.bulk
+  if (!bulk) return
+  if (bulk.current) {
+    if (bulk.done + bulk.failed.length === 1) bulk.failed = [...bulk.failed, { repo: bulk.current, reason: null }]
+    else {
+      bulk.done += 1
+      if (bulk.kind === "install" || bulk.kind === "update") state.installed.add(bulk.current)
+      if (bulk.kind === "uninstall") state.installed.delete(bulk.current)
+    }
+  }
+  const [repo = null, ...rest] = bulk.waiting
+  state.bulk = { ...bulk, current: repo, waiting: rest, running: repo !== null }
+  changed()
+  if (repo) setTimeout(queueNext, 1500)
 }
 
 async function act(a: Action): Promise<unknown> {
@@ -357,6 +456,12 @@ async function act(a: Action): Promise<unknown> {
       state.gameDir = "D:\\Games\\Scarlett"
       break
     case "install":
+      // Pressed while another project builds: it waits in the queue (bulk.rs).
+      if (state.job || state.bulk?.running) {
+        const bulk = state.bulk?.running ? state.bulk : { kind: state.installed.has(a.repo) ? "update" : "install", running: true, total: 0, done: 0, waiting: [], current: null, failed: [] } satisfies NonNullable<Snapshot["bulk"]>
+        if (bulk.current !== a.repo && !bulk.waiting.includes(a.repo)) state.bulk = { ...bulk, total: bulk.total + 1, waiting: [...bulk.waiting, a.repo] }
+        break
+      }
       state.job = { repo: a.repo, stage: "Downloading the project" }
       state.log = ["== Downloading the project", "Cloning into 'repo'..."]
       setTimeout(() => {
@@ -369,35 +474,45 @@ async function act(a: Action): Promise<unknown> {
         state.installed.add(a.repo)
         state.log.push("Finished release profile")
         changed()
+        // The queue goes on once the build ends.
+        if (state.bulk?.running && !state.bulk.current) queueNext()
       }, 3200)
       break
     case "start_bulk": {
-      // One project every second and a half; the second one fails, to show the summary.
-      const waiting = [...a.repos]
-      state.bulk = { kind: a.kind, running: true, total: waiting.length, done: 0, waiting: waiting.length, current: null, failed: [] }
-      const next = () => {
+      const repos = [...new Set(a.repos)]
+      if (state.bulk?.running) {
+        // Installs and updates join the running queue.
         const bulk = state.bulk
-        if (!bulk) return
-        if (bulk.current) {
-          if (bulk.done + bulk.failed.length === 1) bulk.failed = [...bulk.failed, { repo: bulk.current, reason: null }]
-          else {
-            bulk.done += 1
-            if (bulk.kind === "install") state.installed.add(bulk.current)
-            if (bulk.kind === "uninstall") state.installed.delete(bulk.current)
-          }
-        }
-        const repo = bulk.waiting > 0 ? waiting[bulk.total - bulk.waiting] : null
-        state.bulk = { ...bulk, current: repo, waiting: Math.max(bulk.waiting - 1, 0), running: repo !== null }
-        changed()
-        if (repo) setTimeout(next, 1500)
+        const more = repos.filter((r) => r !== bulk.current && !bulk.waiting.includes(r))
+        state.bulk = { ...bulk, total: bulk.total + more.length, waiting: [...bulk.waiting, ...more] }
+        break
       }
-      next()
+      state.bulk = { kind: a.kind, running: true, total: repos.length, done: 0, waiting: repos, current: null, failed: [] }
+      if (!state.job) queueNext()
       break
     }
     case "stop_bulk":
-      if (state.bulk?.running) state.bulk = { ...state.bulk, waiting: 0 }
+      if (state.bulk?.running) state.bulk = { ...state.bulk, waiting: [] }
       else state.bulk = null
       break
+    case "move_queued": {
+      const bulk = state.bulk
+      const at = bulk?.waiting.indexOf(a.repo) ?? -1
+      if (!bulk || at < 0) throw new Error("It is not waiting in the queue.")
+      const to = a.up ? at - 1 : at + 1
+      if (to >= 0 && to < bulk.waiting.length) {
+        const waiting = [...bulk.waiting]
+        ;[waiting[at], waiting[to]] = [waiting[to]!, waiting[at]!]
+        state.bulk = { ...bulk, waiting }
+      }
+      break
+    }
+    case "unqueue": {
+      const bulk = state.bulk
+      if (!bulk?.waiting.includes(a.repo)) throw new Error("It is not waiting in the queue.")
+      state.bulk = { ...bulk, total: bulk.total - 1, waiting: bulk.waiting.filter((r) => r !== a.repo) }
+      break
+    }
     case "set_favorite":
       if (a.on) state.favorites.add(a.repo)
       else state.favorites.delete(a.repo)
@@ -504,7 +619,11 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_settings":
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
+      if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
+      break
+    case "cancel_autoplay":
+      state.autoplay = null
       break
     case "accept_notice":
       state.notice = true
@@ -528,7 +647,85 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_agent_access":
       state.agentAccess = a.enabled
+      if (a.enabled) state.developer.on = true
       break
+    case "set_developer":
+      if (a.developer_mode !== undefined) {
+        state.developer.on = a.developer_mode
+        if (!a.developer_mode) state.agentAccess = false
+      }
+      if (a.keep_log_history !== undefined) state.developer.keep_log_history = a.keep_log_history
+      if (a.verbose_builds !== undefined) state.developer.verbose_builds = a.verbose_builds
+      if (a.diagnostics_builds !== undefined) state.developer.diagnostics_builds = a.diagnostics_builds
+      break
+    case "install_dev_tool": {
+      const id = a.id
+      state.devInstalls[id] = "running"
+      setTimeout(() => {
+        state.devInstalls[id] = "done"
+        changed()
+      }, 1500)
+      break
+    }
+    case "set_agent_runner":
+      if (a.on !== undefined) state.agentRunner.on = a.on
+      if (a.agent !== undefined) state.agentRunner.agent = a.agent
+      if (a.auto_approve !== undefined) state.agentRunner.auto = a.auto_approve
+      break
+    case "agent_start":
+      mockAgentRun(a.repo)
+      break
+    case "agent_stop":
+      if (state.agentRunner.running) agentDone(true)
+      break
+    case "agent_approve":
+      mockAgentAnswer(a.id, a.approved, null)
+      break
+    case "install_agent_skill":
+      return "~/.claude/skills/vilauncher"
+    case "open_dev_tool_page":
+    case "dev_run":
+      break
+    case "set_harness":
+      state.harnessOn = a.on
+      break
+    case "harness_scenarios":
+      return {
+        scenarios: [
+          { name: "boot", description: "Still running after 60 s, with no crash.", timeout_s: 60, min_alive_s: 60, pass_markers: [], fail_markers: [], env: {}, args: [], source: "builtin" },
+          { name: "smoke", description: "The first frame (or a pass marker) within 5 minutes, with no crash.", timeout_s: 300, min_alive_s: 0, pass_markers: ["first frame presented"], fail_markers: [], env: {}, args: [], source: "builtin" },
+          { name: "soak", description: "Runs for 10 minutes (--minutes to change): peak memory and frame rate.", timeout_s: 600, min_alive_s: 600, pass_markers: [], fail_markers: [], env: {}, args: [], source: "builtin" },
+          { name: "rt-off", description: "Boot with ray tracing off.", timeout_s: 90, min_alive_s: 60, pass_markers: [], fail_markers: [], env: { VICTORY_RT: "0" }, args: [], source: "repo" },
+        ],
+        problems: [],
+      } satisfies HarnessScenarios
+    case "harness_results":
+      return state.harnessVerdicts.filter((v) => !a.repo || v.repo === a.repo).slice(0, a.last ?? 10)
+    case "harness_run": {
+      const finished_at = Math.floor(Date.now() / 1000)
+      const stamp = new Date(finished_at * 1000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z"
+      state.harnessVerdicts = [
+        { file: `${a.repo.replace(/[^A-Za-z0-9_.-]/g, "_")}-${stamp}.json`, repo: a.repo, scenario: a.scenario, result: "pass", finished_at, duration_s: 60, reasons: [] },
+        ...state.harnessVerdicts,
+      ]
+      break
+    }
+    case "harness_open":
+      break
+    case "runtime_deps":
+      return {
+        system: "windows",
+        deps: [
+          { id: "d3d12", name: "Direct3D 12 (d3d12.dll)", found: true, detail: null, required: true },
+          { id: "dxgi", name: "DXGI (dxgi.dll)", found: true, detail: null, required: true },
+          { id: "vcruntime", name: "Visual C++ runtime (vcruntime140.dll)", found: true, detail: null, required: true },
+          { id: "vulkan", name: "Vulkan loader (vulkan-1.dll)", found: false, detail: null, required: false },
+        ],
+        program: null,
+        program_kind: null,
+        libraries: [],
+        notes: [],
+      }
     case "set_controller_keys":
       state.controllerKeysOn = a.on
       break
@@ -622,6 +819,7 @@ export const mockBackend = {
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
+  agentEvents: async (from: number): Promise<AgentEventsView> => ({ from, events: state.agentRunner.events.slice(from), omitted: 0 }),
   log: async (from: number): Promise<LogView> => ({ from, lines: state.log.slice(from), omitted: 0 }),
   onChange: async (listener: () => void) => {
     listeners.add(listener)
@@ -729,4 +927,62 @@ function mockUpdateNotes(): UpdateNotes {
   ]
   const commits = titles.map((title, i) => ({ sha: (i + 1).toString(16).padStart(2, "0") + "c0ffee" + "9".repeat(32), title, parent_count: title.startsWith("Merge") ? 2 : 1 }))
   return { base: "a1b2c3d4e5f6", head: "f00dbabe1234", url: "https://github.com/", total: commits.length, files: 29, partial: false, category: "other", commits }
+}
+
+// A short faked agent run: it reads the project, makes a patch and asks to apply it (one approval
+// request), then applies it and ends with a summary. Stop ends it at once.
+let agentTimers: ReturnType<typeof setTimeout>[] = []
+function agentPush(...events: AgentEvent[]) {
+  state.agentRunner.events.push(...events)
+  changed()
+}
+function agentDone(stopped: boolean) {
+  agentTimers.forEach(clearTimeout)
+  agentTimers = []
+  for (const id of state.agentRunner.pending) agentPush({ kind: "answer", id, approved: false, note: "ended" })
+  state.agentRunner.pending = []
+  state.agentRunner.running = false
+  agentPush({ kind: "done", code: stopped ? null : 0, stopped })
+}
+function mockAgentRun(repo: string) {
+  const r = state.agentRunner
+  Object.assign(r, { repo, running: true, events: [], pending: [] })
+  const steps: (() => void)[] = [
+    () => agentPush({ kind: "text", text: "I'll start with the launcher's status and the last job's log." }),
+    () => agentPush({ kind: "tool", name: "vilauncher.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
+    () => agentPush({ kind: "tool", name: "vilauncher.log", args: JSON.stringify({ repo }) }, { kind: "result", text: "error[E0425]: cannot find value `fps_cap` in this scope\n  --> src/render.rs:212:9", error: false }),
+    () => agentPush({ kind: "text", text: "The build fails on a renamed field. A one-line change in src/render.rs fixes it." }),
+    () => agentPush({ kind: "tool", name: "Edit", args: JSON.stringify({ file_path: "src/render.rs" }) }, { kind: "tool", name: "vilauncher.patch_export", args: JSON.stringify({ repo, out: "fix-fps-cap.patch" }) }),
+    () => {
+      const id = "mock-1"
+      agentPush({
+        kind: "approval",
+        id,
+        tool: "patch_apply",
+        args: JSON.stringify({ repo, file: "fix-fps-cap.patch" }),
+        summary: `Apply the patch fix-fps-cap.patch to ${repo}'s clone (working tree only, not committed).`,
+        detail: "diff --git a/src/render.rs b/src/render.rs\n--- a/src/render.rs\n+++ b/src/render.rs\n@@ -209,7 +209,7 @@\n     let frame = clock.next();\n-    fps_cap.wait(frame);\n+    frame_cap.wait(frame);\n     present(frame);",
+      })
+      if (r.auto && state.agentAccess) mockAgentAnswer(id, true, "auto")
+      else r.pending.push(id)
+    },
+  ]
+  agentTimers = steps.map((step, i) => setTimeout(step, 600 * (i + 1)))
+}
+function mockAgentAnswer(id: string, approved: boolean, note: string | null) {
+  const r = state.agentRunner
+  r.pending = r.pending.filter((p) => p !== id)
+  agentPush({ kind: "answer", id, approved, note: approved ? note : "the player denied it" })
+  agentTimers.push(
+    setTimeout(() => {
+      if (approved) {
+        agentPush({ kind: "result", text: "Applied to the working tree.", error: false })
+        agentPush({ kind: "text", text: "Applied the patch. Run Fix and verify, then Play to check the frame cap." })
+      } else {
+        agentPush({ kind: "result", text: "The player did not approve patch_apply in the launcher.", error: true })
+        agentPush({ kind: "text", text: "Stopped without changing anything. The patch is in fix-fps-cap.patch if you want to apply it later." })
+      }
+      agentDone(false)
+    }, 700),
+  )
 }

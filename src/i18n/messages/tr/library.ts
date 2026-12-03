@@ -8,6 +8,7 @@ export default {
   },
   "status": {
     "notInstalled": "Yüklü değil",
+    "queued": "Sırada · <link>kuyruktan çıkar</link>",
     "update": "Güncelleme var · <link>bu sürümü oyna</link>",
     "lastPlayed": "Son oynama: {time}",
     "ready": "Yüklü",
@@ -91,6 +92,7 @@ export default {
   },
   "menu": {
     "favorite": "Favorilere ekle",
+    "devRun": "Konsolda çalıştır",
     "unfavorite": "Favorilerden çıkar",
     "watch": "Takip et",
     "unwatch": "Takibi bırak",
@@ -109,6 +111,7 @@ export default {
   "action": {
     "download": "İndir",
     "waiting": "Bekliyor",
+    "queued": "Sırada",
     "setUp": "Kur",
     "install": "Yükle",
     "update": "Güncelle",
@@ -117,12 +120,14 @@ export default {
     "built": "Derlendi",
     "needsTools": "Yüklemek için gerekenler: {tools}.",
     "needsFiles": "Oynamak için kendi oyun dosyaların gerekir.",
-    "starting": "Başlatılıyor…"
+    "starting": "Başlatılıyor…",
+    "autoplay": "{name} {seconds} sn içinde başlıyor"
   },
   "note": {
     "viewLog": "Günlüğü gör",
     "waitingFor": "Bitmesi bekleniyor: {name}.",
     "waitingForJob": "Mevcut işin bitmesi bekleniyor.",
+    "queued": "Önündeki derlemeler bitince başlar. <link>Kuyruktan çıkar</link>",
     "install": "Bu bilgisayarda bir kez indirir ve derler. İlk derleme birkaç dakika sürer.",
     "update": "Yeni bir sürüm çıktı. <link>Bunun yerine bu sürümü oyna</link>",
     "lastPlayed": "Son oynama: {time}",

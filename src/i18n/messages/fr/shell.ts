@@ -99,6 +99,9 @@ export default {
     failed: "{name} : échec, voir son journal",
     notStarted: "{name} : {reason}",
     stopRest: "Annuler ceux qui attendent encore",
+    moveUp: "Monter",
+    moveDown: "Descendre",
+    remove: "Retirer de la file",
   },
   job: {
     log: "Journal de build",
@@ -127,5 +130,16 @@ export default {
     unfinished: "La mise à jour n’a pas abouti",
     progress: "{got} sur {total}",
     notNow: "Pas maintenant",
+  },
+  offline: {
+    title: "{drives} n’est pas connecté.",
+    body: "Il contient {folders}. Les installations, mises à jour, Jouer et les sauvegardes qui les utilisent ne fonctionnent plus tant que vous ne l’avez pas rebranché ou choisi d’autres dossiers.",
+    change: "Changer de dossiers",
+    folders: {
+      install: "votre dossier d’installation",
+      cache: "votre dossier du cache des shaders",
+      saves: "votre dossier de sauvegardes",
+      game: "vos fichiers du jeu",
+    },
   },
 } satisfies Translation<typeof en>

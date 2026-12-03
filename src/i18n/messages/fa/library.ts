@@ -11,6 +11,7 @@ export default {
   /** The status line under the main button (library-view.tsx). */
   status: {
     notInstalled: "نصب‌نشده",
+    queued: "در صف · <link>حذف از صف</link>",
     update: "به‌روزرسانی موجود است · <link>همین نسخه را بازی کنید</link>",
     lastPlayed: "آخرین اجرا {time}",
     ready: "نصب‌شده",
@@ -99,6 +100,7 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     favorite: "افزودن به علاقه‌مندی‌ها",
+    devRun: "اجرا در کنسول",
     unfavorite: "حذف از علاقه‌مندی‌ها",
     watch: "دنبال کردن",
     unwatch: "لغو دنبال کردن",
@@ -118,6 +120,7 @@ export default {
   action: {
     download: "دانلود",
     waiting: "انتظار",
+    queued: "در صف",
     setUp: "آماده‌سازی",
     install: "نصب",
     update: "به‌روزرسانی",
@@ -127,12 +130,14 @@ export default {
     needsTools: "نصب به {tools} نیاز دارد.",
     needsFiles: "بازی به فایل‌های بازی خودتان نیاز دارد.",
     starting: "در حال اجرا…",
+    autoplay: "اجرای {name} تا {seconds} ثانیهٔ دیگر",
   },
   /** The line under the main button. */
   note: {
     viewLog: "نمایش لاگ",
     waitingFor: "در انتظار پایان {name}.",
     waitingForJob: "در انتظار پایان کار جاری.",
+    queued: "وقتی بیلدهای پیش از آن تمام شوند شروع می‌شود. <link>حذف از صف</link>",
     install: "یک بار آن را دانلود و روی این کامپیوتر می‌سازد. اولین ساخت چند دقیقه طول می‌کشد.",
     update: "نسخهٔ تازه‌ای منتشر شده. <link>به‌جای به‌روزرسانی، همین نسخه را بازی کنید</link>",
     lastPlayed: "آخرین اجرا {time}",

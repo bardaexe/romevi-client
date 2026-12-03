@@ -326,6 +326,59 @@ pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
         .any(|pid| pid != me))
 }
 
+/// The command line (cli.rs): the release build is a GUI-subsystem program, so a terminal that
+/// starts it gives it no stdout. Attaches to the parent's console and points the missing
+/// standard handles at it. Handles that go somewhere already (the agent tool's pipe, a file,
+/// the debug build's own console) are left alone.
+pub(super) fn attach_console() {
+    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, GetFileType, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_UNKNOWN,
+        OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Console::{
+        AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE,
+        STD_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    // SAFETY: plain Win32 calls on this process's own standard handles.
+    let missing = |id: STD_HANDLE| unsafe {
+        let handle = GetStdHandle(id);
+        handle.is_null()
+            || handle == INVALID_HANDLE_VALUE
+            || GetFileType(handle) == FILE_TYPE_UNKNOWN
+    };
+    let ids = [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+    if !ids.iter().any(|&id| missing(id)) {
+        return;
+    }
+    // SAFETY: as above; a process without a parent console just gets 0 back.
+    if unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } == 0 {
+        return;
+    }
+    let name: Vec<u16> = "CONOUT$".encode_utf16().chain([0]).collect();
+    // SAFETY: `name` is a NUL-terminated wide string that outlives the call.
+    let console = unsafe {
+        CreateFileW(
+            name.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if console == INVALID_HANDLE_VALUE {
+        return;
+    }
+    for id in ids {
+        if missing(id) {
+            // SAFETY: `console` is a valid handle this process keeps open until it exits.
+            unsafe { SetStdHandle(id, console) };
+        }
+    }
+}
+
 /// Every connected drive, C: to Z:.
 pub(super) fn game_search_roots() -> Vec<PathBuf> {
     (b'C'..=b'Z')
@@ -435,9 +488,10 @@ fn has_cpp_tools(root: &Path) -> bool {
         .any(|v| msvc_version_ready(&v.path(), true))
 }
 
-/// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` in
-/// `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
-/// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'".
+/// Whether the Windows SDK's 64-bit libraries are on this PC (`kernel32.lib` and `dbghelp.lib`
+/// in `Windows Kits\10\Lib\<version>\um\x64`). Visual Studio can have the C++ linker without
+/// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'"
+/// (or 'dbghelp.lib' from an incomplete SDK, #311).
 fn windows_sdk_installed() -> bool {
     // Where the SDK's installer says it put it (another drive, #303), and the usual folders.
     let registered = kits_root().map(|root| root.join("Lib"));
@@ -456,11 +510,10 @@ fn windows_sdk_installed() -> bool {
     .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
     .any(|v| {
-        v.path()
-            .join("um")
-            .join("x64")
-            .join("kernel32.lib")
-            .is_file()
+        let libs = v.path().join("um").join("x64");
+        ["kernel32.lib", "dbghelp.lib"]
+            .iter()
+            .all(|lib| libs.join(lib).is_file())
     })
 }
 
@@ -509,6 +562,9 @@ pub(super) fn build_tools_missing() -> Vec<&'static str> {
     }
     if !windows_sdk_installed() {
         missing.push("a Windows 11 SDK");
+    } else if !developer_lib_links() {
+        // #208: the SDK version vcvars64.bat picks has no libraries (LNK1181 'kernel32.lib').
+        missing.push("the libraries of a Windows 11 SDK (kernel32.lib)");
     }
     missing
 }
@@ -550,6 +606,35 @@ fn modify_arguments(root: &Path) -> String {
     )
 }
 
+/// Whether the developer environment builds use (see [`msvc_env`]) finds `kernel32.lib` in
+/// its LIB folders. vcvars64.bat can pick a Windows SDK version without its libraries while
+/// another version has them, and then every build failed with LNK1181 although the tools
+/// looked ready (#208). An environment that fails is read again at the next look, so an SDK
+/// installed meanwhile counts. True when there is no such environment to check.
+fn developer_lib_links() -> bool {
+    let Some(vars) = msvc_env() else {
+        return true;
+    };
+    let lib = vars
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("LIB"))
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("");
+    let links = lib_has(lib, "kernel32.lib");
+    if !links {
+        forget_msvc_env();
+    }
+    links
+}
+
+/// Whether one of the `;`-separated folders in `lib` holds `file`.
+pub(super) fn lib_has(lib: &str, file: &str) -> bool {
+    lib.split(';')
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .any(|dir| Path::new(dir).join(file).is_file())
+}
+
 /// The `vcvars64.bat` of a Visual Studio install.
 fn vcvars(root: &Path) -> PathBuf {
     root.join("VC")
@@ -558,36 +643,55 @@ fn vcvars(root: &Path) -> PathBuf {
         .join("vcvars64.bat")
 }
 
+/// The last [`msvc_env`] answer; `None` until read, and again after [`forget_msvc_env`].
+type MsvcEnv = Option<Vec<(String, String)>>;
+static MSVC_ENV: std::sync::Mutex<Option<MsvcEnv>> = std::sync::Mutex::new(None);
+
 /// The environment of a developer prompt for the 64-bit C++ tools (`vcvars64.bat`),
-/// read once. Rust links through `link.exe` on the `PATH` and needs the Windows SDK's
-/// library folders in `LIB`; a program started from a plain shell has neither, so the
-/// build fails with "linker `link.exe` not found" even though Visual Studio is there.
+/// read once until [`forget_msvc_env`]. Rust links through `link.exe` on the `PATH` and
+/// needs the Windows SDK's library folders in `LIB`; a program started from a plain shell
+/// has neither, so the build fails with "linker `link.exe` not found" even though Visual
+/// Studio is there.
 pub(super) fn msvc_env() -> Option<Vec<(String, String)>> {
-    static ENV: std::sync::OnceLock<Option<Vec<(String, String)>>> = std::sync::OnceLock::new();
-    ENV.get_or_init(|| {
-        let root = vs_roots()
-            .into_iter()
-            .find(|root| has_linker(root) && vcvars(root).is_file())?;
-        let bat = vcvars(&root);
-        use std::os::windows::process::CommandExt;
-        let mut c = Command::new("cmd");
-        c.raw_arg(format!("/d /c \"call \"{}\" >nul && set\"", bat.display()))
-            .stdin(Stdio::null())
-            .stderr(Stdio::null());
-        hide_window(&mut c);
-        let output = c.output().ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let vars: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|line| line.split_once('='))
-            .filter(|(key, _)| !key.is_empty() && !key.starts_with('='))
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect();
-        (vars.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"))).then_some(vars)
-    })
-    .clone()
+    let mut cached = MSVC_ENV.lock().unwrap();
+    if let Some(env) = cached.as_ref() {
+        return env.clone();
+    }
+    // The first install whose vcvars64.bat runs: a broken one does not hide a working one.
+    let env = vs_roots()
+        .into_iter()
+        .filter(|root| has_linker(root) && vcvars(root).is_file())
+        .find_map(|root| read_vcvars(&vcvars(&root)));
+    *cached = Some(env.clone());
+    env
+}
+
+/// Reads [`msvc_env`] again next time: the C++ tools or the Windows SDK were installed
+/// (or removed) since. Without it, tools installed while the launcher runs stay unseen
+/// by every build until it restarts: no linker on the PATH (#61), or a LIB without the
+/// SDK's folders, so LNK1181 'kernel32.lib' (#87, #208).
+pub(super) fn forget_msvc_env() {
+    *MSVC_ENV.lock().unwrap() = None;
+}
+
+fn read_vcvars(bat: &Path) -> Option<Vec<(String, String)>> {
+    use std::os::windows::process::CommandExt;
+    let mut c = Command::new("cmd");
+    c.raw_arg(format!("/d /c \"call \"{}\" >nul && set\"", bat.display()))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    hide_window(&mut c);
+    let output = c.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let vars: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| !key.is_empty() && !key.starts_with('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    (vars.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"))).then_some(vars)
 }
 
 /// Unused on Windows but kept so both modules have the same helpers.
@@ -874,5 +978,18 @@ mod build_tools_tests {
     fn this_pc_s_build_tools_answer_with_their_missing_parts() {
         // Whatever this PC has: installed exactly when nothing is missing.
         assert_eq!(build_tools_installed(), build_tools_missing().is_empty());
+    }
+
+    #[test]
+    fn a_lib_path_without_kernel32_does_not_link() {
+        let dir = std::env::temp_dir().join(format!("vil-lib-{}", std::process::id()));
+        let um = dir.join("um");
+        std::fs::create_dir_all(&um).unwrap();
+        let lib = format!("{};{};", dir.join("ucrt").display(), um.display());
+        assert!(!lib_has(&lib, "kernel32.lib"));
+        std::fs::write(um.join("kernel32.lib"), b"").unwrap();
+        assert!(lib_has(&lib, "kernel32.lib"));
+        assert!(!lib_has("", "kernel32.lib"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

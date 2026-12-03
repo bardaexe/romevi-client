@@ -31,10 +31,30 @@ const WARNINGS: Record<ResponsibilityId, { titleKey: WarningKey; bodyKey: Warnin
       "legal.responsibility.agentAccess.risks.off",
     ],
   },
+  "dev-mode": {
+    titleKey: "legal.responsibility.devMode.title",
+    bodyKey: "legal.responsibility.devMode.body",
+    riskKeys: [
+      "legal.responsibility.devMode.risks.builds",
+      "legal.responsibility.devMode.risks.logs",
+      "legal.responsibility.devMode.risks.tools",
+      "legal.responsibility.devMode.risks.agents",
+    ],
+  },
   "agent-patch": {
     titleKey: "legal.responsibility.agentPatch.title",
     bodyKey: "legal.responsibility.agentPatch.body",
     riskKeys: [],
+  },
+  "agent-auto-approve": {
+    titleKey: "legal.responsibility.agentAutoApprove.title",
+    bodyKey: "legal.responsibility.agentAutoApprove.body",
+    riskKeys: [
+      "legal.responsibility.agentAutoApprove.risks.unasked",
+      "legal.responsibility.agentAutoApprove.risks.wrong",
+      "legal.responsibility.agentAutoApprove.risks.logged",
+      "legal.responsibility.agentAutoApprove.risks.off",
+    ],
   },
 }
 

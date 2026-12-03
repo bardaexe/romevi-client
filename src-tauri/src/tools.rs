@@ -175,7 +175,13 @@ pub fn detect() -> Tools {
         cargo: find("cargo", &cargo_places("cargo")),
         clt: platform::build_tools_installed(),
     };
-    *FOUND.lock().unwrap() = Some(t.clone());
+    let mut found = FOUND.lock().unwrap();
+    // The C++ tools or the Windows SDK came (or went) since the last look: builds read the
+    // developer environment again instead of the one from before (#61, #208).
+    if found.as_ref().is_some_and(|before| before.clt != t.clt) {
+        platform::forget_msvc_env();
+    }
+    *found = Some(t.clone());
     t
 }
 
@@ -230,9 +236,18 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     c
 }
 
+/// Git for the launcher's own folders. They are trusted whoever owns them: a workspace on
+/// a drive that records no owner (exFAT, FAT32, some network shares) or one made by another
+/// Windows account makes git refuse every command with "detected dubious ownership" and exit
+/// code 128 (#323). `-c` reaches the git processes this one starts (submodules) too.
 pub fn git() -> Command {
-    command(current().and_then(|t| t.git), "git")
+    let mut c = command(current().and_then(|t| t.git), "git");
+    c.args(SAFE_DIRECTORY);
+    c
 }
+
+/// The arguments every [`git`] command starts with: trust the folder it works in.
+const SAFE_DIRECTORY: [&str; 2] = ["-c", "safe.directory=*"];
 
 pub fn cargo() -> Command {
     command(current().and_then(|t| t.cargo), "cargo")
@@ -324,6 +339,19 @@ pub fn toolchain_problem(output: &str) -> Option<ToolchainProblem> {
     {
         return Some(ToolchainProblem::NoDefault);
     }
+    // A toolchain without one of its parts (an install cut short): "the 'cargo.exe' binary,
+    // normally provided by the 'cargo' component, is not applicable to the '1.98.1-…'
+    // toolchain" (#321), or "is not installed for the toolchain '…'". Installed again whole.
+    if lower.contains("is not applicable to the") {
+        if let Some(name) = quoted_after(output, "is not applicable to the") {
+            return Some(ToolchainProblem::Broken(name));
+        }
+    }
+    if lower.contains("is not installed for the toolchain") {
+        if let Some(name) = quoted_after(output, "is not installed for the toolchain") {
+            return Some(ToolchainProblem::Broken(name));
+        }
+    }
     if lower.contains("is not installed") {
         if let Some(name) = quoted_after(output, "toolchain") {
             return Some(ToolchainProblem::NotInstalled(name));
@@ -346,14 +374,29 @@ pub fn toolchain_repair(problem: &ToolchainProblem) -> Vec<Vec<String>> {
     }
 }
 
+/// rustup's own folder, where it unpacks toolchains: `RUSTUP_HOME`, else `~/.rustup`.
+pub fn rustup_home() -> Option<PathBuf> {
+    env_path("RUSTUP_HOME").or_else(|| {
+        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(|home| home.join(".rustup"))
+    })
+}
+
 /// rustup's toolchains folder: `RUSTUP_HOME`, else `~/.rustup`.
 pub fn rustup_toolchains() -> Option<PathBuf> {
-    env_path("RUSTUP_HOME")
-        .or_else(|| {
-            env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(|home| home.join(".rustup"))
-        })
-        .map(|home| home.join("toolchains"))
+    rustup_home().map(|home| home.join("toolchains"))
+}
+
+/// Whether a tool's output says the drive is full: Windows' "There is not enough space on the
+/// disk" (os error 112) or "disk full" (os error 39), and ENOSPC elsewhere ("No space left on
+/// device", os error 28). The codes, unlike the text, are the same in every language (#310).
+pub fn disk_full(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    ["(os error 112)", "(os error 39)", "no space left on device"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+        || (cfg!(unix) && lower.contains("(os error 28)"))
+        || lower.contains("not enough space on the disk")
 }
 
 /// The host triple in `rustc -vV`'s answer (`host: x86_64-pc-windows-msvc`).
@@ -561,11 +604,58 @@ pub fn manual_install_page(what: &str) -> &'static str {
     }
 }
 
-/// Whether a winget error is its "no newer version" result, APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
-/// (0x8A15002B, "No applicable update found"). That means the package is already installed, so the
-/// tool is there and the look-again decides.
+/// What a failed winget install (or the installer it ran) means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WingetOutcome {
+    /// The package is already there: "no newer version" (0x8A15002B, #6, #8), "already
+    /// installed" (0x8A150061, 0x8A15010D). The look-again decides.
+    AlreadyInstalled,
+    /// Installed; Windows wants a restart to finish (0x8A150109, 3010, 1641, 0x8A15010B).
+    /// The tools usually answer before it; the look-again decides.
+    RestartToFinish,
+    /// The player said no to Windows' permission prompt, or cancelled the installer
+    /// (0x8A15010C, 1602, 1223). Trying again would only ask again.
+    Cancelled,
+    /// Another installation is running (0x8A150102, 1618), or Windows needs a restart before
+    /// it installs anything (0x8A15010A).
+    Blocked,
+    /// Anything else: worth a refreshed package list and one more try.
+    Failed,
+}
+
+/// The exit code in a "\"winget\" ended with exit code: 0x8a15002b" (or "...: 3010") error.
+fn exit_code(error: &str) -> Option<u32> {
+    let lower = error.to_ascii_lowercase();
+    let rest = lower[lower.find("exit code")? + "exit code".len()..].trim_start_matches([':', ' ']);
+    if let Some(hex) = rest.strip_prefix("0x") {
+        let hex: String = hex.chars().take_while(char::is_ascii_hexdigit).collect();
+        return u32::from_str_radix(&hex, 16).ok();
+    }
+    let digits: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    // Windows' exit codes are unsigned; a negative one is the same 32 bits.
+    digits
+        .parse::<u32>()
+        .ok()
+        .or_else(|| digits.parse::<i32>().ok().map(|code| code as u32))
+}
+
+/// Reads a failed winget install's error (see [`WingetOutcome`]).
+pub fn winget_outcome(error: &str) -> WingetOutcome {
+    match exit_code(error) {
+        Some(0x8A15_002B | 0x8A15_0061 | 0x8A15_010D) => WingetOutcome::AlreadyInstalled,
+        Some(0x8A15_0109 | 0x8A15_010B | 3010 | 1641) => WingetOutcome::RestartToFinish,
+        Some(0x8A15_010C | 1602 | 1223) => WingetOutcome::Cancelled,
+        Some(0x8A15_0102 | 0x8A15_010A | 1618) => WingetOutcome::Blocked,
+        _ => WingetOutcome::Failed,
+    }
+}
+
+/// Whether a winget error means the package is already installed (see [`WingetOutcome`]).
 pub fn winget_already_installed(error: &str) -> bool {
-    error.to_ascii_lowercase().contains("0x8a15002b")
+    winget_outcome(error) == WingetOutcome::AlreadyInstalled
 }
 
 /// One install step: what it is for, the program, and its arguments.
@@ -608,7 +698,13 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
             step(
                 BUILD_TOOLS,
                 "Microsoft.VisualStudio.2022.BuildTools",
-                &["--override", "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"],
+                // The recommended parts of VCTools include the Windows SDK, without which Rust
+                // cannot link (LNK1181 kernel32.lib, #87). `--norestart`: a passive install
+                // would otherwise restart the PC by itself when it wants to.
+                &[
+                    "--override",
+                    "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --includeRecommended",
+                ],
             );
         }
         // An installed rustup without a working toolchain is repaired with rustup itself
@@ -694,6 +790,17 @@ pub fn git_version() -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_git_command_trusts_its_folder() {
+        // Without it git exits 128 on a workspace whose drive records no owner (#323).
+        let args: Vec<_> = super::git()
+            .arg("status")
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, ["-c", "safe.directory=*", "status"]);
+    }
+
     #[test]
     fn a_toolchain_file_in_the_workspace_or_above_pins_the_toolchain() {
         let root = std::env::temp_dir().join(format!("vil-pin-{}", std::process::id()));
@@ -808,6 +915,35 @@ mod tests {
             ))
         );
         assert_eq!(toolchain_problem("error[E0463]: can't find crate"), None);
+        // #321: a pinned toolchain whose cargo is missing is installed again whole.
+        let half = "error: the 'cargo.exe' binary, normally provided by the 'cargo' component, is not applicable to the '1.98.1-x86_64-pc-windows-msvc' toolchain";
+        let pinned = ToolchainProblem::Broken("1.98.1-x86_64-pc-windows-msvc".into());
+        assert_eq!(toolchain_problem(half), Some(pinned.clone()));
+        assert_eq!(
+            toolchain_repair(&pinned),
+            vec![
+                vec!["toolchain", "uninstall", "1.98.1-x86_64-pc-windows-msvc"],
+                vec!["toolchain", "install", "1.98.1-x86_64-pc-windows-msvc"],
+            ]
+        );
+        assert_eq!(
+            toolchain_problem("error: the 'cargo' binary, normally provided by the 'cargo' component, is not installed for the toolchain 'stable-x86_64-unknown-linux-gnu'"),
+            Some(ToolchainProblem::Broken("stable-x86_64-unknown-linux-gnu".into()))
+        );
+    }
+
+    #[test]
+    fn a_full_drive_is_told_from_the_error_code() {
+        // #310: rustup could not unpack a toolchain.
+        assert!(disk_full("error: failed to extract package: There is not enough space on the disk. (os error 112)"));
+        assert!(disk_full("error: failed to extract package: Il n'y a pas assez d'espace sur le disque. (os error 112)"));
+        assert!(disk_full(
+            "error: failed to write: No space left on device (os error 28)"
+        ));
+        assert!(!disk_full(
+            "error: failed to extract package: Access is denied. (os error 5)"
+        ));
+        assert!(!disk_full("error[E0308]: mismatched types"));
     }
 
     #[test]
@@ -928,5 +1064,54 @@ mod tests {
             "\"winget\" ended with exit code: 0x8a150011"
         ));
         assert!(!winget_already_installed("could not start winget"));
+    }
+
+    #[test]
+    fn winget_results_are_read_from_the_exit_code() {
+        use WingetOutcome::*;
+        let ended = |code: &str| format!("\"winget\" ended with exit code: {code}");
+        assert_eq!(winget_outcome(&ended("0x8a15002b")), AlreadyInstalled);
+        assert_eq!(winget_outcome(&ended("0x8a150061")), AlreadyInstalled);
+        assert_eq!(winget_outcome(&ended("0x8a15010d")), AlreadyInstalled);
+        assert_eq!(winget_outcome(&ended("0x8a150109")), RestartToFinish);
+        // The Visual Studio installer's own "restart needed", passed on by winget.
+        assert_eq!(winget_outcome(&ended("3010")), RestartToFinish);
+        assert_eq!(winget_outcome(&ended("0x8a15010c")), Cancelled);
+        assert_eq!(winget_outcome(&ended("1223")), Cancelled);
+        assert_eq!(winget_outcome(&ended("1618")), Blocked);
+        assert_eq!(winget_outcome(&ended("0x8a150102")), Blocked);
+        // A negative code is the same 32 bits as its hex form.
+        assert_eq!(winget_outcome(&ended("-1978335189")), AlreadyInstalled);
+        assert_eq!(winget_outcome(&ended("0x8a150011")), Failed);
+        assert_eq!(winget_outcome(&ended("1")), Failed);
+        assert_eq!(
+            winget_outcome("could not start \"winget\": not found"),
+            Failed
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_build_tools_install_adds_the_sdk_and_never_restarts_the_pc() {
+        let steps = install_steps(&Tools {
+            git: Some("git".into()),
+            cargo: Some("cargo".into()),
+            clt: false,
+        });
+        assert_eq!(steps.len(), 1);
+        let override_args = steps[0]
+            .args
+            .iter()
+            .skip_while(|arg| *arg != "--override")
+            .nth(1)
+            .expect("an --override");
+        for part in [
+            "--wait",
+            "--norestart",
+            "Microsoft.VisualStudio.Workload.VCTools",
+            "--includeRecommended",
+        ] {
+            assert!(override_args.contains(part), "{override_args}");
+        }
     }
 }

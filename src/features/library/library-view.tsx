@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Star, Trash2, Undo2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Star, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
@@ -386,6 +386,11 @@ function ProjectControls({ project: p }: { project: Project }) {
       tone = "amber"
       status = state.other ? t("library.note.waitingFor", { name: state.other }) : t("library.note.waitingForJob")
       break
+    case "queued":
+      label = t("library.action.queued")
+      tone = "grey"
+      status = <Trans k="library.status.queued" tags={{ link: (s) => link(s, () => void run({ type: "unqueue", repo: p.repo })) }} />
+      break
     case "setup":
       label = t("library.action.setUp")
       onClick = () => open({ kind: "setup", repo: p.repo })
@@ -423,7 +428,8 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
   }
 
-  if (failed && job) {
+  // A queued project says so, even when its last build failed.
+  if (failed && job && state.kind !== "queued") {
     if (state.kind !== "busy") label = <span className="block px-4">{shortStage(job.stage_kind, job.stage)}</span>
     tone = "red"
     status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · </>}{link(t("library.note.viewLog"), showLog)}</>
@@ -558,6 +564,11 @@ function Kebab({ project: p }: { project: Project }) {
         {p.installed && (
           <MenuItem disabled={busy} onSelect={() => void run({ type: "fix", repo: p.repo })}>
             <ShieldCheck /> {t("library.fix")}
+          </MenuItem>
+        )}
+        {p.installed && snap.settings.developer.on && (
+          <MenuItem disabled={busy} onSelect={() => void run({ type: "dev_run", repo: p.repo })}>
+            <SquareTerminal /> {t("library.menu.devRun")}
           </MenuItem>
         )}
         {p.installed && !p.standalone && p.kind !== "local" && (

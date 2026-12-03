@@ -99,6 +99,9 @@ export default {
     failed: "{name}: falhou, veja o log dele",
     notStarted: "{name}: {reason}",
     stopRest: "Cancelar os que ainda esperam",
+    moveUp: "Subir",
+    moveDown: "Descer",
+    remove: "Remover da fila",
   },
   job: {
     log: "Log da compilação",
@@ -127,5 +130,16 @@ export default {
     unfinished: "A atualização não foi concluída",
     progress: "{got} de {total}",
     notNow: "Agora não",
+  },
+  offline: {
+    title: "{drives} não está conectado.",
+    body: "Ele contém {folders}. Instalações, atualizações, Jogar e saves que usam essas pastas param de funcionar até você conectá-lo de novo ou escolher outras pastas.",
+    change: "Alterar pastas",
+    folders: {
+      install: "sua pasta de instalação",
+      cache: "sua pasta de cache de shaders",
+      saves: "sua pasta de saves",
+      game: "seus arquivos do jogo",
+    },
   },
 } satisfies Translation<typeof en>

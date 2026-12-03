@@ -98,6 +98,9 @@ export default {
     failed: "{name}：失败，请查看其日志",
     notStarted: "{name}：{reason}",
     stopRest: "取消仍在等待的项目",
+    moveUp: "上移",
+    moveDown: "下移",
+    remove: "移出队列",
   },
   job: {
     log: "构建日志",
@@ -126,5 +129,16 @@ export default {
     unfinished: "更新未完成",
     progress: "{got} / {total}",
     notNow: "以后再说",
+  },
+  offline: {
+    title: "{drives} 未连接。",
+    body: "其中有你的{folders}。使用它们的安装、更新、开始游戏和存档将无法进行，直到你重新连接它或选择其他文件夹。",
+    change: "更改文件夹",
+    folders: {
+      install: "安装文件夹",
+      cache: "着色器缓存文件夹",
+      saves: "存档文件夹",
+      game: "游戏文件",
+    },
   },
 } satisfies Translation<typeof en>

@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Action, LinkProbe, LogView, Snapshot } from "./types"
+import type { Action, AgentEventsView, LinkProbe, LogView, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -66,6 +66,13 @@ export async function probeLink(link: string): Promise<LinkProbe> {
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.probeLink(link)
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<LinkProbe>("probe_link", { link })
+}
+
+/** The agent runner's events from number `from` on (main.rs agent_events), as `log` gives a job's lines. */
+export async function agentEvents(from: number): Promise<AgentEventsView> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.agentEvents(from)
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<AgentEventsView>("agent_events", { from })
 }
 
 export async function act<T = unknown>(action: Action): Promise<T> {

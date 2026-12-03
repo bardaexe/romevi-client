@@ -84,6 +84,13 @@ pub(crate) fn init_environment() {
     }
 }
 
+/// The command line (cli.rs): lets a run from a terminal print there. Windows' release build is
+/// a GUI-subsystem program with no console of its own; elsewhere stdout is already the terminal.
+pub(crate) fn attach_console() {
+    #[cfg(windows)]
+    windows::attach_console();
+}
+
 /// Opens an `https` link in the player's browser.
 pub(crate) fn open_url(url: &str) -> Result<(), String> {
     #[cfg(windows)]
@@ -409,6 +416,39 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// Starts `c` so [`stop_tree`] can end it with everything it starts: its own process group on
+/// Unix; on Windows `taskkill /T` follows the children, and no console window shows.
+pub(crate) fn own_process_group(c: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
+    #[cfg(windows)]
+    windows::hide_window(c);
+}
+
+/// Ends a program started with [`own_process_group`] and every program under it, at once (an
+/// agent and the tools it runs). Never blocks the caller.
+pub(crate) fn stop_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        windows::hide_window(&mut c);
+        let _ = c.spawn();
+    }
+    #[cfg(unix)]
+    {
+        let group = format!("-{pid}");
+        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
+        });
+    }
+}
+
 /// Whether a program runs from a folder (a game the launcher did not start, or one
 /// still open after it closed). Unknown counts as running, so nothing is deleted under it.
 pub(crate) fn programs_running_under(dir: &Path) -> bool {
@@ -523,8 +563,7 @@ pub(crate) fn drive_connected(dir: &Path) -> bool {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let _ = dir;
-        true
+        linux::drive_connected(dir)
     }
 }
 
@@ -625,7 +664,8 @@ pub(crate) fn build_tools_missing() -> Vec<&'static str> {
     }
 }
 
-/// The developer environment for the C++ tools (Windows): what `vcvars64.bat` sets, read once.
+/// The developer environment for the C++ tools (Windows): what `vcvars64.bat` sets, read once
+/// (again after [`forget_msvc_env`]).
 /// None elsewhere, and on Windows when no Visual Studio install has the linker.
 pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {
     #[cfg(windows)]
@@ -636,6 +676,13 @@ pub(crate) fn msvc_env() -> Option<Vec<(String, String)>> {
     {
         None
     }
+}
+
+/// Makes [`msvc_env`] read the developer environment again: the C++ tools or the Windows
+/// SDK changed while the launcher runs. Nothing elsewhere.
+pub(crate) fn forget_msvc_env() {
+    #[cfg(windows)]
+    windows::forget_msvc_env();
 }
 
 /// The Visual Studio Installer and its command line (for [`run_setup`]) that add the C++
@@ -702,6 +749,15 @@ pub(crate) fn is_quarantined(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requires_elevation_is_told_apart_on_windows_only() {
+        // os error 740: a program whose manifest asks for administrator rights (#316).
+        let elevation = std::io::Error::from_raw_os_error(740);
+        assert_eq!(needs_elevation(&elevation), cfg!(windows));
+        let other = std::io::Error::from_raw_os_error(5);
+        assert!(!needs_elevation(&other));
+    }
 
     #[test]
     fn a_process_tree_follows_parents_once() {

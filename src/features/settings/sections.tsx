@@ -3,7 +3,7 @@ import { useT } from "@/i18n"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-export type SectionId = "general" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "agents" | "about"
+export type SectionId = "general" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "developer" | "about"
 
 export interface SectionInfo {
   id: SectionId
@@ -36,7 +36,7 @@ export function useSettingsSections(): SectionInfo[] {
     { id: "mods", label: t("settings.nav.mods"), hidden: !mods },
     { id: "network", label: t("settings.network.title"), description: t("settings.network.description"), private: true },
     { id: "storage", label: t("settings.storage.title"), private: true },
-    { id: "agents", label: t("settings.agents.title") },
+    { id: "developer", label: t("settings.developer.title") },
     { id: "about", label: t("settings.about.title") },
   ]
   return all.filter((x) => !x.hidden && !(screenshot && x.private)).map(({ id, label, description }) => ({ id, label, description }))

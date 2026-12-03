@@ -19,6 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
+mod autoplay;
+pub(crate) use autoplay::plain_start;
 mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
@@ -29,7 +31,7 @@ mod reported;
 mod start_fixes;
 mod view;
 
-pub(crate) use actions::{Action, Outcome};
+pub(crate) use actions::{Action, Outcome, SaveChoice};
 pub(crate) use view::{LogView, Snapshot};
 
 pub(crate) const EXE_NAME: &str = "game_scarlett_master.exe";
@@ -202,6 +204,9 @@ pub(crate) struct Saved {
     spec_vram_gb: Option<f64>,
     /// Translate the shaders into the cache (`victory translate --cache`) before each Play.
     warm_before_play: bool,
+    /// When the launcher opens, play the game played last (or the only one installed), after
+    /// a countdown the player can cancel (#313). Off by default.
+    play_on_open: bool,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -217,6 +222,36 @@ pub(crate) struct Saved {
     save_protection: bool,
     /// Let AI agents read logs and, when the player confirms each step, apply patches. Off by default.
     agent_access: bool,
+    /// Developer mode (Settings › Developer): the tools for people who build, test and debug
+    /// projects. Off by default; turning it off turns agent access off too.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    developer_mode: bool,
+    /// Developer mode: each job's log is also kept in `logs/history/<slug>/` (the newest
+    /// [`crate::job_log::HISTORY_KEEP`]), not only overwritten in `logs/<slug>.log`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    keep_log_history: bool,
+    /// Developer mode: Cargo's verbose output in builds, and full Rust backtraces in builds and at Play.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    verbose_builds: bool,
+    /// Developer mode: a project with a `diag` profile and a `diagnostics` feature (VIctory-NVIDIA
+    /// and its forks) is built with them: `--profile diag --features diagnostics`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    diagnostics_builds: bool,
+    /// Developer mode: the agent runner in Settings › Developer (agent_runner.rs). Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    agent_runner_on: bool,
+    /// The agent the runner starts ("claude", "codex", "gemini"); none: the first one installed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_runner_agent: Option<String>,
+    /// The agent runner approves every changing step itself, without asking ("agent-auto-approve"
+    /// warning, each time it is turned on). Off by default; off again with agent access or
+    /// Developer mode.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    agent_runner_auto_approve: bool,
+    /// Developer mode's test harness (harness.rs): runs from the window, the CLI and agents. Off
+    /// by default; the CLI and the agent tools refuse while it is off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    harness_on: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -238,6 +273,24 @@ pub(crate) struct Saved {
 }
 
 impl Saved {
+    /// Developer mode is on. Agent access from before Developer mode existed counts as on.
+    pub(crate) fn developer(&self) -> bool {
+        self.developer_mode || self.agent_access
+    }
+
+    /// After agent access or Developer mode changed: auto-approve stays on only while both are
+    /// on, and the agent runner is told whether it may approve on its own.
+    pub(crate) fn agent_gates_changed(&mut self) {
+        if !(self.developer() && self.agent_access) {
+            self.agent_runner_auto_approve = false;
+        }
+        crate::agent_runner::set_auto_approve(crate::agent_runner::auto_approves(
+            self.agent_runner_auto_approve,
+            self.developer(),
+            self.agent_access,
+        ));
+    }
+
     /// The saved proxy, which `main` sets for the whole process before any thread starts.
     pub(crate) fn proxy_url(&self) -> &str {
         &self.proxy_url
@@ -527,6 +580,59 @@ impl Saved {
         }
         (split_args(args), extra)
     }
+
+    /// Whether the project starts with the switches its own play script sets: its selected
+    /// preset is one read from the project's scripts, and the player has not changed them.
+    fn script_switches(&self, repo: &str) -> bool {
+        let key = project_key(repo);
+        let Some(launch) = self.project_launch.get(&key) else {
+            return false;
+        };
+        let Some(name) = launch.selected_preset.as_deref() else {
+            return false;
+        };
+        launch.switches.is_some()
+            && self.launch_presets.iter().any(|preset| {
+                preset.name == name
+                    && preset.repo_script.is_some()
+                    && preset.projects.contains(&key)
+                    && preset.switches == launch.switches
+            })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn switches_from_the_projects_own_script_are_told_from_the_players() {
+    let mut saved = Saved::default();
+    let preset = LaunchPreset {
+        name: "play".into(),
+        args: String::new(),
+        switches: Some("VICTORY_ASYNC_SUBMIT=1".into()),
+        script_options: Some(script_preset::Options::default()),
+        projects: Vec::new(),
+        repo_script: Some("play".into()),
+    };
+    let mut launch = ProjectLaunch::default();
+    presets::apply_to_profile(
+        &mut saved.launch_presets,
+        &mut launch,
+        "owner/revictory",
+        preset,
+    )
+    .unwrap();
+    saved
+        .project_launch
+        .insert("owner/revictory".into(), launch);
+    assert!(saved.script_switches("owner/revictory"));
+    assert!(!saved.script_switches("owner/other"));
+    // The player changed them: then they are the player's.
+    saved
+        .project_launch
+        .get_mut("owner/revictory")
+        .unwrap()
+        .switches = Some("VICTORY_ASYNC_SUBMIT=1\nVICTORY_EXPERIMENT=1".into());
+    assert!(!saved.script_switches("owner/revictory"));
 }
 
 #[cfg(test)]
@@ -722,6 +828,14 @@ fn project_launch_overrides_are_independent_and_can_be_empty() {
 #[derive(Default)]
 pub(crate) struct Job {
     running: bool,
+    /// A developer run (Kind::DevRun): run_with_output records its command and output.
+    dev_run: bool,
+    /// The developer run's live log file, while its program runs.
+    dev_live: Option<crate::dev_run::LiveLog>,
+    /// A test harness run (Kind::Harness): the scenario's watch over the game's own start.
+    harness: Option<Arc<crate::harness::Live>>,
+    /// The last harness run's verdict, and its file once written.
+    harness_verdict: Option<(crate::harness::Verdict, Option<PathBuf>)>,
     play_stats: Option<crate::play_stats::History>,
     session: Option<crate::play_stats::Session>,
     /// The build's own output and the launcher's steps of this Play, for the benchmark.
@@ -779,6 +893,8 @@ struct Launch {
     extra: String,
     use_script_defaults: bool,
     foxhound_preset: bool,
+    /// The switches are the project's own play script's, unchanged ([`Saved::script_switches`]).
+    script_switches: bool,
     keep_game_settings: bool,
     fullscreen: bool,
     warm_first: bool,
@@ -791,6 +907,12 @@ struct Launch {
     gpu_vendor: Option<&'static str>,
     /// What the PC is, for the advice conditions (known_problems.rs).
     hardware: crate::known_problems::Hardware,
+    /// Developer mode: keep this job's log in `logs/history/` too.
+    log_history: bool,
+    /// Developer mode: verbose Cargo output and full Rust backtraces.
+    verbose: bool,
+    /// Developer mode: the project's diagnostics build where it has one.
+    diagnostics: bool,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1041,6 +1163,8 @@ pub(crate) struct App {
     pub(crate) system_languages: Vec<String>,
     /// Projects whose download found the repository taken down this session (#282), by key.
     taken_down: std::collections::BTreeSet<String>,
+    /// Play on open, for this start (autoplay.rs).
+    pub(crate) autoplay: autoplay::Autoplay,
 }
 
 #[derive(Default)]
@@ -1142,6 +1266,12 @@ pub(crate) enum Kind {
     ClearCache,
     /// Swap the installed build with the previous one (previous.rs).
     Rollback,
+    /// Developer mode's "Run in console": one start the way Play does it, with no session
+    /// record, its output kept live in a file and its command saved as a script (dev_run.rs).
+    DevRun,
+    /// Developer mode's test harness (harness.rs): a developer run watched by a scenario, which
+    /// stops it and writes a verdict.
+    Harness(Box<crate::harness::Scenario>),
     /// Open the project's own launcher, fetching it from the release first (own_launcher.rs).
     OwnLauncher,
 }
@@ -1199,7 +1329,7 @@ fn project_key(repo: &str) -> String {
     }
 }
 
-fn slug(repo: &str) -> String {
+pub(crate) fn slug(repo: &str) -> String {
     if repo.contains("://") {
         let hash = ring::digest::digest(&ring::digest::SHA256, repo.as_bytes());
         let hex: String = hash.as_ref()[..16]
@@ -1424,6 +1554,37 @@ fn documented_scarlet_script(root: &Path) -> Option<&'static str> {
 }
 
 /// Chooses the project's build profile, honoring a documented Scarlet release build.
+/// The Cargo profile of a project's diagnostics build (Developer mode).
+const DIAGNOSTICS_PROFILE: &str = "diag";
+
+/// The workspace has a diagnostics build: a `[profile.diag]` in its Cargo.toml and a
+/// `diagnostics` feature on its `victory` package (VIctory-NVIDIA and forks such as blackbebecomp).
+fn has_diagnostics_build(workspace: &Path, metadata: &serde_json::Value) -> bool {
+    let profile = std::fs::read_to_string(workspace.join("Cargo.toml"))
+        .is_ok_and(|text| text.lines().any(|line| line.trim() == "[profile.diag]"));
+    profile && diagnostics_feature(metadata)
+}
+
+/// The `victory` package of `cargo metadata` has a `diagnostics` feature.
+fn diagnostics_feature(metadata: &serde_json::Value) -> bool {
+    metadata["packages"].as_array().is_some_and(|packages| {
+        packages.iter().any(|package| {
+            package["name"] == "victory" && package["features"].get("diagnostics").is_some()
+        })
+    })
+}
+
+#[test]
+fn a_diagnostics_build_needs_the_victory_feature() {
+    let with =
+        serde_json::json!({"packages": [{"name": "victory", "features": {"diagnostics": []}}]});
+    let other =
+        serde_json::json!({"packages": [{"name": "tool", "features": {"diagnostics": []}}]});
+    assert!(diagnostics_feature(&with));
+    assert!(!diagnostics_feature(&other));
+    assert!(!diagnostics_feature(&serde_json::json!({})));
+}
+
 fn detect_build_profile(repo_dir: &Path) -> &'static str {
     // Players get the plain release build. A project's `diag` profile is its development
     // build (slower, with diagnostics) and is not what a player should run by default.
@@ -1452,6 +1613,16 @@ fn previous_dir(repo: &str) -> PathBuf {
 }
 
 /// The program the installed build runs: a Rust project's recorded exe, else victory.exe.
+/// The program a project's build runs, for Developer mode's dependency check: a local or
+/// downloaded program, else the installed build's. None when nothing is installed.
+pub(crate) fn dev_program(p: &Project) -> Option<PathBuf> {
+    standalone_program(p)
+        .ok()
+        .or_else(|| Some(installed_exe(&p.repo)))
+        .filter(|exe| exe.is_file())
+        .map(|exe| crate::platform::program_for(&exe).0)
+}
+
 fn installed_exe(repo: &str) -> PathBuf {
     match rust_install(repo).and_then(|install| install.executable) {
         Some(exe) => target_dir(repo).join(exe),
@@ -1585,14 +1756,37 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
     match command.spawn() {
         Ok(_) => Ok(()),
         // A launcher that asks for administrator rights goes through Windows' prompt.
-        Err(error) if error.raw_os_error() == Some(740) => {
-            std::thread::spawn(move || {
-                let _ = crate::platform::run_elevated(&command, |_| {});
-            });
-            Ok(())
+        // The job waits for the player's answer, so a No is said, not silently dropped.
+        Err(error) if crate::platform::needs_elevation(&error) => {
+            say(format!(
+                "{} asks for administrator rights: opening it through Windows' administrator prompt.",
+                program.display()
+            ));
+            start_elevated_detached(command, launcher_name(&program.to_string_lossy()))
         }
         Err(error) => Err(format!("Could not open {}: {error}", program.display())),
     }
+}
+
+/// Starts `command`'s program as administrator, after Windows asks the player, and returns
+/// once it started (it runs on beside VILauncher). Err with a plain message when the player
+/// answered No, or Windows could not start it.
+fn start_elevated_detached(command: Command, name: String) -> Result<(), String> {
+    let (sender, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let started = sender.clone();
+        let result = crate::platform::run_elevated(&command, move |_| {
+            let _ = started.send(Ok(()));
+        });
+        let failed = match result {
+            Ok(Some(_)) => return,
+            Ok(None) => msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Open it again and choose Yes to start it."),
+            Err(error) => format!("could not start {name} as administrator: {error}"),
+        };
+        let _ = sender.send(Err(failed));
+    });
+    // The first answer: started, or why not. A thread that ended without one started it.
+    answer.recv().unwrap_or(Ok(()))
 }
 
 /// What is installed of `p`, and the newest version online.
@@ -1788,7 +1982,7 @@ fn search_drives() -> Result<String, String> {
 }
 
 /// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\VILauncher` unless moved.
-fn workspace() -> PathBuf {
+pub(crate) fn workspace() -> PathBuf {
     INSTALL_DIR
         .lock()
         .unwrap()
@@ -1827,6 +2021,77 @@ fn set_saves_dir(dir: &str) {
 
 /// Where every build's shader and pipeline cache lives: the chosen folder, else
 /// `<workspace>\cache`. Each build has its own folder inside ([`project_cache`]).
+/// A folder the player chose that is on a drive that is not connected now (an unplugged
+/// external SSD): what it is ("install", "cache", "saves", "game"), the folder, and the drive.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub(crate) struct OfflineFolder {
+    pub what: &'static str,
+    pub path: String,
+    pub drive: String,
+}
+
+/// The drive part of a folder, for people: `D:` on Windows, the volume's name under
+/// `/Volumes` on macOS, else the folder itself.
+pub(crate) fn drive_label(dir: &Path) -> String {
+    let mut parts = dir.components();
+    match parts.next() {
+        Some(std::path::Component::Prefix(prefix)) => {
+            prefix.as_os_str().to_string_lossy().into_owned()
+        }
+        Some(std::path::Component::RootDir) => match (parts.next(), parts.next()) {
+            (Some(volumes), Some(volume)) if volumes.as_os_str() == "Volumes" => {
+                volume.as_os_str().to_string_lossy().into_owned()
+            }
+            _ => dir.display().to_string(),
+        },
+        _ => dir.display().to_string(),
+    }
+}
+
+impl Saved {
+    /// The chosen folders whose drive is not connected. Default folders are on the system
+    /// drive and are never listed.
+    pub(crate) fn offline_folders(&self) -> Vec<OfflineFolder> {
+        [
+            ("install", &self.install_dir),
+            ("cache", &self.cache_dir),
+            ("saves", &self.saves_dir),
+            ("game", &self.game_dir),
+        ]
+        .into_iter()
+        .filter(|(_, dir)| !dir.trim().is_empty())
+        .map(|(what, dir)| (what, PathBuf::from(dir.trim())))
+        .filter(|(_, dir)| !drive_connected(dir))
+        .map(|(what, dir)| OfflineFolder {
+            what,
+            drive: drive_label(&dir),
+            path: dir.display().to_string(),
+        })
+        .collect()
+    }
+
+    /// Why a job cannot start now: the install, cache or saves folder is on a drive that is not
+    /// connected. (The game folder has its own message where Play checks it.)
+    pub(crate) fn offline_block(&self) -> Option<String> {
+        let offline = self.offline_folders();
+        let first = offline.iter().find(|f| f.what != "game")?;
+        Some(match first.what {
+            "install" => msg!("The drive with your install folder ({drive}) is not connected. Plug it in, or choose another install folder in Settings › Storage.", drive = first.drive),
+            "cache" => msg!("The drive with your shader cache folder ({drive}) is not connected. Plug it in, or choose another cache folder in Settings › Storage.", drive = first.drive),
+            _ => msg!("The drive with your saves folder ({drive}) is not connected. Plug it in, or choose another saves folder in Settings › Storage.", drive = first.drive),
+        })
+    }
+}
+
+#[test]
+fn drive_labels_name_the_drive() {
+    if cfg!(windows) {
+        assert_eq!(drive_label(Path::new(r"D:\VILauncher")), "D:");
+    }
+    assert_eq!(drive_label(Path::new("/Volumes/SSD/VIL")), "SSD");
+    assert_eq!(drive_label(Path::new("/home/me/VIL")), "/home/me/VIL");
+}
+
 fn cache_root() -> PathBuf {
     CACHE_DIR
         .lock()
@@ -2565,6 +2830,7 @@ impl App {
             system: Arc::new(Mutex::new(None)),
             system_languages: Vec::new(),
             taken_down: Default::default(),
+            autoplay: Default::default(),
         }
     }
 
@@ -2807,6 +3073,18 @@ impl App {
         (job.running || self.builds.running() > 0, job.stage.clone())
     }
 
+    /// The command line (cli.rs): `repo`'s job, if it has one: whether it runs, its stage (in
+    /// English) and whether it failed.
+    pub(crate) fn project_job_state(&self, repo: &str) -> Option<(bool, String, bool)> {
+        let job = self.project_job(repo)?.lock().unwrap();
+        Some((job.running, job.stage.clone(), job.failed))
+    }
+
+    /// The command line (cli.rs): the last test harness run's verdict and its file.
+    pub(crate) fn harness_verdict(&self) -> Option<(crate::harness::Verdict, Option<PathBuf>)> {
+        self.job.lock().unwrap().harness_verdict.clone()
+    }
+
     fn project_job(&self, repo: &str) -> Option<&Arc<Mutex<Job>>> {
         if let Some(build) = self.builds.get(repo) {
             return Some(build);
@@ -2863,6 +3141,7 @@ impl App {
                 stage: msg_str!("Starting").into(),
                 repo: Some(p.repo.clone()),
                 play_stats: matches!(kind, Kind::Play(_)).then(|| self.saved.play_stats.clone()),
+                dev_run: matches!(kind, Kind::DevRun | Kind::Harness(_)),
                 last_log: last,
                 ..Default::default()
             };
@@ -2884,6 +3163,7 @@ impl App {
             foxhound_preset: settings.is_some_and(|settings| {
                 settings.confirmed_repo_script.as_deref() == Some("play-foxhound")
             }),
+            script_switches: self.saved.script_switches(&p.repo),
             keep_game_settings: self
                 .saved
                 .project_launch
@@ -2905,6 +3185,9 @@ impl App {
                 crate::runner::apply(&self.saved.mac_runner);
                 crate::runner::metalfx_dir()
             },
+            log_history: self.saved.developer() && self.saved.keep_log_history,
+            verbose: self.saved.developer() && self.saved.verbose_builds,
+            diagnostics: self.saved.developer() && self.saved.diagnostics_builds,
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
@@ -2933,6 +3216,9 @@ impl App {
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
                 Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection),
+                // No finish_session: a developer run is not a played session.
+                Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
+                Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
                 Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
             };
             {
@@ -2965,6 +3251,8 @@ impl App {
                                 msg_str!("Restored the previous build: ready to play").into()
                             }
                             Kind::ClearCache => msg_str!("Shader cache cleared").into(),
+                            Kind::DevRun => msg_str!("Developer run ended").into(),
+                            Kind::Harness(_) => msg_str!("Test harness: passed").into(),
                             Kind::OwnLauncher => {
                                 msg_str!("The project's own launcher is open").into()
                             }
@@ -2981,6 +3269,10 @@ impl App {
                             Kind::Warm => msg_str!("Warm-up failed (see the log)").into(),
                             Kind::Fix => msg_str!("Fix and verify failed (see the log)").into(),
                             Kind::Rollback => msg_str!("Restore failed (see the log)").into(),
+                            Kind::DevRun => msg_str!("Developer run failed (see the log)").into(),
+                            Kind::Harness(_) => {
+                                msg_str!("Test harness: did not pass (see the verdict)").into()
+                            }
                             Kind::ClearCache => {
                                 msg_str!("Clearing the shader cache failed (see the log)").into()
                             }
@@ -2995,13 +3287,15 @@ impl App {
                 }
             }
             // The output stays on disk for `log <repo>` after the window closes (logs\<slug>.log).
-            let (final_stage, output) = {
-                let j = job.lock().unwrap();
-                (j.stage.clone(), j.log.clone())
-            };
+            let final_stage = job.lock().unwrap().stage.clone();
             // The game folder the job used, which a fixer may have moved from the saved one.
             chosen.push(launch.game_dir.to_string_lossy().into_owned());
             let private = crate::report::private_text(&workspace(), chosen);
+            // The verdict's file goes in the log too.
+            if matches!(kind, Kind::Harness(_)) {
+                write_harness_verdict(&job, &p, &private);
+            }
+            let output = job.lock().unwrap().log.clone();
             job_log::write(
                 &workspace(),
                 &slug(&p.repo),
@@ -3009,6 +3303,7 @@ impl App {
                 &output,
                 &private,
                 matches!(kind, Kind::Play(_)),
+                launch.log_history,
             );
             if matches!(
                 kind,
@@ -3330,7 +3625,7 @@ fn install(
     if let Some(old) = &replaced {
         previous::keep_for_update(old, &built_file(&p.repo), &previous)?;
     }
-    let mut built = build_project(job, ctx, p, &dir, &target);
+    let mut built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
         && tools::cargo_home_override().is_none()
@@ -3342,7 +3637,7 @@ fn install(
             ctx,
             msg_str!("Building again with the launcher's own Cargo folder"),
         );
-        built = build_project(job, ctx, p, &dir, &target);
+        built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     }
     if let Err(error) = built {
         if replaced.is_some() {
@@ -3452,8 +3747,11 @@ fn build_project(
     p: &Project,
     dir: &Path,
     target: &Path,
+    verbose: bool,
+    diagnostics: bool,
 ) -> Result<(), String> {
     let workspace = cargo_workspace(dir)?;
+    let _slot = build_slot(job, ctx);
     let toolchain = prepare_rust(job, ctx, &workspace)?;
     let metadata = rust_project::metadata(&workspace)?;
     // A listed project is built by name only when its workspace has the `victory` program
@@ -3470,7 +3768,12 @@ fn build_project(
             .push(WINDOWS_ONLY_PROJECT.to_owned());
         return Err(WINDOWS_ONLY_PROJECT.to_owned());
     }
-    let profile = if victory.is_some() {
+    // Developer mode can ask for the project's diagnostics build, where it has one.
+    let diagnostics =
+        diagnostics && victory.is_some() && has_diagnostics_build(&workspace, &metadata);
+    let profile = if diagnostics {
+        DIAGNOSTICS_PROFILE
+    } else if victory.is_some() {
         detect_build_profile(&workspace)
     } else {
         "release"
@@ -3486,6 +3789,17 @@ fn build_project(
         cargo.arg("--locked");
     }
     cargo.current_dir(&workspace);
+    // Developer mode: every rustc command line, and a full backtrace when a build script panics.
+    if verbose {
+        cargo.arg("-v");
+        cargo.env("RUST_BACKTRACE", "full");
+    }
+    if diagnostics {
+        cargo.args(["--features", "diagnostics"]);
+        job.lock().unwrap().log.push(format!(
+            "Developer mode: diagnostics build (--profile {DIAGNOSTICS_PROFILE} --features diagnostics)."
+        ));
+    }
     if let Some(program) = victory {
         let renamed = program != "victory";
         cargo.args(["-p", "victory"]);
@@ -3503,8 +3817,12 @@ fn build_project(
             return Err(format!("the build made no {}", executable.display()));
         }
         let marker = rust_install_file(&p.repo);
-        if renamed {
-            let executable = Path::new(profile).join(crate::platform::exe_name(program));
+        // A diagnostics build's program is under target\diag\, not where Play looks by default.
+        if renamed || profile != "release" {
+            let executable = executable
+                .strip_prefix(target)
+                .map(Path::to_path_buf)
+                .map_err(|error| error.to_string())?;
             record_rust_install(
                 &p.repo,
                 &RustInstall {
@@ -3694,6 +4012,44 @@ fn install_repo_program(
 
 /// Whether `p` installs from a download link (download.rs) rather than a Git clone: added
 /// from Add a build as one, installed from one before, or a list link to a file.
+/// Whether installing or updating `p` may compile it. A release's download, or a download
+/// link's program, compiles nothing. A download link not installed before is taken as a
+/// program; if it turns out to be a ZIP of source, its build still waits for [`BUILD_SLOT`].
+fn may_compile(p: &Project) -> bool {
+    if p.local_exe.is_some() {
+        return false;
+    }
+    match release::read(&target_dir(&p.repo)) {
+        Some(record) => matches!(record.kind, release::Kind::Repo | release::Kind::Source),
+        None => !is_download(p),
+    }
+}
+
+/// One build at a time (#334). Builds side by side share rustup's toolchains folder, which
+/// rustup does not lock: forks pin the same toolchain in rust-toolchain.toml, so when it is
+/// new, both builds' rustup install it into the same folder at once, and a build whose
+/// `rustc -vV` meets the half-made one "repairs" it (uninstall, install again) under the
+/// other build's compiler. Two release builds at once also need twice the memory.
+/// Held from getting Rust ready to the end of Cargo's build; downloads do not wait for it.
+static BUILD_SLOT: Mutex<()> = Mutex::new(());
+
+/// Takes [`BUILD_SLOT`], saying so on the job while another build holds it.
+fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static, ()> {
+    match BUILD_SLOT.try_lock() {
+        Ok(slot) => return slot,
+        // A build that panicked left nothing half-done that the lock guards.
+        Err(std::sync::TryLockError::Poisoned(slot)) => return slot.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {}
+    }
+    let stage_before = job.lock().unwrap().stage.clone();
+    stage(job, ctx, msg_str!("Waiting for the other build to finish"));
+    let slot = BUILD_SLOT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    stage(job, ctx, &stage_before);
+    slot
+}
+
 fn is_download(p: &Project) -> bool {
     p.download.is_some()
         || release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())
@@ -4045,8 +4401,12 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if drive_dropped(log) {
         return Some(msg_str!("The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again."));
     }
+    // The drive filled up while the build wrote its files or Cargo its downloads (#310).
+    if log.iter().any(|line| tools::disk_full(line)) {
+        return Some(msg_str!("The drive is full, so the build could not write its files. Free space on the drive with the install folder (Settings › Storage) and on the one with your user folder, where Rust keeps its downloads: a build needs several GB. Then press Install again."));
+    }
     if windows_sdk_missing(log) {
-        return Some(msg_str!("The Windows SDK is missing, so Rust cannot link the program (LNK1181: kernel32.lib). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
+        return Some(msg_str!("The Windows SDK is missing or incomplete, so Rust cannot link the program (LNK1181: a Windows library such as kernel32.lib or dbghelp.lib was not found). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
     // Smart App Control or an organisation's App Control (WDAC) policy refuses programs it
     // does not know, and every build makes new ones (#209, #211, #220).
@@ -4217,16 +4577,42 @@ fn repair_rust_toolchain(
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        if out.status.success() {
-            Ok(text)
-        } else {
-            Err(text.trim().to_owned())
+        if !out.status.success() {
+            return Err(text.trim().to_owned());
         }
+        // rustc can answer while cargo of the same toolchain is missing, from an install cut
+        // short (#321): "the 'cargo.exe' binary … is not applicable to the '1.98.1-…'
+        // toolchain". Only a toolchain problem counts: a cargo not found is the build's to say.
+        let mut cargo = match dir {
+            Some(dir) => tools::cargo_for(dir),
+            None => tools::cargo(),
+        };
+        cargo.arg("-V");
+        if let Some(dir) = dir {
+            cargo.current_dir(dir);
+        }
+        hide_window(&mut cargo);
+        if let Ok(out) = cargo.output() {
+            let answer = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            if !out.status.success() && tools::toolchain_problem(&answer).is_some() {
+                return Err(answer);
+            }
+        }
+        Ok(text)
     };
     let failure = match check() {
         Ok(version) => return Ok(Some(version)),
         Err(failure) => failure,
     };
+    // rustup fetches a project's pinned toolchain when rustc is first asked: on a full drive
+    // that fails, and no repair can help (#310).
+    if tools::disk_full(&failure) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("rustc did not answer: {failure}"));
+        return Err(rust_drive_full());
+    }
     let Some(rustup) = tools::rustup() else {
         // No rustup to repair with: the build reports Rust's own error.
         return Ok(None);
@@ -4261,6 +4647,9 @@ fn repair_rust_toolchain(
             }
             continue;
         }
+        if result.is_err() && job_log_shows_full_drive(job) {
+            return Err(rust_drive_full());
+        }
         result.map_err(|error| format!("Rust: {error}"))?;
     }
     match check() {
@@ -4271,16 +4660,109 @@ fn repair_rust_toolchain(
                 .push("The Rust toolchain answers again.".into());
             Ok(Some(version))
         }
-        Err(still) => Err(msg!(
-            "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
-        )),
+        Err(still) if tools::disk_full(&still) => {
+            job.lock().unwrap().log.push(still);
+            Err(rust_drive_full())
+        }
+        Err(still) => Err(match problem {
+            tools::ToolchainProblem::Broken(toolchain)
+            | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
+                "Rust's toolchain {toolchain} is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall {toolchain}` and then `rustup toolchain install {toolchain}` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+            tools::ToolchainProblem::NoDefault => msg!(
+                "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+        }),
     }
 }
 
-/// Whether a build log has the linker's LNK1181 error for `kernel32.lib`.
+/// Whether the last lines of the job's log say the drive is full.
+fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
+    let job = job.lock().unwrap();
+    job.log
+        .iter()
+        .rev()
+        .take(40)
+        .any(|line| tools::disk_full(line))
+}
+
+/// What to do when rustup could not unpack Rust for want of space: the drive with rustup's
+/// folder (`.rustup`, or `RUSTUP_HOME`) is named, with the space left on it (#310).
+fn rust_drive_full() -> String {
+    let home = tools::rustup_home();
+    let free = home
+        .as_deref()
+        .and_then(|home| {
+            // The folder itself, else the nearest one above it that exists.
+            home.ancestors().find(|dir| dir.is_dir())
+        })
+        .and_then(free_bytes);
+    rust_drive_full_text(home.as_deref(), free)
+}
+
+/// [`rust_drive_full`]'s message for rustup's folder `home` with `free` bytes left on its drive.
+fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> String {
+    let folder = home.map_or_else(|| ".rustup".to_owned(), |home| home.display().to_string());
+    match free {
+        Some(bytes) => {
+            let free = format!("{:.1} GB", bytes as f64 / 1_073_741_824.0);
+            msg!(
+                "The drive with Rust's folder ({folder}) is full: rustup could not unpack the Rust toolchain this project needs, and only {free} is free there. A toolchain takes about 1.5 GB, and the build needs several more. Free at least 5 GB on that drive, then press Install again."
+            )
+        }
+        None => msg!(
+            "The drive with Rust's folder ({folder}) is full: rustup could not unpack the Rust toolchain this project needs. A toolchain takes about 1.5 GB, and the build needs several more. Free at least 5 GB on that drive, then press Install again."
+        ),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_full_drive_names_rusts_folder_and_its_free_space() {
+    let home = Path::new("D:/rust/.rustup");
+    let text = rust_drive_full_text(Some(home), Some(300 * 1024 * 1024));
+    assert!(text.contains("D:/rust/.rustup"), "{text}");
+    assert!(text.contains("0.3 GB"), "{text}");
+    assert!(!text.contains("damaged"), "{text}");
+    let unknown = rust_drive_full_text(None, None);
+    assert!(
+        unknown.contains(".rustup") && unknown.contains("is full"),
+        "{unknown}"
+    );
+}
+
+/// Libraries of the Windows SDK (`Windows Kits\10\Lib\<version>\um\x64`) that Rust programs
+/// and their build scripts link: std links kernel32, ntdll, ws2_32, bcrypt and others, and
+/// a build script dbghelp (#311).
+const WINDOWS_SDK_LIBS: &[&str] = &[
+    "kernel32.lib",
+    "dbghelp.lib",
+    "advapi32.lib",
+    "ntdll.lib",
+    "ws2_32.lib",
+    "bcrypt.lib",
+    "userenv.lib",
+    "user32.lib",
+    "gdi32.lib",
+    "ole32.lib",
+    "oleaut32.lib",
+    "shell32.lib",
+    "uuid.lib",
+    "synchronization.lib",
+    "crypt32.lib",
+    "secur32.lib",
+    "winmm.lib",
+    "d3d12.lib",
+    "dxgi.lib",
+    "dxguid.lib",
+];
+
+/// Whether a build log has the linker's LNK1181 error for a library of the Windows SDK.
 fn windows_sdk_missing(log: &[String]) -> bool {
-    log.iter()
-        .any(|line| line.contains("LNK1181") && line.to_ascii_lowercase().contains("kernel32.lib"))
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.contains("lnk1181") && WINDOWS_SDK_LIBS.iter().any(|lib| line.contains(lib))
+    })
 }
 
 #[cfg(test)]
@@ -4294,6 +4776,15 @@ fn a_missing_windows_sdk_is_told_from_the_linker_error() {
     let other =
         vec!["  = note: LINK : fatal error LNK1181: cannot open input file 'foo.lib'".to_string()];
     assert!(!windows_sdk_missing(&other));
+    // #311: serde's build script could not link dbghelp.lib.
+    let dbghelp = vec![
+        "  = note: LINK : fatal error LNK1181: cannot open input file 'dbghelp.lib'".to_string(),
+        "error: could not compile `serde` (build script) due to 1 previous error".to_string(),
+    ];
+    assert!(windows_sdk_missing(&dbghelp));
+    assert!(build_failure_hint(&dbghelp)
+        .unwrap()
+        .contains("Windows SDK"));
 }
 
 #[cfg(test)]
@@ -4337,6 +4828,13 @@ fn build_failures_with_a_known_cause_are_explained() {
         "  = note: LINK : fatal error LNK1181: не удается открыть входной файл \"kernel32.lib\"",
     );
     assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
+    // #310: the drive filled up during the build.
+    let full = lines("error: failed to write `C:\\x\\target\\release\\deps\\libserde.rlib`\nCaused by:\n  There is not enough space on the disk. (os error 112)");
+    assert!(build_failure_hint(&full).unwrap().contains("drive is full"));
+    let enospc = lines("error: could not write output to /x/target/release/deps/a.o: No space left on device (os error 28)");
+    assert!(build_failure_hint(&enospc)
+        .unwrap()
+        .contains("drive is full"));
     assert_eq!(
         build_failure_hint(&lines("error[E0308]: mismatched types")),
         None
@@ -4747,6 +5245,30 @@ fn test_project() -> Project {
 }
 
 #[test]
+fn auto_approve_goes_off_with_agent_access_or_developer_mode() {
+    let mut s: Saved = serde_json::from_str(
+        r#"{"developer_mode":true,"agent_access":true,"agent_runner_auto_approve":true}"#,
+    )
+    .unwrap();
+    s.agent_gates_changed();
+    assert!(s.agent_runner_auto_approve);
+    s.agent_access = false;
+    s.agent_gates_changed();
+    assert!(!s.agent_runner_auto_approve);
+    s.agent_access = true;
+    s.agent_runner_auto_approve = true;
+    s.developer_mode = false;
+    // Agent access alone still counts as Developer mode (settings from before it existed).
+    s.agent_gates_changed();
+    assert!(s.agent_runner_auto_approve);
+    s.agent_access = false;
+    s.agent_gates_changed();
+    assert!(!s.agent_runner_auto_approve);
+    assert!(!Saved::default().agent_runner_auto_approve);
+    crate::agent_runner::set_auto_approve(false);
+}
+
+#[test]
 fn existing_settings_default_to_unprotected_saves() {
     let settings: Saved = serde_json::from_str(r#"{"agent_access":true}"#).unwrap();
     assert!(!settings.save_protection);
@@ -4820,6 +5342,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         extra: String::new(),
         use_script_defaults: false,
         foxhound_preset: false,
+        script_switches: false,
         fullscreen: false,
         warm_first: false,
         pipelines: false,
@@ -4838,6 +5361,9 @@ fn test_launch(dir: PathBuf) -> Launch {
         hardware: Default::default(),
         fsr_dll: None,
         metalfx: None,
+        log_history: false,
+        verbose: false,
+        diagnostics: false,
     }
 }
 
@@ -5075,6 +5601,10 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     }
     // The game's folder is always named, so the runtime never has to guess it (the player's own VICTORY_ lines below still win).
     c.env("VICTORY_GAME_DIR", &l.game_dir);
+    // Developer mode: a crash prints its whole backtrace into the log (the player's own lines still win).
+    if l.verbose {
+        c.env("RUST_BACKTRACE", "full");
+    }
     if !l.use_script_defaults {
         for (k, v) in detect_launch_env(&repo_dir(&p.repo)) {
             c.env(&k, &v);
@@ -5843,8 +6373,20 @@ fn game_program_problem(dir: &Path) -> Option<String> {
             "The game's program {} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
             path.display()
         )),
+        // Listed in the folder but not readable (#320): the build would stop at once with
+        // "reading …game_scarlett_master.exe" and exit code 1. A missing file is left to the
+        // file check.
+        Err(error) if path.is_file() => Some(game_program_unreadable(&path, &error)),
         Err(_) => None,
     }
+}
+
+/// What to do when the game's program at `path` is listed but cannot be opened.
+fn game_program_unreadable(path: &Path, error: &std::io::Error) -> String {
+    let path = path.display();
+    msg!(
+        "The game's program {path} is in the game folder but cannot be opened ({error}), so the build cannot start the game. Copy the game files from your own copy into a folder of your own (a game installed by the Xbox app or the Microsoft Store keeps its files closed to other programs), choose that folder in Settings, then press Play."
+    )
 }
 
 fn game_files_ok(dir: &Path) -> bool {
@@ -5945,11 +6487,26 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
         stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
         if step.program == "winget" {
             install_with_winget(job, ctx, what, &step.args)?;
+            if what == tools::BUILD_TOOLS {
+                add_cpp_tools_to_visual_studio(job, ctx);
+            }
             continue;
         }
         let mut c = Command::new(step.program);
         c.args(&step.args);
-        run(job, ctx, &mut c).map_err(|error| format!("{what}: {error}"))?;
+        if let Err(error) = run(job, ctx, &mut c) {
+            // `xcode-select --install` refuses when it thinks the tools are there (a
+            // Command Line Tools folder left by an old or moved Xcode): no window opens.
+            if !step.opens_installer {
+                return Err(format!("{what}: {error}"));
+            }
+            if !tools::wait_until_installed(what, 5) {
+                return Err(format!(
+                    "{what}: the installer did not start ({error}). In Terminal run `sudo xcode-select --reset`, then `xcode-select --install`, finish Apple's installer and press Install again."
+                ));
+            }
+            continue;
+        }
         if step.opens_installer {
             // Apple's installer returns at once and asks the player in its own window;
             // wait for the tools to answer rather than for the command.
@@ -6018,49 +6575,85 @@ fn add_build_tools_parts(job: &Arc<Mutex<Job>>, ctx: &Ctx, installer: &Path, arg
     }
 }
 
-/// One winget install. "Already installed" is not a failure (the look-again decides), and
-/// a damaged package list is reset and the install tried once more.
+/// One winget install. "Already installed" and "restart to finish" are not failures (the
+/// look-again decides); a refused permission prompt or a busy Windows Installer stops with
+/// what to do; anything else refreshes winget's package list and tries once more.
 fn install_with_winget(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     what: &str,
     args: &[String],
 ) -> Result<(), String> {
+    let log = |line: String| job.lock().unwrap().log.push(line);
+    let settled = |error: &str| -> Option<Result<(), String>> {
+        use tools::WingetOutcome::*;
+        match tools::winget_outcome(error) {
+            AlreadyInstalled => {
+                log(format!("{what} is already installed; checking it."));
+                Some(Ok(()))
+            }
+            RestartToFinish => {
+                log(format!(
+                    "{what} is installed; Windows asks for a restart to finish ({error})."
+                ));
+                Some(Ok(()))
+            }
+            Cancelled => Some(Err(format!(
+                "{what}: the install was cancelled, or Windows' permission prompt was declined ({error}). Press Install again and choose Yes when Windows asks."
+            ))),
+            Blocked => Some(Err(format!(
+                "{what}: another installation is running, or Windows needs a restart first ({error}). Let it finish (or restart Windows), then press Install again."
+            ))),
+            Failed => None,
+        }
+    };
     let mut c = Command::new("winget");
     c.args(args);
-    match run(job, ctx, &mut c) {
-        Ok(()) => Ok(()),
-        Err(error) if tools::winget_already_installed(&error) => {
-            job.lock()
-                .unwrap()
-                .log
-                .push(format!("{what} is already installed; checking it."));
-            Ok(())
-        }
-        Err(error) => {
-            job.lock()
-                .unwrap()
-                .log
-                .push(format!("{what}: winget failed ({error}); retrying once."));
-            stage(
-                job,
-                ctx,
-                "Resetting winget's package list, then trying again",
-            );
-            let mut reset = Command::new("winget");
-            reset.args(["source", "reset", "--force"]);
-            let _ = run(job, ctx, &mut reset);
-            let mut again = Command::new("winget");
-            again.args(args);
-            match run(job, ctx, &mut again) {
-                Ok(()) => Ok(()),
-                Err(error) if tools::winget_already_installed(&error) => Ok(()),
-                Err(error) => Err(format!(
-                    "{what}: {error}. Install {what} by hand from {} and press Fix again.",
-                    tools::manual_install_page(what)
-                )),
-            }
-        }
+    let error = match run(job, ctx, &mut c) {
+        Ok(()) => return Ok(()),
+        Err(error) => error,
+    };
+    if let Some(result) = settled(&error) {
+        return result;
+    }
+    log(format!("{what}: winget failed ({error}); retrying once."));
+    stage(
+        job,
+        ctx,
+        "Resetting winget's package list, then trying again",
+    );
+    // `source update` needs no administrator; `source reset` does, so it is the fallback.
+    let mut update = Command::new("winget");
+    update.args(["source", "update"]);
+    if run(job, ctx, &mut update).is_err() {
+        let mut reset = Command::new("winget");
+        reset.args(["source", "reset", "--force"]);
+        let _ = run(job, ctx, &mut reset);
+    }
+    let mut again = Command::new("winget");
+    again.args(args);
+    let error = match run(job, ctx, &mut again) {
+        Ok(()) => return Ok(()),
+        Err(error) => error,
+    };
+    settled(&error).unwrap_or_else(|| {
+        Err(format!(
+            "{what}: {error}. Install {what} by hand from {} and press Fix again.",
+            tools::manual_install_page(what)
+        ))
+    })
+}
+
+/// Adds the C++ tools and the Windows SDK to a Visual Studio install that is already there,
+/// when winget's install left them missing: winget only answers "no newer version" for an
+/// installed Build Tools and never adds the components (#87, #208). Nothing happens without
+/// a Visual Studio install (and off Windows).
+fn add_cpp_tools_to_visual_studio(job: &Arc<Mutex<Job>>, ctx: &Ctx) {
+    if crate::platform::build_tools_installed() {
+        return;
+    }
+    if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
+        add_build_tools_parts(job, ctx, &installer, &arguments);
     }
 }
 
@@ -7321,6 +7914,96 @@ fn standalone_program(p: &Project) -> Result<PathBuf, String> {
     Ok(target_dir(&p.repo).join(exe))
 }
 
+/// The harness run's watch, once the job reached the game's own start ("Playing"): the fixes,
+/// shader steps and warm-up before it are not what the scenario judges.
+fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
+    j.harness.clone().filter(|_| j.stage == msg_str!("Playing"))
+}
+
+/// Developer mode's test harness (harness.rs): one start the way Run in console does it, with the
+/// scenario's switches and arguments, watched by it. The verdict stays with the job; the end of
+/// [`App::start`] writes it, scrubbed. Ok only when it passed.
+fn harness_run(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &mut Launch,
+    scenario: &crate::harness::Scenario,
+) -> Result<(), String> {
+    use crate::harness;
+    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
+    let defaults: &[&str] = if !p.runs_standalone() || fork {
+        harness::VICTORY_FAIL_MARKERS
+    } else {
+        &[]
+    };
+    let live = Arc::new(harness::Live::new(scenario.clone(), defaults)?);
+    for (name, value) in &scenario.env {
+        l.extra.push_str(&format!(
+            "
+{name}={value}"
+        ));
+    }
+    l.args.extend(scenario.args.iter().cloned());
+    let data = project_data(&p.repo);
+    let crashes = harness::crash_sizes(&data);
+    {
+        let mut j = job.lock().unwrap();
+        j.log.push(format!(
+            "Test harness: scenario {} ({} s at most, up for {} s).",
+            scenario.name, scenario.timeout_s, scenario.min_alive_s
+        ));
+        j.harness = Some(live.clone());
+    }
+    let result = play(job, ctx, p, l, &saves::LaunchSave::Continue);
+    let stopped = job.lock().unwrap().stopped;
+    let commit = std::fs::read_to_string(built_file(&p.repo))
+        .ok()
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    let verdict = live.verdict(
+        &p.repo,
+        result.err(),
+        stopped,
+        harness::crash_growth(&data, &crashes),
+        commit,
+    );
+    let outcome = verdict.result;
+    let first = verdict.reasons.first().cloned();
+    let mut j = job.lock().unwrap();
+    j.log.push(format!(
+        "Test harness: {} ({} s).",
+        outcome.word().to_uppercase(),
+        verdict.duration_s
+    ));
+    for reason in &verdict.reasons {
+        j.log.push(format!("  {reason}"));
+    }
+    j.harness = None;
+    j.harness_verdict = Some((verdict, None));
+    match outcome {
+        harness::Outcome::Pass => Ok(()),
+        _ => Err(first.unwrap_or_else(|| "the test harness run did not pass".into())),
+    }
+}
+
+/// Writes the job's harness verdict to `logs/harness/` and names the file in the log.
+fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String]) {
+    let mut j = job.lock().unwrap();
+    let Some((verdict, file)) = j.harness_verdict.as_mut() else {
+        return;
+    };
+    let line = match crate::harness::write(&workspace(), &slug(&p.repo), verdict, private) {
+        Ok(path) => {
+            let line = format!("Test harness verdict: {}", path.display());
+            *file = Some(path);
+            line
+        }
+        Err(error) => format!("Test harness: the verdict could not be written: {error}"),
+    };
+    j.log.push(line);
+}
+
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
 /// and the `run` command of another program, when it has one.
 fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
@@ -7580,7 +8263,7 @@ fn play(
         j.stopped
     };
     if result.is_err() && !stopped {
-        report_known_problems(job, p);
+        report_known_problems(job, p, l);
     }
     result
 }
@@ -7593,20 +8276,23 @@ fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
     }
 }
 
-/// After the game stopped badly, names the known problems in its last output lines and
-/// keeps those lines for the next start, even across a launcher restart. Nothing is
-/// restarted: a fix that can be repaired runs before the next Play.
-fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
+/// After the game stopped badly, names the known problems in its output and keeps those
+/// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
+/// that can be repaired runs before the next Play.
+fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
     let mut j = job.lock().unwrap();
-    let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+    let lines = known_problem_lines(&j);
     let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
-        .and_then(|_| std::fs::write(data.join("last-run.txt"), tail.join("\n")));
+        .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));
     if let Err(error) = kept {
         j.log
             .push(format!("Could not keep the last output: {error}"));
     }
-    for finding in diagnose::from_log(&tail) {
+    let context = diagnose::LogContext {
+        script_switches: l.script_switches,
+    };
+    for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
             " It is repaired automatically before the next Play."
         } else {
@@ -7617,6 +8303,64 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project) {
             finding.title, finding.detail
         ));
     }
+}
+
+/// The output read for known problems after the game stopped: the lines that named one
+/// earlier in the session (telemetry keeps them), then the last 400. A cause that scrolled
+/// out of the last lines still decides the advice and the fix, as it does the session's
+/// telemetry (#328: Windows' commit ran short long before the end, and only the card's
+/// memory fix was offered).
+fn known_problem_lines(j: &Job) -> Vec<String> {
+    let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+    let mut lines: Vec<String> = j
+        .telemetry
+        .as_ref()
+        .map(|telemetry| {
+            telemetry
+                .kept()
+                .iter()
+                .filter(|line| !tail.contains(line))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    lines.extend(tail);
+    lines
+}
+
+#[cfg(test)]
+#[test]
+fn the_whole_sessions_known_problems_decide_the_advice() {
+    // #328: Windows' commit ran short early; the end shows only a refusal and the lost device.
+    let early = "WARN victory_gpu::memguard: allocation found 112 MB left to commit (RAM and page file) size=268435456".to_string();
+    let mut job = Job {
+        telemetry: Some(crate::telemetry::Observer::new(
+            crate::telemetry::Context::default(),
+        )),
+        ..Default::default()
+    };
+    let mut log = vec![early.clone()];
+    log.extend((0..500).map(|n| format!("INFO title: streaming {n}")));
+    log.push(r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.into());
+    log.push("ERROR victory_gpu::device: DXGI_ERROR_DEVICE_REMOVED 0x887A0005".into());
+    for line in &log {
+        job.telemetry.as_mut().unwrap().observe(line);
+    }
+    job.log = log;
+    let lines = known_problem_lines(&job);
+    assert_eq!(lines.len(), 401, "the kept early line, then the last 400");
+    assert_eq!(lines[0], early);
+    let found = diagnose::from_log(&lines);
+    assert!(found
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_COMMIT_MEMORY)));
+    assert!(!found
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_GRAPHICS_MEMORY)));
+    // The last lines alone offered the card's memory fix.
+    assert!(diagnose::from_log(&lines[1..])
+        .iter()
+        .any(|f| f.fix == Some(diagnose::FIX_GRAPHICS_MEMORY)));
 }
 
 /// Runs `c`, its output lines into the job's log.
@@ -7856,6 +8600,33 @@ fn run_with_output(
             runner.describe()
         ));
     }
+    // A developer run: the exact command (after the runner's wrap) as a script, and a live log.
+    let dev_run = {
+        let j = job.lock().unwrap();
+        j.dev_run.then(|| (j.repo.clone(), j.through_runner))
+    };
+    if let Some((Some(repo), through_runner)) = dev_run {
+        let private = crate::report::private_text(&workspace(), Vec::new());
+        let files = crate::dev_run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
+        let mut j = job.lock().unwrap();
+        match files {
+            Ok(files) => {
+                j.log.push(format!(
+                    "Developer run: the output goes to {} as it comes; the command is saved as {} (and {}).",
+                    files.log.display(),
+                    files.script.display(),
+                    files.record.display()
+                ));
+                if let Some(harness) = harness_of(&j) {
+                    harness.files(&files.log, &files.script);
+                }
+                j.dev_live = Some(files.live);
+            }
+            Err(error) => j.log.push(format!(
+                "Developer run: its files could not be written: {error}"
+            )),
+        }
+    }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
     let mut child = match c.spawn() {
@@ -7867,6 +8638,35 @@ fn run_with_output(
         Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
     };
     spawned(child.id());
+    // A test harness run: the game's start is watched, and stopped when its scenario says.
+    let harness = harness_of(&job.lock().unwrap());
+    let harness_watch = harness.clone().map(|live| {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        live.spawned();
+        let done = Arc::new(AtomicBool::new(false));
+        let (pid, job) = (child.id(), job.clone());
+        let thread = {
+            let done = done.clone();
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Relaxed) {
+                    if let Some(stop) = live.should_stop() {
+                        job.lock().unwrap().log.push(format!(
+                            "Test harness: stopping the program ({}).",
+                            match stop {
+                                crate::harness::Stop::Timeout => "its time is up",
+                                crate::harness::Stop::PassMarker => "a pass marker was seen",
+                                crate::harness::Stop::FailMarker => "a fail marker was seen",
+                            }
+                        ));
+                        crate::platform::stop_program(pid);
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            })
+        };
+        (done, thread)
+    });
     {
         // What this start of a Play was given, for its session record.
         let mut guard = job.lock().unwrap();
@@ -7893,13 +8693,23 @@ fn run_with_output(
     }
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let filter = Arc::new(filter);
+    let live = job.lock().unwrap().dev_live.clone();
     let pipe = |r: Box<dyn std::io::Read + Send>, filter_stdout: bool| {
         let (job, ctx) = (job.clone(), ctx.clone());
         let filter = filter.clone();
+        let live = live.clone();
+        let harness = harness.clone();
         std::thread::spawn(move || {
             for bytes in BufReader::new(r).split(b'\n').map_while(Result::ok) {
                 let line = String::from_utf8_lossy(bytes.strip_suffix(b"\r").unwrap_or(&bytes))
                     .into_owned();
+                // The developer run's file gets every line, before the filter.
+                if let Some(live) = &live {
+                    crate::dev_run::append(live, &line);
+                }
+                if let Some(harness) = &harness {
+                    harness.line(&line);
+                }
                 let Some(line) = (if filter_stdout {
                     filter(line)
                 } else {
@@ -7931,7 +8741,7 @@ fn run_with_output(
     // Not through a Mac runner, whose process is not the game's.
     let sampler = {
         let j = job.lock().unwrap();
-        (j.session.is_some() && !j.through_runner).then(|| {
+        ((j.session.is_some() || harness.is_some()) && !j.through_runner).then(|| {
             use std::sync::atomic::{AtomicBool, Ordering};
             let done = Arc::new(AtomicBool::new(false));
             let pid = child.id();
@@ -7968,6 +8778,13 @@ fn run_with_output(
         if let Some(session) = j.session.as_mut() {
             session.process_ended(status.as_ref().ok().copied(), by_launcher, peak);
         }
+    }
+    if let Some((done, thread)) = harness_watch {
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = thread.join();
+    }
+    if let (Some(harness), Ok(status)) = (&harness, &status) {
+        harness.ended(crate::harness::Exit::of(status), peak);
     }
     for t in [a, b].into_iter().flatten() {
         let _ = t.join();

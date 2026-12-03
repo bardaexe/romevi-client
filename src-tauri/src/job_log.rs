@@ -4,6 +4,8 @@
 //! time and the final stage), then the last 2000 lines of the job's output.
 //! A Play's log is also kept in `<workspace>\logs\play\<slug>.log`, which only the next
 //! Play overwrites: that is the newest recorded session's log, for the benchmark's share.
+//! With Developer mode's log history on, each job's log is also kept as
+//! `<workspace>\logs\history\<slug>\<time>-<stage>.log`, the newest [`HISTORY_KEEP`] per project.
 //! Nothing here is under `data\`, and the user's name and folders are scrubbed.
 
 use std::path::Path;
@@ -12,10 +14,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// The most job lines kept in a log file (the header line is extra).
 pub(crate) const MAX_LINES: usize = 2000;
 
+/// The most logs kept per project in `logs\history\<slug>\` (Developer mode); older ones are removed.
+pub(crate) const HISTORY_KEEP: usize = 30;
+
 /// Writes the log for `slug` (the project's folder name under `repos\`), with `private`
 /// ([`crate::report::private_text`]) scrubbed out. Failures are ignored: a log that cannot
 /// be written must never break a job. `play`: the job was a Play, so its log is kept in
-/// `logs\play\` too.
+/// `logs\play\` too. `history`: Developer mode keeps a copy in `logs\history\<slug>\`.
 pub(crate) fn write(
     workspace: &Path,
     slug: &str,
@@ -23,6 +28,7 @@ pub(crate) fn write(
     lines: &[String],
     private: &[String],
     play: bool,
+    history: bool,
 ) {
     let mut text = format!("== {} | {}\n", utc_now(), stage.trim());
     let start = lines.len().saturating_sub(MAX_LINES);
@@ -36,6 +42,60 @@ pub(crate) fn write(
     if play {
         put(&logs.join("play"), slug, &text);
     }
+    if history {
+        keep_in_history(&logs.join("history").join(file_name(slug)), stage, &text);
+    }
+}
+
+/// Writes `text` as `<dir>\<UTC time>-<stage>.log`, then removes all but the newest
+/// [`HISTORY_KEEP`] logs there. The names sort by time.
+fn keep_in_history(dir: &Path, stage: &str, text: &str) {
+    let stamp = history_stamp(SystemTime::now());
+    let stage: String = file_name(stage.trim())
+        .chars()
+        .take(40)
+        .collect::<String>()
+        .trim_matches('_')
+        .to_ascii_lowercase();
+    put(dir, &format!("{stamp}-{stage}"), text);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".log"))
+        .collect();
+    names.sort();
+    let extra = names.len().saturating_sub(HISTORY_KEEP);
+    for name in &names[..extra] {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+}
+
+/// `20261201T093012Z`: a file-name-safe UTC time that sorts as text.
+pub(crate) fn history_stamp(at: SystemTime) -> String {
+    let secs = at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    let (y, m, d) = civil_from_days(days as i64);
+    format!(
+        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
+/// The calendar date of a day count since 1970-01-01 (Howard Hinnant's algorithm).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
 /// Writes `text` as `dir\<slug>.log` through a temporary file.
@@ -55,7 +115,7 @@ fn put(dir: &Path, slug: &str, text: &str) {
 }
 
 /// The log's file name for `slug`, with anything but letters, digits, `-`, `_` and `.` made `_`.
-fn file_name(slug: &str) -> String {
+pub(crate) fn file_name(slug: &str) -> String {
     slug.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
@@ -109,18 +169,8 @@ fn utc_now() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
-    // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = civil_from_days((secs / 86_400) as i64);
     format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
         rem / 3600,
@@ -146,7 +196,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vil-job-tail-{}", std::process::id()));
         assert!(read_tail(&dir, "owner/x", 5).is_none(), "no log yet");
         let lines: Vec<String> = (0..10).map(|i| format!("line {i}")).collect();
-        write(&dir, "owner/x", "Play", &lines, &[], true);
+        write(&dir, "owner/x", "Play", &lines, &[], true, false);
         let tail = read_tail(&dir, "owner/x", 3).unwrap();
         assert_eq!(tail, vec!["line 7", "line 8", "line 9"]);
         let (_, play) = read_play_tail(&dir, "owner/x", 3).unwrap();
@@ -159,6 +209,7 @@ mod tests {
             &["updated".to_string()],
             &[],
             false,
+            false,
         );
         assert_eq!(read_tail(&dir, "owner/x", 3).unwrap(), vec!["updated"]);
         assert_eq!(read_play_tail(&dir, "owner/x", 3).unwrap().1, play);
@@ -169,7 +220,7 @@ mod tests {
     fn only_the_last_lines_are_kept_and_names_are_scrubbed() {
         let dir = std::env::temp_dir().join(format!("vil-job-log-{}", std::process::id()));
         let lines: Vec<String> = (0..MAX_LINES + 5).map(|i| format!("line {i}")).collect();
-        write(&dir, "owner/x", "Install failed", &lines, &[], false);
+        write(&dir, "owner/x", "Install failed", &lines, &[], false, false);
         let text = std::fs::read_to_string(dir.join("logs").join("owner_x.log")).unwrap();
         assert!(text.starts_with("== "));
         assert!(text.contains("| Install failed"));
@@ -194,7 +245,7 @@ mod tests {
             "commit 0123456789abcdef0123456789abcdef01234567 ok",
         ]
         .map(String::from);
-        write(&dir, "owner/x", "Play", &lines, &private, true);
+        write(&dir, "owner/x", "Play", &lines, &private, true, false);
         let text = std::fs::read_to_string(dir.join("logs").join("owner_x.log")).unwrap();
         let lower = text.to_lowercase();
         for secret in [
@@ -212,5 +263,40 @@ mod tests {
         assert!(text.contains(r"<private>\repos\owner_x"), "{text}");
         assert!(text.contains("commit 0123456789abcdef0123456789abcdef01234567 ok"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_keeps_the_newest_logs() {
+        let dir = std::env::temp_dir().join(format!("vil-job-log-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let history = dir.join("logs").join("history").join("owner_x");
+        std::fs::create_dir_all(&history).unwrap();
+        for n in 0..HISTORY_KEEP + 5 {
+            std::fs::write(history.join(format!("19700101T0000{n:02}Z-old.log")), "old").unwrap();
+        }
+        write(
+            &dir,
+            "owner/x",
+            "Install failed",
+            &["boom".into()],
+            &[],
+            false,
+            true,
+        );
+        let mut names: Vec<String> = std::fs::read_dir(&history)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), HISTORY_KEEP);
+        assert!(names.last().unwrap().ends_with("-install_failed.log"));
+        assert!(!names.contains(&"19700101T000000Z-old.log".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_stamps_sort_as_time() {
+        let at = UNIX_EPOCH + std::time::Duration::from_secs(1_764_581_412);
+        assert_eq!(history_stamp(at), "20251201T093012Z");
     }
 }

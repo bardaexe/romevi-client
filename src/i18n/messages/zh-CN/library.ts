@@ -8,6 +8,7 @@ export default {
   },
   status: {
     notInstalled: "未安装",
+    queued: "排队中 · <link>移出队列</link>",
     update: "有可用的更新 · <link>玩当前这个版本</link>",
     lastPlayed: "上次游玩：{time}",
     ready: "已安装",
@@ -91,6 +92,7 @@ export default {
   },
   menu: {
     favorite: "添加到收藏",
+    devRun: "在控制台中运行",
     unfavorite: "取消收藏",
     watch: "关注",
     unwatch: "取消关注",
@@ -109,6 +111,7 @@ export default {
   action: {
     download: "下载",
     waiting: "等待中",
+    queued: "排队中",
     setUp: "完成设置",
     install: "安装",
     update: "更新",
@@ -118,11 +121,13 @@ export default {
     needsTools: "安装前需要 {tools}。",
     needsFiles: "游玩需要你自己的游戏文件。",
     starting: "启动中…",
+    autoplay: "{seconds} 秒后启动 {name}",
   },
   note: {
     viewLog: "查看日志",
     waitingFor: "正在等待 {name} 完成。",
     waitingForJob: "正在等待当前任务完成。",
+    queued: "前面的构建完成后开始。<link>移出队列</link>",
     install: "在这台电脑上下载并构建一次。首次构建需要几分钟。",
     update: "有新版本了。<link>先玩当前版本</link>",
     lastPlayed: "上次游玩：{time}",

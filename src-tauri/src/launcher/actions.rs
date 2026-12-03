@@ -62,6 +62,17 @@ pub(crate) enum Action {
     },
     /// Drops the projects still waiting; after the end, drops the summary.
     StopBulk,
+    /// Moves a project waiting in the queue one place up (sooner) or down.
+    MoveQueued {
+        repo: String,
+        up: bool,
+    },
+    /// Takes a project out of the queue before it starts.
+    Unqueue {
+        repo: String,
+    },
+    /// Play on open is done with: its countdown was cancelled, or the game was started.
+    CancelAutoplay,
     /// Adds a project to the favourites, or takes it off.
     SetFavorite {
         repo: String,
@@ -128,6 +139,93 @@ pub(crate) enum Action {
     },
     SetAgentAccess {
         enabled: bool,
+    },
+    /// Developer mode's "Run in console": one start of an installed build the way Play does it,
+    /// with its command saved as a script and its output kept live (dev_run.rs).
+    DevRun {
+        repo: String,
+    },
+    /// Developer mode's test harness (harness.rs): one run of an installed build under a
+    /// scenario, its verdict written to `logs/harness/`. Needs the harness on.
+    HarnessRun {
+        repo: String,
+        scenario: String,
+        /// Minutes to run instead of the scenario's timeout (a soak's length).
+        #[serde(default)]
+        minutes: Option<u32>,
+    },
+    /// The test harness scenarios a project can run, and the scenario files that were skipped.
+    HarnessScenarios {
+        repo: String,
+    },
+    /// The newest test harness verdicts (`last`, 10 by default) of a project, or of all of them.
+    HarnessResults {
+        #[serde(default)]
+        repo: Option<String>,
+        #[serde(default)]
+        last: Option<usize>,
+    },
+    /// Opens one verdict file, by its name in `logs/harness/`.
+    HarnessOpen {
+        file: String,
+    },
+    /// Settings › Developer › Test harness: on or off.
+    SetHarness {
+        on: bool,
+    },
+    /// Developer mode: what builds need around them on this PC, and the libraries a build's
+    /// program links (runtime_deps.rs). Returns the report.
+    RuntimeDeps {
+        #[serde(default)]
+        repo: Option<String>,
+    },
+    /// Settings › Developer › Tools: installs a recommended or optional tool (dev_tools.rs).
+    /// Only in Developer mode.
+    InstallDevTool {
+        id: String,
+    },
+    /// Settings › Developer › Tools: opens a tool's page from the catalog.
+    OpenDevToolPage {
+        id: String,
+    },
+    /// Settings › Developer › AI agents: copies the agent kit's Claude Code skill to
+    /// `~/.claude/skills/vilauncher` (dev_kit.rs). Only in Developer mode. Returns the folder.
+    InstallAgentSkill,
+    /// Settings › Developer › Agent runner (agent_runner.rs): its switch, and which agent runs.
+    SetAgentRunner {
+        #[serde(default)]
+        on: Option<bool>,
+        #[serde(default)]
+        agent: Option<String>,
+        /// Approve every changing step without asking (the window shows the "agent-auto-approve"
+        /// warning before each turn on). Needs agent access.
+        #[serde(default)]
+        auto_approve: Option<bool>,
+    },
+    /// Starts the chosen agent on a project's clone with the player's description of the
+    /// problem. One run at a time; needs Developer mode, agent access and the runner on.
+    AgentStart {
+        repo: String,
+        prompt: String,
+    },
+    /// Stops the agent's run: the agent and every program it started.
+    AgentStop,
+    /// The player's answer to a changing step the agent asked for (its MCP request).
+    AgentApprove {
+        id: String,
+        approved: bool,
+    },
+    /// Settings › Developer: Developer mode and its options. Turning Developer mode on needs the
+    /// "dev-mode" warning first; turning it off turns agent access off too.
+    SetDeveloper {
+        #[serde(default)]
+        developer_mode: Option<bool>,
+        #[serde(default)]
+        keep_log_history: Option<bool>,
+        #[serde(default)]
+        verbose_builds: Option<bool>,
+        #[serde(default)]
+        diagnostics_builds: Option<bool>,
     },
     /// The community benchmark's issue for one recorded session (bench.rs): the payload and
     /// the link. Nothing is sent; the window opens the link.
@@ -385,6 +483,7 @@ pub(crate) enum SaveChoice {
 pub(crate) struct SettingsPatch {
     proxy_url: Option<String>,
     warm_before_play: Option<bool>,
+    play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
     launch_args: Option<String>,
     extra_env: Option<String>,
@@ -404,6 +503,27 @@ pub(crate) enum Outcome {
 impl App {
     pub(crate) fn act(&mut self, action: Action) -> Result<Outcome, String> {
         let ctx = self.ctx.clone();
+        // A job writes to the install, cache and saves folders: none starts while one of their
+        // drives is unplugged (an external SSD), whatever else the job checks.
+        let starts_job = matches!(
+            action,
+            Action::Install { .. }
+                | Action::StartBulk { .. }
+                | Action::Play { .. }
+                | Action::ConfirmPreset { .. }
+                | Action::StartWithSave { .. }
+                | Action::Warm { .. }
+                | Action::Fix { .. }
+                | Action::ClearShaderCache { .. }
+                | Action::Rollback { .. }
+                | Action::DevRun { .. }
+                | Action::HarnessRun { .. }
+        );
+        if starts_job {
+            if let Some(why) = self.saved.offline_block() {
+                return Err(why);
+            }
+        }
         let value = match action {
             Action::Select { repo } => {
                 self.saved.selected = repo;
@@ -500,35 +620,21 @@ impl App {
             }
             Action::Install { repo } => {
                 let p = self.project(&repo)?;
-                // A taken-down project is not installed or updated again; its installed copy still plays.
-                if p.listing.nuked.is_some() {
-                    return Err(msg!(
-                        "This project was taken down, so it cannot be installed or updated. An installed copy can still be played."
-                    ));
+                if self.bulk.as_ref().is_some_and(|bulk| bulk.holds(&p.repo)) {
+                    // Already waiting (or at work): pressing again changes nothing.
+                    return Ok(Outcome::Value(Value::Null));
                 }
-                if self.job.lock().unwrap().running
-                    || self
-                        .builds
-                        .get(&p.repo)
-                        .is_some_and(|job| job.lock().unwrap().running)
-                {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
+                if self.should_queue(&p) {
+                    install_allowed(&self.saved, &p)?;
+                    let kind = if self.installed_on_disk(&p) {
+                        super::bulk::BulkKind::Update
+                    } else {
+                        super::bulk::BulkKind::Install
+                    };
+                    self.enqueue_build(p.repo, kind);
+                } else {
+                    self.start_install(p)?;
                 }
-                // An update resets the project's code, which would drop an add-on's patches
-                // while its switches stayed on. Turn the add-ons off first.
-                let on = self
-                    .saved
-                    .project_launch
-                    .get(&project_key(&p.repo))
-                    .map(|launch| launch.addons.keys().cloned().collect::<Vec<_>>())
-                    .unwrap_or_default();
-                if !on.is_empty() {
-                    let addons = on.join(", ");
-                    return Err(msg!(
-                        "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost."
-                    ));
-                }
-                self.start(&ctx, p, Kind::Install);
                 Value::Null
             }
             Action::Later { repo, remote } => {
@@ -542,6 +648,30 @@ impl App {
             }
             Action::StopBulk => {
                 self.stop_bulk();
+                Value::Null
+            }
+            Action::MoveQueued { repo, up } => {
+                if !self
+                    .bulk
+                    .as_mut()
+                    .is_some_and(|bulk| bulk.move_waiting(&repo, up))
+                {
+                    return Err(msg_str!("It is not waiting in the queue.").into());
+                }
+                Value::Null
+            }
+            Action::Unqueue { repo } => {
+                if !self
+                    .bulk
+                    .as_mut()
+                    .is_some_and(|bulk| bulk.remove_waiting(&repo))
+                {
+                    return Err(msg_str!("It is not waiting in the queue.").into());
+                }
+                Value::Null
+            }
+            Action::CancelAutoplay => {
+                self.autoplay = super::autoplay::Autoplay::Off;
                 Value::Null
             }
             Action::SetFavorite { repo, on } => {
@@ -676,7 +806,210 @@ impl App {
                 Value::Null
             }
             Action::SetAgentAccess { enabled } => {
+                // Agents live in Developer mode: letting them in turns it on.
+                if enabled {
+                    self.saved.developer_mode = true;
+                }
                 self.saved.agent_access = enabled;
+                self.saved.agent_gates_changed();
+                if !enabled {
+                    crate::agent_runner::stop()?;
+                }
+                Value::Null
+            }
+            Action::SetAgentRunner {
+                on,
+                agent,
+                auto_approve,
+            } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                if let Some(agent) = agent {
+                    if !crate::agent_runner::AGENTS.iter().any(|a| a.id == agent) {
+                        return Err(format!("There is no agent {agent}."));
+                    }
+                    self.saved.agent_runner_agent = Some(agent);
+                }
+                if let Some(auto) = auto_approve {
+                    if auto && !self.saved.agent_access {
+                        return Err(msg_str!(
+                            "The agent runner needs Developer mode, agent access and its own switch on."
+                        )
+                        .into());
+                    }
+                    self.saved.agent_runner_auto_approve = auto;
+                    self.saved.agent_gates_changed();
+                }
+                if let Some(on) = on {
+                    self.saved.agent_runner_on = on;
+                    if !on {
+                        crate::agent_runner::stop()?;
+                    }
+                }
+                Value::Null
+            }
+            Action::AgentStart { repo, prompt } => {
+                self.agent_runner_allowed()?;
+                self.saved.agent_gates_changed();
+                let p = self.project(&repo)?;
+                crate::agent_runner::start(crate::agent_runner::Start {
+                    agent: self.saved.agent_runner_agent.as_deref(),
+                    repo: &p.repo,
+                    prompt: &prompt,
+                    workspace: &workspace(),
+                    clone: repo_dir(&p.repo),
+                    slug: slug(&p.repo),
+                    private: self.private_text(),
+                    ctx: ctx.clone(),
+                })?;
+                Value::Null
+            }
+            Action::AgentStop => {
+                crate::agent_runner::stop()?;
+                Value::Null
+            }
+            Action::AgentApprove { id, approved } => {
+                // A no is always allowed; a yes needs everything a start needs.
+                if approved {
+                    self.agent_runner_allowed()?;
+                }
+                crate::agent_runner::answer(&id, approved)?;
+                Value::Null
+            }
+            Action::DevRun { repo } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                self.start(&ctx, p, Kind::DevRun);
+                Value::Null
+            }
+            Action::HarnessRun {
+                repo,
+                scenario,
+                minutes,
+            } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                if !self.saved.harness_on {
+                    return Err(msg_str!(
+                        "Turn on the test harness first (Settings › Developer › Test harness)."
+                    )
+                    .into());
+                }
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                let found = crate::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                let chosen = found
+                    .get(&scenario)
+                    .cloned()
+                    .ok_or_else(|| msg!("No test harness scenario is named {scenario}."))?;
+                let chosen = match minutes {
+                    Some(minutes) => crate::harness::with_minutes(chosen, minutes),
+                    None => chosen,
+                };
+                self.start(&ctx, p, Kind::Harness(Box::new(chosen)));
+                Value::Null
+            }
+            Action::HarnessScenarios { repo } => {
+                let p = self.project(&repo)?;
+                let found = crate::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                serde_json::to_value(found).map_err(|e| e.to_string())?
+            }
+            Action::HarnessResults { repo, last } => {
+                let slug = match repo {
+                    Some(repo) => Some(slug(&self.project(&repo)?.repo)),
+                    None => None,
+                };
+                let last = last.unwrap_or(10).clamp(1, crate::harness::KEEP);
+                let list = crate::harness::results(&workspace(), slug.as_deref(), last)
+                    .into_iter()
+                    .map(|(file, verdict)| {
+                        let mut value = serde_json::to_value(verdict).unwrap_or(Value::Null);
+                        if let Value::Object(map) = &mut value {
+                            map.insert("file".into(), Value::String(file));
+                        }
+                        value
+                    })
+                    .collect();
+                Value::Array(list)
+            }
+            Action::HarnessOpen { file } => {
+                if !crate::harness::is_file_name(&file) {
+                    return Err(msg_str!("No such verdict.").into());
+                }
+                let path = crate::harness::dir(&workspace()).join(&file);
+                if !path.is_file() {
+                    return Err(msg_str!("No such verdict.").into());
+                }
+                // The system's own app for JSON (Explorer, open, xdg-open take a file too).
+                open_folder(&path)?;
+                Value::Null
+            }
+            Action::SetHarness { on } => {
+                self.saved.harness_on = on;
+                Value::Null
+            }
+            Action::RuntimeDeps { repo } => {
+                let program = match repo {
+                    Some(repo) => dev_program(&self.project(&repo)?),
+                    None => None,
+                };
+                let report = crate::runtime_deps::report(program.as_deref());
+                let private = crate::report::private_text(&workspace(), self.saved.chosen_dirs());
+                let text = serde_json::to_string(&report).map_err(|e| e.to_string())?;
+                serde_json::from_str(&crate::report::scrub(&text, &private))
+                    .map_err(|e: serde_json::Error| e.to_string())?
+            }
+            Action::InstallDevTool { id } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                crate::dev_tools::start_install(&id, &ctx)?;
+                Value::Null
+            }
+            Action::OpenDevToolPage { id } => {
+                let page = crate::dev_tools::page(&id).ok_or_else(|| msg!("Unknown tool: {id}"))?;
+                open_link(page)?;
+                Value::Null
+            }
+            Action::InstallAgentSkill => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                let to = crate::dev_kit::install_skill(&workspace())?;
+                Value::String(to.display().to_string())
+            }
+            Action::SetDeveloper {
+                developer_mode,
+                keep_log_history,
+                verbose_builds,
+                diagnostics_builds,
+            } => {
+                if let Some(on) = developer_mode {
+                    self.saved.developer_mode = on;
+                    if !on {
+                        self.saved.agent_access = false;
+                        self.saved.agent_gates_changed();
+                        crate::agent_runner::stop()?;
+                    }
+                }
+                if let Some(v) = keep_log_history {
+                    self.saved.keep_log_history = v;
+                }
+                if let Some(v) = verbose_builds {
+                    self.saved.verbose_builds = v;
+                }
+                if let Some(v) = diagnostics_builds {
+                    self.saved.diagnostics_builds = v;
+                }
                 Value::Null
             }
             Action::BenchShare { repo, at, log } => {
@@ -936,6 +1269,9 @@ impl App {
                 }
                 if let Some(v) = patch.warm_before_play {
                     self.saved.warm_before_play = v;
+                }
+                if let Some(v) = patch.play_on_open {
+                    self.saved.play_on_open = v;
                 }
                 if let Some(v) = patch.warm_pipelines {
                     self.saved.warm_pipelines = v;
@@ -1210,6 +1546,11 @@ impl App {
                     }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
+                    // Settings › Developer: the job logs, their history and the agent tool's record.
+                    ("logs", _) => workspace().join("logs"),
+                    ("agent_kit", _) => crate::dev_kit::folder(&workspace()),
+                    ("dev_runs", _) => workspace().join("logs").join("devrun"),
+                    ("harness", _) => crate::harness::dir(&workspace()),
                     ("cache", _) => cache_root(),
                     ("saves", _) => shared_saves().unwrap_or_else(|| workspace().join("data")),
                     ("mods", _) => crate::mods::folder().ok_or(NO_MODS)?,
@@ -1425,7 +1766,19 @@ impl App {
 
     /// The project with this repo, listed or added.
     /// Text that must not leave the PC in a report: the user's name and folders.
-    fn private_text(&self) -> Vec<String> {
+    /// The agent runner may start or go on: Developer mode, agent access and its own switch.
+    fn agent_runner_allowed(&self) -> Result<(), String> {
+        if self.saved.developer() && self.saved.agent_access && self.saved.agent_runner_on {
+            Ok(())
+        } else {
+            Err(msg_str!(
+                "The agent runner needs Developer mode, agent access and its own switch on."
+            )
+            .into())
+        }
+    }
+
+    pub(crate) fn private_text(&self) -> Vec<String> {
         crate::report::private_text(&workspace(), self.saved.chosen_dirs())
     }
 
@@ -1644,6 +1997,47 @@ impl App {
         Ok(self.saved.launch_presets[index].name.clone())
     }
 
+    /// Whether Install or Update of `p` waits in the queue instead of starting now (#334):
+    /// while a queue runs, or while another project compiles. A project that downloads a
+    /// ready-made program compiles nothing, so it starts beside the builds when nothing
+    /// else (a game, a warm-up) runs.
+    pub(crate) fn should_queue(&self, p: &Project) -> bool {
+        if !self.job.lock().unwrap().running && !may_compile(p) {
+            return false;
+        }
+        if self.bulk.as_ref().is_some_and(super::bulk::Bulk::running) {
+            return true;
+        }
+        let key = ProjectBuilds::key(&p.repo);
+        self.builds.0.iter().any(|(other, job)| {
+            other != &key && {
+                let job = job.lock().unwrap();
+                job.running
+                    && job
+                        .repo
+                        .as_deref()
+                        .and_then(|repo| self.project(repo).ok())
+                        .is_none_or(|other| may_compile(&other))
+            }
+        })
+    }
+
+    /// Starts the install or update of `p` now, with its own checks.
+    pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
+        install_allowed(&self.saved, &p)?;
+        if self.job.lock().unwrap().running
+            || self
+                .builds
+                .get(&p.repo)
+                .is_some_and(|job| job.lock().unwrap().running)
+        {
+            return Err(msg_str!("Wait for the current job to finish.").into());
+        }
+        let ctx = self.ctx.clone();
+        self.start(&ctx, p, Kind::Install);
+        Ok(())
+    }
+
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
         let pid = {
@@ -1706,7 +2100,13 @@ impl App {
 }
 
 /// The responsibility warnings the player can accept. Anything else is refused.
-const RESPONSIBILITY_IDS: [&str; 3] = ["import-repo", "agent-access", "agent-patch"];
+const RESPONSIBILITY_IDS: [&str; 5] = [
+    "import-repo",
+    "agent-access",
+    "agent-patch",
+    "dev-mode",
+    "agent-auto-approve",
+];
 
 /// The id as the fixed list spells it, or None for an unknown id.
 fn known_responsibility(id: &str) -> Option<&'static str> {
@@ -1906,4 +2306,29 @@ mod responsibility_tests {
         assert_eq!(known_responsibility("import-repo "), None);
         assert_eq!(known_responsibility("../settings"), None);
     }
+}
+
+/// What stops an install or update of `p` whenever it would start: a taken-down project,
+/// or add-ons whose patches the update would drop.
+fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
+    // A taken-down project is not installed or updated again; its installed copy still plays.
+    if p.listing.nuked.is_some() {
+        return Err(msg!(
+            "This project was taken down, so it cannot be installed or updated. An installed copy can still be played."
+        ));
+    }
+    // An update resets the project's code, which would drop an add-on's patches
+    // while its switches stayed on. Turn the add-ons off first.
+    let on = saved
+        .project_launch
+        .get(&project_key(&p.repo))
+        .map(|launch| launch.addons.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    if !on.is_empty() {
+        let addons = on.join(", ");
+        return Err(msg!(
+            "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost."
+        ));
+    }
+    Ok(())
 }
