@@ -1585,14 +1585,37 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
     match command.spawn() {
         Ok(_) => Ok(()),
         // A launcher that asks for administrator rights goes through Windows' prompt.
-        Err(error) if error.raw_os_error() == Some(740) => {
-            std::thread::spawn(move || {
-                let _ = crate::platform::run_elevated(&command, |_| {});
-            });
-            Ok(())
+        // The job waits for the player's answer, so a No is said, not silently dropped.
+        Err(error) if crate::platform::needs_elevation(&error) => {
+            say(format!(
+                "{} asks for administrator rights: opening it through Windows' administrator prompt.",
+                program.display()
+            ));
+            start_elevated_detached(command, launcher_name(&program.to_string_lossy()))
         }
         Err(error) => Err(format!("Could not open {}: {error}", program.display())),
     }
+}
+
+/// Starts `command`'s program as administrator, after Windows asks the player, and returns
+/// once it started (it runs on beside VILauncher). Err with a plain message when the player
+/// answered No, or Windows could not start it.
+fn start_elevated_detached(command: Command, name: String) -> Result<(), String> {
+    let (sender, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let started = sender.clone();
+        let result = crate::platform::run_elevated(&command, move |_| {
+            let _ = started.send(Ok(()));
+        });
+        let failed = match result {
+            Ok(Some(_)) => return,
+            Ok(None) => msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Open it again and choose Yes to start it."),
+            Err(error) => format!("could not start {name} as administrator: {error}"),
+        };
+        let _ = sender.send(Err(failed));
+    });
+    // The first answer: started, or why not. A thread that ended without one started it.
+    answer.recv().unwrap_or(Ok(()))
 }
 
 /// What is installed of `p`, and the newest version online.
