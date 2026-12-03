@@ -292,6 +292,11 @@ impl Observer {
         }
     }
 
+    /// The lines kept so far that named a known problem, from the whole session.
+    pub(crate) fn kept(&self) -> &[String] {
+        &self.kept
+    }
+
     /// The manifest entries with a symptom the lines show (an entry without one names no
     /// problem this session had).
     fn symptoms(&self, manifest: &known_problems::Manifest, lines: &[String]) -> Vec<String> {
