@@ -1294,6 +1294,46 @@ pub(crate) const LOG_OUT_OF_MEMORY: &str = "log-out-of-memory";
 pub(crate) const LOG_CACHE_REJECTED: &str = "log-cache-rejected";
 pub(crate) const LOG_MACOS_BLOCKED: &str = "log-macos-blocked";
 pub(crate) const LOG_PERMISSIONS: &str = "log-permissions";
+pub(crate) const LOG_TITLE_DLLS: &str = "log-title-dlls-missing";
+
+/// What a game's crash reporter prints when its code stopped on an exception nothing took.
+const UNHANDLED_EXCEPTION_TOKENS: &[&str] = &[
+    "VIctory: unhandled exception",
+    "Leonida: unhandled exception",
+];
+
+/// What Vesper prints before the DLL names when the title's own DLLs are not beside it.
+const TITLE_DLLS_MISSING: &str = "the title's own DLLs are missing:";
+
+/// The DLL names in Vesper's line about the title's own DLLs ([`TITLE_DLLS_MISSING`]): those
+/// before its "not in <folder>", at most twelve.
+fn missing_title_dlls(line: &str) -> Option<Vec<String>> {
+    let (_, rest) = line.split_once(TITLE_DLLS_MISSING)?;
+    let listed = rest.split(" not in ").next().unwrap_or(rest);
+    let names: Vec<String> = listed
+        .split([',', ' '])
+        .map(str::trim)
+        .filter(|name| {
+            name.len() > 4
+                && name.len() <= 64
+                && name.to_ascii_lowercase().ends_with(".dll")
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
+        .take(12)
+        .map(str::to_owned)
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+/// What the launcher knows about the start whose output [`from_log_in`] reads.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct LogContext {
+    /// The start's switches are the ones the project's own play script sets (its preset,
+    /// unchanged by the player), so clearing them is not the advice.
+    pub(crate) script_switches: bool,
+}
 
 /// What a line says when the graphics device went away (removed, reset or hung).
 pub(crate) const DEVICE_REMOVED_TOKENS: &[&str] = &[
@@ -1315,7 +1355,12 @@ fn title_window_refused(line: &str) -> bool {
 
 /// Problems the game's own output shows, read after it stopped.
 pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
-    from_log_ids(lines)
+    from_log_in(lines, LogContext::default())
+}
+
+/// [`from_log`] for a start the launcher knows more about.
+pub(crate) fn from_log_in<S: AsRef<str>>(lines: &[S], context: LogContext) -> Vec<Finding> {
+    from_log_ids_in(lines, context)
         .into_iter()
         .map(|(_, finding)| finding)
         .collect()
@@ -1323,6 +1368,14 @@ pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
 
 /// [`from_log`], each finding with its `LOG_*` id.
 pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Finding)> {
+    from_log_ids_in(lines, LogContext::default())
+}
+
+/// [`from_log_in`], each finding with its `LOG_*` id.
+fn from_log_ids_in<S: AsRef<str>>(
+    lines: &[S],
+    context: LogContext,
+) -> Vec<(&'static str, Finding)> {
     let has = |needles: &[&str]| {
         lines
             .iter()
@@ -1426,20 +1479,62 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
             },
         ));
     }
+    // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
+    // commit (RAM and page file together) under its floor, and the driver refuses one with
+    // 0x8007000E when there is none: then the PC is short, not the card, and the refused
+    // pipelines stay unmade, their draws missing (freezes, a black picture).
+    // The guard's line alone is a compile put off and made later; with a refusal, or an
+    // allocation that found no commit left (the runtime's abort), the PC ran short.
+    let refused = has(&["out of memory", "0x8007000E", "0x8007000e"]);
+    let commit =
+        has(&["left to commit"]) || refused && has(&["the commit left would fall under its floor"]);
+    let device_removed = has(DEVICE_REMOVED_TOKENS);
     // The game's own crash reporter prints this when its code stops on an exception before
-    // or while the title starts. The usual cause is an experimental switch (not when the
-    // reservation above is why).
-    if !xmem && has(&["VIctory: unhandled exception"]) {
-        found.push((LOG_UNHANDLED_EXCEPTION, Finding {
-            title: "The game stopped with an unhandled exception.".to_string(),
-            detail: "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files.".to_string(),
+    // or while the title starts: VIctory and its forks as `VIctory:`, Leonida Continued as
+    // `Leonida:` (its loader's crash.rs; #318, #332 stopped on 0x80000003 unnamed). The usual
+    // cause is an experimental switch, but not when the reservation above is why, and not
+    // when memory ran out or the graphics device went away first: the exception follows
+    // from that, and clearing the switches does not help (#329).
+    if !xmem && has(UNHANDLED_EXCEPTION_TOKENS) {
+        let detail = if commit || refused || device_removed {
+            "The exception followed the problem named with it here (memory running out, or the graphics driver stopping), so the launch switches are not the cause: leave them as they are and follow the advice for that problem. If it still stops after that, send the report: it has the exception and the game's crash files."
+        } else if context.script_switches {
+            "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Its switches are the ones the project's own play script sets, so leave them: send the report to the project's maker. It has the exception and the game's crash files."
+        } else {
+            "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files."
+        };
+        found.push((
+            LOG_UNHANDLED_EXCEPTION,
+            Finding {
+                title: "The game stopped with an unhandled exception.".to_string(),
+                detail: detail.to_string(),
+                fix: None,
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
+    }
+    // Vesper names the title's own DLLs it found neither beside the program nor in itself
+    // (#327): the game copy is partial. Only Vesper says so; VIctory runs without some of
+    // them (XboxBvhBuilder.dll), so they are not required game files for every project.
+    if let Some(names) = lines
+        .iter()
+        .find_map(|line| missing_title_dlls(line.as_ref()))
+    {
+        found.push((LOG_TITLE_DLLS, Finding {
+            title: "The game copy is incomplete: some of its own files are missing.".to_string(),
+            detail: format!(
+                "The game's own files {} are not next to its program, so it stops at the start. Copy every file of your game package into the game folder, next to the game's program (not only the .rpf archives), then Play again. The launcher cannot download them.",
+                names.join(", ")
+            ),
             fix: None,
             heavy: false,
             data: None,
             advice: None,
         }));
     }
-    if has(DEVICE_REMOVED_TOKENS) {
+    if device_removed {
         found.push((LOG_DEVICE_REMOVED, Finding {
             title: "The graphics driver stopped responding.".to_string(),
             detail: "Fix and verify lowers the render scale and turns on the memory fixes; the driver page is opened for an update.".to_string(),
@@ -1462,15 +1557,6 @@ pub(crate) fn from_log_ids<S: AsRef<str>>(lines: &[S]) -> Vec<(&'static str, Fin
             },
         ));
     }
-    // VIctory-NVIDIA's memory guard puts a driver compile off when it would leave Windows'
-    // commit (RAM and page file together) under its floor, and the driver refuses one with
-    // 0x8007000E when there is none: then the PC is short, not the card, and the refused
-    // pipelines stay unmade, their draws missing (freezes, a black picture).
-    // The guard's line alone is a compile put off and made later; with a refusal, or an
-    // allocation that found no commit left (the runtime's abort), the PC ran short.
-    let refused = has(&["out of memory", "0x8007000E", "0x8007000e"]);
-    let commit =
-        has(&["left to commit"]) || refused && has(&["the commit left would fall under its floor"]);
     if commit || refused {
         let (id, title, detail, fix) = if commit {
             (
@@ -2283,6 +2369,100 @@ mod tests {
         assert!(!from_log(&["all good".to_string()])
             .iter()
             .any(|f| f.title.contains("unhandled exception")));
+    }
+
+    #[test]
+    fn leonidas_breakpoint_stop_is_named_too() {
+        // #318, #332: Leonida Continued stopped on 0x80000003 two seconds in, its crash
+        // reporter's upload refused after; the report said "known problems none".
+        let lines = vec![
+            "Leonida: unhandled exception 0x80000003 at leonida-image.dll+0x1dac734 (breakpoint cc)".to_string(),
+            r"2026-12-02T14:03:34.489208Z  INFO title: BacktraceBreakpad:c:\code\xbox\breakpad\src\src\common\windows\http_upload.cc:292:Payload size: 23096504".to_string(),
+            "2026-12-02T14:03:34.489969Z  INFO leonida_hle::modules::net: HTTP connection blocked destination=submit.backtrace.io:443".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, LOG_UNHANDLED_EXCEPTION);
+        // The crash reporter's lines alone are not the stop.
+        assert!(from_log_ids(&lines[1..]).is_empty());
+    }
+
+    #[test]
+    fn an_exception_after_memory_ran_out_does_not_blame_the_switches() {
+        // #329: ReVIctory ran out of memory, then hit an access violation.
+        let oom = vec![
+            "ERROR victory_gpu::heap: out of memory allocating a 268435456-byte heap hr=0x8007000e".to_string(),
+            "VIctory: unhandled exception 0xc0000005 at victory-image-b99f876b74d4a77f.dll+0xa1fa8e (read 0x2b4fbef6a0: nothing mapped there)".to_string(),
+        ];
+        // #328: the device went away.
+        let device = vec![
+            "ERROR victory_gpu::device: DXGI_ERROR_DEVICE_REMOVED 0x887A0005".to_string(),
+            oom[1].clone(),
+        ];
+        for lines in [&oom, &device] {
+            let found = from_log_ids(lines);
+            let (_, hint) = found
+                .iter()
+                .find(|(id, _)| *id == LOG_UNHANDLED_EXCEPTION)
+                .expect("the exception is still named");
+            assert!(
+                !hint.detail.contains("clear the extra switches"),
+                "{}",
+                hint.detail
+            );
+            assert!(hint.detail.contains("not the cause"));
+            assert!(
+                found.iter().any(|(_, f)| f.fix.is_some()),
+                "its fix is offered"
+            );
+        }
+    }
+
+    #[test]
+    fn switches_from_the_projects_own_script_are_not_to_be_cleared() {
+        let lines = vec!["VIctory: unhandled exception 0x80000003 at victory-image-b99f876b74d4a77f.dll+0x1dac734".to_string()];
+        let found = from_log_in(
+            &lines,
+            LogContext {
+                script_switches: true,
+            },
+        );
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].detail.contains("clear the extra switches"));
+        assert!(found[0].detail.contains("project's maker"));
+        // The player's own switches: clearing them is still the advice.
+        assert!(from_log(&lines)[0]
+            .detail
+            .contains("clear the extra switches"));
+    }
+
+    #[test]
+    fn vespers_missing_title_dlls_say_the_copy_is_incomplete() {
+        // #327: Vesper exits 1 on Series S, four of the package's DLLs not beside the program.
+        let lines = vec![
+            r"missing dlls   XboxBvhBuilder.dll, amd_fidelityfx_loader_xbox.dll, libHttpClient.GDK.dll, Bink2Scarlett.dll not in D:\Games\GTA6, and neither the host nor Vesper provides them: the package is incomplete; copy every file of the package next to the executable".to_string(),
+            r"Error: the title's own DLLs are missing: XboxBvhBuilder.dll, amd_fidelityfx_loader_xbox.dll, libHttpClient.GDK.dll, Bink2Scarlett.dll not in D:\Games\GTA6, and neither the host nor Vesper provides them: the package is incomplete; copy every file of the package next to the executable (`--unimplemented zero` runs it anyway)".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, LOG_TITLE_DLLS);
+        let detail = &found[0].1.detail;
+        for name in [
+            "XboxBvhBuilder.dll",
+            "amd_fidelityfx_loader_xbox.dll",
+            "libHttpClient.GDK.dll",
+            "Bink2Scarlett.dll",
+        ] {
+            assert!(detail.contains(name), "{detail}");
+        }
+        assert!(
+            !detail.contains("GTA6"),
+            "the folder is not named: {detail}"
+        );
+        assert!(detail.contains("Copy every file"));
+        assert_eq!(found[0].1.fix, None);
+        assert!(LOG_TITLE_DLLS.len() <= 64);
+        assert_eq!(missing_title_dlls("XboxBvhBuilder.dll not found"), None);
     }
 
     #[test]
