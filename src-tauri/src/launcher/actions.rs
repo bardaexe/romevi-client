@@ -62,6 +62,15 @@ pub(crate) enum Action {
     },
     /// Drops the projects still waiting; after the end, drops the summary.
     StopBulk,
+    /// Moves a project waiting in the queue one place up (sooner) or down.
+    MoveQueued {
+        repo: String,
+        up: bool,
+    },
+    /// Takes a project out of the queue before it starts.
+    Unqueue {
+        repo: String,
+    },
     /// Play on open is done with: its countdown was cancelled, or the game was started.
     CancelAutoplay,
     /// Adds a project to the favourites, or takes it off.
@@ -503,35 +512,21 @@ impl App {
             }
             Action::Install { repo } => {
                 let p = self.project(&repo)?;
-                // A taken-down project is not installed or updated again; its installed copy still plays.
-                if p.listing.nuked.is_some() {
-                    return Err(msg!(
-                        "This project was taken down, so it cannot be installed or updated. An installed copy can still be played."
-                    ));
+                if self.bulk.as_ref().is_some_and(|bulk| bulk.holds(&p.repo)) {
+                    // Already waiting (or at work): pressing again changes nothing.
+                    return Ok(Outcome::Value(Value::Null));
                 }
-                if self.job.lock().unwrap().running
-                    || self
-                        .builds
-                        .get(&p.repo)
-                        .is_some_and(|job| job.lock().unwrap().running)
-                {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
+                if self.should_queue(&p) {
+                    install_allowed(&self.saved, &p)?;
+                    let kind = if self.installed_on_disk(&p) {
+                        super::bulk::BulkKind::Update
+                    } else {
+                        super::bulk::BulkKind::Install
+                    };
+                    self.enqueue_build(p.repo, kind);
+                } else {
+                    self.start_install(p)?;
                 }
-                // An update resets the project's code, which would drop an add-on's patches
-                // while its switches stayed on. Turn the add-ons off first.
-                let on = self
-                    .saved
-                    .project_launch
-                    .get(&project_key(&p.repo))
-                    .map(|launch| launch.addons.keys().cloned().collect::<Vec<_>>())
-                    .unwrap_or_default();
-                if !on.is_empty() {
-                    let addons = on.join(", ");
-                    return Err(msg!(
-                        "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost."
-                    ));
-                }
-                self.start(&ctx, p, Kind::Install);
                 Value::Null
             }
             Action::Later { repo, remote } => {
@@ -545,6 +540,26 @@ impl App {
             }
             Action::StopBulk => {
                 self.stop_bulk();
+                Value::Null
+            }
+            Action::MoveQueued { repo, up } => {
+                if !self
+                    .bulk
+                    .as_mut()
+                    .is_some_and(|bulk| bulk.move_waiting(&repo, up))
+                {
+                    return Err(msg_str!("It is not waiting in the queue.").into());
+                }
+                Value::Null
+            }
+            Action::Unqueue { repo } => {
+                if !self
+                    .bulk
+                    .as_mut()
+                    .is_some_and(|bulk| bulk.remove_waiting(&repo))
+                {
+                    return Err(msg_str!("It is not waiting in the queue.").into());
+                }
                 Value::Null
             }
             Action::CancelAutoplay => {
@@ -1654,6 +1669,47 @@ impl App {
         Ok(self.saved.launch_presets[index].name.clone())
     }
 
+    /// Whether Install or Update of `p` waits in the queue instead of starting now (#334):
+    /// while a queue runs, or while another project compiles. A project that downloads a
+    /// ready-made program compiles nothing, so it starts beside the builds when nothing
+    /// else (a game, a warm-up) runs.
+    pub(crate) fn should_queue(&self, p: &Project) -> bool {
+        if !self.job.lock().unwrap().running && !may_compile(p) {
+            return false;
+        }
+        if self.bulk.as_ref().is_some_and(super::bulk::Bulk::running) {
+            return true;
+        }
+        let key = ProjectBuilds::key(&p.repo);
+        self.builds.0.iter().any(|(other, job)| {
+            other != &key && {
+                let job = job.lock().unwrap();
+                job.running
+                    && job
+                        .repo
+                        .as_deref()
+                        .and_then(|repo| self.project(repo).ok())
+                        .is_none_or(|other| may_compile(&other))
+            }
+        })
+    }
+
+    /// Starts the install or update of `p` now, with its own checks.
+    pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
+        install_allowed(&self.saved, &p)?;
+        if self.job.lock().unwrap().running
+            || self
+                .builds
+                .get(&p.repo)
+                .is_some_and(|job| job.lock().unwrap().running)
+        {
+            return Err(msg_str!("Wait for the current job to finish.").into());
+        }
+        let ctx = self.ctx.clone();
+        self.start(&ctx, p, Kind::Install);
+        Ok(())
+    }
+
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
         let pid = {
@@ -1916,4 +1972,29 @@ mod responsibility_tests {
         assert_eq!(known_responsibility("import-repo "), None);
         assert_eq!(known_responsibility("../settings"), None);
     }
+}
+
+/// What stops an install or update of `p` whenever it would start: a taken-down project,
+/// or add-ons whose patches the update would drop.
+fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
+    // A taken-down project is not installed or updated again; its installed copy still plays.
+    if p.listing.nuked.is_some() {
+        return Err(msg!(
+            "This project was taken down, so it cannot be installed or updated. An installed copy can still be played."
+        ));
+    }
+    // An update resets the project's code, which would drop an add-on's patches
+    // while its switches stayed on. Turn the add-ons off first.
+    let on = saved
+        .project_launch
+        .get(&project_key(&p.repo))
+        .map(|launch| launch.addons.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    if !on.is_empty() {
+        let addons = on.join(", ");
+        return Err(msg!(
+            "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost."
+        ));
+    }
+    Ok(())
 }

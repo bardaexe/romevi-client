@@ -90,6 +90,7 @@ export function shortStage(kind: StageKind, stage: string) {
     case "moving":
     case "importing":
     case "checking":
+    case "queued":
     case "playing":
     case "update_failed":
     case "failed":

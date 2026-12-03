@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Download, Eye, RefreshCw, Star, Trash2, Wrench, X } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, RefreshCw, Star, Trash2, Wrench, X } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
@@ -16,9 +16,15 @@ const KINDS: { kind: BulkKind; icon: ReactNode }[] = [
   { kind: "uninstall", icon: <Trash2 /> },
 ]
 
+/** Installs and updates join a running queue of builds; a warm-up or uninstall waits for it to end. */
+function joinsQueue(kind: BulkKind) {
+  return kind === "install" || kind === "update"
+}
+
 /** Why a bulk action cannot run now, if it cannot: tools or game files missing, another queue running. */
 function blocked(kind: BulkKind, snap: Snapshot) {
-  if (snap.bulk?.running) return true
+  const bulk = snap.bulk
+  if (bulk?.running && !(joinsQueue(kind) && joinsQueue(bulk.kind))) return true
   if (kind === "install") return !!snap.tools && !snap.tools.ready
   if (kind === "warm") return !snap.files.ok
   return false
@@ -30,7 +36,7 @@ export function UpdateAll() {
   const open = useStore((s) => s.open)
   const snap = useStore((s) => s.snap)
   const repos = useMemo(() => (snap ? bulkTargets("update", allProjects(snap)).map((p) => p.repo) : []), [snap?.custom, snap?.list])
-  if (repos.length < 2 || snap?.bulk?.running) return null
+  if (repos.length < 2 || (snap?.bulk?.running && !joinsQueue(snap.bulk.kind))) return null
   return (
     <Button variant="secondary" size="sm" className="mt-3 w-full" onClick={() => open({ kind: "bulk", action: "update", repos })}>
       <RefreshCw /> {t("shell.bulk.updateAll", { count: repos.length })}
@@ -134,7 +140,7 @@ export function BulkCard() {
         <p className="min-w-0 flex-1 text-secondary font-medium text-fg">
           {bulk.running ? t(`shell.bulk.running.${bulk.kind}`, { at, total: bulk.total }) : t("shell.bulk.finished", { done: bulk.done, total: bulk.total })}
         </p>
-        {(!bulk.running || bulk.waiting > 0) && (
+        {(!bulk.running || bulk.waiting.length > 0) && (
           <Tooltip label={close} side="top">
             <button type="button" aria-label={close} onClick={() => void run({ type: "stop_bulk" })} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-3 hover:bg-fill-3 hover:text-fg">
               <X className="size-3.5" />
@@ -143,6 +149,13 @@ export function BulkCard() {
         )}
       </div>
       {bulk.running && bulk.current && <p className="mt-0.5 truncate pl-6 text-caption text-fg-3">{name(bulk.current)}</p>}
+      {bulk.waiting.length > 0 && (
+        <ol aria-label={t("library.action.queued")} className="mt-2 ml-6 max-h-40 divide-y divide-line overflow-y-auto border-t border-line">
+          {bulk.waiting.map((repo, index) => (
+            <QueuedRow key={repo} name={name(repo)} repo={repo} first={index === 0} last={index === bulk.waiting.length - 1} />
+          ))}
+        </ol>
+      )}
       {bulk.failed.length > 0 && (
         <ul className="mt-1 max-h-24 overflow-y-auto pl-6 text-caption text-bad">
           {bulk.failed.map((f) => (
@@ -151,5 +164,31 @@ export function BulkCard() {
         </ul>
       )}
     </div>
+  )
+}
+
+/** A project waiting in the queue: its name, and moving it up, down or out. */
+function QueuedRow({ repo, name, first, last }: { repo: string; name: string; first: boolean; last: boolean }) {
+  const t = useT()
+  const button = "grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-3 hover:bg-fill-3 hover:text-fg disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+  return (
+    <li className="flex items-center gap-1 py-1">
+      <span className="min-w-0 flex-1 truncate text-caption text-fg-2">{name}</span>
+      <Tooltip label={t("shell.bulk.moveUp")} side="top">
+        <button type="button" aria-label={t("shell.bulk.moveUp")} disabled={first} onClick={() => void run({ type: "move_queued", repo, up: true })} className={button}>
+          <ChevronUp className="size-3.5" />
+        </button>
+      </Tooltip>
+      <Tooltip label={t("shell.bulk.moveDown")} side="top">
+        <button type="button" aria-label={t("shell.bulk.moveDown")} disabled={last} onClick={() => void run({ type: "move_queued", repo, up: false })} className={button}>
+          <ChevronDown className="size-3.5" />
+        </button>
+      </Tooltip>
+      <Tooltip label={t("shell.bulk.remove")} side="top">
+        <button type="button" aria-label={t("shell.bulk.remove")} onClick={() => void run({ type: "unqueue", repo })} className={button}>
+          <X className="size-3.5" />
+        </button>
+      </Tooltip>
+    </li>
   )
 }

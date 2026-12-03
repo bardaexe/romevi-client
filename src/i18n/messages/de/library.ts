@@ -8,6 +8,7 @@ export default {
   },
   "status": {
     "notInstalled": "Nicht installiert",
+    "queued": "In Warteschlange · <link>aus der Warteschlange nehmen</link>",
     "update": "Update verfügbar · <link>diese Version spielen</link>",
     "lastPlayed": "Zuletzt gespielt: {time}",
     "ready": "Installiert",
@@ -109,6 +110,7 @@ export default {
   "action": {
     "download": "Herunterladen",
     "waiting": "Wartet",
+    "queued": "In Warteschlange",
     "setUp": "Einrichten",
     "install": "Installieren",
     "update": "Aktualisieren",
@@ -124,6 +126,7 @@ export default {
     "viewLog": "Log ansehen",
     "waitingFor": "Wartet, bis {name} fertig ist.",
     "waitingForJob": "Wartet, bis der aktuelle Vorgang abgeschlossen ist.",
+    "queued": "Startet, wenn die Builds davor fertig sind. <link>Aus der Warteschlange nehmen</link>",
     "install": "Wird einmalig auf diesem PC heruntergeladen und kompiliert. Der erste Build dauert mehrere Minuten.",
     "update": "Eine neue Version ist verfügbar. <link>Stattdessen diese Version spielen</link>",
     "lastPlayed": "Zuletzt gespielt: {time}",

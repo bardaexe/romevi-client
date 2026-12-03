@@ -3541,6 +3541,7 @@ fn build_project(
     target: &Path,
 ) -> Result<(), String> {
     let workspace = cargo_workspace(dir)?;
+    let _slot = build_slot(job, ctx);
     let toolchain = prepare_rust(job, ctx, &workspace)?;
     let metadata = rust_project::metadata(&workspace)?;
     // A listed project is built by name only when its workspace has the `victory` program
@@ -3781,6 +3782,44 @@ fn install_repo_program(
 
 /// Whether `p` installs from a download link (download.rs) rather than a Git clone: added
 /// from Add a build as one, installed from one before, or a list link to a file.
+/// Whether installing or updating `p` may compile it. A release's download, or a download
+/// link's program, compiles nothing. A download link not installed before is taken as a
+/// program; if it turns out to be a ZIP of source, its build still waits for [`BUILD_SLOT`].
+fn may_compile(p: &Project) -> bool {
+    if p.local_exe.is_some() {
+        return false;
+    }
+    match release::read(&target_dir(&p.repo)) {
+        Some(record) => matches!(record.kind, release::Kind::Repo | release::Kind::Source),
+        None => !is_download(p),
+    }
+}
+
+/// One build at a time (#334). Builds side by side share rustup's toolchains folder, which
+/// rustup does not lock: forks pin the same toolchain in rust-toolchain.toml, so when it is
+/// new, both builds' rustup install it into the same folder at once, and a build whose
+/// `rustc -vV` meets the half-made one "repairs" it (uninstall, install again) under the
+/// other build's compiler. Two release builds at once also need twice the memory.
+/// Held from getting Rust ready to the end of Cargo's build; downloads do not wait for it.
+static BUILD_SLOT: Mutex<()> = Mutex::new(());
+
+/// Takes [`BUILD_SLOT`], saying so on the job while another build holds it.
+fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static, ()> {
+    match BUILD_SLOT.try_lock() {
+        Ok(slot) => return slot,
+        // A build that panicked left nothing half-done that the lock guards.
+        Err(std::sync::TryLockError::Poisoned(slot)) => return slot.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {}
+    }
+    let stage_before = job.lock().unwrap().stage.clone();
+    stage(job, ctx, msg_str!("Waiting for the other build to finish"));
+    let slot = BUILD_SLOT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    stage(job, ctx, &stage_before);
+    slot
+}
+
 fn is_download(p: &Project) -> bool {
     p.download.is_some()
         || release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())

@@ -8,6 +8,7 @@ export default {
   },
   status: {
     notInstalled: "Não instalado",
+    queued: "Na fila · <link>remover da fila</link>",
     update: "Atualização disponível · <link>jogar esta versão</link>",
     lastPlayed: "Jogado pela última vez {time}",
     ready: "Instalado",
@@ -109,6 +110,7 @@ export default {
   action: {
     download: "Baixar",
     waiting: "Aguardando",
+    queued: "Na fila",
     setUp: "Preparar",
     install: "Instalar",
     update: "Atualizar",
@@ -124,6 +126,7 @@ export default {
     viewLog: "Ver log",
     waitingFor: "Aguardando {name} terminar.",
     waitingForJob: "Aguardando a tarefa atual terminar.",
+    queued: "Começa quando as compilações anteriores terminarem. <link>Remover da fila</link>",
     install: "Baixa e compila uma vez neste PC. A primeira compilação leva vários minutos.",
     update: "Há uma nova versão. <link>Jogar esta versão mesmo assim</link>",
     lastPlayed: "Jogado pela última vez: {time}",

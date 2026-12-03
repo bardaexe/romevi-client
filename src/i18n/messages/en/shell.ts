@@ -101,6 +101,9 @@ export default {
     failed: "{name}: failed, see its log",
     notStarted: "{name}: {reason}",
     stopRest: "Stop the ones still waiting",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    remove: "Remove from the queue",
   },
   job: {
     log: "Build log",

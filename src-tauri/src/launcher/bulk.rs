@@ -1,6 +1,10 @@
 //! The same job for several projects, one after another: install, update, warm up shaders
 //! or uninstall. A project that cannot be done is noted and the next one goes on; Stop on a
 //! project's job, or on the queue itself, drops the ones still waiting.
+//!
+//! It is also the queue of builds (#334): Install or Update pressed while another project
+//! builds joins it instead of building beside it, and the player can move a waiting project
+//! up or down or take it out.
 
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -31,6 +35,16 @@ enum Outcome {
     Stopped,
 }
 
+/// A project in the queue and what it waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Queued {
+    pub(crate) repo: String,
+    pub(crate) kind: BulkKind,
+    /// Install or Update pressed on its own while another build ran: started as that press,
+    /// with only its own checks (a reinstall has no update, a source ZIP is not a Git repo).
+    pub(crate) pressed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Failure {
     pub(crate) repo: String,
@@ -42,22 +56,26 @@ pub(crate) struct Bulk {
     pub(crate) kind: BulkKind,
     pub(crate) total: usize,
     pub(crate) done: usize,
-    pub(crate) waiting: VecDeque<String>,
+    pub(crate) waiting: VecDeque<Queued>,
     /// The project at work and its job's generation.
-    pub(crate) current: Option<(String, u64)>,
+    pub(crate) current: Option<(Queued, u64)>,
     pub(crate) failed: Vec<Failure>,
 }
 
 impl Bulk {
     /// None when no project is left once repeated ones are dropped.
     fn new(kind: BulkKind, repos: Vec<String>) -> Option<Bulk> {
-        let mut waiting: VecDeque<String> = VecDeque::new();
+        let mut waiting: VecDeque<Queued> = VecDeque::new();
         for repo in repos {
             if !waiting
                 .iter()
-                .any(|other| project_key(other) == project_key(&repo))
+                .any(|other| project_key(&other.repo) == project_key(&repo))
             {
-                waiting.push_back(repo);
+                waiting.push_back(Queued {
+                    repo,
+                    kind,
+                    pressed: false,
+                });
             }
         }
         (!waiting.is_empty()).then(|| Bulk {
@@ -74,8 +92,54 @@ impl Bulk {
         self.current.is_some() || !self.waiting.is_empty()
     }
 
+    /// What the queue is doing now: the kind of the project at work, else the queue's own.
+    pub(crate) fn kind_now(&self) -> BulkKind {
+        self.current
+            .as_ref()
+            .map_or(self.kind, |(item, _)| item.kind)
+    }
+
+    /// Whether `repo` is at work or waiting.
+    pub(crate) fn holds(&self, repo: &str) -> bool {
+        let key = project_key(repo);
+        self.current
+            .iter()
+            .map(|(item, _)| item)
+            .chain(&self.waiting)
+            .any(|item| project_key(&item.repo) == key)
+    }
+
+    fn waiting_index(&self, repo: &str) -> Option<usize> {
+        let key = project_key(repo);
+        self.waiting
+            .iter()
+            .position(|item| project_key(&item.repo) == key)
+    }
+
+    /// Moves a waiting project one place up (sooner) or down. False when it is not waiting.
+    pub(crate) fn move_waiting(&mut self, repo: &str, up: bool) -> bool {
+        let Some(at) = self.waiting_index(repo) else {
+            return false;
+        };
+        let to = if up { at.checked_sub(1) } else { Some(at + 1) };
+        if let Some(to) = to.filter(|to| *to < self.waiting.len()) {
+            self.waiting.swap(at, to);
+        }
+        true
+    }
+
+    /// Takes a waiting project out of the queue: it no longer counts. False when it is not waiting.
+    pub(crate) fn remove_waiting(&mut self, repo: &str) -> bool {
+        let Some(at) = self.waiting_index(repo) else {
+            return false;
+        };
+        self.waiting.remove(at);
+        self.total -= 1;
+        true
+    }
+
     fn record(&mut self, outcome: Outcome) {
-        let Some((repo, _)) = self.current.take() else {
+        let Some((Queued { repo, .. }, _)) = self.current.take() else {
             return;
         };
         match outcome {
@@ -88,11 +152,25 @@ impl Bulk {
 
 impl App {
     pub(crate) fn start_bulk(&mut self, kind: BulkKind, repos: Vec<String>) -> Result<(), String> {
-        if self.bulk.as_ref().is_some_and(Bulk::running) {
-            return Err(msg_str!("Wait for the current job to finish.").into());
-        }
         for repo in &repos {
             self.project(repo)?;
+        }
+        if let Some(bulk) = self.bulk.as_mut().filter(|bulk| bulk.running()) {
+            // Installs and updates join a queue of builds (Update all while one builds, #334).
+            if kind.shares_job() || bulk.kind_now().shares_job() || bulk.kind.shares_job() {
+                return Err(msg_str!("Wait for the current job to finish.").into());
+            }
+            let Some(more) = Bulk::new(kind, repos) else {
+                return Err(msg_str!("No project was chosen.").into());
+            };
+            for item in more.waiting {
+                if !bulk.holds(&item.repo) {
+                    bulk.waiting.push_back(item);
+                    bulk.total += 1;
+                }
+            }
+            self.advance_bulk();
+            return Ok(());
         }
         self.bulk = Some(Bulk::new(kind, repos).ok_or(msg_str!("No project was chosen."))?);
         self.advance_bulk();
@@ -107,18 +185,47 @@ impl App {
         }
     }
 
+    /// Install or Update pressed while another project builds: `repo` waits at the end of
+    /// the queue (a new one when none runs), and starts once the builds before it are done.
+    pub(crate) fn enqueue_build(&mut self, repo: String, kind: BulkKind) {
+        let item = Queued {
+            repo,
+            kind,
+            pressed: true,
+        };
+        match &mut self.bulk {
+            Some(bulk) if bulk.running() => {
+                if !bulk.holds(&item.repo) {
+                    bulk.waiting.push_back(item);
+                    bulk.total += 1;
+                }
+            }
+            _ => {
+                self.bulk = Some(Bulk {
+                    kind,
+                    total: 1,
+                    done: 0,
+                    waiting: VecDeque::from([item]),
+                    current: None,
+                    failed: Vec::new(),
+                });
+            }
+        }
+        self.advance_bulk();
+    }
+
     /// Notes a project that ended and starts the next one, once nothing else runs.
     /// Called from the snapshot, and from a timer so the queue goes on while a minimised
     /// window asks for none.
     pub(crate) fn advance_bulk(&mut self) {
-        let Some(kind) = self.bulk.as_ref().map(|bulk| bulk.kind) else {
+        if self.bulk.is_none() {
             return;
-        };
+        }
         // What the jobs that ended left (an uninstalled ZIP build to drop from the list,
         // say) is taken before the next start resets the shared job.
         self.apply_all_job_results();
-        if let Some((repo, generation)) = self.bulk.as_ref().and_then(|bulk| bulk.current.clone()) {
-            let Some(outcome) = self.bulk_outcome(kind, &repo, generation) else {
+        if let Some((item, generation)) = self.bulk.as_ref().and_then(|bulk| bulk.current.clone()) {
+            let Some(outcome) = self.bulk_outcome(item.kind, &item.repo, generation) else {
                 return;
             };
             if let Some(bulk) = &mut self.bulk {
@@ -126,26 +233,26 @@ impl App {
             }
         }
         while !self.job_running().0 {
-            let Some(repo) = self.bulk.as_mut().and_then(|bulk| bulk.waiting.pop_front()) else {
+            let Some(item) = self.bulk.as_mut().and_then(|bulk| bulk.waiting.pop_front()) else {
                 return;
             };
-            if kind.shares_job() {
+            if item.kind.shares_job() {
                 self.keep_failed_shared_job();
             }
             let before = self.next_generation;
-            let started = self.start_bulk_item(kind, &repo);
+            let started = self.start_bulk_item(&item);
             let generation = self.next_generation;
             let Some(bulk) = &mut self.bulk else {
                 return;
             };
             match started {
                 Ok(()) if generation != before => {
-                    bulk.current = Some((repo, generation));
+                    bulk.current = Some((item, generation));
                     self.ctx.request_repaint();
                     return;
                 }
                 started => bulk.failed.push(Failure {
-                    repo,
+                    repo: item.repo,
                     reason: started.err(),
                 }),
             }
@@ -211,10 +318,13 @@ impl App {
     }
 
     /// The single project's own action, with its own checks.
-    fn start_bulk_item(&mut self, kind: BulkKind, repo: &str) -> Result<(), String> {
+    fn start_bulk_item(&mut self, item: &Queued) -> Result<(), String> {
+        let (kind, repo) = (item.kind, item.repo.as_str());
         let p = self.project(repo)?;
+        if item.pressed {
+            return self.start_install(p);
+        }
         let installed = self.installed_on_disk(&p) && p.local_exe.is_none();
-        let repo = repo.to_owned();
         let action = match kind {
             BulkKind::Install if self.installed_on_disk(&p) => {
                 return Err(msg_str!("It is already installed.").into());
@@ -226,22 +336,22 @@ impl App {
             BulkKind::Install if !p.custom && !self.saved.trusted.contains(&p.repo) => {
                 return Err(msg_str!("It was not marked as trusted.").into());
             }
-            BulkKind::Install => Action::Install { repo },
+            BulkKind::Install => return self.start_install(p),
             _ if !installed => {
                 return Err(msg_str!("It is not installed by VILauncher.").into());
             }
             BulkKind::Update if self.update_for(&p).is_none() => {
                 return Err(msg_str!("There is no update for it.").into());
             }
-            BulkKind::Update => Action::Install { repo },
+            BulkKind::Update => return self.start_install(p),
             BulkKind::Warm if p.runs_standalone() => {
                 return Err(msg_str!("It has no shaders to warm up.").into());
             }
             BulkKind::Warm if !self.files_ok() => {
                 return Err(msg_str!("Choose the folder with your game files first.").into());
             }
-            BulkKind::Warm => Action::Warm { repo },
-            BulkKind::Uninstall => Action::Uninstall { repo },
+            BulkKind::Warm => Action::Warm { repo: p.repo },
+            BulkKind::Uninstall => Action::Uninstall { repo: p.repo },
         };
         self.act(action).map(|_| ())
     }
@@ -260,8 +370,8 @@ mod tests {
     }
 
     fn take(bulk: &mut Bulk, outcome: Outcome) {
-        let repo = bulk.waiting.pop_front().unwrap();
-        bulk.current = Some((repo, 1));
+        let item = bulk.waiting.pop_front().unwrap();
+        bulk.current = Some((item, 1));
         assert!(bulk.running());
         bulk.record(outcome);
     }
@@ -361,6 +471,86 @@ mod tests {
         let bulk = app.bulk.as_ref().unwrap();
         assert!(!bulk.running());
         assert!(bulk.failed.is_empty());
+    }
+
+    #[test]
+    fn waiting_projects_move_and_leave_the_queue() {
+        let mut b = bulk(&["a/a", "b/b", "c/c"]);
+        assert!(b.move_waiting("C/c", true));
+        assert!(b.move_waiting("a/a", true), "the first stays first");
+        let order = |b: &Bulk| b.waiting.iter().map(|i| i.repo.clone()).collect::<Vec<_>>();
+        assert_eq!(order(&b), ["a/a", "c/c", "b/b"]);
+        assert!(b.move_waiting("a/a", false));
+        assert_eq!(order(&b), ["c/c", "a/a", "b/b"]);
+        assert!(b.remove_waiting("a/a"));
+        assert_eq!(
+            (order(&b), b.total),
+            (vec!["c/c".to_owned(), "b/b".to_owned()], 2)
+        );
+        assert!(!b.remove_waiting("a/a"));
+        assert!(!b.move_waiting("x/x", true));
+        take(&mut b, Outcome::Done);
+        // The project at work is not waiting: it cannot be moved or taken out.
+        b.current = Some((b.waiting.pop_front().unwrap(), 2));
+        assert!(b.holds("b/b"));
+        assert!(!b.remove_waiting("b/b"));
+    }
+
+    #[test]
+    fn installs_pressed_while_one_builds_join_one_queue() {
+        let mut app = app();
+        let repos: Vec<String> = app.saved.custom.iter().map(|p| p.repo.clone()).collect();
+        // Another project builds: the pressed ones wait, in the order pressed, once each.
+        let other = app.builds.start("x/building", 1).unwrap();
+        assert!(app.should_queue(&app.project(&repos[0]).unwrap()));
+        app.act(Action::Install {
+            repo: repos[0].clone(),
+        })
+        .unwrap();
+        app.act(Action::Install {
+            repo: repos[1].clone(),
+        })
+        .unwrap();
+        app.act(Action::Install {
+            repo: repos[0].clone(),
+        })
+        .unwrap();
+        let bulk = app.bulk.as_ref().unwrap();
+        assert_eq!(bulk.total, 2);
+        assert!(bulk
+            .waiting
+            .iter()
+            .all(|item| item.pressed && item.kind == BulkKind::Install));
+        assert_eq!(bulk.waiting[0].repo, repos[0]);
+        assert_eq!(app.next_generation, 0, "nothing starts beside the build");
+        // Update all while the queue runs joins it; a project already in it is not added twice.
+        app.start_bulk(BulkKind::Update, vec![repos[1].clone()])
+            .unwrap();
+        assert_eq!(app.bulk.as_ref().unwrap().total, 2);
+        app.act(Action::MoveQueued {
+            repo: repos[1].clone(),
+            up: true,
+        })
+        .unwrap();
+        assert_eq!(app.bulk.as_ref().unwrap().waiting[0].repo, repos[1]);
+        app.act(Action::Unqueue {
+            repo: repos[1].clone(),
+        })
+        .unwrap();
+        assert!(app
+            .act(Action::Unqueue {
+                repo: repos[1].clone()
+            })
+            .is_err());
+        assert_eq!(app.bulk.as_ref().unwrap().total, 1);
+        // A warm-up cannot join a queue of builds.
+        assert!(app
+            .start_bulk(BulkKind::Warm, vec![repos[0].clone()])
+            .is_err());
+        // Nothing started while the other build runs.
+        app.advance_bulk();
+        assert_eq!(app.next_generation, 0);
+        other.lock().unwrap().running = false;
     }
 
     #[test]

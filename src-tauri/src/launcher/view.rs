@@ -348,7 +348,8 @@ struct BulkView {
     running: bool,
     total: usize,
     done: usize,
-    waiting: usize,
+    /// The projects still waiting, in the order they start.
+    waiting: Vec<String>,
     /// The project at work.
     current: Option<String>,
     failed: Vec<BulkFailureView>,
@@ -364,12 +365,12 @@ struct BulkFailureView {
 impl From<&super::bulk::Bulk> for BulkView {
     fn from(bulk: &super::bulk::Bulk) -> Self {
         Self {
-            kind: bulk.kind,
+            kind: bulk.kind_now(),
             running: bulk.running(),
             total: bulk.total,
             done: bulk.done,
-            waiting: bulk.waiting.len(),
-            current: bulk.current.as_ref().map(|(repo, _)| repo.clone()),
+            waiting: bulk.waiting.iter().map(|item| item.repo.clone()).collect(),
+            current: bulk.current.as_ref().map(|(item, _)| item.repo.clone()),
             failed: bulk
                 .failed
                 .iter()
@@ -465,6 +466,7 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
         s if s.starts_with("Moving") => "moving",
         s if s.starts_with("Extracting") => "importing",
         s if s.starts_with("Checking") => "checking",
+        "Waiting for the other build to finish" => "queued",
         _ => "other",
     }
 }
