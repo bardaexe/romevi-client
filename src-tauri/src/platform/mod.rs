@@ -751,6 +751,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn requires_elevation_is_told_apart_on_windows_only() {
+        // os error 740: a program whose manifest asks for administrator rights (#316).
+        let elevation = std::io::Error::from_raw_os_error(740);
+        assert_eq!(needs_elevation(&elevation), cfg!(windows));
+        let other = std::io::Error::from_raw_os_error(5);
+        assert!(!needs_elevation(&other));
+    }
+
+    #[test]
     fn a_process_tree_follows_parents_once() {
         let processes = [(10, 1), (11, 10), (12, 11), (13, 1), (14, 12), (10, 14)];
         assert_eq!(process_tree(10, &processes), vec![10, 11, 12, 14]);

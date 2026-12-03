@@ -236,9 +236,18 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     c
 }
 
+/// Git for the launcher's own folders. They are trusted whoever owns them: a workspace on
+/// a drive that records no owner (exFAT, FAT32, some network shares) or one made by another
+/// Windows account makes git refuse every command with "detected dubious ownership" and exit
+/// code 128 (#323). `-c` reaches the git processes this one starts (submodules) too.
 pub fn git() -> Command {
-    command(current().and_then(|t| t.git), "git")
+    let mut c = command(current().and_then(|t| t.git), "git");
+    c.args(SAFE_DIRECTORY);
+    c
 }
+
+/// The arguments every [`git`] command starts with: trust the folder it works in.
+const SAFE_DIRECTORY: [&str; 2] = ["-c", "safe.directory=*"];
 
 pub fn cargo() -> Command {
     command(current().and_then(|t| t.cargo), "cargo")
@@ -753,6 +762,17 @@ pub fn git_version() -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_git_command_trusts_its_folder() {
+        // Without it git exits 128 on a workspace whose drive records no owner (#323).
+        let args: Vec<_> = super::git()
+            .arg("status")
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, ["-c", "safe.directory=*", "status"]);
+    }
+
     #[test]
     fn a_toolchain_file_in_the_workspace_or_above_pins_the_toolchain() {
         let root = std::env::temp_dir().join(format!("vil-pin-{}", std::process::id()));
