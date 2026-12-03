@@ -194,26 +194,17 @@ export function ActivityTab({ project }: { project: Project }) {
       {job?.failed && !job.running && <ReportBar project={project} />}
       {omitted > 0 && <p className="text-caption text-fg-3">{t("library.activity.omitted", { count: omitted })}</p>}
       <p className="text-caption text-fg-3">{t("library.activity.fixExplain")}</p>
-      {lines.length ? (
-        <pre
-          ref={box}
-          data-selectable
-          onScroll={(e) => {
-            const el = e.currentTarget
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-          }}
-          className="h-[420px] overflow-auto rounded-lg border border-line bg-black/35 p-4 font-mono text-caption leading-5 whitespace-pre-wrap text-fg-2"
-        >
-          {shown.map((b) => <LogBlock key={b.key} text={b.text} />)}
-        </pre>
-      ) : (
-        <div
-          role="status"
-          className="grid h-[420px] place-items-center rounded-lg border border-line bg-black/35 p-4 text-center text-caption leading-5 text-fg-4"
-        >
-          {t("library.activity.empty")}
-        </div>
-      )}
+      <pre
+        ref={box}
+        data-selectable
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+        }}
+        className="h-[420px] overflow-auto rounded-lg border border-line bg-black/35 p-4 font-mono text-caption leading-5 whitespace-pre-wrap text-fg-2"
+      >
+        {lines.length ? shown.map((b) => <LogBlock key={b.key} text={b.text} />) : <span className="text-fg-4" dir="auto">{t("library.activity.empty")}</span>}
+      </pre>
       <SessionReports project={project} />
     </div>
   )
