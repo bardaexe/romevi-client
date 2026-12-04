@@ -3811,34 +3811,45 @@ fn build_project(
         "release"
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
-    let mut cargo = tools::cargo_for(&workspace);
-    if let Some(toolchain) = &toolchain {
-        cargo.env("RUSTUP_TOOLCHAIN", toolchain);
-    }
-    cargo.args(["build", "--profile", profile, "--target-dir"]);
-    cargo.arg(target);
-    if has_lockfile {
-        cargo.arg("--locked");
-    }
-    cargo.current_dir(&workspace);
-    // Developer mode: every rustc command line, and a full backtrace when a build script panics.
-    if verbose {
-        cargo.arg("-v");
-        cargo.env("RUST_BACKTRACE", "full");
-    }
+    let cargo_build = |locked: bool| {
+        let mut cargo = tools::cargo_for(&workspace);
+        if let Some(toolchain) = &toolchain {
+            cargo.env("RUSTUP_TOOLCHAIN", toolchain);
+        }
+        cargo.args(["build", "--profile", profile, "--target-dir"]);
+        cargo.arg(target);
+        if locked {
+            cargo.arg("--locked");
+        }
+        cargo.current_dir(&workspace);
+        // Developer mode: every rustc command line, and a full backtrace when a build script
+        // panics.
+        if verbose {
+            cargo.arg("-v");
+            cargo.env("RUST_BACKTRACE", "full");
+        }
+        if diagnostics {
+            cargo.args(["--features", "diagnostics"]);
+        }
+        cargo
+    };
     if diagnostics {
-        cargo.args(["--features", "diagnostics"]);
         job.lock().unwrap().log.push(format!(
             "Developer mode: diagnostics build (--profile {DIAGNOSTICS_PROFILE} --features diagnostics)."
         ));
     }
     if let Some(program) = victory {
         let renamed = program != "victory";
-        cargo.args(["-p", "victory"]);
-        if renamed || documented_scarlet_script(&workspace).is_some() {
-            cargo.args(["--bin", program]);
-        }
-        run(job, ctx, &mut cargo).map_err(|error| explain_build_failure(job, error))?;
+        let by_name = renamed || documented_scarlet_script(&workspace).is_some();
+        build_locked(job, has_lockfile, |locked| {
+            let mut cargo = cargo_build(locked);
+            cargo.args(["-p", "victory"]);
+            if by_name {
+                cargo.args(["--bin", program]);
+            }
+            run(job, ctx, &mut cargo)
+        })
+        .map_err(|error| explain_build_failure(job, error))?;
         let dir = target.join(profile);
         let executable = if renamed {
             dir.join(crate::platform::exe_name(program))
@@ -3866,25 +3877,30 @@ fn build_project(
             std::fs::remove_file(marker).map_err(|error| error.to_string())?;
         }
     } else {
-        cargo.args(["--workspace", "--message-format=json-render-diagnostics"]);
         let artifacts = Arc::new(Mutex::new(Vec::new()));
-        let captured = artifacts.clone();
-        run_with_output(
-            job,
-            ctx,
-            &mut cargo,
-            |_| {},
-            move |line| {
-                let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    return Some(line);
-                };
-                if message["reason"] == "compiler-artifact" && message["executable"].is_string() {
-                    captured.lock().unwrap().push(message);
-                    return None;
-                }
-                message["message"]["rendered"].as_str().map(str::to_owned)
-            },
-        )
+        build_locked(job, has_lockfile, |locked| {
+            artifacts.lock().unwrap().clear();
+            let captured = artifacts.clone();
+            let mut cargo = cargo_build(locked);
+            cargo.args(["--workspace", "--message-format=json-render-diagnostics"]);
+            run_with_output(
+                job,
+                ctx,
+                &mut cargo,
+                |_| {},
+                move |line| {
+                    let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else {
+                        return Some(line);
+                    };
+                    if message["reason"] == "compiler-artifact" && message["executable"].is_string()
+                    {
+                        captured.lock().unwrap().push(message);
+                        return None;
+                    }
+                    message["message"]["rendered"].as_str().map(str::to_owned)
+                },
+            )
+        })
         .map_err(|error| explain_build_failure(job, error))?;
         let artifacts = artifacts.lock().unwrap();
         let executable = rust_project::select_executable(&metadata, &artifacts)
@@ -4871,6 +4887,20 @@ fn build_failures_with_a_known_cause_are_explained() {
         build_failure_hint(&lines("error[E0308]: mismatched types")),
         None
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_cargo_lock_left_behind_its_cargo_toml_is_told_from_cargos_refusal() {
+    // #352: PercyScarlett's Cargo.lock still named its previous version.
+    let log = vec![
+        "error: cannot update the lock file C:\\x\\Cargo.lock because --locked was passed to prevent this".to_string(),
+        "help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.".to_string(),
+    ];
+    assert!(stale_lockfile(&log));
+    assert!(!stale_lockfile(&[
+        "error[E0308]: mismatched types".to_string()
+    ]));
 }
 
 #[cfg(test)]
@@ -8414,6 +8444,41 @@ fn the_whole_sessions_known_problems_decide_the_advice() {
 /// Runs `c`, its output lines into the job's log.
 fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> {
     run_with(job, ctx, c, |_| {})
+}
+
+/// Runs a Cargo build, `build(locked)`, with `--locked` when the project has a Cargo.lock. A
+/// Cargo.lock its maker left behind Cargo.toml (#352: it still named the project's previous
+/// version) makes `--locked` refuse before anything is built; the build then runs once more
+/// without it, as for a project with no Cargo.lock, and Cargo brings the lock up to date.
+fn build_locked(
+    job: &Arc<Mutex<Job>>,
+    has_lockfile: bool,
+    mut build: impl FnMut(bool) -> Result<(), String>,
+) -> Result<(), String> {
+    let total = |j: &Job| j.omitted_log_lines + j.log.len();
+    let before = total(&job.lock().unwrap());
+    let result = build(has_lockfile);
+    if result.is_err() && has_lockfile {
+        let stale = {
+            let j = job.lock().unwrap();
+            let added = total(&j).saturating_sub(before).min(j.log.len());
+            stale_lockfile(&j.log[j.log.len() - added..])
+        };
+        if stale {
+            job.lock().unwrap().log.push(
+                "The project's Cargo.lock is out of date with its Cargo.toml (its maker did not update it), so the build runs again without --locked.".to_owned(),
+            );
+            return build(false);
+        }
+    }
+    result
+}
+
+/// Whether Cargo refused a build because `--locked` met a Cargo.lock it would have to change.
+fn stale_lockfile(lines: &[String]) -> bool {
+    lines
+        .iter()
+        .any(|line| line.contains("because --locked was passed to prevent this"))
 }
 
 /// [`run`], and the lines it added to the job's log (for reading why it failed).

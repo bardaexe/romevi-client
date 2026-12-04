@@ -18,6 +18,7 @@
 //!
 //! The download is chosen by [`choose`]; its notes say the rule.
 
+use crate::github::Error;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -151,6 +152,23 @@ pub(crate) fn github_repo(repo: &str) -> Option<String> {
 pub(crate) fn parse(body: &[u8]) -> Result<Release, String> {
     let json: serde_json::Value =
         serde_json::from_slice(body).map_err(|error| format!("GitHub's answer: {error}"))?;
+    parse_release(&json)
+}
+
+/// The newest release in the API's list of a repo's releases (newest first) that is not a
+/// draft, or None when the list has none.
+pub(crate) fn parse_newest(body: &[u8]) -> Result<Option<Release>, String> {
+    let json: serde_json::Value =
+        serde_json::from_slice(body).map_err(|error| format!("GitHub's answer: {error}"))?;
+    json.as_array()
+        .ok_or("GitHub's answer is not a list of releases")?
+        .iter()
+        .find(|release| release["draft"] != true)
+        .map(parse_release)
+        .transpose()
+}
+
+fn parse_release(json: &serde_json::Value) -> Result<Release, String> {
     let tag = json["tag_name"]
         .as_str()
         .filter(|tag| !tag.trim().is_empty())
@@ -187,29 +205,51 @@ pub(crate) const TAKEN_DOWN: &str = msg_str!(
     "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played."
 );
 
-/// The repo's latest release (`releases/latest`: not a draft or a pre-release), or None when
-/// it has none. [`TAKEN_DOWN`] when GitHub blocked the repository.
+/// The repo's latest release (`releases/latest`: not a draft or a pre-release); when it has
+/// only pre-releases, the newest of them (#350: scarlett-layer publishes nothing else); None
+/// when it has no release. [`TAKEN_DOWN`] when GitHub blocked the repository.
 pub(crate) fn latest(repo: &str) -> Result<Option<Release>, String> {
-    use crate::github::Error;
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     match crate::github::get(&url, 4 * 1024 * 1024) {
         Ok(body) => parse(&body).map(Some),
-        Err(Error::Status(404)) => Ok(None),
-        Err(Error::Status(451)) => Err(TAKEN_DOWN.into()),
+        // No full release: GitHub's list has the pre-releases too, newest first.
+        Err(Error::Status(404)) => {
+            let url = format!("https://api.github.com/repos/{repo}/releases?per_page=10");
+            match crate::github::get(&url, 4 * 1024 * 1024) {
+                Ok(body) => parse_newest(&body),
+                Err(Error::Status(404)) => Ok(None),
+                Err(Error::Limited(until)) => from_web_while_limited(repo, until),
+                Err(error) => Err(api_error(error)),
+            }
+        }
         // The API's hour is spent (often by others on the network, #346): github.com's own
         // pages are not counted against it, so the release is read from them instead.
-        Err(Error::Limited(until)) => latest_from_web(repo).map_err(|error| {
-            if error == TAKEN_DOWN {
-                return error;
-            }
-            format!(
-                "GitHub limits requests from this network for {} more minutes; try again then",
-                until.saturating_sub(crate::github::now()).div_ceil(60)
-            )
-        }),
-        Err(Error::Status(status)) => Err(format!("GitHub answered {status}")),
-        Err(Error::TooLarge) => Err("GitHub's answer was too long".into()),
-        Err(Error::Other(error)) => Err(error),
+        Err(Error::Limited(until)) => from_web_while_limited(repo, until),
+        Err(error) => Err(api_error(error)),
+    }
+}
+
+/// [`latest_from_web`], told as the API's limit when the pages fail too.
+fn from_web_while_limited(repo: &str, until: u64) -> Result<Option<Release>, String> {
+    latest_from_web(repo).map_err(|error| {
+        if error == TAKEN_DOWN {
+            return error;
+        }
+        api_error(Error::Limited(until))
+    })
+}
+
+/// What a failed request to GitHub's API is told as.
+fn api_error(error: Error) -> String {
+    match error {
+        Error::Status(451) => TAKEN_DOWN.into(),
+        Error::Limited(until) => format!(
+            "GitHub limits requests from this network for {} more minutes; try again then",
+            until.saturating_sub(crate::github::now()).div_ceil(60)
+        ),
+        Error::Status(status) => format!("GitHub answered {status}"),
+        Error::TooLarge => "GitHub's answer was too long".into(),
+        Error::Other(error) => error,
     }
 }
 
@@ -218,7 +258,7 @@ const WEB_KEPT: Duration = Duration::from_secs(10 * 60);
 
 /// The repo's latest release from github.com's pages, not the API (used while the API limits
 /// this network): `releases/latest` redirects to the release's tag, or to the release list
-/// when there is none, and `releases/expanded_assets/<tag>` lists its downloads with their
+/// when there is none (whose newest entry, a pre-release, is taken then, as [`latest`] does), and `releases/expanded_assets/<tag>` lists its downloads with their
 /// SHA-256. The pages give no exact sizes, so the assets' size is 0 (checked as they come).
 fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
     type Kept = std::collections::HashMap<String, (Instant, Option<Release>)>;
@@ -239,35 +279,40 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
         ureq::Error::Status(code, _) => format!("GitHub answered {code}"),
         other => other.to_string(),
     };
-    let release = match agent
+    let page = |url: &str| -> Result<String, String> {
+        let response = agent.get(url).call().map_err(failed)?;
+        let mut html = Vec::new();
+        response
+            .into_reader()
+            .take(4 * 1024 * 1024)
+            .read_to_end(&mut html)
+            .map_err(|error| error.to_string())?;
+        Ok(String::from_utf8_lossy(&html).into_owned())
+    };
+    let raw = match agent
         .get(&format!("https://github.com/{repo}/releases/latest"))
         .call()
     {
         Ok(response) if (300..400).contains(&response.status()) => {
             match response.header("location").and_then(tag_of_location) {
-                None => None,
-                Some(raw) => {
-                    let page = agent
-                        .get(&format!(
-                            "https://github.com/{repo}/releases/expanded_assets/{raw}"
-                        ))
-                        .call()
-                        .map_err(failed)?;
-                    let mut html = Vec::new();
-                    page.into_reader()
-                        .take(4 * 1024 * 1024)
-                        .read_to_end(&mut html)
-                        .map_err(|error| error.to_string())?;
-                    Some(Release {
-                        tag: percent_decode(raw),
-                        assets: assets_of_page(&String::from_utf8_lossy(&html)),
-                    })
-                }
+                Some(raw) => Some(raw.to_owned()),
+                // No full release: the list page, newest first, has the pre-releases (#350).
+                None => newest_tag_of_page(&page(&format!("https://github.com/{repo}/releases"))?)
+                    .map(str::to_owned),
             }
         }
         Ok(response) => return Err(format!("GitHub answered {}", response.status())),
         Err(ureq::Error::Status(404, _)) => None,
         Err(error) => return Err(failed(error)),
+    };
+    let release = match raw {
+        None => None,
+        Some(raw) => Some(Release {
+            assets: assets_of_page(&page(&format!(
+                "https://github.com/{repo}/releases/expanded_assets/{raw}"
+            ))?),
+            tag: percent_decode(&raw),
+        }),
     };
     kept.lock()
         .unwrap()
@@ -281,6 +326,16 @@ fn tag_of_location(location: &str) -> Option<&str> {
     let (_, rest) = location.split_once("/releases/tag/")?;
     let tag = rest.split(['?', '#', '/']).next()?;
     (!tag.is_empty()).then_some(tag)
+}
+
+/// The tag (as it is in the link) of the first release a repo's `releases` page links to: the
+/// newest, drafts not being shown. None when it lists none.
+fn newest_tag_of_page(html: &str) -> Option<&str> {
+    html.split("href=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|href| href.starts_with('/') && !href.starts_with("//"))
+        .find_map(tag_of_location)
 }
 
 /// The downloads a release's `expanded_assets` page lists: each row's
@@ -1129,6 +1184,37 @@ mod tests {
             tag_of_location("https://github.com/octocat/Hello-World/releases"),
             None
         );
+    }
+
+    #[test]
+    fn github_s_release_list_page_names_the_newest_release() {
+        // #350 while the API is limited: scarlett-layer has only pre-releases, which
+        // `releases/latest` does not lead to; its list page is newest first.
+        let html = r#"<div><a href="/jadeowaowa/scarlett-layer/releases/tag/v0.69.0-pre" class="Link--primary">v0.69.0-pre</a>
+<a href="/jadeowaowa/scarlett-layer/releases/tag/v0.69.0-pre">again</a>
+<a href="/jadeowaowa/scarlett-layer/releases/tag/v1.0.0-scarlett-layer">older</a></div>"#;
+        assert_eq!(newest_tag_of_page(html), Some("v0.69.0-pre"));
+        assert_eq!(
+            newest_tag_of_page("<p>There aren't any releases here</p>"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_repo_with_only_pre_releases_installs_the_newest_that_is_not_a_draft() {
+        // #350: scarlett-layer's releases are all pre-releases; GitHub's list is newest first.
+        let body = br#"[
+            {"tag_name":"v0.70.0-draft","draft":true,"prerelease":true,"assets":[]},
+            {"tag_name":"v0.69.0-pre","draft":false,"prerelease":true,"assets":[
+                {"name":"scarlett-layer-v0.69.0-pre-win64.zip","size":2687044,
+                 "browser_download_url":"https://github.com/o/r/releases/download/v0.69.0-pre/scarlett-layer-v0.69.0-pre-win64.zip"}]},
+            {"tag_name":"v1.0.0-scarlett-layer","draft":false,"prerelease":true,"assets":[]}
+        ]"#;
+        let release = parse_newest(body).unwrap().unwrap();
+        assert_eq!(release.tag, "v0.69.0-pre");
+        assert_eq!(release.assets.len(), 1);
+        assert_eq!(parse_newest(b"[]").unwrap(), None);
+        assert!(parse_newest(b"{}").is_err());
     }
 
     fn temp(name: &str) -> PathBuf {
