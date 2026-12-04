@@ -47,6 +47,8 @@ export default {
       "by": "Yapımcı: {authors}",
       "worksWith": "Uyumlu olduğu derlemeler",
       "noBuild": "Henüz hiçbir derleme bunu yüklemiyor",
+      "grade": "Not {grade}",
+      "gradeHint": "Topluluk mod kataloğundan. A ile D arası ne kadar doğrulanabildiğini gösterir (erişilebilir depo, yayımlanmış özetler, lisans); güvenli olup olmadığını değil.",
       "needs": "Gerekenler: {mods}",
       "installed": "Mod klasöründe",
       "open": "Sayfayı aç",
@@ -61,7 +63,18 @@ export default {
       "viper": "VIper modu",
       "leonida": "Leonida modu",
       "looseFiles": "Ayrı dosyalar",
-      "streamReplace": "Akış değiştirme"
+      "streamReplace": "Akış değiştirme",
+      "tool": "Araç",
+      "framework": "Çatı",
+      "patch": "Yama",
+      "menu": "Menü",
+      "utility": "Yardımcı program",
+      "vehicle": "Taşıt",
+      "map": "Harita",
+      "graphics": "Grafik",
+      "audio": "Ses",
+      "weapon": "Silah",
+      "character": "Karakter"
     }
   },
   "listError": {

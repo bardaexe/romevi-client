@@ -1678,11 +1678,14 @@ impl App {
                             .collect()
                     })
                     .unwrap_or_default();
+                // The Builds page's projects: a build in the mod feed is not listed as a mod.
+                let builds: Vec<String> = self.all_projects().into_iter().map(|p| p.repo).collect();
                 let ctx = self.ctx.clone();
                 let view = crate::mod_catalog::view(
                     &workspace().join("mod-catalog"),
                     refresh,
                     &installed,
+                    &builds,
                     move || ctx.request_repaint(),
                 );
                 serde_json::to_value(view).map_err(|error| error.to_string())?
