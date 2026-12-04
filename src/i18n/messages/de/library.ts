@@ -47,6 +47,8 @@ export default {
       "by": "von {authors}",
       "worksWith": "Kompatibel mit",
       "noBuild": "Noch kein Build unterstützt diese Mod",
+      "grade": "Note {grade}",
+      "gradeHint": "Aus dem Community-Modkatalog. A bis D sagt, wie gut sich die Mod prüfen lässt (erreichbares Repository, veröffentlichte Hashes, Lizenz), nicht ob sie sicher ist.",
       "needs": "Benötigt {mods}",
       "installed": "In deinem Mods-Ordner",
       "open": "Seite öffnen",
@@ -61,7 +63,18 @@ export default {
       "viper": "VIper-Mod",
       "leonida": "Leonida-Mod",
       "looseFiles": "Einzeldateien",
-      "streamReplace": "Stream-Ersetzung"
+      "streamReplace": "Stream-Ersetzung",
+      "tool": "Werkzeug",
+      "framework": "Framework",
+      "patch": "Patch",
+      "menu": "Menü",
+      "utility": "Hilfsprogramm",
+      "vehicle": "Fahrzeug",
+      "map": "Karte",
+      "graphics": "Grafik",
+      "audio": "Audio",
+      "weapon": "Waffe",
+      "character": "Figur"
     }
   },
   "listError": {

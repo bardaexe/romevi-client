@@ -1,5 +1,5 @@
 // The mod catalog for the mock launcher (src-tauri/src/mod_catalog.rs, `mod_catalog`).
-// ?catalog=empty (the default: the published catalog has no mods yet) · sample (a few entries)
+// ?catalog=empty (the default: no mods from either catalog) · sample (a few entries, two from the feed)
 // · offline (no answer, nothing cached) · newer (the index needs a newer launcher).
 
 import type { CatalogMod, CatalogRuntime, CatalogView } from "@/lib/types"
@@ -13,7 +13,46 @@ const RUNTIMES: CatalogRuntime[] = [
   { id: "viper", name: "VIper", repos: ["viper-community/viper"] },
 ]
 
-const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false }
+const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed" | "catalog" | "grade" | "thumbnail"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false, catalog: "vil", grade: null, thumbnail: null }
+
+/** Mods from the community mod catalog's feed: no runtimes, a grade. */
+const FEED: CatalogMod[] = [
+  {
+    ...base,
+    catalog: "feed",
+    grade: "A",
+    // A local picture, so the design shots don't depend on the network.
+    thumbnail: "/gta6/art/thumbs/beach.webp",
+    id: "mod-nullbrik-rageforge",
+    name: "RageForge",
+    version: "v0.4.1",
+    summary: "Explore and analyse the game's archives.",
+    authors: [{ name: "nullbrik", github: "nullbrik" }],
+    license: "LGPL-3.0",
+    source: "https://github.com/nullbrik/RageForge",
+    tags: ["tools"],
+    kind: "tool",
+    runtimes: [],
+    size: 8_123_456,
+  },
+  {
+    ...base,
+    catalog: "feed",
+    grade: "C",
+    id: "mod-sample-free-roam-menu",
+    name: "Free Roam Menu",
+    version: "",
+    summary: "A trainer menu for the PC ports, built from its source.",
+    authors: [{ name: "sample", github: "sample" }],
+    license: null,
+    source: "https://github.com/sample/free-roam-menu",
+    tags: ["scripts"],
+    kind: "menu",
+    runtimes: [],
+    delivery: "source",
+    size: 0,
+  },
+]
 
 const SAMPLE: CatalogMod[] = [
   {
@@ -96,7 +135,7 @@ export function mockCatalog(param: string | null, refresh: boolean): CatalogView
     repo: "https://github.com/dazacode/ViL-mods",
     contribute: "https://github.com/dazacode/ViL-mods/blob/main/CONTRIBUTING.md",
     runtimes: RUNTIMES,
-    mods: which === "sample" ? SAMPLE : [],
+    mods: which === "sample" ? [...SAMPLE, ...FEED] : [],
   }
   if (fetching) return { ...view, status: "loading", generated: null, runtimes: [], mods: [] }
   if (which === "offline") return { ...view, status: "offline", failed: true, generated: null, runtimes: [], mods: [] }

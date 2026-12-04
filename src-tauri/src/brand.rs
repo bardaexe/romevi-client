@@ -32,6 +32,10 @@ pub const PROJECT_SOURCES: &[(&str, &str)] = &[
 /// from `main` of github.com/dazacode/ViL-mods and publishes on GitHub Pages. The mods'
 /// icons are beside it (`mods/<id>/icon.png`).
 pub const MOD_CATALOG: &str = "https://dazacode.github.io/ViL-mods/index.json";
+/// The GTA VI mod catalog's launcher feed (github.com/dazacode/gta6-mods-catalog, its
+/// docs/FEED.md): its mods are listed on the Mods page after the catalog above (mod_catalog.rs).
+pub const MOD_FEED: &str =
+    "https://raw.githubusercontent.com/dazacode/gta6-mods-catalog/main/data/index.json";
 /// The catalog's repo, and how to add a mod to it.
 pub const MOD_CATALOG_REPO: &str = "https://github.com/dazacode/ViL-mods";
 pub const MOD_CATALOG_CONTRIBUTE: &str =

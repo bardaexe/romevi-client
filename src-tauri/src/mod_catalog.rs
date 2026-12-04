@@ -8,6 +8,9 @@
 //! benchmark's aggregate: in the background, at most every hour unless the player asks again,
 //! with `If-None-Match`, kept on disk so the page has something offline.
 //!
+//! Its mods are followed by those of the GTA VI mod catalog's feed (`brand::MOD_FEED`), read
+//! the same way: the mods only, as builds are on the Builds page.
+//!
 //! Only descriptions are read here. The files stay on their authors' pages; nothing is
 //! downloaded or installed from this module.
 
@@ -165,6 +168,13 @@ pub(crate) struct ModCard {
     pub translations: BTreeMap<String, Translation>,
     /// A DLL of this mod is in VIctory-NVIDIA's mods folder (src/mods.rs), matched by file name.
     pub installed: bool,
+    /// Where it is listed: "vil" (ViL-mods) or "feed" (the GTA VI mod catalog's feed).
+    pub catalog: &'static str,
+    /// The feed's grade, A to D: how well it can be checked (a live repo, published hashes, a
+    /// licence), not whether it is safe. None for ViL-mods.
+    pub grade: Option<String>,
+    /// A picture for the card's cover (the feed's `thumbnail`), on a GitHub image host.
+    pub thumbnail: Option<String>,
 }
 
 /// The Mods page.
@@ -256,6 +266,9 @@ fn card(entry: Entry, runtimes: &[Runtime], installed: &[String]) -> ModCard {
         icon,
         translations: entry.translations,
         installed: is_installed,
+        catalog: "vil",
+        grade: None,
+        thumbnail: None,
     }
 }
 
@@ -286,6 +299,183 @@ pub(crate) fn cards(index: &Index, installed: &[String]) -> (Vec<RuntimeCard>, V
     (runtimes, mods)
 }
 
+// --- The GTA VI mod catalog's launcher feed (brand::MOD_FEED) ------------------------------
+// Entries checked against their upstream and graded A–F on how checkable they are. Only its mods
+// are shown: builds and their launchers are on the Builds page, and an entry only for a console
+// does not run here.
+
+/// The feed format this launcher reads; another one is left unread.
+const FEED_SCHEMA: u32 = 1;
+/// The feed's kinds that are not mods: builds and their launchers, and research notes.
+const NOT_MODS: &[&str] = &["port", "launcher", "research", "guide"];
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub(crate) struct Feed {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub generated_at: Option<String>,
+    /// Kept as JSON until read one by one, as the index's mods are.
+    #[serde(default)]
+    pub entries: Vec<Value>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct FeedEntry {
+    id: String,
+    name: String,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    targets: Vec<String>,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    license: Option<String>,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    repo: Option<String>,
+    /// Set while GitHub does not serve `repo`: the code is on this copy.
+    #[serde(default)]
+    mirror: Option<String>,
+    #[serde(default)]
+    trust: Option<String>,
+    /// The repo's social preview or first README picture.
+    #[serde(default)]
+    thumbnail: Option<String>,
+    #[serde(default)]
+    artifacts: Vec<FeedArtifact>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct FeedArtifact {
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+/// `owner/name`, lowercase, of a GitHub link or of an `owner/name`; None for anything else.
+fn github_key(link: &str) -> Option<String> {
+    let path = link.trim().trim_end_matches('/').trim_end_matches(".git");
+    let path = path.strip_prefix("https://github.com/").unwrap_or(path);
+    let mut parts = path.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    (parts.next().is_none() && !owner.is_empty() && !name.is_empty() && !owner.contains(':'))
+        .then(|| format!("{owner}/{name}").to_lowercase())
+}
+
+/// The hosts a feed picture may come from: GitHub's own (the window's img-src allows them).
+const PICTURE_HOSTS: &[&str] = &[
+    "raw.githubusercontent.com",
+    "repository-images.githubusercontent.com",
+    "user-images.githubusercontent.com",
+];
+
+/// A feed picture the window may load: https on one of `PICTURE_HOSTS`.
+fn picture(url: Option<String>) -> Option<String> {
+    let url = https(url)?;
+    let host = url["https://".len()..].split(['/', '?', '#']).next()?;
+    (PICTURE_HOSTS.contains(&host) && !url.contains(['"', '\'', '<', '>'])).then_some(url)
+}
+
+fn feed_card(entry: FeedEntry) -> ModCard {
+    let owner = entry
+        .repo
+        .as_deref()
+        .and_then(|repo| repo.strip_prefix("https://github.com/"))
+        .and_then(|path| path.split('/').next())
+        .filter(|owner| {
+            !owner.is_empty()
+                && owner
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .map(str::to_owned);
+    ModCard {
+        // The page opens the copy while GitHub does not serve the repo.
+        source: https(entry.mirror).or_else(|| https(entry.repo)),
+        // The first file is the one to take (archives and programs lead).
+        size: entry.artifacts.first().and_then(|a| a.size).unwrap_or(0),
+        delivery: if entry.artifacts.is_empty() {
+            "source"
+        } else {
+            "files"
+        },
+        id: entry.id,
+        name: entry.name,
+        version: entry.version.unwrap_or_default(),
+        summary: entry.summary.unwrap_or_default(),
+        authors: owner
+            .clone()
+            .map(|name| {
+                vec![Author {
+                    github: Some(name.clone()),
+                    name,
+                }]
+            })
+            .unwrap_or_default(),
+        license: entry.license,
+        tags: Some(entry.category)
+            .filter(|c| !c.is_empty())
+            .into_iter()
+            .collect(),
+        kind: entry.kind,
+        language: None,
+        runtimes: Vec::new(),
+        requires: Vec::new(),
+        // The author's GitHub picture, as the Builds page shows a project's.
+        icon: owner
+            .as_ref()
+            .map(|owner| format!("https://github.com/{owner}.png?size=80")),
+        thumbnail: picture(entry.thumbnail),
+        translations: BTreeMap::new(),
+        installed: false,
+        catalog: "feed",
+        grade: entry.trust,
+    }
+}
+
+/// The feed's mods the page shows: verified, graded A to D, for a PC, not a build (`builds`:
+/// the projects' and the runtimes' `owner/name`, lowercase) and not already listed from ViL-mods
+/// (`listed`). Best grade first, then by name.
+pub(crate) fn feed_cards(feed: &Feed, builds: &[String], listed: &[ModCard]) -> Vec<ModCard> {
+    let taken: Vec<String> = listed
+        .iter()
+        .filter_map(|m| m.source.as_deref().and_then(github_key))
+        .collect();
+    let mut mods: Vec<ModCard> = feed
+        .entries
+        .iter()
+        .filter_map(|v| serde_json::from_value::<FeedEntry>(v.clone()).ok())
+        .filter(|e| !e.id.is_empty() && !e.name.trim().is_empty() && e.status == "verified")
+        .filter(|e| matches!(e.trust.as_deref(), Some("A" | "B" | "C" | "D")))
+        .filter(|e| e.targets.iter().any(|t| t == "pc" || t == "pc-port"))
+        .filter(|e| !NOT_MODS.contains(&e.kind.as_str()))
+        .filter(|e| {
+            !e.repo
+                .as_deref()
+                .and_then(github_key)
+                .is_some_and(|key| builds.contains(&key) || taken.contains(&key))
+        })
+        .map(feed_card)
+        .collect();
+    mods.sort_by(|a, b| {
+        a.grade
+            .cmp(&b.grade)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    mods
+}
+
+fn parse_feed(bytes: &[u8]) -> Option<Feed> {
+    let feed: Feed = serde_json::from_slice(bytes).ok()?;
+    (feed.schema_version == FEED_SCHEMA).then_some(feed)
+}
+
 /// An index this launcher reads, or Err(true) for one that needs a newer launcher, Err(false)
 /// for something that is not an index.
 fn parse(bytes: &[u8]) -> Result<Index, bool> {
@@ -309,6 +499,22 @@ struct Store {
     fetching: bool,
     failed: bool,
     newer: bool,
+}
+
+/// The feed's copy and requests, beside the index's.
+#[derive(Default)]
+struct FeedStore {
+    loaded: bool,
+    feed: Option<Arc<Feed>>,
+    etag: Option<String>,
+    checked: u64,
+    fetching: bool,
+    failed: bool,
+}
+
+fn feed_store() -> &'static Mutex<FeedStore> {
+    static STORE: OnceLock<Mutex<FeedStore>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(FeedStore::default()))
 }
 
 fn store() -> &'static Mutex<Store> {
@@ -358,15 +564,17 @@ fn status(has_index: bool, fetching: bool, failed: bool, newer: bool) -> &'stati
     }
 }
 
-/// The Mods page. Reads the cached index from `dir` the first time; asks for a newer one in the
-/// background when it is older than an hour, or at once with `refresh`, and calls `changed`
-/// when a new one came. Never blocks and never fails: offline, the cached copy (or none) is
-/// what there is.
+/// The Mods page. Reads the cached index and feed from `dir` the first time; asks for newer ones
+/// in the background when they are older than an hour, or at once with `refresh`, and calls
+/// `changed` when one came. Never blocks and never fails: offline, the cached copies (or none)
+/// are what there is. `builds` is the repos of the projects on the Builds page, left out of the
+/// feed's mods.
 pub(crate) fn view(
     dir: &Path,
     refresh: bool,
     installed: &[String],
-    changed: impl Fn() + Send + 'static,
+    builds: &[String],
+    changed: impl Fn() + Send + Clone + 'static,
 ) -> CatalogView {
     let mut s = store().lock().unwrap();
     if !s.loaded {
@@ -393,19 +601,61 @@ pub(crate) fn view(
         } else {
             None
         };
-        let dir = dir.to_path_buf();
+        let (dir, changed) = (dir.to_path_buf(), changed.clone());
         std::thread::spawn(move || fetch_into(&dir, etag, changed));
     }
-    let (runtimes, mods) = s
+    let mut f = feed_store().lock().unwrap();
+    if !f.loaded {
+        f.loaded = true;
+        if let Ok(bytes) = std::fs::read(dir.join("feed.json")) {
+            f.feed = parse_feed(&bytes).map(Arc::new);
+        }
+        if let Some(meta) = std::fs::read(dir.join("feed.meta.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<CacheMeta>(&b).ok())
+        {
+            if f.feed.is_some() {
+                f.etag = meta.etag;
+            }
+            f.checked = meta.checked;
+        }
+    }
+    let feed_stale = now().saturating_sub(f.checked) >= REFRESH.as_secs();
+    if (feed_stale || refresh) && !f.fetching && !cfg!(test) {
+        f.fetching = true;
+        let etag = if f.feed.is_some() {
+            f.etag.clone()
+        } else {
+            None
+        };
+        let dir = dir.to_path_buf();
+        std::thread::spawn(move || fetch_feed_into(&dir, etag, changed));
+    }
+    let (runtimes, mut mods) = s
         .index
         .as_deref()
         .map(|index| cards(index, installed))
         .unwrap_or_default();
+    if let Some(feed) = f.feed.as_deref() {
+        // A build is never a mod: the projects, and every build a runtime names.
+        let builds: Vec<String> = builds
+            .iter()
+            .chain(runtimes.iter().flat_map(|r| r.repos.iter()))
+            .filter_map(|repo| github_key(repo))
+            .collect();
+        let more = feed_cards(feed, &builds, &mods);
+        mods.extend(more);
+    }
+    let has = s.index.is_some() || f.feed.is_some();
     CatalogView {
-        status: status(s.index.is_some(), s.fetching, s.failed, s.newer),
-        fetching: s.fetching,
-        failed: s.failed,
-        generated: s.index.as_ref().and_then(|i| i.generated.clone()),
+        status: status(has, s.fetching || f.fetching, s.failed && f.failed, s.newer),
+        fetching: s.fetching || f.fetching,
+        failed: s.failed || f.failed,
+        generated: s
+            .index
+            .as_ref()
+            .and_then(|i| i.generated.clone())
+            .or_else(|| f.feed.as_ref().and_then(|feed| feed.generated_at.clone())),
         repo: crate::brand::MOD_CATALOG_REPO,
         contribute: crate::brand::MOD_CATALOG_CONTRIBUTE,
         runtimes,
@@ -413,8 +663,41 @@ pub(crate) fn view(
     }
 }
 
+fn fetch_feed_into(dir: &PathBuf, etag: Option<String>, changed: impl Fn()) {
+    let result = fetch(crate::brand::MOD_FEED, etag.as_deref());
+    let mut f = feed_store().lock().unwrap();
+    f.fetching = false;
+    let answered = match result {
+        Fetched::New(bytes, etag) => match parse_feed(&bytes) {
+            Some(feed) => {
+                let _ = std::fs::create_dir_all(dir);
+                let _ = std::fs::write(dir.join("feed.json"), &bytes);
+                f.feed = Some(Arc::new(feed));
+                f.etag = etag;
+                true
+            }
+            None => false,
+        },
+        Fetched::Same => true,
+        Fetched::Failed => false,
+    };
+    f.failed = !answered;
+    f.checked = checked_at(answered, now());
+    let meta = CacheMeta {
+        etag: f.etag.clone(),
+        checked: f.checked,
+    };
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(
+        dir.join("feed.meta.json"),
+        serde_json::to_vec(&meta).unwrap_or_default(),
+    );
+    drop(f);
+    changed();
+}
+
 fn fetch_into(dir: &PathBuf, etag: Option<String>, changed: impl Fn()) {
-    let result = fetch(etag.as_deref());
+    let result = fetch(crate::brand::MOD_CATALOG, etag.as_deref());
     let mut s = store().lock().unwrap();
     s.fetching = false;
     let answered = match result {
@@ -457,14 +740,14 @@ enum Fetched {
     Failed,
 }
 
-/// Asks for the index through ureq, which takes the proxy from the environment (proxy.rs),
-/// like the project list.
-fn fetch(etag: Option<&str>) -> Fetched {
+/// Asks for `url` (the index or the feed) through ureq, which takes the proxy from the
+/// environment (proxy.rs), like the project list.
+fn fetch(url: &str, etag: Option<&str>) -> Fetched {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
         .user_agent(crate::brand::USER_AGENT)
         .build();
-    let mut request = agent.get(crate::brand::MOD_CATALOG);
+    let mut request = agent.get(url);
     if let Some(etag) = etag {
         request = request.set("If-None-Match", etag);
     }
@@ -627,6 +910,130 @@ mod tests {
         assert_eq!(status(false, true, false, false), "loading");
         assert_eq!(status(false, false, true, false), "offline");
         assert_eq!(status(false, false, true, true), "newer");
+    }
+
+    fn feed(entries: Vec<Value>) -> Feed {
+        let bytes = serde_json::to_vec(&json!({
+            "schema_version": 1,
+            "generated_at": "2026-12-03T00:00:00Z",
+            "note": "Slim launcher feed.",
+            "entries": entries,
+        }))
+        .unwrap();
+        parse_feed(&bytes).unwrap()
+    }
+
+    fn feed_entry(repo: &str, kind: &str, targets: &[&str], trust: &str) -> Value {
+        let name = repo.rsplit('/').next().unwrap();
+        json!({
+            "id": format!("mod-{}", repo.to_lowercase().replace('/', "-")),
+            "name": name,
+            "summary": "What it does.",
+            "kind": kind,
+            "category": "tools",
+            "targets": targets,
+            "status": "verified",
+            "license": "MIT",
+            "version": "v1.0.0",
+            "repo": format!("https://github.com/{repo}"),
+            "mirror": null,
+            "trust": trust,
+            "risk": 10,
+            "install": "download-asset",
+            "artifacts": [
+                { "url": "https://github.com/a/b/releases/download/v1/b.zip", "kind": "archive", "size": 2048, "sha256": null },
+                { "url": "https://github.com/a/b/releases/download/v1/b.md", "kind": "document", "size": 10, "sha256": null }
+            ],
+            "updated": null
+        })
+    }
+
+    #[test]
+    fn the_feed_lists_pc_mods_and_leaves_out_builds_and_consoles() {
+        let f = feed(vec![
+            feed_entry("someone/Rpf-Tool", "tool", &["pc"], "B"),
+            feed_entry("someone/Free-Cam", "menu", &["xbox", "pc-port"], "A"),
+            feed_entry("someone/A-Port", "port", &["pc-port"], "A"),
+            feed_entry("someone/Its-Launcher", "launcher", &["pc"], "A"),
+            feed_entry("someone/Notes", "research", &["pc"], "A"),
+            feed_entry("someone/Ps5-Patch", "patch", &["ps5-jailbreak"], "A"),
+            feed_entry("someone/Graded-E", "tool", &["pc"], "E"),
+            feed_entry("owner/On-The-Builds-Page", "tool", &["pc"], "A"),
+        ]);
+        let builds = vec!["owner/on-the-builds-page".to_string()];
+        let mods = feed_cards(&f, &builds, &[]);
+        let names: Vec<_> = mods.iter().map(|m| m.name.as_str()).collect();
+        // Best grade first.
+        assert_eq!(names, ["Free-Cam", "Rpf-Tool"]);
+        let cam = &mods[0];
+        assert_eq!(cam.catalog, "feed");
+        assert_eq!(cam.grade.as_deref(), Some("A"));
+        assert_eq!(
+            cam.source.as_deref(),
+            Some("https://github.com/someone/Free-Cam")
+        );
+        assert_eq!(cam.authors[0].name, "someone");
+        assert_eq!(cam.delivery, "files");
+        assert_eq!(cam.size, 2048);
+        assert_eq!(cam.version, "v1.0.0");
+        assert_eq!(
+            cam.icon.as_deref(),
+            Some("https://github.com/someone.png?size=80")
+        );
+        assert_eq!(cam.thumbnail, None);
+    }
+
+    #[test]
+    fn only_pictures_on_github_image_hosts_are_shown() {
+        let shot = "https://raw.githubusercontent.com/someone/mod/main/docs/shot.png";
+        assert_eq!(picture(Some(shot.into())).as_deref(), Some(shot));
+        let preview = "https://repository-images.githubusercontent.com/1/abc";
+        assert_eq!(picture(Some(preview.into())).as_deref(), Some(preview));
+        assert_eq!(picture(Some("https://example.com/a.png".into())), None);
+        assert_eq!(
+            picture(Some("http://raw.githubusercontent.com/a.png".into())),
+            None
+        );
+        assert_eq!(
+            picture(Some(
+                "https://raw.githubusercontent.com.evil.example/a.png".into()
+            )),
+            None
+        );
+        let mut e = feed_entry("someone/mod", "tool", &["pc"], "A");
+        e["thumbnail"] = json!(shot);
+        let mods = feed_cards(&feed(vec![e]), &[], &[]);
+        assert_eq!(mods[0].thumbnail.as_deref(), Some(shot));
+    }
+
+    #[test]
+    fn a_feed_mod_on_a_mirror_opens_the_mirror_and_one_in_vil_mods_is_not_listed_twice() {
+        let mut mirrored = feed_entry("gone/Tool", "tool", &["pc"], "C");
+        mirrored["mirror"] = json!("https://git.example.org/github/gone--Tool");
+        mirrored["artifacts"] = json!([]);
+        let f = feed(vec![
+            mirrored,
+            feed_entry("someone/mod", "tool", &["pc"], "A"),
+        ]);
+        let (_, listed) = cards(&index(vec![entry("a.cam", "Cam", "victory-dll")]), &[]);
+        let mods = feed_cards(&f, &[], &listed);
+        assert_eq!(mods.len(), 1);
+        assert_eq!(
+            mods[0].source.as_deref(),
+            Some("https://git.example.org/github/gone--Tool")
+        );
+        assert_eq!(mods[0].delivery, "source");
+    }
+
+    #[test]
+    fn github_links_and_repo_ids_match() {
+        assert_eq!(
+            github_key("https://github.com/Owner/Name/").as_deref(),
+            Some("owner/name")
+        );
+        assert_eq!(github_key("Owner/Name").as_deref(), Some("owner/name"));
+        assert_eq!(github_key("https://codeberg.org/o/p"), None);
+        assert!(parse_feed(br#"{"schema_version":2,"entries":[]}"#).is_none());
     }
 
     #[test]

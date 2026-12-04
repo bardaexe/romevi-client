@@ -83,6 +83,12 @@ export interface CatalogMod {
   translations: Record<string, { name?: string | null; summary?: string | null }>
   /** A DLL of it is in VIctory-NVIDIA's mods folder. */
   installed: boolean
+  /** Where it is listed: "vil" (ViL-mods) or "feed" (the community mod catalog's feed, after ViL-mods). */
+  catalog: "vil" | "feed"
+  /** The feed's grade, A to D: how well it can be checked, not whether it is safe. null for ViL-mods. */
+  grade: string | null
+  /** A picture for the card's cover (the feed's thumbnail), on a GitHub image host; null when there is none. */
+  thumbnail: string | null
 }
 
 /** The Mods page (mod_catalog.rs `CatalogView`). */

@@ -20,7 +20,8 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4"
 
 /**
  * Mods: the community mod catalog (src-tauri/src/mod_catalog.rs, github.com/dazacode/ViL-mods),
- * with the builds that load each mod. Only descriptions: each mod's files are on its author's
+ * with the builds that load each mod, then the mods of the community mod catalog's feed, with
+ * their grade. Only descriptions: each mod's files are on its author's
  * page, which the card opens. The local mods folder is in Settings > Mods.
  */
 export function ModsView() {
@@ -250,6 +251,18 @@ function useKindLabel() {
     leonida: () => t("library.mods.kinds.leonida"),
     "loose-files": () => t("library.mods.kinds.looseFiles"),
     "stream-replace": () => t("library.mods.kinds.streamReplace"),
+    // The feed's kinds.
+    tool: () => t("library.mods.kinds.tool"),
+    framework: () => t("library.mods.kinds.framework"),
+    patch: () => t("library.mods.kinds.patch"),
+    menu: () => t("library.mods.kinds.menu"),
+    utility: () => t("library.mods.kinds.utility"),
+    vehicle: () => t("library.mods.kinds.vehicle"),
+    map: () => t("library.mods.kinds.map"),
+    graphics: () => t("library.mods.kinds.graphics"),
+    audio: () => t("library.mods.kinds.audio"),
+    weapon: () => t("library.mods.kinds.weapon"),
+    character: () => t("library.mods.kinds.character"),
   }
   return (kind: string) => labels[kind]?.() ?? kind
 }
@@ -260,19 +273,37 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
   const kindLabel = useKindLabel()
   const installed = useInstalledRepos()
   const [iconFailed, setIconFailed] = useState(false)
+  const [coverFailed, setCoverFailed] = useState(false)
   const own = mod.translations[locale]
   const name = own?.name || mod.name
   const summary = own?.summary || mod.summary
   const runtimes = mod.runtimes.map((id) => view.runtimes.find((r) => r.id === id)).filter((r): r is CatalogRuntime => !!r)
   const needs = mod.requires.map((id) => view.mods.find((m) => m.id === id)?.name ?? id)
   const meta: React.ReactNode[] = [
+    mod.grade ? (
+      <Tooltip label={t("library.mods.card.gradeHint")}>
+        <span tabIndex={0} className="font-medium text-fg-2">
+          {t("library.mods.card.grade", { grade: mod.grade })}
+        </span>
+      </Tooltip>
+    ) : null,
     kindLabel(mod.kind),
     mod.license && mod.license !== "NOASSERTION" ? mod.license : null,
     mod.delivery === "source" ? t("library.mods.card.source") : mod.size > 0 ? <span dir="ltr">{formatBytes(mod.size)}</span> : null,
   ].filter(Boolean)
 
   return (
-    <li className="flex flex-col rounded-lg border border-line bg-fill-1 p-4">
+    <li className="flex flex-col overflow-hidden rounded-lg border border-line bg-fill-1 p-4">
+      {/* The feed's thumbnail: the repo's social preview or a README picture, shown whole. */}
+      {mod.thumbnail && !coverFailed && (
+        <img
+          src={mod.thumbnail}
+          alt=""
+          loading="lazy"
+          className="-mx-4 -mt-4 mb-4 aspect-[2/1] w-[calc(100%+2rem)] max-w-none border-b border-line bg-fill-2 object-contain"
+          onError={() => setCoverFailed(true)}
+        />
+      )}
       <div className="flex items-start gap-3">
         {mod.icon && !iconFailed ? (
           <img src={mod.icon} alt="" className="size-10 shrink-0 rounded-md bg-fill-2 object-cover" onError={() => setIconFailed(true)} />
@@ -300,7 +331,8 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
       )}
       {needs.length > 0 && <p className="mt-2 text-caption text-fg-3">{t("library.mods.card.needs", { mods: formatList(needs) })}</p>}
 
-      <div className="mt-4">
+      {/* The feed does not say which builds load a mod. */}
+      {mod.catalog === "vil" && <div className="mt-4">
         <p className="text-caption text-fg-3">{t("library.mods.card.worksWith")}</p>
         {runtimes.length === 0 ? (
           <p className="mt-2 text-caption text-fg-4">{t("library.mods.card.noBuild")}</p>
@@ -311,7 +343,7 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
             ))}
           </ul>
         )}
-      </div>
+      </div>}
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
         <p className="min-w-0 text-caption text-fg-3">{meta.map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}</p>

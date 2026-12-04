@@ -262,14 +262,20 @@ non-zero, else one "clean" line.
 
 ### Mods
 
-`src/features/library/mods-view.tsx`, from the ViL-mods catalog (`src-tauri/src/mod_catalog.rs`;
-mock `src/dev/mock-catalog.ts`, `?catalog=empty|sample|offline|newer`).
+`src/features/library/mods-view.tsx`, from the ViL-mods catalog, then the mods of the community
+mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.ts`,
+`?catalog=empty|sample|offline|newer`; `sample` ends with two feed mods).
 
 - Header with an icon-only refresh button (`size="icon-sm" variant="ghost"`).
 - Card: icon 40 px `rounded-md` (or the name's initial on `bg-fill-3`), name `text-body
   font-semibold`, version mono `text-caption text-fg-4`, authors, a two-line summary
   `text-secondary text-fg-2`, "Works with" runtime chips, then the meta line and "Open page".
-- Empty: the three-card picture (`EmptyShelf`, 176 x 120), title, line, the builds that load
+- A feed card's icon is the author's GitHub picture; with a thumbnail, the card opens with it as a
+  2:1 cover above the icon (`object-contain` on `bg-fill-2`, a `border-line` rule below).
+- A feed card has no "Works with" (the feed doesn't say); its meta line starts with the grade
+  ("Grade A", `font-medium text-fg-2`, tooltip on what the grade means). Builds in the feed are
+  not shown: they are on the Builds page.
+- Empty (no mods from either catalog): the three-card picture (`EmptyShelf`, 176 x 120), title, line, the builds that load
   mods, and the "Made a mod?" link (the page's only link to GitHub).
 - Offline: `CloudOff` icon, title, line, Retry. An old catalog adds a `text-warn` line.
 
