@@ -285,5 +285,14 @@
   "The build could not find the game's program.": "建置找不到遊戲程式。",
   "It was started with game_scarlett_master.exe from the game folder chosen in Settings, and Windows answered that the file is not there. Choose the folder that holds game_scarlett_master.exe (your own copy of the game files) and check that its drive is connected, or press Fix and verify to search the drives for it. Then press Play.": "它是用「設定」中所選遊戲資料夾裡的 game_scarlett_master.exe 啟動的，而 Windows 回報該檔案不存在。請選擇存放 game_scarlett_master.exe 的資料夾（你自己那份遊戲檔案），並確認其磁碟機已連接，或按「修復並驗證」在各磁碟機上搜尋它。然後按「開始遊戲」。",
   "Waiting for the other build to finish": "正在等待另一個建置完成",
-  "It is not waiting in the queue.": "它不在佇列中等待。"
+  "It is not waiting in the queue.": "它不在佇列中等待。",
+  "The Visual Studio Installer could not add the C++ build tools (code {code}): {reason}": "Visual Studio Installer 無法新增 C++ 建置工具（代碼 {code}）：{reason}",
+  "it refused the change because this PC does not meet one of its requirements (a restart Windows is still waiting for can cause this). Restart Windows, then press Fix and verify again. If it refuses again, open the Visual Studio Installer and press Modify on your Visual Studio: it shows what is missing.": "它拒絕了這項變更，因為這台電腦不符合它的某項需求（Windows 仍在等待的重新啟動可能造成這種情況）。請重新啟動 Windows，然後再按「修復並驗證」。如果它再次拒絕，請開啟 Visual Studio Installer，在你的 Visual Studio 上按「修改」：那裡會顯示缺少什麼。",
+  "the Visual Studio Installer is already open. Close it, then press Fix and verify again.": "Visual Studio Installer 已經開啟。請關閉它，然後再按「修復並驗證」。",
+  "Visual Studio is open. Close it, then press Fix and verify again.": "Visual Studio 已開啟。請關閉它，然後再按「修復並驗證」。",
+  "another installation is running. Let it finish (or restart Windows), then press Fix and verify again.": "另一項安裝正在進行。請等它完成（或重新啟動 Windows），然後再按「修復並驗證」。",
+  "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "變更已取消，或 Windows 的權限提示被拒絕。請再按「修復並驗證」，並在 Windows 詢問時選擇「是」。",
+  "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "該 Visual Studio 不支援此版本的 Windows。請更新 Windows，然後再按「修復並驗證」。",
+  "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "它無法連線到 Microsoft 的伺服器。請檢查網路連線，然後再按「修復並驗證」。",
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "請開啟 Visual Studio Installer，在你的 Visual Studio 上按「修改」，新增「使用 C++ 的桌面開發」，然後再按「修復並驗證」。它的記錄（%TEMP% 中的 dd_setup 檔案）會說明失敗原因。"
 }

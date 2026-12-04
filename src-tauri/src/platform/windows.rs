@@ -493,9 +493,15 @@ fn has_cpp_tools(root: &Path) -> bool {
 /// them, and then every Rust build fails with LNK1181 "cannot open input file 'kernel32.lib'"
 /// (or 'dbghelp.lib' from an incomplete SDK, #311).
 fn windows_sdk_installed() -> bool {
+    !sdk_versions_with_libs().is_empty()
+}
+
+/// The Windows SDK versions (`10.0.22621.0`) whose 64-bit libraries are on this PC
+/// (`kernel32.lib` and `dbghelp.lib` in `Lib\<version>\um\x64`), newest first.
+fn sdk_versions_with_libs() -> Vec<String> {
     // Where the SDK's installer says it put it (another drive, #303), and the usual folders.
     let registered = kits_root().map(|root| root.join("Lib"));
-    [
+    let mut versions: Vec<String> = [
         std::env::var_os("ProgramFiles(x86)"),
         std::env::var_os("ProgramFiles"),
     ]
@@ -509,12 +515,23 @@ fn windows_sdk_installed() -> bool {
     })
     .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
-    .any(|v| {
+    .filter(|v| {
         let libs = v.path().join("um").join("x64");
         ["kernel32.lib", "dbghelp.lib"]
             .iter()
             .all(|lib| libs.join(lib).is_file())
     })
+    .filter_map(|v| v.file_name().to_str().map(str::to_owned))
+    .collect();
+    newest_first(&mut versions);
+    versions
+}
+
+/// Sorts SDK versions (`10.0.26100.0`) newest first, number by number, without repeats.
+fn newest_first(versions: &mut Vec<String>) {
+    let key = |v: &String| -> Vec<u64> { v.split('.').map(|n| n.parse().unwrap_or(0)).collect() };
+    versions.sort_by_key(|v| std::cmp::Reverse(key(v)));
+    versions.dedup();
 }
 
 /// The Windows 10/11 SDK's folder as its installer registered it (`KitsRoot10`).
@@ -584,21 +601,59 @@ pub(super) fn build_tools_modify() -> Option<(PathBuf, String)> {
     let root = vs_roots()
         .into_iter()
         .find(|root| root.join("VC").is_dir() || root.join("Common7").is_dir())?;
-    Some((setup, modify_arguments(&root)))
+    let major = vs_major(&root);
+    Some((setup, modify_arguments(&root, major)))
+}
+
+/// The major version of the Visual Studio install at `root` (16 is 2019, 17 is 2022, 18 is
+/// 2026), as vswhere reports it. An install in a folder of the player's choosing
+/// (`E:\c++studios`, #342) has no version in its path.
+fn vs_major(root: &Path) -> Option<u32> {
+    let vswhere = PathBuf::from(std::env::var_os("ProgramFiles(x86)")?)
+        .join("Microsoft Visual Studio")
+        .join("Installer")
+        .join("vswhere.exe");
+    if !vswhere.is_file() {
+        return None;
+    }
+    let mut c = Command::new(vswhere);
+    c.arg("-path")
+        .arg(root)
+        .args(["-property", "installationVersion"]);
+    hide_window(&mut c);
+    let output = c.output().ok()?;
+    major_of(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// The major version in vswhere's `installationVersion` (`17.14.36310.24` is 17).
+fn major_of(text: &str) -> Option<u32> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// The Visual Studio Installer's `modify` command line for the install at `root`: the C++
 /// tools for x64 and the Windows SDK of that Visual Studio version (the 2022 one has the
-/// Windows 11 SDK, the 2019 one the Windows 10 SDK).
-fn modify_arguments(root: &Path) -> String {
+/// Windows 11 SDK, the 2019 one the Windows 10 SDK). `major` is the version vswhere gave;
+/// without it the version is read from the folder's name.
+fn modify_arguments(root: &Path, major: Option<u32>) -> String {
     let version = |name: &str| root.components().any(|c| c.as_os_str() == name);
-    // Visual Studio 2026 installs under `18` and offers the 26100 SDK, not 22621 (#303).
-    let sdk = if version("2019") {
-        "Microsoft.VisualStudio.Component.Windows10SDK.19041"
+    let major = major.or(if version("2019") {
+        Some(16)
     } else if version("18") {
-        "Microsoft.VisualStudio.Component.Windows11SDK.26100"
+        Some(18)
     } else {
-        "Microsoft.VisualStudio.Component.Windows11SDK.22621"
+        None
+    });
+    // Visual Studio 2026 installs under `18` and offers the 26100 SDK, not 22621 (#303).
+    let sdk = match major {
+        Some(v) if v <= 16 => "Microsoft.VisualStudio.Component.Windows10SDK.19041",
+        Some(v) if v >= 18 => "Microsoft.VisualStudio.Component.Windows11SDK.26100",
+        _ => "Microsoft.VisualStudio.Component.Windows11SDK.22621",
     };
     format!(
         "modify --installPath \"{}\" --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add {sdk} --passive --norestart",
@@ -615,12 +670,7 @@ fn developer_lib_links() -> bool {
     let Some(vars) = msvc_env() else {
         return true;
     };
-    let lib = vars
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("LIB"))
-        .map(|(_, value)| value.as_str())
-        .unwrap_or("");
-    let links = lib_has(lib, "kernel32.lib");
+    let links = lib_has(lib_of(&vars), "kernel32.lib");
     if !links {
         forget_msvc_env();
     }
@@ -658,12 +708,40 @@ pub(super) fn msvc_env() -> Option<Vec<(String, String)>> {
         return env.clone();
     }
     // The first install whose vcvars64.bat runs: a broken one does not hide a working one.
-    let env = vs_roots()
+    let roots: Vec<PathBuf> = vs_roots()
         .into_iter()
         .filter(|root| has_linker(root) && vcvars(root).is_file())
-        .find_map(|root| read_vcvars(&vcvars(&root)));
+        .collect();
+    let mut env = roots
+        .iter()
+        .find_map(|root| read_vcvars(&vcvars(root), None));
+    // vcvars64.bat picks the newest Windows SDK folder, also one without its libraries, while
+    // an older version has them (#208, #342: "everything is installed and it asks again").
+    // Name the version that has them, so the build links.
+    if env
+        .as_ref()
+        .is_some_and(|vars| !lib_has(lib_of(vars), "kernel32.lib"))
+    {
+        let versions = sdk_versions_with_libs();
+        if let Some(linking) = roots.iter().find_map(|root| {
+            versions.iter().find_map(|version| {
+                read_vcvars(&vcvars(root), Some(version))
+                    .filter(|vars| lib_has(lib_of(vars), "kernel32.lib"))
+            })
+        }) {
+            env = Some(linking);
+        }
+    }
     *cached = Some(env.clone());
     env
+}
+
+/// The `LIB` of a developer environment.
+fn lib_of(vars: &[(String, String)]) -> &str {
+    vars.iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("LIB"))
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("")
 }
 
 /// Reads [`msvc_env`] again next time: the C++ tools or the Windows SDK were installed
@@ -674,12 +752,25 @@ pub(super) fn forget_msvc_env() {
     *MSVC_ENV.lock().unwrap() = None;
 }
 
-fn read_vcvars(bat: &Path) -> Option<Vec<(String, String)>> {
+/// The environment `bat` sets, with the Windows SDK `sdk` (`10.0.22621.0`) when given: vcvarsall's
+/// `winsdk_version` argument. A version it does not know makes it fail, and then None.
+fn read_vcvars(bat: &Path, sdk: Option<&str>) -> Option<Vec<(String, String)>> {
     use std::os::windows::process::CommandExt;
+    // Only a version made of digits and dots reaches the command line.
+    let sdk = match sdk {
+        Some(v) if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.') => {
+            format!(" {v}")
+        }
+        Some(_) => return None,
+        None => String::new(),
+    };
     let mut c = Command::new("cmd");
-    c.raw_arg(format!("/d /c \"call \"{}\" >nul && set\"", bat.display()))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
+    c.raw_arg(format!(
+        "/d /c \"call \"{}\"{sdk} >nul && set\"",
+        bat.display()
+    ))
+    .stdin(Stdio::null())
+    .stderr(Stdio::null());
     hide_window(&mut c);
     let output = c.output().ok()?;
     if !output.status.success() {
@@ -934,25 +1025,48 @@ mod build_tools_tests {
     }
 
     #[test]
+    fn sdk_versions_sort_newest_first_by_number() {
+        let mut versions = vec![
+            "10.0.19041.0".to_string(),
+            "10.0.26100.0".to_string(),
+            "10.0.22621.0".to_string(),
+            "10.0.22621.0".to_string(),
+        ];
+        newest_first(&mut versions);
+        assert_eq!(versions, ["10.0.26100.0", "10.0.22621.0", "10.0.19041.0"]);
+    }
+
+    #[test]
     fn the_installer_adds_the_cpp_tools_and_the_sdk_of_that_version() {
-        let args = modify_arguments(Path::new(
-            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools",
-        ));
+        let args = modify_arguments(
+            Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools"),
+            None,
+        );
         assert!(args.starts_with(
             r#"modify --installPath "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools""#
         ));
         assert!(args.contains("--add Microsoft.VisualStudio.Component.VC.Tools.x86.x64"));
         assert!(args.contains("Windows11SDK"));
         assert!(args.contains("--passive"));
-        let old = modify_arguments(Path::new(
-            r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community",
-        ));
+        let old = modify_arguments(
+            Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community"),
+            None,
+        );
         assert!(old.contains("Windows10SDK"));
         // #303: Visual Studio 2026 installs under `18` and has the 26100 SDK.
-        let vs2026 = modify_arguments(Path::new(
-            r"C:\Program Files\Microsoft Visual Studio\18\Community",
-        ));
+        let vs2026 = modify_arguments(
+            Path::new(r"C:\Program Files\Microsoft Visual Studio\18\Community"),
+            None,
+        );
         assert!(vs2026.contains("Windows11SDK.26100"));
+        // #342: an install in a folder of the player's choosing; vswhere gives the version.
+        let own = modify_arguments(Path::new(r"E:\c++studios"), Some(18));
+        assert!(own.contains(r#"--installPath "E:\c++studios""#));
+        assert!(own.contains("Windows11SDK.26100"));
+        assert!(modify_arguments(Path::new(r"E:\c++studios"), Some(16)).contains("Windows10SDK"));
+        assert!(modify_arguments(Path::new(r"E:\c++studios"), None).contains("Windows11SDK.22621"));
+        assert_eq!(major_of("17.14.36310.24\r\n"), Some(17));
+        assert_eq!(major_of(""), None);
     }
 
     #[test]

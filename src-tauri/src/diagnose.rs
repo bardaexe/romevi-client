@@ -535,6 +535,16 @@ pub(crate) fn exe_agility_sdk(exe: &Path) -> Option<u32> {
     pe_export_u32(&std::fs::read(exe).ok()?, "D3D12SDKVersion")
 }
 
+/// Whether the Agility SDK files beside `exe` are the ones it asks for, checked, and the
+/// program exports `D3D12SDKVersion` and `D3D12SDKPath`, so the D3D12 loader uses them.
+pub(crate) fn agility_ready(exe: &Path, repo: &Path) -> bool {
+    cfg!(windows)
+        && exe
+            .parent()
+            .is_some_and(|dir| agility_ok(dir, &agility_for_exe(exe, repo)))
+        && exe_names_agility(exe)
+}
+
 /// The files to install: the project's own pinned set, else Microsoft's current one.
 #[cfg(test)]
 pub(crate) fn agility_for(repo: &Path) -> Agility {
@@ -1248,7 +1258,13 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
             }
         }
     }
-    let log_findings = from_log(check.last_log);
+    let log_findings = from_log_in(
+        check.last_log,
+        LogContext {
+            agility_in_place: check.installed && agility_ready(check.exe, check.repo_dir),
+            ..LogContext::default()
+        },
+    );
     // The files can be in place and still unused: a program that does not export the
     // Agility symbols never looks in D3D12\. Say so rather than suggesting a file copy.
     if check.installed
@@ -1334,6 +1350,11 @@ pub(crate) struct LogContext {
     /// The start's switches are the ones the project's own play script sets (its preset,
     /// unchanged by the player), so clearing them is not the advice.
     pub(crate) script_switches: bool,
+    /// The Agility SDK files beside the program are in place and checked, and the program
+    /// exports the symbols that make the D3D12 loader use them ([`agility_ready`]). A
+    /// refusal then does not come from a missing runtime, and copying the files again
+    /// cannot help (#344).
+    pub(crate) agility_in_place: bool,
 }
 
 /// What a line says when the graphics device went away (removed, reset or hung).
@@ -1355,6 +1376,7 @@ fn title_window_refused(line: &str) -> bool {
 }
 
 /// Problems the game's own output shows, read after it stopped.
+#[cfg(test)]
 pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
     from_log_in(lines, LogContext::default())
 }
@@ -1395,14 +1417,29 @@ fn from_log_ids_in<S: AsRef<str>>(
             "Unsupported bit-flag set",
         ])
     {
-        found.push((LOG_AGILITY_RUNTIME, Finding {
-            title: "The game could not load the D3D12 Agility SDK.".to_string(),
-            detail: "Fix and verify installs and checks the files the project needs, then Play again after it passes.".to_string(),
-            fix: Some(FIX_AGILITY),
-            heavy: false,
-            data: None,
-            advice: None,
-        }));
+        let finding = if context.agility_in_place {
+            // #344: the files were copied and checked before this start and the program asks
+            // for them, yet the root signature was still refused. What is left is the video
+            // driver (shader model 6.6 heaps) or a Windows too old to load the SDK.
+            Finding {
+                title: "The game still could not use the D3D12 features it needs.".to_string(),
+                detail: "The D3D12 Agility SDK files beside the program are in place and checked, so copying them again does not help. The video driver (or an old Windows 10) refused a feature the game asks for: shader model 6.6 resource heaps. The maker's driver page is opened: install the newest driver it offers, run Windows Update, then Play again.".to_string(),
+                fix: Some(FIX_DRIVER_PAGE),
+                heavy: true,
+                data: None,
+                advice: None,
+            }
+        } else {
+            Finding {
+                title: "The game could not load the D3D12 Agility SDK.".to_string(),
+                detail: "Fix and verify installs and checks the files the project needs, then Play again after it passes.".to_string(),
+                fix: Some(FIX_AGILITY),
+                heavy: false,
+                data: None,
+                advice: None,
+            }
+        };
+        found.push((LOG_AGILITY_RUNTIME, finding));
     }
     // Shader model 6.6 needs D3D12 features the Windows 10 inbox runtime may not have. The
     // Agility SDK carries them, so the same fix applies on Windows 10 as on Windows 11.
@@ -2286,6 +2323,41 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_with_the_agility_files_in_place_points_at_the_driver() {
+        // #344 (deVIant, GTX 1080 Ti): the files were copied and checked before the start
+        // (telemetry "fixes agility-dlls; Agility 1.620.2") and the refusal came again.
+        let lines = vec![
+            "host root signature refused error=The parameter is incorrect. (0x80070057)"
+                .to_string(),
+            "root signature: Unsupported bit-flag set (root signature flags c00).".to_string(),
+        ];
+        let found = from_log_ids_in(
+            &lines,
+            LogContext {
+                agility_in_place: true,
+                ..LogContext::default()
+            },
+        );
+        assert_eq!(found.len(), usize::from(cfg!(windows)));
+        if cfg!(windows) {
+            let (id, finding) = &found[0];
+            assert_eq!(*id, LOG_AGILITY_RUNTIME);
+            assert_eq!(finding.fix, Some(FIX_DRIVER_PAGE));
+            assert!(finding.detail.contains("in place and checked"));
+            assert!(!found.iter().any(|(_, f)| f.fix == Some(FIX_AGILITY)));
+        }
+    }
+
+    #[test]
+    fn agility_is_not_ready_without_its_files_or_exports() {
+        let root = temp("agility-ready");
+        let exe = root.join("victory.exe");
+        std::fs::write(&exe, b"no exports").unwrap();
+        assert!(!agility_ready(&exe, &root));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_shader_model_6_6_refusal_points_at_the_agility_sdk() {
         let lines = vec!["error: shader model 6.6 is not supported by this device".to_string()];
         let found = from_log(&lines);
@@ -2471,6 +2543,7 @@ mod tests {
             &lines,
             LogContext {
                 script_switches: true,
+                ..LogContext::default()
             },
         );
         assert_eq!(found.len(), 1);

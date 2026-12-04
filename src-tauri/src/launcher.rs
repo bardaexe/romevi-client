@@ -6546,10 +6546,18 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
             ));
         }
         if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
-            add_build_tools_parts(job, ctx, &installer, &arguments);
+            let failure = add_build_tools_parts(job, ctx, &installer, &arguments);
             have = tools::detect();
             if have.ready() {
                 return Ok(());
+            }
+            // #342: only the C++ parts are missing and Visual Studio's own installer refused
+            // to add them. winget cannot add parts to an installed Visual Studio either, so
+            // its absence is not the reason: say what the installer's code means.
+            if let Some(failure) = failure {
+                if have.git.is_some() && have.cargo.is_some() {
+                    return Err(failure);
+                }
             }
         }
     }
@@ -6626,8 +6634,14 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
 }
 
 /// Adds the missing C++ tools to the Visual Studio install on this PC with its own installer
-/// (Windows asks for permission). A failure is logged; the look-again decides.
-fn add_build_tools_parts(job: &Arc<Mutex<Job>>, ctx: &Ctx, installer: &Path, arguments: &str) {
+/// (Windows asks for permission). A failure is logged and returned as what to do; the
+/// look-again decides.
+fn add_build_tools_parts(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    installer: &Path,
+    arguments: &str,
+) -> Option<String> {
     let what = tools::BUILD_TOOLS;
     stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
     job.lock().unwrap().log.push(format!(
@@ -6643,14 +6657,68 @@ fn add_build_tools_parts(job: &Arc<Mutex<Job>>, ctx: &Ctx, installer: &Path, arg
                     "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
                 );
             }
+            None
         }
-        Ok(code) => job.lock().unwrap().log.push(format!(
-            "The Visual Studio Installer ended with code {code}."
-        )),
-        Err(error) => job.lock().unwrap().log.push(format!(
-            "Could not start the Visual Studio Installer: {error}"
-        )),
+        Ok(code) => {
+            job.lock().unwrap().log.push(format!(
+                "The Visual Studio Installer ended with code {code}."
+            ));
+            Some(vs_installer_failure(code))
+        }
+        Err(error) => {
+            job.lock().unwrap().log.push(format!(
+                "Could not start the Visual Studio Installer: {error}"
+            ));
+            None
+        }
     }
+}
+
+/// What the Visual Studio Installer's exit code means for the player, by Microsoft's table
+/// (learn.microsoft.com/visualstudio/install/use-command-line-parameters-to-install-visual-studio,
+/// "Error codes"). 5007 is "Operation was blocked - the computer does not meet the
+/// requirements" (#342).
+fn vs_installer_failure(code: i32) -> String {
+    let reason = match code {
+        5007 => msg_str!(
+            "it refused the change because this PC does not meet one of its requirements (a restart Windows is still waiting for can cause this). Restart Windows, then press Fix and verify again. If it refuses again, open the Visual Studio Installer and press Modify on your Visual Studio: it shows what is missing."
+        ),
+        1001 => msg_str!(
+            "the Visual Studio Installer is already open. Close it, then press Fix and verify again."
+        ),
+        1003 | 8006 => msg_str!(
+            "Visual Studio is open. Close it, then press Fix and verify again."
+        ),
+        1618 => msg_str!(
+            "another installation is running. Let it finish (or restart Windows), then press Fix and verify again."
+        ),
+        740 | 1602 | 5004 | -1073741510 => msg_str!(
+            "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks."
+        ),
+        8010 => msg_str!(
+            "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again."
+        ),
+        -1073720687 => msg_str!(
+            "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again."
+        ),
+        _ => msg_str!(
+            "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed."
+        ),
+    };
+    msg!("The Visual Studio Installer could not add the C++ build tools (code {code}): {reason}")
+}
+
+#[test]
+fn the_visual_studio_installers_codes_say_what_to_do() {
+    // #342: "The Visual Studio Installer ended with code 5007." was followed by "winget is
+    // not on this PC", which was not why the C++ parts stayed missing.
+    let blocked = vs_installer_failure(5007);
+    assert!(blocked.contains("code 5007"));
+    assert!(blocked.contains("Restart Windows"));
+    assert!(!blocked.contains("winget"));
+    assert!(vs_installer_failure(8006).contains("Visual Studio is open"));
+    assert!(vs_installer_failure(1618).contains("another installation"));
+    assert!(vs_installer_failure(1).contains("dd_setup"));
 }
 
 /// One winget install. "Already installed" and "restart to finish" are not failures (the
@@ -6731,7 +6799,7 @@ fn add_cpp_tools_to_visual_studio(job: &Arc<Mutex<Job>>, ctx: &Ctx) {
         return;
     }
     if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
-        add_build_tools_parts(job, ctx, &installer, &arguments);
+        let _ = add_build_tools_parts(job, ctx, &installer, &arguments);
     }
 }
 
@@ -8369,6 +8437,8 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
     }
     let context = diagnose::LogContext {
         script_switches: l.script_switches,
+        agility_in_place: project_exe(p)
+            .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
     };
     for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
