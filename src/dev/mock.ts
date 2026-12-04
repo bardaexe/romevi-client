@@ -181,6 +181,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     listing: {
       id: `mock-${index}`,
       nuked: index === 2 ? "Taken down (mock)." : null,
+      mirror: null,
       tier: index % 2 ? "tracked" : "watchlist",
       stars: 100 - index,
       commits7d: index * 3,

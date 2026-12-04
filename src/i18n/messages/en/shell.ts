@@ -63,6 +63,8 @@ export default {
     byLink: "Added by link",
     notMeasured: "Not measured yet",
     verified: "Verified",
+    /** After the fps: the project is installed from a copy of its repo on another site. */
+    mirror: "Mirror",
   },
   /** Several projects at once: the selection, its queue and "Update all". */
   bulk: {

@@ -62,6 +62,7 @@ export default {
     byLink: "Hivatkozással hozzáadva",
     notMeasured: "Még nincs mérési adat",
     verified: "Ellenőrizve",
+    mirror: "Tükör",
   },
   bulk: {
     updateAll: "Összes frissítése ({count})",

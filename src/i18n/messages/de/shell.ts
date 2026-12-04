@@ -64,7 +64,8 @@ export default {
     "installedByLink": "Installiert · per Link hinzugefügt",
     "byLink": "Per Link hinzugefügt",
     "notMeasured": "Noch nicht gemessen",
-    "verified": "Verifiziert"
+    "verified": "Verifiziert",
+    "mirror": "Spiegel"
   },
   "bulk": {
     "updateAll": "Alle aktualisieren ({count})",

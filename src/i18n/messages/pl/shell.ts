@@ -68,6 +68,7 @@ export default {
     byLink: "Dodany przez link",
     notMeasured: "Jeszcze nie zmierzono",
     verified: "Zweryfikowany",
+    mirror: "Kopia lustrzana",
   },
   job: {
     log: "Dziennik kompilacji",

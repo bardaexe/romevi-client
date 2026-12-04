@@ -236,6 +236,8 @@ export interface Project {
     id: string | null
     /** Why VIPortLive took it down, when it did. */
     nuked: string | null
+    /** A copy of the repo on another git host: installs and updates come from it while GitHub no longer has the repo. */
+    mirror: string | null
     tier: string | null
     stars: number | null
     commits7d: number | null

@@ -61,7 +61,8 @@ export default {
     "installedByLink": "نصب‌شده · افزوده‌شده با پیوند",
     "byLink": "افزوده‌شده با پیوند",
     "notMeasured": "هنوز اندازه‌گیری نشده",
-    "verified": "تأییدشده"
+    "verified": "تأییدشده",
+    "mirror": "آینه"
   },
   "bulk": {
     "updateAll": "به‌روزرسانی همه ({count})",
