@@ -67,6 +67,8 @@ fn extract_contents(
     let mut remaining = MAX_EXPANDED_BYTES;
     let mut executables = Vec::new();
     let mut bundles = Vec::new();
+    // Start scripts at the top or one folder down: read (never run) for the program they start.
+    let mut scripts = Vec::new();
     // A Cargo.toml at the top or one folder down: the ZIP holds a source tree.
     let mut manifest = false;
     for index in 0..zip.len() {
@@ -126,24 +128,41 @@ fn extract_contents(
         remaining = remaining
             .checked_sub(written)
             .ok_or_else(|| io::Error::other(msg_str!("The extracted build exceeds 8 GiB.")))?;
-        // A program: a Windows exe, a Mach-O binary or a script. Data files
-        // (dlls, rpf) are not even read for their first bytes.
-        let executable = relative
+        // A program: a Windows exe, a Mach-O binary or a script. Libraries (dlls, dylibs) start
+        // like programs but are not run (#350: scarlett-layer's `scarlett_hook.dll`), and are
+        // not even read for their first bytes.
+        let extension = relative
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-            || crate::platform::binary_kind(&output) != crate::platform::Binary::Unknown;
+            .map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+        let library = extension
+            .as_deref()
+            .is_some_and(|ext| LIBRARY_EXTENSIONS.contains(&ext));
+        let executable = extension.as_deref() == Some("exe")
+            || (!library
+                && crate::platform::binary_kind(&output) != crate::platform::Binary::Unknown);
         if executable {
             crate::platform::make_executable(&output);
             executables.push(relative);
+        } else if relative.components().count() <= 2
+            && relative.extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat")
+            })
+        {
+            scripts.push(relative);
         }
     }
     // Apple's quarantine would block a freshly unpacked game on first start.
     crate::platform::clear_quarantine(destination);
     let mut victory = executables.iter().filter(|path| is_victory(path));
     // A release's folder of programs (its tools and tests beside it): the one named like the
-    // project, when that settles it.
+    // project, else the one its own start script runs, else the one sharing a word with the
+    // project's name, when that settles it.
     let named = (!manifest && executables.len() > 1)
-        .then(|| main_program(&executables, names))
+        .then(|| {
+            main_program(&executables, names)
+                .or_else(|| started_by_script(destination, &scripts, &executables))
+                .or_else(|| sharing_a_word(&executables, names))
+        })
         .flatten();
     let chosen = match (
         victory.next(),
@@ -176,6 +195,9 @@ fn extract_contents(
     }
     Ok(chosen)
 }
+
+/// Libraries a program loads: never the program to start.
+const LIBRARY_EXTENSIONS: &[&str] = &["dll", "dylib", "so", "sys", "ocx"];
 
 /// Words in a program's name that make it a tool shipped beside the game, not the game: tests,
 /// updaters, crash reporters, setups and uninstallers, runtimes' installers.
@@ -237,17 +259,36 @@ fn name_words(name: &str) -> Vec<String> {
     words
 }
 
+/// Whether a word of a name is where its version or system starts (`v0`, `1`, `win64`).
+fn ends_name(word: &str) -> bool {
+    let versioned = word.starts_with(|c: char| c.is_ascii_digit())
+        || (word.starts_with('v') && word[1..].starts_with(|c: char| c.is_ascii_digit()));
+    versioned || NAME_ENDS.contains(&word)
+}
+
 /// A project name squashed to its letters and digits, without a version or system after it.
 fn product(name: &str) -> String {
     name.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_ascii_lowercase)
-        .take_while(|word| {
-            let versioned = word.starts_with(|c: char| c.is_ascii_digit())
-                || (word.starts_with('v') && word[1..].starts_with(|c: char| c.is_ascii_digit()));
-            !versioned && !NAME_ENDS.contains(&word.as_str())
-        })
+        .take_while(|word| !ends_name(word))
         .collect()
+}
+
+/// A program's file name without its extension.
+fn stem(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Whether a program is a tool shipped beside the game (see [`TOOL_WORDS`]).
+fn is_tool(path: &Path) -> bool {
+    // Inno Setup's uninstaller is `unins000`.
+    name_words(&stem(path))
+        .iter()
+        .any(|word| TOOL_WORDS.contains(&word.as_str()) || word.starts_with("unins"))
 }
 
 /// The program to start among several in a release (`executables`, relative to its top):
@@ -261,22 +302,7 @@ pub(crate) fn main_program(executables: &[PathBuf], names: &[&str]) -> Option<Pa
         .map(|name| product(name))
         .filter(|name| name.len() >= 3)
         .collect();
-    let stem = |path: &PathBuf| {
-        path.file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
-    };
-    let programs: Vec<&PathBuf> = executables
-        .iter()
-        .filter(|path| {
-            let words = name_words(&stem(path));
-            // Inno Setup's uninstaller is `unins000`.
-            !words
-                .iter()
-                .any(|word| TOOL_WORDS.contains(&word.as_str()) || word.starts_with("unins"))
-        })
-        .collect();
+    let programs: Vec<&PathBuf> = executables.iter().filter(|path| !is_tool(path)).collect();
     if let [only] = programs.as_slice() {
         return Some((*only).clone());
     }
@@ -314,6 +340,132 @@ pub(crate) fn main_program(executables: &[PathBuf], names: &[&str]) -> Option<Pa
         .as_slice()
     {
         [only] => Some((**only).clone()),
+        _ => None,
+    }
+}
+
+/// The one program a release's own start scripts (`.cmd`, `.bat`, at its top or one folder down)
+/// run, relative to its top (#349, #351: AnyXboxSeries' `Start-SignalRun.cmd` starts
+/// `bin\wsx_bootstrap.exe`, beside `bin\wsx_graphics_probe.exe`). The scripts are read, never
+/// run. None when they name none of its programs, or several.
+fn started_by_script(
+    destination: &Path,
+    scripts: &[PathBuf],
+    executables: &[PathBuf],
+) -> Option<PathBuf> {
+    let key = |path: &Path| {
+        path.to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+    };
+    let mut found: Vec<&PathBuf> = Vec::new();
+    for script in scripts {
+        let full = destination.join(script);
+        if !full
+            .metadata()
+            .is_ok_and(|metadata| metadata.len() <= 128 * 1024)
+        {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&full) else {
+            continue;
+        };
+        let folder = script.parent().unwrap_or(Path::new(""));
+        for named in script_programs(&String::from_utf8_lossy(&bytes)) {
+            let wanted = key(&folder.join(&named));
+            if let Some(exe) = executables.iter().find(|exe| key(exe) == wanted) {
+                if !found.contains(&exe) {
+                    found.push(exe);
+                }
+            }
+        }
+    }
+    match found.as_slice() {
+        [only] => Some((*only).clone()),
+        _ => None,
+    }
+}
+
+/// The `.exe` paths a batch script names, relative to its own folder and with `/` between
+/// folders: `"%~dp0bin\game.exe"` and `.\game.exe` are `bin/game.exe` and `game.exe`. Comments,
+/// other variables and paths that leave the folder are skipped.
+fn script_programs(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_start().trim_start_matches('@');
+        let lower = line.to_ascii_lowercase();
+        if lower == "rem" || lower.starts_with("rem ") || lower.starts_with("::") {
+            continue;
+        }
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(".exe") {
+            let end = from + at + 4;
+            from = end;
+            // `.exe.config` or `.exes` is not a program's name.
+            if lower[end..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+            {
+                continue;
+            }
+            let start = lower[..end]
+                .rfind(|c: char| {
+                    matches!(
+                        c,
+                        '"' | '\'' | ' ' | '\t' | '=' | '(' | '>' | '<' | '|' | '&'
+                    )
+                })
+                .map_or(0, |at| at + 1);
+            let mut path = lower[start..end].to_owned();
+            for prefix in ["%~dp0", "%cd%"] {
+                if let Some(rest) = path.strip_prefix(prefix) {
+                    path = rest.to_owned();
+                }
+            }
+            let path = path.replace('\\', "/");
+            let mut path = path.as_str();
+            loop {
+                let rest = path.trim_start_matches('/');
+                let rest = rest.strip_prefix("./").unwrap_or(rest);
+                if rest == path {
+                    break;
+                }
+                path = rest;
+            }
+            if path.is_empty()
+                || path.contains(['%', ':'])
+                || path.split('/').any(|part| part == "..")
+            {
+                continue;
+            }
+            found.push(path.to_owned());
+        }
+    }
+    found
+}
+
+/// Last, when no program is named like the project: the one program whose name shares a word of
+/// four letters or more with the project's (#350: scarlett-layer's `scarlett_studio.exe`, beside
+/// its `loader.exe`). Tools are left out. None when no program does, or several do.
+fn sharing_a_word(executables: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    let words: Vec<String> = names
+        .iter()
+        .flat_map(|name| {
+            name_words(name)
+                .into_iter()
+                .take_while(|word| !ends_name(word))
+        })
+        .filter(|word| word.len() >= 4)
+        .collect();
+    let matching: Vec<&PathBuf> = executables
+        .iter()
+        .filter(|path| !is_tool(path))
+        .filter(|path| {
+            name_words(&stem(path))
+                .iter()
+                .any(|word| words.contains(word))
+        })
+        .collect();
+    match matching.as_slice() {
+        [only] => Some((*only).clone()),
         _ => None,
     }
 }
@@ -528,6 +680,119 @@ mod tests {
         // Two front ends named like it are still two.
         assert_eq!(
             main_program(&paths(&["FooLauncher.exe", "Foo-gui.exe"]), &["Foo"]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_batch_scripts_programs_are_read_relative_to_its_folder() {
+        let text = [
+            r"@rem runs bin\old.exe",
+            r":: tools\other.exe",
+            "@echo off",
+            r#"set "WSX_BOOTSTRAP=%~dp0bin\wsx_bootstrap.exe""#,
+            r#"start "" "%WSX_BOOTSTRAP%" --sample"#,
+            r".\Game.EXE -windowed",
+            "copy game.exe.config backup",
+            r"%~dp0..\outside.exe",
+            r"%APPDATA%\x\elsewhere.exe",
+            r"C:\Windows\notepad.exe",
+        ]
+        .join("\r\n");
+        assert_eq!(
+            script_programs(&text),
+            ["bin/wsx_bootstrap.exe", "game.exe"]
+        );
+    }
+
+    #[test]
+    fn a_release_whose_programs_are_not_named_like_it_starts_the_one_its_script_or_name_says() {
+        let root =
+            std::env::temp_dir().join(format!("vilauncher-build-zip-named-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let options = zip::write::SimpleFileOptions::default();
+        let zip = |name: &str, files: &[(&str, &[u8])]| {
+            let archive = root.join(name);
+            let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());
+            for (file, bytes) in files {
+                writer.start_file(*file, options).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            writer.finish().unwrap();
+            archive
+        };
+        // AnyXboxSeries v0.3.1 (#349, #351): two programs in bin\, and the start script the
+        // README tells the player to double-click.
+        let script: &[u8] = b"@echo off\r\nset \"WSX_BOOTSTRAP=%~dp0bin\\wsx_bootstrap.exe\"\r\nif not exist \"%WSX_BOOTSTRAP%\" exit /b 1\r\nstart \"\" \"%WSX_BOOTSTRAP%\" --sample\r\n";
+        let any = zip(
+            "any.zip",
+            &[
+                ("bin/d3d12_xs.dll", b"MZ"),
+                ("bin/wsx_bootstrap.exe", b"MZ"),
+                ("bin/wsx_graphics_probe.exe", b"MZ"),
+                ("README.md", b"# AnyXboxSeries"),
+                ("Start-SignalRun.cmd", script),
+            ],
+        );
+        assert_eq!(
+            extract(
+                &any,
+                &root.join("any"),
+                &[
+                    "anyxboxseries",
+                    "AnyXboxSeries",
+                    "AnyXboxSeries-v0.3.1-win-x64.zip"
+                ]
+            )
+            .unwrap(),
+            Extracted::Program(PathBuf::from("bin/wsx_bootstrap.exe"))
+        );
+        // Without the script nothing says which of the two to start.
+        let bare = zip(
+            "bare.zip",
+            &[
+                ("bin/wsx_bootstrap.exe", b"MZ"),
+                ("bin/wsx_graphics_probe.exe", b"MZ"),
+            ],
+        );
+        assert!(extract(&bare, &root.join("bare"), &["AnyXboxSeries"]).is_err());
+        // scarlett-layer v0.69.0-pre (#350): its studio, its loader and its tests.
+        let layer = zip(
+            "layer.zip",
+            &[
+                ("loader.exe", b"MZ"),
+                ("scarlett_studio.exe", b"MZ"),
+                ("scarlett_hook.dll", b"MZ"),
+                ("titles/scarlett_tests/scarlett_tests.exe", b"MZ"),
+                ("README.txt", b"Launch scarlett_studio.exe"),
+            ],
+        );
+        assert_eq!(
+            extract(
+                &layer,
+                &root.join("layer"),
+                &[
+                    "scarlett-layer",
+                    "scarlett-layer",
+                    "scarlett-layer-v0.69.0-pre-win64.zip"
+                ]
+            )
+            .unwrap(),
+            Extracted::Program(PathBuf::from("scarlett_studio.exe"))
+        );
+        fs::remove_dir_all(root).unwrap();
+        // Two programs sharing a word with the project's name are still two.
+        assert_eq!(
+            sharing_a_word(
+                &paths(&["scarlett_studio.exe", "scarlett_viewer.exe"]),
+                &["scarlett-layer"]
+            ),
+            None
+        );
+        // Short words (`any`) and a download's version and system words do not count.
+        assert_eq!(
+            sharing_a_word(&paths(&["any.exe", "win64.exe"]), &["Any-v1-win64.zip"]),
             None
         );
     }
