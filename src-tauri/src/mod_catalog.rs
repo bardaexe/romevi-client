@@ -173,6 +173,8 @@ pub(crate) struct ModCard {
     /// The feed's grade, A to D: how well it can be checked (a live repo, published hashes, a
     /// licence), not whether it is safe. None for ViL-mods.
     pub grade: Option<String>,
+    /// A picture for the card's cover (the feed's `thumbnail`), on a GitHub image host.
+    pub thumbnail: Option<String>,
 }
 
 /// The Mods page.
@@ -266,6 +268,7 @@ fn card(entry: Entry, runtimes: &[Runtime], installed: &[String]) -> ModCard {
         installed: is_installed,
         catalog: "vil",
         grade: None,
+        thumbnail: None,
     }
 }
 
@@ -342,6 +345,9 @@ struct FeedEntry {
     mirror: Option<String>,
     #[serde(default)]
     trust: Option<String>,
+    /// The repo's social preview or first README picture.
+    #[serde(default)]
+    thumbnail: Option<String>,
     #[serde(default)]
     artifacts: Vec<FeedArtifact>,
 }
@@ -362,13 +368,32 @@ fn github_key(link: &str) -> Option<String> {
         .then(|| format!("{owner}/{name}").to_lowercase())
 }
 
+/// The hosts a feed picture may come from: GitHub's own (the window's img-src allows them).
+const PICTURE_HOSTS: &[&str] = &[
+    "raw.githubusercontent.com",
+    "repository-images.githubusercontent.com",
+    "user-images.githubusercontent.com",
+];
+
+/// A feed picture the window may load: https on one of `PICTURE_HOSTS`.
+fn picture(url: Option<String>) -> Option<String> {
+    let url = https(url)?;
+    let host = url["https://".len()..].split(['/', '?', '#']).next()?;
+    (PICTURE_HOSTS.contains(&host) && !url.contains(['"', '\'', '<', '>'])).then_some(url)
+}
+
 fn feed_card(entry: FeedEntry) -> ModCard {
     let owner = entry
         .repo
         .as_deref()
         .and_then(|repo| repo.strip_prefix("https://github.com/"))
         .and_then(|path| path.split('/').next())
-        .filter(|owner| !owner.is_empty())
+        .filter(|owner| {
+            !owner.is_empty()
+                && owner
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
         .map(str::to_owned);
     ModCard {
         // The page opens the copy while GitHub does not serve the repo.
@@ -385,6 +410,7 @@ fn feed_card(entry: FeedEntry) -> ModCard {
         version: entry.version.unwrap_or_default(),
         summary: entry.summary.unwrap_or_default(),
         authors: owner
+            .clone()
             .map(|name| {
                 vec![Author {
                     github: Some(name.clone()),
@@ -401,7 +427,11 @@ fn feed_card(entry: FeedEntry) -> ModCard {
         language: None,
         runtimes: Vec::new(),
         requires: Vec::new(),
-        icon: None,
+        // The author's GitHub picture, as the Builds page shows a project's.
+        icon: owner
+            .as_ref()
+            .map(|owner| format!("https://github.com/{owner}.png?size=80")),
+        thumbnail: picture(entry.thumbnail),
         translations: BTreeMap::new(),
         installed: false,
         catalog: "feed",
@@ -946,6 +976,34 @@ mod tests {
         assert_eq!(cam.delivery, "files");
         assert_eq!(cam.size, 2048);
         assert_eq!(cam.version, "v1.0.0");
+        assert_eq!(
+            cam.icon.as_deref(),
+            Some("https://github.com/someone.png?size=80")
+        );
+        assert_eq!(cam.thumbnail, None);
+    }
+
+    #[test]
+    fn only_pictures_on_github_image_hosts_are_shown() {
+        let shot = "https://raw.githubusercontent.com/someone/mod/main/docs/shot.png";
+        assert_eq!(picture(Some(shot.into())).as_deref(), Some(shot));
+        let preview = "https://repository-images.githubusercontent.com/1/abc";
+        assert_eq!(picture(Some(preview.into())).as_deref(), Some(preview));
+        assert_eq!(picture(Some("https://example.com/a.png".into())), None);
+        assert_eq!(
+            picture(Some("http://raw.githubusercontent.com/a.png".into())),
+            None
+        );
+        assert_eq!(
+            picture(Some(
+                "https://raw.githubusercontent.com.evil.example/a.png".into()
+            )),
+            None
+        );
+        let mut e = feed_entry("someone/mod", "tool", &["pc"], "A");
+        e["thumbnail"] = json!(shot);
+        let mods = feed_cards(&feed(vec![e]), &[], &[]);
+        assert_eq!(mods[0].thumbnail.as_deref(), Some(shot));
     }
 
     #[test]

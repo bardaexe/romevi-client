@@ -13,7 +13,7 @@ const RUNTIMES: CatalogRuntime[] = [
   { id: "viper", name: "VIper", repos: ["viper-community/viper"] },
 ]
 
-const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed" | "catalog" | "grade"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false, catalog: "vil", grade: null }
+const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed" | "catalog" | "grade" | "thumbnail"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false, catalog: "vil", grade: null, thumbnail: null }
 
 /** Mods from the community mod catalog's feed: no runtimes, a grade. */
 const FEED: CatalogMod[] = [
@@ -21,6 +21,8 @@ const FEED: CatalogMod[] = [
     ...base,
     catalog: "feed",
     grade: "A",
+    // A local picture, so the design shots don't depend on the network.
+    thumbnail: "/gta6/art/thumbs/beach.webp",
     id: "mod-nullbrik-rageforge",
     name: "RageForge",
     version: "v0.4.1",

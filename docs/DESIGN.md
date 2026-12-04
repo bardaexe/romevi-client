@@ -270,6 +270,8 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 - Card: icon 40 px `rounded-md` (or the name's initial on `bg-fill-3`), name `text-body
   font-semibold`, version mono `text-caption text-fg-4`, authors, a two-line summary
   `text-secondary text-fg-2`, "Works with" runtime chips, then the meta line and "Open page".
+- A feed card's icon is the author's GitHub picture; with a thumbnail, the card opens with it as a
+  2:1 cover above the icon (`object-contain` on `bg-fill-2`, a `border-line` rule below).
 - A feed card has no "Works with" (the feed doesn't say); its meta line starts with the grade
   ("Grade A", `font-medium text-fg-2`, tooltip on what the grade means). Builds in the feed are
   not shown: they are on the Builds page.

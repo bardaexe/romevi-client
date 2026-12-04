@@ -273,6 +273,7 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
   const kindLabel = useKindLabel()
   const installed = useInstalledRepos()
   const [iconFailed, setIconFailed] = useState(false)
+  const [coverFailed, setCoverFailed] = useState(false)
   const own = mod.translations[locale]
   const name = own?.name || mod.name
   const summary = own?.summary || mod.summary
@@ -292,7 +293,17 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
   ].filter(Boolean)
 
   return (
-    <li className="flex flex-col rounded-lg border border-line bg-fill-1 p-4">
+    <li className="flex flex-col overflow-hidden rounded-lg border border-line bg-fill-1 p-4">
+      {/* The feed's thumbnail: the repo's social preview or a README picture, shown whole. */}
+      {mod.thumbnail && !coverFailed && (
+        <img
+          src={mod.thumbnail}
+          alt=""
+          loading="lazy"
+          className="-mx-4 -mt-4 mb-4 aspect-[2/1] w-[calc(100%+2rem)] max-w-none border-b border-line bg-fill-2 object-contain"
+          onError={() => setCoverFailed(true)}
+        />
+      )}
       <div className="flex items-start gap-3">
         {mod.icon && !iconFailed ? (
           <img src={mod.icon} alt="" className="size-10 shrink-0 rounded-md bg-fill-2 object-cover" onError={() => setIconFailed(true)} />

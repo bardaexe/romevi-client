@@ -87,6 +87,8 @@ export interface CatalogMod {
   catalog: "vil" | "feed"
   /** The feed's grade, A to D: how well it can be checked, not whether it is safe. null for ViL-mods. */
   grade: string | null
+  /** A picture for the card's cover (the feed's thumbnail), on a GitHub image host; null when there is none. */
+  thumbnail: string | null
 }
 
 /** The Mods page (mod_catalog.rs `CatalogView`). */
