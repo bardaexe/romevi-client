@@ -53,6 +53,11 @@ const REQUIRED: &[&str] = &[
 pub(crate) struct Listing {
     pub id: Option<String>,
     pub nuked: Option<String>,
+    /// A copy of the repository on another git host (the list's `mirror`), as a clone link.
+    /// While the GitHub repo is gone, installs and updates come from it and the project is not
+    /// marked down.
+    #[serde(default)]
+    pub mirror: Option<String>,
     pub tier: Option<String>,
     pub stars: Option<u64>,
     pub commits7d: Option<u64>,
@@ -113,7 +118,16 @@ impl Project {
             || rust_install(&self.repo).is_some_and(|install| !install.victory)
     }
 
+    /// Whether GitHub no longer has the repo: taken down, or only on a mirror now. Its releases
+    /// are not looked for there.
+    fn off_github(&self) -> bool {
+        self.listing.nuked.is_some() || self.listing.mirror.is_some()
+    }
+
     fn web_url(&self) -> String {
+        if let Some(mirror) = &self.listing.mirror {
+            return mirror.clone();
+        }
         if self.repo.contains("://") {
             repo_link_parts(&self.repo).0.to_owned()
         } else {
@@ -122,6 +136,9 @@ impl Project {
     }
 
     fn clone_url(&self) -> String {
+        if let Some(mirror) = &self.listing.mirror {
+            return mirror.clone();
+        }
         if self.repo.contains("://") {
             repo_link_parts(&self.repo).0.to_owned()
         } else {
@@ -1683,7 +1700,7 @@ fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
             ready: true,
         });
     }
-    if p.listing.nuked.is_some() || p.local_exe.is_some() {
+    if p.off_github() || p.local_exe.is_some() {
         return None;
     }
     let repo = release::github_repo(&p.repo)?;
@@ -1703,7 +1720,7 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
     let play = project_exe(p).ok();
     let say = |line: String| job.lock().unwrap().log.push(line);
     let mut program = own_launcher::installed(&target, play.as_deref());
-    let online = (p.listing.nuked.is_none() && p.local_exe.is_none())
+    let online = (!p.off_github() && p.local_exe.is_none())
         .then(|| release::github_repo(&p.repo))
         .flatten();
     if let Some(repo) = online {
@@ -1817,7 +1834,7 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             built: std::fs::read_to_string(built_file(&p.repo))
                 .ok()
                 .map(|s| s.trim().to_string()),
-            remote: if p.listing.nuked.is_some() {
+            remote: if p.off_github() {
                 None
             } else if let Some(source) = &record.source {
                 crate::download::current_tag(source)
@@ -1854,7 +1871,11 @@ const TAKEN_DOWN_NOTE: &str = "Its repository was taken down after a DMCA notice
 /// unless the list already says why they are down.
 fn mark_taken_down(projects: &mut [Project], gone: &std::collections::BTreeSet<String>) {
     for p in projects {
-        if p.listing.nuked.is_none() && gone.contains(&project_key(&p.repo)) {
+        // A project with a mirror is downloaded from it, whatever GitHub answered.
+        if p.listing.nuked.is_none()
+            && p.listing.mirror.is_none()
+            && gone.contains(&project_key(&p.repo))
+        {
             p.listing.nuked = Some(TAKEN_DOWN_NOTE.into());
         }
     }
@@ -2635,10 +2656,17 @@ fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, Stri
                 return None;
             }
             let missing = e["stats"]["missing"].as_bool() == Some(true);
+            // A copy on another git host, while the GitHub repo is gone: installed and updated
+            // from there, so the project is not marked down.
+            let mirror = e["mirror"]
+                .as_str()
+                .and_then(feed_repo)
+                .filter(|link| link.contains("://"));
             let nuked = e["nuked"]
                 .as_object()
                 .map(|_| clean_text(e["nuked"]["note"].as_str().unwrap_or("Taken down")))
-                .or_else(|| missing.then(|| MISSING_NOTE.to_owned()));
+                .or_else(|| missing.then(|| MISSING_NOTE.to_owned()))
+                .filter(|_| mirror.is_none());
             if nuked.is_none() && e["stats"]["archived"].as_bool() == Some(true) {
                 return None;
             }
@@ -2663,6 +2691,7 @@ fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, Stri
                     id: e["id"].as_str().map(str::to_string),
                     // `nuked` is an object (a note on the takedown) when the project was taken down.
                     nuked,
+                    mirror,
                     tier: e["tier"].as_str().map(str::to_string),
                     stars: e["stats"]["stars"].as_u64(),
                     commits7d: e["stats"]["commits7d"].as_u64(),
@@ -3474,12 +3503,15 @@ fn install(
     } else if dir.join(".git").is_dir() {
         stage(job, ctx, msg_str!("Downloading the new version"));
         let refspec = p.branch.clone().unwrap_or_else(|| "HEAD".into());
+        // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
+        // it was cloned from. The remote is left as it is, for when GitHub has it again.
+        let from = p.listing.mirror.clone().unwrap_or_else(|| "origin".into());
         run_download(
             job,
             ctx,
             || {
                 let mut c = tools::git();
-                c.args(["fetch", "--depth", "1", "origin", &refspec])
+                c.args(["fetch", "--depth", "1", &from, &refspec])
                     .current_dir(&dir);
                 c
             },
@@ -5180,6 +5212,9 @@ fn a_taken_down_or_missing_project_stays_in_the_list_marked_down() {
           "stats": { "missing": true, "archived": false } },
         { "repo": "owner/missing", "name": "Missing", "stats": { "missing": true } },
         { "repo": "owner/archived", "name": "Archived", "stats": { "archived": true } },
+        { "repo": "owner/mirrored", "name": "Mirrored",
+          "stats": { "missing": true, "missingStatus": 451 },
+          "mirror": "git.example.org/github/owner--mirrored", "nuked": null },
     ]});
     let list = parse_list("VIPortLive", &body).unwrap();
     let note = |repo: &str| {
@@ -5195,6 +5230,19 @@ fn a_taken_down_or_missing_project_stays_in_the_list_marked_down() {
     assert_eq!(note("owner/missing"), Some(Some(MISSING_NOTE.into())));
     // An archived repo still downloads, but the list leaves it out as before.
     assert_eq!(note("owner/archived"), None);
+    // Gone from GitHub but mirrored: listed as available, cloned and linked from the mirror.
+    assert_eq!(note("owner/mirrored"), Some(None));
+    let mirrored = list.iter().find(|p| p.repo == "owner/mirrored").unwrap();
+    let link = "https://git.example.org/github/owner--mirrored";
+    assert_eq!(mirrored.listing.mirror.as_deref(), Some(link));
+    assert_eq!(mirrored.clone_url(), link);
+    assert_eq!(mirrored.web_url(), link);
+    assert!(mirrored.off_github());
+    // A download that found the GitHub repo gone does not mark a mirrored project down.
+    let mut projects = vec![mirrored.clone()];
+    let gone = [project_key("owner/mirrored")].into_iter().collect();
+    mark_taken_down(&mut projects, &gone);
+    assert!(projects[0].listing.nuked.is_none());
 }
 
 #[test]

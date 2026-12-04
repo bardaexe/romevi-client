@@ -62,6 +62,7 @@ export default {
     byLink: "通过链接添加",
     notMeasured: "尚未测量",
     verified: "已验证",
+    mirror: "镜像",
   },
   bulk: {
     updateAll: "全部更新（{count}）",

@@ -64,7 +64,8 @@ export default {
     "installedByLink": "Yüklü · bağlantıyla eklendi",
     "byLink": "Bağlantıyla eklendi",
     "notMeasured": "Henüz ölçülmedi",
-    "verified": "Doğrulandı"
+    "verified": "Doğrulandı",
+    "mirror": "Yansı"
   },
   "bulk": {
     "updateAll": "Tümünü güncelle ({count})",

@@ -380,7 +380,10 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     // A build that may not suit this PC keeps a quiet line; the warning is an icon by the name.
     const verdict = assess(p, system)
     if (verdict.level === "concern") warning = verdict.warning ?? t("shell.row.mayNotRun")
-    line = [f != null ? `${f} fps` : null, p.gpu.length ? gpuText(p.gpu) : null].filter(Boolean).join(" · ") || t("shell.row.notMeasured")
+    const parts = [f != null ? `${f} fps` : null, p.gpu.length ? gpuText(p.gpu) : null].filter(Boolean)
+    line = parts.join(" · ") || t("shell.row.notMeasured")
+    // Gone from GitHub, installed from a copy elsewhere.
+    if (p.listing.mirror) line = [line, t("shell.row.mirror")].join(" · ")
   }
   // The outlined tag on the right, for what needs the player's eye.
   if (!working && p.listing.nuked) badge = { label: t("shell.row.badgeDown"), tone: "bad" }

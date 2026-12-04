@@ -68,6 +68,7 @@ export default {
     byLink: "Добавлен по ссылке",
     notMeasured: "Ещё не измерено",
     verified: "Проверено",
+    mirror: "Зеркало",
   },
   bulk: {
     updateAll: "Обновить все ({count})",

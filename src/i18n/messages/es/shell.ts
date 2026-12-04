@@ -62,6 +62,7 @@ export default {
     byLink: "Añadido por enlace",
     notMeasured: "Sin medir aún",
     verified: "Verificado",
+    mirror: "Espejo",
   },
   bulk: {
     updateAll: "Actualizar todo ({count})",
