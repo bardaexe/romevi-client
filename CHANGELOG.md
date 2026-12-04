@@ -2,6 +2,23 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## 2.2.1
+
+Hello, this is v2.2.1. The Mods page now lists the mods of the GTA VI mod catalog, projects taken down on GitHub can install from a mirror their listing names, and it fixes the problems behind the reports you sent since 2.2.0: release installs (AnyXboxSeries, scarlett-layer, FurrVI), PercyScarlett's build and Visual Studio Installer errors in Fix and verify.
+
+### New
+- **More mods (#355):** the Mods page also reads the GTA VI mod catalog's feed. It shows verified mods for PC graded A to D, with their grade (how checkable a mod is, not whether it is safe), a cover picture when the catalog has one and the author's GitHub picture. Ports, launchers, guides and anything already on the Builds page are left out. The list is kept for use offline and refreshed at most once an hour.
+- **Mirrors for taken-down projects (#354):** when the project list gives a project a mirror on another git host, Install, Update and the repository button use it, and the sidebar row says *Mirror*. VILauncher does not host these copies; installing one is your choice. An installed copy keeps GitHub as its origin, so it goes back to GitHub if the mirror is dropped.
+
+### Fixed
+- **A release with programs not named like the project (#349, #351):** AnyXboxSeries' release has `wsx_bootstrap.exe` and `wsx_graphics_probe.exe`, and Install refused to guess. The launcher now reads (never runs) the release's own `.cmd` or `.bat` start script to find the program it starts, and DLLs no longer count as programs. Failing that, it takes the one program that shares a word with the project's name.
+- **Projects with only pre-releases (#350):** scarlett-layer publishes pre-releases only, and the launcher said it had no release. It now installs the newest pre-release when there is no full one.
+- **An out-of-date Cargo.lock (#352):** PercyScarlett 1.0.1 ships a Cargo.lock for 0.9.0, so the locked build refused to start. When Cargo refuses for that reason, the launcher builds once more without the lock check and says so in the log.
+- **GitHub's request limit (#346):** without a login GitHub's API answers 60 requests an hour per network, and when they ran out Install from a release failed (FurrVI). The launcher now reads the release from github.com's own pages meanwhile, checks each download against GitHub's SHA-256, and keeps answers for ten minutes.
+- **Visual Studio Installer errors (#342):** when the installer stopped (code 5007, "blocked: this PC does not meet a requirement"), Fix and verify only said winget was missing. It now says what the installer's code means and what to do (for 5007: restart Windows, then Modify in the Visual Studio Installer). It picks the Windows SDK from what Visual Studio reports rather than its folder name, and uses an SDK already installed when Visual Studio chose one without its libraries.
+- **The Agility SDK fix again and again (#344):** when the Agility SDK files were in place and checked but the driver refused shader model 6.6 heaps ("root signature refused"), the launcher kept copying the same files. It now says the driver or Windows refused the feature and opens the driver page.
+- **Problem reports name the system** (Windows, macOS or Linux), so a build error from the wrong system is clear at once (#345).
+
 ## 2.2.0
 
 Hello, this is v2.2.0. Install and Update now take turns in a queue, the launcher can start your last game when it opens, it speaks Turkish and Persian, and it fixes the problems behind the reports you sent since 2.1.1: FurrVI and other programs that need administrator rights, Vesper, full drives, broken Rust installs, missing build tools and the crash advice after a game stops. Developer mode is new for people who build or test projects.
