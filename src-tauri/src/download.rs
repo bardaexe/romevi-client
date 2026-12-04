@@ -1378,7 +1378,7 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
                     .as_deref()
                     .and_then(|d| d.strip_prefix("sha256:"))
                     .map(str::to_owned),
-                size: Some(asset.size),
+                size: (asset.size > 0).then_some(asset.size),
                 version: Some(release.tag.clone()),
                 url: asset.url,
                 name: asset.name,

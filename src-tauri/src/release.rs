@@ -36,6 +36,7 @@ pub(crate) struct Asset {
     pub name: String,
     /// `github.com`'s download link (not the API's, which the API's limit counts).
     pub url: String,
+    /// Bytes; 0 when not known (read from github.com's pages, not the API).
     pub size: u64,
     /// GitHub's `sha256:<hex>`, when it gives one.
     pub digest: Option<String>,
@@ -195,14 +196,152 @@ pub(crate) fn latest(repo: &str) -> Result<Option<Release>, String> {
         Ok(body) => parse(&body).map(Some),
         Err(Error::Status(404)) => Ok(None),
         Err(Error::Status(451)) => Err(TAKEN_DOWN.into()),
-        Err(Error::Limited(until)) => Err(format!(
-            "GitHub limits requests from this network for {} more minutes; try again then",
-            until.saturating_sub(crate::github::now()).div_ceil(60)
-        )),
+        // The API's hour is spent (often by others on the network, #346): github.com's own
+        // pages are not counted against it, so the release is read from them instead.
+        Err(Error::Limited(until)) => latest_from_web(repo).map_err(|error| {
+            if error == TAKEN_DOWN {
+                return error;
+            }
+            format!(
+                "GitHub limits requests from this network for {} more minutes; try again then",
+                until.saturating_sub(crate::github::now()).div_ceil(60)
+            )
+        }),
         Err(Error::Status(status)) => Err(format!("GitHub answered {status}")),
         Err(Error::TooLarge) => Err("GitHub's answer was too long".into()),
         Err(Error::Other(error)) => Err(error),
     }
+}
+
+/// How long a release read from github.com's pages is used again before they are read again.
+const WEB_KEPT: Duration = Duration::from_secs(10 * 60);
+
+/// The repo's latest release from github.com's pages, not the API (used while the API limits
+/// this network): `releases/latest` redirects to the release's tag, or to the release list
+/// when there is none, and `releases/expanded_assets/<tag>` lists its downloads with their
+/// SHA-256. The pages give no exact sizes, so the assets' size is 0 (checked as they come).
+fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
+    type Kept = std::collections::HashMap<String, (Instant, Option<Release>)>;
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<Kept>> = std::sync::OnceLock::new();
+    let kept = KEPT.get_or_init(Default::default);
+    if let Some((at, release)) = kept.lock().unwrap().get(repo) {
+        if at.elapsed() < WEB_KEPT {
+            return Ok(release.clone());
+        }
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(20))
+        .redirects(0)
+        .user_agent(crate::brand::USER_AGENT)
+        .build();
+    let failed = |error: ureq::Error| match error {
+        ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
+        ureq::Error::Status(code, _) => format!("GitHub answered {code}"),
+        other => other.to_string(),
+    };
+    let release = match agent
+        .get(&format!("https://github.com/{repo}/releases/latest"))
+        .call()
+    {
+        Ok(response) if (300..400).contains(&response.status()) => {
+            match response.header("location").and_then(tag_of_location) {
+                None => None,
+                Some(raw) => {
+                    let page = agent
+                        .get(&format!(
+                            "https://github.com/{repo}/releases/expanded_assets/{raw}"
+                        ))
+                        .call()
+                        .map_err(failed)?;
+                    let mut html = Vec::new();
+                    page.into_reader()
+                        .take(4 * 1024 * 1024)
+                        .read_to_end(&mut html)
+                        .map_err(|error| error.to_string())?;
+                    Some(Release {
+                        tag: percent_decode(raw),
+                        assets: assets_of_page(&String::from_utf8_lossy(&html)),
+                    })
+                }
+            }
+        }
+        Ok(response) => return Err(format!("GitHub answered {}", response.status())),
+        Err(ureq::Error::Status(404, _)) => None,
+        Err(error) => return Err(failed(error)),
+    };
+    kept.lock()
+        .unwrap()
+        .insert(repo.to_owned(), (Instant::now(), release.clone()));
+    Ok(release)
+}
+
+/// The tag (as it is in the link) a `releases/latest` redirect leads to; None when it leads to
+/// the release list (the repo has no release).
+fn tag_of_location(location: &str) -> Option<&str> {
+    let (_, rest) = location.split_once("/releases/tag/")?;
+    let tag = rest.split(['?', '#', '/']).next()?;
+    (!tag.is_empty()).then_some(tag)
+}
+
+/// The downloads a release's `expanded_assets` page lists: each row's
+/// `/<owner>/<repo>/releases/download/<tag>/<name>` link and the `sha256:` beside it.
+fn assets_of_page(html: &str) -> Vec<Asset> {
+    let mut assets: Vec<Asset> = Vec::new();
+    for row in html.split("<li").skip(1) {
+        let Some(href) = row
+            .split("href=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .find(|href| {
+                href.starts_with('/')
+                    && !href.starts_with("//")
+                    && href.contains("/releases/download/")
+            })
+        else {
+            continue;
+        };
+        let name = percent_decode(href.rsplit('/').next().unwrap_or_default());
+        if !crate::build_zip::valid_component(&name) || assets.iter().any(|a| a.name == name) {
+            continue;
+        }
+        let digest = row.split("sha256:").skip(1).find_map(|rest| {
+            let hex = rest.get(..64)?;
+            hex.bytes()
+                .all(|b| b.is_ascii_hexdigit())
+                .then(|| format!("sha256:{hex}"))
+        });
+        assets.push(Asset {
+            name,
+            url: format!("https://github.com{href}"),
+            size: 0,
+            digest,
+        });
+    }
+    assets
+}
+
+/// `text` with its `%XX` escapes decoded.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = text
+            .get(at + 1..at + 3)
+            .filter(|_| bytes[at] == b'%')
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match byte {
+            Some(byte) => {
+                out.push(byte);
+                at += 3;
+            }
+            None => {
+                out.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The words of a file name, lower case: `FurrVI-Win10_1.0.14_x64-setup.exe` is `furrvi`,
@@ -458,13 +597,13 @@ pub(crate) fn build_needs_release(log: &[String]) -> bool {
     })
 }
 
-/// Downloads `asset` to `to` from github.com, checking its size and GitHub's SHA-256 when
-/// given; `say` hears the progress about every two seconds.
+/// Downloads `asset` to `to` from github.com, checking its size (when known) and GitHub's
+/// SHA-256 when given; `say` hears the progress about every two seconds.
 pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result<(), String> {
     if !asset.url.starts_with("https://github.com/") {
         return Err(format!("{} is not a GitHub download", asset.url));
     }
-    if asset.size == 0 || asset.size > MAX_BYTES {
+    if asset.size > MAX_BYTES {
         return Err(format!(
             "{} is {} bytes, outside what the launcher downloads",
             asset.name, asset.size
@@ -482,7 +621,8 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
             ureq::Error::Status(code, _) => format!("GitHub answered {code} for {}", asset.name),
             other => format!("Could not download {}: {other}", asset.name),
         })?;
-    let hex = save(response, &asset.name, Some(asset.size), MAX_BYTES, to, say)?;
+    let size = (asset.size > 0).then_some(asset.size);
+    let hex = save(response, &asset.name, size, MAX_BYTES, to, say)?;
     if let Some(expected) = asset
         .digest
         .as_deref()
@@ -923,6 +1063,72 @@ mod tests {
         assert_eq!(release.assets.len(), 1);
         assert_eq!(release.assets[0].size, 17362499);
         assert_eq!(release.assets[0].digest.as_deref(), Some("sha256:ab"));
+    }
+
+    #[test]
+    fn github_s_release_page_gives_the_downloads_while_the_api_is_limited() {
+        // #346: the rows of FurrVI's `expanded_assets/v1.0.20` page, cut short.
+        let digest = "5ad48935537c2363603096dfeac63eb1190d7d8998aa559de5a0ecee452485fe";
+        let html = format!(
+            r#"<ul>
+        <li data-view-component="true" class="Box-row d-flex">
+          <a href="/furrVIco/furrVI-launcher/releases/download/v1.0.20/FurrVI-Win10_1.0.20_x64-setup.exe" rel="nofollow" data-turbo="false" class="wb-break-all">
+    <span data-view-component="true" class="Truncate-text">sha256:{digest}</span>
+</div></li>
+        <li data-view-component="true" class="Box-row d-flex">
+          <a href="/furrVIco/furrVI-launcher/releases/download/v1.0.20/FurrVI_1.0.20_x64-setup.exe" rel="nofollow">
+</div></li>
+        <li data-view-component="true" class="Box-row d-flex">
+          <a href="/furrVIco/furrVI-launcher/archive/refs/tags/v1.0.20.zip" rel="nofollow">Source code</a>
+</div></li>
+        <li><a href="//example.com/releases/download/v1/evil.exe">x</a></li>
+        <li><a href="/o/r/releases/download/v1/..">x</a></li>
+</ul>"#
+        );
+        let assets = assets_of_page(&html);
+        let names: Vec<&str> = assets.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "FurrVI-Win10_1.0.20_x64-setup.exe",
+                "FurrVI_1.0.20_x64-setup.exe"
+            ]
+        );
+        assert_eq!(
+            assets[0].url,
+            "https://github.com/furrVIco/furrVI-launcher/releases/download/v1.0.20/FurrVI-Win10_1.0.20_x64-setup.exe"
+        );
+        assert_eq!(assets[0].digest, Some(format!("sha256:{digest}")));
+        assert_eq!(assets[1].digest, None);
+        assert_eq!(assets[0].size, 0);
+        // The same choice as from the API's answer.
+        let pc = Pc {
+            os: Os::Windows,
+            arm: false,
+            windows10: false,
+        };
+        let (chosen, kind) = choose(&assets, &pc).unwrap();
+        assert_eq!(
+            (chosen.name.as_str(), kind),
+            ("FurrVI_1.0.20_x64-setup.exe", Kind::Setup)
+        );
+    }
+
+    #[test]
+    fn the_latest_redirect_names_the_tag_or_no_release() {
+        let at = "https://github.com/furrVIco/furrVI-launcher/releases/tag/v1.0.20";
+        assert_eq!(tag_of_location(at), Some("v1.0.20"));
+        assert_eq!(
+            tag_of_location("https://github.com/o/r/releases/tag/v1%2Bx?x=1"),
+            Some("v1%2Bx")
+        );
+        assert_eq!(percent_decode("v1%2Bx"), "v1+x");
+        assert_eq!(percent_decode("100%"), "100%");
+        // A repo without a release is sent to its release list.
+        assert_eq!(
+            tag_of_location("https://github.com/octocat/Hello-World/releases"),
+            None
+        );
     }
 
     fn temp(name: &str) -> PathBuf {

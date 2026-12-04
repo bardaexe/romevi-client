@@ -304,6 +304,16 @@ fn cut(text: &str, limit: usize) -> &str {
     &text[..end]
 }
 
+/// The report's name for a system (Rust's `std::env::consts::OS`).
+fn system_name(os: &str) -> &str {
+    match os {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        other => other,
+    }
+}
+
 pub(crate) fn make(f: &Facts) -> Report {
     let scrubbed: Vec<String> = f
         .log
@@ -324,9 +334,11 @@ pub(crate) fn make(f: &Facts) -> Report {
         .ram_gb
         .map(|g| format!("{g} GB"))
         .unwrap_or_else(|| "not found".to_string());
+    // The system, so a build error is read for the right one (#345 was taken for Windows).
+    let system = system_name(std::env::consts::OS);
     let head = format!(
         "## What happened\n<!-- What did you do, and what did you expect? -->\n\n\
-         ## Launcher\n- VILauncher {}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
+         ## Launcher\n- VILauncher {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
          ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n",
         env!("CARGO_PKG_VERSION"),
         scrub(f.project, &f.private),
@@ -566,6 +578,16 @@ mod tests {
         assert!(!body.contains("line 1849"), "{body}");
         assert!(body.contains("on your clipboard"));
         assert!(body.contains("- Memory: 16 GB"));
+        let system = format!("- System: {}", system_name(std::env::consts::OS));
+        assert!(body.contains(&system), "{body}");
+    }
+
+    #[test]
+    fn the_report_names_the_system() {
+        assert_eq!(system_name("windows"), "Windows");
+        assert_eq!(system_name("macos"), "macOS");
+        assert_eq!(system_name("linux"), "Linux");
+        assert_eq!(system_name("freebsd"), "freebsd");
     }
 
     fn body_of(url: &str) -> String {
