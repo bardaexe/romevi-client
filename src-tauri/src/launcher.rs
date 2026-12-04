@@ -9115,6 +9115,28 @@ mod windows_only_hint_tests {
         let fine = vec!["   Compiling windows-sys v0.59.0 (`windows_sys`)".to_string()];
         assert!(windows_only_hint(&fine, false).is_none());
     }
+
+    #[test]
+    fn vesper_s_failed_build_off_windows_gets_the_hint_and_on_windows_does_not() {
+        // #345: Vesper's loader imports windows_sys unguarded, so off Windows (its report's
+        // cargo is `<home>/.cargo/bin/cargo`, no `.exe`) the crate is missing and every
+        // constant after it is too. The same lines on Windows would be another failure.
+        let lines: Vec<String> = [
+            "error[E0433]: failed to resolve: use of unresolved module or unlinked crate `windows_sys`",
+            "  --> crates/vesper-loader/src/crash.rs:14:5",
+            "error[E0408]: variable `PAGE_EXECUTE_READ` is not bound in all patterns",
+            "    |         variable not in all patterns",
+            "help: if you meant to match on a unit struct, unit variant or a `const` item, consider making the path in the pattern qualified: `path::to::ModOrType::PAGE_EXECUTE_READ`",
+            "Some errors have detailed explanations: E0408, E0433.",
+            "error: could not compile `vesper-loader` (lib) due to 16 previous errors",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        assert!(windows_only_hint(&lines, false).is_some());
+        assert!(windows_only_hint(&lines, true).is_none());
+        // Only the E0408 tail, as the issue's last 16 lines show it, names no missing crate.
+        assert!(windows_only_hint(&lines[2..], false).is_none());
+    }
 }
 
 #[test]
