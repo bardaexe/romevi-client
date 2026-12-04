@@ -1376,6 +1376,7 @@ fn title_window_refused(line: &str) -> bool {
 }
 
 /// Problems the game's own output shows, read after it stopped.
+#[cfg(test)]
 pub(crate) fn from_log<S: AsRef<str>>(lines: &[S]) -> Vec<Finding> {
     from_log_in(lines, LogContext::default())
 }
