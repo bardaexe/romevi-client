@@ -1368,6 +1368,10 @@ pub(crate) struct LogContext {
     /// refusal then does not come from a missing runtime, and copying the files again
     /// cannot help (#344).
     pub(crate) agility_in_place: bool,
+    /// The start went through the build's own `victory play` (VIctory-NVIDIA), where the
+    /// memory saver lowers the shader workers from up to eight to two. Other builds (Darner,
+    /// #378) log the same memory lines but are not told about that build.
+    pub(crate) native_play: bool,
 }
 
 /// What a line says when the graphics device went away (removed, reset or hung).
@@ -1670,7 +1674,11 @@ fn from_log_ids_in<S: AsRef<str>>(
             (
                 LOG_COMMIT_MEMORY,
                 msg_str!("Windows ran short of memory for the game (RAM and page file)."),
-                msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory."),
+                if context.native_play {
+                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory.")
+                } else {
+                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory.")
+                },
                 FIX_COMMIT_MEMORY,
             )
         } else {
@@ -2466,6 +2474,38 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].title.contains("reserve the game's memory"));
         assert!(found[0].detail.contains("Restore previous build"));
+    }
+
+    #[test]
+    fn the_commit_memory_finding_names_victory_nvidia_only_on_its_own_play() {
+        // #378: Darner was told what the memory saver does on VIctory-NVIDIA; #387 is that
+        // build started through `victory play`, where the sentence holds.
+        let lines = vec![
+            r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
+            r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
+        ];
+        let commit = |context| {
+            from_log_ids_in(&lines, context)
+                .into_iter()
+                .find(|(id, _)| *id == LOG_COMMIT_MEMORY)
+                .expect("the commit finding")
+                .1
+        };
+        let other = commit(LogContext::default());
+        assert!(!other.detail.contains("VIctory"), "{}", other.detail);
+        assert!(other.detail.contains("ask Windows for less memory"));
+        let native = commit(LogContext {
+            native_play: true,
+            ..LogContext::default()
+        });
+        assert!(
+            native
+                .detail
+                .contains("on VIctory-NVIDIA started through its own play"),
+            "{}",
+            native.detail
+        );
+        assert_eq!(native.fix, Some(FIX_COMMIT_MEMORY));
     }
 
     #[test]

@@ -8476,6 +8476,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
         script_switches: l.script_switches,
         agility_in_place: project_exe(p)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
+        native_play: project_exe(p).is_ok_and(|exe| starts_native(&exe, l)),
     };
     for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
