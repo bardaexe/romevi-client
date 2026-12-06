@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "a módosítást megszakították, vagy a Windows engedélykérését elutasították. Nyomd meg újra a Javítás és ellenőrzés gombot, és válaszd az Igent, amikor a Windows kérdezi.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "ezt a Windows-verziót az a Visual Studio nem támogatja. Frissítsd a Windowst, majd nyomd meg újra a Javítás és ellenőrzés gombot.",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "nem érte el a Microsoft kiszolgálóit. Ellenőrizd az internetkapcsolatot, majd nyomd meg újra a Javítás és ellenőrzés gombot.",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "nyisd meg a Visual Studio Installert, nyomd meg a Módosítás gombot a Visual Studiódnál, add hozzá az Asztali fejlesztés C++ használatával elemet, majd nyomd meg újra a Javítás és ellenőrzés gombot. A naplói (dd_setup fájlok a %TEMP% mappában) megmondják, mi hiúsult meg."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "nyisd meg a Visual Studio Installert, nyomd meg a Módosítás gombot a Visual Studiódnál, add hozzá az Asztali fejlesztés C++ használatával elemet, majd nyomd meg újra a Javítás és ellenőrzés gombot. A naplói (dd_setup fájlok a %TEMP% mappában) megmondják, mi hiúsult meg.",
+  "This Xbox save folder is damaged.": "Ez az Xbox mentésmappa sérült.",
+  "Choose a folder, not a link or a file.": "Mappát válassz, ne parancsikont vagy fájlt.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Ebben a mappában nincs Xbox mentés. Válaszd azt a mappát, amelyben a containers.index van.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ebben a mappában több Xbox-profil mentései vannak. Válaszd ki az egyik mappájukat.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Ez az Xbox mentésmappa olyan formátumú, amelyet a VILauncher nem tud olvasni.",
+  "The Xbox save folder changed while it was being read.": "Az Xbox mentésmappa olvasás közben megváltozott.",
+  "The save backups folder is redirected.": "A mentések biztonsági másolatainak mappája át van irányítva.",
+  "This save backup is missing.": "Ez a biztonsági mentés hiányzik.",
+  "Could not read the Xbox saves: {error}": "Nem sikerült beolvasni az Xbox mentéseket: {error}",
+  "Could not import the Xbox saves: {error}": "Nem sikerült importálni az Xbox mentéseket: {error}",
+  "The chosen slots are no longer in that folder.": "A kiválasztott slotok már nincsenek abban a mappában.",
+  "Could not restore the save backup: {error}": "Nem sikerült visszaállítani a biztonsági mentést: {error}"
 }

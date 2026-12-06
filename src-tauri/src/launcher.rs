@@ -28,6 +28,7 @@ mod bulk_tests;
 mod parallel_install_tests;
 mod presets;
 mod reported;
+mod save_import;
 mod start_fixes;
 mod view;
 

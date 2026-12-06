@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "تغییر لغو شد، یا درخواست مجوز Windows رد شد. دوباره «تعمیر و بررسی» را بزنید و وقتی Windows پرسید، Yes را انتخاب کنید.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "این نسخه از Windows توسط آن Visual Studio پشتیبانی نمی‌شود. Windows را به‌روز کنید، سپس دوباره «تعمیر و بررسی» را بزنید.",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "به سرورهای Microsoft دسترسی پیدا نکرد. اتصال اینترنت را بررسی کنید، سپس دوباره «تعمیر و بررسی» را بزنید.",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "Visual Studio Installer را باز کنید، روی Visual Studio خود Modify را بزنید، Desktop development with C++ را اضافه کنید، سپس دوباره «تعمیر و بررسی» را بزنید. گزارش‌های آن (فایل‌های dd_setup در %TEMP%) می‌گویند چه چیزی شکست خورد."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "Visual Studio Installer را باز کنید، روی Visual Studio خود Modify را بزنید، Desktop development with C++ را اضافه کنید، سپس دوباره «تعمیر و بررسی» را بزنید. گزارش‌های آن (فایل‌های dd_setup در %TEMP%) می‌گویند چه چیزی شکست خورد.",
+  "This Xbox save folder is damaged.": "این پوشه سیو Xbox خراب است.",
+  "Choose a folder, not a link or a file.": "یک پوشه انتخاب کنید، نه میان‌بر یا فایل.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "در این پوشه سیو Xbox پیدا نشد. پوشه‌ای را انتخاب کنید که containers.index را دارد.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "این پوشه سیوهای بیش از یک پروفایل Xbox را دارد. یکی از پوشه‌های آن‌ها را انتخاب کنید.",
+  "This Xbox save folder uses a format VILauncher can't read.": "این پوشه سیو Xbox قالبی دارد که VILauncher نمی‌تواند بخواند.",
+  "The Xbox save folder changed while it was being read.": "پوشه سیو Xbox هنگام خواندن تغییر کرد.",
+  "The save backups folder is redirected.": "پوشه نسخه‌های پشتیبان سیو تغییر مسیر داده شده است.",
+  "This save backup is missing.": "این نسخه پشتیبان سیو پیدا نشد.",
+  "Could not read the Xbox saves: {error}": "خواندن سیوهای Xbox ممکن نشد: {error}",
+  "Could not import the Xbox saves: {error}": "وارد کردن سیوهای Xbox ممکن نشد: {error}",
+  "The chosen slots are no longer in that folder.": "اسلات‌های انتخاب‌شده دیگر در آن پوشه نیستند.",
+  "Could not restore the save backup: {error}": "بازیابی نسخه پشتیبان سیو ممکن نشد: {error}"
 }

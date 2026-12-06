@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "el cambio se canceló o se rechazó el aviso de permisos de Windows. Pulsa de nuevo Reparar y verificar y elige Sí cuando Windows pregunte.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "ese Visual Studio no admite esta versión de Windows. Actualiza Windows y pulsa de nuevo Reparar y verificar.",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "no pudo conectar con los servidores de Microsoft. Comprueba la conexión a internet y pulsa de nuevo Reparar y verificar.",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "abre el Visual Studio Installer, pulsa Modificar en tu Visual Studio, añade Desarrollo para el escritorio con C++ y pulsa de nuevo Reparar y verificar. Sus registros (archivos dd_setup en %TEMP%) dicen qué falló."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "abre el Visual Studio Installer, pulsa Modificar en tu Visual Studio, añade Desarrollo para el escritorio con C++ y pulsa de nuevo Reparar y verificar. Sus registros (archivos dd_setup en %TEMP%) dicen qué falló.",
+  "This Xbox save folder is damaged.": "Esta carpeta de partidas de Xbox está dañada.",
+  "Choose a folder, not a link or a file.": "Elige una carpeta, no un enlace ni un archivo.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "No se encontró ninguna partida de Xbox en esta carpeta. Elige la carpeta que contiene containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Esta carpeta tiene partidas de más de un perfil de Xbox. Elige una de sus carpetas.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Esta carpeta de partidas de Xbox usa un formato que VILauncher no puede leer.",
+  "The Xbox save folder changed while it was being read.": "La carpeta de partidas de Xbox cambió mientras se leía.",
+  "The save backups folder is redirected.": "La carpeta de copias de seguridad de partidas está redirigida.",
+  "This save backup is missing.": "Falta esta copia de seguridad de la partida.",
+  "Could not read the Xbox saves: {error}": "No se pudieron leer las partidas de Xbox: {error}",
+  "Could not import the Xbox saves: {error}": "No se pudieron importar las partidas de Xbox: {error}",
+  "The chosen slots are no longer in that folder.": "Las ranuras elegidas ya no están en esa carpeta.",
+  "Could not restore the save backup: {error}": "No se pudo restaurar la copia de seguridad de la partida: {error}"
 }

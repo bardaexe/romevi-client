@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "更改已取消，或 Windows 的权限提示被拒绝。请再次按“修复并验证”，并在 Windows 询问时选择“是”。",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "该 Visual Studio 不支持此版本的 Windows。请更新 Windows，然后再次按“修复并验证”。",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "它无法连接到 Microsoft 的服务器。请检查网络连接，然后再次按“修复并验证”。",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "请打开 Visual Studio Installer，在你的 Visual Studio 上按“修改”，添加“使用 C++ 的桌面开发”，然后再次按“修复并验证”。它的日志（%TEMP% 中的 dd_setup 文件）会说明失败原因。"
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "请打开 Visual Studio Installer，在你的 Visual Studio 上按“修改”，添加“使用 C++ 的桌面开发”，然后再次按“修复并验证”。它的日志（%TEMP% 中的 dd_setup 文件）会说明失败原因。",
+  "This Xbox save folder is damaged.": "此 Xbox 存档文件夹已损坏。",
+  "Choose a folder, not a link or a file.": "请选择文件夹，而不是快捷方式或文件。",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "此文件夹中找不到 Xbox 存档。请选择包含 containers.index 的文件夹。",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "此文件夹包含多个 Xbox 配置文件的存档。请选择其中一个文件夹。",
+  "This Xbox save folder uses a format VILauncher can't read.": "此 Xbox 存档文件夹的格式 VILauncher 无法读取。",
+  "The Xbox save folder changed while it was being read.": "读取时 Xbox 存档文件夹发生了变化。",
+  "The save backups folder is redirected.": "存档备份文件夹被重定向。",
+  "This save backup is missing.": "找不到此存档备份。",
+  "Could not read the Xbox saves: {error}": "无法读取 Xbox 存档：{error}",
+  "Could not import the Xbox saves: {error}": "无法导入 Xbox 存档：{error}",
+  "The chosen slots are no longer in that folder.": "所选存档位已不在该文件夹中。",
+  "Could not restore the save backup: {error}": "无法还原存档备份：{error}"
 }

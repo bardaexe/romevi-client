@@ -8,7 +8,8 @@ import library from "./library"
 import settings from "./settings"
 import format from "./format"
 import bench from "./bench"
+import saveImport from "./saveImport"
 
-export const en = { common, shell, dialogs, legal, library, settings, format, bench } as const
+export const en = { common, shell, dialogs, legal, library, settings, format, bench, saveImport } as const
 
 export type Messages = typeof en

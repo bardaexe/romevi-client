@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
 import { startPlay } from "@/features/library/primary-action"
@@ -16,6 +17,7 @@ import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesLi
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
 import { NoticeDialog } from "./notice-dialog"
+import { chooseXboxFolder, SaveBackupsDialog, SaveImportDialog } from "./save-import"
 import { requestInstall, TrustDialog } from "./trust-dialog"
 
 /** Every dialog, opened from the store or by the launcher itself (a failed import, a move). */
@@ -510,6 +512,8 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const [index, setIndex] = useState(0)
   const [naming, setNaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // A drill-in: the slots of an Xbox save folder, or this build's save backups.
+  const [sub, setSub] = useState<{ folder: string } | "backups" | null>(null)
   const load = async (keep?: { tab: SaveTab; title?: string }) => {
     const l = await run<SavesList>({ type: "saves_list", repo })
     if (!l) return
@@ -529,6 +533,12 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const exportable = option?.path ?? option?.source ?? null
   const label = option?.kind === "continue" ? t("common.continue") : option?.kind === "fresh" ? t("dialogs.saves.fresh") : t("dialogs.saves.copy")
   const empty = tab === "other_builds" ? t("dialogs.saves.emptyOther") : t("dialogs.saves.emptyFavorites")
+  const back = () => {
+    setSub(null)
+    void load({ tab: "this_build" })
+  }
+  if (sub === "backups") return <SaveBackupsDialog repo={repo} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
+  if (sub) return <SaveImportDialog repo={repo} folder={sub.folder} hasSave={list?.has_current ?? false} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
   return (
     <Dialog
       open
@@ -587,22 +597,39 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
             <div className="me-auto flex gap-1">
               {!screenshot && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    const path = await pickFile(t("dialogs.saves.importZip"), [{ name: t("dialogs.saves.importType"), extensions: ["zip"] }])
-                    if (path) {
-                      const name = await run<string>({ type: "import_save_zip", path })
-                      if (name) {
-                        toast.success(t("dialogs.saves.imported", { name }))
-                        void load({ tab: "favorites", title: name })
-                      }
-                    }
-                  }}
-                >
-                  <Download /> {t("common.import")}
-                </Button>
+                <Menu>
+                  <MenuTrigger asChild>
+                    <Button size="sm" variant="ghost">
+                      <Download /> {t("common.import")}
+                    </Button>
+                  </MenuTrigger>
+                  <MenuContent side="top">
+                    <MenuItem
+                      onSelect={async () => {
+                        const path = await pickFile(t("dialogs.saves.importZip"), [{ name: t("dialogs.saves.importType"), extensions: ["zip"] }])
+                        if (path) {
+                          const name = await run<string>({ type: "import_save_zip", path })
+                          if (name) {
+                            toast.success(t("dialogs.saves.imported", { name }))
+                            void load({ tab: "favorites", title: name })
+                          }
+                        }
+                      }}
+                    >
+                      {t("saveImport.menu.zip")}
+                    </MenuItem>
+                    <MenuItem
+                      onSelect={async () => {
+                        const folder = await chooseXboxFolder()
+                        if (folder) setSub({ folder })
+                      }}
+                    >
+                      {t("saveImport.menu.folder")}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem onSelect={() => setSub("backups")}>{t("saveImport.menu.backups")}</MenuItem>
+                  </MenuContent>
+                </Menu>
               )}
             </div>
           </>

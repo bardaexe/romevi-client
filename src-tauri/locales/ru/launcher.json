@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "изменение было отменено, или запрос разрешения Windows был отклонён. Снова нажмите «Исправить и проверить» и выберите «Да», когда Windows спросит.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "эта версия Windows не поддерживается этой Visual Studio. Обновите Windows, затем снова нажмите «Исправить и проверить».",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "он не смог связаться с серверами Microsoft. Проверьте подключение к интернету, затем снова нажмите «Исправить и проверить».",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "откройте Visual Studio Installer, нажмите «Изменить» у вашей Visual Studio, добавьте «Разработка классических приложений на C++», затем снова нажмите «Исправить и проверить». Его журналы (файлы dd_setup в %TEMP%) говорят, что не удалось."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "откройте Visual Studio Installer, нажмите «Изменить» у вашей Visual Studio, добавьте «Разработка классических приложений на C++», затем снова нажмите «Исправить и проверить». Его журналы (файлы dd_setup в %TEMP%) говорят, что не удалось.",
+  "This Xbox save folder is damaged.": "Эта папка сохранений Xbox повреждена.",
+  "Choose a folder, not a link or a file.": "Выберите папку, а не ссылку или файл.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "В этой папке не найдено сохранений Xbox. Выберите папку, в которой есть containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "В этой папке сохранения нескольких профилей Xbox. Выберите одну из их папок.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Эта папка сохранений Xbox в формате, который VILauncher не умеет читать.",
+  "The Xbox save folder changed while it was being read.": "Папка сохранений Xbox изменилась во время чтения.",
+  "The save backups folder is redirected.": "Папка резервных копий сохранений перенаправлена.",
+  "This save backup is missing.": "Эта резервная копия сохранения не найдена.",
+  "Could not read the Xbox saves: {error}": "Не удалось прочитать сохранения Xbox: {error}",
+  "Could not import the Xbox saves: {error}": "Не удалось импортировать сохранения Xbox: {error}",
+  "The chosen slots are no longer in that folder.": "Выбранных слотов больше нет в этой папке.",
+  "Could not restore the save backup: {error}": "Не удалось восстановить резервную копию сохранения: {error}"
 }

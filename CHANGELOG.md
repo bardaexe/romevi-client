@@ -2,6 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Import saves from an Xbox save folder:** the Saves dialog's *Import* menu has *Xbox save folder…*. Choose a copy of an Xbox connected-storage folder you already have on this PC, and the launcher lists its slots (name, time, size) to copy into this build's save. It only reads the folder you chose: nothing is downloaded or decrypted, and a slot whose files are only in the cloud is listed as skipped. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), `SaveWgs.cpp` and `SaveImport.cpp`.
+- **Save backups:** before an import or a restore replaces a build's save, the launcher keeps a checked copy of it, named by its time. The import's notification has *Restore*, and *Import → Backups* lists every backup to put back. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), `SaveTransfer.cpp`.
+
 ## 2.2.1
 
 Hello, this is v2.2.1. The Mods page now lists the mods of the GTA VI mod catalog, projects taken down on GitHub can install from a mirror their listing names, and it fixes the problems behind the reports you sent since 2.2.0: release installs (AnyXboxSeries, scarlett-layer, FurrVI), PercyScarlett's build and Visual Studio Installer errors in Fix and verify.

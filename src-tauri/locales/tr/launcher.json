@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "değişiklik iptal edildi ya da Windows’un izin istemi reddedildi. Tekrar Onar ve doğrula’ya bas ve Windows sorduğunda Evet’i seç.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "Windows’un bu sürümü o Visual Studio tarafından desteklenmiyor. Windows’u güncelle, ardından tekrar Onar ve doğrula’ya bas.",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "Microsoft’un sunucularına ulaşamadı. İnternet bağlantısını kontrol et, ardından tekrar Onar ve doğrula’ya bas.",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "Visual Studio Installer’ı aç, Visual Studio’nda Değiştir’e bas, C++ ile masaüstü geliştirme’yi ekle, ardından tekrar Onar ve doğrula’ya bas. Günlükleri (%TEMP% içindeki dd_setup dosyaları) neyin başarısız olduğunu söyler."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "Visual Studio Installer’ı aç, Visual Studio’nda Değiştir’e bas, C++ ile masaüstü geliştirme’yi ekle, ardından tekrar Onar ve doğrula’ya bas. Günlükleri (%TEMP% içindeki dd_setup dosyaları) neyin başarısız olduğunu söyler.",
+  "This Xbox save folder is damaged.": "Bu Xbox kayıt klasörü hasarlı.",
+  "Choose a folder, not a link or a file.": "Bağlantı ya da dosya değil, bir klasör seç.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Bu klasörde Xbox kaydı bulunamadı. containers.index dosyasını içeren klasörü seç.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Bu klasörde birden fazla Xbox profilinin kayıtları var. Klasörlerinden birini seç.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Bu Xbox kayıt klasörü VILauncher’ın okuyamadığı bir biçimde.",
+  "The Xbox save folder changed while it was being read.": "Xbox kayıt klasörü okunurken değişti.",
+  "The save backups folder is redirected.": "Kayıt yedekleri klasörü yönlendirilmiş.",
+  "This save backup is missing.": "Bu kayıt yedeği bulunamadı.",
+  "Could not read the Xbox saves: {error}": "Xbox kayıtları okunamadı: {error}",
+  "Could not import the Xbox saves: {error}": "Xbox kayıtları içe aktarılamadı: {error}",
+  "The chosen slots are no longer in that folder.": "Seçilen yuvalar artık o klasörde değil.",
+  "Could not restore the save backup: {error}": "Kayıt yedeği geri yüklenemedi: {error}"
 }

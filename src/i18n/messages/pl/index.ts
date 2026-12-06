@@ -8,5 +8,6 @@ import library from "./library"
 import settings from "./settings"
 import format from "./format"
 import bench from "./bench"
+import saveImport from "./saveImport"
 
-export const pl = { common, shell, dialogs, legal, library, settings, format, bench } satisfies Translation<Messages>
+export const pl = { common, shell, dialogs, legal, library, settings, format, bench, saveImport } satisfies Translation<Messages>

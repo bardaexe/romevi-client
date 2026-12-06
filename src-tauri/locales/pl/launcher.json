@@ -294,5 +294,17 @@
   "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks.": "zmianę anulowano albo odrzucono monit o uprawnienia Windows. Ponownie naciśnij Napraw i sprawdź i wybierz Tak, gdy Windows zapyta.",
   "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again.": "ta wersja Windows nie jest obsługiwana przez to Visual Studio. Zaktualizuj Windows, a potem ponownie naciśnij Napraw i sprawdź.",
   "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again.": "nie mógł połączyć się z serwerami Microsoft. Sprawdź połączenie z internetem, a potem ponownie naciśnij Napraw i sprawdź.",
-  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "otwórz Instalator programu Visual Studio, naciśnij Modyfikuj przy swoim Visual Studio, dodaj Programowanie aplikacji klasycznych w języku C++, a potem ponownie naciśnij Napraw i sprawdź. Jego dzienniki (pliki dd_setup w %TEMP%) mówią, co się nie udało."
+  "open the Visual Studio Installer, press Modify on your Visual Studio, add Desktop development with C++, then press Fix and verify again. Its logs (dd_setup files in %TEMP%) say what failed.": "otwórz Instalator programu Visual Studio, naciśnij Modyfikuj przy swoim Visual Studio, dodaj Programowanie aplikacji klasycznych w języku C++, a potem ponownie naciśnij Napraw i sprawdź. Jego dzienniki (pliki dd_setup w %TEMP%) mówią, co się nie udało.",
+  "This Xbox save folder is damaged.": "Ten folder zapisów Xbox jest uszkodzony.",
+  "Choose a folder, not a link or a file.": "Wybierz folder, a nie skrót ani plik.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "W tym folderze nie znaleziono zapisu Xbox. Wybierz folder z plikiem containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ten folder zawiera zapisy więcej niż jednego profilu Xbox. Wybierz jeden z ich folderów.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Ten folder zapisów Xbox ma format, którego VILauncher nie umie odczytać.",
+  "The Xbox save folder changed while it was being read.": "Folder zapisów Xbox zmienił się podczas odczytu.",
+  "The save backups folder is redirected.": "Folder kopii zapasowych zapisów jest przekierowany.",
+  "This save backup is missing.": "Brak tej kopii zapasowej zapisu.",
+  "Could not read the Xbox saves: {error}": "Nie udało się odczytać zapisów Xbox: {error}",
+  "Could not import the Xbox saves: {error}": "Nie udało się zaimportować zapisów Xbox: {error}",
+  "The chosen slots are no longer in that folder.": "Wybranych slotów nie ma już w tym folderze.",
+  "Could not restore the save backup: {error}": "Nie udało się przywrócić kopii zapasowej zapisu: {error}"
 }

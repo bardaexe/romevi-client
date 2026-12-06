@@ -356,9 +356,273 @@ pub fn before_change(
     result
 }
 
+/// What a save backup was made before.
+pub const BACKUP_REASONS: &[&str] = &["import", "restore"];
+
+/// One save backup: `<root>\<unix seconds>-<reason>[-n]`.
+#[derive(Debug, PartialEq)]
+pub struct Backup {
+    pub id: String,
+    pub at: u64,
+    pub reason: String,
+    pub bytes: u64,
+}
+
+fn parse_backup_id(id: &str) -> Option<(u64, &str)> {
+    let (at, rest) = id.split_once('-')?;
+    let reason = rest.split_once('-').map_or(rest, |(reason, n)| {
+        if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) {
+            reason
+        } else {
+            ""
+        }
+    });
+    (!at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()) && BACKUP_REASONS.contains(&reason))
+        .then(|| Some((at.parse().ok()?, reason)))
+        .flatten()
+}
+
+fn tree_bytes(path: &Path) -> u64 {
+    fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => tree_bytes(&entry.path()),
+            Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The time to name a backup by: the one the window showed the player, when it is today's,
+/// else now.
+fn backup_time(at: Option<u64>) -> io::Result<u64> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs();
+    Ok(at.filter(|at| at.abs_diff(now) < 86_400).unwrap_or(now))
+}
+
+fn safe_backup_root(root: &Path) -> io::Result<()> {
+    fs::create_dir_all(root)?;
+    let metadata = fs::symlink_metadata(root)?;
+    if metadata.file_type().is_symlink() || crate::platform::is_reparse_point(&metadata) {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            msg_str!("The save backups folder is redirected."),
+        ));
+    }
+    Ok(())
+}
+
+/// Copies the project's active save into `root` before something replaces it, and checks the
+/// copy file by file. `None` when there is no save to keep. Returns the backup's id.
+// Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/SaveTransfer.cpp
+pub fn backup(
+    root: &Path,
+    project: &Path,
+    reason: &str,
+    at: Option<u64>,
+) -> io::Result<Option<String>> {
+    debug_assert!(BACKUP_REASONS.contains(&reason));
+    let source = active_data(project)?.join(SAVE_PATH);
+    if !contains_files(&source) {
+        return Ok(None);
+    }
+    let before = fingerprint(&source)?;
+    safe_backup_root(root)?;
+    let at = backup_time(at)?;
+    let pid = std::process::id();
+    let pending = root.join(format!(".pending-{pid}-{}", now_nanos()?));
+    fs::create_dir(&pending)?;
+    let result = (|| {
+        copy_tree(&source, &pending)?;
+        if fingerprint(&pending)? != before || fingerprint(&source)? != before {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                msg_str!("Save changed during backup"),
+            ));
+        }
+        let mut id = format!("{at}-{reason}");
+        let mut n = 1;
+        while root.join(&id).try_exists()? {
+            n += 1;
+            id = format!("{at}-{reason}-{n}");
+        }
+        fs::rename(&pending, root.join(&id))?;
+        Ok(Some(id))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&pending);
+    }
+    result
+}
+
+fn now_nanos() -> io::Result<u128> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos())
+}
+
+/// The backups in `root`, newest first.
+pub fn backups(root: &Path) -> Vec<Backup> {
+    let mut list: Vec<Backup> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let id = entry.file_name().to_str()?.to_owned();
+            let (at, reason) = parse_backup_id(&id)?;
+            Some(Backup {
+                at,
+                reason: reason.to_owned(),
+                bytes: tree_bytes(&entry.path()),
+                id,
+            })
+        })
+        .collect();
+    list.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.id.cmp(&a.id)));
+    list
+}
+
+/// Puts backup `id` back as the project's active save. The save it replaces is backed up first;
+/// returns that backup's id (`None` when there was no save).
+pub fn restore(
+    root: &Path,
+    project: &Path,
+    id: &str,
+    at: Option<u64>,
+) -> io::Result<Option<String>> {
+    let source = root.join(id);
+    if parse_backup_id(id).is_none() || checked_metadata(&source).map_or(true, |m| !m.is_dir()) {
+        return Err(io::Error::new(
+            ErrorKind::NotFound,
+            msg_str!("This save backup is missing."),
+        ));
+    }
+    let wanted = fingerprint(&source)?;
+    let kept = backup(root, project, "restore", at)?;
+    let target = active_data(project)?.join(SAVE_PATH);
+    let parent = target.parent().unwrap();
+    fs::create_dir_all(parent)?;
+    let id = now_nanos()?;
+    let pid = std::process::id();
+    let stage = parent.join(format!(".restore-{pid}-{id}"));
+    let replaced = parent.join(format!(".replaced-{pid}-{id}"));
+    let result = (|| {
+        copy_tree(&source, &stage)?;
+        if fingerprint(&stage)? != wanted {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                msg_str!("Save changed during backup"),
+            ));
+        }
+        let had = fs::symlink_metadata(&target).is_ok();
+        if had {
+            fs::rename(&target, &replaced)?;
+        }
+        if let Err(error) = fs::rename(&stage, &target) {
+            if had {
+                let _ = fs::rename(&replaced, &target);
+            }
+            return Err(error);
+        }
+        if had {
+            let _ = fs::remove_dir_all(&replaced);
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(&stage);
+    result.map(|()| kept)
+}
+
+/// The active save folder of a project, created when missing (for an import into a fresh one).
+pub fn active_save_path(project: &Path) -> io::Result<PathBuf> {
+    Ok(active_data(project)?.join(SAVE_PATH))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_and_restore_keep_every_save() -> io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "vilauncher-save-backups-{}-{}",
+            std::process::id(),
+            now_nanos()?
+        ));
+        fs::create_dir(&root)?;
+        let result = (|| {
+            let project = root.join("project");
+            let backups_root = root.join("save-backups");
+            // No save yet: nothing to keep.
+            assert_eq!(backup(&backups_root, &project, "import", None)?, None);
+            let save = project.join(SAVE_PATH);
+            fs::create_dir_all(save.join("slot"))?;
+            fs::write(save.join("slot/data"), b"first")?;
+
+            let at = backup_time(None)?;
+            let first = backup(&backups_root, &project, "import", Some(at))?.unwrap();
+            assert_eq!(first, format!("{at}-import"));
+            // The same second again gets its own name.
+            let second = backup(&backups_root, &project, "import", Some(at))?.unwrap();
+            assert_eq!(second, format!("{at}-import-2"));
+            // A time far from now is not trusted.
+            assert_ne!(
+                backup(&backups_root, &project, "import", Some(5))?.unwrap(),
+                "5-import"
+            );
+
+            fs::write(save.join("slot/data"), b"second")?;
+            fs::write(save.join("new"), b"added")?;
+            let kept = restore(&backups_root, &project, &first, None)?.unwrap();
+            assert_eq!(fs::read(save.join("slot/data"))?, b"first");
+            assert!(!save.join("new").exists());
+            assert_eq!(
+                fs::read(backups_root.join(&kept).join("slot/data"))?,
+                b"second"
+            );
+            assert!(kept.contains("-restore"));
+            // The backup restored from is still there.
+            assert_eq!(
+                fs::read(backups_root.join(&first).join("slot/data"))?,
+                b"first"
+            );
+            // No staging folders are left next to the save.
+            assert_eq!(fs::read_dir(save.parent().unwrap())?.count(), 1);
+
+            let list = backups(&backups_root);
+            assert_eq!(list.len(), 4);
+            assert!(list.iter().all(|b| b.bytes > 0));
+            assert!(list.iter().any(|b| b.id == kept && b.reason == "restore"));
+
+            assert!(restore(&backups_root, &project, "../project", None).is_err());
+            assert!(restore(&backups_root, &project, "1-other", None).is_err());
+            Ok(())
+        })();
+        fs::remove_dir_all(root)?;
+        result
+    }
+
+    #[test]
+    fn backup_ids_are_strict() {
+        assert_eq!(
+            parse_backup_id("1700000000-import"),
+            Some((1700000000, "import"))
+        );
+        assert_eq!(
+            parse_backup_id("1700000000-restore-3"),
+            Some((1700000000, "restore"))
+        );
+        assert_eq!(parse_backup_id("1700000000-import-x"), None);
+        assert_eq!(parse_backup_id("x-import"), None);
+        assert_eq!(parse_backup_id(".pending-1-2"), None);
+    }
 
     #[test]
     fn backup_preserves_active_profile_and_uses_shared_source() -> io::Result<()> {
