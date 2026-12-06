@@ -152,6 +152,13 @@ export default {
     pickWine: "Wine-program kiválasztása",
     pickPrefix: "A Wine-prefix mappájának kiválasztása",
   },
+  linuxRunner: {
+    title: "Windowsos buildek",
+    description: "A VIctory buildek Windowsos programok. Linuxon a launcher Windowsra fordítja őket, és Protonnal indítja, amelynek vkd3d-protonja a DirectX 12-t Vulkanra fordítja.",
+    runWith: "Windowsos buildek futtatása ezzel",
+    ready: "Kész: a Windowsos buildek ezzel indulnak.",
+    wineHint: "A sima Wine-nak vkd3d-proton és DXVK kell a prefixében; a Protonban ezek megvannak.",
+  },
   metalfx: {
     title: "DLSS a MetalFX segítségével",
     hint: "A játék DLSS-felskálázását az Apple MetalFX végzi. Kapcsold be a DLSS-t a játék F1 menüjében, CrossOver esetén pedig a bottle beállításaiban is. A képkockagenerálás kikapcsolva marad.",

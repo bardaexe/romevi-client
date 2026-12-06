@@ -312,7 +312,7 @@ export interface Project {
 }
 
 /** Which compatibility runner starts Windows builds on a Mac. */
-export type RunnerKind = "none" | "crossover" | "wine"
+export type RunnerKind = "none" | "crossover" | "wine" | "proton"
 
 /** The player's runner settings, as the launcher saves them (runner.rs). */
 export interface MacRunnerChoice {
@@ -326,6 +326,8 @@ export interface MacRunnerChoice {
   metalfx: boolean
   /** NVIDIA's Streamline files for that DLSS path, from the player's own download. */
   streamline_dir: string
+  /** Linux: the Proton folder chosen; empty for the newest found. */
+  proton: string
 }
 
 export interface MacRunner extends MacRunnerChoice {
@@ -335,6 +337,8 @@ export interface MacRunner extends MacRunnerChoice {
   bottles: string[]
   found_wine: string | null
   streamline_ok: boolean
+  /** Linux: the Proton installs found, best first (the first is used unless one is chosen). */
+  protons: { path: string; name: string }[]
 }
 
 export interface Snapshot {

@@ -1,8 +1,10 @@
-//! Windows builds on a Mac. The builds in the list are Windows programs that draw with
-//! Direct3D 12; on macOS a compatibility runner starts them, and its D3DMetal turns that
+//! Windows builds on a Mac or on Linux. The builds in the list are Windows programs that draw
+//! with Direct3D 12; on macOS a compatibility runner starts them, and its D3DMetal turns that
 //! into Metal. The runner is CrossOver (a bottle) or a Wine build such as Apple's Game
-//! Porting Toolkit (a prefix folder). Only a Windows program on macOS goes through it,
-//! with a runner chosen in Settings: native programs, and every other system, are untouched.
+//! Porting Toolkit (a prefix folder). On Linux it is Proton (Steam's, or GE-Proton), whose
+//! vkd3d-proton turns Direct3D 12 into Vulkan, or plain Wine; the newest GE-Proton is used
+//! unless the player chose another in Settings (proton.rs finds them). Only a Windows program
+//! goes through a runner: native programs, and Windows itself, are untouched.
 //!
 //! MetalFX: CrossOver's per-bottle DLSS setting runs a game's DLSS on Apple's MetalFX
 //! (D3DMetal and DXMT only, and only while DLSS is on in the game). The launcher cannot set
@@ -23,6 +25,8 @@ pub(crate) enum Kind {
     #[serde(rename = "crossover")]
     CrossOver,
     Wine,
+    /// Linux: a Proton install.
+    Proton,
 }
 
 /// The player's runner settings, as saved.
@@ -40,13 +44,28 @@ pub(crate) struct Choice {
     pub(crate) metalfx: bool,
     /// NVIDIA's Streamline files for that DLSS path, from the player's own download.
     pub(crate) streamline_dir: String,
+    /// Linux: the Proton folder chosen; empty for the newest found.
+    pub(crate) proton: String,
 }
 
 /// A runner that is there and can start a program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Runner {
-    CrossOver { wine: PathBuf, bottle: String },
-    Wine { wine: PathBuf, prefix: PathBuf },
+    CrossOver {
+        wine: PathBuf,
+        bottle: String,
+    },
+    Wine {
+        wine: PathBuf,
+        prefix: PathBuf,
+    },
+    /// `proton`: the install's folder; `compat`: the launcher's own `STEAM_COMPAT_DATA_PATH`
+    /// (Proton makes its prefix in `compat/pfx`); `steam`: Steam's folder, else `compat`.
+    Proton {
+        proton: PathBuf,
+        compat: PathBuf,
+        steam: PathBuf,
+    },
 }
 
 /// Where CrossOver's command-line `wine` is, inside the app.
@@ -103,8 +122,126 @@ pub(crate) fn found_wine() -> Option<PathBuf> {
 
 /// The runner the choice names, or why it cannot start anything. None: no runner chosen.
 pub(crate) fn resolve(choice: &Choice) -> Result<Option<Runner>, String> {
+    if cfg!(target_os = "linux") {
+        return resolve_linux(choice, &Places::here());
+    }
+    resolve_mac(choice)
+}
+
+/// Why a Windows build cannot start on Linux when no runner is there.
+pub(crate) const NO_PROTON: &str = msg_str!("Windows builds need Proton on Linux, and none was found. Install Steam with Proton (or GE-Proton), then choose it in Settings under Windows builds.");
+
+/// What the Linux runner is looked for in: the home folder, the `PATH`, and the launcher's
+/// own compatibility folder (`STEAM_COMPAT_DATA_PATH`, and plain Wine's default prefix).
+pub(crate) struct Places {
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) path: Option<std::ffi::OsString>,
+    pub(crate) compat: PathBuf,
+    /// The Proton installs, best first (proton.rs).
+    pub(crate) protons: Vec<crate::proton::Install>,
+}
+
+/// The Proton installs found in the last few seconds: the window asks often.
+static FOUND: Mutex<Option<(std::time::Instant, Vec<crate::proton::Install>)>> = Mutex::new(None);
+
+impl Places {
+    pub(crate) fn here() -> Self {
+        let home = home();
+        let protons = {
+            let mut found = FOUND.lock().unwrap();
+            match found.as_ref() {
+                Some((at, protons)) if at.elapsed() < std::time::Duration::from_secs(5) => {
+                    protons.clone()
+                }
+                _ => {
+                    let protons = home.as_deref().map(crate::proton::find).unwrap_or_default();
+                    *found = Some((std::time::Instant::now(), protons.clone()));
+                    protons
+                }
+            }
+        };
+        Places {
+            home,
+            path: crate::platform::with_tool_dirs(std::env::var_os("PATH")),
+            compat: crate::launcher::workspace().join("proton"),
+            protons,
+        }
+    }
+
+    /// Wine on the `PATH`.
+    pub(crate) fn wine(&self) -> Option<PathBuf> {
+        ["wine", "wine64"]
+            .into_iter()
+            .find_map(|name| crate::proton::on_path(name, self.path.as_deref()))
+    }
+
+    fn proton(&self, proton: PathBuf) -> Runner {
+        let steam = self
+            .home
+            .as_deref()
+            .and_then(crate::proton::steam_root)
+            .unwrap_or_else(|| self.compat.clone());
+        Runner::Proton {
+            proton,
+            compat: self.compat.clone(),
+            steam,
+        }
+    }
+
+    fn plain_wine(&self, wine: PathBuf, prefix: &str) -> Runner {
+        let prefix = prefix.trim();
+        Runner::Wine {
+            wine,
+            prefix: if prefix.is_empty() {
+                self.compat.join("wine-prefix")
+            } else {
+                PathBuf::from(prefix)
+            },
+        }
+    }
+}
+
+/// The Linux runner: the Proton chosen, else the newest found (GE-Proton first), else Wine on
+/// the `PATH`; or why there is none.
+pub(crate) fn resolve_linux(choice: &Choice, places: &Places) -> Result<Option<Runner>, String> {
+    let chosen = choice.proton.trim();
     match choice.kind {
-        Kind::None => Ok(None),
+        Kind::Wine => {
+            let wine = match choice.wine.trim() {
+                "" => places.wine().ok_or_else(|| NO_PROTON.to_string())?,
+                wine => PathBuf::from(wine),
+            };
+            if !wine.is_file() {
+                let wine = wine.display();
+                return Err(msg!("The Wine program {wine} is not there."));
+            }
+            Ok(Some(places.plain_wine(wine, &choice.prefix)))
+        }
+        Kind::Proton if !chosen.is_empty() => {
+            let proton = PathBuf::from(chosen);
+            if !proton.join("proton").is_file() {
+                return Err(msg!(
+                    "The Proton folder {chosen} is not there anymore. Choose another one in Settings."
+                ));
+            }
+            Ok(Some(places.proton(proton)))
+        }
+        _ => {
+            if let Some(newest) = places.protons.first() {
+                return Ok(Some(places.proton(newest.path.clone())));
+            }
+            match places.wine() {
+                Some(wine) => Ok(Some(places.plain_wine(wine, &choice.prefix))),
+                None => Err(NO_PROTON.to_string()),
+            }
+        }
+    }
+}
+
+/// The Mac runner the choice names.
+fn resolve_mac(choice: &Choice) -> Result<Option<Runner>, String> {
+    match choice.kind {
+        Kind::None | Kind::Proton => Ok(None),
         Kind::CrossOver => {
             let wine = crossover_wine()
                 .ok_or_else(|| msg_str!("CrossOver was not found in Applications.").to_string())?;
@@ -159,25 +296,73 @@ fn translate_arg(arg: &str) -> String {
 }
 
 impl Runner {
-    fn wine(&self) -> &Path {
+    /// A command that starts `program` (a Windows program) through this runner.
+    fn start(&self, program: &Path) -> Command {
         match self {
-            Runner::CrossOver { wine, .. } | Runner::Wine { wine, .. } => wine,
+            Runner::CrossOver { wine, bottle } => {
+                let mut command = Command::new(wine);
+                command.args(["--bottle", bottle.as_str(), "--cx-app"]);
+                command.arg(program);
+                command
+            }
+            Runner::Wine { wine, prefix } => {
+                let mut command = Command::new(wine);
+                command.env("WINEPREFIX", prefix);
+                command.arg(program);
+                command
+            }
+            // As victory-linux's README starts it: `proton run <exe> <args>`.
+            Runner::Proton {
+                proton,
+                compat,
+                steam,
+            } => {
+                let mut command = Command::new(proton.join("proton"));
+                command.arg("run").arg(program);
+                command
+                    .env("STEAM_COMPAT_DATA_PATH", compat)
+                    .env("STEAM_COMPAT_CLIENT_INSTALL_PATH", steam);
+                command
+            }
         }
     }
 
-    /// A command that starts `program` (a Windows program) through this runner.
-    fn start(&self, program: &Path) -> Command {
-        let mut command = Command::new(self.wine());
-        match self {
-            Runner::CrossOver { bottle, .. } => {
-                command.args(["--bottle", bottle.as_str(), "--cx-app"]);
-            }
-            Runner::Wine { prefix, .. } => {
-                command.env("WINEPREFIX", prefix);
-            }
+    /// Makes the folders the runner needs (Proton's compatibility folder, Wine's prefix's
+    /// parent), so its first start does not fail on them.
+    fn prepare(&self) {
+        let dir = match self {
+            Runner::Proton { compat, .. } => Some(compat.as_path()),
+            Runner::Wine { prefix, .. } => prefix.parent(),
+            Runner::CrossOver { .. } => None,
+        };
+        if let Some(dir) = dir {
+            let _ = std::fs::create_dir_all(dir);
         }
-        command.arg(program);
-        command
+    }
+
+    /// The Wine prefix the Windows program runs in (its `drive_c` is there).
+    pub(crate) fn prefix(&self) -> Option<PathBuf> {
+        match self {
+            Runner::CrossOver { bottle, .. } => Some(bottles_dir()?.join(bottle)),
+            Runner::Wine { prefix, .. } => Some(prefix.clone()),
+            Runner::Proton { compat, .. } => Some(compat.join("pfx")),
+        }
+    }
+
+    /// A Linux runner (Proton, or Wine on Linux), which draws through vkd3d-proton and needs
+    /// the project's Wine settings (env_preset.rs).
+    pub(crate) fn is_linux(&self) -> bool {
+        matches!(self, Runner::Proton { .. })
+            || (cfg!(target_os = "linux") && matches!(self, Runner::Wine { .. }))
+    }
+
+    /// For the session record.
+    pub(crate) fn kind_word(&self) -> &'static str {
+        match self {
+            Runner::CrossOver { .. } => "crossover",
+            Runner::Wine { .. } => "wine",
+            Runner::Proton { .. } => "proton",
+        }
     }
 
     /// `c` started through this runner: its program, its arguments and the `VICTORY_*`
@@ -213,10 +398,7 @@ impl Runner {
     /// The Windows user's AppData\Local in the bottle or prefix, where the game keeps its
     /// F1 menu file. The user folder that already has the game's folder wins.
     pub(crate) fn local_app_data(&self) -> Option<PathBuf> {
-        let root = match self {
-            Runner::CrossOver { bottle, .. } => bottles_dir()?.join(bottle),
-            Runner::Wine { prefix, .. } => prefix.clone(),
-        };
+        let root = self.prefix()?;
         let users = root.join("drive_c").join("users");
         let local = |user: &str| users.join(user).join("AppData").join("Local");
         let names: Vec<String> = std::fs::read_dir(&users)
@@ -235,6 +417,7 @@ impl Runner {
         let preferred = match self {
             Runner::CrossOver { .. } => "crossover".to_string(),
             Runner::Wine { .. } => std::env::var("USER").unwrap_or_default(),
+            Runner::Proton { .. } => "steamuser".to_string(),
         };
         names
             .iter()
@@ -243,14 +426,32 @@ impl Runner {
             .map(|name| local(name))
     }
 
-    /// Ends every Windows program in the bottle or prefix (Wine's own `wineboot --kill`).
+    /// Ends every Windows program in the bottle or prefix (Wine's own `wineboot --kill`;
+    /// Proton's `wineserver -k`).
     pub(crate) fn end_all(&self) {
-        let mut command = self.start(Path::new("wineboot.exe"));
-        command.arg("--kill");
+        let Some(mut command) = self.end_all_command() else {
+            return;
+        };
         let _ = command
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();
+    }
+
+    fn end_all_command(&self) -> Option<Command> {
+        if let Runner::Proton { proton, compat, .. } = self {
+            // `files` in today's Protons, `dist` in older ones.
+            let server = ["files", "dist"]
+                .iter()
+                .map(|dir| proton.join(dir).join("bin").join("wineserver"))
+                .find(|server| server.is_file())?;
+            let mut command = Command::new(server);
+            command.arg("-k").env("WINEPREFIX", compat.join("pfx"));
+            return Some(command);
+        }
+        let mut command = self.start(Path::new("wineboot.exe"));
+        command.arg("--kill");
+        Some(command)
     }
 
     /// For the log.
@@ -259,6 +460,9 @@ impl Runner {
             Runner::CrossOver { bottle, .. } => format!("CrossOver, bottle {bottle}"),
             Runner::Wine { wine, prefix } => {
                 format!("Wine {}, prefix {}", wine.display(), prefix.display())
+            }
+            Runner::Proton { proton, compat, .. } => {
+                format!("Proton {}, prefix {}", proton.display(), compat.display())
             }
         }
     }
@@ -281,17 +485,20 @@ pub(crate) fn apply(choice: &Choice) -> Option<String> {
         Ok(runner) => (runner, None),
         Err(problem) => (None, Some(problem)),
     };
-    let metalfx = (runner.is_some() && choice.metalfx && !choice.streamline_dir.trim().is_empty())
-        .then(|| PathBuf::from(choice.streamline_dir.trim()));
+    let metalfx = (cfg!(target_os = "macos")
+        && runner.is_some()
+        && choice.metalfx
+        && !choice.streamline_dir.trim().is_empty())
+    .then(|| PathBuf::from(choice.streamline_dir.trim()));
     let mut current = CURRENT.lock().unwrap();
     current.runner = runner;
     current.metalfx = metalfx;
     problem
 }
 
-/// The runner in use, on macOS.
+/// The runner in use, on macOS and Linux.
 pub(crate) fn current() -> Option<Runner> {
-    if !cfg!(target_os = "macos") {
+    if !cfg!(any(target_os = "macos", target_os = "linux")) {
         return None;
     }
     CURRENT.lock().unwrap().runner.clone()
@@ -303,7 +510,8 @@ pub(crate) fn metalfx_dir() -> Option<PathBuf> {
     CURRENT.lock().unwrap().metalfx.clone()
 }
 
-/// The runner that starts `program`: on macOS, for a Windows program, with a runner chosen.
+/// The runner that starts `program`: on macOS or Linux, for a Windows program, with a runner
+/// there.
 pub(crate) fn for_program(program: &Path) -> Option<Runner> {
     let runner = current()?;
     (crate::platform::binary_kind(program) == crate::platform::Binary::Windows).then_some(runner)
@@ -312,6 +520,7 @@ pub(crate) fn for_program(program: &Path) -> Option<Runner> {
 /// Rewrites `c` to start through the runner when its program needs one; the runner when it did.
 pub(crate) fn adapt(c: &mut Command) -> Option<Runner> {
     let runner = for_program(Path::new(c.get_program()))?;
+    runner.prepare();
     *c = runner.wrap(c);
     Some(runner)
 }
@@ -332,6 +541,10 @@ mod tests {
         assert_eq!(
             windows_path("/Users/me/Game/game.exe"),
             "Z:\\Users\\me\\Game\\game.exe"
+        );
+        assert_eq!(
+            windows_path("/home/me/Game/game_scarlett_master.exe"),
+            "Z:\\home\\me\\Game\\game_scarlett_master.exe"
         );
         assert_eq!(translate_arg("/Users/me/a"), "Z:\\Users\\me\\a");
         assert_eq!(
@@ -412,13 +625,13 @@ mod tests {
 
     #[test]
     fn a_choice_says_what_is_missing() {
-        assert_eq!(resolve(&Choice::default()), Ok(None));
+        assert_eq!(resolve_mac(&Choice::default()), Ok(None));
         let no_program = Choice {
             kind: Kind::Wine,
             ..Default::default()
         };
         assert_eq!(
-            resolve(&no_program),
+            resolve_mac(&no_program),
             Err("Choose the Wine program in Settings.".to_string())
         );
         let gone = Choice {
@@ -428,7 +641,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            resolve(&gone),
+            resolve_mac(&gone),
             Err("The Wine program /no/such/wine64 is not there.".to_string())
         );
         let me = std::env::current_exe().unwrap().display().to_string();
@@ -438,7 +651,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            resolve(&no_prefix),
+            resolve_mac(&no_prefix),
             Err("Choose a Wine prefix folder in Settings.".to_string())
         );
         let ready = Choice {
@@ -448,7 +661,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            resolve(&ready),
+            resolve_mac(&ready),
             Ok(Some(Runner::Wine {
                 wine: PathBuf::from(me),
                 prefix: PathBuf::from("/p")
@@ -478,6 +691,167 @@ mod tests {
         assert_eq!(
             runner.local_app_data(),
             Some(users.join("player").join("AppData").join("Local"))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn proton() -> Runner {
+        Runner::Proton {
+            proton: PathBuf::from("/home/me/.steam/root/compatibilitytools.d/GE-Proton11-14"),
+            compat: PathBuf::from("/home/me/.local/share/VILauncher/proton"),
+            steam: PathBuf::from("/home/me/.steam/steam"),
+        }
+    }
+
+    #[test]
+    fn a_proton_run_is_proton_run_with_its_folders() {
+        let mut c = Command::new("/home/me/vil/target/x86_64-pc-windows-gnu/release/victory.exe");
+        c.args([
+            "run",
+            "/home/me/Game/game_scarlett_master.exe",
+            "--execute",
+            "--console",
+            "series-s",
+        ]);
+        c.env("VICTORY_CACHE_DIR", "/home/me/vil/cache")
+            .env("WINEDEBUG", "-all");
+        let out = proton().wrap(&c);
+        assert_eq!(
+            Path::new(out.get_program()),
+            Path::new("/home/me/.steam/root/compatibilitytools.d/GE-Proton11-14/proton")
+        );
+        let args: Vec<_> = out
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "run",
+                "/home/me/vil/target/x86_64-pc-windows-gnu/release/victory.exe",
+                "run",
+                "Z:\\home\\me\\Game\\game_scarlett_master.exe",
+                "--execute",
+                "--console",
+                "series-s"
+            ]
+        );
+        let env = |name: &str| {
+            out.get_envs()
+                .find(|(k, _)| *k == name)
+                .and_then(|(_, v)| v)
+                .map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(
+            env("STEAM_COMPAT_DATA_PATH").as_deref(),
+            Some("/home/me/.local/share/VILauncher/proton")
+        );
+        assert_eq!(
+            env("STEAM_COMPAT_CLIENT_INSTALL_PATH").as_deref(),
+            Some("/home/me/.steam/steam")
+        );
+        assert_eq!(
+            env("VICTORY_CACHE_DIR").as_deref(),
+            Some("Z:\\home\\me\\vil\\cache")
+        );
+        assert_eq!(env("WINEDEBUG").as_deref(), Some("-all"));
+        assert_eq!(
+            proton().prefix(),
+            Some(PathBuf::from("/home/me/.local/share/VILauncher/proton/pfx"))
+        );
+        assert_eq!(proton().kind_word(), "proton");
+        assert!(proton().is_linux());
+    }
+
+    #[test]
+    fn protons_wineserver_ends_its_programs() {
+        let root = std::env::temp_dir().join(format!("vl-runner-kill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let runner = Runner::Proton {
+            proton: root.join("GE"),
+            compat: root.join("compat"),
+            steam: root.join("compat"),
+        };
+        // No wineserver in the install: nothing to run.
+        assert!(runner.end_all_command().is_none());
+        std::fs::create_dir_all(root.join("GE/files/bin")).unwrap();
+        std::fs::write(root.join("GE/files/bin/wineserver"), b"").unwrap();
+        let command = runner.end_all_command().unwrap();
+        assert_eq!(
+            Path::new(command.get_program()),
+            root.join("GE/files/bin/wineserver")
+        );
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["-k"]);
+        assert!(command.get_envs().any(|(k, v)| k == "WINEPREFIX"
+            && v.map(Path::new) == Some(root.join("compat/pfx").as_path())));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn linux_takes_the_chosen_proton_else_the_newest_else_wine() {
+        let root = std::env::temp_dir().join(format!("vl-runner-linux-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let tools = home.join(".steam/root/compatibilitytools.d");
+        for name in ["GE-Proton10-25", "GE-Proton11-14"] {
+            std::fs::create_dir_all(tools.join(name)).unwrap();
+            std::fs::write(tools.join(name).join("proton"), b"").unwrap();
+        }
+        std::fs::create_dir_all(home.join(".steam/steam/steamapps")).unwrap();
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let places = |with_protons: bool, with_wine: bool| Places {
+            home: Some(home.clone()),
+            path: with_wine.then(|| bin.clone().into_os_string()),
+            compat: root.join("compat"),
+            protons: if with_protons {
+                crate::proton::find(&home)
+            } else {
+                Vec::new()
+            },
+        };
+        // Nothing chosen: the newest GE-Proton, with Steam's folder.
+        assert_eq!(
+            resolve_linux(&Choice::default(), &places(true, false)),
+            Ok(Some(Runner::Proton {
+                proton: tools.join("GE-Proton11-14"),
+                compat: root.join("compat"),
+                steam: home.join(".steam/steam"),
+            }))
+        );
+        // The player's choice.
+        let older = Choice {
+            kind: Kind::Proton,
+            proton: tools.join("GE-Proton10-25").display().to_string(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            resolve_linux(&older, &places(true, false)),
+            Ok(Some(Runner::Proton { proton, .. })) if proton == tools.join("GE-Proton10-25")
+        ));
+        // A chosen Proton that was removed says so.
+        let gone = Choice {
+            kind: Kind::Proton,
+            proton: "/no/such/GE-Proton9-1".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_linux(&gone, &places(true, false)),
+            Err("The Proton folder /no/such/GE-Proton9-1 is not there anymore. Choose another one in Settings.".to_string())
+        );
+        // No Proton: Wine on the PATH, in the launcher's own prefix.
+        std::fs::write(bin.join("wine"), b"").unwrap();
+        assert_eq!(
+            resolve_linux(&Choice::default(), &places(false, true)),
+            Ok(Some(Runner::Wine {
+                wine: bin.join("wine"),
+                prefix: root.join("compat").join("wine-prefix"),
+            }))
+        );
+        // Nothing at all: what to install.
+        assert_eq!(
+            resolve_linux(&Choice::default(), &places(false, false)),
+            Err(NO_PROTON.to_string())
         );
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -939,6 +939,9 @@ struct Launch {
     gpu_vendor: Option<&'static str>,
     /// What the PC is, for the advice conditions (known_problems.rs).
     hardware: crate::known_problems::Hardware,
+    /// The main card's video memory (the player's own figure first), for a project's Linux
+    /// env preset (env_preset.rs).
+    vram_gb: Option<f64>,
     /// Developer mode: keep this job's log in `logs/history/` too.
     log_history: bool,
     /// Developer mode: verbose Cargo output and full Rust backtraces.
@@ -3374,6 +3377,14 @@ impl App {
             graphics,
             gpu_vendor,
             hardware: self.hardware(),
+            vram_gb: self.saved.spec_vram_gb.or_else(|| {
+                self.system
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|system| crate::system::main_gpu(&system.gpus))
+                    .and_then(|gpu| gpu.vram_gb)
+            }),
             fsr_dll: self.saved.fsr_dll.as_ref().map(PathBuf::from),
             metalfx: {
                 crate::runner::apply(&self.saved.mac_runner);
@@ -4012,14 +4023,19 @@ fn build_project(
     // Cargo's output.
     let victory = rust_project::victory_program(&metadata)
         .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
-    // VIctory games are Windows-only (their code calls Windows' own libraries): off Windows
-    // the build would end in dozens of compile errors (#255, #263), so it is not started.
-    if victory.is_some() && !cfg!(windows) {
+    // VIctory games are Windows-only (their code calls Windows' own libraries): on Linux the
+    // program is built for Windows with MinGW and played through Proton (#401); on macOS the
+    // build would end in dozens of compile errors (#255, #263), so it is not started.
+    let cross = rust_project::cross_target(std::env::consts::OS, victory.is_some());
+    if victory.is_some() && !cfg!(windows) && cross.is_none() {
         job.lock()
             .unwrap()
             .log
             .push(WINDOWS_ONLY_PROJECT.to_owned());
         return Err(WINDOWS_ONLY_PROJECT.to_owned());
+    }
+    if let Some(triple) = cross {
+        prepare_cross_build(job, ctx, &workspace, toolchain.as_deref(), triple)?;
     }
     // Developer mode can ask for the project's diagnostics build, where it has one.
     let diagnostics =
@@ -4041,6 +4057,9 @@ fn build_project(
         }
         cargo.args(["build", "--profile", profile, "--target-dir"]);
         cargo.arg(target);
+        if let Some(triple) = cross {
+            cargo.args(["--target", triple]);
+        }
         if locked {
             cargo.arg("--locked");
         }
@@ -4075,7 +4094,9 @@ fn build_project(
         })
         .map_err(|error| explain_build_failure(job, error))?;
         let dir = target.join(profile);
-        let executable = if renamed {
+        let executable = if let Some(triple) = cross {
+            rust_project::cross_program(target, triple, profile, program)
+        } else if renamed {
             dir.join(crate::platform::exe_name(program))
         } else {
             victory_program(&dir)
@@ -4084,8 +4105,9 @@ fn build_project(
             return Err(format!("the build made no {}", executable.display()));
         }
         let marker = rust_install_file(&p.repo);
-        // A diagnostics build's program is under target\diag\, not where Play looks by default.
-        if renamed || profile != "release" {
+        // A diagnostics build's program is under target\diag\, and a build for Windows made on
+        // Linux under target/x86_64-pc-windows-gnu/: not where Play looks by default.
+        if renamed || profile != "release" || cross.is_some() {
             let executable = executable
                 .strip_prefix(target)
                 .map(Path::to_path_buf)
@@ -4140,6 +4162,41 @@ fn build_project(
         )?;
     }
     Ok(())
+}
+
+/// Gets a Windows-only project ready to build for Windows on Linux (#401): MinGW's linker must
+/// be there (the player installs it with the system's packages), and Rust's `triple` target
+/// is added to the toolchain the project builds with (its rust-toolchain.toml counts).
+fn prepare_cross_build(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    workspace: &Path,
+    toolchain: Option<&str>,
+    triple: &str,
+) -> Result<(), String> {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let path = crate::platform::with_tool_dirs(std::env::var_os("PATH"));
+    if let Some(problem) = rust_project::cross_linker_problem(path.as_deref()) {
+        say(problem.to_owned());
+        return Err(problem.to_owned());
+    }
+    say(format!(
+        "This project is Windows-only: building it for Windows ({triple}) with MinGW, to play through Proton."
+    ));
+    let rustup = tools::rustup().ok_or_else(|| {
+        String::from(msg_str!(
+            "Building this project for Windows needs rustup, which was not found. Press Fix and verify to set up Rust, then press Install again."
+        ))
+    })?;
+    stage(job, ctx, msg_str!("Setting up the Rust toolchain"));
+    let mut add = Command::new(&rustup);
+    add.args(["target", "add", triple]).current_dir(workspace);
+    if let Some(toolchain) = toolchain {
+        add.env("RUSTUP_TOOLCHAIN", toolchain);
+    }
+    hide_window(&mut add);
+    run(job, ctx, &mut add)
+        .map_err(|error| format!("Could not add Rust's {triple} target: {error}"))
 }
 
 /// A release download for this PC: the release and the file to install. None when the project
@@ -4770,7 +4827,10 @@ const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"
 /// dependency looking for something on this PC) is not counted, nor a Windows-only project
 /// built off Windows.
 fn project_code_broken(log: &[String]) -> bool {
-    if log.iter().any(|line| line == WINDOWS_ONLY_PROJECT) {
+    if log
+        .iter()
+        .any(|line| line == WINDOWS_ONLY_PROJECT || line == WINDOWS_ONLY_ON_LINUX)
+    {
         return false;
     }
     let compile_error = |line: &str| {
@@ -5904,6 +5964,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
+        vram_gb: None,
         fsr_dll: None,
         metalfx: None,
         log_history: false,
@@ -6167,6 +6228,12 @@ fn runnable(path: PathBuf) -> Result<PathBuf, String> {
             return Err(msg!(
                 "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS."
             ));
+        }
+        if crate::platform::binary_kind(&path) == crate::platform::Binary::Windows
+            && cfg!(target_os = "linux")
+            && crate::runner::current().is_none()
+        {
+            return Err(crate::runner::NO_PROTON.to_owned());
         }
         crate::platform::make_executable(&path);
         if crate::platform::is_quarantined(&path) {
@@ -9301,6 +9368,7 @@ fn play(
     if data != project_data && profile.is_none() {
         c.env("VICTORY_DATA_DIR", data);
     }
+    prepare_linux_runner(job, p, l, &exe, &root, &mut c)?;
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
     let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
@@ -9354,6 +9422,75 @@ fn play(
     }
     result
 }
+
+/// Plays a Windows build on Linux through Proton or Wine (#401): the project's Wine settings
+/// (its env preset for this card, else the launcher's defaults; env_preset.rs) under what the
+/// launcher and the player already set, the discrete card on a laptop with two, and
+/// Microsoft's d3dcompiler_47.dll beside the program when the settings load only that copy.
+/// Nothing for any other program or system.
+fn prepare_linux_runner(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+    root: &Path,
+    c: &mut Command,
+) -> Result<(), String> {
+    let Some(runner) = crate::runner::for_program(exe).filter(|runner| runner.is_linux()) else {
+        return Ok(());
+    };
+    let repo = repo_dir(&p.repo);
+    let roots: Vec<&Path> = if repo == root {
+        vec![root]
+    } else {
+        vec![root, &repo]
+    };
+    let (mut vars, preset) = crate::env_preset::for_build(&roots, l.vram_gb);
+    let vendors: Vec<Option<&str>> = l.hardware.gpus.iter().map(|(vendor, _)| *vendor).collect();
+    vars.extend(
+        crate::env_preset::offload(&vendors)
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string())),
+    );
+    let mut lines = vec![match &preset {
+        Some(preset) => format!("Wine settings from the project's {}.", preset.display()),
+        None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
+    }];
+    crate::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
+    let overrides = c
+        .get_envs()
+        .find(|(key, _)| *key == "WINEDLLOVERRIDES")
+        .and_then(|(_, value)| value)
+        .map(|value| value.to_string_lossy().into_owned())
+        .or_else(|| std::env::var("WINEDLLOVERRIDES").ok())
+        .unwrap_or_default();
+    if crate::proton::needs_own_d3dcompiler(&overrides) {
+        match crate::proton::place_d3dcompiler(exe, runner.prefix().as_deref(), &l.game_dir) {
+            Ok(Some(line)) => lines.push(line),
+            Ok(None) => {}
+            Err(folder) => {
+                job.lock().unwrap().log.extend(lines);
+                let folder = folder.display();
+                return Err(msg!(
+                    "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again."
+                ));
+            }
+        }
+    }
+    // The first start through the runner: Proton makes its prefix, and the shaders are
+    // translated while the game loads.
+    let started = project_state(&p.repo).join("runner-started");
+    if !started.exists() {
+        lines.push(FIRST_RUNNER_START.to_owned());
+        let _ = std::fs::create_dir_all(project_state(&p.repo))
+            .and_then(|_| std::fs::write(&started, b""));
+    }
+    job.lock().unwrap().log.extend(lines);
+    Ok(())
+}
+
+/// Said in the Play log the first time a Windows build starts through Proton or Wine.
+const FIRST_RUNNER_START: &str = msg_str!("First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.");
 
 /// The in-game bar over the game just started (ingame_bar.rs), when the player turned it on.
 /// `started`: when Play started it, kept across the F1 menu's restarts.
@@ -9691,11 +9828,7 @@ fn finish_session(
         .through_runner
         .then(crate::runner::current)
         .flatten()
-        .map(|runner| match runner {
-            crate::runner::Runner::CrossOver { .. } => "crossover",
-            crate::runner::Runner::Wine { .. } => "wine",
-        })
-        .map(str::to_owned);
+        .map(|runner| runner.kind_word().to_owned());
     let (tel, diag) = j
         .telemetry
         .take()
@@ -10026,8 +10159,12 @@ fn run_elevated(
     }
 }
 /// Why a VIctory project, or another one whose code needs Windows' own libraries, cannot be
-/// built off Windows: the games are Windows-only.
+/// built on a Mac: the games are Windows-only.
 const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
+
+/// On Linux, where VIctory builds are built for Windows and played through Proton: another
+/// project whose code needs Windows' own libraries.
+const WINDOWS_ONLY_ON_LINUX: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.");
 
 /// The line the log gets when a build failed because the project's code uses a crate
 /// that only builds for Windows (`windows_sys`, `windows`, `winapi`): the games are
@@ -10037,10 +10174,15 @@ fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     if windows {
         return None;
     }
+    let text = if cfg!(target_os = "linux") {
+        WINDOWS_ONLY_ON_LINUX
+    } else {
+        WINDOWS_ONLY_PROJECT
+    };
     lines
         .iter()
         .any(|line| names_missing_windows_crate(line))
-        .then_some(WINDOWS_ONLY_PROJECT)
+        .then_some(text)
 }
 
 /// Whether a compiler error line says a Windows crate, or a path in one, is not there:

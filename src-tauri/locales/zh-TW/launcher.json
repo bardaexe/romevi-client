@@ -321,5 +321,12 @@
   "Could not read the Xbox saves: {error}": "無法讀取 Xbox 存檔：{error}",
   "Could not import the Xbox saves: {error}": "無法匯入 Xbox 存檔：{error}",
   "The chosen slots are no longer in that folder.": "選擇的欄位已不在那個資料夾中。",
-  "Could not restore the save backup: {error}": "無法還原存檔備份：{error}"
+  "Could not restore the save backup: {error}": "無法還原存檔備份：{error}",
+  "Windows builds need Proton on Linux, and none was found. Install Steam with Proton (or GE-Proton), then choose it in Settings under Windows builds.": "在 Linux 上執行 Windows 版本需要 Proton，但找不到。請安裝附帶 Proton 的 Steam（或 GE-Proton），然後在「設定」的「Windows 版本」中選擇它。",
+  "The Proton folder {chosen} is not there anymore. Choose another one in Settings.": "Proton 資料夾 {chosen} 已不存在。請在「設定」中選擇另一個。",
+  "Building this project for Windows needs rustup, which was not found. Press Fix and verify to set up Rust, then press Install again.": "為 Windows 編譯此專案需要 rustup，但找不到。請按「修復並驗證」來設定 Rust，然後再按「安裝」。",
+  "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "此版本需要微軟的 d3dcompiler_47.dll 才能透過 Proton 執行，但找不到。請將你自己的 d3dcompiler_47.dll 放到 {folder}，然後再按一次「開始遊戲」。",
+  "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "首次透過 Proton 啟動：著色器會在遊戲載入時轉換，因此這次啟動可能需要幾分鐘。之後的啟動會重複使用它們。",
+  "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "此專案的程式碼使用了僅限 Windows 的程式庫（windows_sys），因此無法在 Linux 上編譯。啟動器會將 VIctory 專案編譯為 Windows 程式並透過 Proton 執行，但此專案不是 VIctory 版本。",
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "為 Windows 編譯此專案需要 MinGW 交叉連結器（x86_64-w64-mingw32-gcc），但它沒有安裝。請用系統的套件安裝它，然後再按「安裝」：Debian 和 Ubuntu 上為 gcc-mingw-w64-x86-64，Arch 上為 mingw-w64-gcc，Fedora 上為 mingw64-gcc，openSUSE 上為 mingw64-cross-gcc。"
 }

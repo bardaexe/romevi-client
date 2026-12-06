@@ -153,6 +153,13 @@ export default {
     "pickWine": "انتخاب برنامهٔ Wine",
     "pickPrefix": "انتخاب پوشهٔ پیشوند Wine"
   },
+  "linuxRunner": {
+    "title": "بیلدهای ویندوز",
+    "description": "بیلدهای VIctory برنامه‌های ویندوزی هستند. در لینوکس، لانچر آن‌ها را برای ویندوز می‌سازد و با Proton اجرا می‌کند که vkd3d-proton آن، DirectX 12 را به Vulkan تبدیل می‌کند.",
+    "runWith": "اجرای بیلدهای ویندوز با",
+    "ready": "آماده: بیلدهای ویندوز با آن اجرا می‌شوند.",
+    "wineHint": "Wine ساده به vkd3d-proton و DXVK در پیشوند خود نیاز دارد؛ Proton این‌ها را دارد."
+  },
   "metalfx": {
     "title": "DLSS از طریق MetalFX",
     "hint": "آپ‌اسکیلینگ DLSS بازی را روی MetalFX اپل اجرا می‌کند. DLSS را در منوی F1 بازی روشن کنید و در CrossOver هم DLSS را در تنظیمات بطری فعال کنید. تولید فریم خاموش می‌ماند.",

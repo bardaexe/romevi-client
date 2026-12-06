@@ -12,7 +12,7 @@ import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
 import { IngameBarRow } from "@/features/overlay/settings-row"
-import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
+import { LinuxRunnerGroup, MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
@@ -135,6 +135,7 @@ export function SettingsView() {
           </Row>
         </Group>
         {mac && <MacRunnerGroup runner={s.mac_runner} />}
+        {snap.brand.platform === "linux" && <LinuxRunnerGroup runner={s.mac_runner} />}
       </>
     ),
     graphics: () => (
