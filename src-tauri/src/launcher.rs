@@ -3634,11 +3634,26 @@ fn install(
                 Some(error)
             }
         };
+        // GitHub took the project down (#369): that one fact is what the player needs, not
+        // why its files cannot be built.
+        let taken_down = lookup_failed
+            .as_deref()
+            .is_some_and(|error| error == release::TAKEN_DOWN);
+        let taken_down_error = || {
+            String::from(if updating {
+                release::TAKEN_DOWN
+            } else {
+                release::TAKEN_DOWN_INSTALL
+            })
+        };
         match cargo_workspace(&dir) {
             Err(error) => {
                 // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
                 if let Some(program) = repo_program(p, &dir) {
                     return install_repo_program(job, ctx, p, updating, &dir, &program);
+                }
+                if taken_down {
+                    return Err(taken_down_error());
                 }
                 return Err(format!(
                     "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
@@ -3647,6 +3662,9 @@ fn install(
             // A Tauri app missing what only its release has: building it can only fail with
             // Tauri's "resource path doesn't exist" (#262, #286, #291). Say why instead.
             Ok(_) if why.contains("Tauri app") => {
+                if taken_down {
+                    return Err(taken_down_error());
+                }
                 return Err(match lookup_failed {
                     Some(error) => format!(
                         "The launcher cannot build this project ({why}), and its GitHub release could not be read: {error}. Press Install again in a few minutes."
@@ -3667,9 +3685,10 @@ fn install(
     let target = target_dir(&p.repo);
     // An update keeps the build it replaces, so a failed build can be put back (previous.rs).
     let previous = previous_dir(&p.repo);
-    if let Some(old) = &replaced {
-        previous::keep_for_update(old, &built_file(&p.repo), &previous)?;
-    }
+    let kept = match &replaced {
+        Some(old) => previous::keep_for_update(old, &built_file(&p.repo), &previous)?,
+        None => false,
+    };
     let mut built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
@@ -3685,33 +3704,41 @@ fn install(
         built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     }
     if let Err(error) = built {
+        let mut old_back = false;
         if replaced.is_some() {
-            if let Err(restore) = previous::restore_failed(&previous) {
-                job.lock()
-                    .unwrap()
-                    .log
-                    .push(format!("Could not put the old version back: {restore}"));
-            }
-        }
-        // A failure only the maker's release gets round (Tauri's build missing its files): its
-        // release is installed instead, when it has a download for this PC. Not looked for
-        // twice when the source was already found unbuildable before the build.
-        let needs_release =
-            unbuildable.is_none() && release::build_needs_release(&job.lock().unwrap().log);
-        if needs_release {
-            job.lock()
-                .unwrap()
-                .log
-                .push("The build needs files that come only with the maker's release.".to_owned());
-            match release_for(job, p, l) {
-                Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
-                Ok(None) => {}
-                Err(lookup) => job
+            match previous::restore_failed(&previous) {
+                Ok(()) => old_back = kept,
+                Err(restore) => job
                     .lock()
                     .unwrap()
                     .log
-                    .push(format!("Could not look at its release: {lookup}")),
+                    .push(format!("Could not put the old version back: {restore}")),
             }
+        }
+        let next = failed_build(
+            &error,
+            old_back,
+            unbuildable.is_some(),
+            &job.lock().unwrap().log,
+        );
+        match next {
+            FailedBuild::KeepOld => return Err(UPDATE_CODE_BROKEN.to_owned()),
+            FailedBuild::Stop => return Err(error),
+            FailedBuild::TryRelease(why) => {
+                // The build's own explanation first, so a cause on this PC is still seen.
+                let mut job = job.lock().unwrap();
+                job.log.push(format!("The build failed: {error}"));
+                job.log.push(why.to_owned());
+            }
+        }
+        match release_for(job, p, l) {
+            Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
+            Ok(None) => {}
+            Err(lookup) => job
+                .lock()
+                .unwrap()
+                .log
+                .push(format!("Could not look at its release: {lookup}")),
         }
         return Err(error);
     }
@@ -4491,7 +4518,96 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if cpp_libraries_missing(log) {
         return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
+    // Last, as the causes on this PC above come first: the project's own code.
+    if project_code_broken(log) {
+        return Some(PROJECT_CODE_BROKEN);
+    }
     None
+}
+
+/// What an Install or Update does after its build failed.
+#[derive(Debug, PartialEq)]
+enum FailedBuild {
+    /// The update's code does not build, and the build it replaced was put back: that one stays.
+    KeepOld,
+    /// The maker's release is installed instead when it has a download for this PC, whatever
+    /// stopped the build. The text says why, for the log.
+    TryRelease(&'static str),
+    /// The build's error is the answer: the release was already looked for.
+    Stop,
+}
+
+/// What follows a failed build whose error (after [`explain_build_failure`]) is `error`:
+/// `old_back` when the update's earlier build was put back, `looked_before` when the release
+/// was already looked for because the source was found unbuildable before the build.
+fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]) -> FailedBuild {
+    // The project's own code does not build (#361, #363, #374, #379): its maker's to fix.
+    let broken = error == PROJECT_CODE_BROKEN;
+    // An update that does not build leaves the build it replaced, which still plays.
+    if broken && old_back {
+        return FailedBuild::KeepOld;
+    }
+    if looked_before {
+        return FailedBuild::Stop;
+    }
+    if broken {
+        return FailedBuild::TryRelease("The project's own code does not build right now; its GitHub release is installed instead when it has a download for this PC.");
+    }
+    // Tauri's build missing the files only its release has.
+    if release::build_needs_release(log) {
+        return FailedBuild::TryRelease(
+            "The build needs files that come only with the maker's release.",
+        );
+    }
+    // A cause on this PC (missing tools, a full drive): the release needs no build, so it is
+    // installed instead too. The cause stays in the log, and is the answer without a release.
+    FailedBuild::TryRelease("The build failed on this PC; its GitHub release is installed instead when it has a download for this PC.")
+}
+
+/// A failed build whose log shows a mistake in the project's own code (#361, #374, #379).
+const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
+
+/// The same, for an update whose build failed while the build it replaced was put back.
+const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not build. The build stopped on a mistake in the project's own code, not on something missing from this PC, so only the project's maker can fix it. Your earlier version is still installed and plays as before.");
+
+/// Rust's error codes for a build folder or a toolchain this PC has (a crate made by another
+/// Rust version, a missing standard library, a feature the installed Rust does not offer):
+/// not the project's code.
+const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
+
+/// Whether a failed build's log shows a mistake in the project's own code: a Rust compile
+/// error (`error[E0425]`, #361), the linker's unresolved symbols (LNK2019 / LNK1120, #374: a
+/// Windows library the project does not link), or the project's own build script stopping
+/// (#379: an input file the repo lacks). A build script in Cargo's download folder (a
+/// dependency looking for something on this PC) is not counted, nor a Windows-only project
+/// built off Windows.
+fn project_code_broken(log: &[String]) -> bool {
+    if log.iter().any(|line| line == WINDOWS_ONLY_PROJECT) {
+        return false;
+    }
+    let compile_error = |line: &str| {
+        line.match_indices("error[E").any(|(at, _)| {
+            let code = &line[at + "error[".len()..];
+            !TOOLCHAIN_ERRORS.iter().any(|known| code.starts_with(known))
+        })
+    };
+    let link_error = |line: &str| {
+        line.contains("unresolved external symbol")
+            || line.contains("LNK2019")
+            || line.contains("LNK1120")
+    };
+    let script_failed = log
+        .iter()
+        .any(|line| line.contains("failed to run custom build command for"));
+    let own_script_panicked = |line: &str| {
+        script_failed
+            && line.contains("panicked at")
+            && ![".cargo", "cargo-home", "registry", "checkouts"]
+                .iter()
+                .any(|folder| line.contains(folder))
+    };
+    log.iter()
+        .any(|line| compile_error(line) || link_error(line) || own_script_panicked(line))
 }
 
 /// Whether a build log shows the drive going away: Windows' codes for a device that no longer
@@ -4898,8 +5014,93 @@ fn build_failures_with_a_known_cause_are_explained() {
         .contains("drive is full"));
     assert_eq!(
         build_failure_hint(&lines("error[E0308]: mismatched types")),
+        Some(PROJECT_CODE_BROKEN)
+    );
+    assert_eq!(
+        build_failure_hint(&lines("warning: unused variable: `off`")),
         None
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_build_that_stops_on_the_projects_own_code_says_its_maker_must_fix_it() {
+    let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+    // #361, #363: VIctory-lap's victory-gpu at its upstream HEAD.
+    let rustc = lines("error[E0425]: cannot find function `memo_line` in this scope\nFor more information about this error, try `rustc --explain E0425`.\nerror: could not compile `victory-gpu` (lib) due to 1 previous error; 2 warnings emitted");
+    assert_eq!(build_failure_hint(&rustc), Some(PROJECT_CODE_BROKEN));
+    // #374: PercyScarlett's d3d12_xs does not link user32.
+    let linker = lines("          d3d12_xs.rcgu.o : error LNK2019: unresolved external symbol IsWindowVisible referenced in function cb\n          d3d12_xs.dll : fatal error LNK1120: 7 unresolved externals\nerror: could not compile `d3d12_xs` (lib) due to 1 previous error; 129 warnings emitted");
+    assert_eq!(build_failure_hint(&linker), Some(PROJECT_CODE_BROKEN));
+    // #379: xbox-emulator's own build script needs a file its repo does not have.
+    let script = lines("error: failed to run custom build command for `connectedstorageservice_proxystub v0.1.0`\n  thread 'main' (2388) panicked at crates\\compat\\connectedstorageservice_proxystub\\build.rs:5:9:\n  missing input file data/proxy_19041.bin");
+    assert_eq!(build_failure_hint(&script), Some(PROJECT_CODE_BROKEN));
+    // A dependency's build script looking for something on this PC is not the project's code.
+    let dependency = lines("error: failed to run custom build command for `openssl-sys v0.9.100`\n  thread 'main' panicked at C:\\Users\\<private>\\.cargo\\registry\\src\\index.crates.io-1\\openssl-sys-0.9.100\\build\\find_normal.rs:190:5:\n  Could not find directory of OpenSSL installation");
+    assert_eq!(build_failure_hint(&dependency), None);
+    // A panic outside a build script (the launcher's own tools) is not counted either.
+    assert_eq!(
+        build_failure_hint(&lines("thread 'main' panicked at src/main.rs:1:1")),
+        None
+    );
+    // Errors from the Rust installed here, or a stale build folder, are not the project's.
+    for line in [
+        "error[E0463]: can't find crate for `std`",
+        "error[E0514]: found crate `serde` compiled by an incompatible version of rustc",
+        "error[E0658]: use of unstable library feature `let_chains`",
+    ] {
+        assert_eq!(build_failure_hint(&lines(line)), None, "{line}");
+    }
+    // A cause on this PC comes first: the SDK's missing kernel32.lib beside rustc's error.
+    let sdk = lines("  = note: LINK : fatal error LNK1181: cannot open input file 'kernel32.lib'\nerror[E0425]: x");
+    assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
+    // A Windows-only project built off Windows is told as that.
+    let windows_only = vec![
+        "error[E0433]: cannot find module or crate `windows_sys` in this scope".to_owned(),
+        WINDOWS_ONLY_PROJECT.to_owned(),
+    ];
+    assert_eq!(build_failure_hint(&windows_only), None);
+}
+
+#[cfg(test)]
+#[test]
+fn a_build_broken_upstream_falls_back_to_the_release_or_keeps_the_earlier_build() {
+    let none: Vec<String> = Vec::new();
+    // Install: the project's release is tried.
+    assert!(matches!(
+        failed_build(PROJECT_CODE_BROKEN, false, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    // Update with the earlier build put back: that build stays, the release is not fetched.
+    assert_eq!(
+        failed_build(PROJECT_CODE_BROKEN, true, false, &none),
+        FailedBuild::KeepOld
+    );
+    // The release was already looked for before the build: not twice.
+    assert_eq!(
+        failed_build(PROJECT_CODE_BROKEN, false, true, &none),
+        FailedBuild::Stop
+    );
+    // A cause on this PC (the drive filled up, missing tools) tries the release too.
+    assert!(matches!(
+        failed_build("The drive is full", false, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    assert!(matches!(
+        failed_build("The drive is full", true, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    // ...but not twice when it was looked for before the build.
+    assert_eq!(
+        failed_build("The drive is full", false, true, &none),
+        FailedBuild::Stop
+    );
+    // Tauri's build missing its bundled files still tries the release, update or not.
+    let tauri = vec!["resource path `x` doesn't exist".to_owned()];
+    assert!(matches!(
+        failed_build("cargo ended with exit code: 101", true, false, &tauri),
+        FailedBuild::TryRelease(_)
+    ));
 }
 
 #[cfg(test)]

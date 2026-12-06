@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "Bu kayıt dışa aktarma boyut sınırını aşıyor.",
   "The save folder contains an unsupported entry.": "Kayıt klasöründe desteklenmeyen bir öğe var.",
   "The build ZIP contains too many entries.": "Derleme ZIP dosyasında çok fazla öğe var.",
-  "The build ZIP contains an unsafe file path.": "Derleme ZIP dosyasında güvenli olmayan bir dosya yolu var.",
+  "The build ZIP contains an unsafe file path: {entry}": "Derleme ZIP dosyasında güvenli olmayan bir dosya yolu var: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "Derleme ZIP dosyasında güvenli olmayan bir sembolik bağlantı var.",
   "The extracted build exceeds 8 GiB.": "Çıkarılan derleme 8 GiB’ı aşıyor.",
   "The ZIP contains no program.": "ZIP dosyasında program yok.",

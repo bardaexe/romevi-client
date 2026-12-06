@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "این سیو از محدودیت اندازهٔ خروجی فراتر می‌رود.",
   "The save folder contains an unsupported entry.": "پوشهٔ سیو یک ورودی ناسازگار دارد.",
   "The build ZIP contains too many entries.": "ZIP بیلد ورودی‌های بسیار زیادی دارد.",
-  "The build ZIP contains an unsafe file path.": "ZIP بیلد یک مسیر فایل نا‌امن دارد.",
+  "The build ZIP contains an unsafe file path: {entry}": "ZIP بیلد یک مسیر فایل نا‌امن دارد: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "ZIP بیلد یک پیوند نمادین نا‌امن دارد.",
   "The extracted build exceeds 8 GiB.": "بیلد استخراج‌شده از 8 GiB بزرگ‌تر است.",
   "The ZIP contains no program.": "ZIP هیچ برنامه‌ای ندارد.",

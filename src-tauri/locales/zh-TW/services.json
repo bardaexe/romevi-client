@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "這個存檔超過匯出的大小上限。",
   "The save folder contains an unsupported entry.": "存檔資料夾中有不支援的項目。",
   "The build ZIP contains too many entries.": "建置版本的 ZIP 檔項目太多。",
-  "The build ZIP contains an unsafe file path.": "建置版本的 ZIP 檔中有不安全的檔案路徑。",
+  "The build ZIP contains an unsafe file path: {entry}": "建置版本的 ZIP 檔中有不安全的檔案路徑：{entry}",
   "The build ZIP contains an unsafe symbolic link.": "建置版本的 ZIP 檔中有不安全的符號連結。",
   "The extracted build exceeds 8 GiB.": "解壓縮後的建置版本超過 8 GiB。",
   "The ZIP contains no program.": "ZIP 檔中沒有可執行的程式。",
