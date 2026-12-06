@@ -189,13 +189,15 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
       : features?.level === "concern"
         ? features.note
         : ram.level === "concern"
-        ? t("format.compat.warning.ram", { used: gb(p.reported.ram_gb!), have: gb(system!.ram_gb!) })
-        : vram.level === "concern"
-          ? t("format.compat.warning.vram", { used: gb(p.reported.vram_gb!), have: gb(gpu!.vram_gb!) })
-          : commit.level === "concern"
-            ? t("format.compat.warning.commit", { used: gb(commitPeak!), have: gb(system!.commit_limit_gb!) })
-            : level === "close"
-              ? t("format.compat.warning.close")
-              : null
+          ? t("format.compat.warning.ram", { used: gb(p.reported.ram_gb!), have: gb(system!.ram_gb!) })
+          : vram.level === "concern"
+            ? t("format.compat.warning.vram", { used: gb(p.reported.vram_gb!), have: gb(gpu!.vram_gb!) })
+            : commit.level === "concern"
+              ? t("format.compat.warning.commit", { used: gb(commitPeak!), have: gb(system!.commit_limit_gb!) })
+              : features?.level === "close"
+                ? features.note
+                : level === "close"
+                  ? t("format.compat.warning.close")
+                  : null
   return { level, headline, warning, gpu: gpuCheck, ram, vram, commit, features }
 }
