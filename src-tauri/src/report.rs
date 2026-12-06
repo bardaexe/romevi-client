@@ -185,36 +185,148 @@ fn cloud_names(name: &str) -> Vec<String> {
     out
 }
 
-/// Removes every private string from `text`, longest first, with either slash and
-/// in any letter case (`C:\Users\Alice` and `c:/users/alice`), then machine
-/// identifiers: MAC addresses and Steam IDs. Strings under 3 characters are kept,
-/// so a one- or two-letter name does not cut every word.
+/// Removes every private string from `text`, longest first, in any letter case and
+/// with any run of slashes standing for any other (`C:\Users\Alice`, `c:/users/alice`
+/// and the escaped `C:\\Users\\Alice` a debug print writes), then the folder name
+/// after any `Users\`, `/home/` or `Documents and Settings\` whatever its length, then
+/// machine identifiers: MAC addresses and Steam IDs.
+///
+/// A name is cut only as a whole word, so the account `User` does not cut `Users`;
+/// a one- or two-letter name only as a whole path segment (`\LQ\`), so it does not
+/// cut every word.
 pub(crate) fn scrub(text: &str, private: &[String]) -> String {
     let mut secrets: Vec<String> = private
         .iter()
         .map(|s| s.trim().trim_end_matches(['/', '\\']).to_string())
-        .filter(|s| s.len() >= 3)
-        .flat_map(|s| [s.replace('/', "\\"), s.replace('\\', "/")])
+        .filter(|s| !s.is_empty())
         .collect();
     secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
-    secrets.dedup();
+    secrets.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     let mut out = text.to_string();
-    for secret in secrets {
-        out = replace_ignoring_case(&out, &secret);
+    for secret in &secrets {
+        out = replace_secret(&out, secret);
     }
-    scrub_identifiers(&out)
+    scrub_identifiers(&scrub_home_folders(&out))
 }
 
-/// `text` with every `secret` made `<private>`, ASCII letters matched in any case.
-fn replace_ignoring_case(text: &str, secret: &str) -> String {
-    // ASCII lowercasing keeps every byte where it is, so the offsets found fit `text`.
-    let (haystack, needle) = (text.to_ascii_lowercase(), secret.to_ascii_lowercase());
+const PRIVATE: &str = "<private>";
+
+fn is_separator(c: u8) -> bool {
+    c == b'\\' || c == b'/'
+}
+
+/// `text` with every `secret` made `<private>`: ASCII letters in any case, any run of
+/// slashes for any other, on word or (for a short name) path-segment boundaries.
+fn replace_secret(text: &str, secret: &str) -> String {
+    let (t, s) = (text.as_bytes(), secret.as_bytes());
+    let short = secret.chars().count() < 3;
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut last) = (0, 0);
+    while i < t.len() {
+        // What an earlier, longer secret left is never cut again.
+        if t[i..].starts_with(PRIVATE.as_bytes()) {
+            i += PRIVATE.len();
+            continue;
+        }
+        match secret_end(t, i, s) {
+            Some(end) if on_boundaries(t, i, end, s, short) => {
+                out.push_str(&text[last..i]);
+                out.push_str(PRIVATE);
+                i = end;
+                last = end;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+/// Where `secret` ends if it starts at `start` in `t`.
+fn secret_end(t: &[u8], start: usize, s: &[u8]) -> Option<usize> {
+    let (mut i, mut j) = (start, 0);
+    while j < s.len() {
+        if is_separator(s[j]) {
+            while j < s.len() && is_separator(s[j]) {
+                j += 1;
+            }
+            let from = i;
+            while i < t.len() && is_separator(t[i]) {
+                i += 1;
+            }
+            if i == from {
+                return None;
+            }
+        } else {
+            if i >= t.len() || !t[i].eq_ignore_ascii_case(&s[j]) {
+                return None;
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+    Some(i)
+}
+
+/// Whether a match of `s` at `start..end` stands on its own: not inside a longer word
+/// (`User` in `Users`) and, for a short name, between path separators (`\LQ\`, `/LQ"`).
+fn on_boundaries(t: &[u8], start: usize, end: usize, s: &[u8], short: bool) -> bool {
+    let before = start.checked_sub(1).map(|k| t[k]);
+    let after = t.get(end).copied();
+    if short {
+        return before.is_some_and(is_separator)
+            && after.is_none_or(|c| {
+                is_separator(c) || matches!(c, b'"' | b'\'' | b'`') || c.is_ascii_whitespace()
+            });
+    }
+    let word = |c: u8| c.is_ascii_alphanumeric();
+    let (first, last) = (s[0], s[s.len() - 1]);
+    !(word(first) && before.is_some_and(word)) && !(word(last) && after.is_some_and(word))
+}
+
+/// `text` with the folder after `Users\`, `/home/` or `Documents and Settings\` made
+/// `<private>`, with either slash, single or doubled (an escaped path), whatever the
+/// name: the fallback for a home folder that is not this PC's own (another account's,
+/// a build machine's). Shared names (`Public`, `Default`) stay, and so do web links.
+fn scrub_home_folders(text: &str) -> String {
+    use std::sync::OnceLock;
+    static HOME: OnceLock<regex::Regex> = OnceLock::new();
+    let home = HOME.get_or_init(|| {
+        regex::Regex::new(
+            r#"(?i)((?:[A-Za-z]:)?[\\/]+(?:Users|home|Documents and Settings)[\\/]+)([^\\/\r\n"'`\t<>|:*?]+)"#,
+        )
+        .unwrap()
+    });
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
-    for (start, _) in haystack.match_indices(&needle) {
-        out.push_str(&text[last..start]);
-        out.push_str("<private>");
-        last = start + needle.len();
+    for c in home.captures_iter(text) {
+        let (whole, name) = (c.get(0).unwrap(), c.get(2).unwrap());
+        // A web link (`https://example.com/home/page`) is not a folder.
+        let token_start = text[..whole.start()]
+            .rfind(char::is_whitespace)
+            .map_or(0, |k| k + 1);
+        if text[token_start..whole.start()].contains("://") {
+            continue;
+        }
+        // A name ends at a slash; at the path's end it ends at a space or a mark.
+        let mut value = name.as_str();
+        if !text[name.end()..].starts_with(['\\', '/']) {
+            value = value.split(char::is_whitespace).next().unwrap_or("");
+        }
+        let value = value.trim_end_matches(|ch: char| ch.is_whitespace() || ".,;)]}".contains(ch));
+        let lower = value.to_ascii_lowercase();
+        if value.is_empty()
+            || value.starts_with(['%', '$', '~', '*', '['])
+            || matches!(
+                lower.as_str(),
+                "public" | "default" | "default user" | "all users" | "shared"
+            )
+        {
+            continue;
+        }
+        out.push_str(&text[last..name.start()]);
+        out.push_str(PRIVATE);
+        last = name.start() + value.len();
     }
     out.push_str(&text[last..]);
     out
@@ -718,6 +830,108 @@ mod tests {
             scrubbed,
             r"<private>\x by <private> and <private>, also all"
         );
+    }
+
+    #[test]
+    fn a_two_letter_name_never_reaches_a_report_in_any_path_form() {
+        // Issue #371: `LQ` was left in an escaped path a debug print wrote.
+        let private = vec![r"C:\Users\LQ".to_string(), "LQ".to_string()];
+        let cases = [
+            (
+                r#"ERROR: "C:\\Users\\LQ\\AppData\\Local\\VILauncher\\target\\victory.exe""#,
+                r#"ERROR: "<private>\\AppData\\Local\\VILauncher\\target\\victory.exe""#,
+            ),
+            (r"open C:\\Users\\LQ", r"open <private>"),
+            (r"C:\Users\LQ\AppData", r"<private>\AppData"),
+            ("c:/users/lq/.cargo/bin", "<private>/.cargo/bin"),
+            (
+                r"D:\games\LQ\x and LQ said hi",
+                r"D:\games\<private>\x and LQ said hi",
+            ),
+            ("SQL QUERY LQx", "SQL QUERY LQx"),
+        ];
+        for (text, want) in cases {
+            assert_eq!(scrub(text, &private), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_name_user_does_not_cut_users() {
+        // Issue #379: the account `User` came out as `C:\\<private>s\\<private>`.
+        let private = vec![r"C:\Users\User".to_string(), "User".to_string()];
+        let cases = [
+            (
+                r#""C:\\Users\\User\\.cargo\\bin""#,
+                r#""<private>\\.cargo\\bin""#,
+            ),
+            (r"C:\Users\User\.cargo", r"<private>\.cargo"),
+            ("/c/Users/User/x", "/c/Users/<private>/x"),
+            ("Users of User here", "Users of <private> here"),
+        ];
+        for (text, want) in cases {
+            assert_eq!(scrub(text, &private), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_last_error_line_with_an_escaped_exe_path_is_scrubbed() {
+        // Issue #386: the line above was scrubbed, the final `ERROR:` line (a debug print of
+        // the program's path, backslashes doubled) kept `Jorda`. Windows makes the profile
+        // folder from the first letters of a Microsoft account, so USERNAME may not match it.
+        let line = r#"ERROR: "C:\\Users\\Jorda\\AppData\\Local\\VILauncher\\target\\git-c53380173b060f151679f84280c4a5fe\\release\\larp.exe" ended with exit code: 1"#;
+        let workspace = vec![
+            r"C:\Users\Jorda\AppData\Local\VILauncher".to_string(),
+            "Jordan".to_string(),
+        ];
+        assert_eq!(
+            scrub(line, &workspace),
+            r#"ERROR: "<private>\\target\\git-c53380173b060f151679f84280c4a5fe\\release\\larp.exe" ended with exit code: 1"#
+        );
+        // Nothing known about this PC: the home folder's name still goes.
+        let unknown = scrub(line, &[]);
+        assert!(!unknown.contains("Jorda"), "{unknown}");
+        assert!(
+            unknown.starts_with(r#"ERROR: "C:\\Users\\<private>\\AppData"#),
+            "{unknown}"
+        );
+        // Through the whole report too.
+        let log = vec![
+            r"Error: no replacement shaders: C:\Users\Jorda\AppData\Local\VILauncher\target\shader-replace".to_string(),
+            line.to_string(),
+        ];
+        let mut f = facts(&log, "owner/larp");
+        f.private = workspace;
+        let report = make(&f);
+        assert!(!report.text.contains("Jorda"), "{}", report.text);
+        assert!(!report.launcher_url.contains("Jorda"));
+    }
+
+    #[test]
+    fn any_home_folder_name_is_scrubbed_even_when_unknown() {
+        let cases = [
+            (
+                r#"at "C:\\Users\\LQ\\x""#,
+                r#"at "C:\\Users\\<private>\\x""#,
+            ),
+            (r#"at "C:\\Users\\LQ""#, r#"at "C:\\Users\\<private>""#),
+            (r"C:\Users\Jo Ann\AppData", r"C:\Users\<private>\AppData"),
+            (r"C:\Users\Q", r"C:\Users\<private>"),
+            (
+                "/home/runner/work and more",
+                "/home/<private>/work and more",
+            ),
+            ("in /Users/zoe.", "in /Users/<private>."),
+            ("/home/bo is here", "/home/<private> is here"),
+            (r"C:/Users/Public/Documents", r"C:/Users/Public/Documents"),
+            (
+                "see https://example.com/home/page",
+                "see https://example.com/home/page",
+            ),
+            (r"C:\Users\<private>\x", r"C:\Users\<private>\x"),
+        ];
+        for (text, want) in cases {
+            assert_eq!(scrub(text, &[]), want, "{text}");
+        }
     }
 
     #[test]
