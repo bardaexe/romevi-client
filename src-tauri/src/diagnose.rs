@@ -17,6 +17,9 @@ pub(crate) const FIX_BUILD: &str = "build";
 pub(crate) const FIX_CACHE: &str = "cache";
 /// The player's opt-in "Clear shader cache" (never found by `preflight`; only asked for).
 pub(crate) const FIX_CLEAR_SHADER_CACHE: &str = "clear-shader-cache";
+/// The game's own program image, cached in the project's cache folder (`images\`), could not
+/// be loaded: only that folder is deleted, the shaders stay.
+pub(crate) const FIX_IMAGE_CACHE: &str = "image-cache";
 pub(crate) const FIX_PERMISSIONS: &str = "permissions";
 pub(crate) const FIX_DISK: &str = "disk-space";
 pub(crate) const FIX_GRAPHICS_MEMORY: &str = "graphics-memory";
@@ -1312,6 +1315,16 @@ pub(crate) const LOG_CACHE_REJECTED: &str = "log-cache-rejected";
 pub(crate) const LOG_MACOS_BLOCKED: &str = "log-macos-blocked";
 pub(crate) const LOG_PERMISSIONS: &str = "log-permissions";
 pub(crate) const LOG_TITLE_DLLS: &str = "log-title-dlls-missing";
+pub(crate) const LOG_IMAGE_LOAD: &str = "log-image-load";
+
+/// Whether `line` is the game's loader refusing the program image it keeps in the cache
+/// folder (#370: `LoadLibraryExW(<cache>\images\victory-image-....dll) failed`).
+fn cached_image_refused(line: &str) -> bool {
+    line.contains("LoadLibraryExW(")
+        && line.contains("failed")
+        && line.contains("-image-")
+        && line.contains("images")
+}
 
 /// What a game's crash reporter prints when its code stopped on an exception nothing took.
 const UNHANDLED_EXCEPTION_TOKENS: &[&str] = &[
@@ -1355,6 +1368,10 @@ pub(crate) struct LogContext {
     /// refusal then does not come from a missing runtime, and copying the files again
     /// cannot help (#344).
     pub(crate) agility_in_place: bool,
+    /// The start went through the build's own `victory play` (VIctory-NVIDIA), where the
+    /// memory saver lowers the shader workers from up to eight to two. Other builds (Darner,
+    /// #378) log the same memory lines but are not told about that build.
+    pub(crate) native_play: bool,
 }
 
 /// What a line says when the graphics device went away (removed, reset or hung).
@@ -1362,6 +1379,9 @@ pub(crate) const DEVICE_REMOVED_TOKENS: &[&str] = &[
     "DXGI_ERROR_DEVICE_REMOVED",
     "0x887A0005",
     "0x887A0007",
+    // Rust writes an exit code in lower case: "ended with exit code: 0x887a0005" (#400).
+    "0x887a0005",
+    "0x887a0007",
     "device removed",
 ];
 
@@ -1373,6 +1393,37 @@ fn title_window_refused(line: &str) -> bool {
         && (line.contains("XMemVirtualAlloc refused")
             || line.contains("victory_hle::modules::xmem")
                 && line.contains("committing virtual memory failed"))
+}
+
+/// The exception code in the game's crash reporter line (`VIctory: unhandled exception
+/// 0xe06d7363 at ...`), lower case.
+fn exception_code(line: &str) -> Option<String> {
+    let rest = UNHANDLED_EXCEPTION_TOKENS
+        .iter()
+        .find_map(|token| line.split_once(token).map(|(_, rest)| rest))?;
+    let word = rest.split_whitespace().next()?;
+    let hex = word
+        .strip_prefix("0x")
+        .or_else(|| word.strip_prefix("0X"))?;
+    (!hex.is_empty() && hex.len() <= 8 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| format!("0x{}", hex.to_ascii_lowercase()))
+}
+
+/// What the exception `code` says, in a sentence for the player.
+fn exception_meaning(code: Option<&str>) -> String {
+    match code {
+        Some("0x80000003") => {
+            "The game's code hit exception 0x80000003, a breakpoint trap: it stopped itself on a check that failed, and closed.".to_string()
+        }
+        Some("0xe06d7363") => {
+            "The game's code hit exception 0xe06d7363, a C++ exception that nothing caught, and closed. It often comes from a program file the game loads that is missing or does not fit, such as the D3D12 Agility SDK or the Visual C++ runtime.".to_string()
+        }
+        Some("0xc0000005") => {
+            "The game's code hit exception 0xc0000005, an access violation: it used memory it does not own, and closed.".to_string()
+        }
+        Some(code) => format!("The game's code hit exception {code} and closed."),
+        None => "The game's code hit an exception and closed.".to_string(),
+    }
 }
 
 /// Problems the game's own output shows, read after it stopped.
@@ -1508,18 +1559,20 @@ fn from_log_ids_in<S: AsRef<str>>(
     // it, and a later allocation is refused (`XMemVirtualAlloc refused`, a 0x80000003 stop) or
     // its commit fails (`committing virtual memory failed`, a C++ exception 0xe06d7363). Series
     // S, or DLSS off, leaves room. Told apart from the start by frames having been shown.
+    // Other forks (Darner) log the same lines, and the log does not say which project ran, so
+    // the text names no project.
     let xmem = lines.iter().any(|line| title_window_refused(line.as_ref()));
     if xmem {
         let playing = has(&["frame presented", "victory_gpu::frame_times"]);
         let (title, detail) = if playing {
             (
                 msg_str!("The game ran out of the memory range this build keeps for it."),
-                msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA keeps the game's memory in an address range that can fill up while playing, soonest on Series X with DLSS on. Until a release fixes it, set Console profile to Series S in the project's graphics settings, or turn DLSS off in the game's F1 menu, or use Restore previous build on the project."),
+                msg_str!("It is not your RAM or page file: this build keeps the game's memory in an address range that can fill up while playing, soonest on Series X with DLSS on. Until a release fixes it, set Console profile to Series S in the project's graphics settings, or turn DLSS off in the game's F1 menu, or use Restore previous build on the project."),
             )
         } else {
             (
                 msg_str!("This build could not reserve the game's memory at the start."),
-                msg_str!("It is not your RAM or page file: this release of VIctory-NVIDIA reserves the game's memory in an address range that runs out on some PCs, and its next release fixes it. Until then, use Restore previous build on the project (the release before starts), or update when a newer one is out."),
+                msg_str!("It is not your RAM or page file: this build reserves the game's memory in an address range that runs out on some PCs. Use Restore previous build on the project (an earlier release may start), or update when a newer one is out."),
             )
         };
         found.push((
@@ -1551,13 +1604,20 @@ fn from_log_ids_in<S: AsRef<str>>(
     // when memory ran out or the graphics device went away first: the exception follows
     // from that, and clearing the switches does not help (#329).
     if !xmem && has(UNHANDLED_EXCEPTION_TOKENS) {
-        let detail = if commit || refused || device_removed {
-            "The exception followed the problem named with it here (memory running out, or the graphics driver stopping), so the launch switches are not the cause: leave them as they are and follow the advice for that problem. If it still stops after that, send the report: it has the exception and the game's crash files."
+        // #364, #366: the code is the one the reporter printed (0xe06d7363 there), not an
+        // example of another.
+        let code = lines.iter().find_map(|line| exception_code(line.as_ref()));
+        let what = exception_meaning(code.as_deref());
+        // A D3D12 runtime the game could not use makes it throw (0xe06d7363) as it starts.
+        let agility = found.iter().any(|(id, _)| *id == LOG_AGILITY_RUNTIME);
+        let advice = if commit || refused || device_removed || agility {
+            "It followed the problem named with it here (memory running out, the graphics driver stopping, or the D3D12 runtime), so the launch switches are not the cause: leave them as they are and follow the advice for that problem. If it still stops after that, send the report: it has the exception and the game's crash files."
         } else if context.script_switches {
-            "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Its switches are the ones the project's own play script sets, so leave them: send the report to the project's maker. It has the exception and the game's crash files."
+            "Its switches are the ones the project's own play script sets, so leave them: send the report to the project's maker. It has the exception and the game's crash files."
         } else {
-            "The game's code hit an exception (for example 0x80000003, a breakpoint trap) and closed. Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files."
+            "Open Launch options and clear the extra switches, then Play again. If it still stops, send the report: it has the exception and the game's crash files."
         };
+        let detail = format!("{what} {advice}");
         found.push((
             LOG_UNHANDLED_EXCEPTION,
             Finding {
@@ -1617,7 +1677,11 @@ fn from_log_ids_in<S: AsRef<str>>(
             (
                 LOG_COMMIT_MEMORY,
                 msg_str!("Windows ran short of memory for the game (RAM and page file)."),
-                msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory."),
+                if context.native_play {
+                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory.")
+                } else {
+                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory.")
+                },
                 FIX_COMMIT_MEMORY,
             )
         } else {
@@ -1639,6 +1703,21 @@ fn from_log_ids_in<S: AsRef<str>>(
                 advice: None,
             },
         ));
+    }
+    // #370: the loader could not map the game's program image it built into the cache folder
+    // (Windows error 998, "image has no relocations; its preferred base may be taken"). The
+    // file may be damaged, or another program holds that address in the game's process (an
+    // overlay or a tool that hooks into games). Deleting the image makes the next Play write it
+    // again; a restart frees the address when another program held it.
+    if lines.iter().any(|line| cached_image_refused(line.as_ref())) {
+        found.push((LOG_IMAGE_LOAD, Finding {
+            title: msg_str!("The game could not load its program image from the cache.").to_string(),
+            detail: msg_str!("Windows refused to load the game's program file that the build keeps in the project's cache folder. The file may be damaged, or another program may hold the memory it needs. Fix and verify deletes that file (the shader cache stays), and the next Play makes it again. If it happens again, close overlays and programs that hook into games, restart the PC, then Play again.").to_string(),
+            fix: Some(FIX_IMAGE_CACHE),
+            heavy: false,
+            data: None,
+            advice: None,
+        }));
     }
     // These must stay specific to real cache-read failures: the game logs a benign
     // "host pipeline library saved ..." line on every run, so a bare "pipeline library"
@@ -1719,7 +1798,19 @@ pub(crate) fn fix_logging(
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+
+    /// A game that lost its graphics device and said so only by its exit code (#400) still
+    /// gets the device-removed finding.
+    #[test]
+    fn a_device_removed_exit_code_alone_is_found() {
+        let lines =
+            [r#"ERROR: "<private>\target\x\release\victory.exe" ended with exit code: 0x887a0005"#];
+        assert!(from_log_ids(&lines)
+            .iter()
+            .any(|(id, _)| *id == LOG_DEVICE_REMOVED));
+    }
 
     fn temp(name: &str) -> PathBuf {
         let root =
@@ -2401,6 +2492,59 @@ mod tests {
     }
 
     #[test]
+    fn the_commit_memory_finding_names_victory_nvidia_only_on_its_own_play() {
+        // #378: Darner was told what the memory saver does on VIctory-NVIDIA; #387 is that
+        // build started through `victory play`, where the sentence holds.
+        let lines = vec![
+            r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
+            r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
+        ];
+        let commit = |context| {
+            from_log_ids_in(&lines, context)
+                .into_iter()
+                .find(|(id, _)| *id == LOG_COMMIT_MEMORY)
+                .expect("the commit finding")
+                .1
+        };
+        let other = commit(LogContext::default());
+        assert!(!other.detail.contains("VIctory"), "{}", other.detail);
+        assert!(other.detail.contains("ask Windows for less memory"));
+        let native = commit(LogContext {
+            native_play: true,
+            ..LogContext::default()
+        });
+        assert!(
+            native
+                .detail
+                .contains("on VIctory-NVIDIA started through its own play"),
+            "{}",
+            native.detail
+        );
+        assert_eq!(native.fix, Some(FIX_COMMIT_MEMORY));
+    }
+
+    #[test]
+    fn the_title_memory_finding_names_no_project() {
+        // Darner logs the same refusal; it was told about "this release of VIctory-NVIDIA".
+        let refused = "WARN victory_hle::modules::xmem: XMemVirtualAlloc refused size=6538919936 kind=0x42000 flags=0x23 error=Not enough memory resources are available to process this command. (os error 8)";
+        let start = vec![refused.to_string()];
+        let playing = vec![
+            "INFO victory_gpu::queue: frame presented frame=2048".to_string(),
+            refused.to_string(),
+        ];
+        for lines in [&start, &playing] {
+            for (id, f) in from_log_ids(lines) {
+                assert!(
+                    !f.title.contains("VIctory") && !f.detail.contains("VIctory"),
+                    "{id}: {}",
+                    f.detail
+                );
+                assert!(!f.detail.contains("next release fixes"), "{}", f.detail);
+            }
+        }
+    }
+
+    #[test]
     fn a_title_window_filled_while_playing_points_at_series_s_and_dlss() {
         // Series X with DLSS on, some seconds in: a later reservation is refused.
         let lines = vec![
@@ -2459,6 +2603,67 @@ mod tests {
         assert!(!from_log(&["all good".to_string()])
             .iter()
             .any(|f| f.title.contains("unhandled exception")));
+    }
+
+    #[test]
+    fn an_unhandled_exception_names_its_own_code() {
+        // #364, #366: ReVIctory stopped on 0xe06d7363 and the advice named 0x80000003.
+        let cpp = "VIctory: unhandled exception 0xE06D7363 at KERNELBASE.dll+0xc73fa (C++ .H = 0x00000001 thrown)";
+        assert_eq!(exception_code(cpp).as_deref(), Some("0xe06d7363"));
+        assert_eq!(exception_code("VIctory: unhandled exception at x"), None);
+        let found = from_log_ids(&[cpp.to_string()]);
+        let (_, hint) = found
+            .iter()
+            .find(|(id, _)| *id == LOG_UNHANDLED_EXCEPTION)
+            .expect("an unhandled exception finding");
+        assert!(hint.detail.contains("0xe06d7363"), "{}", hint.detail);
+        assert!(hint.detail.contains("C++ exception"), "{}", hint.detail);
+        assert!(!hint.detail.contains("0x80000003"), "{}", hint.detail);
+        let breakpoint = from_log(&["Leonida: unhandled exception 0x80000003 at x".to_string()]);
+        assert!(breakpoint[0]
+            .detail
+            .contains("0x80000003, a breakpoint trap"));
+        let other = from_log(&["VIctory: unhandled exception 0xc000001d at x".to_string()]);
+        assert!(other[0].detail.contains("exception 0xc000001d"));
+    }
+
+    #[test]
+    fn a_cached_program_image_the_loader_refused_is_cleared() {
+        // #370: VIctory-NVIDIA's loader could not map its cached image (os error 998).
+        let lines = vec![
+            r"Error: LoadLibraryExW(<private>\cache\trustno1-coder_VIctory-NVIDIA\images\victory-image-77012e117492312b.dll) failed: Invalid access to memory location. (os error 998) (image has no relocations; its preferred base may be taken)".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, LOG_IMAGE_LOAD);
+        assert_eq!(found[0].1.fix, Some(FIX_IMAGE_CACHE));
+        assert!(found[0].1.detail.contains("restart the PC"));
+        // Another library that failed to load is not this.
+        assert!(
+            from_log_ids(&[r"LoadLibraryExW(C:\x\nvngx_dlss.dll) failed".to_string()])
+                .iter()
+                .all(|(id, _)| *id != LOG_IMAGE_LOAD)
+        );
+        assert!(LOG_IMAGE_LOAD.len() <= 64);
+    }
+
+    #[test]
+    fn a_cpp_exception_after_a_refused_d3d12_runtime_does_not_blame_the_switches() {
+        let lines = vec![
+            "ERROR victory_gpu::device: root signature refused: Unsupported bit-flag set"
+                .to_string(),
+            "VIctory: unhandled exception 0xe06d7363 at KERNELBASE.dll+0xc73fa".to_string(),
+        ];
+        let found = from_log_ids(&lines);
+        let (_, hint) = found
+            .iter()
+            .find(|(id, _)| *id == LOG_UNHANDLED_EXCEPTION)
+            .expect("the exception is still named");
+        if cfg!(windows) {
+            assert!(found.iter().any(|(id, _)| *id == LOG_AGILITY_RUNTIME));
+            assert!(hint.detail.contains("not the cause"), "{}", hint.detail);
+            assert!(!hint.detail.contains("clear the extra switches"));
+        }
     }
 
     #[test]

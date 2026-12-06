@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "Cette sauvegarde dépasse la limite de taille d’exportation.",
   "The save folder contains an unsupported entry.": "Le dossier de sauvegarde contient un élément non pris en charge.",
   "The build ZIP contains too many entries.": "Le ZIP de build contient trop d’éléments.",
-  "The build ZIP contains an unsafe file path.": "Le ZIP de build contient un chemin de fichier dangereux.",
+  "The build ZIP contains an unsafe file path: {entry}": "Le ZIP de build contient un chemin de fichier dangereux : {entry}",
   "The build ZIP contains an unsafe symbolic link.": "Le ZIP de build contient un lien symbolique dangereux.",
   "The extracted build exceeds 8 GiB.": "Le build extrait dépasse 8 GiB.",
   "The ZIP contains no program.": "Le ZIP ne contient aucun programme.",

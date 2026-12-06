@@ -151,6 +151,13 @@ export default {
     "pickWine": "Wine programını seç",
     "pickPrefix": "Wine prefix klasörünü seç"
   },
+  "linuxRunner": {
+    "title": "Windows derlemeleri",
+    "description": "VIctory derlemeleri Windows programlarıdır. Linux'ta başlatıcı bunları Windows için derler ve Proton ile başlatır; Proton'un vkd3d-proton'u DirectX 12'yi Vulkan'a çevirir.",
+    "runWith": "Windows derlemelerini şununla çalıştır",
+    "ready": "Hazır: Windows derlemeleri bununla başlar.",
+    "wineHint": "Düz Wine, prefix'inde vkd3d-proton ve DXVK ister; Proton'da bunlar zaten var."
+  },
   "metalfx": {
     "title": "MetalFX üzerinden DLSS",
     "hint": "Oyunun DLSS ölçeklemesini Apple’ın MetalFX’i üzerinde çalıştırır. Oyunun F1 menüsünde DLSS’i, CrossOver’da da bottle ayarlarındaki DLSS’i aç. Kare oluşturma kapalı kalır.",

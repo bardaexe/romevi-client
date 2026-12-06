@@ -8,6 +8,10 @@ pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     metadata.file_attributes() & 0x400 != 0
 }
 
+/// Git for Windows' choice of Windows' own TLS (schannel), which trusts Windows' certificate
+/// store, in place of its own OpenSSL list (see `git_system_certificates`).
+pub(super) const GIT_SYSTEM_CERTIFICATES: [&str; 2] = ["-c", "http.sslBackend=schannel"];
+
 /// Runs a program without its console window flashing up.
 pub(super) fn hide_window(c: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -379,12 +383,26 @@ pub(super) fn attach_console() {
     }
 }
 
-/// Every connected drive, C: to Z:.
+/// Every connected fixed or removable drive, C: to Z:. Not network drives or CDs, which would
+/// make the walk slow.
 pub(super) fn game_search_roots() -> Vec<PathBuf> {
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
     (b'C'..=b'Z')
-        .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
+        .map(|letter| format!("{}:\\", letter as char))
+        .filter(|root| {
+            let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+            // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+            searchable_drive(unsafe { GetDriveTypeW(wide.as_ptr()) })
+        })
+        .map(PathBuf::from)
         .filter(|root| root.is_dir())
         .collect()
+}
+
+/// Whether a drive of this `GetDriveTypeW` kind is searched for the game: 2 (removable),
+/// 3 (fixed) or 6 (RAM disk). Not 4 (network), 5 (CD/DVD), 0 or 1 (unknown, no root).
+fn searchable_drive(kind: u32) -> bool {
+    matches!(kind, 2 | 3 | 6)
 }
 
 /// The same folder on another drive (an external SSD that came back as F:
@@ -987,6 +1005,89 @@ fn process_parents() -> Vec<(u32, u32)> {
     out
 }
 
+/// Windows' per-program graphics choice (Settings, System, Display, Graphics): one string
+/// value per program path under this key.
+const GPU_PREFERENCES: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
+
+/// Sets Windows' graphics choice for `exe` to High performance when it has none yet
+/// (`super::gpu_preference_with_high_performance`). Whether it wrote one.
+pub(super) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+    };
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
+    let subkey = wide(std::ffi::OsStr::new(GPU_PREFERENCES));
+    let name = wide(exe.as_os_str());
+    let mut key: HKEY = std::ptr::null_mut();
+    // SAFETY: every pointer is a live, NUL-terminated buffer or a valid out-pointer, and the
+    // key opened here is closed before returning.
+    unsafe {
+        let opened = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_QUERY_VALUE | KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        );
+        if opened != 0 {
+            return Err(format!(
+                "the graphics settings key could not be opened (error {opened})"
+            ));
+        }
+        let mut kind = 0u32;
+        let mut buffer = vec![0u16; 512];
+        let mut bytes = (buffer.len() * 2) as u32;
+        let read = RegQueryValueExW(
+            key,
+            name.as_ptr(),
+            std::ptr::null(),
+            &mut kind,
+            buffer.as_mut_ptr().cast(),
+            &mut bytes,
+        );
+        let existing = (read == 0 && kind == REG_SZ).then(|| {
+            let units = &buffer[..(bytes as usize / 2).min(buffer.len())];
+            let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+            String::from_utf16_lossy(&units[..end])
+        });
+        // A value of another type, or one too long to read, is the player's: left alone.
+        const ERROR_MORE_DATA: u32 = 234;
+        let leave = (read == 0 && existing.is_none()) || read == ERROR_MORE_DATA;
+        let written = match (!leave)
+            .then(|| super::gpu_preference_with_high_performance(existing.as_deref()))
+            .flatten()
+        {
+            None => Ok(false),
+            Some(value) => {
+                let data = wide(std::ffi::OsStr::new(&value));
+                let set = RegSetValueExW(
+                    key,
+                    name.as_ptr(),
+                    0,
+                    REG_SZ,
+                    data.as_ptr().cast(),
+                    (data.len() * 2) as u32,
+                );
+                if set == 0 {
+                    Ok(true)
+                } else {
+                    Err(format!(
+                        "the graphics setting could not be written (error {set})"
+                    ))
+                }
+            }
+        };
+        RegCloseKey(key);
+        written
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::command_line;
@@ -1105,5 +1206,20 @@ mod build_tools_tests {
         assert!(lib_has(&lib, "kernel32.lib"));
         assert!(!lib_has("", "kernel32.lib"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod game_search_tests {
+    use super::searchable_drive;
+
+    #[test]
+    fn only_local_drives_are_searched_for_the_game() {
+        assert!(searchable_drive(3)); // fixed
+        assert!(searchable_drive(2)); // removable (a USB disk)
+        assert!(!searchable_drive(4)); // network
+        assert!(!searchable_drive(5)); // CD/DVD
+        assert!(!searchable_drive(1)); // no root
+        assert!(!searchable_drive(0)); // unknown
     }
 }

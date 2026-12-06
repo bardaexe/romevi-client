@@ -12,7 +12,6 @@ use crate::{
     previous, release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -28,7 +27,9 @@ mod bulk_tests;
 mod parallel_install_tests;
 mod presets;
 mod reported;
+mod save_import;
 mod start_fixes;
+mod version_pick;
 mod view;
 
 pub(crate) use actions::{Action, Outcome, SaveChoice};
@@ -183,6 +184,8 @@ pub(crate) struct Saved {
     output: OutputResolution,
     /// Default memory saver for projects without their own graphics settings.
     memory: MemorySaver,
+    /// Default launch-profile options (launch_profile.rs) for projects without their own.
+    runtime: crate::launch_profile::Options,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
@@ -224,6 +227,8 @@ pub(crate) struct Saved {
     /// When the launcher opens, play the game played last (or the only one installed), after
     /// a countdown the player can cancel (#313). Off by default.
     play_on_open: bool,
+    /// The in-game bar over the game while it plays (ingame_bar.rs). Off by default.
+    ingame_bar: bool,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -391,6 +396,10 @@ pub(crate) struct GraphicsSettings {
     output: OutputResolution,
     #[serde(default)]
     memory: MemorySaver,
+    /// A launch profile's options (launch_profile.rs): larp's frame rate, stream budget and
+    /// intro videos. Other builds ignore them.
+    #[serde(default)]
+    runtime: crate::launch_profile::Options,
 }
 
 /// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by
@@ -556,6 +565,7 @@ impl Saved {
             fullscreen: self.fullscreen,
             output: self.output,
             memory: self.memory,
+            runtime: self.runtime,
         }
     }
 
@@ -567,6 +577,7 @@ impl Saved {
         self.fullscreen = graphics.fullscreen;
         self.output = graphics.output;
         self.memory = graphics.memory;
+        self.runtime = graphics.runtime;
     }
 
     fn graphics_for(&self, repo: &str) -> GraphicsSettings {
@@ -861,6 +872,8 @@ pub(crate) struct Job {
     /// The project the job works on.
     repo: Option<String>,
     stage: String,
+    /// How far the stage is, read from its tools' output (progress.rs).
+    progress: crate::progress::Tracker,
     log: Vec<String>,
     omitted_log_lines: usize,
     imported_project: Option<Project>,
@@ -916,6 +929,8 @@ struct Launch {
     fullscreen: bool,
     warm_first: bool,
     pipelines: bool,
+    /// Show the in-game bar over the game (ingame_bar.rs).
+    ingame_bar: bool,
     args: Vec<String>,
     program_args: Vec<String>,
     /// The project's settings, so a fix can lower them and have them saved.
@@ -924,6 +939,9 @@ struct Launch {
     gpu_vendor: Option<&'static str>,
     /// What the PC is, for the advice conditions (known_problems.rs).
     hardware: crate::known_problems::Hardware,
+    /// The main card's video memory (the player's own figure first), for a project's Linux
+    /// env preset (env_preset.rs).
+    vram_gb: Option<f64>,
     /// Developer mode: keep this job's log in `logs/history/` too.
     log_history: bool,
     /// Developer mode: verbose Cargo output and full Rust backtraces.
@@ -1396,6 +1414,35 @@ fn repo_dir(repo: &str) -> PathBuf {
 }
 fn target_dir(repo: &str) -> PathBuf {
     workspace().join("target").join(slug(repo))
+}
+
+/// Puts what the build scripts of a build made here left in the source's own `target` folder
+/// where its program looks for it, beside the launcher's target folder (rust_project.rs,
+/// `place_build_outputs`; CNF's replacement shaders, #375). After every build, and before
+/// Play and warm-up, so a build made before this existed plays too. Nothing for a program the
+/// player chose or a maker's release.
+fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
+    if !p.is_git()
+        || release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+    {
+        return;
+    }
+    let root = repo_dir(&p.repo);
+    let Ok(workspace) = cargo_workspace(&root) else {
+        return;
+    };
+    let line =
+        match rust_project::place_build_outputs(&workspace.join("target"), &target_dir(&p.repo)) {
+            Ok(names) if names.is_empty() => return,
+            Ok(names) => format!(
+                "Put the build's {} folder beside its program's target folder.",
+                names.join(", ")
+            ),
+            Err(error) => {
+                format!("Could not put the build's own files beside its program: {error}")
+            }
+        };
+    job.lock().unwrap().log.push(line);
 }
 fn built_exe(repo: &str) -> PathBuf {
     let dir = repo_dir(repo);
@@ -1934,6 +1981,16 @@ fn find_game_in(dir: &Path, depth: u32) -> Option<PathBuf> {
 /// [`find_game_in`], taking only a folder `accept` agrees to: a folder with the game's program
 /// but not every file (a partial copy) does not hide a whole one further on.
 fn find_game_where(dir: &Path, depth: u32, accept: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    walk_for_game(dir, depth, accept, &[])
+}
+
+/// [`find_game_where`], not going into the folders in `skip` (searched already).
+fn walk_for_game(
+    dir: &Path,
+    depth: u32,
+    accept: &dyn Fn(&Path) -> bool,
+    skip_folders: &[PathBuf],
+) -> Option<PathBuf> {
     if dir.join(EXE_NAME).is_file() && accept(dir) {
         return Some(dir.to_path_buf());
     }
@@ -1961,12 +2018,113 @@ fn find_game_where(dir: &Path, depth: u32, accept: &dyn Fn(&Path) -> bool) -> Op
             continue;
         }
         if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            if let Some(found) = find_game_where(&e.path(), depth - 1, accept) {
+            let path = e.path();
+            if skip_folders.iter().any(|done| same_folder(done, &path)) {
+                continue;
+            }
+            if let Some(found) = walk_for_game(&path, depth - 1, accept, skip_folders) {
                 return Some(found);
             }
         }
     }
     None
+}
+
+/// How many folders down the search for the game walks under the home folder and each
+/// drive's root: deep enough for `D:\Games\Xbox\<title>\Content` and
+/// `<home>\Downloads\<copy>\<title>`.
+const GAME_SEARCH_DEPTH: u32 = 4;
+
+/// Where the search for the game looks after the chosen folder, in order: the player's home
+/// folder (a copy unpacked in Downloads, on the Desktop or in Documents), then the root of
+/// every drive or disk. Each place once, and not the chosen folder, which is searched first.
+fn game_search_places(chosen: &Path, home: Option<PathBuf>, roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut places: Vec<PathBuf> = Vec::new();
+    for place in home.into_iter().chain(roots) {
+        if place.as_os_str().is_empty()
+            || same_folder(&place, chosen)
+            || places.iter().any(|known| same_folder(known, &place))
+        {
+            continue;
+        }
+        places.push(place);
+    }
+    places
+}
+
+/// Whether two paths name the same folder, ignoring a trailing separator (and case on
+/// Windows). An empty path is no folder.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    fn text(path: &Path) -> Option<String> {
+        let text = path.to_string_lossy();
+        if text.is_empty() {
+            return None;
+        }
+        let trimmed = text.trim_end_matches(['\\', '/']);
+        let trimmed = if trimmed.is_empty() {
+            &text[..1]
+        } else {
+            trimmed
+        };
+        Some(if cfg!(windows) {
+            trimmed.to_lowercase()
+        } else {
+            trimmed.to_string()
+        })
+    }
+    matches!((text(a), text(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// What a search for the game found: a folder with every required file, else the first folder
+/// with the game's program that lacks some (a partial copy) and what it lacks.
+struct GameSearch {
+    complete: Option<PathBuf>,
+    partial: Option<(PathBuf, Vec<&'static str>)>,
+}
+
+/// Looks for a folder with every required game file: in `chosen` and under it, under the same
+/// path on a drive that changed letter, then in each of `places` ([`game_search_places`]).
+fn search_for_game(chosen: &Path, places: &[PathBuf]) -> GameSearch {
+    let partial = std::cell::RefCell::new(None);
+    let complete = |dir: &Path| {
+        let missing = missing_game_files(dir);
+        if missing.is_empty() {
+            return true;
+        }
+        partial
+            .borrow_mut()
+            .get_or_insert_with(|| (dir.to_path_buf(), missing));
+        false
+    };
+    let mut found = None;
+    let mut walked: Vec<PathBuf> = Vec::new();
+    if chosen.is_dir() {
+        found = find_game_where(chosen, 3, &complete);
+        walked.push(chosen.to_path_buf());
+    }
+    if found.is_none() {
+        found = find_moved_game(chosen).filter(|dir| complete(dir));
+    }
+    for place in places {
+        if found.is_some() {
+            break;
+        }
+        found = walk_for_game(place, GAME_SEARCH_DEPTH, &complete, &walked);
+        walked.push(place.clone());
+    }
+    GameSearch {
+        complete: found,
+        partial: partial.into_inner(),
+    }
+}
+
+/// The places a search walks, for the log: `C:\Users\me, C:\, D:\`.
+fn listed_places(places: &[PathBuf]) -> String {
+    places
+        .iter()
+        .map(|place| place.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The part of a saved folder after its drive: `Games\Scarlett` for `E:\Games\Scarlett`.
@@ -1992,14 +2150,23 @@ fn drive_connected(dir: &Path) -> bool {
     crate::platform::drive_connected(dir)
 }
 
-/// Every drive's or volume's folders, three levels down, for the game's exe.
+/// The home folder, then every drive's or volume's folders, four levels down, for the game: a
+/// folder with every required file, else the first with the game's program (the file list
+/// then shows what it lacks).
 fn search_drives() -> Result<String, String> {
-    for root in crate::platform::game_search_roots() {
-        if let Some(found) = find_game_in(&root, 3) {
-            return Ok(found.display().to_string());
-        }
+    let places = game_search_places(
+        Path::new(""),
+        crate::platform::home_folder(),
+        crate::platform::game_search_roots(),
+    );
+    let search = search_for_game(Path::new(""), &places);
+    match search.complete.or(search.partial.map(|(dir, _)| dir)) {
+        Some(found) => Ok(found.display().to_string()),
+        None => Err(msg_str!(
+            "The game was not found on any drive. Choose its folder with Browse."
+        )
+        .into()),
     }
-    Err(msg_str!("The game was not found on any drive. Choose its folder with Browse.").into())
 }
 
 /// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\VILauncher` unless moved.
@@ -3201,6 +3368,7 @@ impl App {
             fullscreen: graphics.fullscreen,
             warm_first: self.saved.warm_before_play,
             pipelines: self.saved.warm_pipelines,
+            ingame_bar: self.saved.ingame_bar,
             args,
             program_args: settings
                 .and_then(|settings| settings.args.as_deref())
@@ -3209,6 +3377,14 @@ impl App {
             graphics,
             gpu_vendor,
             hardware: self.hardware(),
+            vram_gb: self.saved.spec_vram_gb.or_else(|| {
+                self.system
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|system| crate::system::main_gpu(&system.gpus))
+                    .and_then(|gpu| gpu.vram_gb)
+            }),
             fsr_dll: self.saved.fsr_dll.as_ref().map(PathBuf::from),
             metalfx: {
                 crate::runner::apply(&self.saved.mac_runner);
@@ -3357,8 +3533,21 @@ impl App {
 fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     let mut j = job.lock().unwrap();
     j.stage = s.to_string();
+    j.progress.reset();
     j.log.push(format!("== {s}"));
     ctx.request_repaint();
+}
+
+/// Removes the lock files an ended git left in the project folder `dir` (#362, #372: an update
+/// stopped part way left `shallow.lock`, and every later fetch refused with exit code 128).
+fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
+    let removed = crate::git_locks::clear_stale(dir);
+    if !removed.is_empty() {
+        job.lock().unwrap().log.push(format!(
+            "Removed lock files a stopped git run left in the project folder: {}.",
+            removed.join(", ")
+        ));
+    }
 }
 
 /// Checks out only `folder` (and the files at the repo's root) for a project that is one
@@ -3396,6 +3585,7 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
                 "update",
                 "--init",
                 "--recursive",
+                "--progress",
                 "--depth",
                 "1",
             ])
@@ -3454,6 +3644,8 @@ fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
+    // A version picked in the Changes tab is for this install only (versions.rs).
+    let _picked = crate::versions::hold(&p.repo);
     if updating && l.save_protection {
         backup_before_port_change(job, ctx, p, "update")?;
     }
@@ -3502,7 +3694,9 @@ fn install(
         }
     } else if dir.join(".git").is_dir() {
         stage(job, ctx, msg_str!("Downloading the new version"));
-        let refspec = p.branch.clone().unwrap_or_else(|| "HEAD".into());
+        clear_stale_git_locks(job, &dir);
+        let refspec = crate::versions::refspec(&p.repo)
+            .unwrap_or_else(|| p.branch.clone().unwrap_or_else(|| "HEAD".into()));
         // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
         // it was cloned from. The remote is left as it is, for when GitHub has it again.
         let from = p.listing.mirror.clone().unwrap_or_else(|| "origin".into());
@@ -3511,7 +3705,7 @@ fn install(
             ctx,
             || {
                 let mut c = tools::git();
-                c.args(["fetch", "--depth", "1", &from, &refspec])
+                c.args(["fetch", "--progress", "--depth", "1", &from, &refspec])
                     .current_dir(&dir);
                 c
             },
@@ -3566,7 +3760,7 @@ fn install(
             ctx,
             || {
                 let mut c = tools::git();
-                c.args(["clone", "--depth", "1"]);
+                c.args(["clone", "--progress", "--depth", "1"]);
                 if p.subdir().is_some() {
                     c.arg("--sparse");
                 }
@@ -3621,11 +3815,26 @@ fn install(
                 Some(error)
             }
         };
+        // GitHub took the project down (#369): that one fact is what the player needs, not
+        // why its files cannot be built.
+        let taken_down = lookup_failed
+            .as_deref()
+            .is_some_and(|error| error == release::TAKEN_DOWN);
+        let taken_down_error = || {
+            String::from(if updating {
+                release::TAKEN_DOWN
+            } else {
+                release::TAKEN_DOWN_INSTALL
+            })
+        };
         match cargo_workspace(&dir) {
             Err(error) => {
                 // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
                 if let Some(program) = repo_program(p, &dir) {
                     return install_repo_program(job, ctx, p, updating, &dir, &program);
+                }
+                if taken_down {
+                    return Err(taken_down_error());
                 }
                 return Err(format!(
                     "{error} Its GitHub release has no download for this PC either, and its files have no program for this PC."
@@ -3634,6 +3843,9 @@ fn install(
             // A Tauri app missing what only its release has: building it can only fail with
             // Tauri's "resource path doesn't exist" (#262, #286, #291). Say why instead.
             Ok(_) if why.contains("Tauri app") => {
+                if taken_down {
+                    return Err(taken_down_error());
+                }
                 return Err(match lookup_failed {
                     Some(error) => format!(
                         "The launcher cannot build this project ({why}), and its GitHub release could not be read: {error}. Press Install again in a few minutes."
@@ -3654,9 +3866,10 @@ fn install(
     let target = target_dir(&p.repo);
     // An update keeps the build it replaces, so a failed build can be put back (previous.rs).
     let previous = previous_dir(&p.repo);
-    if let Some(old) = &replaced {
-        previous::keep_for_update(old, &built_file(&p.repo), &previous)?;
-    }
+    let kept = match &replaced {
+        Some(old) => previous::keep_for_update(old, &built_file(&p.repo), &previous)?,
+        None => false,
+    };
     let mut built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
@@ -3672,35 +3885,54 @@ fn install(
         built = build_project(job, ctx, p, &dir, &target, l.verbose, l.diagnostics);
     }
     if let Err(error) = built {
+        let mut old_back = false;
         if replaced.is_some() {
-            if let Err(restore) = previous::restore_failed(&previous) {
-                job.lock()
-                    .unwrap()
-                    .log
-                    .push(format!("Could not put the old version back: {restore}"));
-            }
-        }
-        // A failure only the maker's release gets round (Tauri's build missing its files): its
-        // release is installed instead, when it has a download for this PC. Not looked for
-        // twice when the source was already found unbuildable before the build.
-        let needs_release =
-            unbuildable.is_none() && release::build_needs_release(&job.lock().unwrap().log);
-        if needs_release {
-            job.lock()
-                .unwrap()
-                .log
-                .push("The build needs files that come only with the maker's release.".to_owned());
-            match release_for(job, p, l) {
-                Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
-                Ok(None) => {}
-                Err(lookup) => job
+            match previous::restore_failed(&previous) {
+                Ok(()) => old_back = kept,
+                Err(restore) => job
                     .lock()
                     .unwrap()
                     .log
-                    .push(format!("Could not look at its release: {lookup}")),
+                    .push(format!("Could not put the old version back: {restore}")),
             }
         }
+        let next = failed_build(
+            &error,
+            old_back,
+            unbuildable.is_some(),
+            &job.lock().unwrap().log,
+        );
+        match next {
+            FailedBuild::KeepOld => return Err(UPDATE_CODE_BROKEN.to_owned()),
+            FailedBuild::Stop => return Err(error),
+            FailedBuild::TryRelease(why) => {
+                // The build's own explanation first, so a cause on this PC is still seen.
+                let mut job = job.lock().unwrap();
+                job.log.push(format!("The build failed: {error}"));
+                job.log.push(why.to_owned());
+            }
+        }
+        match release_for(job, p, l) {
+            Ok(Some(found)) => return install_from_release(job, ctx, p, updating, found),
+            Ok(None) => {}
+            Err(lookup) => job
+                .lock()
+                .unwrap()
+                .log
+                .push(format!("Could not look at its release: {lookup}")),
+        }
         return Err(error);
+    }
+    place_build_outputs(job, p);
+    // A build of a runtime without its compiled replacement shaders (a source without them)
+    // takes them from its author's ready-made package now; Play tries again if this fails.
+    if let Some((profile, exe)) = project_exe(p)
+        .ok()
+        .and_then(|exe| crate::launch_profile::for_program(&exe).map(|profile| (profile, exe)))
+    {
+        if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
+            job.lock().unwrap().log.push(error.reason().to_owned());
+        }
     }
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
@@ -3791,14 +4023,19 @@ fn build_project(
     // Cargo's output.
     let victory = rust_project::victory_program(&metadata)
         .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
-    // VIctory games are Windows-only (their code calls Windows' own libraries): off Windows
-    // the build would end in dozens of compile errors (#255, #263), so it is not started.
-    if victory.is_some() && !cfg!(windows) {
+    // VIctory games are Windows-only (their code calls Windows' own libraries): on Linux the
+    // program is built for Windows with MinGW and played through Proton (#401); on macOS the
+    // build would end in dozens of compile errors (#255, #263), so it is not started.
+    let cross = rust_project::cross_target(std::env::consts::OS, victory.is_some());
+    if victory.is_some() && !cfg!(windows) && cross.is_none() {
         job.lock()
             .unwrap()
             .log
             .push(WINDOWS_ONLY_PROJECT.to_owned());
         return Err(WINDOWS_ONLY_PROJECT.to_owned());
+    }
+    if let Some(triple) = cross {
+        prepare_cross_build(job, ctx, &workspace, toolchain.as_deref(), triple)?;
     }
     // Developer mode can ask for the project's diagnostics build, where it has one.
     let diagnostics =
@@ -3811,6 +4048,8 @@ fn build_project(
         "release"
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
+    let crates = crate::progress::crates_in_lock(&workspace);
+    job.lock().unwrap().progress.expect_crates(crates);
     let cargo_build = |locked: bool| {
         let mut cargo = tools::cargo_for(&workspace);
         if let Some(toolchain) = &toolchain {
@@ -3818,10 +4057,14 @@ fn build_project(
         }
         cargo.args(["build", "--profile", profile, "--target-dir"]);
         cargo.arg(target);
+        if let Some(triple) = cross {
+            cargo.args(["--target", triple]);
+        }
         if locked {
             cargo.arg("--locked");
         }
         cargo.current_dir(&workspace);
+        crate::progress::cargo_bar(&mut cargo);
         // Developer mode: every rustc command line, and a full backtrace when a build script
         // panics.
         if verbose {
@@ -3851,7 +4094,9 @@ fn build_project(
         })
         .map_err(|error| explain_build_failure(job, error))?;
         let dir = target.join(profile);
-        let executable = if renamed {
+        let executable = if let Some(triple) = cross {
+            rust_project::cross_program(target, triple, profile, program)
+        } else if renamed {
             dir.join(crate::platform::exe_name(program))
         } else {
             victory_program(&dir)
@@ -3860,8 +4105,9 @@ fn build_project(
             return Err(format!("the build made no {}", executable.display()));
         }
         let marker = rust_install_file(&p.repo);
-        // A diagnostics build's program is under target\diag\, not where Play looks by default.
-        if renamed || profile != "release" {
+        // A diagnostics build's program is under target\diag\, and a build for Windows made on
+        // Linux under target/x86_64-pc-windows-gnu/: not where Play looks by default.
+        if renamed || profile != "release" || cross.is_some() {
             let executable = executable
                 .strip_prefix(target)
                 .map(Path::to_path_buf)
@@ -3918,6 +4164,41 @@ fn build_project(
     Ok(())
 }
 
+/// Gets a Windows-only project ready to build for Windows on Linux (#401): MinGW's linker must
+/// be there (the player installs it with the system's packages), and Rust's `triple` target
+/// is added to the toolchain the project builds with (its rust-toolchain.toml counts).
+fn prepare_cross_build(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    workspace: &Path,
+    toolchain: Option<&str>,
+    triple: &str,
+) -> Result<(), String> {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let path = crate::platform::with_tool_dirs(std::env::var_os("PATH"));
+    if let Some(problem) = rust_project::cross_linker_problem(path.as_deref()) {
+        say(problem.to_owned());
+        return Err(problem.to_owned());
+    }
+    say(format!(
+        "This project is Windows-only: building it for Windows ({triple}) with MinGW, to play through Proton."
+    ));
+    let rustup = tools::rustup().ok_or_else(|| {
+        String::from(msg_str!(
+            "Building this project for Windows needs rustup, which was not found. Press Fix and verify to set up Rust, then press Install again."
+        ))
+    })?;
+    stage(job, ctx, msg_str!("Setting up the Rust toolchain"));
+    let mut add = Command::new(&rustup);
+    add.args(["target", "add", triple]).current_dir(workspace);
+    if let Some(toolchain) = toolchain {
+        add.env("RUSTUP_TOOLCHAIN", toolchain);
+    }
+    hide_window(&mut add);
+    run(job, ctx, &mut add)
+        .map_err(|error| format!("Could not add Rust's {triple} target: {error}"))
+}
+
 /// A release download for this PC: the release and the file to install. None when the project
 /// is not on GitHub, has no release, or its release has nothing for this PC (the log says why).
 fn release_for(
@@ -3929,7 +4210,7 @@ fn release_for(
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().log.push(line);
-    let latest = release::latest(&repo);
+    let latest = crate::versions::release_wanted(&p.repo, &repo);
     if latest
         .as_ref()
         .is_err_and(|error| error == release::TAKEN_DOWN)
@@ -4478,7 +4759,116 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if cpp_libraries_missing(log) {
         return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
+    // The project's build compiles its own shaders with dxc, and dxc refused one (#377).
+    if shader_source_refused(log) {
+        return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
+    }
+    // Last, as the causes on this PC above come first: the project's own code.
+    if project_code_broken(log) {
+        return Some(PROJECT_CODE_BROKEN);
+    }
     None
+}
+
+/// What an Install or Update does after its build failed.
+#[derive(Debug, PartialEq)]
+enum FailedBuild {
+    /// The update's code does not build, and the build it replaced was put back: that one stays.
+    KeepOld,
+    /// The maker's release is installed instead when it has a download for this PC, whatever
+    /// stopped the build. The text says why, for the log.
+    TryRelease(&'static str),
+    /// The build's error is the answer: the release was already looked for.
+    Stop,
+}
+
+/// What follows a failed build whose error (after [`explain_build_failure`]) is `error`:
+/// `old_back` when the update's earlier build was put back, `looked_before` when the release
+/// was already looked for because the source was found unbuildable before the build.
+fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]) -> FailedBuild {
+    // The project's own code does not build (#361, #363, #374, #379): its maker's to fix.
+    let broken = error == PROJECT_CODE_BROKEN;
+    // An update that does not build leaves the build it replaced, which still plays.
+    if broken && old_back {
+        return FailedBuild::KeepOld;
+    }
+    if looked_before {
+        return FailedBuild::Stop;
+    }
+    if broken {
+        return FailedBuild::TryRelease("The project's own code does not build right now; its GitHub release is installed instead when it has a download for this PC.");
+    }
+    // Tauri's build missing the files only its release has.
+    if release::build_needs_release(log) {
+        return FailedBuild::TryRelease(
+            "The build needs files that come only with the maker's release.",
+        );
+    }
+    // A cause on this PC (missing tools, a full drive): the release needs no build, so it is
+    // installed instead too. The cause stays in the log, and is the answer without a release.
+    FailedBuild::TryRelease("The build failed on this PC; its GitHub release is installed instead when it has a download for this PC.")
+}
+
+/// A failed build whose log shows a mistake in the project's own code (#361, #374, #379).
+const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
+
+/// The same, for an update whose build failed while the build it replaced was put back.
+const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not build. The build stopped on a mistake in the project's own code, not on something missing from this PC, so only the project's maker can fix it. Your earlier version is still installed and plays as before.");
+
+/// Rust's error codes for a build folder or a toolchain this PC has (a crate made by another
+/// Rust version, a missing standard library, a feature the installed Rust does not offer):
+/// not the project's code.
+const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
+
+/// Whether a failed build's log shows a mistake in the project's own code: a Rust compile
+/// error (`error[E0425]`, #361), the linker's unresolved symbols (LNK2019 / LNK1120, #374: a
+/// Windows library the project does not link), or the project's own build script stopping
+/// (#379: an input file the repo lacks). A build script in Cargo's download folder (a
+/// dependency looking for something on this PC) is not counted, nor a Windows-only project
+/// built off Windows.
+fn project_code_broken(log: &[String]) -> bool {
+    if log
+        .iter()
+        .any(|line| line == WINDOWS_ONLY_PROJECT || line == WINDOWS_ONLY_ON_LINUX)
+    {
+        return false;
+    }
+    let compile_error = |line: &str| {
+        line.match_indices("error[E").any(|(at, _)| {
+            let code = &line[at + "error[".len()..];
+            !TOOLCHAIN_ERRORS.iter().any(|known| code.starts_with(known))
+        })
+    };
+    let link_error = |line: &str| {
+        line.contains("unresolved external symbol")
+            || line.contains("LNK2019")
+            || line.contains("LNK1120")
+    };
+    let script_failed = log
+        .iter()
+        .any(|line| line.contains("failed to run custom build command for"));
+    let own_script_panicked = |line: &str| {
+        script_failed
+            && line.contains("panicked at")
+            && ![".cargo", "cargo-home", "registry", "checkouts"]
+                .iter()
+                .any(|folder| line.contains(folder))
+    };
+    log.iter()
+        .any(|line| compile_error(line) || link_error(line) || own_script_panicked(line))
+}
+
+/// Whether a build log has dxc's error for one of the project's own `.hlsl` files
+/// (`<file>.hlsl:199:25: error: ...`), which its build script compiles (#377).
+fn shader_source_refused(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        [".hlsl:", ".hlsli:"].iter().any(|ext| {
+            line.split(ext)
+                .nth(1)
+                .is_some_and(|rest| rest.contains(": error:"))
+        })
+    })
 }
 
 /// Whether a build log shows the drive going away: Windows' codes for a device that no longer
@@ -4868,6 +5258,12 @@ fn build_failures_with_a_known_cause_are_explained() {
     // #268: the linker without the C runtime's libraries.
     let no_crt = lines("  = note: some arguments are omitted. use `--verbose` to show all linker arguments\n  = note: LINK : fatal error LNK1104: cannot open file 'msvcrt.lib'");
     assert!(build_failure_hint(&no_crt).unwrap().contains("LNK1104"));
+    // #377: CNF's replacement shaders, refused by the PC's dxc.
+    let hlsl = lines("  C:\\ws\\repos\\git-c5\\apps\\larp\\..\\..\\shaders\\replace\\ecbdc68c0c21db6f.compute.hlsl:199:25: error: cannot refer to class template 'matrix' without a template argument list\n      float3 r2 = asfloat(matrix.Load3(min(mb + 32u, MAX_BYTE)));");
+    assert!(build_failure_hint(&hlsl).unwrap().contains(".hlsl"));
+    assert!(!shader_source_refused(&lines(
+        "warning: shaders/replace/a.compute.hlsl: 2 warnings"
+    )));
     assert!(!cpp_libraries_missing(&lines(
         "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
     )));
@@ -4885,8 +5281,93 @@ fn build_failures_with_a_known_cause_are_explained() {
         .contains("drive is full"));
     assert_eq!(
         build_failure_hint(&lines("error[E0308]: mismatched types")),
+        Some(PROJECT_CODE_BROKEN)
+    );
+    assert_eq!(
+        build_failure_hint(&lines("warning: unused variable: `off`")),
         None
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_build_that_stops_on_the_projects_own_code_says_its_maker_must_fix_it() {
+    let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+    // #361, #363: VIctory-lap's victory-gpu at its upstream HEAD.
+    let rustc = lines("error[E0425]: cannot find function `memo_line` in this scope\nFor more information about this error, try `rustc --explain E0425`.\nerror: could not compile `victory-gpu` (lib) due to 1 previous error; 2 warnings emitted");
+    assert_eq!(build_failure_hint(&rustc), Some(PROJECT_CODE_BROKEN));
+    // #374: PercyScarlett's d3d12_xs does not link user32.
+    let linker = lines("          d3d12_xs.rcgu.o : error LNK2019: unresolved external symbol IsWindowVisible referenced in function cb\n          d3d12_xs.dll : fatal error LNK1120: 7 unresolved externals\nerror: could not compile `d3d12_xs` (lib) due to 1 previous error; 129 warnings emitted");
+    assert_eq!(build_failure_hint(&linker), Some(PROJECT_CODE_BROKEN));
+    // #379: xbox-emulator's own build script needs a file its repo does not have.
+    let script = lines("error: failed to run custom build command for `connectedstorageservice_proxystub v0.1.0`\n  thread 'main' (2388) panicked at crates\\compat\\connectedstorageservice_proxystub\\build.rs:5:9:\n  missing input file data/proxy_19041.bin");
+    assert_eq!(build_failure_hint(&script), Some(PROJECT_CODE_BROKEN));
+    // A dependency's build script looking for something on this PC is not the project's code.
+    let dependency = lines("error: failed to run custom build command for `openssl-sys v0.9.100`\n  thread 'main' panicked at C:\\Users\\<private>\\.cargo\\registry\\src\\index.crates.io-1\\openssl-sys-0.9.100\\build\\find_normal.rs:190:5:\n  Could not find directory of OpenSSL installation");
+    assert_eq!(build_failure_hint(&dependency), None);
+    // A panic outside a build script (the launcher's own tools) is not counted either.
+    assert_eq!(
+        build_failure_hint(&lines("thread 'main' panicked at src/main.rs:1:1")),
+        None
+    );
+    // Errors from the Rust installed here, or a stale build folder, are not the project's.
+    for line in [
+        "error[E0463]: can't find crate for `std`",
+        "error[E0514]: found crate `serde` compiled by an incompatible version of rustc",
+        "error[E0658]: use of unstable library feature `let_chains`",
+    ] {
+        assert_eq!(build_failure_hint(&lines(line)), None, "{line}");
+    }
+    // A cause on this PC comes first: the SDK's missing kernel32.lib beside rustc's error.
+    let sdk = lines("  = note: LINK : fatal error LNK1181: cannot open input file 'kernel32.lib'\nerror[E0425]: x");
+    assert!(build_failure_hint(&sdk).unwrap().contains("Windows SDK"));
+    // A Windows-only project built off Windows is told as that.
+    let windows_only = vec![
+        "error[E0433]: cannot find module or crate `windows_sys` in this scope".to_owned(),
+        WINDOWS_ONLY_PROJECT.to_owned(),
+    ];
+    assert_eq!(build_failure_hint(&windows_only), None);
+}
+
+#[cfg(test)]
+#[test]
+fn a_build_broken_upstream_falls_back_to_the_release_or_keeps_the_earlier_build() {
+    let none: Vec<String> = Vec::new();
+    // Install: the project's release is tried.
+    assert!(matches!(
+        failed_build(PROJECT_CODE_BROKEN, false, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    // Update with the earlier build put back: that build stays, the release is not fetched.
+    assert_eq!(
+        failed_build(PROJECT_CODE_BROKEN, true, false, &none),
+        FailedBuild::KeepOld
+    );
+    // The release was already looked for before the build: not twice.
+    assert_eq!(
+        failed_build(PROJECT_CODE_BROKEN, false, true, &none),
+        FailedBuild::Stop
+    );
+    // A cause on this PC (the drive filled up, missing tools) tries the release too.
+    assert!(matches!(
+        failed_build("The drive is full", false, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    assert!(matches!(
+        failed_build("The drive is full", true, false, &none),
+        FailedBuild::TryRelease(_)
+    ));
+    // ...but not twice when it was looked for before the build.
+    assert_eq!(
+        failed_build("The drive is full", false, true, &none),
+        FailedBuild::Stop
+    );
+    // Tauri's build missing its bundled files still tries the release, update or not.
+    let tauri = vec!["resource path `x` doesn't exist".to_owned()];
+    assert!(matches!(
+        failed_build("cargo ended with exit code: 101", true, false, &tauri),
+        FailedBuild::TryRelease(_)
+    ));
 }
 
 #[cfg(test)]
@@ -4984,6 +5465,50 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
         job.lock().unwrap().taken_down.as_deref(),
         Some("owner/gone")
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained() {
+    // #360: "SSL certificate problem: unable to get local issuer certificate".
+    let job = Arc::new(Mutex::new(Job::default()));
+    let ctx = Ctx::new(|| {});
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let failing = || {
+        tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args([
+                "/C",
+                "echo fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate 1>&2 && exit 128",
+            ]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args([
+                "-c",
+                "echo \"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate\" >&2; exit 128",
+            ]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let error = run_download_with(&job, &ctx, failing, || {}, &[0, 0]).unwrap_err();
+    // Once more with Windows' own store; not a network error, so not tried three times.
+    let expected = if cfg!(windows) { 2 } else { 1 };
+    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), expected);
+    assert!(error.contains("security certificate"), "{error}");
+    assert!(!error.contains("exit code"), "{error}");
+    if cfg!(windows) {
+        let args: Vec<_> = tools::git()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["-c", "http.sslBackend=schannel"]));
+    }
 }
 
 #[test]
@@ -5424,6 +5949,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         fullscreen: false,
         warm_first: false,
         pipelines: false,
+        ingame_bar: false,
         args: Vec::new(),
         program_args: Vec::new(),
         graphics: GraphicsSettings {
@@ -5434,9 +5960,11 @@ fn test_launch(dir: PathBuf) -> Launch {
             fullscreen: false,
             output: OutputResolution::Default,
             memory: MemorySaver::Normal,
+            runtime: Default::default(),
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
+        vram_gb: None,
         fsr_dll: None,
         metalfx: None,
         log_history: false,
@@ -5480,11 +6008,114 @@ fn a_partial_copy_does_not_hide_the_whole_game_folder() {
     assert_eq!(missing_game_files(&partial).len(), REQUIRED.len() - 1);
     let mut launch = test_launch(partial.clone());
     let lines = Mutex::new(Vec::new());
-    let _ = fix_game_files(&mut launch, &|line| lines.lock().unwrap().push(line));
+    let error =
+        fix_game_files_in(&mut launch, &[], &|line| lines.lock().unwrap().push(line)).unwrap_err();
     assert!(lines.lock().unwrap()[0].contains("shaders.rpf"));
+    // Nothing whole was found: the message names the partial copy and what it lacks.
+    assert!(error.contains(&partial.display().to_string()));
+    assert!(error.contains("shaders.rpf"));
     let mut launch = test_launch(root.clone());
     fix_game_files(&mut launch, &|_| {}).unwrap();
     assert_eq!(launch.game_dir, real);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn with_no_game_folder_chosen_the_search_starts_at_home_and_the_drives() {
+    // #365, #367, #368, #373: no folder chosen, and the log said "from  onwards".
+    let home = PathBuf::from(if cfg!(windows) {
+        r"C:\Users\me"
+    } else {
+        "/home/me"
+    });
+    let roots: Vec<PathBuf> = if cfg!(windows) {
+        vec![r"C:\".into(), r"D:\".into(), r"c:\".into()]
+    } else {
+        vec![
+            "/media/me/SSD".into(),
+            "/mnt/games".into(),
+            "/media/me/SSD/".into(),
+        ]
+    };
+    let places = game_search_places(Path::new(""), Some(home.clone()), roots.clone());
+    // The home folder first, then each drive once.
+    assert_eq!(
+        places,
+        vec![home.clone(), roots[0].clone(), roots[1].clone()]
+    );
+    let line = game_search_start(Path::new(""), &places);
+    assert!(line.starts_with("No game folder is chosen. Searching for the game files in "));
+    assert!(line.contains(&home.display().to_string()));
+    assert!(!line.contains(" onwards"));
+    // A chosen folder is searched on its own first, not again among the places.
+    let places = game_search_places(&home, Some(home.clone()), roots.clone());
+    assert_eq!(places, vec![roots[0].clone(), roots[1].clone()]);
+    let line = game_search_start(&home, &places);
+    assert!(line.contains(&format!("from {} onwards, then in ", home.display())));
+    // No home and no drive: said plainly, no empty list.
+    assert!(game_search_places(Path::new(""), None, Vec::new()).is_empty());
+    assert_eq!(
+        game_search_start(Path::new(""), &[]),
+        "No game folder is chosen and there is no drive to search."
+    );
+}
+
+#[test]
+fn same_folder_ignores_a_trailing_separator() {
+    assert!(same_folder(Path::new("/home/me/"), Path::new("/home/me")));
+    assert!(same_folder(Path::new("/"), Path::new("/")));
+    assert!(!same_folder(Path::new(""), Path::new("")));
+    assert!(!same_folder(Path::new("/home/me"), Path::new("/home/meg")));
+    if cfg!(windows) {
+        assert!(same_folder(
+            Path::new(r"C:\Users\Me"),
+            Path::new(r"c:\users\me\")
+        ));
+    }
+}
+
+#[test]
+fn the_game_is_found_four_folders_down_in_a_searched_place() {
+    // A copy unpacked as <home>/Downloads/<copy>/<title>: three folders down from the home
+    // folder, four from a drive's root. The old three-level walk from the drives missed it.
+    let root =
+        std::env::temp_dir().join(format!("vilauncher-search-places-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let home = root.join("home");
+    let game = home.join("Downloads").join("copy").join("title");
+    std::fs::create_dir_all(&game).unwrap();
+    for name in REQUIRED {
+        std::fs::write(game.join(name), b"file").unwrap();
+    }
+    let drive = root.join("drive");
+    let partial = drive.join("a").join("b").join("c");
+    std::fs::create_dir_all(&partial).unwrap();
+    std::fs::write(partial.join(EXE_NAME), b"file").unwrap();
+    let mut launch = test_launch(PathBuf::new());
+    let lines = Mutex::new(Vec::new());
+    fix_game_files_in(&mut launch, &[home.clone(), drive.clone()], &|line| {
+        lines.lock().unwrap().push(line)
+    })
+    .unwrap();
+    assert_eq!(launch.game_dir, game);
+    assert!(lines.lock().unwrap()[0].starts_with("No game folder is chosen. Searching"));
+    // Only the partial copy on the drive: named, with what it lacks.
+    let mut launch = test_launch(PathBuf::new());
+    let error = fix_game_files_in(&mut launch, std::slice::from_ref(&drive), &|_| {}).unwrap_err();
+    assert!(error.contains(&partial.display().to_string()), "{error}");
+    assert!(error.contains("MicrosoftGame.Config"), "{error}");
+    // Nothing at all: where it looked, never an empty place.
+    let empty = root.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let error = fix_game_files_in(&mut launch, std::slice::from_ref(&empty), &|_| {}).unwrap_err();
+    assert!(
+        error.contains(&format!("was found in {}, 4 folders down", empty.display())),
+        "{error}"
+    );
+    assert_eq!(
+        fix_game_files_in(&mut launch, &[], &|_| {}).unwrap_err(),
+        "There was no drive to search. Choose your game folder with Browse."
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -5597,6 +6228,12 @@ fn runnable(path: PathBuf) -> Result<PathBuf, String> {
             return Err(msg!(
                 "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS."
             ));
+        }
+        if crate::platform::binary_kind(&path) == crate::platform::Binary::Windows
+            && cfg!(target_os = "linux")
+            && crate::runner::current().is_none()
+        {
+            return Err(crate::runner::NO_PROTON.to_owned());
         }
         crate::platform::make_executable(&path);
         if crate::platform::is_quarantined(&path) {
@@ -6162,8 +6799,257 @@ fn a_moved_game_folder_keeps_its_path_under_the_drive() {
     );
 }
 
+/// Makes sure a launch profile's program has its compiled replacement shaders: when none of
+/// its places holds them and the profile's ready-made package is offered (launch_profile.rs,
+/// `OFFER_PREBUILT`), downloads that package from the third party hosting it (never from the
+/// launcher), checks its SHA-256 and unpacks only its `shader-replace` folder into the
+/// launcher's folder for the build. The folder found, or why there is none.
+fn ensure_replacements(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    profile: &crate::launch_profile::Profile,
+    exe: &Path,
+) -> Result<PathBuf, NoReplacements> {
+    let others = replacement_places(&p.repo, profile);
+    let found = profile.replacements_for(exe, &others);
+    if let Some(found) = found
+        .as_ref()
+        .filter(|dir| crate::launch_profile::has_compiled_replacements(dir))
+    {
+        return Ok(found.clone());
+    }
+    let (Some(prebuilt), Some(dest)) = (profile.offered_prebuilt(), others.last()) else {
+        return Err(NoReplacements::Missing(format!(
+            "{} has no compiled replacement shaders, and no package to take them from",
+            profile.id
+        )));
+    };
+    if !cfg!(windows) {
+        return Err(NoReplacements::Missing(format!(
+            "{} is for Windows",
+            prebuilt.asset
+        )));
+    }
+    stage(
+        job,
+        ctx,
+        msg_str!("Downloading the author's ready-made package"),
+    );
+    let url = prebuilt.url();
+    job.lock().unwrap().log.push(format!(
+        "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by VILauncher), checked against its SHA-256.",
+        prebuilt.asset, prebuilt.tag
+    ));
+    let downloads = target_dir(&p.repo).join("download");
+    std::fs::create_dir_all(&downloads)
+        .map_err(|error| NoReplacements::Download(error.to_string()))?;
+    let file = downloads.join(prebuilt.asset);
+    let result = (|| {
+        let response = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(30))
+            .timeout_read(std::time::Duration::from_secs(120))
+            .user_agent(crate::brand::USER_AGENT)
+            .build()
+            .get(&url)
+            .call()
+            .map_err(|error| {
+                NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
+            })?;
+        let digest = release::save(
+            response,
+            prebuilt.asset,
+            None,
+            4 * 1024 * 1024 * 1024,
+            &file,
+            &|line| {
+                job.lock().unwrap().log.push(line);
+                ctx.request_repaint();
+            },
+        )
+        .map_err(NoReplacements::Download)?;
+        if !crate::launch_profile::checksum_matches(prebuilt, &digest) {
+            return Err(NoReplacements::Checksum(format!(
+                "{} does not match its SHA-256 checksum (expected {}, got {digest}), so it was not used",
+                prebuilt.asset, prebuilt.sha256
+            )));
+        }
+        crate::launch_profile::install_replacements(prebuilt, &file, &digest, dest)
+            .map_err(NoReplacements::Missing)
+    })();
+    let _ = std::fs::remove_file(&file);
+    let count = result?;
+    job.lock().unwrap().log.push(format!(
+        "Put {count} files of the package's compiled replacement shaders in {}.",
+        dest.display()
+    ));
+    Ok(dest.clone())
+}
+
+/// Why a launch profile's program has no compiled replacement shaders (`ensure_replacements`);
+/// each holds the English reason for the log.
+#[derive(Debug)]
+enum NoReplacements {
+    /// None was found and none could be taken from a package.
+    Missing(String),
+    /// The author's package could not be downloaded.
+    Download(String),
+    /// The package downloaded is not the one in the table (its SHA-256 differs).
+    Checksum(String),
+}
+
+impl NoReplacements {
+    fn reason(&self) -> &str {
+        match self {
+            Self::Missing(reason) | Self::Download(reason) | Self::Checksum(reason) => reason,
+        }
+    }
+
+    /// The plain explanation Play stops with.
+    fn explain(&self) -> String {
+        match self {
+            Self::Missing(_) => msg!("This build has no compiled replacement shaders (its shader-replace folder), so the game cannot start. The build makes them from the project's shaders folder with the shader compiler from the Windows SDK. Press Fix and verify, then Update to build it again. If its source has no shaders folder, only the project's makers can provide them."),
+            Self::Download(_) => msg!("This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again."),
+            Self::Checksum(_) => msg!("This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update."),
+        }
+    }
+}
+
+/// The version a build is: its release's tag when it was installed from one, else the commit
+/// (or tag) it was built from.
+fn installed_version(repo: &str) -> Option<String> {
+    release::read(&target_dir(repo))
+        .filter(|r| r.kind != release::Kind::Repo)
+        .map(|r| r.tag)
+        .or_else(|| std::fs::read_to_string(built_file(repo)).ok())
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// Where a launch profile's compiled replacement shaders may be besides the program's own
+/// places: the launcher's target folder for the build, where `place_build_outputs` copies
+/// them, the source's own `target`, where its build script writes them (CNF's
+/// `target\shader-replace`, #375), and last where `ensure_replacements` unpacks the
+/// author's package's (kept apart, so a sync of the build's own never empties it). The program looks only beside itself and two folders up
+/// (`<install>\target\shader-replace`, shared by every build), so the launcher names the
+/// folder it found in the profile's variable.
+fn replacement_places(repo: &str, profile: &crate::launch_profile::Profile) -> Vec<PathBuf> {
+    let Some((_, folder)) = profile.replacements else {
+        return Vec::new();
+    };
+    let source = repo_dir(repo);
+    let source = cargo_workspace(&source).unwrap_or(source);
+    vec![
+        target_dir(repo).join(folder),
+        source.join("target").join(folder),
+        target_dir(repo).join("package").join(folder),
+    ]
+}
+
+/// The command for a runtime with a launch profile (launch_profile.rs, after XSEmu's larp
+/// runner): its caches emptied when the version changed, a note when its first run will make
+/// every pipeline, then the start its own launch script makes.
+#[allow(clippy::too_many_arguments)]
+fn profile_command(
+    job: &Arc<Mutex<Job>>,
+    profile: &crate::launch_profile::Profile,
+    l: &Launch,
+    exe: &Path,
+    replacements: &[PathBuf],
+    cache: &Path,
+    data: &Path,
+    version: Option<&str>,
+) -> Command {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    // `cache` is the launcher's own cache folder for this build (`run_cache`), never a driver's.
+    if let Some(version) = version {
+        match profile.clear_for_version(cache, version) {
+            Ok(cleared) if !cleared.is_empty() => say(format!(
+                "A new version of {}: emptied its old translated shaders and pipelines in {}.",
+                profile.id,
+                cache.display()
+            )),
+            Ok(_) => {}
+            Err(error) => say(format!("Could not empty the old version's caches: {error}")),
+        }
+    }
+    if profile.first_run(cache) {
+        say("First run of this build: it holds the game at its menu, with a count across the top, while it makes about 58,000 pipelines (minutes to an hour, depending on the processor). Later runs reuse them, so keep the cache.".to_owned());
+    }
+    let folders = crate::launch_profile::Folders {
+        cache,
+        data,
+        replacements,
+    };
+    let _ = std::fs::create_dir_all(cache);
+    let _ = std::fs::create_dir_all(data);
+    say(format!(
+        "Starting {} as its own launch script does (launch profile {}).",
+        exe.display(),
+        profile.id
+    ));
+    profile.command(
+        exe,
+        &l.game_dir.join(EXE_NAME),
+        l.series_s,
+        l.graphics.runtime,
+        &folders,
+        &l.extra,
+        &l.args,
+    )
+}
+
+/// On a PC with more than one graphics chip (a laptop's processor graphics and its card),
+/// asks the system to run the program about to start on the fast one, when the player has
+/// not chosen for it (platform's `prefer_high_performance_gpu`; #381: started on Intel's
+/// graphics, the game failed). Only a program the launcher installed, in its target folder.
+fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
+    if l.hardware.gpus.len() < 2 || !exe.starts_with(target_dir(&p.repo)) {
+        return;
+    }
+    let line = match crate::platform::prefer_high_performance_gpu(exe) {
+        Ok(false) => return,
+        Ok(true) => "This PC has more than one graphics chip: set Windows' graphics choice for this program to High performance (Settings, System, Display, Graphics changes it).".to_owned(),
+        Err(error) => format!("Could not set the program's graphics choice: {error}"),
+    };
+    job.lock().unwrap().log.push(line);
+}
+
+/// The log's line for a warm-up that failed before Play: the reason without its own full
+/// stop, so the sentence ends with one.
+fn warm_up_failed_line(reason: &str) -> String {
+    let reason = reason.trim().trim_end_matches('.');
+    format!("Warm-up failed: {reason}. Starting the game anyway.")
+}
+
+#[cfg(test)]
+#[test]
+fn a_failed_warm_up_is_logged_with_one_full_stop() {
+    for reason in [
+        "this build offers neither translate --cache nor shaders for shader warm-up",
+        "This build offers neither translate --cache nor shaders for shader warm-up.",
+    ] {
+        let line = warm_up_failed_line(reason);
+        assert!(!line.contains(".."), "{line}");
+        assert!(
+            line.ends_with("warm-up. Starting the game anyway."),
+            "{line}"
+        );
+    }
+}
+
 /// Fills the same shader cache as Play, using the commands the installed fork exposes.
 fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(), String> {
+    place_build_outputs(job, p);
+    if let Some(profile) = project_exe(p)
+        .ok()
+        .and_then(|exe| crate::launch_profile::for_program(&exe))
+    {
+        return Err(format!(
+            "{} makes its shaders and pipelines itself on its first run, so the launcher's warm-up is not used for it",
+            profile.id
+        ));
+    }
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
     let files: Vec<PathBuf> = WARM_FILES
         .iter()
@@ -6189,7 +7075,7 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
         shaders.arg("shaders");
     } else {
         return Err(
-            "This build offers neither translate --cache nor shaders for shader warm-up.".into(),
+            "this build offers neither translate --cache nor shaders for shader warm-up".into(),
         );
     }
     shaders.args(&files);
@@ -6482,8 +7368,24 @@ fn missing_game_files(dir: &Path) -> Vec<&'static str> {
 }
 
 /// Finds the game folder again: in the chosen folder, under it, on another drive under
-/// the same path, else anywhere on the drives. Accepts only a folder with every file.
+/// the same path, else in the home folder and on every drive. Accepts only a folder with
+/// every file. With no folder chosen (#365, #367, #368, #373) the search starts at the home
+/// folder and the drives.
 fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
+    let places = game_search_places(
+        &l.game_dir,
+        crate::platform::home_folder(),
+        crate::platform::game_search_roots(),
+    );
+    fix_game_files_in(l, &places, log)
+}
+
+/// [`fix_game_files`] searching `places` after the chosen folder.
+fn fix_game_files_in(
+    l: &mut Launch,
+    places: &[PathBuf],
+    log: &dyn Fn(String),
+) -> Result<String, String> {
     let chosen = l.game_dir.clone();
     if chosen.is_dir() {
         let missing = missing_game_files(&chosen);
@@ -6491,33 +7393,52 @@ fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String
             log(format!("Not in the chosen folder: {}.", missing.join(", ")));
         }
     }
-    log(format!(
-        "Searching for the game files from {} onwards.",
-        chosen.display()
-    ));
-    let complete = |dir: &Path| game_files_ok(dir);
-    let mut candidates = Vec::new();
-    if chosen.is_dir() {
-        candidates.extend(find_game_where(&chosen, 3, &complete));
+    log(game_search_start(&chosen, places));
+    let search = search_for_game(&chosen, places);
+    if let Some(found) = search.complete {
+        l.game_dir = found.clone();
+        log(format!("Every required file is in {}.", found.display()));
+        return Ok(format!(
+            "Found the game in {} and checked every required file.",
+            found.display()
+        ));
     }
-    candidates.extend(find_moved_game(&chosen));
-    for root in crate::platform::game_search_roots() {
-        candidates.extend(find_game_where(&root, 3, &complete));
+    Err(game_not_found(&search, places))
+}
+
+/// The log's line on where the search for the game looks.
+fn game_search_start(chosen: &Path, places: &[PathBuf]) -> String {
+    let chosen_text = chosen.display().to_string();
+    match (chosen_text.is_empty(), places.is_empty()) {
+        (true, true) => "No game folder is chosen and there is no drive to search.".to_string(),
+        (true, false) => format!(
+            "No game folder is chosen. Searching for the game files in {}, {GAME_SEARCH_DEPTH} folders down.",
+            listed_places(places)
+        ),
+        (false, true) => format!("Searching for the game files from {chosen_text} onwards."),
+        (false, false) => format!(
+            "Searching for the game files from {chosen_text} onwards, then in {}, {GAME_SEARCH_DEPTH} folders down.",
+            listed_places(places)
+        ),
     }
-    for candidate in candidates {
-        if game_files_ok(&candidate) {
-            l.game_dir = candidate.clone();
-            log(format!(
-                "Every required file is in {}.",
-                candidate.display()
-            ));
-            return Ok(format!(
-                "Found the game in {} and checked every required file.",
-                candidate.display()
-            ));
-        }
+}
+
+/// Why the search found no game folder, and what to do.
+fn game_not_found(search: &GameSearch, places: &[PathBuf]) -> String {
+    if let Some((dir, missing)) = &search.partial {
+        return format!(
+            "The game's program is in {}, but that folder lacks {}. Copy every game file from your own copy into one folder, then choose it with Browse.",
+            dir.display(),
+            missing.join(", ")
+        );
     }
-    Err("No folder with every required game file was found. Choose it with Browse.".into())
+    if places.is_empty() {
+        return "There was no drive to search. Choose your game folder with Browse.".to_string();
+    }
+    format!(
+        "No folder with every required game file ({EXE_NAME}, MicrosoftGame.Config and the .rpf archives) was found in {}, {GAME_SEARCH_DEPTH} folders down. Choose your game folder with Browse.",
+        listed_places(places)
+    )
 }
 
 /// Installs the missing build tools with the system's own installer and looks again.
@@ -6932,6 +7853,42 @@ fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<Stri
     ))
 }
 
+/// Deletes the program images the build keeps in its cache folder (`images\`, #370) and checks
+/// they are gone; the shaders beside them stay. The next Play writes the image again.
+fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+    let dir = cache.join("images");
+    if !dir.exists() {
+        return Ok("The cached program image was already gone.".into());
+    }
+    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+    if dir.exists() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(format!("{} is still not empty.", dir.display()));
+    }
+    Ok(format!(
+        "Deleted {}; the shader cache stays, and the next Play makes the image again.",
+        dir.display()
+    ))
+}
+
+#[cfg(test)]
+#[test]
+fn the_image_cache_fix_keeps_the_shaders() {
+    let cache = std::env::temp_dir().join(format!("vil-image-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    std::fs::create_dir_all(cache.join("images")).unwrap();
+    std::fs::write(cache.join("images").join("victory-image-1.dll"), b"MZ").unwrap();
+    std::fs::write(cache.join("pipelines.bin"), b"x").unwrap();
+    let job = Arc::new(Mutex::new(Job::default()));
+    let done = fix_image_cache(&cache, &job).unwrap();
+    assert!(done.contains("Deleted"), "{done}");
+    assert!(!cache.join("images").exists());
+    assert!(cache.join("pipelines.bin").exists());
+    assert!(fix_image_cache(&cache, &job)
+        .unwrap()
+        .contains("already gone"));
+    std::fs::remove_dir_all(&cache).unwrap();
+}
+
 /// Clears macOS's quarantine flag from the build and checks it is gone.
 fn fix_quarantine(exe: &Path) -> Result<String, String> {
     if !crate::platform::is_quarantined(exe) {
@@ -7344,11 +8301,15 @@ fn apply_finding(
             &workspace().join("cache").join("agility"),
             &logger,
         ),
-        diagnose::FIX_GAME_FILES => fix_game_files(l, &logger),
+        diagnose::FIX_GAME_FILES => fix_game_files(l, &logger).inspect(|_| {
+            // The window moves the game folder setting to the folder found.
+            job.lock().unwrap().fixed_game_dir = Some(l.game_dir.display().to_string());
+        }),
         diagnose::FIX_TOOLS => fix_tools(job, ctx),
         diagnose::FIX_BUILD => fix_build(job, ctx, p, l),
         diagnose::FIX_CACHE => fix_cache(p, job, &l.game_dir),
         diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(p),
+        diagnose::FIX_IMAGE_CACHE => fix_image_cache(&run_cache(&p.repo, &l.game_dir), job),
         diagnose::FIX_PERMISSIONS => fix_permissions(p, &l.game_dir),
         diagnose::FIX_DISK => fix_disk(p, job),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
@@ -8196,6 +9157,7 @@ fn play(
             switches: l.extra.clone(),
             agility: None,
         }));
+    place_build_outputs(job, p);
     let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
     if fork_run {
@@ -8207,6 +9169,7 @@ fn play(
         let raw = standalone_program(p)?;
         // A `.app` runs its own program; anything else is checked first.
         let (exe, dir) = crate::platform::program_for(&runnable(raw)?);
+        prefer_main_gpu(job, p, l, &exe);
         let mut command = Command::new(&exe);
         if let Some(dir) = dir {
             command.current_dir(dir);
@@ -8248,8 +9211,10 @@ fn play(
         job.lock().unwrap().stoppable = true;
         job.lock().unwrap().last_log.clear();
         let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
+        let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
+            follow_with_bar(job, p, bar, pid, started);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
@@ -8265,6 +9230,33 @@ fn play(
         return result;
     }
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
+    prefer_main_gpu(job, p, l, &exe);
+    // A runtime with its own launch profile (larp): started as its own launch script does.
+    let profile = crate::launch_profile::for_program(&exe);
+    let version = installed_version(&p.repo);
+    if let Some(profile) = profile {
+        if version.as_deref().is_some_and(|v| profile.is_broken(v)) {
+            return Err(msg!(
+                "This version of the build is known to be broken, so Play is stopped. Press Update to install a fixed one."
+            ));
+        }
+        // Without its compiled replacement shaders the runtime stops at once with its own
+        // "no replacement shaders" error (#375): say what is missing instead.
+        // The author's package's, when the build made none (launch_profile.rs, OFFER_PREBUILT).
+        if profile.replacements.is_some() {
+            if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
+                let others = replacement_places(&p.repo, profile);
+                let looked: Vec<String> = others.iter().map(|d| d.display().to_string()).collect();
+                job.lock().unwrap().log.push(format!(
+                    "{}. Looked beside {}, two folders up, and at {}.",
+                    error.reason(),
+                    exe.display(),
+                    looked.join(", ")
+                ));
+                return Err(error.explain());
+            }
+        }
+    }
     // Quick known problems are repaired and checked before the game starts; one that cannot
     // be repaired stops the launch here, rather than starting a game that will fail. Heavy ones
     // (a tool install, a rebuild) are left to Fix and verify.
@@ -8288,15 +9280,13 @@ fn play(
         // Measured from here: 0 when nothing needed preparing.
         telemetry.add_shader_prep(0.0);
     }
-    if l.warm_first {
+    // A profile's runtime makes its pipelines itself, on its first run.
+    if l.warm_first && profile.is_none() {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
                 return Err("stopped".into());
             }
-            job.lock()
-                .unwrap()
-                .log
-                .push(format!("Warm-up failed: {e}. Starting the game anyway."));
+            job.lock().unwrap().log.push(warm_up_failed_line(&e));
         }
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
@@ -8311,7 +9301,9 @@ fn play(
     };
     // A build whose own `play` applies the F1 menu's saved choices is started through it: through
     // `run`, those choices would never apply, and its "save and restart" could not restart.
-    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+    let native = match victory_help(&exe, "play")
+        .filter(|help| profile.is_none() && has_native_play(help))
+    {
         None => None,
         Some(help) => match native_nvidia_args(l, &help) {
             Ok((args, notes)) => {
@@ -8331,7 +9323,21 @@ fn play(
     // variable (play.rs's KEPT). The launcher's F1 watcher, which closes the game whenever the
     // menu's file changes, would close it at every F1 change, even one applied at once.
     let native_start = native.is_some();
-    let mut c = if let Some(command) = native {
+    let project_data = project_data(&p.repo);
+    let data = saves::prepare(&project_data, choice)
+        .map_err(|error| format!("Could not prepare saves: {error}"))?;
+    let mut c = if let Some(profile) = profile {
+        profile_command(
+            job,
+            profile,
+            l,
+            &exe,
+            &replacement_places(&p.repo, profile),
+            &cache,
+            &data,
+            version.as_deref(),
+        )
+    } else if let Some(command) = native {
         job.lock()
             .unwrap()
             .log
@@ -8359,14 +9365,13 @@ fn play(
         victory_env(&mut command, p, l);
         command
     };
-    let project_data = project_data(&p.repo);
-    let data = saves::prepare(&project_data, choice)
-        .map_err(|error| format!("Could not prepare saves: {error}"))?;
-    if data != project_data {
+    if data != project_data && profile.is_none() {
         c.env("VICTORY_DATA_DIR", data);
     }
+    prepare_linux_runner(job, p, l, &exe, &root, &mut c)?;
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
+    let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
@@ -8383,13 +9388,17 @@ fn play(
         if fullscreen {
             fullscreen::keep_borderless(pid);
         }
+        follow_with_bar(job, p, bar, pid, started);
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
         crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
             job.lock().unwrap().pid == Some(pid)
         });
     };
-    let result = if native_start {
+    let result = if profile.is_some() {
+        // Not the F1 watcher: a profile's runtime has its own menu.
+        run_with(job, ctx, &mut c, spawned)
+    } else if native_start {
         let result = run_with(job, ctx, &mut c, spawned);
         // The build applied the F1 menu's choices itself: the session record reads them back,
         // from the file its `play` reads (`victory-settings.txt`), else Neptune's menu file.
@@ -8408,10 +9417,93 @@ fn play(
         j.pid = None;
         j.stopped
     };
-    if result.is_err() && !stopped {
-        report_known_problems(job, p, l);
+    if let (Err(error), false) = (&result, stopped) {
+        report_known_problems(job, p, l, error);
     }
     result
+}
+
+/// Plays a Windows build on Linux through Proton or Wine (#401): the project's Wine settings
+/// (its env preset for this card, else the launcher's defaults; env_preset.rs) under what the
+/// launcher and the player already set, the discrete card on a laptop with two, and
+/// Microsoft's d3dcompiler_47.dll beside the program when the settings load only that copy.
+/// Nothing for any other program or system.
+fn prepare_linux_runner(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+    root: &Path,
+    c: &mut Command,
+) -> Result<(), String> {
+    let Some(runner) = crate::runner::for_program(exe).filter(|runner| runner.is_linux()) else {
+        return Ok(());
+    };
+    let repo = repo_dir(&p.repo);
+    let roots: Vec<&Path> = if repo == root {
+        vec![root]
+    } else {
+        vec![root, &repo]
+    };
+    let (mut vars, preset) = crate::env_preset::for_build(&roots, l.vram_gb);
+    let vendors: Vec<Option<&str>> = l.hardware.gpus.iter().map(|(vendor, _)| *vendor).collect();
+    vars.extend(
+        crate::env_preset::offload(&vendors)
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string())),
+    );
+    let mut lines = vec![match &preset {
+        Some(preset) => format!("Wine settings from the project's {}.", preset.display()),
+        None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
+    }];
+    crate::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
+    let overrides = c
+        .get_envs()
+        .find(|(key, _)| *key == "WINEDLLOVERRIDES")
+        .and_then(|(_, value)| value)
+        .map(|value| value.to_string_lossy().into_owned())
+        .or_else(|| std::env::var("WINEDLLOVERRIDES").ok())
+        .unwrap_or_default();
+    if crate::proton::needs_own_d3dcompiler(&overrides) {
+        match crate::proton::place_d3dcompiler(exe, runner.prefix().as_deref(), &l.game_dir) {
+            Ok(Some(line)) => lines.push(line),
+            Ok(None) => {}
+            Err(folder) => {
+                job.lock().unwrap().log.extend(lines);
+                let folder = folder.display();
+                return Err(msg!(
+                    "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again."
+                ));
+            }
+        }
+    }
+    // The first start through the runner: Proton makes its prefix, and the shaders are
+    // translated while the game loads.
+    let started = project_state(&p.repo).join("runner-started");
+    if !started.exists() {
+        lines.push(FIRST_RUNNER_START.to_owned());
+        let _ = std::fs::create_dir_all(project_state(&p.repo))
+            .and_then(|_| std::fs::write(&started, b""));
+    }
+    job.lock().unwrap().log.extend(lines);
+    Ok(())
+}
+
+/// Said in the Play log the first time a Windows build starts through Proton or Wine.
+const FIRST_RUNNER_START: &str = msg_str!("First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.");
+
+/// The in-game bar over the game just started (ingame_bar.rs), when the player turned it on.
+/// `started`: when Play started it, kept across the F1 menu's restarts.
+fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, started: u64) {
+    if !on {
+        return;
+    }
+    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
+    let build = crate::ingame_bar::build_label(built.as_deref());
+    let job = job.clone();
+    crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
+        job.lock().unwrap().pid == Some(pid)
+    });
 }
 
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player
@@ -8425,9 +9517,12 @@ fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
 /// After the game stopped badly, names the known problems in its output and keeps those
 /// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
 /// that can be repaired runs before the next Play.
-fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
+fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: &str) {
     let mut j = job.lock().unwrap();
-    let lines = known_problem_lines(&j);
+    let mut lines = known_problem_lines(&j);
+    // How the game ended, as its exit code can be the only sign of the cause: a game that
+    // lost its graphics device may exit with 0x887a0005 without printing it (#400).
+    lines.push(ended.to_string());
     let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));
@@ -8439,6 +9534,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
         script_switches: l.script_switches,
         agility_in_place: project_exe(p)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
+        native_play: project_exe(p).is_ok_and(|exe| starts_native(&exe, l)),
     };
     for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
@@ -8598,6 +9694,20 @@ fn run_download_with(
             Err(_) if tools::repository_gone(&lines).is_some() => {
                 return Err(repository_gone_error(job, &lines))
             }
+            // #360: git's own certificate list lacks the root of an antivirus or proxy that
+            // inspects secure connections. Tried once more with the system's own store (Windows).
+            Err(_) if tools::certificate_problem(&lines) => {
+                if tools::use_system_certificates() {
+                    job.lock().unwrap().log.push(
+                        "Git could not check the server's certificate with its own certificate list; trying again with the system's certificate store.".to_owned(),
+                    );
+                    ctx.request_repaint();
+                    before_retry();
+                    tries -= 1;
+                    continue;
+                }
+                return Err(msg_str!("The download failed because the connection's security certificate could not be checked. This usually means an antivirus, a firewall or a proxy (at work or school) checks secure connections. Turn off its HTTPS or SSL scanning for a moment, or use another network, then try again.").to_owned());
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
@@ -8718,11 +9828,7 @@ fn finish_session(
         .through_runner
         .then(crate::runner::current)
         .flatten()
-        .map(|runner| match runner {
-            crate::runner::Runner::CrossOver { .. } => "crossover",
-            crate::runner::Runner::Wine { .. } => "wine",
-        })
-        .map(str::to_owned);
+        .map(|runner| runner.kind_word().to_owned());
     let (tel, diag) = j
         .telemetry
         .take()
@@ -8812,6 +9918,14 @@ fn run_with_output(
     }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
+    // A git run is noted while it works, so a Stop or the launcher's exit can end it with the
+    // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
+    let is_git = Path::new(c.get_program())
+        .file_stem()
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("git"));
+    if is_git {
+        crate::platform::own_process_group(c);
+    }
     let mut child = match c.spawn() {
         Ok(child) => child,
         // A program that asks for administrator rights (FurrVI's launcher, issue #267).
@@ -8820,6 +9934,10 @@ fn run_with_output(
         }
         Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
     };
+    let _git_run = is_git.then(|| {
+        let repo = job.lock().unwrap().repo.clone();
+        crate::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
+    });
     spawned(child.id());
     // A test harness run: the game's start is watched, and stopped when its scenario says.
     let harness = harness_of(&job.lock().unwrap());
@@ -8883,9 +10001,15 @@ fn run_with_output(
         let live = live.clone();
         let harness = harness.clone();
         std::thread::spawn(move || {
-            for bytes in BufReader::new(r).split(b'\n').map_while(Result::ok) {
-                let line = String::from_utf8_lossy(bytes.strip_suffix(b"\r").unwrap_or(&bytes))
-                    .into_owned();
+            for segment in crate::progress::Segments::new(r) {
+                // A line the program redraws in place (git's and Cargo's progress): its count only.
+                if segment.redraw {
+                    if job.lock().unwrap().progress.observe(&segment.text) {
+                        ctx.request_repaint();
+                    }
+                    continue;
+                }
+                let line = segment.text;
                 // The developer run's file gets every line, before the filter.
                 if let Some(live) = &live {
                     crate::dev_run::append(live, &line);
@@ -8907,6 +10031,9 @@ fn run_with_output(
                     if let Some(telemetry) = j.telemetry.as_mut() {
                         telemetry.observe(&line);
                     }
+                }
+                if !segment.again {
+                    j.progress.observe(&line);
                 }
                 j.log.push(line);
                 if j.log.len() > 4000 {
@@ -9032,8 +10159,12 @@ fn run_elevated(
     }
 }
 /// Why a VIctory project, or another one whose code needs Windows' own libraries, cannot be
-/// built off Windows: the games are Windows-only.
+/// built on a Mac: the games are Windows-only.
 const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
+
+/// On Linux, where VIctory builds are built for Windows and played through Proton: another
+/// project whose code needs Windows' own libraries.
+const WINDOWS_ONLY_ON_LINUX: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.");
 
 /// The line the log gets when a build failed because the project's code uses a crate
 /// that only builds for Windows (`windows_sys`, `windows`, `winapi`): the games are
@@ -9043,10 +10174,15 @@ fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     if windows {
         return None;
     }
+    let text = if cfg!(target_os = "linux") {
+        WINDOWS_ONLY_ON_LINUX
+    } else {
+        WINDOWS_ONLY_PROJECT
+    };
     lines
         .iter()
         .any(|line| names_missing_windows_crate(line))
-        .then_some(WINDOWS_ONLY_PROJECT)
+        .then_some(text)
 }
 
 /// Whether a compiler error line says a Windows crate, or a path in one, is not there:

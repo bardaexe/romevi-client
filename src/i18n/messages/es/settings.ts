@@ -152,6 +152,13 @@ export default {
     pickWine: "Elige el programa Wine",
     pickPrefix: "Elige la carpeta de prefijo de Wine",
   },
+  linuxRunner: {
+    title: "Builds de Windows",
+    description: "Los builds de VIctory son programas de Windows. En Linux, el launcher los compila para Windows y los inicia con Proton, cuyo vkd3d-proton convierte su DirectX 12 en Vulkan.",
+    runWith: "Ejecutar los builds de Windows con",
+    ready: "Listo: los builds de Windows se inician con él.",
+    wineHint: "Wine solo necesita vkd3d-proton y DXVK instalados en su prefijo; Proton ya los trae.",
+  },
   metalfx: {
     title: "DLSS mediante MetalFX",
     hint: "Ejecuta el reescalado DLSS del juego sobre MetalFX de Apple. Activa DLSS en el menú F1 del juego y, en CrossOver, DLSS en la configuración de la botella. La generación de fotogramas permanece desactivada.",

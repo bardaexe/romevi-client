@@ -13,6 +13,16 @@ export interface Graphics {
   fullscreen: boolean
   output: OutputResolution
   memory: MemorySaver
+  /** A launch profile's options (src-tauri/src/launch_profile.rs): larp's. Other builds ignore them. */
+  runtime: RuntimeOptions
+}
+
+/** How a build with a launch profile (larp) is started. */
+export interface RuntimeOptions {
+  /** Frames a second; null for the profile's default (60). */
+  frame_rate: number | null
+  stream_budget: boolean
+  skip_intro: boolean
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -133,6 +143,8 @@ export interface SystemInfo {
   commit_used_gb?: number | null
   /** The OS version ("10.0.26100", the macOS version, the Linux kernel's release). */
   os_version?: string | null
+  /** What the main card's Direct3D 12 offers (src-tauri/src/platform/d3d12.rs); null fields: not known (always, off Windows). */
+  graphics?: { mesh_shaders: boolean | null; upload_heaps: boolean | null; shader_model: string | null; windows_build: number | null } | null
 }
 
 /**
@@ -274,6 +286,8 @@ export interface Project {
   own_launcher: { name: string; ready: boolean } | null
   standalone: boolean
   runnable: boolean
+  /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
+  launch_profile: string | null
   activity: {
     updated_ago: string
     /** Only how long ago ("3 days ago"), for a row already labelled Updated. */
@@ -298,7 +312,7 @@ export interface Project {
 }
 
 /** Which compatibility runner starts Windows builds on a Mac. */
-export type RunnerKind = "none" | "crossover" | "wine"
+export type RunnerKind = "none" | "crossover" | "wine" | "proton"
 
 /** The player's runner settings, as the launcher saves them (runner.rs). */
 export interface MacRunnerChoice {
@@ -312,6 +326,8 @@ export interface MacRunnerChoice {
   metalfx: boolean
   /** NVIDIA's Streamline files for that DLSS path, from the player's own download. */
   streamline_dir: string
+  /** Linux: the Proton folder chosen; empty for the newest found. */
+  proton: string
 }
 
 export interface MacRunner extends MacRunnerChoice {
@@ -321,6 +337,8 @@ export interface MacRunner extends MacRunnerChoice {
   bottles: string[]
   found_wine: string | null
   streamline_ok: boolean
+  /** Linux: the Proton installs found, best first (the first is used unless one is chosen). */
+  protons: { path: string; name: string }[]
 }
 
 export interface Snapshot {
@@ -346,6 +364,8 @@ export interface Snapshot {
     warm_before_play: boolean
     /** Play the game played last (or the only one installed) when the launcher opens (#313). */
     play_on_open: boolean
+    /** Off by default: the in-game bar over the game while it plays (src-tauri/src/ingame_bar.rs, Windows only). */
+    ingame_bar: boolean
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -408,6 +428,8 @@ export interface Snapshot {
     stage_kind: StageKind
     failed: boolean
     stoppable: boolean
+    /** How far the stage is, while the job runs, when its tools say; null otherwise. */
+    progress: JobProgress | null
     log_lines: number
     import_error: string | null
   }
@@ -450,6 +472,17 @@ export interface Snapshot {
 
 export type BulkKind = "install" | "update" | "warm" | "uninstall"
 
+/** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */
+export interface JobProgress {
+  phase: ProgressPhase
+  done: number
+  total: number | null
+  /** What could not be made (shaders that do not translate, pipelines that failed). */
+  failed: number
+}
+
+export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
+
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
 export type StageKind =
   | "update_failed"
@@ -486,6 +519,30 @@ export interface SavesList {
   this_build: SaveOption[]
   other_builds: SaveOption[]
   favorites: SaveOption[]
+}
+
+/** A slot of an Xbox save folder (save_wgs.rs); `modified` in Unix seconds. */
+export interface WgsSlot {
+  name: string
+  display: string
+  modified: number | null
+  bytes: number
+  /** This build's save has a slot of that name, which importing replaces. */
+  replaces: boolean
+}
+
+export interface WgsScan {
+  folder: string
+  slots: WgsSlot[]
+  skipped: { name: string; reason: "missing" | "damaged" | "unsupported" }[]
+}
+
+/** A copy of a build's save, made before an import or a restore replaced it; `at` in Unix seconds. */
+export interface SaveBackup {
+  id: string
+  at: number
+  reason: "import" | "restore"
+  bytes: number
 }
 
 export interface PlayChoice {
@@ -747,6 +804,7 @@ export type Action =
   | { type: "fix"; repo: string }
   | { type: "clear_shader_cache"; repo: string }
   | { type: "rollback"; repo: string }
+  | { type: "install_version"; repo: string; version: string }
   | { type: "set_update_warning"; show: boolean }
   | { type: "set_save_protection"; enabled: boolean }
   | { type: "set_agent_access"; enabled: boolean }
@@ -783,7 +841,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }
@@ -823,6 +881,10 @@ export type Action =
   | { type: "saves_list"; repo: string }
   | { type: "checkpoint"; name: string; source: string }
   | { type: "import_save_zip"; path: string }
+  | { type: "save_wgs_scan"; repo: string; folder: string }
+  | { type: "save_wgs_import"; repo: string; folder: string; names: string[]; at?: number }
+  | { type: "save_backups"; repo: string }
+  | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }
   | { type: "delete_save"; path: string }
   | { type: "accept_notice" }
@@ -852,6 +914,22 @@ export interface UpdateNotes {
   partial: boolean
   category: "maintenance" | "other"
   commits: { sha: string; title: string; parent_count: number }[]
+}
+
+/** The Changes tab's versions of a project (src-tauri/src/versions.rs), read when the player asks. */
+export interface ProjectVersions {
+  /** "commits": built from source; "releases": installed from its GitHub release. */
+  kind: "commits" | "releases"
+  versions: {
+    /** What `install_version` takes: `commit:<sha>`, `tag:<name>` or `release:<tag>`. */
+    id: string
+    commit: string | null
+    tag: string | null
+    /** The commit's first line or the release's name; empty when not known. */
+    title: string
+    date: string | null
+    prerelease: boolean
+  }[]
 }
 
 // --- Community benchmark (src-tauri/src/bench.rs, src-tauri/src/session_record.rs) ---

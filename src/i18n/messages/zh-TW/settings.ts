@@ -152,6 +152,13 @@ export default {
     pickWine: "選擇 Wine 程式",
     pickPrefix: "選擇 Wine 前置資料夾",
   },
+  linuxRunner: {
+    title: "Windows 版本",
+    description: "VIctory 版本是 Windows 程式。在 Linux 上，啟動器會將其編譯為 Windows 程式，並透過 Proton 啟動，由 Proton 的 vkd3d-proton 將 DirectX 12 轉換為 Vulkan。",
+    runWith: "執行 Windows 版本所用",
+    ready: "就緒：Windows 版本將透過它啟動。",
+    wineHint: "一般 Wine 需要在其前置資料夾中安裝 vkd3d-proton 與 DXVK；Proton 已內建。",
+  },
   metalfx: {
     title: "透過 MetalFX 執行 DLSS",
     hint: "讓遊戲的 DLSS 升頻在 Apple 的 MetalFX 上執行。請在遊戲的 F1 選單中開啟 DLSS，並在 CrossOver 的容器設定中開啟 DLSS。影格生成會保持關閉。",

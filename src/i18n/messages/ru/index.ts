@@ -8,5 +8,10 @@ import library from "./library"
 import settings from "./settings"
 import format from "./format"
 import bench from "./bench"
+import progress from "./progress"
+import versions from "./versions"
+import hardware from "./hardware"
+import overlay from "./overlay"
+import saveImport from "./saveImport"
 
-export const ru = { common, shell, dialogs, legal, library, settings, format, bench } satisfies Translation<Messages>
+export const ru = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport } satisfies Translation<Messages>

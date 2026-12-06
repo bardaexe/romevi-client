@@ -1,7 +1,7 @@
 // A stand-in launcher for working on the UI in a plain browser (pnpm dev).
 // Never part of the app: api.ts loads it only outside the Tauri window.
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
-// ?platform=macos (or windows) previews the other system's labels and chrome.
+// ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
@@ -9,7 +9,8 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import { mockSaveBackups, mockSaveRestore, mockWgsImport, mockWgsScan } from "./mock-saves"
+import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -27,7 +28,7 @@ const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] 
   { id: "left_trigger", label: "Left trigger", default_key: 0x5a }, { id: "right_trigger", label: "Right trigger", default_key: 0x43 },
 ]
 
-const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [{"name":"Kelvaroq","repo":"stellarr-studio/kelvaroq","gpu":["NVIDIA"],"fps":10,"render":0.25,"verified":false,"summary":"Kelvaroq is a public Rust runtime built on VIctory and victory-fork. It adds rendering patches and measured submission improvements, and runs the game through the prologue and first mission."},{"name":"Belobug","repo":"Belobug/VIctory-Belobug-AMD","gpu":["AMD"],"fps":22,"render":0.8,"verified":true,"summary":"Belobug's VIctory fork runs on AMD Radeon and is now very playable: about 22 fps on average with no crashes, using about 30 GB of RAM and 12 GB of video memory. Its lit open world plays through missions, with story progress rated 80%, level with CGBJ, and its picture is rated just below DexNom's. Its README hasn't caught up yet: it still reports 5-7 fps."},{"name":"DexNom","repo":"DexNom/VIctory","gpu":["AMD"],"fps":3,"render":0.85,"verified":true,"summary":"DexNom Runtime, a fork of VIctory for AMD Radeon, tested on a Radeon RX 7900 XTX. It builds on ZSlayerHQ's victory-world-runtime with its own fixes for shaders, texture streaming and GPU memory. PortWatch has seen it running with ray-traced lighting working, the first AMD build on our board to get it. Its picture is the best-rated on our board, though lighting and materials still have problems, and it plays through missions at about 3-4 fps (about 1 fps with ray tracing on), rarely crashing."},{"name":"Uilian","repo":"uiliannn/VItoriaBr","gpu":["NVIDIA"],"fps":4,"render":0.2,"verified":false,"summary":"Uilian's VItoriaBr, built on hyphennn's victory-fork with his own NVIDIA work and streamed live on YouTube. On stream it reaches Jason's first mission, \"Gone Fishing\", with poor rendering, up to 4 fps and few crashes."},{"name":"AvatarManz","repo":"avatarmanz/VIctory-7900XTX","gpu":["AMD"],"fps":16,"render":0.7,"verified":true,"summary":"AvatarManz's fork of VIctory, tuned for speed on an AMD Radeon RX 7900 XTX. It brings victory-fork's, DexNom's and Belobug's work together on VIctory and adds its own speed-ups: the game's draw calls translated on eight threads of its own, frames prepared on a separate thread, and textures uploaded on their own queue. PortWatch has verified it: the game runs at about 16 fps on average in game, with sound, as far into the story as the leading builds. Its README measures 13-22 fps indoors and on the first boat mission, and a 41-minute session without a crash."},{"name":"hyphennn","repo":"fxceless/victory-fork","gpu":["NVIDIA"],"fps":3,"render":0.7,"verified":false,"summary":"hyphennn's fork of VIctory (formerly victory-gta6), with his own rendering and speed fixes. On his Rumble streams the prologue plays with ray-traced lighting, detailed textures and hair at about 3 fps; the README still lists shadows as black. Self-reported."},{"name":"VIctory","repo":"Marvisak/VIctory","gpu":["AMD"],"fps":1,"render":0,"verified":false,"summary":"Marvis's Rust layer runs the game natively. The owner reports controlled gameplay is now reachable, though the build remains unstable; the README still says it is not playable and reports about 1 fps in the world."},{"name":"xbox-emulator","repo":"omonkeyz/xbox-emulator","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Rust runtime that runs dumped Xbox Series builds as normal Windows processes, continuing the TomBox project. It reports Trackmania races driving at about 60 fps and Terraria reaching its world, plus Fortnite's lobby. Self-reported."},{"name":"XCL","repo":"xcl-dev/xcl","gpu":["AMD","NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Wine-style layer running game code natively. On its main branch the game gets past its menus into the world for several testers, but the screen stays on a loading spinner and a GPU watchdog ends the run. Unverified."},{"name":"ScarlettX","repo":"Freminet/ScarlettX","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Clean-room high-level emulator of the Scarlett OS and GDK runtime. It reports two retail Xbox Series games, Concept Destruction and Unicorn Overlord, playable on Windows."},{"name":"TuxBox","repo":"brcly/TuxBox","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Native-first layer for unpacked Xbox Series games, tested mostly on Linux through Proton. the game reported its own state as \"Game Running\" in the story intro before crashing after about ten minutes, but no picture past the player-selection prompt is shown. Self-reported."},{"name":"OpenScarlett","repo":"californiaAlmonds/OpenScarlett","gpu":["NVIDIA","Intel"],"fps":0,"render":0,"verified":false,"summary":"MIT-licensed C++20 translation layer targeting D3D12 and Vulkan. It now claims 17 boot stops cleared on a retail title it doesn't name, with no run record or frame shown, so no the game milestone yet."},{"name":"scarlett-layer","repo":"jadeowaowa/scarlett-layer","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Loader plus injected hook DLL that redirects console-only calls to Windows shims, with its own d3d12_xs wrapper and shader lifter. It reports Terraria's GDK build rendering its menus with audio; no gameplay yet."},{"name":"Xbox2Windows","repo":"R0Y00/Xbox2Windows","gpu":["NVIDIA","AMD","Intel"],"fps":0,"render":0,"verified":false,"summary":"Static recompilation research turning Xbox Series code and shaders into Windows C++ and DXIL, with over 50 contributors. Footage the project shared shows the game's menus, unstable. Its README now reports a modified diagnostic exe playing the intro and setup text; the original exe and the menus remain unverified."}]
+const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [{"name":"Kelvaroq","repo":"stellarr-studio/kelvaroq","gpu":["NVIDIA"],"fps":10,"render":0.25,"verified":false,"summary":"Kelvaroq is a public Rust runtime built on VIctory and victory-fork. It adds rendering patches and measured submission improvements, and runs the game through the prologue and first mission."},{"name":"Belobug","repo":"Belobug/VIctory-Belobug-AMD","gpu":["AMD"],"fps":22,"render":0.8,"verified":true,"summary":"Belobug's VIctory fork runs on AMD Radeon and is now very playable: about 22 fps on average with no crashes, using about 30 GB of RAM and 12 GB of video memory. Its lit open world plays through missions, with story progress rated 80%, level with CGBJ, and its picture is rated just below DexNom's. Its README hasn't caught up yet: it still reports 5-7 fps."},{"name":"DexNom","repo":"DexNom/VIctory","gpu":["AMD"],"fps":3,"render":0.85,"verified":true,"summary":"DexNom Runtime, a fork of VIctory for AMD Radeon, tested on a Radeon RX 7900 XTX. It builds on ZSlayerHQ's victory-world-runtime with its own fixes for shaders, texture streaming and GPU memory. PortWatch has seen it running with ray-traced lighting working, the first AMD build on our board to get it. Its picture is the best-rated on our board, though lighting and materials still have problems, and it plays through missions at about 3-4 fps (about 1 fps with ray tracing on), rarely crashing."},{"name":"Uilian","repo":"uiliannn/VItoriaBr","gpu":["NVIDIA"],"fps":4,"render":0.2,"verified":false,"summary":"Uilian's VItoriaBr, built on hyphennn's victory-fork with his own NVIDIA work and streamed live on YouTube. On stream it reaches Jason's first mission, \"Gone Fishing\", with poor rendering, up to 4 fps and few crashes."},{"name":"AvatarManz","repo":"avatarmanz/VIctory-7900XTX","gpu":["AMD"],"fps":16,"render":0.7,"verified":true,"summary":"AvatarManz's fork of VIctory, tuned for speed on an AMD Radeon RX 7900 XTX. It brings victory-fork's, DexNom's and Belobug's work together on VIctory and adds its own speed-ups: the game's draw calls translated on eight threads of its own, frames prepared on a separate thread, and textures uploaded on their own queue. PortWatch has verified it: the game runs at about 16 fps on average in game, with sound, as far into the story as the leading builds. Its README measures 13-22 fps indoors and on the first boat mission, and a 41-minute session without a crash."},{"name":"hyphennn","repo":"fxceless/victory-fork","gpu":["NVIDIA"],"fps":3,"render":0.7,"verified":false,"summary":"hyphennn's fork of VIctory (formerly victory-gta6), with his own rendering and speed fixes. On his Rumble streams the prologue plays with ray-traced lighting, detailed textures and hair at about 3 fps; the README still lists shadows as black. Self-reported."},{"name":"VIctory","repo":"Marvisak/VIctory","gpu":["AMD"],"fps":1,"render":0,"verified":false,"summary":"Marvis's Rust layer runs the game natively. The owner reports controlled gameplay is now reachable, though the build remains unstable; the README still says it is not playable and reports about 1 fps in the world."},{"name":"xbox-emulator","repo":"omonkeyz/xbox-emulator","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Rust runtime that runs dumped Xbox Series builds as normal Windows processes, continuing the TomBox project. It reports Trackmania races driving at about 60 fps and Terraria reaching its world, plus Fortnite's lobby. Self-reported."},{"name":"XCL","repo":"xcl-dev/xcl","gpu":["AMD","NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Wine-style layer running game code natively. On its main branch the game gets past its menus into the world for several testers, but the screen stays on a loading spinner and a GPU watchdog ends the run. Unverified."},{"name":"ScarlettX","repo":"Freminet/ScarlettX","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Clean-room high-level emulator of the Scarlett OS and GDK runtime. It reports two retail Xbox Series games, Concept Destruction and Unicorn Overlord, playable on Windows."},{"name":"TuxBox","repo":"brcly/TuxBox","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Native-first layer for unpacked Xbox Series games, tested mostly on Linux through Proton. the game reported its own state as \"Game Running\" in the story intro before crashing after about ten minutes, but no picture past the player-selection prompt is shown. Self-reported."},{"name":"OpenScarlett","repo":"californiaAlmonds/OpenScarlett","gpu":["NVIDIA","Intel"],"fps":0,"render":0,"verified":false,"summary":"MIT-licensed C++20 translation layer targeting D3D12 and Vulkan. It now claims 17 boot stops cleared on a retail title it doesn't name, with no run record or frame shown, so no the game milestone yet."},{"name":"scarlett-layer","repo":"jadeowaowa/scarlett-layer","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Loader plus injected hook DLL that redirects console-only calls to Windows shims, with its own d3d12_xs wrapper and shader lifter. It reports Terraria's GDK build rendering its menus with audio; no gameplay yet."},{"name":"Xbox2Windows","repo":"R0Y00/Xbox2Windows","gpu":["NVIDIA","AMD","Intel"],"fps":0,"render":0,"verified":false,"summary":"Static recompilation research turning Xbox Series code and shaders into Windows C++ and DXIL, with over 50 contributors. Footage the project shared shows the game's menus, unstable. Its README now reports a modified diagnostic exe playing the intro and setup text; the original exe and the menus remain unverified."},{"name":"SandBar","repo":"SandBar-developer/VIctory-SandBar","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"SandBar puts the game's memory in the card's own memory through Resizable BAR, using Direct3D 12 GPU upload heaps: Windows 11 24H2 or newer, with Resizable BAR on. Self-reported."}]
 
 const params = new URLSearchParams(location.search)
 // ?update=available offers a launcher update; ?update=fail makes its download fail halfway;
@@ -61,8 +62,17 @@ const mode = params.get("state") ?? "ready"
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
-const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
-const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
+const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows" | "linux"
+const graphics: Graphics = {
+  series_s: true,
+  render_scale: 0.5,
+  fix_8gb: true,
+  bright_shadows: true,
+  fullscreen: false,
+  output: "Default",
+  memory: "Normal",
+  runtime: { frame_rate: null, stream_budget: false, skip_intro: true },
+}
 
 /** The Developer section's tools, as dev_tools.rs lists them on Windows. */
 /** Settings › Developer › Test harness: two earlier verdicts, newest first. */
@@ -104,7 +114,10 @@ const state = {
   installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
-  job: (mode === "job" || params.get("queue") ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
+  // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
+  job: (mode === "job" || params.get("queue")
+    ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
+    : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -132,6 +145,7 @@ const state = {
   harnessOn: false,
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
+  ingameBar: false,
   controllerKeysOn: false,
   psPadsOn: false,
   controllerBindings: {} as Record<string, number>,
@@ -144,10 +158,37 @@ const state = {
       ]) as { entry: string; bytes: number }[],
   acknowledged: [] as ResponsibilityId[],
   trusted: [] as string[],
-  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "" } as MacRunnerChoice,
+  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "", proton: "" } as MacRunnerChoice,
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
+  /** Versions installed from the Changes tab: the build now and the one kept before it. */
+  picked: new Map<string, { built: string; previous: string }>(),
+}
+
+/**
+ * A job with progress, as the launcher shows it (src-tauri/src/progress.rs): each step's count
+ * climbs over `ticks` of 100 ms, then the next step; `line` adds a log line on each tick.
+ */
+function mockProgress(repo: string, steps: { stage: string; phase: JobProgress["phase"]; total: number | null; ticks: number; line?: (n: number) => string }[], done: () => void) {
+  let step = 0
+  let tick = 0
+  const timer = setInterval(() => {
+    const s = steps[step]
+    if (!s) {
+      clearInterval(timer)
+      return done()
+    }
+    tick++
+    const count = s.total === null ? tick * 1000 : Math.round((s.total * tick) / s.ticks)
+    state.job = { repo, stage: s.stage, progress: { phase: s.phase, done: count, total: s.total, failed: 0 } }
+    if (s.line) state.log.push(s.line(tick))
+    if (tick >= s.ticks) {
+      step++
+      tick = 0
+    }
+    changed()
+  }, 100)
 }
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
@@ -197,13 +238,15 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     web_url: `https://github.com/${s.repo}`,
     installed,
     checking: false,
-    built: fromRelease ? "v1.0.14" : installed ? "a1b2c3d4e5f6" : null,
+    built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(s.repo)?.built ?? "a1b2c3d4e5f6") : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
-    previous_build: installed && index === 4 ? "9a8b7c6d5e4f" : null,
+    previous_build: installed && state.picked.has(s.repo) ? state.picked.get(s.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
     own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
+    // `?profile=larp` previews a build with a launch profile (its Graphics tab).
+    launch_profile: installed && index === 1 ? params.get("profile") : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,
@@ -227,7 +270,7 @@ const TEAM: Record<string, string> = { en: "VIPortLive team", de: "VIPortLive-Te
 const system: Snapshot["system"] =
   platform === "macos"
     ? { gpus: [{ name: "Apple M3 (Unified Memory)", vendor: "Apple", vram_gb: 12 }], ram_gb: 16, cpu: "Apple M3", cpu_cores: 8, translated: false }
-    : { gpus: [{ name: "NVIDIA GeForce RTX 4060", vendor: "NVIDIA", vram_gb: 8 }], ram_gb: 16, cpu: "AMD Ryzen 7 5800X 8-Core Processor", cpu_cores: 16, translated: false, commit_limit_gb: 34, commit_used_gb: 14 }
+    : { gpus: [{ name: "NVIDIA GeForce RTX 4060", vendor: "NVIDIA", vram_gb: 8 }], ram_gb: 16, cpu: "AMD Ryzen 7 5800X 8-Core Processor", cpu_cores: 16, translated: false, commit_limit_gb: 34, commit_used_gb: 14, graphics: { mesh_shaders: true, upload_heaps: false, shader_model: "6.8", windows_build: 22631 } }
 
 function snapshot(): Snapshot {
   const locale = state.language ?? systemLocale(state.systemLanguages)
@@ -250,6 +293,7 @@ function snapshot(): Snapshot {
       saves_shared: false,
       warm_before_play: state.warm,
       play_on_open: state.playOnOpen,
+      ingame_bar: state.ingameBar,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -347,6 +391,7 @@ function snapshot(): Snapshot {
       stage_kind: stageKind(state.job?.stage ?? "", state.job?.failed),
       failed: state.job?.failed ?? false,
       stoppable: false,
+      progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
     },
@@ -463,21 +508,19 @@ async function act(a: Action): Promise<unknown> {
         if (bulk.current !== a.repo && !bulk.waiting.includes(a.repo)) state.bulk = { ...bulk, total: bulk.total + 1, waiting: [...bulk.waiting, a.repo] }
         break
       }
-      state.job = { repo: a.repo, stage: "Downloading the project" }
       state.log = ["== Downloading the project", "Cloning into 'repo'..."]
-      setTimeout(() => {
-        state.job = { repo: a.repo, stage: "Building (the first time takes several minutes)" }
-        state.log.push("== Building", "   Compiling victory v0.1.0")
-        changed()
-      }, 1200)
-      setTimeout(() => {
+      mockProgress(a.repo, [
+        { stage: "Downloading the project", phase: "receiving", total: 1000, ticks: 14 },
+        { stage: "Downloading the project", phase: "resolving", total: 640, ticks: 5 },
+        { stage: "Building (the first time takes several minutes)", phase: "compiling", total: 340, ticks: 40, line: (n) => `   Compiling crate-${n} v0.1.0` },
+      ], () => {
         state.job = null
         state.installed.add(a.repo)
         state.log.push("Finished release profile")
         changed()
         // The queue goes on once the build ends.
         if (state.bulk?.running && !state.bulk.current) queueNext()
-      }, 3200)
+      })
       break
     case "start_bulk": {
       const repos = [...new Set(a.repos)]
@@ -547,6 +590,17 @@ async function act(a: Action): Promise<unknown> {
         changed()
       }, 1600)
       break
+    case "warm":
+      state.log = ["== Warming up shaders and pipelines (this can take hours)"]
+      mockProgress(a.repo, [
+        // No total while the shaders are translated: the bar moves without a share.
+        { stage: "Warming up shaders and pipelines (this can take hours)", phase: "translating", total: null, ticks: 20, line: (n) => `${n * 1000} shaders in the cache, ${n} s` },
+        { stage: "Warming up shaders and pipelines (this can take hours)", phase: "pipelines", total: 1996, ticks: 30, line: (n) => `${n * 66} of 1996, ${n * 2} s` },
+      ], () => {
+        state.job = null
+        changed()
+      })
+      break
     case "clear_shader_cache":
       state.job = { repo: a.repo, stage: "Clearing the shader cache" }
       state.log = [
@@ -571,6 +625,14 @@ async function act(a: Action): Promise<unknown> {
         other_builds: [],
         favorites: [{ title: "Intro complete", detail: "Starts from a copy of this checkpoint.", kind: "copy", path: "c1", source: null }],
       }
+    case "save_wgs_scan":
+      return mockWgsScan(a.folder)
+    case "save_wgs_import":
+      return mockWgsImport(a.names, a.at)
+    case "save_backups":
+      return mockSaveBackups()
+    case "save_restore":
+      return mockSaveRestore(a.id, a.at)
     case "set_default_graphics":
       state.graphics = a.graphics
       break
@@ -621,6 +683,7 @@ async function act(a: Action): Promise<unknown> {
     case "set_settings":
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
       if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
+      if (a.patch.ingame_bar != null) state.ingameBar = a.patch.ingame_bar
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "cancel_autoplay":
@@ -640,6 +703,12 @@ async function act(a: Action): Promise<unknown> {
       break
     case "rollback":
       break
+    case "install_version": {
+      const v = mockVersions(a.repo).versions.find((v) => v.id === a.version)
+      const now = state.picked.get(a.repo)?.built ?? "a1b2c3d4e5f6"
+      if (v?.commit) state.picked.set(a.repo, { built: v.commit, previous: now })
+      break
+    }
     case "set_update_warning":
       state.skipUpdateWarning = !a.show
       break
@@ -817,6 +886,7 @@ async function act(a: Action): Promise<unknown> {
 export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
+  projectVersions: async (repo: string): Promise<ProjectVersions> => mockVersions(repo),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
@@ -828,11 +898,19 @@ export const mockBackend = {
   },
 }
 
-// The previewed Mac has CrossOver with two bottles and the Game Porting Toolkit's wine64; off macOS
-// the section is empty, as the launcher sends it.
+// The previewed Mac has CrossOver with two bottles and the Game Porting Toolkit's wine64; the
+// previewed Linux PC (?platform=linux) has GE-Proton, Steam's Proton and Wine. On Windows the
+// section is empty, as the launcher sends it.
 function macRunnerView(): MacRunner {
   const c = state.macRunner
-  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false }
+  if (platform === "linux") {
+    const protons = [
+      { path: "/home/you/.steam/root/compatibilitytools.d/GE-Proton11-14", name: "GE-Proton11-14" },
+      { path: "/home/you/.local/share/Steam/steamapps/common/Proton 10.0", name: "Proton 10.0" },
+    ]
+    return { ...c, problem: null, crossover: false, bottles: [], found_wine: "/usr/bin/wine", streamline_ok: false, protons }
+  }
+  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false, protons: [] }
   const problem =
     c.kind === "crossover" && !c.bottle
       ? "Choose a CrossOver bottle in Settings."
@@ -841,7 +919,7 @@ function macRunnerView(): MacRunner {
         : c.kind === "wine" && !c.prefix
           ? "Choose a Wine prefix folder in Settings."
           : null
-  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir }
+  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir, protons: [] }
 }
 
 // What Add a build finds at a link. `?probe=manifest|single-off-vendor|unsure|git|error` picks a
@@ -910,6 +988,24 @@ async function mockProbe(link: string): Promise<LinkProbe> {
     return { kind: "download", name: "build", version: null, host: "files.example.com", link, files: [file(null, "build.zip", 52428800, [])], chosen: 0, decision: "only", vendor: "nvidia" }
   }
   return { kind: "git" }
+}
+
+// The Changes tab's versions: recent commits (the installed one among them), or with ?release=1
+// the second project's releases.
+function mockVersions(repo: string): ProjectVersions {
+  if (SAMPLE.findIndex((s) => s.repo === repo) === 1 && params.get("release")) {
+    const releases = [["v1.0.15", "", false, "2026-11-28"], ["v1.0.14", "", false, "2026-11-12"], ["v1.0.14-rc1", "Release candidate", true, "2026-11-05"], ["v1.0.13", "", false, "2026-10-21"]] as const
+    return { kind: "releases", versions: releases.map(([tag, title, prerelease, date]) => ({ id: `release:${tag}`, commit: null, tag, title, date: `${date}T12:00:00Z`, prerelease })) }
+  }
+  const titles = ["Add NVIDIA Reflex low-latency toggle to the F1 settings menu", "Fix crash on alt-tab while a cutscene is loading", "Clamp FOV slider to 60–110", "Reduce texture streaming stalls on 8 GB cards", "Port audio occlusion from the console branch", "Fix shader cache invalidation after a driver update", "Bump dependencies", "Refactor input mapping so controller and keyboard share one table", "Update README build steps"]
+  const heads = ["f00dbabe1234", "0b1e2c3d4f50", "a1b2c3d4e5f6", "9a8b7c6d5e4f", "1c2d3e4f5a6b", "2d3e4f5a6b7c", "3e4f5a6b7c8d", "4f5a6b7c8d9e", "5a6b7c8d9e0f"]
+  const tags: Record<number, string> = { 2: "v0.9.2", 6: "v0.9.1" }
+  const versions: ProjectVersions["versions"] = heads.map((head, i) => {
+    const commit = head + "0".repeat(28)
+    return { id: `commit:${commit}`, commit, tag: tags[i] ?? null, title: titles[i], date: new Date(Date.UTC(2026, 11, 3 - i * 2)).toISOString(), prerelease: false }
+  })
+  versions.push({ id: "tag:v0.9.0", commit: "6b7c8d9e0f1a" + "0".repeat(28), tag: "v0.9.0", title: "", date: null, prerelease: false })
+  return { kind: "commits", versions }
 }
 
 // The offered update's comparison for the one mock project with an update (base and head match it).

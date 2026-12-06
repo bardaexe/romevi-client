@@ -10,15 +10,58 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(windows)]
+mod d3d12;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_bar;
 
 #[cfg(windows)]
 pub(crate) use windows::is_reparse_point;
+
+// The in-game bar (ingame_bar.rs): Windows only. Elsewhere the bar does not open, and these
+// answer as if nothing were there.
+#[cfg(windows)]
+pub(crate) use windows_bar::{hide_bar, in_front, is_front, keep_unfocused, show_bar, Hotkey};
+
+#[cfg(not(windows))]
+pub(crate) fn in_front(_pid: u32, _ours: isize) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub(crate) fn is_front(_hwnd: isize) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub(crate) fn keep_unfocused(_hwnd: isize) {}
+
+#[cfg(not(windows))]
+pub(crate) fn show_bar(_hwnd: isize, _place: (i32, i32, i32, i32)) {}
+
+#[cfg(not(windows))]
+pub(crate) fn hide_bar(_hwnd: isize) {}
+
+#[cfg(not(windows))]
+pub(crate) struct Hotkey;
+
+#[cfg(not(windows))]
+impl Hotkey {
+    pub(crate) fn ctrl_shift(_key: char) -> Option<Self> {
+        None
+    }
+
+    pub(crate) fn pressed(&self, wait: std::time::Duration) -> bool {
+        std::thread::sleep(wait);
+        false
+    }
+}
 
 #[cfg(not(windows))]
 pub(crate) fn is_reparse_point(_: &std::fs::Metadata) -> bool {
@@ -181,6 +224,35 @@ pub(crate) fn commit_charge() -> Option<CommitCharge> {
     #[cfg(not(windows))]
     {
         None
+    }
+}
+
+/// What the main graphics card's Direct3D 12 offers that some builds need, asked once when
+/// the launcher looks at the PC (`SystemInfo::graphics`). None in a field: not known (no
+/// Direct3D 12, an old driver, or not Windows).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub(crate) struct GraphicsFeatures {
+    /// Mesh shaders (`D3D12_OPTIONS7` MeshShaderTier above none).
+    pub mesh_shaders: Option<bool>,
+    /// GPU upload heaps (`D3D12_OPTIONS16`): the game's memory in the card's own memory over
+    /// Resizable BAR. Windows 11 24H2 or newer, with Resizable BAR on.
+    pub upload_heaps: Option<bool>,
+    /// The highest shader model, as "6.6".
+    pub shader_model: Option<String>,
+    /// The Windows build number (26100 is Windows 11 24H2).
+    pub windows_build: Option<u32>,
+}
+
+/// The main card's Direct3D 12 features (see `GraphicsFeatures`). Slow (a device is made), so
+/// called once, off the window's thread; all unknown on macOS and Linux.
+pub(crate) fn graphics_features() -> GraphicsFeatures {
+    #[cfg(windows)]
+    {
+        d3d12::graphics_features()
+    }
+    #[cfg(not(windows))]
+    {
+        GraphicsFeatures::default()
     }
 }
 
@@ -416,6 +488,21 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// The git settings that make it check a server's certificate against the system's own store
+/// (#360): on Windows, git's schannel backend, which reads Windows' certificate store, where an
+/// antivirus or company proxy that inspects secure connections puts its root. Git on macOS and
+/// Linux uses the system's list already: nothing to add there.
+pub(crate) fn git_system_certificates() -> &'static [&'static str] {
+    #[cfg(windows)]
+    {
+        &windows::GIT_SYSTEM_CERTIFICATES
+    }
+    #[cfg(not(windows))]
+    {
+        &[]
+    }
+}
+
 /// Starts `c` so [`stop_tree`] can end it with everything it starts: its own process group on
 /// Unix; on Windows `taskkill /T` follows the children, and no console window shows.
 pub(crate) fn own_process_group(c: &mut Command) {
@@ -516,8 +603,10 @@ pub(crate) fn local_time(seconds: u64) -> Option<String> {
     }
 }
 
-/// The roots a search for the game walks: drive letters on Windows, mounted
-/// volumes and the home folder on macOS.
+/// The roots a search for the game walks: the fixed and removable drives on Windows (not
+/// network or CD drives), the mounted volumes and the shared folder on macOS, the disks
+/// mounted under `/media`, `/run/media` and `/mnt` on Linux. The home folder is searched
+/// first by the launcher itself ([`home_folder`]).
 pub(crate) fn game_search_roots() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
@@ -529,8 +618,17 @@ pub(crate) fn game_search_roots() -> Vec<PathBuf> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        vec![PathBuf::from("/")]
+        linux::game_search_roots()
     }
+}
+
+/// The player's home folder: `%USERPROFILE%` on Windows, `$HOME` elsewhere.
+pub(crate) fn home_folder() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .filter(|home| home.is_dir())
 }
 
 /// Where a saved folder may be if its drive letter or volume name changed.
@@ -565,6 +663,68 @@ pub(crate) fn drive_connected(dir: &Path) -> bool {
     {
         linux::drive_connected(dir)
     }
+}
+
+/// On a PC with more than one graphics chip, makes the system run `exe` on the fast one.
+/// Windows: sets its per-program graphics choice to High performance (what Settings, System,
+/// Display, Graphics writes) when the player has made no choice for it; a laptop otherwise
+/// may start a game on the processor's graphics (#381). Elsewhere nothing. Whether it wrote.
+pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        windows::prefer_high_performance_gpu(exe)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Ok(false)
+    }
+}
+
+/// The value to write for a program's Windows graphics choice, given the one it has: `None`
+/// when it has a choice already (the player's, or ours from before), else its other settings
+/// with `GpuPreference=2;` (High performance) added.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn gpu_preference_with_high_performance(existing: Option<&str>) -> Option<String> {
+    let existing = existing.unwrap_or_default().trim();
+    if existing
+        .split(';')
+        .any(|setting| setting.trim().starts_with("GpuPreference="))
+    {
+        return None;
+    }
+    let mut value = existing.to_owned();
+    if !value.is_empty() && !value.ends_with(';') {
+        value.push(';');
+    }
+    value.push_str("GpuPreference=2;");
+    Some(value)
+}
+
+#[cfg(test)]
+#[test]
+fn a_programs_own_graphics_choice_is_kept() {
+    assert_eq!(
+        gpu_preference_with_high_performance(None).as_deref(),
+        Some("GpuPreference=2;")
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("SwapEffectUpgradeEnable=1;")).as_deref(),
+        Some("SwapEffectUpgradeEnable=1;GpuPreference=2;")
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("AutoHDREnable=1")).as_deref(),
+        Some("AutoHDREnable=1;GpuPreference=2;")
+    );
+    // Power saving, or Let Windows decide, chosen by the player: left as it is.
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("GpuPreference=1;")),
+        None
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("SwapEffectUpgradeEnable=1;GpuPreference=0;")),
+        None
+    );
 }
 
 /// The name a Cargo binary target gets on this system.

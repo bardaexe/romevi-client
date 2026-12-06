@@ -1,0 +1,69 @@
+//! The launcher's side of the Changes tab's versions (versions.rs): where a project's versions
+//! come from, and Install this version.
+//!
+//! Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/RunnerManager.cpp
+//! (installing a picked version, keeping the one it replaces to go back to).
+
+use super::*;
+use crate::versions;
+
+impl App {
+    /// Where `repo`'s versions come from; None when it has none to pick (an imported build or
+    /// source, a download link, a taken-down project).
+    pub(crate) fn versions_source(&self, repo: &str) -> Option<versions::Source> {
+        let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
+        if !p.is_git() || p.is_source_archive() || is_download(&p) || p.listing.nuked.is_some() {
+            return None;
+        }
+        let from_release = release::read(&target_dir(repo))
+            .is_some_and(|r| r.kind != release::Kind::Repo && r.kind != release::Kind::Source);
+        Some(versions::Source {
+            github: p
+                .listing
+                .mirror
+                .is_none()
+                .then(|| release::github_repo(&p.repo))
+                .flatten(),
+            branch: p.branch.clone(),
+            clone_url: p.clone_url(),
+            releases: from_release.then(|| release::Pc::this(self.hardware().os_build)),
+        })
+    }
+
+    /// Installs the version `id` from the list last shown for `repo`, through the normal
+    /// install: a build keeps the one it replaces for Restore (previous.rs).
+    pub(super) fn install_version(&mut self, repo: &str, id: &str) -> Result<(), String> {
+        let p = self.project(repo)?;
+        let source = self
+            .versions_source(repo)
+            .ok_or(msg_str!("This project has no versions to choose from."))?;
+        let wanted = versions::Wanted::parse(id)
+            .filter(|_| versions::listed(&source, id))
+            .ok_or(msg_str!(
+                "That version is not in this project's list. Open the list again and pick it there."
+            ))?;
+        if !project_installed(repo) {
+            return Err(msg_str!("Install the project first.").into());
+        }
+        let running = |app: &App| {
+            app.builds
+                .get(repo)
+                .is_some_and(|job| job.lock().unwrap().running)
+        };
+        // A pin is only set while no install of this project runs: it would change that one's.
+        if running(self)
+            || self.job.lock().unwrap().running
+            || self.should_queue(&p)
+            || self.bulk.as_ref().is_some_and(|bulk| bulk.holds(repo))
+        {
+            return Err(msg_str!("Wait for the current job to finish.").into());
+        }
+        versions::pin(repo, wanted);
+        let started = self.start_install(p);
+        let running = running(self);
+        if started.is_err() || !running {
+            versions::unpin(repo);
+        }
+        started
+    }
+}

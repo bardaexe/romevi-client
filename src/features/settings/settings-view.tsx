@@ -7,11 +7,12 @@ import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Input, Textarea } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { GraphicsGroups } from "@/features/library/graphics-tab"
+import { GraphicsGroups, RuntimeGroup } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
-import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
+import { IngameBarRow } from "@/features/overlay/settings-row"
+import { LinuxRunnerGroup, MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
@@ -134,11 +135,15 @@ export function SettingsView() {
           </Row>
         </Group>
         {mac && <MacRunnerGroup runner={s.mac_runner} />}
+        {snap.brand.platform === "linux" && <LinuxRunnerGroup runner={s.mac_runner} />}
       </>
     ),
     graphics: () => (
       <>
         <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        {[...snap.custom, ...snap.list.items].some((p) => p.launch_profile) && (
+          <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        )}
         <Group
           title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
           description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
@@ -181,6 +186,7 @@ export function SettingsView() {
         <Row label={t("settings.shaders.playOnOpen")} hint={t("settings.shaders.playOnOpenHint")}>
           <Switch checked={s.play_on_open} onCheckedChange={(v) => void run({ type: "set_settings", patch: { play_on_open: v } })} aria-label={t("settings.shaders.playOnOpen")} />
         </Row>
+        <IngameBarRow />
         <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
           <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
         </Row>

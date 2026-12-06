@@ -34,6 +34,27 @@ pub(crate) fn valid_component(part: &str) -> bool {
             })
 }
 
+/// The parts of a ZIP entry's path; `None` when it would leave the folder it unpacks into.
+///
+/// Windows' own ZIP tools (PowerShell 5's `Compress-Archive`, #380) write `\` between folders,
+/// so both slashes separate; `.` parts (`./game.exe`) and a folder's closing slash are dropped.
+/// A path from the root (`/etc`, `\\server`), a drive letter (`C:`), a `..` part or a name
+/// Windows can't hold is refused. The ZIP's own top folder (`./`) has no parts.
+fn entry_parts(name: &str) -> Option<Vec<&str>> {
+    let mut parts = Vec::new();
+    for (index, part) in name.split(['/', '\\']).enumerate() {
+        // A leading empty part is a path from the root: never safe.
+        if part == "." || (index > 0 && part.is_empty()) {
+            continue;
+        }
+        if !valid_component(part) {
+            return None;
+        }
+        parts.push(part);
+    }
+    Some(parts)
+}
+
 /// What a ZIP holds: a program to run, or a source tree (a Cargo workspace) to build.
 #[derive(Debug, PartialEq)]
 pub enum Extracted {
@@ -73,14 +94,20 @@ fn extract_contents(
     let mut manifest = false;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index)?;
-        let name = entry.name()?;
-        let name = name.trim_end_matches('/');
-        if !name.split('/').all(valid_component) {
-            return Err(io::Error::other(msg_str!(
-                "The build ZIP contains an unsafe file path."
-            )));
-        }
-        let relative = PathBuf::from(name);
+        let raw = entry.name()?.into_owned();
+        let parts = match entry_parts(&raw) {
+            Some(parts) if !parts.is_empty() => parts,
+            // `./`: the folder everything unpacks into.
+            Some(_) if entry.is_dir() => continue,
+            _ => {
+                let entry: String = raw.chars().filter(|ch| !ch.is_control()).collect();
+                return Err(io::Error::other(msg!(
+                    "The build ZIP contains an unsafe file path: {entry}"
+                )));
+            }
+        };
+        let name = parts.join("/");
+        let relative: PathBuf = parts.iter().collect();
         let output = destination.join(&relative);
         if relative
             .file_name()
@@ -881,6 +908,75 @@ mod tests {
         assert!(extract(&malicious, &root.join("unsafe"), &[]).is_err());
         assert!(!root.join("unsafe").exists());
         assert!(!root.join("escape.exe").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn entry_paths_accept_windows_slashes_and_refuse_leaving_the_folder() {
+        assert_eq!(
+            entry_parts(r"shims\AcpHal.dll"),
+            Some(vec!["shims", "AcpHal.dll"])
+        );
+        assert_eq!(
+            entry_parts(r"titles\dummy_title\"),
+            Some(vec!["titles", "dummy_title"])
+        );
+        assert_eq!(entry_parts("./game/run.exe"), Some(vec!["game", "run.exe"]));
+        assert_eq!(entry_parts("./"), Some(vec![]));
+        for unsafe_path in [
+            "../escape.exe",
+            r"..\escape.exe",
+            r"game\..\..\escape.exe",
+            "/etc/passwd",
+            r"\Windows\evil.dll",
+            r"\\server\share\x.exe",
+            "C:/Windows/evil.dll",
+            r"C:\Windows\evil.dll",
+            "C:evil.exe",
+            "game/NUL.txt",
+        ] {
+            assert_eq!(entry_parts(unsafe_path), None, "{unsafe_path}");
+        }
+    }
+
+    /// #380: scarlett-layer's release ZIP, made by Windows PowerShell, has `\` between folders.
+    #[test]
+    fn a_zip_with_windows_slashes_unpacks_into_its_folders() {
+        let root = std::env::temp_dir().join(format!(
+            "vilauncher-build-zip-slashes-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let archive = root.join("layer-win64.zip");
+        let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        writer
+            .add_directory(r"titles\dummy_title\", options)
+            .unwrap();
+        for (file, body) in [
+            (r"shims\kernelx.dll", &b"MZ"[..]),
+            ("hook.dll", b"MZ"),
+            ("layer.exe", b"MZ"),
+        ] {
+            writer.start_file(file, options).unwrap();
+            writer.write_all(body).unwrap();
+        }
+        writer.finish().unwrap();
+        let destination = root.join("layer");
+        assert_eq!(
+            extract(&archive, &destination, &["layer"]).unwrap(),
+            Extracted::Program(PathBuf::from("layer.exe"))
+        );
+        assert!(destination.join("shims").join("kernelx.dll").is_file());
+        assert!(destination.join("titles").join("dummy_title").is_dir());
+
+        let traversal = root.join("traversal.zip");
+        let mut writer = zip::ZipWriter::new(File::create(&traversal).unwrap());
+        writer.start_file(r"..\escape.exe", options).unwrap();
+        writer.finish().unwrap();
+        let error = extract(&traversal, &root.join("traversal"), &[]).unwrap_err();
+        assert!(error.contains(r"..\escape.exe"), "{error}");
+        assert!(!root.join("traversal").exists());
         fs::remove_dir_all(root).unwrap();
     }
 }

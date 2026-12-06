@@ -9,9 +9,11 @@ import { useShallow } from "zustand/react/shallow"
 import type { PlayNext, Project, Snapshot } from "@/lib/types"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { UpdateButton } from "./update-button"
+import { progressLabel, progressShare } from "@/components/shell/job-progress"
 
 export type ActionState =
-  | { kind: "busy"; label: string }
+  /** `share`: how much of the stage is done (0 to 1) when its tools say; null otherwise. */
+  | { kind: "busy"; label: string; share: number | null }
   /** Waits in the queue for the builds before it (bulk.rs). */
   | { kind: "queued" }
   /** `other`: the name of the project the job is for; null when it isn't one in the list. */
@@ -26,11 +28,11 @@ export type ActionState =
 /** What the main button does for `p` now: never off without a way forward. Texts are in the current language. */
 export function actionState(p: Project, snap: Snapshot, name: (p: Project) => string): ActionState {
   const job = snap.job
-  if (p.build_job?.running) return { kind: "busy", label: shortStage(p.build_job.stage_kind, p.build_job.stage) }
+  if (p.build_job?.running) return busy(p.build_job)
   if (snap.bulk?.waiting.includes(p.repo)) return { kind: "queued" }
   // While the game runs, the main button stops it, as Steam does. "Playing" is the stage a game run sets.
   if (job.running && job.repo === p.repo && job.stoppable && job.stage_kind === "playing") return { kind: "stop" }
-  if (job.running && job.repo === p.repo) return { kind: "busy", label: shortStage(job.stage_kind, job.stage) }
+  if (job.running && job.repo === p.repo) return busy(job)
   if (job.running) {
     const other = job.repo ? allProjects(snap).find((q) => q.repo === job.repo) : undefined
     return { kind: "waiting", other: other ? name(other) : null }
@@ -46,6 +48,11 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
   if (!p.runnable) return { kind: "nothing" }
   if (needsFiles) return { kind: "setup", reason: t("library.action.needsFiles") }
   return { kind: "play" }
+}
+
+/** A running job's button: "Building · 120 of 340" when its tools say how far it is, else its short stage. */
+function busy(job: Snapshot["job"]): ActionState {
+  return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
 }
 
 export async function startPlay(repo: string) {
@@ -67,8 +74,15 @@ export function PrimaryAction({ project: p }: { project: Project }) {
     case "busy":
       return (
         <Button variant="primary" size="lg" aria-busy aria-disabled tabIndex={-1} className="pointer-events-none relative overflow-hidden">
-          <span className="absolute inset-0 animate-[busy_1.6s_linear_infinite] bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.18)_50%,transparent_70%)] bg-[length:200%_100%]" />
-          <Spinner className="relative text-white" /> <span className="relative">{state.label}</span>
+          {state.share === null ? (
+            <span className="absolute inset-0 animate-[busy_1.6s_linear_infinite] bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.18)_50%,transparent_70%)] bg-[length:200%_100%]" />
+          ) : (
+            // How far the stage is, as a thin line along the button's foot.
+            <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white/15">
+              <span className="block h-full bg-white/75 transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${state.share * 100}%` }} />
+            </span>
+          )}
+          <Spinner className="relative text-white" /> <span className="relative tabular-nums">{state.label}</span>
         </Button>
       )
     case "waiting":

@@ -23,11 +23,15 @@ mod dev_run;
 mod dev_tools;
 mod diagnose;
 mod download;
+mod env_preset;
 mod fullscreen;
+mod git_locks;
 mod github;
 mod harness;
+mod ingame_bar;
 mod job_log;
 mod known_problems;
+mod launch_profile;
 mod launcher;
 mod mod_catalog;
 mod mods;
@@ -38,12 +42,15 @@ mod patches;
 mod platform;
 mod play_stats;
 mod previous;
+mod progress;
+mod proton;
 mod proxy;
 mod release;
 mod report;
 mod runner;
 mod runtime_deps;
 mod rust_project;
+mod save_wgs;
 mod save_zip;
 mod saves;
 mod script_preset;
@@ -59,6 +66,7 @@ mod tools;
 mod update_notes;
 mod update_screen;
 mod updater;
+mod versions;
 
 pub(crate) use launcher::{default_workspace, hide_window};
 use launcher::{Action, App};
@@ -193,6 +201,49 @@ async fn project_update_notes(
         .map_err(|_| "unavailable".to_string())?
 }
 
+/// The Changes tab's versions of a project (versions.rs), read when the player asks.
+#[tauri::command]
+async fn project_versions(
+    repo: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<versions::Versions, String> {
+    let source = state
+        .app
+        .lock()
+        .unwrap()
+        .versions_source(&repo)
+        .ok_or("unavailable")?;
+    tauri::async_runtime::spawn_blocking(move || versions::get(&source))
+        .await
+        .map_err(|_| "unavailable".to_string())?
+}
+
+/// What the in-game bar shows (ingame_bar.rs); none once the game has ended.
+#[tauri::command]
+async fn ingame_bar_info() -> Option<ingame_bar::Info> {
+    ingame_bar::info()
+}
+
+/// The in-game bar's buttons: `launcher` brings the launcher's window back, `stop` closes the
+/// game as the launcher's own Stop does (politely first, so it can save).
+#[tauri::command]
+async fn ingame_bar_do(what: String, handle: tauri::AppHandle) -> Result<(), String> {
+    match what.as_str() {
+        "launcher" => {
+            ingame_bar::show_launcher(&handle);
+            Ok(())
+        }
+        "stop" => {
+            ingame_bar::mark_stopping();
+            off_window(handle, |state, handle| {
+                act_now(Action::Stop, state, handle).map(|_| ())
+            })
+            .await
+        }
+        _ => Err(format!("unknown: {what}")),
+    }
+}
+
 fn main() {
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
@@ -209,13 +260,14 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[splash::LABEL, update_screen::LABEL])
+                .with_denylist(&[splash::LABEL, update_screen::LABEL, ingame_bar::LABEL])
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
         .register_uri_scheme_protocol(splash::SCHEME, |_, request| splash::serve(request))
         .setup(|tauri_app| {
             splash::init(tauri_app.handle().clone());
+            ingame_bar::init(tauri_app.handle().clone());
             // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
             // Cmd+Q/H/W only work through a native menu with these items.
             #[cfg(target_os = "macos")]
@@ -258,11 +310,20 @@ fn main() {
             log,
             agent_events,
             project_update_notes,
+            project_versions,
             probe_link,
-            window_look
+            window_look,
+            ingame_bar_info,
+            ingame_bar_do
         ])
-        .run(tauri::generate_context!())
-        .expect("VILauncher could not start");
+        .build(tauri::generate_context!())
+        .expect("VILauncher could not start")
+        .run(|_, event| {
+            // A git still working for a job would go on alone and could leave its lock files.
+            if let tauri::RunEvent::Exit = event {
+                git_locks::stop_all();
+            }
+        });
 }
 
 /// The macOS application menu: App (about, services, hide, quit), Edit

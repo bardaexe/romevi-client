@@ -231,6 +231,9 @@ pub(crate) struct ProjectView {
     standalone: bool,
     /// Has a program to start once installed.
     runnable: bool,
+    /// The installed program's launch profile (launch_profile.rs), e.g. `larp`: its options
+    /// show on the Graphics tab.
+    launch_profile: Option<&'static str>,
     activity: Option<ActivityView>,
     launch: LaunchView,
 }
@@ -284,6 +287,8 @@ struct SettingsView {
     warm_before_play: bool,
     play_on_open: bool,
     warm_pipelines: bool,
+    /// The in-game bar over the game while it plays (ingame_bar.rs).
+    ingame_bar: bool,
     launch_args: String,
     extra_env: String,
     graphics: GraphicsSettings,
@@ -331,6 +336,14 @@ struct MacRunnerView {
     found_wine: Option<String>,
     /// The chosen Streamline folder has the files DLSS needs.
     streamline_ok: bool,
+    /// Linux: the Proton installs found, best first (the first is used unless one is chosen).
+    protons: Vec<ProtonView>,
+}
+
+#[derive(Serialize)]
+struct ProtonView {
+    path: String,
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -419,6 +432,8 @@ struct JobView {
     stage_kind: &'static str,
     failed: bool,
     stoppable: bool,
+    /// How far the stage is, while the job runs, when its tools say (progress.rs).
+    progress: Option<crate::progress::Progress>,
     log_lines: usize,
     import_error: Option<String>,
 }
@@ -437,6 +452,7 @@ impl From<&Job> for JobView {
             },
             failed: job.failed,
             stoppable: job.running && job.stoppable,
+            progress: job.running.then(|| job.progress.view()).flatten(),
             log_lines: job.omitted_log_lines + job.log.len(),
             import_error: localize_opt(job.import_error.as_deref()),
         }
@@ -664,6 +680,7 @@ impl App {
                 saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
                 play_on_open: self.saved.play_on_open,
+                ingame_bar: self.saved.ingame_bar,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
                 extra_env: self.saved.extra_env.clone(),
@@ -763,6 +780,28 @@ impl App {
     }
 
     fn mac_runner_view(&self) -> MacRunnerView {
+        if cfg!(target_os = "linux") {
+            let choice = self.saved.mac_runner.clone();
+            let places = crate::runner::Places::here();
+            return MacRunnerView {
+                problem: localize_opt(
+                    crate::runner::resolve_linux(&choice, &places)
+                        .err()
+                        .as_deref(),
+                ),
+                found_wine: places.wine().map(|wine| wine.display().to_string()),
+                protons: places
+                    .protons
+                    .iter()
+                    .map(|install| ProtonView {
+                        path: install.path.display().to_string(),
+                        name: install.name.clone(),
+                    })
+                    .collect(),
+                choice,
+                ..Default::default()
+            };
+        }
         if !cfg!(target_os = "macos") {
             return MacRunnerView::default();
         }
@@ -777,6 +816,7 @@ impl App {
                 && crate::streamline::present(streamline, &crate::streamline::needed(false, true))
                     .is_none(),
             choice,
+            protons: Vec::new(),
         }
     }
 
@@ -939,6 +979,11 @@ impl App {
             own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
+            launch_profile: installed
+                .then(|| project_exe(p).ok())
+                .flatten()
+                .and_then(|exe| crate::launch_profile::for_program(&exe))
+                .map(|profile| profile.id),
             activity: state.activity.as_ref().map(|a| ActivityView {
                 updated_ago: localize(&a.updated_ago()),
                 updated_when: localize(&a.ago()),

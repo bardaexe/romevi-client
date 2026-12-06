@@ -115,6 +115,11 @@ pub(crate) enum Action {
     Rollback {
         repo: String,
     },
+    /// Install a version from the Changes tab's list (versions.rs).
+    InstallVersion {
+        repo: String,
+        version: String,
+    },
     /// Show the warning before an update (false: from now on, not again).
     SetUpdateWarning {
         show: bool,
@@ -433,6 +438,26 @@ pub(crate) enum Action {
     ImportSaveZip {
         path: String,
     },
+    /// Lists the slots of an Xbox connected-storage folder the player chose (save_wgs.rs).
+    SaveWgsScan {
+        repo: String,
+        folder: String,
+    },
+    /// Imports those slots into the build's active save, after a backup (`at`: its time).
+    SaveWgsImport {
+        repo: String,
+        folder: String,
+        names: Vec<String>,
+        at: Option<u64>,
+    },
+    SaveBackups {
+        repo: String,
+    },
+    SaveRestore {
+        repo: String,
+        id: String,
+        at: Option<u64>,
+    },
     /// Copies a DLL into VIctory-NVIDIA's mods folder (mods.rs), on.
     ModAdd {
         path: String,
@@ -485,6 +510,7 @@ pub(crate) struct SettingsPatch {
     warm_before_play: Option<bool>,
     play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
+    ingame_bar: Option<bool>,
     launch_args: Option<String>,
     extra_env: Option<String>,
 }
@@ -516,6 +542,7 @@ impl App {
                 | Action::Fix { .. }
                 | Action::ClearShaderCache { .. }
                 | Action::Rollback { .. }
+                | Action::InstallVersion { .. }
                 | Action::DevRun { .. }
                 | Action::HarnessRun { .. }
         );
@@ -759,6 +786,10 @@ impl App {
                     .into());
                 }
                 self.start(&ctx, p, Kind::Rollback);
+                Value::Null
+            }
+            Action::InstallVersion { repo, version } => {
+                self.install_version(&repo, &version)?;
                 Value::Null
             }
             Action::SetUpdateWarning { show } => {
@@ -1276,6 +1307,9 @@ impl App {
                 if let Some(v) = patch.warm_pipelines {
                     self.saved.warm_pipelines = v;
                 }
+                if let Some(v) = patch.ingame_bar {
+                    self.saved.ingame_bar = v;
+                }
                 if let Some(v) = patch.launch_args {
                     self.saved.launch_args = v;
                 }
@@ -1653,6 +1687,29 @@ impl App {
                 let (name, _) = save_zip::import(&root, Path::new(&path))
                     .map_err(|error| msg!("Could not import the save: {error}"))?;
                 json!(name)
+            }
+            Action::SaveWgsScan { repo, folder } => {
+                let p = self.project(&repo)?;
+                save_import::scan(&p.repo, Path::new(&folder))?
+            }
+            Action::SaveWgsImport {
+                repo,
+                folder,
+                names,
+                at,
+            } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::import(&p.repo, Path::new(&folder), &names, at)?
+            }
+            Action::SaveBackups { repo } => {
+                let p = self.project(&repo)?;
+                save_import::backups(&p.repo)
+            }
+            Action::SaveRestore { repo, id, at } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::restore(&p.repo, &id, at)?
             }
             Action::ModAdd { path } => {
                 let folder = crate::mods::folder().ok_or(NO_MODS)?;
@@ -2043,11 +2100,15 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
-        let pid = {
+        let (pid, repo) = {
             let mut j = self.job.lock().unwrap();
             j.stopped = true;
-            j.pid
+            (j.pid, j.repo.clone())
         };
+        // A git the job runs ends with the programs it started, not left working on its own.
+        if let Some(repo) = &repo {
+            crate::git_locks::stop_for(repo);
+        }
         if let Some(pid) = pid {
             // A close first, so the game can save; forced only if it is still running later.
             crate::platform::stop_program(pid);
