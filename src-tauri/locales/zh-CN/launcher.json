@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "此版本没有已编译的替换着色器，所以启动器尝试从其作者的现成包中下载它们，但下载失败了。没有它们游戏无法启动。请检查网络连接，然后再次点击“开始游戏”。",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "此版本没有已编译的替换着色器，所以启动器从其作者的现成包中下载了它们，但该文件不是预期的文件（校验和不同），因此没有使用。没有它们游戏无法启动。请稍后再试；如果一直如此，启动器需要更新。",
   "This project has no versions to choose from.": "此项目没有可选择的版本。",
-  "That version is not in this project's list. Open the list again and pick it there.": "该版本不在此项目的列表中。请重新打开列表并在其中选择。"
+  "That version is not in this project's list. Open the list again and pick it there.": "该版本不在此项目的列表中。请重新打开列表并在其中选择。",
+  "This Xbox save folder is damaged.": "此 Xbox 存档文件夹已损坏。",
+  "Choose a folder, not a link or a file.": "请选择文件夹，而不是快捷方式或文件。",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "此文件夹中找不到 Xbox 存档。请选择包含 containers.index 的文件夹。",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "此文件夹包含多个 Xbox 配置文件的存档。请选择其中一个文件夹。",
+  "This Xbox save folder uses a format VILauncher can't read.": "此 Xbox 存档文件夹的格式 VILauncher 无法读取。",
+  "The Xbox save folder changed while it was being read.": "读取时 Xbox 存档文件夹发生了变化。",
+  "The save backups folder is redirected.": "存档备份文件夹被重定向。",
+  "This save backup is missing.": "找不到此存档备份。",
+  "Could not read the Xbox saves: {error}": "无法读取 Xbox 存档：{error}",
+  "Could not import the Xbox saves: {error}": "无法导入 Xbox 存档：{error}",
+  "The chosen slots are no longer in that folder.": "所选存档位已不在该文件夹中。",
+  "Could not restore the save backup: {error}": "无法还原存档备份：{error}"
 }

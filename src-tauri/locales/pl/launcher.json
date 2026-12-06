@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "Tej kompilacji brakuje skompilowanych shaderów zastępczych, więc launcher próbował pobrać je w gotowej paczce ich autora, ale pobieranie się nie powiodło. Gra nie uruchomi się bez nich. Sprawdź połączenie z internetem i ponownie naciśnij Graj.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "Tej kompilacji brakuje skompilowanych shaderów zastępczych, więc launcher pobrał je w gotowej paczce ich autora, ale plik nie był tym oczekiwanym (jego suma kontrolna się różni), więc nie został użyty. Gra nie uruchomi się bez nich. Spróbuj ponownie później; jeśli to się powtarza, launcher wymaga aktualizacji.",
   "This project has no versions to choose from.": "Ten projekt nie ma wersji do wyboru.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Tej wersji nie ma na liście tego projektu. Otwórz listę ponownie i wybierz ją tam."
+  "That version is not in this project's list. Open the list again and pick it there.": "Tej wersji nie ma na liście tego projektu. Otwórz listę ponownie i wybierz ją tam.",
+  "This Xbox save folder is damaged.": "Ten folder zapisów Xbox jest uszkodzony.",
+  "Choose a folder, not a link or a file.": "Wybierz folder, a nie skrót ani plik.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "W tym folderze nie znaleziono zapisu Xbox. Wybierz folder z plikiem containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ten folder zawiera zapisy więcej niż jednego profilu Xbox. Wybierz jeden z ich folderów.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Ten folder zapisów Xbox ma format, którego VILauncher nie umie odczytać.",
+  "The Xbox save folder changed while it was being read.": "Folder zapisów Xbox zmienił się podczas odczytu.",
+  "The save backups folder is redirected.": "Folder kopii zapasowych zapisów jest przekierowany.",
+  "This save backup is missing.": "Brak tej kopii zapasowej zapisu.",
+  "Could not read the Xbox saves: {error}": "Nie udało się odczytać zapisów Xbox: {error}",
+  "Could not import the Xbox saves: {error}": "Nie udało się zaimportować zapisów Xbox: {error}",
+  "The chosen slots are no longer in that folder.": "Wybranych slotów nie ma już w tym folderze.",
+  "Could not restore the save backup: {error}": "Nie udało się przywrócić kopii zapasowej zapisu: {error}"
 }

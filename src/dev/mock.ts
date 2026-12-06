@@ -9,6 +9,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
+import { mockSaveBackups, mockSaveRestore, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
@@ -624,6 +625,14 @@ async function act(a: Action): Promise<unknown> {
         other_builds: [],
         favorites: [{ title: "Intro complete", detail: "Starts from a copy of this checkpoint.", kind: "copy", path: "c1", source: null }],
       }
+    case "save_wgs_scan":
+      return mockWgsScan(a.folder)
+    case "save_wgs_import":
+      return mockWgsImport(a.names, a.at)
+    case "save_backups":
+      return mockSaveBackups()
+    case "save_restore":
+      return mockSaveRestore(a.id, a.at)
     case "set_default_graphics":
       state.graphics = a.graphics
       break

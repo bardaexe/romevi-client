@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "В этой сборке нет скомпилированных шейдеров замены, поэтому лаунчер попытался скачать их в готовом пакете их автора, но загрузка не удалась. Без них игра не запустится. Проверьте подключение к интернету и снова нажмите «Играть».",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "В этой сборке нет скомпилированных шейдеров замены, поэтому лаунчер скачал их в готовом пакете их автора, но файл оказался не тем, что ожидался (его контрольная сумма отличается), и он не был использован. Без них игра не запустится. Попробуйте позже; если это повторяется, лаунчеру нужно обновление.",
   "This project has no versions to choose from.": "У этого проекта нет версий для выбора.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Этой версии нет в списке проекта. Откройте список снова и выберите её там."
+  "That version is not in this project's list. Open the list again and pick it there.": "Этой версии нет в списке проекта. Откройте список снова и выберите её там.",
+  "This Xbox save folder is damaged.": "Эта папка сохранений Xbox повреждена.",
+  "Choose a folder, not a link or a file.": "Выберите папку, а не ссылку или файл.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "В этой папке не найдено сохранений Xbox. Выберите папку, в которой есть containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "В этой папке сохранения нескольких профилей Xbox. Выберите одну из их папок.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Эта папка сохранений Xbox в формате, который VILauncher не умеет читать.",
+  "The Xbox save folder changed while it was being read.": "Папка сохранений Xbox изменилась во время чтения.",
+  "The save backups folder is redirected.": "Папка резервных копий сохранений перенаправлена.",
+  "This save backup is missing.": "Эта резервная копия сохранения не найдена.",
+  "Could not read the Xbox saves: {error}": "Не удалось прочитать сохранения Xbox: {error}",
+  "Could not import the Xbox saves: {error}": "Не удалось импортировать сохранения Xbox: {error}",
+  "The chosen slots are no longer in that folder.": "Выбранных слотов больше нет в этой папке.",
+  "Could not restore the save backup: {error}": "Не удалось восстановить резервную копию сохранения: {error}"
 }

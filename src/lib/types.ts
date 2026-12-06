@@ -517,6 +517,30 @@ export interface SavesList {
   favorites: SaveOption[]
 }
 
+/** A slot of an Xbox save folder (save_wgs.rs); `modified` in Unix seconds. */
+export interface WgsSlot {
+  name: string
+  display: string
+  modified: number | null
+  bytes: number
+  /** This build's save has a slot of that name, which importing replaces. */
+  replaces: boolean
+}
+
+export interface WgsScan {
+  folder: string
+  slots: WgsSlot[]
+  skipped: { name: string; reason: "missing" | "damaged" | "unsupported" }[]
+}
+
+/** A copy of a build's save, made before an import or a restore replaced it; `at` in Unix seconds. */
+export interface SaveBackup {
+  id: string
+  at: number
+  reason: "import" | "restore"
+  bytes: number
+}
+
 export interface PlayChoice {
   options: { title: string; detail: string }[]
   recommended: number | null
@@ -853,6 +877,10 @@ export type Action =
   | { type: "saves_list"; repo: string }
   | { type: "checkpoint"; name: string; source: string }
   | { type: "import_save_zip"; path: string }
+  | { type: "save_wgs_scan"; repo: string; folder: string }
+  | { type: "save_wgs_import"; repo: string; folder: string; names: string[]; at?: number }
+  | { type: "save_backups"; repo: string }
+  | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }
   | { type: "delete_save"; path: string }
   | { type: "accept_notice" }

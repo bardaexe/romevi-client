@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "این بیلد شیدرهای جایگزین کامپایل‌شده ندارد، پس لانچر تلاش کرد آن‌ها را در بستهٔ آمادهٔ سازنده‌شان دانلود کند و دانلود ناموفق بود. بازی بدون آن‌ها اجرا نمی‌شود. اتصال اینترنت را بررسی کنید و دوباره «بازی» را بزنید.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "این بیلد شیدرهای جایگزین کامپایل‌شده ندارد، پس لانچر آن‌ها را در بستهٔ آمادهٔ سازنده‌شان دانلود کرد، اما فایل همان فایل مورد انتظار نبود (checksum آن فرق دارد) و استفاده نشد. بازی بدون آن‌ها اجرا نمی‌شود. بعداً دوباره امتحان کنید؛ اگر باز هم تکرار شد، لانچر به به‌روزرسانی نیاز دارد.",
   "This project has no versions to choose from.": "این پروژه نسخه‌ای برای انتخاب ندارد.",
-  "That version is not in this project's list. Open the list again and pick it there.": "این نسخه در فهرست این پروژه نیست. فهرست را دوباره باز کنید و آن را از همان‌جا انتخاب کنید."
+  "That version is not in this project's list. Open the list again and pick it there.": "این نسخه در فهرست این پروژه نیست. فهرست را دوباره باز کنید و آن را از همان‌جا انتخاب کنید.",
+  "This Xbox save folder is damaged.": "این پوشه سیو Xbox خراب است.",
+  "Choose a folder, not a link or a file.": "یک پوشه انتخاب کنید، نه میان‌بر یا فایل.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "در این پوشه سیو Xbox پیدا نشد. پوشه‌ای را انتخاب کنید که containers.index را دارد.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "این پوشه سیوهای بیش از یک پروفایل Xbox را دارد. یکی از پوشه‌های آن‌ها را انتخاب کنید.",
+  "This Xbox save folder uses a format VILauncher can't read.": "این پوشه سیو Xbox قالبی دارد که VILauncher نمی‌تواند بخواند.",
+  "The Xbox save folder changed while it was being read.": "پوشه سیو Xbox هنگام خواندن تغییر کرد.",
+  "The save backups folder is redirected.": "پوشه نسخه‌های پشتیبان سیو تغییر مسیر داده شده است.",
+  "This save backup is missing.": "این نسخه پشتیبان سیو پیدا نشد.",
+  "Could not read the Xbox saves: {error}": "خواندن سیوهای Xbox ممکن نشد: {error}",
+  "Could not import the Xbox saves: {error}": "وارد کردن سیوهای Xbox ممکن نشد: {error}",
+  "The chosen slots are no longer in that folder.": "اسلات‌های انتخاب‌شده دیگر در آن پوشه نیستند.",
+  "Could not restore the save backup: {error}": "بازیابی نسخه پشتیبان سیو ممکن نشد: {error}"
 }

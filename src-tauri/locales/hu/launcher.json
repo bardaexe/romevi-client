@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "Ebből a buildből hiányoznak a lefordított cseréshaderek, ezért az indító megpróbálta letölteni őket a szerzőjük kész csomagjában, de a letöltés nem sikerült. A játék nem indul el nélkülük. Ellenőrizd az internetkapcsolatot, majd nyomd meg újra a Játék gombot.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "Ebből a buildből hiányoznak a lefordított cseréshaderek, ezért az indító letöltötte őket a szerzőjük kész csomagjában, de a fájl nem a várt volt (eltér az ellenőrzőösszege), ezért nem használta. A játék nem indul el nélkülük. Próbáld újra később; ha továbbra is ez történik, az indítót frissíteni kell.",
   "This project has no versions to choose from.": "Ennél a projektnél nincs választható verzió.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Ez a verzió nincs a projekt listájában. Nyisd meg újra a listát, és ott válaszd ki."
+  "That version is not in this project's list. Open the list again and pick it there.": "Ez a verzió nincs a projekt listájában. Nyisd meg újra a listát, és ott válaszd ki.",
+  "This Xbox save folder is damaged.": "Ez az Xbox mentésmappa sérült.",
+  "Choose a folder, not a link or a file.": "Mappát válassz, ne parancsikont vagy fájlt.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Ebben a mappában nincs Xbox mentés. Válaszd azt a mappát, amelyben a containers.index van.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ebben a mappában több Xbox-profil mentései vannak. Válaszd ki az egyik mappájukat.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Ez az Xbox mentésmappa olyan formátumú, amelyet a VILauncher nem tud olvasni.",
+  "The Xbox save folder changed while it was being read.": "Az Xbox mentésmappa olvasás közben megváltozott.",
+  "The save backups folder is redirected.": "A mentések biztonsági másolatainak mappája át van irányítva.",
+  "This save backup is missing.": "Ez a biztonsági mentés hiányzik.",
+  "Could not read the Xbox saves: {error}": "Nem sikerült beolvasni az Xbox mentéseket: {error}",
+  "Could not import the Xbox saves: {error}": "Nem sikerült importálni az Xbox mentéseket: {error}",
+  "The chosen slots are no longer in that folder.": "A kiválasztott slotok már nincsenek abban a mappában.",
+  "Could not restore the save backup: {error}": "Nem sikerült visszaállítani a biztonsági mentést: {error}"
 }

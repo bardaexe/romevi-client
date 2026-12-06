@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "Il manque à ce build ses shaders de remplacement compilés : le lanceur a donc essayé de les télécharger dans le paquet prêt à l'emploi de leur auteur, et le téléchargement a échoué. Le jeu ne peut pas démarrer sans eux. Vérifiez la connexion Internet, puis appuyez de nouveau sur Jouer.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "Il manque à ce build ses shaders de remplacement compilés : le lanceur les a donc téléchargés dans le paquet prêt à l'emploi de leur auteur, mais le fichier n'était pas celui attendu (sa somme de contrôle diffère), il n'a donc pas été utilisé. Le jeu ne peut pas démarrer sans eux. Réessayez plus tard ; si cela continue, le lanceur doit être mis à jour.",
   "This project has no versions to choose from.": "Ce projet n’a pas de versions à choisir.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Cette version n’est pas dans la liste de ce projet. Rouvrez la liste et choisissez-la là."
+  "That version is not in this project's list. Open the list again and pick it there.": "Cette version n’est pas dans la liste de ce projet. Rouvrez la liste et choisissez-la là.",
+  "This Xbox save folder is damaged.": "Ce dossier de sauvegarde Xbox est endommagé.",
+  "Choose a folder, not a link or a file.": "Choisissez un dossier, pas un lien ni un fichier.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Aucune sauvegarde Xbox trouvée dans ce dossier. Choisissez le dossier qui contient containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ce dossier contient les sauvegardes de plusieurs profils Xbox. Choisissez l’un de leurs dossiers.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Ce dossier de sauvegarde Xbox utilise un format que VILauncher ne sait pas lire.",
+  "The Xbox save folder changed while it was being read.": "Le dossier de sauvegarde Xbox a changé pendant sa lecture.",
+  "The save backups folder is redirected.": "Le dossier des copies de secours est redirigé.",
+  "This save backup is missing.": "Cette copie de secours est introuvable.",
+  "Could not read the Xbox saves: {error}": "Impossible de lire les sauvegardes Xbox : {error}",
+  "Could not import the Xbox saves: {error}": "Impossible d’importer les sauvegardes Xbox : {error}",
+  "The chosen slots are no longer in that folder.": "Les emplacements choisis ne sont plus dans ce dossier.",
+  "Could not restore the save backup: {error}": "Impossible de restaurer la copie de secours : {error}"
 }

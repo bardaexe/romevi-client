@@ -12,5 +12,6 @@ import progress from "./progress"
 import versions from "./versions"
 import hardware from "./hardware"
 import overlay from "./overlay"
+import saveImport from "./saveImport"
 
-export const zhTW = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay } satisfies Translation<Messages>
+export const zhTW = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport } satisfies Translation<Messages>

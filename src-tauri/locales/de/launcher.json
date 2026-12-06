@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "Diesem Build fehlen die kompilierten Ersatz-Shader, deshalb hat der Launcher versucht, sie im fertigen Paket ihres Autors herunterzuladen, und der Download ist fehlgeschlagen. Ohne sie kann das Spiel nicht starten. Prüfe die Internetverbindung und klicke dann erneut auf Spielen.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "Diesem Build fehlen die kompilierten Ersatz-Shader, deshalb hat der Launcher sie im fertigen Paket ihres Autors heruntergeladen, aber die Datei war nicht die erwartete (ihre Prüfsumme weicht ab) und wurde nicht verwendet. Ohne sie kann das Spiel nicht starten. Versuche es später erneut; passiert es weiter, braucht der Launcher ein Update.",
   "This project has no versions to choose from.": "Für dieses Projekt gibt es keine Versionen zur Auswahl.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Diese Version steht nicht in der Liste dieses Projekts. Öffne die Liste erneut und wähle sie dort aus."
+  "That version is not in this project's list. Open the list again and pick it there.": "Diese Version steht nicht in der Liste dieses Projekts. Öffne die Liste erneut und wähle sie dort aus.",
+  "This Xbox save folder is damaged.": "Dieser Xbox-Spielstandordner ist beschädigt.",
+  "Choose a folder, not a link or a file.": "Wähle einen Ordner, keine Verknüpfung und keine Datei.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "In diesem Ordner wurde kein Xbox-Spielstand gefunden. Wähle den Ordner mit containers.index.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Dieser Ordner enthält Spielstände mehrerer Xbox-Profile. Wähle einen ihrer Ordner.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Dieser Xbox-Spielstandordner hat ein Format, das VILauncher nicht lesen kann.",
+  "The Xbox save folder changed while it was being read.": "Der Xbox-Spielstandordner hat sich beim Lesen geändert.",
+  "The save backups folder is redirected.": "Der Ordner für Spielstand-Sicherungen ist umgeleitet.",
+  "This save backup is missing.": "Diese Spielstand-Sicherung fehlt.",
+  "Could not read the Xbox saves: {error}": "Die Xbox-Spielstände konnten nicht gelesen werden: {error}",
+  "Could not import the Xbox saves: {error}": "Die Xbox-Spielstände konnten nicht importiert werden: {error}",
+  "The chosen slots are no longer in that folder.": "Die gewählten Slots sind nicht mehr in diesem Ordner.",
+  "Could not restore the save backup: {error}": "Die Spielstand-Sicherung konnte nicht wiederhergestellt werden: {error}"
 }

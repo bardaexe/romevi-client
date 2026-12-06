@@ -309,5 +309,17 @@
   "This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again.": "Bu derlemede derlenmiş yedek gölgelendiriciler yok, bu yüzden başlatıcı onları yazarlarının hazır paketiyle indirmeyi denedi ve indirme başarısız oldu. Oyun onlar olmadan başlayamaz. İnternet bağlantısını kontrol edin, sonra yeniden Oyna'ya basın.",
   "This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update.": "Bu derlemede derlenmiş yedek gölgelendiriciler yok, bu yüzden başlatıcı onları yazarlarının hazır paketiyle indirdi, ancak dosya beklenen dosya değildi (sağlama toplamı farklı), bu yüzden kullanılmadı. Oyun onlar olmadan başlayamaz. Daha sonra yeniden deneyin; böyle olmaya devam ederse başlatıcının güncellenmesi gerekir.",
   "This project has no versions to choose from.": "Bu projenin seçilebilecek sürümü yok.",
-  "That version is not in this project's list. Open the list again and pick it there.": "Bu sürüm projenin listesinde yok. Listeyi yeniden açıp sürümü oradan seçin."
+  "That version is not in this project's list. Open the list again and pick it there.": "Bu sürüm projenin listesinde yok. Listeyi yeniden açıp sürümü oradan seçin.",
+  "This Xbox save folder is damaged.": "Bu Xbox kayıt klasörü hasarlı.",
+  "Choose a folder, not a link or a file.": "Bağlantı ya da dosya değil, bir klasör seç.",
+  "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Bu klasörde Xbox kaydı bulunamadı. containers.index dosyasını içeren klasörü seç.",
+  "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Bu klasörde birden fazla Xbox profilinin kayıtları var. Klasörlerinden birini seç.",
+  "This Xbox save folder uses a format VILauncher can't read.": "Bu Xbox kayıt klasörü VILauncher’ın okuyamadığı bir biçimde.",
+  "The Xbox save folder changed while it was being read.": "Xbox kayıt klasörü okunurken değişti.",
+  "The save backups folder is redirected.": "Kayıt yedekleri klasörü yönlendirilmiş.",
+  "This save backup is missing.": "Bu kayıt yedeği bulunamadı.",
+  "Could not read the Xbox saves: {error}": "Xbox kayıtları okunamadı: {error}",
+  "Could not import the Xbox saves: {error}": "Xbox kayıtları içe aktarılamadı: {error}",
+  "The chosen slots are no longer in that folder.": "Seçilen yuvalar artık o klasörde değil.",
+  "Could not restore the save backup: {error}": "Kayıt yedeği geri yüklenemedi: {error}"
 }
