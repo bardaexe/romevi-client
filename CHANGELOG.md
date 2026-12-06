@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Graphics features a build needs:** for builds known to need mesh shaders or Direct3D 12 GPU upload heaps (SandBar, VIctory-LITE, Foxhound), the launcher asks Direct3D 12 what your card offers and says in plain words what is missing before you install or play, such as *Needs Windows 11 24H2 and Resizable BAR*. It shows on the project's Overview and as the warning by its name in the list. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), HardwareInfo.cpp and Runner.cpp.
+
 ## 2.2.1
 
 Hello, this is v2.2.1. The Mods page now lists the mods of the GTA VI mod catalog, projects taken down on GitHub can install from a mirror their listing names, and it fixes the problems behind the reports you sent since 2.2.0: release installs (AnyXboxSeries, scarlett-layer, FurrVI), PercyScarlett's build and Visual Studio Installer errors in Fix and verify.

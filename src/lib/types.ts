@@ -133,6 +133,8 @@ export interface SystemInfo {
   commit_used_gb?: number | null
   /** The OS version ("10.0.26100", the macOS version, the Linux kernel's release). */
   os_version?: string | null
+  /** What the main card's Direct3D 12 offers (src-tauri/src/platform/d3d12.rs); null fields: not known (always, off Windows). */
+  graphics?: { mesh_shaders: boolean | null; upload_heaps: boolean | null; shader_model: string | null; windows_build: number | null } | null
 }
 
 /**
