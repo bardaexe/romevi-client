@@ -12,7 +12,6 @@ use crate::{
     previous, release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -861,6 +860,8 @@ pub(crate) struct Job {
     /// The project the job works on.
     repo: Option<String>,
     stage: String,
+    /// How far the stage is, read from its tools' output (progress.rs).
+    progress: crate::progress::Tracker,
     log: Vec<String>,
     omitted_log_lines: usize,
     imported_project: Option<Project>,
@@ -3477,6 +3478,7 @@ impl App {
 fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     let mut j = job.lock().unwrap();
     j.stage = s.to_string();
+    j.progress.reset();
     j.log.push(format!("== {s}"));
     ctx.request_repaint();
 }
@@ -3528,6 +3530,7 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
                 "update",
                 "--init",
                 "--recursive",
+                "--progress",
                 "--depth",
                 "1",
             ])
@@ -3644,7 +3647,7 @@ fn install(
             ctx,
             || {
                 let mut c = tools::git();
-                c.args(["fetch", "--depth", "1", &from, &refspec])
+                c.args(["fetch", "--progress", "--depth", "1", &from, &refspec])
                     .current_dir(&dir);
                 c
             },
@@ -3699,7 +3702,7 @@ fn install(
             ctx,
             || {
                 let mut c = tools::git();
-                c.args(["clone", "--depth", "1"]);
+                c.args(["clone", "--progress", "--depth", "1"]);
                 if p.subdir().is_some() {
                     c.arg("--sparse");
                 }
@@ -3971,6 +3974,8 @@ fn build_project(
         "release"
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
+    let crates = crate::progress::crates_in_lock(&workspace);
+    job.lock().unwrap().progress.expect_crates(crates);
     let cargo_build = |locked: bool| {
         let mut cargo = tools::cargo_for(&workspace);
         if let Some(toolchain) = &toolchain {
@@ -3982,6 +3987,7 @@ fn build_project(
             cargo.arg("--locked");
         }
         cargo.current_dir(&workspace);
+        crate::progress::cargo_bar(&mut cargo);
         // Developer mode: every rustc command line, and a full backtrace when a build script
         // panics.
         if verbose {
@@ -9428,9 +9434,15 @@ fn run_with_output(
         let live = live.clone();
         let harness = harness.clone();
         std::thread::spawn(move || {
-            for bytes in BufReader::new(r).split(b'\n').map_while(Result::ok) {
-                let line = String::from_utf8_lossy(bytes.strip_suffix(b"\r").unwrap_or(&bytes))
-                    .into_owned();
+            for segment in crate::progress::Segments::new(r) {
+                // A line the program redraws in place (git's and Cargo's progress): its count only.
+                if segment.redraw {
+                    if job.lock().unwrap().progress.observe(&segment.text) {
+                        ctx.request_repaint();
+                    }
+                    continue;
+                }
+                let line = segment.text;
                 // The developer run's file gets every line, before the filter.
                 if let Some(live) = &live {
                     crate::dev_run::append(live, &line);
@@ -9452,6 +9464,9 @@ fn run_with_output(
                     if let Some(telemetry) = j.telemetry.as_mut() {
                         telemetry.observe(&line);
                     }
+                }
+                if !segment.again {
+                    j.progress.observe(&line);
                 }
                 j.log.push(line);
                 if j.log.len() > 4000 {

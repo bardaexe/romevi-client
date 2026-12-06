@@ -7,6 +7,7 @@ import { run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import { cn } from "@/lib/utils"
 import { shortStage } from "@/lib/format"
+import { JobBar, progressLabel } from "./job-progress"
 
 /** What the launcher is doing now, in the corner of the sidebar, like a download. */
 export function JobCard() {
@@ -75,7 +76,10 @@ export function JobCard() {
                 </button>
               )}
             </div>
-            <p title={job.stage} className="mt-1 break-words ps-6 text-caption text-fg-3">{job.running && !job.failed ? shortStage(job.stage_kind, job.stage) : job.stage}</p>
+            <p title={job.stage} className="mt-1 break-words ps-6 text-caption tabular-nums text-fg-3">
+              {job.running && !job.failed ? (progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage)) : job.stage}
+              {job.running && !!job.progress?.failed && <> · {t("progress.failed", { count: job.progress.failed })}</>}
+            </p>
             {builds.length > 1 && (
               <ul className="mt-1 ps-6 text-caption text-fg-3">
                 {builds.filter((p) => p.repo !== job.repo).map((p) => (
@@ -89,15 +93,7 @@ export function JobCard() {
                 ))}
               </ul>
             )}
-            {job.running && (
-              <div className="mt-2 ms-6 h-1 overflow-hidden rounded-full bg-fill-3">
-                {still ? (
-                  <div className="h-full w-full rounded-full bg-accent/50" />
-                ) : (
-                  <motion.div className="h-full w-1/3 rounded-full bg-accent" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }} />
-                )}
-              </div>
-            )}
+            {job.running && <JobBar progress={job.progress} className="mt-2 ms-6" />}
           </div>
         </motion.div>
       )}
