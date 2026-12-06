@@ -931,7 +931,7 @@ function mockVersions(repo: string): ProjectVersions {
   const titles = ["Add NVIDIA Reflex low-latency toggle to the F1 settings menu", "Fix crash on alt-tab while a cutscene is loading", "Clamp FOV slider to 60–110", "Reduce texture streaming stalls on 8 GB cards", "Port audio occlusion from the console branch", "Fix shader cache invalidation after a driver update", "Bump dependencies", "Refactor input mapping so controller and keyboard share one table", "Update README build steps"]
   const heads = ["f00dbabe1234", "0b1e2c3d4f50", "a1b2c3d4e5f6", "9a8b7c6d5e4f", "1c2d3e4f5a6b", "2d3e4f5a6b7c", "3e4f5a6b7c8d", "4f5a6b7c8d9e", "5a6b7c8d9e0f"]
   const tags: Record<number, string> = { 2: "v0.9.2", 6: "v0.9.1" }
-  const versions = heads.map((head, i) => {
+  const versions: ProjectVersions["versions"] = heads.map((head, i) => {
     const commit = head + "0".repeat(28)
     return { id: `commit:${commit}`, commit, tag: tags[i] ?? null, title: titles[i], date: new Date(Date.UTC(2026, 11, 3 - i * 2)).toISOString(), prerelease: false }
   })

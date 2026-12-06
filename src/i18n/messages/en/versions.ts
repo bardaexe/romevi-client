@@ -23,4 +23,4 @@ export default {
     replaced: "This replaces the version you have now.",
     action: "Install",
   },
-}
+} as const
