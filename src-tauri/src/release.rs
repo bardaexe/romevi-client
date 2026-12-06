@@ -205,6 +205,12 @@ pub(crate) const TAKEN_DOWN: &str = msg_str!(
     "GitHub took this project's repository down after a DMCA notice, so it can no longer be downloaded or updated. An installed copy can still be played."
 );
 
+/// What an Install (nothing installed yet) ends with when GitHub took the project down (#369):
+/// that fact alone, in plain words, not why its files cannot be built.
+pub(crate) const TAKEN_DOWN_INSTALL: &str = msg_str!(
+    "GitHub took this project down after a DMCA notice, so the launcher can't download it. Pick another project."
+);
+
 /// The repo's latest release (`releases/latest`: not a draft or a pre-release); when it has
 /// only pre-releases, the newest of them (#350: scarlett-layer publishes nothing else); None
 /// when it has no release. [`TAKEN_DOWN`] when GitHub blocked the repository.

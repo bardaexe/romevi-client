@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "Dieser Spielstand überschreitet die Größenbegrenzung für den Export.",
   "The save folder contains an unsupported entry.": "Der Spielstandordner enthält einen nicht unterstützten Eintrag.",
   "The build ZIP contains too many entries.": "Die Build-ZIP enthält zu viele Einträge.",
-  "The build ZIP contains an unsafe file path.": "Die Build-ZIP enthält einen unsicheren Dateipfad.",
+  "The build ZIP contains an unsafe file path: {entry}": "Die Build-ZIP enthält einen unsicheren Dateipfad: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "Die Build-ZIP enthält einen unsicheren symbolischen Link.",
   "The extracted build exceeds 8 GiB.": "Der entpackte Build ist größer als 8 GiB.",
   "The ZIP contains no program.": "Die ZIP-Datei enthält kein Programm.",

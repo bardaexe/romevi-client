@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "Esta partida supera el límite de tamaño de exportación.",
   "The save folder contains an unsupported entry.": "La carpeta de partidas contiene un elemento no compatible.",
   "The build ZIP contains too many entries.": "El ZIP de compilación contiene demasiados elementos.",
-  "The build ZIP contains an unsafe file path.": "El ZIP de compilación contiene una ruta de archivo insegura.",
+  "The build ZIP contains an unsafe file path: {entry}": "El ZIP de compilación contiene una ruta de archivo insegura: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "El ZIP de compilación contiene un enlace simbólico inseguro.",
   "The extracted build exceeds 8 GiB.": "La compilación extraída supera los 8 GiB.",
   "The ZIP contains no program.": "El ZIP no contiene ningún programa.",

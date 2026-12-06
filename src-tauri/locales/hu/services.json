@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "A mentés mérete meghaladja az exportálási méretkorlátot.",
   "The save folder contains an unsupported entry.": "A mentésmappában nem támogatott bejegyzés található.",
   "The build ZIP contains too many entries.": "A programverzió ZIP-fájlja túl sok bejegyzést tartalmaz.",
-  "The build ZIP contains an unsafe file path.": "A programverzió ZIP-fájlja nem biztonságos elérési utat tartalmaz.",
+  "The build ZIP contains an unsafe file path: {entry}": "A programverzió ZIP-fájlja nem biztonságos elérési utat tartalmaz: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "A programverzió ZIP-fájlja nem biztonságos szimbolikus hivatkozást tartalmaz.",
   "The extracted build exceeds 8 GiB.": "A kicsomagolt verzió mérete meghaladja a 8 GiB-ot.",
   "The ZIP contains no program.": "A ZIP-fájl nem tartalmaz programot.",

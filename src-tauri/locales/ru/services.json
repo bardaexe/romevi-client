@@ -24,7 +24,7 @@
   "This save exceeds the export size limit.": "Это сохранение превышает допустимый размер экспорта.",
   "The save folder contains an unsupported entry.": "Папка сохранения содержит неподдерживаемый элемент.",
   "The build ZIP contains too many entries.": "ZIP со сборкой содержит слишком много элементов.",
-  "The build ZIP contains an unsafe file path.": "ZIP со сборкой содержит небезопасный путь к файлу.",
+  "The build ZIP contains an unsafe file path: {entry}": "ZIP со сборкой содержит небезопасный путь к файлу: {entry}",
   "The build ZIP contains an unsafe symbolic link.": "ZIP со сборкой содержит небезопасную символическую ссылку.",
   "The extracted build exceeds 8 GiB.": "Распакованная сборка превышает 8 ГиБ.",
   "The ZIP contains no program.": "ZIP не содержит программы.",
