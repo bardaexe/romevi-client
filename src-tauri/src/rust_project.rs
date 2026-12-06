@@ -33,6 +33,16 @@ fn binaries(package: &Value) -> impl Iterator<Item = &str> {
         })
 }
 
+/// Every program the workspace's packages build, by name.
+pub fn binary_names(metadata: &Value) -> Vec<&str> {
+    metadata["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(binaries)
+        .collect()
+}
+
 /// The program of the workspace's `victory` package: the one the launcher builds by name
 /// (`cargo build -p victory`). It is `victory`, or the package's only program when a fork
 /// renamed it (Valhalla's `valhalla`) and kept the layer's own crates.
@@ -91,6 +101,155 @@ pub fn select_executable<'a>(metadata: &Value, artifacts: &'a [Value]) -> Option
         })
         .min()
         .map(|(_, _, _, _, executable)| executable)
+}
+
+/// Folders Cargo itself keeps in a target folder, beside one per build profile and per target.
+const CARGO_FOLDERS: &[&str] = &["doc", "package", "tmp", "debug", "release"];
+
+/// Whether `dir`, a folder in a target folder, is Cargo's own: a profile's build (its
+/// `.fingerprint`, `deps` or `build`), a target triple's (one of those a level down), or one
+/// of [`CARGO_FOLDERS`].
+fn cargo_folder(dir: &Path) -> bool {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let profile = |d: &Path| {
+        [".fingerprint", "deps", "build"]
+            .iter()
+            .any(|p| d.join(p).is_dir())
+    };
+    name.starts_with('.')
+        || CARGO_FOLDERS.contains(&name)
+        || profile(dir)
+        || std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.path().is_dir() && profile(&e.path()))
+}
+
+/// Copies what a project's build scripts wrote into the workspace's own `target` folder
+/// (`own_target`) to the target folder the launcher builds into (`target`), and returns the
+/// names of the folders it changed.
+///
+/// The launcher builds with `--target-dir` outside the source, but a build script that
+/// writes beside Cargo's output (`CARGO_MANIFEST_DIR/../../target/<folder>`) still writes
+/// into the source's own `target`, and its program looks for that folder from its own place
+/// (`<target>\release\program.exe`, two folders up): CNF's compiled replacement shaders,
+/// `target\shader-replace` (#375). Every folder that is not Cargo's own is copied to
+/// `<target>\<folder>`; a file is copied when it is missing there or differs in size or
+/// time, and one that is gone from the source is removed.
+pub fn place_build_outputs(own_target: &Path, target: &Path) -> std::io::Result<Vec<String>> {
+    let Ok(entries) = std::fs::read_dir(own_target) else {
+        return Ok(Vec::new());
+    };
+    let mut changed = Vec::new();
+    let mut dirs: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|d| d.is_dir() && !cargo_folder(d))
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let name = dir.file_name().unwrap_or_default().to_os_string();
+        if sync_folder(&dir, &target.join(&name))? {
+            changed.push(name.to_string_lossy().into_owned());
+        }
+    }
+    Ok(changed)
+}
+
+/// Makes `to` a copy of `from`; whether anything changed.
+fn sync_folder(from: &Path, to: &Path) -> std::io::Result<bool> {
+    let stamp = |m: &std::fs::Metadata| (m.len(), m.modified().ok());
+    std::fs::create_dir_all(to)?;
+    let mut changed = false;
+    let mut kept = std::collections::HashSet::new();
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let source = entry.path();
+        let dest = to.join(entry.file_name());
+        kept.insert(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            changed |= sync_folder(&source, &dest)?;
+            continue;
+        }
+        let meta = entry.metadata()?;
+        let current = std::fs::metadata(&dest).ok();
+        if current.as_ref().map(stamp) == Some(stamp(&meta)) {
+            continue;
+        }
+        std::fs::copy(&source, &dest)?;
+        // The copy keeps the source's time, so the next look finds it the same.
+        if let Ok(time) = meta.modified() {
+            let _ = std::fs::File::options()
+                .write(true)
+                .open(&dest)
+                .and_then(|f| f.set_modified(time));
+        }
+        changed = true;
+    }
+    for entry in std::fs::read_dir(to)?.flatten() {
+        if !kept.contains(&entry.file_name()) {
+            let path = entry.path();
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path)?;
+            } else {
+                std::fs::remove_file(&path)?;
+            }
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
+#[cfg(test)]
+#[test]
+fn a_build_scripts_folder_in_the_sources_target_goes_beside_the_program() {
+    let root = std::env::temp_dir().join(format!("vil-build-outputs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let own = root.join("repo").join("target");
+    let target = root.join("target");
+    // CNF's build script output, and Cargo's own folders that must stay where they are.
+    std::fs::create_dir_all(own.join("shader-replace")).unwrap();
+    std::fs::write(own.join("shader-replace").join("a.compute.dxil"), b"one").unwrap();
+    std::fs::create_dir_all(own.join("release").join("deps")).unwrap();
+    std::fs::create_dir_all(own.join("diag").join(".fingerprint")).unwrap();
+    std::fs::create_dir_all(
+        own.join("x86_64-pc-windows-msvc")
+            .join("release")
+            .join("build"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(own.join("doc")).unwrap();
+    assert_eq!(
+        place_build_outputs(&own, &target).unwrap(),
+        vec!["shader-replace".to_owned()]
+    );
+    assert_eq!(
+        std::fs::read(target.join("shader-replace").join("a.compute.dxil")).unwrap(),
+        b"one"
+    );
+    for cargo in ["release", "diag", "x86_64-pc-windows-msvc", "doc"] {
+        assert!(!target.join(cargo).exists(), "{cargo} was copied");
+    }
+    // Nothing new: nothing copied.
+    assert!(place_build_outputs(&own, &target).unwrap().is_empty());
+    // A rebuild that changed a file and dropped another.
+    std::fs::write(own.join("shader-replace").join("a.compute.dxil"), b"two!").unwrap();
+    std::fs::write(target.join("shader-replace").join("old.dxil"), b"old").unwrap();
+    assert_eq!(
+        place_build_outputs(&own, &target).unwrap(),
+        vec!["shader-replace".to_owned()]
+    );
+    assert_eq!(
+        std::fs::read(target.join("shader-replace").join("a.compute.dxil")).unwrap(),
+        b"two!"
+    );
+    assert!(!target.join("shader-replace").join("old.dxil").exists());
+    // No target folder in the source: nothing to do.
+    assert!(place_build_outputs(&root.join("none"), &target)
+        .unwrap()
+        .is_empty());
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[cfg(test)]

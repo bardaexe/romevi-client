@@ -62,7 +62,16 @@ const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
 const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
-const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
+const graphics: Graphics = {
+  series_s: true,
+  render_scale: 0.5,
+  fix_8gb: true,
+  bright_shadows: true,
+  fullscreen: false,
+  output: "Default",
+  memory: "Normal",
+  runtime: { frame_rate: null, stream_budget: false, skip_intro: true },
+}
 
 /** The Developer section's tools, as dev_tools.rs lists them on Windows. */
 /** Settings › Developer › Test harness: two earlier verdicts, newest first. */
@@ -204,6 +213,8 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
+    // `?profile=larp` previews a build with a launch profile (its Graphics tab).
+    launch_profile: installed && index === 1 ? params.get("profile") : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,

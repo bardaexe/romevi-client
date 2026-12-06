@@ -231,6 +231,9 @@ pub(crate) struct ProjectView {
     standalone: bool,
     /// Has a program to start once installed.
     runnable: bool,
+    /// The installed program's launch profile (launch_profile.rs), e.g. `larp`: its options
+    /// show on the Graphics tab.
+    launch_profile: Option<&'static str>,
     activity: Option<ActivityView>,
     launch: LaunchView,
 }
@@ -939,6 +942,11 @@ impl App {
             own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
+            launch_profile: installed
+                .then(|| project_exe(p).ok())
+                .flatten()
+                .and_then(|exe| crate::launch_profile::for_program(&exe))
+                .map(|profile| profile.id),
             activity: state.activity.as_ref().map(|a| ActivityView {
                 updated_ago: localize(&a.updated_ago()),
                 updated_when: localize(&a.ago()),

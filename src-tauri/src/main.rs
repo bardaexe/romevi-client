@@ -28,6 +28,7 @@ mod github;
 mod harness;
 mod job_log;
 mod known_problems;
+mod launch_profile;
 mod launcher;
 mod mod_catalog;
 mod mods;

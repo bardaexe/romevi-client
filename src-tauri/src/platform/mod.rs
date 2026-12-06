@@ -567,6 +567,68 @@ pub(crate) fn drive_connected(dir: &Path) -> bool {
     }
 }
 
+/// On a PC with more than one graphics chip, makes the system run `exe` on the fast one.
+/// Windows: sets its per-program graphics choice to High performance (what Settings, System,
+/// Display, Graphics writes) when the player has made no choice for it; a laptop otherwise
+/// may start a game on the processor's graphics (#381). Elsewhere nothing. Whether it wrote.
+pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        windows::prefer_high_performance_gpu(exe)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Ok(false)
+    }
+}
+
+/// The value to write for a program's Windows graphics choice, given the one it has: `None`
+/// when it has a choice already (the player's, or ours from before), else its other settings
+/// with `GpuPreference=2;` (High performance) added.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn gpu_preference_with_high_performance(existing: Option<&str>) -> Option<String> {
+    let existing = existing.unwrap_or_default().trim();
+    if existing
+        .split(';')
+        .any(|setting| setting.trim().starts_with("GpuPreference="))
+    {
+        return None;
+    }
+    let mut value = existing.to_owned();
+    if !value.is_empty() && !value.ends_with(';') {
+        value.push(';');
+    }
+    value.push_str("GpuPreference=2;");
+    Some(value)
+}
+
+#[cfg(test)]
+#[test]
+fn a_programs_own_graphics_choice_is_kept() {
+    assert_eq!(
+        gpu_preference_with_high_performance(None).as_deref(),
+        Some("GpuPreference=2;")
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("SwapEffectUpgradeEnable=1;")).as_deref(),
+        Some("SwapEffectUpgradeEnable=1;GpuPreference=2;")
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("AutoHDREnable=1")).as_deref(),
+        Some("AutoHDREnable=1;GpuPreference=2;")
+    );
+    // Power saving, or Let Windows decide, chosen by the player: left as it is.
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("GpuPreference=1;")),
+        None
+    );
+    assert_eq!(
+        gpu_preference_with_high_performance(Some("SwapEffectUpgradeEnable=1;GpuPreference=0;")),
+        None
+    );
+}
+
 /// The name a Cargo binary target gets on this system.
 pub(crate) fn exe_name(stem: &str) -> String {
     if cfg!(windows) {
