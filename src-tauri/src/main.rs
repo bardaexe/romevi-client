@@ -59,6 +59,7 @@ mod tools;
 mod update_notes;
 mod update_screen;
 mod updater;
+mod versions;
 
 pub(crate) use launcher::{default_workspace, hide_window};
 use launcher::{Action, App};
@@ -193,6 +194,23 @@ async fn project_update_notes(
         .map_err(|_| "unavailable".to_string())?
 }
 
+/// The Changes tab's versions of a project (versions.rs), read when the player asks.
+#[tauri::command]
+async fn project_versions(
+    repo: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<versions::Versions, String> {
+    let source = state
+        .app
+        .lock()
+        .unwrap()
+        .versions_source(&repo)
+        .ok_or("unavailable")?;
+    tauri::async_runtime::spawn_blocking(move || versions::get(&source))
+        .await
+        .map_err(|_| "unavailable".to_string())?
+}
+
 fn main() {
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
@@ -258,6 +276,7 @@ fn main() {
             log,
             agent_events,
             project_update_notes,
+            project_versions,
             probe_link,
             window_look
         ])

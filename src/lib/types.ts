@@ -747,6 +747,7 @@ export type Action =
   | { type: "fix"; repo: string }
   | { type: "clear_shader_cache"; repo: string }
   | { type: "rollback"; repo: string }
+  | { type: "install_version"; repo: string; version: string }
   | { type: "set_update_warning"; show: boolean }
   | { type: "set_save_protection"; enabled: boolean }
   | { type: "set_agent_access"; enabled: boolean }
@@ -852,6 +853,22 @@ export interface UpdateNotes {
   partial: boolean
   category: "maintenance" | "other"
   commits: { sha: string; title: string; parent_count: number }[]
+}
+
+/** The Changes tab's versions of a project (src-tauri/src/versions.rs), read when the player asks. */
+export interface ProjectVersions {
+  /** "commits": built from source; "releases": installed from its GitHub release. */
+  kind: "commits" | "releases"
+  versions: {
+    /** What `install_version` takes: `commit:<sha>`, `tag:<name>` or `release:<tag>`. */
+    id: string
+    commit: string | null
+    tag: string | null
+    /** The commit's first line or the release's name; empty when not known. */
+    title: string
+    date: string | null
+    prerelease: boolean
+  }[]
 }
 
 // --- Community benchmark (src-tauri/src/bench.rs, src-tauri/src/session_record.rs) ---

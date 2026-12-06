@@ -7,6 +7,7 @@ import { openUrl } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { githubVersionLinks } from "@/lib/version-links"
+import { VersionsList } from "./versions-list"
 
 export function ChangesTab({ project: p }: { project: Project }) {
   const t = useT()
@@ -32,6 +33,7 @@ export function ChangesTab({ project: p }: { project: Project }) {
         {p.kind === "git" && p.previous_build !== null && <Button variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>{t("library.note.restore")}</Button>}
       </div>
       <p className="text-caption text-fg-3">{t("library.changes.hint")}</p>
+      <VersionsList project={p} />
       <Dialog open={confirm} onOpenChange={setConfirm} title={t("library.changes.confirm")} description={t("library.changes.restoreHint")} footer={
         <>
           <Button variant="primary" disabled={busy} onClick={() => { setConfirm(false); void run({ type: "rollback", repo: p.repo }) }}>{t("common.confirm")}</Button>

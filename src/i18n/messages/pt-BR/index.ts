@@ -8,5 +8,6 @@ import library from "./library"
 import settings from "./settings"
 import format from "./format"
 import bench from "./bench"
+import versions from "./versions"
 
-export const ptBR = { common, shell, dialogs, legal, library, settings, format, bench } satisfies Translation<Messages>
+export const ptBR = { common, shell, dialogs, legal, library, settings, format, bench, versions } satisfies Translation<Messages>

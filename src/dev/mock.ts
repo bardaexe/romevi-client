@@ -9,7 +9,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -148,6 +148,8 @@ const state = {
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
+  /** Versions installed from the Changes tab: the build now and the one kept before it. */
+  picked: new Map<string, { built: string; previous: string }>(),
 }
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
@@ -197,9 +199,9 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     web_url: `https://github.com/${s.repo}`,
     installed,
     checking: false,
-    built: fromRelease ? "v1.0.14" : installed ? "a1b2c3d4e5f6" : null,
+    built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(s.repo)?.built ?? "a1b2c3d4e5f6") : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
-    previous_build: installed && index === 4 ? "9a8b7c6d5e4f" : null,
+    previous_build: installed && state.picked.has(s.repo) ? state.picked.get(s.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
     own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
@@ -640,6 +642,12 @@ async function act(a: Action): Promise<unknown> {
       break
     case "rollback":
       break
+    case "install_version": {
+      const v = mockVersions(a.repo).versions.find((v) => v.id === a.version)
+      const now = state.picked.get(a.repo)?.built ?? "a1b2c3d4e5f6"
+      if (v?.commit) state.picked.set(a.repo, { built: v.commit, previous: now })
+      break
+    }
     case "set_update_warning":
       state.skipUpdateWarning = !a.show
       break
@@ -817,6 +825,7 @@ async function act(a: Action): Promise<unknown> {
 export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
+  projectVersions: async (repo: string): Promise<ProjectVersions> => mockVersions(repo),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
@@ -910,6 +919,24 @@ async function mockProbe(link: string): Promise<LinkProbe> {
     return { kind: "download", name: "build", version: null, host: "files.example.com", link, files: [file(null, "build.zip", 52428800, [])], chosen: 0, decision: "only", vendor: "nvidia" }
   }
   return { kind: "git" }
+}
+
+// The Changes tab's versions: recent commits (the installed one among them), or with ?release=1
+// the second project's releases.
+function mockVersions(repo: string): ProjectVersions {
+  if (SAMPLE.findIndex((s) => s.repo === repo) === 1 && params.get("release")) {
+    const releases = [["v1.0.15", "", false, "2026-11-28"], ["v1.0.14", "", false, "2026-11-12"], ["v1.0.14-rc1", "Release candidate", true, "2026-11-05"], ["v1.0.13", "", false, "2026-10-21"]] as const
+    return { kind: "releases", versions: releases.map(([tag, title, prerelease, date]) => ({ id: `release:${tag}`, commit: null, tag, title, date: `${date}T12:00:00Z`, prerelease })) }
+  }
+  const titles = ["Add NVIDIA Reflex low-latency toggle to the F1 settings menu", "Fix crash on alt-tab while a cutscene is loading", "Clamp FOV slider to 60–110", "Reduce texture streaming stalls on 8 GB cards", "Port audio occlusion from the console branch", "Fix shader cache invalidation after a driver update", "Bump dependencies", "Refactor input mapping so controller and keyboard share one table", "Update README build steps"]
+  const heads = ["f00dbabe1234", "0b1e2c3d4f50", "a1b2c3d4e5f6", "9a8b7c6d5e4f", "1c2d3e4f5a6b", "2d3e4f5a6b7c", "3e4f5a6b7c8d", "4f5a6b7c8d9e", "5a6b7c8d9e0f"]
+  const tags: Record<number, string> = { 2: "v0.9.2", 6: "v0.9.1" }
+  const versions = heads.map((head, i) => {
+    const commit = head + "0".repeat(28)
+    return { id: `commit:${commit}`, commit, tag: tags[i] ?? null, title: titles[i], date: new Date(Date.UTC(2026, 11, 3 - i * 2)).toISOString(), prerelease: false }
+  })
+  versions.push({ id: "tag:v0.9.0", commit: "6b7c8d9e0f1a" + "0".repeat(28), tag: "v0.9.0", title: "", date: null, prerelease: false })
+  return { kind: "commits", versions }
 }
 
 // The offered update's comparison for the one mock project with an update (base and head match it).
