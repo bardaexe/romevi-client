@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ingame-bar",
+  "description": "What the in-game bar's window (src-tauri/src/ingame_bar.rs) may use: the core APIs only. It cannot move, close or focus windows itself; its two buttons go through the launcher's ingame_bar_do command.",
+  "windows": [
+    "ingame-bar"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}
