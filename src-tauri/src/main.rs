@@ -24,6 +24,7 @@ mod dev_tools;
 mod diagnose;
 mod download;
 mod fullscreen;
+mod git_locks;
 mod github;
 mod harness;
 mod job_log;
@@ -261,8 +262,14 @@ fn main() {
             probe_link,
             window_look
         ])
-        .run(tauri::generate_context!())
-        .expect("VILauncher could not start");
+        .build(tauri::generate_context!())
+        .expect("VILauncher could not start")
+        .run(|_, event| {
+            // A git still working for a job would go on alone and could leave its lock files.
+            if let tauri::RunEvent::Exit = event {
+                git_locks::stop_all();
+            }
+        });
 }
 
 /// The macOS application menu: App (about, services, hide, quit), Edit

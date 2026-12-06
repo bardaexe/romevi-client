@@ -2043,11 +2043,15 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
-        let pid = {
+        let (pid, repo) = {
             let mut j = self.job.lock().unwrap();
             j.stopped = true;
-            j.pid
+            (j.pid, j.repo.clone())
         };
+        // A git the job runs ends with the programs it started, not left working on its own.
+        if let Some(repo) = &repo {
+            crate::git_locks::stop_for(repo);
+        }
         if let Some(pid) = pid {
             // A close first, so the game can save; forced only if it is still running later.
             crate::platform::stop_program(pid);
