@@ -224,6 +224,8 @@ pub(crate) struct Saved {
     /// When the launcher opens, play the game played last (or the only one installed), after
     /// a countdown the player can cancel (#313). Off by default.
     play_on_open: bool,
+    /// The in-game bar over the game while it plays (ingame_bar.rs). Off by default.
+    ingame_bar: bool,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -916,6 +918,8 @@ struct Launch {
     fullscreen: bool,
     warm_first: bool,
     pipelines: bool,
+    /// Show the in-game bar over the game (ingame_bar.rs).
+    ingame_bar: bool,
     args: Vec<String>,
     program_args: Vec<String>,
     /// The project's settings, so a fix can lower them and have them saved.
@@ -3201,6 +3205,7 @@ impl App {
             fullscreen: graphics.fullscreen,
             warm_first: self.saved.warm_before_play,
             pipelines: self.saved.warm_pipelines,
+            ingame_bar: self.saved.ingame_bar,
             args,
             program_args: settings
                 .and_then(|settings| settings.args.as_deref())
@@ -5424,6 +5429,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         fullscreen: false,
         warm_first: false,
         pipelines: false,
+        ingame_bar: false,
         args: Vec::new(),
         program_args: Vec::new(),
         graphics: GraphicsSettings {
@@ -8248,8 +8254,10 @@ fn play(
         job.lock().unwrap().stoppable = true;
         job.lock().unwrap().last_log.clear();
         let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
+        let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
+            follow_with_bar(job, p, bar, pid, started);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
@@ -8367,6 +8375,7 @@ fn play(
     }
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
+    let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
@@ -8383,6 +8392,7 @@ fn play(
         if fullscreen {
             fullscreen::keep_borderless(pid);
         }
+        follow_with_bar(job, p, bar, pid, started);
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
         crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
@@ -8412,6 +8422,20 @@ fn play(
         report_known_problems(job, p, l);
     }
     result
+}
+
+/// The in-game bar over the game just started (ingame_bar.rs), when the player turned it on.
+/// `started`: when Play started it, kept across the F1 menu's restarts.
+fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, started: u64) {
+    if !on {
+        return;
+    }
+    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
+    let build = crate::ingame_bar::build_label(built.as_deref());
+    let job = job.clone();
+    crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
+        job.lock().unwrap().pid == Some(pid)
+    });
 }
 
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player

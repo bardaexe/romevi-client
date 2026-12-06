@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **In-game bar (Windows):** a thin bar at the top of the game's screen while it plays, with the build, the time played, *Show launcher* and *Stop* (which closes the game the same polite way as the launcher's Stop). It shows only while the game is in front, never takes the keyboard from it, and Ctrl+Shift+H hides or shows it. Off by default: turn it on in Settings › Shaders and launch. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), FloatingBar.cpp and NativeWindow.cpp.
+
 ## 2.2.1
 
 Hello, this is v2.2.1. The Mods page now lists the mods of the GTA VI mod catalog, projects taken down on GitHub can install from a mirror their listing names, and it fixes the problems behind the reports you sent since 2.2.0: release installs (AnyXboxSeries, scarlett-layer, FurrVI), PercyScarlett's build and Visual Studio Installer errors in Fix and verify.

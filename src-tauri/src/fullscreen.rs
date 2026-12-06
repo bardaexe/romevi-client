@@ -41,6 +41,43 @@ pub fn game_window(_pid: u32) -> Option<bool> {
     None
 }
 
+/// Where process `pid`'s window is on the screen, in pixels: left, top, width, height.
+/// `None` before it shows, and always where it cannot be told.
+#[cfg(windows)]
+pub fn game_rect(pid: u32) -> Option<(i32, i32, i32, i32)> {
+    let hwnd = find_window(pid)?;
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: a live window handle and an out pointer.
+    (unsafe { GetWindowRect(hwnd, &mut r) } != 0).then_some((
+        r.left,
+        r.top,
+        r.right - r.left,
+        r.bottom - r.top,
+    ))
+}
+
+/// Gives the keyboard back to process `pid`'s window (the in-game bar must never keep it).
+#[cfg(windows)]
+pub fn focus_game(pid: u32) {
+    if let Some(hwnd) = find_window(pid) {
+        // SAFETY: a live window handle; the call only asks for it to come to the front.
+        unsafe { SetForegroundWindow(hwnd) };
+    }
+}
+
+#[cfg(not(windows))]
+pub fn focus_game(_pid: u32) {}
+
+#[cfg(not(windows))]
+pub fn game_rect(_pid: u32) -> Option<(i32, i32, i32, i32)> {
+    None
+}
+
 #[cfg(windows)]
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 

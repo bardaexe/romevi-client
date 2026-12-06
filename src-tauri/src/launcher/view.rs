@@ -284,6 +284,8 @@ struct SettingsView {
     warm_before_play: bool,
     play_on_open: bool,
     warm_pipelines: bool,
+    /// The in-game bar over the game while it plays (ingame_bar.rs).
+    ingame_bar: bool,
     launch_args: String,
     extra_env: String,
     graphics: GraphicsSettings,
@@ -664,6 +666,7 @@ impl App {
                 saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
                 play_on_open: self.saved.play_on_open,
+                ingame_bar: self.saved.ingame_bar,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
                 extra_env: self.saved.extra_env.clone(),

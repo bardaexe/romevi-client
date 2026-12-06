@@ -8,5 +8,6 @@ import library from "./library"
 import settings from "./settings"
 import format from "./format"
 import bench from "./bench"
+import overlay from "./overlay"
 
-export const es = { common, shell, dialogs, legal, library, settings, format, bench } satisfies Translation<Messages>
+export const es = { common, shell, dialogs, legal, library, settings, format, bench, overlay } satisfies Translation<Messages>

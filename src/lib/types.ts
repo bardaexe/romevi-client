@@ -346,6 +346,8 @@ export interface Snapshot {
     warm_before_play: boolean
     /** Play the game played last (or the only one installed) when the launcher opens (#313). */
     play_on_open: boolean
+    /** Off by default: the in-game bar over the game while it plays (src-tauri/src/ingame_bar.rs, Windows only). */
+    ingame_bar: boolean
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -783,7 +785,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }
