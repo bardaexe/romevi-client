@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Progress for long jobs:** Install, Update, the build and the shader warm-up show how far they are, as a thin bar and a count ("Building · 120 of 340", "Downloading · 42%"), read from git's, Cargo's and the warm-up's own output. When a tool gives no total the bar keeps moving with the count alone. The parsers are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/ProgressParsers.cpp.
+
 ## 2.2.1
 
 Hello, this is v2.2.1. The Mods page now lists the mods of the GTA VI mod catalog, projects taken down on GitHub can install from a mirror their listing names, and it fixes the problems behind the reports you sent since 2.2.0: release installs (AnyXboxSeries, scarlett-layer, FurrVI), PercyScarlett's build and Visual Studio Installer errors in Fix and verify.

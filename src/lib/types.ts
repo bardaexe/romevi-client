@@ -408,6 +408,8 @@ export interface Snapshot {
     stage_kind: StageKind
     failed: boolean
     stoppable: boolean
+    /** How far the stage is, while the job runs, when its tools say; null otherwise. */
+    progress: JobProgress | null
     log_lines: number
     import_error: string | null
   }
@@ -449,6 +451,17 @@ export interface Snapshot {
 }
 
 export type BulkKind = "install" | "update" | "warm" | "uninstall"
+
+/** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */
+export interface JobProgress {
+  phase: ProgressPhase
+  done: number
+  total: number | null
+  /** What could not be made (shaders that do not translate, pipelines that failed). */
+  failed: number
+}
+
+export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
 export type StageKind =

@@ -9,7 +9,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -104,7 +104,10 @@ const state = {
   installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
-  job: (mode === "job" || params.get("queue") ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)" } : null) as null | { repo: string; stage: string; failed?: boolean },
+  // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
+  job: (mode === "job" || params.get("queue")
+    ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
+    : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -148,6 +151,31 @@ const state = {
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
+}
+
+/**
+ * A job with progress, as the launcher shows it (src-tauri/src/progress.rs): each step's count
+ * climbs over `ticks` of 100 ms, then the next step; `line` adds a log line on each tick.
+ */
+function mockProgress(repo: string, steps: { stage: string; phase: JobProgress["phase"]; total: number | null; ticks: number; line?: (n: number) => string }[], done: () => void) {
+  let step = 0
+  let tick = 0
+  const timer = setInterval(() => {
+    const s = steps[step]
+    if (!s) {
+      clearInterval(timer)
+      return done()
+    }
+    tick++
+    const count = s.total === null ? tick * 1000 : Math.round((s.total * tick) / s.ticks)
+    state.job = { repo, stage: s.stage, progress: { phase: s.phase, done: count, total: s.total, failed: 0 } }
+    if (s.line) state.log.push(s.line(tick))
+    if (tick >= s.ticks) {
+      step++
+      tick = 0
+    }
+    changed()
+  }, 100)
 }
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
@@ -347,6 +375,7 @@ function snapshot(): Snapshot {
       stage_kind: stageKind(state.job?.stage ?? "", state.job?.failed),
       failed: state.job?.failed ?? false,
       stoppable: false,
+      progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
     },
@@ -463,21 +492,19 @@ async function act(a: Action): Promise<unknown> {
         if (bulk.current !== a.repo && !bulk.waiting.includes(a.repo)) state.bulk = { ...bulk, total: bulk.total + 1, waiting: [...bulk.waiting, a.repo] }
         break
       }
-      state.job = { repo: a.repo, stage: "Downloading the project" }
       state.log = ["== Downloading the project", "Cloning into 'repo'..."]
-      setTimeout(() => {
-        state.job = { repo: a.repo, stage: "Building (the first time takes several minutes)" }
-        state.log.push("== Building", "   Compiling victory v0.1.0")
-        changed()
-      }, 1200)
-      setTimeout(() => {
+      mockProgress(a.repo, [
+        { stage: "Downloading the project", phase: "receiving", total: 1000, ticks: 14 },
+        { stage: "Downloading the project", phase: "resolving", total: 640, ticks: 5 },
+        { stage: "Building (the first time takes several minutes)", phase: "compiling", total: 340, ticks: 40, line: (n) => `   Compiling crate-${n} v0.1.0` },
+      ], () => {
         state.job = null
         state.installed.add(a.repo)
         state.log.push("Finished release profile")
         changed()
         // The queue goes on once the build ends.
         if (state.bulk?.running && !state.bulk.current) queueNext()
-      }, 3200)
+      })
       break
     case "start_bulk": {
       const repos = [...new Set(a.repos)]
@@ -546,6 +573,17 @@ async function act(a: Action): Promise<unknown> {
         state.job = null
         changed()
       }, 1600)
+      break
+    case "warm":
+      state.log = ["== Warming up shaders and pipelines (this can take hours)"]
+      mockProgress(a.repo, [
+        // No total while the shaders are translated: the bar moves without a share.
+        { stage: "Warming up shaders and pipelines (this can take hours)", phase: "translating", total: null, ticks: 20, line: (n) => `${n * 1000} shaders in the cache, ${n} s` },
+        { stage: "Warming up shaders and pipelines (this can take hours)", phase: "pipelines", total: 1996, ticks: 30, line: (n) => `${n * 66} of 1996, ${n * 2} s` },
+      ], () => {
+        state.job = null
+        changed()
+      })
       break
     case "clear_shader_cache":
       state.job = { repo: a.repo, stage: "Clearing the shader cache" }

@@ -38,6 +38,7 @@ mod patches;
 mod platform;
 mod play_stats;
 mod previous;
+mod progress;
 mod proxy;
 mod release;
 mod report;
