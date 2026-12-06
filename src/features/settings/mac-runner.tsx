@@ -11,8 +11,8 @@ import type { MacRunner, MacRunnerChoice, RunnerKind } from "@/lib/types"
 
 /** Saves the runner settings with one change. */
 function save(runner: MacRunner, patch: Partial<MacRunnerChoice>) {
-  const { kind, bottle, wine, prefix, metalfx, streamline_dir } = { ...runner, ...patch }
-  void run({ type: "set_mac_runner", runner: { kind, bottle, wine, prefix, metalfx, streamline_dir } })
+  const { kind, bottle, wine, prefix, metalfx, streamline_dir, proton } = { ...runner, ...patch }
+  void run({ type: "set_mac_runner", runner: { kind, bottle, wine, prefix, metalfx, streamline_dir, proton } })
 }
 
 /** The path as the hint shows it, or "Not set". */
@@ -88,6 +88,33 @@ export function MacRunnerGroup({ runner: r }: { runner: MacRunner }) {
           </Row>
         </>
       )}
+    </Group>
+  )
+}
+
+/** Which Proton (or Wine) starts the Windows builds on Linux (runner.rs, proton.rs). The newest
+ *  GE-Proton found is used until the player picks another. */
+export function LinuxRunnerGroup({ runner: r }: { runner: MacRunner }) {
+  const t = useT()
+  const options = [
+    ...r.protons.map((p) => ({ value: p.path, label: p.name })),
+    ...(r.found_wine ? [{ value: "wine", label: r.found_wine }] : []),
+  ]
+  const value =
+    r.kind === "wine" ? "wine" : r.kind === "proton" && r.proton ? r.proton : (r.protons[0]?.path ?? (r.found_wine ? "wine" : ""))
+  const hint = r.problem ?? (value === "wine" ? t("settings.linuxRunner.wineHint") : t("settings.linuxRunner.ready"))
+  return (
+    <Group title={t("settings.linuxRunner.title")} description={t("settings.linuxRunner.description")}>
+      <Row label={t("settings.linuxRunner.runWith")} hint={hint}>
+        {options.length > 0 && (
+          <Select
+            label={t("settings.linuxRunner.runWith")}
+            value={value}
+            options={options}
+            onChange={(v) => save(r, v === "wine" ? { kind: "wine", wine: r.found_wine ?? r.wine } : { kind: "proton", proton: v })}
+          />
+        )}
+      </Row>
     </Group>
   )
 }

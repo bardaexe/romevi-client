@@ -150,6 +150,13 @@ export default {
     pickWine: "Выберите программу Wine",
     pickPrefix: "Выберите папку префикса Wine",
   },
+  linuxRunner: {
+    title: "Сборки для Windows",
+    description: "Сборки VIctory — программы для Windows. В Linux лаунчер собирает их для Windows и запускает через Proton, чей vkd3d-proton переводит их DirectX 12 в Vulkan.",
+    runWith: "Запускать сборки для Windows через",
+    ready: "Готово: сборки для Windows запускаются через него.",
+    wineHint: "Обычному Wine нужны vkd3d-proton и DXVK в его префиксе; в Proton они уже есть.",
+  },
   metalfx: {
     title: "DLSS через MetalFX",
     hint: "Запускает масштабирование DLSS игры на Apple MetalFX. Включите DLSS в меню F1 игры и, в CrossOver, включите DLSS в настройках бутылки. Генерация кадров остаётся отключённой.",

@@ -336,6 +336,14 @@ struct MacRunnerView {
     found_wine: Option<String>,
     /// The chosen Streamline folder has the files DLSS needs.
     streamline_ok: bool,
+    /// Linux: the Proton installs found, best first (the first is used unless one is chosen).
+    protons: Vec<ProtonView>,
+}
+
+#[derive(Serialize)]
+struct ProtonView {
+    path: String,
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -772,6 +780,28 @@ impl App {
     }
 
     fn mac_runner_view(&self) -> MacRunnerView {
+        if cfg!(target_os = "linux") {
+            let choice = self.saved.mac_runner.clone();
+            let places = crate::runner::Places::here();
+            return MacRunnerView {
+                problem: localize_opt(
+                    crate::runner::resolve_linux(&choice, &places)
+                        .err()
+                        .as_deref(),
+                ),
+                found_wine: places.wine().map(|wine| wine.display().to_string()),
+                protons: places
+                    .protons
+                    .iter()
+                    .map(|install| ProtonView {
+                        path: install.path.display().to_string(),
+                        name: install.name.clone(),
+                    })
+                    .collect(),
+                choice,
+                ..Default::default()
+            };
+        }
         if !cfg!(target_os = "macos") {
             return MacRunnerView::default();
         }
@@ -786,6 +816,7 @@ impl App {
                 && crate::streamline::present(streamline, &crate::streamline::needed(false, true))
                     .is_none(),
             choice,
+            protons: Vec::new(),
         }
     }
 

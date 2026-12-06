@@ -1,6 +1,6 @@
 use crate::{hide_window, tools};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn metadata(workspace: &Path) -> Result<Value, String> {
     let mut command = tools::cargo_for(workspace);
@@ -91,6 +91,38 @@ pub fn select_executable<'a>(metadata: &Value, artifacts: &'a [Value]) -> Option
         })
         .min()
         .map(|(_, _, _, _, executable)| executable)
+}
+
+/// The target a Windows-only project is built for on Linux: Windows, linked by MinGW (#401).
+pub const WINDOWS_GNU: &str = "x86_64-pc-windows-gnu";
+
+/// MinGW's linker for [`WINDOWS_GNU`], which Rust calls by this name off Windows.
+pub const MINGW_LINKER: &str = "x86_64-w64-mingw32-gcc";
+
+/// Why a Windows-only project cannot be built for Windows on Linux yet: MinGW is missing.
+pub const MINGW_MISSING: &str = msg_str!("Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.");
+
+/// The target a Windows-only project (`windows_only`) is built for on `os` (Rust's
+/// `std::env::consts::OS`): Windows with MinGW on Linux, to play through Proton. None
+/// elsewhere: Windows builds it as it is, and macOS does not build it.
+pub fn cross_target(os: &str, windows_only: bool) -> Option<&'static str> {
+    (windows_only && os == "linux").then_some(WINDOWS_GNU)
+}
+
+/// Where Cargo leaves `program` built for `triple` with `--target`:
+/// `<target>/<triple>/<profile>/<program>.exe`.
+pub fn cross_program(target: &Path, triple: &str, profile: &str, program: &str) -> PathBuf {
+    target
+        .join(triple)
+        .join(profile)
+        .join(format!("{program}.exe"))
+}
+
+/// Why the build for Windows cannot start: MinGW's linker is not on `path`. None when it is.
+pub fn cross_linker_problem(path: Option<&std::ffi::OsStr>) -> Option<&'static str> {
+    crate::proton::on_path(MINGW_LINKER, path)
+        .is_none()
+        .then_some(MINGW_MISSING)
 }
 
 /// Folders Cargo itself keeps in a target folder, beside one per build profile and per target.
@@ -311,4 +343,50 @@ fn chooses_default_run_from_workspace_artifacts() {
     ];
     assert_eq!(select_executable(&metadata, &artifacts), Some("runner.exe"));
     assert_eq!(select_executable(&metadata, &[]), None);
+}
+
+#[cfg(test)]
+#[test]
+fn a_windows_only_project_is_built_for_windows_on_linux_only() {
+    assert_eq!(cross_target("linux", true), Some("x86_64-pc-windows-gnu"));
+    assert_eq!(cross_target("linux", false), None);
+    assert_eq!(cross_target("windows", true), None);
+    assert_eq!(cross_target("macos", true), None);
+    assert_eq!(
+        cross_program(
+            Path::new("/w/target/a_b"),
+            WINDOWS_GNU,
+            "release",
+            "victory"
+        ),
+        Path::new("/w/target/a_b/x86_64-pc-windows-gnu/release/victory.exe")
+    );
+    assert_eq!(
+        cross_program(Path::new("/w/target/a_b"), WINDOWS_GNU, "diag", "valhalla"),
+        Path::new("/w/target/a_b/x86_64-pc-windows-gnu/diag/valhalla.exe")
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn without_mingw_the_message_names_each_systems_package() {
+    let dir = std::env::temp_dir().join(format!("vil-mingw-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.clone().into_os_string();
+    let problem = cross_linker_problem(Some(&path)).unwrap();
+    assert_eq!(problem, MINGW_MISSING);
+    for package in [
+        "x86_64-w64-mingw32-gcc",
+        "gcc-mingw-w64-x86-64",
+        "mingw-w64-gcc",
+        "mingw64-gcc",
+        "mingw64-cross-gcc",
+    ] {
+        assert!(problem.contains(package), "{package}");
+    }
+    assert_eq!(cross_linker_problem(None), Some(MINGW_MISSING));
+    std::fs::write(dir.join(MINGW_LINKER), b"").unwrap();
+    assert_eq!(cross_linker_problem(Some(&path)), None);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

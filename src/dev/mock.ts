@@ -1,7 +1,7 @@
 // A stand-in launcher for working on the UI in a plain browser (pnpm dev).
 // Never part of the app: api.ts loads it only outside the Tauri window.
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
-// ?platform=macos (or windows) previews the other system's labels and chrome.
+// ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
@@ -62,7 +62,7 @@ const mode = params.get("state") ?? "ready"
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
-const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows"
+const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows" | "linux"
 const graphics: Graphics = {
   series_s: true,
   render_scale: 0.5,
@@ -158,7 +158,7 @@ const state = {
       ]) as { entry: string; bytes: number }[],
   acknowledged: [] as ResponsibilityId[],
   trusted: [] as string[],
-  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "" } as MacRunnerChoice,
+  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "", proton: "" } as MacRunnerChoice,
   // ?lang=zh-TW starts in that language, as if the player had chosen it.
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
@@ -898,11 +898,19 @@ export const mockBackend = {
   },
 }
 
-// The previewed Mac has CrossOver with two bottles and the Game Porting Toolkit's wine64; off macOS
-// the section is empty, as the launcher sends it.
+// The previewed Mac has CrossOver with two bottles and the Game Porting Toolkit's wine64; the
+// previewed Linux PC (?platform=linux) has GE-Proton, Steam's Proton and Wine. On Windows the
+// section is empty, as the launcher sends it.
 function macRunnerView(): MacRunner {
   const c = state.macRunner
-  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false }
+  if (platform === "linux") {
+    const protons = [
+      { path: "/home/you/.steam/root/compatibilitytools.d/GE-Proton11-14", name: "GE-Proton11-14" },
+      { path: "/home/you/.local/share/Steam/steamapps/common/Proton 10.0", name: "Proton 10.0" },
+    ]
+    return { ...c, problem: null, crossover: false, bottles: [], found_wine: "/usr/bin/wine", streamline_ok: false, protons }
+  }
+  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false, protons: [] }
   const problem =
     c.kind === "crossover" && !c.bottle
       ? "Choose a CrossOver bottle in Settings."
@@ -911,7 +919,7 @@ function macRunnerView(): MacRunner {
         : c.kind === "wine" && !c.prefix
           ? "Choose a Wine prefix folder in Settings."
           : null
-  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir }
+  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir, protons: [] }
 }
 
 // What Add a build finds at a link. `?probe=manifest|single-off-vendor|unsure|git|error` picks a
