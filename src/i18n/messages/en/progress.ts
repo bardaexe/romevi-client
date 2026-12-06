@@ -17,4 +17,4 @@ export default {
   /** A download, as a share: "Downloading · 42%" ({percent} is written with its sign). */
   percent: "{phase} · {percent}",
   failed: { one: "{count} could not be made", other: "{count} could not be made" },
-}
+} as const
