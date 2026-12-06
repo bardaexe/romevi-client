@@ -7454,6 +7454,42 @@ fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<Stri
     ))
 }
 
+/// Deletes the program images the build keeps in its cache folder (`images\`, #370) and checks
+/// they are gone; the shaders beside them stay. The next Play writes the image again.
+fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+    let dir = cache.join("images");
+    if !dir.exists() {
+        return Ok("The cached program image was already gone.".into());
+    }
+    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+    if dir.exists() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(format!("{} is still not empty.", dir.display()));
+    }
+    Ok(format!(
+        "Deleted {}; the shader cache stays, and the next Play makes the image again.",
+        dir.display()
+    ))
+}
+
+#[cfg(test)]
+#[test]
+fn the_image_cache_fix_keeps_the_shaders() {
+    let cache = std::env::temp_dir().join(format!("vil-image-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    std::fs::create_dir_all(cache.join("images")).unwrap();
+    std::fs::write(cache.join("images").join("victory-image-1.dll"), b"MZ").unwrap();
+    std::fs::write(cache.join("pipelines.bin"), b"x").unwrap();
+    let job = Arc::new(Mutex::new(Job::default()));
+    let done = fix_image_cache(&cache, &job).unwrap();
+    assert!(done.contains("Deleted"), "{done}");
+    assert!(!cache.join("images").exists());
+    assert!(cache.join("pipelines.bin").exists());
+    assert!(fix_image_cache(&cache, &job)
+        .unwrap()
+        .contains("already gone"));
+    std::fs::remove_dir_all(&cache).unwrap();
+}
+
 /// Clears macOS's quarantine flag from the build and checks it is gone.
 fn fix_quarantine(exe: &Path) -> Result<String, String> {
     if !crate::platform::is_quarantined(exe) {
@@ -7874,6 +7910,7 @@ fn apply_finding(
         diagnose::FIX_BUILD => fix_build(job, ctx, p, l),
         diagnose::FIX_CACHE => fix_cache(p, job, &l.game_dir),
         diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(p),
+        diagnose::FIX_IMAGE_CACHE => fix_image_cache(&run_cache(&p.repo, &l.game_dir), job),
         diagnose::FIX_PERMISSIONS => fix_permissions(p, &l.game_dir),
         diagnose::FIX_DISK => fix_disk(p, job),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
@@ -8964,6 +9001,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
         script_switches: l.script_switches,
         agility_in_place: project_exe(p)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
+        native_play: project_exe(p).is_ok_and(|exe| starts_native(&exe, l)),
     };
     for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
