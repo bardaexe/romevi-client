@@ -3747,7 +3747,7 @@ fn install(
         .and_then(|exe| crate::launch_profile::for_program(&exe).map(|profile| (profile, exe)))
     {
         if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
-            job.lock().unwrap().log.push(error);
+            job.lock().unwrap().log.push(error.reason().to_owned());
         }
     }
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
@@ -6238,15 +6238,14 @@ fn a_moved_game_folder_keeps_its_path_under_the_drive() {
 /// its places holds them and the profile's ready-made package is offered (launch_profile.rs,
 /// `OFFER_PREBUILT`), downloads that package from the third party hosting it (never from the
 /// launcher), checks its SHA-256 and unpacks only its `shader-replace` folder into the
-/// launcher's folder for the build. The folder found, or why there is none (English, for the
-/// log).
+/// launcher's folder for the build. The folder found, or why there is none.
 fn ensure_replacements(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
     profile: &crate::launch_profile::Profile,
     exe: &Path,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, NoReplacements> {
     let others = replacement_places(&p.repo, profile);
     let found = profile.replacements_for(exe, &others);
     if let Some(found) = found
@@ -6256,13 +6255,16 @@ fn ensure_replacements(
         return Ok(found.clone());
     }
     let (Some(prebuilt), Some(dest)) = (profile.offered_prebuilt(), others.last()) else {
-        return Err(format!(
+        return Err(NoReplacements::Missing(format!(
             "{} has no compiled replacement shaders, and no package to take them from",
             profile.id
-        ));
+        )));
     };
     if !cfg!(windows) {
-        return Err(format!("{} is for Windows", prebuilt.asset));
+        return Err(NoReplacements::Missing(format!(
+            "{} is for Windows",
+            prebuilt.asset
+        )));
     }
     stage(
         job,
@@ -6275,7 +6277,8 @@ fn ensure_replacements(
         prebuilt.asset, prebuilt.tag
     ));
     let downloads = target_dir(&p.repo).join("download");
-    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&downloads)
+        .map_err(|error| NoReplacements::Download(error.to_string()))?;
     let file = downloads.join(prebuilt.asset);
     let result = (|| {
         let response = ureq::AgentBuilder::new()
@@ -6285,7 +6288,9 @@ fn ensure_replacements(
             .build()
             .get(&url)
             .call()
-            .map_err(|error| format!("Could not download {}: {error}", prebuilt.asset))?;
+            .map_err(|error| {
+                NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
+            })?;
         let digest = release::save(
             response,
             prebuilt.asset,
@@ -6296,8 +6301,16 @@ fn ensure_replacements(
                 job.lock().unwrap().log.push(line);
                 ctx.request_repaint();
             },
-        )?;
+        )
+        .map_err(NoReplacements::Download)?;
+        if !crate::launch_profile::checksum_matches(prebuilt, &digest) {
+            return Err(NoReplacements::Checksum(format!(
+                "{} does not match its SHA-256 checksum (expected {}, got {digest}), so it was not used",
+                prebuilt.asset, prebuilt.sha256
+            )));
+        }
         crate::launch_profile::install_replacements(prebuilt, &file, &digest, dest)
+            .map_err(NoReplacements::Missing)
     })();
     let _ = std::fs::remove_file(&file);
     let count = result?;
@@ -6306,6 +6319,35 @@ fn ensure_replacements(
         dest.display()
     ));
     Ok(dest.clone())
+}
+
+/// Why a launch profile's program has no compiled replacement shaders (`ensure_replacements`);
+/// each holds the English reason for the log.
+#[derive(Debug)]
+enum NoReplacements {
+    /// None was found and none could be taken from a package.
+    Missing(String),
+    /// The author's package could not be downloaded.
+    Download(String),
+    /// The package downloaded is not the one in the table (its SHA-256 differs).
+    Checksum(String),
+}
+
+impl NoReplacements {
+    fn reason(&self) -> &str {
+        match self {
+            Self::Missing(reason) | Self::Download(reason) | Self::Checksum(reason) => reason,
+        }
+    }
+
+    /// The plain explanation Play stops with.
+    fn explain(&self) -> String {
+        match self {
+            Self::Missing(_) => msg!("This build has no compiled replacement shaders (its shader-replace folder), so the game cannot start. The build makes them from the project's shaders folder with the shader compiler from the Windows SDK. Press Fix and verify, then Update to build it again. If its source has no shaders folder, only the project's makers can provide them."),
+            Self::Download(_) => msg!("This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again."),
+            Self::Checksum(_) => msg!("This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update."),
+        }
+    }
 }
 
 /// The version a build is: its release's tag when it was installed from one, else the commit
@@ -8564,13 +8606,12 @@ fn play(
                 let others = replacement_places(&p.repo, profile);
                 let looked: Vec<String> = others.iter().map(|d| d.display().to_string()).collect();
                 job.lock().unwrap().log.push(format!(
-                    "{error}. Looked beside {}, two folders up, and at {}.",
+                    "{}. Looked beside {}, two folders up, and at {}.",
+                    error.reason(),
                     exe.display(),
                     looked.join(", ")
                 ));
-                return Err(msg!(
-                "This build has no compiled replacement shaders (its shader-replace folder), so the game cannot start. The build makes them from the project's shaders folder with the shader compiler from the Windows SDK. Press Fix and verify, then Update to build it again. If its source has no shaders folder, only the project's makers can provide them."
-            ));
+                return Err(error.explain());
             }
         }
     }

@@ -144,13 +144,6 @@ pub(crate) fn for_program(exe: &Path) -> Option<&'static Profile> {
         .find(|profile| profile.program.eq_ignore_ascii_case(stem))
 }
 
-/// The profile of a program a Cargo workspace builds, by its binaries' names.
-pub(crate) fn for_binaries<'a>(
-    mut binaries: impl Iterator<Item = &'a str>,
-) -> Option<&'static Profile> {
-    binaries.find_map(|name| for_program(Path::new(name)))
-}
-
 /// Whether a folder holds compiled replacement shaders (`.dxil`).
 pub(crate) fn has_compiled_replacements(dir: &Path) -> bool {
     std::fs::read_dir(dir)
@@ -164,6 +157,11 @@ pub(crate) fn has_compiled_replacements(dir: &Path) -> bool {
         })
 }
 
+/// Whether a download's SHA-256 (`digest`, hex) is the one the table names for `prebuilt`.
+pub(crate) fn checksum_matches(prebuilt: &Prebuilt, digest: &str) -> bool {
+    digest.trim().eq_ignore_ascii_case(prebuilt.sha256)
+}
+
 /// Unpacks the compiled replacement shaders of `prebuilt`'s package (`zip`, whose SHA-256
 /// the download measured as `digest`) into `dest`, replacing what it held. Nothing is unpacked
 /// when the digest is not the table's, or the package has no compiled shaders. The files
@@ -174,7 +172,7 @@ pub(crate) fn install_replacements(
     digest: &str,
     dest: &Path,
 ) -> Result<usize, String> {
-    if !digest.trim().eq_ignore_ascii_case(prebuilt.sha256) {
+    if !checksum_matches(prebuilt, digest) {
         return Err(format!(
             "{} does not match its SHA-256 checksum, so it was not used",
             prebuilt.asset
@@ -265,6 +263,7 @@ impl Profile {
     /// The command that starts the title, as the runtime's own launch script does.
     /// `switches` are the player's `NAME=value` lines; only those with the prefix are taken.
     /// `args` are the player's own: `run`'s first, then after `--` the title's.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn command(
         &self,
         exe: &Path,
@@ -288,6 +287,7 @@ impl Profile {
                 self.frame_rate_var,
                 options
                     .frame_rate
+                    .filter(|fps| FRAME_RATES.contains(fps))
                     .unwrap_or(self.default_frame_rate)
                     .to_string(),
             );
@@ -406,8 +406,6 @@ mod tests {
     fn a_profile_is_chosen_by_its_programs_name() {
         assert_eq!(larp().id, "larp");
         assert!(for_program(Path::new("victory.exe")).is_none());
-        assert!(for_binaries(["victory", "larp"].into_iter()).is_some());
-        assert!(for_binaries(["victory"].into_iter()).is_none());
         let prebuilt = larp().prebuilt.as_ref().unwrap();
         assert!(prebuilt.url().contains("/larp/2026.12.05.3/larp-win64.zip"));
         assert_eq!(prebuilt.sha256.len(), 64);
@@ -483,6 +481,13 @@ mod tests {
             ]
         );
         assert_eq!(env(&command, "LARP_FRAME_RATE"), Some(Some("30".into())));
+        // A rate not offered (a hand-edited settings file) falls back to the default.
+        let odd = Options {
+            frame_rate: Some(7),
+            ..options
+        };
+        let command = larp().command(&exe, game, true, odd, &folders, "", &[]);
+        assert_eq!(env(&command, "LARP_FRAME_RATE"), Some(Some("60".into())));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -530,6 +535,8 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("kept.dxil"), b"old").unwrap();
         let prebuilt = larp().prebuilt.as_ref().unwrap();
+        assert!(!checksum_matches(prebuilt, &"0".repeat(64)));
+        assert!(checksum_matches(prebuilt, &prebuilt.sha256.to_uppercase()));
         let error = install_replacements(prebuilt, &zip, &"0".repeat(64), &dest).unwrap_err();
         assert!(error.contains("SHA-256"), "{error}");
         // What was there stays, and nothing was unpacked.

@@ -33,16 +33,6 @@ fn binaries(package: &Value) -> impl Iterator<Item = &str> {
         })
 }
 
-/// Every program the workspace's packages build, by name.
-pub fn binary_names(metadata: &Value) -> Vec<&str> {
-    metadata["packages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(binaries)
-        .collect()
-}
-
 /// The program of the workspace's `victory` package: the one the launcher builds by name
 /// (`cargo build -p victory`). It is `victory`, or the package's only program when a fork
 /// renamed it (Valhalla's `valhalla`) and kept the layer's own crates.
