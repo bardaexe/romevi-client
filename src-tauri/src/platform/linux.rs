@@ -176,10 +176,64 @@ fn removable_mounted(dir: &Path, mounts: &str) -> bool {
         .any(|point| dir.starts_with(&point))
 }
 
+/// The disks mounted under `/media`, `/run/media` and `/mnt`, for the search for the game. The
+/// home folder is searched first by the launcher; walking `/` would go through `/proc`,
+/// `/sys` and `/usr` instead of the places a copy of the game is kept.
+pub(super) fn game_search_roots() -> Vec<std::path::PathBuf> {
+    let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    disk_roots(&mounts)
+        .into_iter()
+        .filter(|root| root.is_dir())
+        .collect()
+}
+
+/// The mount points in `mounts` (the text of `/proc/self/mounts`) under the removable-disk
+/// roots, else those roots themselves when nothing is mounted there.
+fn disk_roots(mounts: &str) -> Vec<std::path::PathBuf> {
+    const ROOTS: [&str; 3] = ["/media/", "/run/media/", "/mnt/"];
+    let mut roots: Vec<std::path::PathBuf> = mounts
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1))
+        // The kernel writes a space in a mount point as the four characters `\040`.
+        .map(|point| point.replace(r"\040", " "))
+        .filter(|point| ROOTS.iter().any(|root| point.starts_with(root)))
+        .map(std::path::PathBuf::from)
+        .collect();
+    if roots.is_empty() {
+        roots = ROOTS
+            .iter()
+            .map(|root| std::path::PathBuf::from(root.trim_end_matches('/')))
+            .collect();
+    }
+    roots.dedup();
+    roots
+}
+
 #[cfg(test)]
 mod drive_tests {
-    use super::removable_mounted;
-    use std::path::Path;
+    use super::{disk_roots, removable_mounted};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_game_is_searched_on_the_mounted_disks() {
+        let mounts = "/dev/sda2 / ext4 rw 0 0\nproc /proc proc rw 0 0\n/dev/sdb1 /media/me/SSD\\040Two ext4 rw 0 0\n/dev/sdc1 /mnt/games ext4 rw 0 0\n";
+        assert_eq!(
+            disk_roots(mounts),
+            vec![
+                PathBuf::from("/media/me/SSD Two"),
+                PathBuf::from("/mnt/games")
+            ]
+        );
+        // Nothing mounted: the roots themselves, where a disk may be in a plain folder.
+        assert_eq!(
+            disk_roots("/dev/sda2 / ext4 rw 0 0\n"),
+            vec![
+                PathBuf::from("/media"),
+                PathBuf::from("/run/media"),
+                PathBuf::from("/mnt")
+            ]
+        );
+    }
 
     #[test]
     fn unplugged_disks_are_seen() {

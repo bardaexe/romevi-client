@@ -257,7 +257,8 @@ pub(super) fn local_time(seconds: u64) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// The game is searched under the mounted volumes and the home folder.
+/// The game is searched under the mounted volumes and the shared folder. The home folder is
+/// searched first by the launcher itself (`platform::home_folder`).
 pub(super) fn game_search_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Ok(entries) = std::fs::read_dir("/Volumes") {
@@ -267,9 +268,6 @@ pub(super) fn game_search_roots() -> Vec<PathBuf> {
                 roots.push(path);
             }
         }
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        roots.push(PathBuf::from(home));
     }
     roots.push(PathBuf::from("/Users/Shared"));
     roots.retain(|root| root.is_dir());

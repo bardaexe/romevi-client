@@ -531,8 +531,10 @@ pub(crate) fn local_time(seconds: u64) -> Option<String> {
     }
 }
 
-/// The roots a search for the game walks: drive letters on Windows, mounted
-/// volumes and the home folder on macOS.
+/// The roots a search for the game walks: the fixed and removable drives on Windows (not
+/// network or CD drives), the mounted volumes and the shared folder on macOS, the disks
+/// mounted under `/media`, `/run/media` and `/mnt` on Linux. The home folder is searched
+/// first by the launcher itself ([`home_folder`]).
 pub(crate) fn game_search_roots() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
@@ -544,8 +546,17 @@ pub(crate) fn game_search_roots() -> Vec<PathBuf> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        vec![PathBuf::from("/")]
+        linux::game_search_roots()
     }
+}
+
+/// The player's home folder: `%USERPROFILE%` on Windows, `$HOME` elsewhere.
+pub(crate) fn home_folder() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .filter(|home| home.is_dir())
 }
 
 /// Where a saved folder may be if its drive letter or volume name changed.

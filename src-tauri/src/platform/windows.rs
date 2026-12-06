@@ -383,12 +383,26 @@ pub(super) fn attach_console() {
     }
 }
 
-/// Every connected drive, C: to Z:.
+/// Every connected fixed or removable drive, C: to Z:. Not network drives or CDs, which would
+/// make the walk slow.
 pub(super) fn game_search_roots() -> Vec<PathBuf> {
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
     (b'C'..=b'Z')
-        .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
+        .map(|letter| format!("{}:\\", letter as char))
+        .filter(|root| {
+            let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+            // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+            searchable_drive(unsafe { GetDriveTypeW(wide.as_ptr()) })
+        })
+        .map(PathBuf::from)
         .filter(|root| root.is_dir())
         .collect()
+}
+
+/// Whether a drive of this `GetDriveTypeW` kind is searched for the game: 2 (removable),
+/// 3 (fixed) or 6 (RAM disk). Not 4 (network), 5 (CD/DVD), 0 or 1 (unknown, no root).
+fn searchable_drive(kind: u32) -> bool {
+    matches!(kind, 2 | 3 | 6)
 }
 
 /// The same folder on another drive (an external SSD that came back as F:
@@ -1109,5 +1123,20 @@ mod build_tools_tests {
         assert!(lib_has(&lib, "kernel32.lib"));
         assert!(!lib_has("", "kernel32.lib"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod game_search_tests {
+    use super::searchable_drive;
+
+    #[test]
+    fn only_local_drives_are_searched_for_the_game() {
+        assert!(searchable_drive(3)); // fixed
+        assert!(searchable_drive(2)); // removable (a USB disk)
+        assert!(!searchable_drive(4)); // network
+        assert!(!searchable_drive(5)); // CD/DVD
+        assert!(!searchable_drive(1)); // no root
+        assert!(!searchable_drive(0)); // unknown
     }
 }
