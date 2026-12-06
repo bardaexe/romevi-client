@@ -10,5 +10,6 @@ import format from "./format"
 import bench from "./bench"
 import progress from "./progress"
 import versions from "./versions"
+import hardware from "./hardware"
 
-export const ru = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions } satisfies Translation<Messages>
+export const ru = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware } satisfies Translation<Messages>

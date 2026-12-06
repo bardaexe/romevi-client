@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(windows)]
+mod d3d12;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -181,6 +183,35 @@ pub(crate) fn commit_charge() -> Option<CommitCharge> {
     #[cfg(not(windows))]
     {
         None
+    }
+}
+
+/// What the main graphics card's Direct3D 12 offers that some builds need, asked once when
+/// the launcher looks at the PC (`SystemInfo::graphics`). None in a field: not known (no
+/// Direct3D 12, an old driver, or not Windows).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub(crate) struct GraphicsFeatures {
+    /// Mesh shaders (`D3D12_OPTIONS7` MeshShaderTier above none).
+    pub mesh_shaders: Option<bool>,
+    /// GPU upload heaps (`D3D12_OPTIONS16`): the game's memory in the card's own memory over
+    /// Resizable BAR. Windows 11 24H2 or newer, with Resizable BAR on.
+    pub upload_heaps: Option<bool>,
+    /// The highest shader model, as "6.6".
+    pub shader_model: Option<String>,
+    /// The Windows build number (26100 is Windows 11 24H2).
+    pub windows_build: Option<u32>,
+}
+
+/// The main card's Direct3D 12 features (see `GraphicsFeatures`). Slow (a device is made), so
+/// called once, off the window's thread; all unknown on macOS and Linux.
+pub(crate) fn graphics_features() -> GraphicsFeatures {
+    #[cfg(windows)]
+    {
+        d3d12::graphics_features()
+    }
+    #[cfg(not(windows))]
+    {
+        GraphicsFeatures::default()
     }
 }
 

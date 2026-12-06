@@ -37,6 +37,10 @@ pub(crate) struct SystemInfo {
     /// The OS version: `10.0.26100` on Windows, the macOS version, the Linux kernel's release.
     #[serde(default)]
     pub os_version: Option<String>,
+    /// What the main card's Direct3D 12 offers (mesh shaders, GPU upload heaps, shader model)
+    /// and the Windows build, for builds that need them (src/lib/hardware.ts). Unknown off Windows.
+    #[serde(default)]
+    pub graphics: Option<crate::platform::GraphicsFeatures>,
 }
 
 impl SystemInfo {
@@ -237,7 +241,28 @@ pub(crate) fn detect() -> SystemInfo {
         info.commit_limit_gb = Some(charge.limit_gb);
         info.commit_used_gb = Some(charge.used_gb);
     }
+    // A driver that fails a query leaves it unknown; one that panics leaves all of it unknown.
+    let mut graphics =
+        std::panic::catch_unwind(crate::platform::graphics_features).unwrap_or_default();
+    graphics.windows_build = cfg!(windows)
+        .then(|| {
+            info.os_build
+                .or_else(|| windows_build(info.os_version.as_deref()?))
+        })
+        .flatten();
+    info.graphics = Some(graphics);
     info
+}
+
+/// The build number from a Windows version ("10.0.26100" gives 26100).
+pub(crate) fn windows_build(version: &str) -> Option<u32> {
+    version
+        .split('.')
+        .nth(2)?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)
 }
 
 #[cfg(windows)]
@@ -304,6 +329,7 @@ fn detect_inner() -> SystemInfo {
         os_build: None,
         drivers,
         os_version: read("/proc/sys/kernel/osrelease"),
+        graphics: None,
     }
 }
 
@@ -488,6 +514,7 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        graphics: None,
     })
 }
 
@@ -774,6 +801,7 @@ mod macos {
             os_build: None,
             drivers: Vec::new(),
             os_version: sysctl("kern.osproductversion"),
+            graphics: None,
         }
     }
 
@@ -1093,11 +1121,33 @@ mod tests {
             os_build: None,
             drivers: Vec::new(),
             os_version: None,
+            graphics: Some(crate::platform::GraphicsFeatures {
+                mesh_shaders: Some(true),
+                upload_heaps: None,
+                shader_model: Some("6.6".into()),
+                windows_build: Some(22631),
+            }),
         };
         assert_eq!(
             serde_json::to_string(&info).unwrap(),
-            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"os_version":null}"#
+            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"os_version":null,"graphics":{"mesh_shaders":true,"upload_heaps":null,"shader_model":"6.6","windows_build":22631}}"#
         );
+    }
+
+    #[test]
+    fn reads_the_windows_build_from_its_version() {
+        assert_eq!(windows_build("10.0.26100"), Some(26100));
+        assert_eq!(windows_build("10.0.22631.4460"), Some(22631));
+        assert_eq!(windows_build("10.0"), None);
+        assert_eq!(windows_build("10.0.x"), None);
+    }
+
+    #[test]
+    fn graphics_features_never_panic_and_are_unknown_off_windows() {
+        let features = crate::platform::graphics_features();
+        if !cfg!(windows) {
+            assert_eq!(features, crate::platform::GraphicsFeatures::default());
+        }
     }
 
     #[test]

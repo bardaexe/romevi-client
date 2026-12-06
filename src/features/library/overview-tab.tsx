@@ -278,12 +278,33 @@ function YourPc({ project: p }: { project: Project }) {
                 </dd>
               </div>
             ))}
+            {/* A build that needs graphics features: what's missing, in plain words, else that they're here. */}
+            {a.features && (
+              <div className="flex items-start gap-2.5 py-1.5">
+                <span className="grid h-5 w-4 shrink-0 place-items-center">
+                  <Mark level={a.features.level} />
+                </span>
+                {a.features.level === "concern" || a.features.level === "close" ? (
+                  <>
+                    <dt className="sr-only">{a.features.label}</dt>
+                    <dd className="min-w-0 flex-1 text-secondary text-fg-2">{a.features.note}</dd>
+                  </>
+                ) : (
+                  <>
+                    <dt className="shrink-0 text-secondary text-fg-2">{a.features.label}</dt>
+                    <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", a.features.value == null ? "text-fg-4" : "text-fg")} title={a.features.note}>
+                      {a.features.value ?? t("common.unknown")}
+                    </dd>
+                  </>
+                )}
+              </div>
+            )}
           </dl>
 
           {open && (
             <div className="space-y-6 border-t border-line bg-fill-2/30 px-4 py-4">
               <DetailSection title={t("library.pc.title")} lead={a.headline}>
-                {[a.gpu, a.ram, a.vram, a.commit, cpuFull].map((c) => (
+                {[a.gpu, a.ram, a.vram, a.commit, ...(a.features ? [a.features] : []), cpuFull].map((c) => (
                   <DetailRow key={c.label} label={c.label} value={c.value ?? null} note={c.note} />
                 ))}
               </DetailSection>
