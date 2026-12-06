@@ -1,6 +1,7 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App"
+import { IngameBar } from "./features/overlay/ingame-bar"
 import { UpdateScreen } from "./features/updater/update-screen"
 import { inTauri, platformName } from "./lib/api"
 import "./styles.css"
@@ -16,7 +17,11 @@ const label = inTauri
       ?.currentWindow?.label
   : new URLSearchParams(location.search).get("view")
 const updater = label === "updater"
-if (inTauri && platform !== "other" && !updater) document.body.classList.add("has-glass")
+// The in-game bar is this page too, in the transparent window labelled "ingame-bar" (src-tauri/src/ingame_bar.rs);
+// in the browser mock, ?view=ingame-bar shows it.
+const bar = label === "ingame-bar"
+if (inTauri && platform !== "other" && !updater && !bar) document.body.classList.add("has-glass")
+if (bar && inTauri) document.body.style.background = "transparent"
 document.body.classList.add(platform === "macos" ? "is-mac" : "is-windows")
 document.addEventListener("contextmenu", (e) => {
   if (!(e.target as HTMLElement).closest("input, textarea, [data-selectable]")) e.preventDefault()
@@ -24,6 +29,6 @@ document.addEventListener("contextmenu", (e) => {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {updater ? <UpdateScreen /> : <App />}
+    {bar ? <IngameBar /> : updater ? <UpdateScreen /> : <App />}
   </StrictMode>,
 )

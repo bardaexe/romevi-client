@@ -11,6 +11,7 @@ import { GraphicsGroups, RuntimeGroup } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
+import { IngameBarRow } from "@/features/overlay/settings-row"
 import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
@@ -184,6 +185,7 @@ export function SettingsView() {
         <Row label={t("settings.shaders.playOnOpen")} hint={t("settings.shaders.playOnOpenHint")}>
           <Switch checked={s.play_on_open} onCheckedChange={(v) => void run({ type: "set_settings", patch: { play_on_open: v } })} aria-label={t("settings.shaders.playOnOpen")} />
         </Row>
+        <IngameBarRow />
         <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
           <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
         </Row>

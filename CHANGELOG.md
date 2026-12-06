@@ -15,6 +15,7 @@ The release notes for each tag are taken from the section for that version.
 - **"Warm-up failed: …." no longer ends with two full stops.**
 - **Install any version:** the Changes tab lists a project's recent commits (named by their tags), or for a project installed from its release, its releases with a download for this PC. Install this version builds or installs the one you pick; for a build, the one you had is kept as the previous build, so Restore previous build swaps back. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
 - **Graphics features a build needs:** for builds known to need mesh shaders or Direct3D 12 GPU upload heaps (SandBar, VIctory-LITE, Foxhound), the launcher asks Direct3D 12 what your card offers and says in plain words what is missing before you install or play, such as *Needs Windows 11 24H2 and Resizable BAR*. It shows on the project's Overview and as the warning by its name in the list. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), HardwareInfo.cpp and Runner.cpp.
+- **In-game bar (Windows):** a thin bar at the top of the game's screen while it plays, with the build, the time played, *Show launcher* and *Stop* (which closes the game the same polite way as the launcher's Stop). It shows only while the game is in front, never takes the keyboard from it, and Ctrl+Shift+H hides or shows it. Off by default: turn it on in Settings › Shaders and launch. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), FloatingBar.cpp and NativeWindow.cpp.
 
 ## 2.2.1
 

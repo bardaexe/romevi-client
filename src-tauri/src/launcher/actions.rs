@@ -490,6 +490,7 @@ pub(crate) struct SettingsPatch {
     warm_before_play: Option<bool>,
     play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
+    ingame_bar: Option<bool>,
     launch_args: Option<String>,
     extra_env: Option<String>,
 }
@@ -1285,6 +1286,9 @@ impl App {
                 }
                 if let Some(v) = patch.warm_pipelines {
                     self.saved.warm_pipelines = v;
+                }
+                if let Some(v) = patch.ingame_bar {
+                    self.saved.ingame_bar = v;
                 }
                 if let Some(v) = patch.launch_args {
                     self.saved.launch_args = v;

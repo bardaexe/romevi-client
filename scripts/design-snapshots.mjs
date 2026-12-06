@@ -128,6 +128,14 @@ const SHOTS = [
     query: "",
     run: `(await store()).setView("settings"); (await sections()).setActive("graphics")`,
   },
+  {
+    name: "settings-launch",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).setView("settings"); (await sections()).setActive("launch")`,
+  },
+  // The in-game bar opens in its own 520 x 40 window over the game (src-tauri/src/ingame_bar.rs).
+  { name: "ingame-bar", platforms: ["windows"], query: "view=ingame-bar", size: [600, 72] },
   // The update screen opens in its own 460 x 280 window (src-tauri/src/update_screen.rs).
   { name: "updater-downloading", platforms: ["windows"], query: "view=updater&update=available", size: [460, 280], wait: 2500 },
   { name: "updater-failed", platforms: ["windows"], query: "view=updater&update=fail", size: [460, 280], wait: 7000 },

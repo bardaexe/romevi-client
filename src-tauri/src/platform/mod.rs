@@ -18,9 +18,50 @@ mod linux;
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_bar;
 
 #[cfg(windows)]
 pub(crate) use windows::is_reparse_point;
+
+// The in-game bar (ingame_bar.rs): Windows only. Elsewhere the bar does not open, and these
+// answer as if nothing were there.
+#[cfg(windows)]
+pub(crate) use windows_bar::{hide_bar, in_front, is_front, keep_unfocused, show_bar, Hotkey};
+
+#[cfg(not(windows))]
+pub(crate) fn in_front(_pid: u32, _ours: isize) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub(crate) fn is_front(_hwnd: isize) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub(crate) fn keep_unfocused(_hwnd: isize) {}
+
+#[cfg(not(windows))]
+pub(crate) fn show_bar(_hwnd: isize, _place: (i32, i32, i32, i32)) {}
+
+#[cfg(not(windows))]
+pub(crate) fn hide_bar(_hwnd: isize) {}
+
+#[cfg(not(windows))]
+pub(crate) struct Hotkey;
+
+#[cfg(not(windows))]
+impl Hotkey {
+    pub(crate) fn ctrl_shift(_key: char) -> Option<Self> {
+        None
+    }
+
+    pub(crate) fn pressed(&self, wait: std::time::Duration) -> bool {
+        std::thread::sleep(wait);
+        false
+    }
+}
 
 #[cfg(not(windows))]
 pub(crate) fn is_reparse_point(_: &std::fs::Metadata) -> bool {
