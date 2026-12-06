@@ -28,6 +28,7 @@ Hello, this is v2.3.0. Long jobs now show their progress, you can install any li
 - **Fix and verify finds the game (#365, #367, #368, #373):** with no game folder chosen, the search for the game's files started nowhere. It now looks in your user folder and on every drive.
 - **Your name in problem reports (#371, #379, #386):** some reports still showed the Windows user name in a program's path. The folder name after `Users` is now always replaced, whatever its length, and a name like "User" no longer cuts into "Users".
 - **Crash explanations that fit the build (#364, #366, #378, #387):** exit code 0xe06d7363 is explained as an uncaught C++ exception (often a missing or mismatched Agility SDK or Visual C++ runtime file), and the out-of-memory advice names VIctory-NVIDIA only for VIctory-NVIDIA.
+- **A lost graphics device told only by the exit code (#400):** when the game exits with 0x887a0005 without saying why, the launcher now names it (the graphics card or its driver stopped answering) and applies its fixes before the next Play.
 - **A cached game image Windows will not load (#370):** Fix and verify deletes that cached file (the shader cache stays), and the next Play makes it again.
 
 ## 2.2.1

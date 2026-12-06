@@ -9349,8 +9349,8 @@ fn play(
         j.pid = None;
         j.stopped
     };
-    if result.is_err() && !stopped {
-        report_known_problems(job, p, l);
+    if let (Err(error), false) = (&result, stopped) {
+        report_known_problems(job, p, l, error);
     }
     result
 }
@@ -9380,9 +9380,12 @@ fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
 /// After the game stopped badly, names the known problems in its output and keeps those
 /// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
 /// that can be repaired runs before the next Play.
-fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch) {
+fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: &str) {
     let mut j = job.lock().unwrap();
-    let lines = known_problem_lines(&j);
+    let mut lines = known_problem_lines(&j);
+    // How the game ended, as its exit code can be the only sign of the cause: a game that
+    // lost its graphics device may exit with 0x887a0005 without printing it (#400).
+    lines.push(ended.to_string());
     let data = project_state(&p.repo);
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));

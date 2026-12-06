@@ -1379,6 +1379,9 @@ pub(crate) const DEVICE_REMOVED_TOKENS: &[&str] = &[
     "DXGI_ERROR_DEVICE_REMOVED",
     "0x887A0005",
     "0x887A0007",
+    // Rust writes an exit code in lower case: "ended with exit code: 0x887a0005" (#400).
+    "0x887a0005",
+    "0x887a0007",
     "device removed",
 ];
 
@@ -1795,7 +1798,19 @@ pub(crate) fn fix_logging(
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+
+    /// A game that lost its graphics device and said so only by its exit code (#400) still
+    /// gets the device-removed finding.
+    #[test]
+    fn a_device_removed_exit_code_alone_is_found() {
+        let lines =
+            [r#"ERROR: "<private>\target\x\release\victory.exe" ended with exit code: 0x887a0005"#];
+        assert!(from_log_ids(&lines)
+            .iter()
+            .any(|(id, _)| *id == LOG_DEVICE_REMOVED));
+    }
 
     fn temp(name: &str) -> PathBuf {
         let root =
