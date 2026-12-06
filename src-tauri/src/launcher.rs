@@ -28,6 +28,7 @@ mod parallel_install_tests;
 mod presets;
 mod reported;
 mod start_fixes;
+mod version_pick;
 mod view;
 
 pub(crate) use actions::{Action, Outcome, SaveChoice};
@@ -3626,6 +3627,8 @@ fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
+    // A version picked in the Changes tab is for this install only (versions.rs).
+    let _picked = crate::versions::hold(&p.repo);
     if updating && l.save_protection {
         backup_before_port_change(job, ctx, p, "update")?;
     }
@@ -3675,7 +3678,8 @@ fn install(
     } else if dir.join(".git").is_dir() {
         stage(job, ctx, msg_str!("Downloading the new version"));
         clear_stale_git_locks(job, &dir);
-        let refspec = p.branch.clone().unwrap_or_else(|| "HEAD".into());
+        let refspec = crate::versions::refspec(&p.repo)
+            .unwrap_or_else(|| p.branch.clone().unwrap_or_else(|| "HEAD".into()));
         // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
         // it was cloned from. The remote is left as it is, for when GitHub has it again.
         let from = p.listing.mirror.clone().unwrap_or_else(|| "origin".into());
@@ -4143,7 +4147,7 @@ fn release_for(
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().log.push(line);
-    let latest = release::latest(&repo);
+    let latest = crate::versions::release_wanted(&p.repo, &repo);
     if latest
         .as_ref()
         .is_err_and(|error| error == release::TAKEN_DOWN)

@@ -13,6 +13,7 @@ The release notes for each tag are taken from the section for that version.
 - **No replacement shaders (#375, #376, #381, #382, #383, #385, #386, #388, #389):** what a build script writes into the source's own `target` folder (CNF's compiled replacement shaders) is now put where the program looks for it. A build that still has none takes them from the author's package (above); if that download or its checksum fails, Play stops with a plain explanation of what is missing.
 - **Shader code that does not compile (#377):** the error says it is the project's own `.hlsl` code, which the launcher cannot change.
 - **"Warm-up failed: …." no longer ends with two full stops.**
+- **Install any version:** the Changes tab lists a project's recent commits (named by their tags), or for a project installed from its release, its releases with a download for this PC. Install this version builds or installs the one you pick; for a build, the one you had is kept as the previous build, so Restore previous build swaps back. Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
 
 ## 2.2.1
 

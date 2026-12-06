@@ -115,6 +115,11 @@ pub(crate) enum Action {
     Rollback {
         repo: String,
     },
+    /// Install a version from the Changes tab's list (versions.rs).
+    InstallVersion {
+        repo: String,
+        version: String,
+    },
     /// Show the warning before an update (false: from now on, not again).
     SetUpdateWarning {
         show: bool,
@@ -516,6 +521,7 @@ impl App {
                 | Action::Fix { .. }
                 | Action::ClearShaderCache { .. }
                 | Action::Rollback { .. }
+                | Action::InstallVersion { .. }
                 | Action::DevRun { .. }
                 | Action::HarnessRun { .. }
         );
@@ -759,6 +765,10 @@ impl App {
                     .into());
                 }
                 self.start(&ctx, p, Kind::Rollback);
+                Value::Null
+            }
+            Action::InstallVersion { repo, version } => {
+                self.install_version(&repo, &version)?;
                 Value::Null
             }
             Action::SetUpdateWarning { show } => {
