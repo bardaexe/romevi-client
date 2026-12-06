@@ -243,11 +243,48 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
 pub fn git() -> Command {
     let mut c = command(current().and_then(|t| t.git), "git");
     c.args(SAFE_DIRECTORY);
+    if SYSTEM_CERTIFICATES.load(std::sync::atomic::Ordering::Relaxed) {
+        c.args(platform::git_system_certificates());
+    }
     c
 }
 
 /// The arguments every [`git`] command starts with: trust the folder it works in.
 const SAFE_DIRECTORY: [&str; 2] = ["-c", "safe.directory=*"];
+
+/// Whether git checks servers' certificates against the system's own store, for the rest of
+/// this session (see [`use_system_certificates`]).
+static SYSTEM_CERTIFICATES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Makes every later [`git`] check certificates against the system's own store (Windows'
+/// certificate store, through git's schannel backend), after a download failed with
+/// [`certificate_problem`] (#360). Git for Windows otherwise uses its own list, which lacks the
+/// root an antivirus or a company proxy that inspects secure connections adds to Windows.
+/// `true` when this switched it on now; `false` when it was on already or the system has no
+/// such choice (macOS and Linux git already use the system's list).
+pub fn use_system_certificates() -> bool {
+    !platform::git_system_certificates().is_empty()
+        && !SYSTEM_CERTIFICATES.swap(true, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether a failed git download could not check the server's certificate: "SSL certificate
+/// problem: unable to get local issuer certificate" (#360) and its kin. Usually an antivirus,
+/// firewall or proxy that inspects secure connections with its own certificate.
+pub fn certificate_problem<S: AsRef<str>>(lines: &[S]) -> bool {
+    const NEEDLES: [&str; 5] = [
+        "ssl certificate problem",
+        "server certificate verification failed",
+        "certificate verify failed",
+        // Windows' own backend (schannel) on a root it does not trust.
+        "certgetcertificatechain trust error",
+        "sec_e_untrusted_root",
+    ];
+    lines.iter().any(|line| {
+        let line = line.as_ref().to_ascii_lowercase();
+        NEEDLES.iter().any(|needle| line.contains(needle))
+    })
+}
 
 pub fn cargo() -> Command {
     command(current().and_then(|t| t.cargo), "cargo")
@@ -798,7 +835,36 @@ mod tests {
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(args, ["-c", "safe.directory=*", "status"]);
+        // (A test that switched on the system's certificates adds its two arguments after.)
+        assert_eq!(args[..2], ["-c", "safe.directory=*"]);
+        assert_eq!(args.last().map(String::as_str), Some("status"));
+    }
+
+    #[test]
+    fn a_certificate_git_cannot_check_is_told_apart() {
+        // #360: an antivirus or proxy inspecting secure connections, on Windows' own list only.
+        assert!(super::certificate_problem(&[
+            "Cloning into 'repos/monte-alt_vesper'...",
+            "fatal: unable to access 'https://github.com/monte-alt/vesper.git/': SSL certificate problem: unable to get local issuer certificate",
+        ]));
+        assert!(super::certificate_problem(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: self signed certificate in certificate chain",
+        ]));
+        // Linux git with GnuTLS.
+        assert!(super::certificate_problem(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': server certificate verification failed. CAfile: none CRLfile: none",
+        ]));
+        // Network failures and a missing repository are not.
+        assert!(!super::certificate_problem(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': schannel: failed to receive handshake, SSL/TLS connection failed",
+        ]));
+        assert!(!super::certificate_problem(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com",
+            "fatal: repository 'https://github.com/a/b.git/' not found",
+        ]));
+        assert!(!super::transient_network_error(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate",
+        ]));
     }
 
     #[test]

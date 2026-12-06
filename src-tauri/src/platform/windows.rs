@@ -8,6 +8,10 @@ pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     metadata.file_attributes() & 0x400 != 0
 }
 
+/// Git for Windows' choice of Windows' own TLS (schannel), which trusts Windows' certificate
+/// store, in place of its own OpenSSL list (see `git_system_certificates`).
+pub(super) const GIT_SYSTEM_CERTIFICATES: [&str; 2] = ["-c", "http.sslBackend=schannel"];
+
 /// Runs a program without its console window flashing up.
 pub(super) fn hide_window(c: &mut Command) {
     use std::os::windows::process::CommandExt;

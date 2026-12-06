@@ -3361,6 +3361,18 @@ fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     ctx.request_repaint();
 }
 
+/// Removes the lock files an ended git left in the project folder `dir` (#362, #372: an update
+/// stopped part way left `shallow.lock`, and every later fetch refused with exit code 128).
+fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
+    let removed = crate::git_locks::clear_stale(dir);
+    if !removed.is_empty() {
+        job.lock().unwrap().log.push(format!(
+            "Removed lock files a stopped git run left in the project folder: {}.",
+            removed.join(", ")
+        ));
+    }
+}
+
 /// Checks out only `folder` (and the files at the repo's root) for a project that is one
 /// folder of a bigger repo, so the build finds that folder's workspace one level down.
 fn sparse_checkout(
@@ -3502,6 +3514,7 @@ fn install(
         }
     } else if dir.join(".git").is_dir() {
         stage(job, ctx, msg_str!("Downloading the new version"));
+        clear_stale_git_locks(job, &dir);
         let refspec = p.branch.clone().unwrap_or_else(|| "HEAD".into());
         // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
         // it was cloned from. The remote is left as it is, for when GitHub has it again.
@@ -4984,6 +4997,50 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
         job.lock().unwrap().taken_down.as_deref(),
         Some("owner/gone")
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained() {
+    // #360: "SSL certificate problem: unable to get local issuer certificate".
+    let job = Arc::new(Mutex::new(Job::default()));
+    let ctx = Ctx::new(|| {});
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let failing = || {
+        tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut c = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args([
+                "/C",
+                "echo fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate 1>&2 && exit 128",
+            ]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args([
+                "-c",
+                "echo \"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate\" >&2; exit 128",
+            ]);
+            c
+        };
+        c.stdin(Stdio::null());
+        c
+    };
+    let error = run_download_with(&job, &ctx, failing, || {}, &[0, 0]).unwrap_err();
+    // Once more with Windows' own store; not a network error, so not tried three times.
+    let expected = if cfg!(windows) { 2 } else { 1 };
+    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), expected);
+    assert!(error.contains("security certificate"), "{error}");
+    assert!(!error.contains("exit code"), "{error}");
+    if cfg!(windows) {
+        let args: Vec<_> = tools::git()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["-c", "http.sslBackend=schannel"]));
+    }
 }
 
 #[test]
@@ -8598,6 +8655,20 @@ fn run_download_with(
             Err(_) if tools::repository_gone(&lines).is_some() => {
                 return Err(repository_gone_error(job, &lines))
             }
+            // #360: git's own certificate list lacks the root of an antivirus or proxy that
+            // inspects secure connections. Tried once more with the system's own store (Windows).
+            Err(_) if tools::certificate_problem(&lines) => {
+                if tools::use_system_certificates() {
+                    job.lock().unwrap().log.push(
+                        "Git could not check the server's certificate with its own certificate list; trying again with the system's certificate store.".to_owned(),
+                    );
+                    ctx.request_repaint();
+                    before_retry();
+                    tries -= 1;
+                    continue;
+                }
+                return Err(msg_str!("The download failed because the connection's security certificate could not be checked. This usually means an antivirus, a firewall or a proxy (at work or school) checks secure connections. Turn off its HTTPS or SSL scanning for a moment, or use another network, then try again.").to_owned());
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
@@ -8812,6 +8883,14 @@ fn run_with_output(
     }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_window(c);
+    // A git run is noted while it works, so a Stop or the launcher's exit can end it with the
+    // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
+    let is_git = Path::new(c.get_program())
+        .file_stem()
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("git"));
+    if is_git {
+        crate::platform::own_process_group(c);
+    }
     let mut child = match c.spawn() {
         Ok(child) => child,
         // A program that asks for administrator rights (FurrVI's launcher, issue #267).
@@ -8820,6 +8899,10 @@ fn run_with_output(
         }
         Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
     };
+    let _git_run = is_git.then(|| {
+        let repo = job.lock().unwrap().repo.clone();
+        crate::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
+    });
     spawned(child.id());
     // A test harness run: the game's start is watched, and stopped when its scenario says.
     let harness = harness_of(&job.lock().unwrap());

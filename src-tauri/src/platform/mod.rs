@@ -416,6 +416,21 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     }
 }
 
+/// The git settings that make it check a server's certificate against the system's own store
+/// (#360): on Windows, git's schannel backend, which reads Windows' certificate store, where an
+/// antivirus or company proxy that inspects secure connections puts its root. Git on macOS and
+/// Linux uses the system's list already: nothing to add there.
+pub(crate) fn git_system_certificates() -> &'static [&'static str] {
+    #[cfg(windows)]
+    {
+        &windows::GIT_SYSTEM_CERTIFICATES
+    }
+    #[cfg(not(windows))]
+    {
+        &[]
+    }
+}
+
 /// Starts `c` so [`stop_tree`] can end it with everything it starts: its own process group on
 /// Unix; on Windows `taskkill /T` follows the children, and no console window shows.
 pub(crate) fn own_process_group(c: &mut Command) {
