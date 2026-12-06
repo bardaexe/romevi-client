@@ -182,6 +182,8 @@ pub(crate) struct Saved {
     output: OutputResolution,
     /// Default memory saver for projects without their own graphics settings.
     memory: MemorySaver,
+    /// Default launch-profile options (launch_profile.rs) for projects without their own.
+    runtime: crate::launch_profile::Options,
     /// Where projects are downloaded and built (empty: the default folder).
     install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
@@ -390,6 +392,10 @@ pub(crate) struct GraphicsSettings {
     output: OutputResolution,
     #[serde(default)]
     memory: MemorySaver,
+    /// A launch profile's options (launch_profile.rs): larp's frame rate, stream budget and
+    /// intro videos. Other builds ignore them.
+    #[serde(default)]
+    runtime: crate::launch_profile::Options,
 }
 
 /// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by
@@ -555,6 +561,7 @@ impl Saved {
             fullscreen: self.fullscreen,
             output: self.output,
             memory: self.memory,
+            runtime: self.runtime,
         }
     }
 
@@ -566,6 +573,7 @@ impl Saved {
         self.fullscreen = graphics.fullscreen;
         self.output = graphics.output;
         self.memory = graphics.memory;
+        self.runtime = graphics.runtime;
     }
 
     fn graphics_for(&self, repo: &str) -> GraphicsSettings {
@@ -1397,6 +1405,35 @@ fn repo_dir(repo: &str) -> PathBuf {
 }
 fn target_dir(repo: &str) -> PathBuf {
     workspace().join("target").join(slug(repo))
+}
+
+/// Puts what the build scripts of a build made here left in the source's own `target` folder
+/// where its program looks for it, beside the launcher's target folder (rust_project.rs,
+/// `place_build_outputs`; CNF's replacement shaders, #375). After every build, and before
+/// Play and warm-up, so a build made before this existed plays too. Nothing for a program the
+/// player chose or a maker's release.
+fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
+    if !p.is_git()
+        || release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+    {
+        return;
+    }
+    let root = repo_dir(&p.repo);
+    let Ok(workspace) = cargo_workspace(&root) else {
+        return;
+    };
+    let line =
+        match rust_project::place_build_outputs(&workspace.join("target"), &target_dir(&p.repo)) {
+            Ok(names) if names.is_empty() => return,
+            Ok(names) => format!(
+                "Put the build's {} folder beside its program's target folder.",
+                names.join(", ")
+            ),
+            Err(error) => {
+                format!("Could not put the build's own files beside its program: {error}")
+            }
+        };
+    job.lock().unwrap().log.push(line);
 }
 fn built_exe(repo: &str) -> PathBuf {
     let dir = repo_dir(repo);
@@ -3865,6 +3902,17 @@ fn install(
         }
         return Err(error);
     }
+    place_build_outputs(job, p);
+    // A build of a runtime without its compiled replacement shaders (a source without them)
+    // takes them from its author's ready-made package now; Play tries again if this fails.
+    if let Some((profile, exe)) = project_exe(p)
+        .ok()
+        .and_then(|exe| crate::launch_profile::for_program(&exe).map(|profile| (profile, exe)))
+    {
+        if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
+            job.lock().unwrap().log.push(error.reason().to_owned());
+        }
+    }
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
     // Other Rust programs need none of that.
@@ -4644,6 +4692,10 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if cpp_libraries_missing(log) {
         return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
     }
+    // The project's build compiles its own shaders with dxc, and dxc refused one (#377).
+    if shader_source_refused(log) {
+        return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
@@ -4734,6 +4786,19 @@ fn project_code_broken(log: &[String]) -> bool {
     };
     log.iter()
         .any(|line| compile_error(line) || link_error(line) || own_script_panicked(line))
+}
+
+/// Whether a build log has dxc's error for one of the project's own `.hlsl` files
+/// (`<file>.hlsl:199:25: error: ...`), which its build script compiles (#377).
+fn shader_source_refused(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        [".hlsl:", ".hlsli:"].iter().any(|ext| {
+            line.split(ext)
+                .nth(1)
+                .is_some_and(|rest| rest.contains(": error:"))
+        })
+    })
 }
 
 /// Whether a build log shows the drive going away: Windows' codes for a device that no longer
@@ -5123,6 +5188,12 @@ fn build_failures_with_a_known_cause_are_explained() {
     // #268: the linker without the C runtime's libraries.
     let no_crt = lines("  = note: some arguments are omitted. use `--verbose` to show all linker arguments\n  = note: LINK : fatal error LNK1104: cannot open file 'msvcrt.lib'");
     assert!(build_failure_hint(&no_crt).unwrap().contains("LNK1104"));
+    // #377: CNF's replacement shaders, refused by the PC's dxc.
+    let hlsl = lines("  C:\\ws\\repos\\git-c5\\apps\\larp\\..\\..\\shaders\\replace\\ecbdc68c0c21db6f.compute.hlsl:199:25: error: cannot refer to class template 'matrix' without a template argument list\n      float3 r2 = asfloat(matrix.Load3(min(mb + 32u, MAX_BYTE)));");
+    assert!(build_failure_hint(&hlsl).unwrap().contains(".hlsl"));
+    assert!(!shader_source_refused(&lines(
+        "warning: shaders/replace/a.compute.hlsl: 2 warnings"
+    )));
     assert!(!cpp_libraries_missing(&lines(
         "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
     )));
@@ -5818,6 +5889,7 @@ fn test_launch(dir: PathBuf) -> Launch {
             fullscreen: false,
             output: OutputResolution::Default,
             memory: MemorySaver::Normal,
+            runtime: Default::default(),
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
@@ -6649,8 +6721,257 @@ fn a_moved_game_folder_keeps_its_path_under_the_drive() {
     );
 }
 
+/// Makes sure a launch profile's program has its compiled replacement shaders: when none of
+/// its places holds them and the profile's ready-made package is offered (launch_profile.rs,
+/// `OFFER_PREBUILT`), downloads that package from the third party hosting it (never from the
+/// launcher), checks its SHA-256 and unpacks only its `shader-replace` folder into the
+/// launcher's folder for the build. The folder found, or why there is none.
+fn ensure_replacements(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    profile: &crate::launch_profile::Profile,
+    exe: &Path,
+) -> Result<PathBuf, NoReplacements> {
+    let others = replacement_places(&p.repo, profile);
+    let found = profile.replacements_for(exe, &others);
+    if let Some(found) = found
+        .as_ref()
+        .filter(|dir| crate::launch_profile::has_compiled_replacements(dir))
+    {
+        return Ok(found.clone());
+    }
+    let (Some(prebuilt), Some(dest)) = (profile.offered_prebuilt(), others.last()) else {
+        return Err(NoReplacements::Missing(format!(
+            "{} has no compiled replacement shaders, and no package to take them from",
+            profile.id
+        )));
+    };
+    if !cfg!(windows) {
+        return Err(NoReplacements::Missing(format!(
+            "{} is for Windows",
+            prebuilt.asset
+        )));
+    }
+    stage(
+        job,
+        ctx,
+        msg_str!("Downloading the author's ready-made package"),
+    );
+    let url = prebuilt.url();
+    job.lock().unwrap().log.push(format!(
+        "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by VILauncher), checked against its SHA-256.",
+        prebuilt.asset, prebuilt.tag
+    ));
+    let downloads = target_dir(&p.repo).join("download");
+    std::fs::create_dir_all(&downloads)
+        .map_err(|error| NoReplacements::Download(error.to_string()))?;
+    let file = downloads.join(prebuilt.asset);
+    let result = (|| {
+        let response = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(30))
+            .timeout_read(std::time::Duration::from_secs(120))
+            .user_agent(crate::brand::USER_AGENT)
+            .build()
+            .get(&url)
+            .call()
+            .map_err(|error| {
+                NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
+            })?;
+        let digest = release::save(
+            response,
+            prebuilt.asset,
+            None,
+            4 * 1024 * 1024 * 1024,
+            &file,
+            &|line| {
+                job.lock().unwrap().log.push(line);
+                ctx.request_repaint();
+            },
+        )
+        .map_err(NoReplacements::Download)?;
+        if !crate::launch_profile::checksum_matches(prebuilt, &digest) {
+            return Err(NoReplacements::Checksum(format!(
+                "{} does not match its SHA-256 checksum (expected {}, got {digest}), so it was not used",
+                prebuilt.asset, prebuilt.sha256
+            )));
+        }
+        crate::launch_profile::install_replacements(prebuilt, &file, &digest, dest)
+            .map_err(NoReplacements::Missing)
+    })();
+    let _ = std::fs::remove_file(&file);
+    let count = result?;
+    job.lock().unwrap().log.push(format!(
+        "Put {count} files of the package's compiled replacement shaders in {}.",
+        dest.display()
+    ));
+    Ok(dest.clone())
+}
+
+/// Why a launch profile's program has no compiled replacement shaders (`ensure_replacements`);
+/// each holds the English reason for the log.
+#[derive(Debug)]
+enum NoReplacements {
+    /// None was found and none could be taken from a package.
+    Missing(String),
+    /// The author's package could not be downloaded.
+    Download(String),
+    /// The package downloaded is not the one in the table (its SHA-256 differs).
+    Checksum(String),
+}
+
+impl NoReplacements {
+    fn reason(&self) -> &str {
+        match self {
+            Self::Missing(reason) | Self::Download(reason) | Self::Checksum(reason) => reason,
+        }
+    }
+
+    /// The plain explanation Play stops with.
+    fn explain(&self) -> String {
+        match self {
+            Self::Missing(_) => msg!("This build has no compiled replacement shaders (its shader-replace folder), so the game cannot start. The build makes them from the project's shaders folder with the shader compiler from the Windows SDK. Press Fix and verify, then Update to build it again. If its source has no shaders folder, only the project's makers can provide them."),
+            Self::Download(_) => msg!("This build has no compiled replacement shaders, so the launcher tried to download them in their author's ready-made package, and the download failed. The game cannot start without them. Check the internet connection, then press Play again."),
+            Self::Checksum(_) => msg!("This build has no compiled replacement shaders, so the launcher downloaded them in their author's ready-made package, but the file was not the expected one (its checksum differs), so it was not used. The game cannot start without them. Try again later; if it keeps happening, the launcher needs an update."),
+        }
+    }
+}
+
+/// The version a build is: its release's tag when it was installed from one, else the commit
+/// (or tag) it was built from.
+fn installed_version(repo: &str) -> Option<String> {
+    release::read(&target_dir(repo))
+        .filter(|r| r.kind != release::Kind::Repo)
+        .map(|r| r.tag)
+        .or_else(|| std::fs::read_to_string(built_file(repo)).ok())
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// Where a launch profile's compiled replacement shaders may be besides the program's own
+/// places: the launcher's target folder for the build, where `place_build_outputs` copies
+/// them, the source's own `target`, where its build script writes them (CNF's
+/// `target\shader-replace`, #375), and last where `ensure_replacements` unpacks the
+/// author's package's (kept apart, so a sync of the build's own never empties it). The program looks only beside itself and two folders up
+/// (`<install>\target\shader-replace`, shared by every build), so the launcher names the
+/// folder it found in the profile's variable.
+fn replacement_places(repo: &str, profile: &crate::launch_profile::Profile) -> Vec<PathBuf> {
+    let Some((_, folder)) = profile.replacements else {
+        return Vec::new();
+    };
+    let source = repo_dir(repo);
+    let source = cargo_workspace(&source).unwrap_or(source);
+    vec![
+        target_dir(repo).join(folder),
+        source.join("target").join(folder),
+        target_dir(repo).join("package").join(folder),
+    ]
+}
+
+/// The command for a runtime with a launch profile (launch_profile.rs, after XSEmu's larp
+/// runner): its caches emptied when the version changed, a note when its first run will make
+/// every pipeline, then the start its own launch script makes.
+#[allow(clippy::too_many_arguments)]
+fn profile_command(
+    job: &Arc<Mutex<Job>>,
+    profile: &crate::launch_profile::Profile,
+    l: &Launch,
+    exe: &Path,
+    replacements: &[PathBuf],
+    cache: &Path,
+    data: &Path,
+    version: Option<&str>,
+) -> Command {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    // `cache` is the launcher's own cache folder for this build (`run_cache`), never a driver's.
+    if let Some(version) = version {
+        match profile.clear_for_version(cache, version) {
+            Ok(cleared) if !cleared.is_empty() => say(format!(
+                "A new version of {}: emptied its old translated shaders and pipelines in {}.",
+                profile.id,
+                cache.display()
+            )),
+            Ok(_) => {}
+            Err(error) => say(format!("Could not empty the old version's caches: {error}")),
+        }
+    }
+    if profile.first_run(cache) {
+        say("First run of this build: it holds the game at its menu, with a count across the top, while it makes about 58,000 pipelines (minutes to an hour, depending on the processor). Later runs reuse them, so keep the cache.".to_owned());
+    }
+    let folders = crate::launch_profile::Folders {
+        cache,
+        data,
+        replacements,
+    };
+    let _ = std::fs::create_dir_all(cache);
+    let _ = std::fs::create_dir_all(data);
+    say(format!(
+        "Starting {} as its own launch script does (launch profile {}).",
+        exe.display(),
+        profile.id
+    ));
+    profile.command(
+        exe,
+        &l.game_dir.join(EXE_NAME),
+        l.series_s,
+        l.graphics.runtime,
+        &folders,
+        &l.extra,
+        &l.args,
+    )
+}
+
+/// On a PC with more than one graphics chip (a laptop's processor graphics and its card),
+/// asks the system to run the program about to start on the fast one, when the player has
+/// not chosen for it (platform's `prefer_high_performance_gpu`; #381: started on Intel's
+/// graphics, the game failed). Only a program the launcher installed, in its target folder.
+fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
+    if l.hardware.gpus.len() < 2 || !exe.starts_with(target_dir(&p.repo)) {
+        return;
+    }
+    let line = match crate::platform::prefer_high_performance_gpu(exe) {
+        Ok(false) => return,
+        Ok(true) => "This PC has more than one graphics chip: set Windows' graphics choice for this program to High performance (Settings, System, Display, Graphics changes it).".to_owned(),
+        Err(error) => format!("Could not set the program's graphics choice: {error}"),
+    };
+    job.lock().unwrap().log.push(line);
+}
+
+/// The log's line for a warm-up that failed before Play: the reason without its own full
+/// stop, so the sentence ends with one.
+fn warm_up_failed_line(reason: &str) -> String {
+    let reason = reason.trim().trim_end_matches('.');
+    format!("Warm-up failed: {reason}. Starting the game anyway.")
+}
+
+#[cfg(test)]
+#[test]
+fn a_failed_warm_up_is_logged_with_one_full_stop() {
+    for reason in [
+        "this build offers neither translate --cache nor shaders for shader warm-up",
+        "This build offers neither translate --cache nor shaders for shader warm-up.",
+    ] {
+        let line = warm_up_failed_line(reason);
+        assert!(!line.contains(".."), "{line}");
+        assert!(
+            line.ends_with("warm-up. Starting the game anyway."),
+            "{line}"
+        );
+    }
+}
+
 /// Fills the same shader cache as Play, using the commands the installed fork exposes.
 fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(), String> {
+    place_build_outputs(job, p);
+    if let Some(profile) = project_exe(p)
+        .ok()
+        .and_then(|exe| crate::launch_profile::for_program(&exe))
+    {
+        return Err(format!(
+            "{} makes its shaders and pipelines itself on its first run, so the launcher's warm-up is not used for it",
+            profile.id
+        ));
+    }
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
     let files: Vec<PathBuf> = WARM_FILES
         .iter()
@@ -6676,7 +6997,7 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
         shaders.arg("shaders");
     } else {
         return Err(
-            "This build offers neither translate --cache nor shaders for shader warm-up.".into(),
+            "this build offers neither translate --cache nor shaders for shader warm-up".into(),
         );
     }
     shaders.args(&files);
@@ -8758,6 +9079,7 @@ fn play(
             switches: l.extra.clone(),
             agility: None,
         }));
+    place_build_outputs(job, p);
     let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
     if fork_run {
@@ -8769,6 +9091,7 @@ fn play(
         let raw = standalone_program(p)?;
         // A `.app` runs its own program; anything else is checked first.
         let (exe, dir) = crate::platform::program_for(&runnable(raw)?);
+        prefer_main_gpu(job, p, l, &exe);
         let mut command = Command::new(&exe);
         if let Some(dir) = dir {
             command.current_dir(dir);
@@ -8827,6 +9150,33 @@ fn play(
         return result;
     }
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
+    prefer_main_gpu(job, p, l, &exe);
+    // A runtime with its own launch profile (larp): started as its own launch script does.
+    let profile = crate::launch_profile::for_program(&exe);
+    let version = installed_version(&p.repo);
+    if let Some(profile) = profile {
+        if version.as_deref().is_some_and(|v| profile.is_broken(v)) {
+            return Err(msg!(
+                "This version of the build is known to be broken, so Play is stopped. Press Update to install a fixed one."
+            ));
+        }
+        // Without its compiled replacement shaders the runtime stops at once with its own
+        // "no replacement shaders" error (#375): say what is missing instead.
+        // The author's package's, when the build made none (launch_profile.rs, OFFER_PREBUILT).
+        if profile.replacements.is_some() {
+            if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
+                let others = replacement_places(&p.repo, profile);
+                let looked: Vec<String> = others.iter().map(|d| d.display().to_string()).collect();
+                job.lock().unwrap().log.push(format!(
+                    "{}. Looked beside {}, two folders up, and at {}.",
+                    error.reason(),
+                    exe.display(),
+                    looked.join(", ")
+                ));
+                return Err(error.explain());
+            }
+        }
+    }
     // Quick known problems are repaired and checked before the game starts; one that cannot
     // be repaired stops the launch here, rather than starting a game that will fail. Heavy ones
     // (a tool install, a rebuild) are left to Fix and verify.
@@ -8850,15 +9200,13 @@ fn play(
         // Measured from here: 0 when nothing needed preparing.
         telemetry.add_shader_prep(0.0);
     }
-    if l.warm_first {
+    // A profile's runtime makes its pipelines itself, on its first run.
+    if l.warm_first && profile.is_none() {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
                 return Err("stopped".into());
             }
-            job.lock()
-                .unwrap()
-                .log
-                .push(format!("Warm-up failed: {e}. Starting the game anyway."));
+            job.lock().unwrap().log.push(warm_up_failed_line(&e));
         }
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
@@ -8873,7 +9221,9 @@ fn play(
     };
     // A build whose own `play` applies the F1 menu's saved choices is started through it: through
     // `run`, those choices would never apply, and its "save and restart" could not restart.
-    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+    let native = match victory_help(&exe, "play")
+        .filter(|help| profile.is_none() && has_native_play(help))
+    {
         None => None,
         Some(help) => match native_nvidia_args(l, &help) {
             Ok((args, notes)) => {
@@ -8893,7 +9243,21 @@ fn play(
     // variable (play.rs's KEPT). The launcher's F1 watcher, which closes the game whenever the
     // menu's file changes, would close it at every F1 change, even one applied at once.
     let native_start = native.is_some();
-    let mut c = if let Some(command) = native {
+    let project_data = project_data(&p.repo);
+    let data = saves::prepare(&project_data, choice)
+        .map_err(|error| format!("Could not prepare saves: {error}"))?;
+    let mut c = if let Some(profile) = profile {
+        profile_command(
+            job,
+            profile,
+            l,
+            &exe,
+            &replacement_places(&p.repo, profile),
+            &cache,
+            &data,
+            version.as_deref(),
+        )
+    } else if let Some(command) = native {
         job.lock()
             .unwrap()
             .log
@@ -8921,10 +9285,7 @@ fn play(
         victory_env(&mut command, p, l);
         command
     };
-    let project_data = project_data(&p.repo);
-    let data = saves::prepare(&project_data, choice)
-        .map_err(|error| format!("Could not prepare saves: {error}"))?;
-    if data != project_data {
+    if data != project_data && profile.is_none() {
         c.env("VICTORY_DATA_DIR", data);
     }
     let fullscreen = l.fullscreen;
@@ -8951,7 +9312,10 @@ fn play(
             job.lock().unwrap().pid == Some(pid)
         });
     };
-    let result = if native_start {
+    let result = if profile.is_some() {
+        // Not the F1 watcher: a profile's runtime has its own menu.
+        run_with(job, ctx, &mut c, spawned)
+    } else if native_start {
         let result = run_with(job, ctx, &mut c, spawned);
         // The build applied the F1 menu's choices itself: the session record reads them back,
         // from the file its `play` reads (`victory-settings.txt`), else Neptune's menu file.

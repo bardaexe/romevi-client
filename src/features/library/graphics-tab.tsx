@@ -28,11 +28,28 @@ const CONSOLES = [
 
 export function GraphicsTab({ project: p }: { project: Project }) {
   const t = useT()
-  if (p.standalone) {
+  if (p.standalone && !p.launch_profile) {
     return <p className="text-body text-fg-3">{t("library.graphics.standalone")}</p>
   }
   const g = p.launch.graphics
   const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
+  // A build with its own launch profile (larp) takes only the console and its own options.
+  if (p.launch_profile) {
+    return (
+      <div className="max-w-[760px] space-y-8">
+        <Group>
+          <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+            <Switch
+              checked={!p.launch.graphics_override}
+              onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+              aria-label={t("library.graphics.useDefaults")}
+            />
+          </Row>
+        </Group>
+        <RuntimeGroup graphics={g} onChange={set} console />
+      </div>
+    )
+  }
   return (
     <div className="max-w-[760px] space-y-8">
       <Group>
@@ -53,6 +70,44 @@ export function GraphicsTab({ project: p }: { project: Project }) {
       </Group>
       <GraphicsGroups graphics={g} onChange={set} />
     </div>
+  )
+}
+
+/** Frame rates offered besides Default (src-tauri/src/launch_profile.rs, FRAME_RATES). */
+const FRAME_RATES = [30, 40, 60] as const
+/** The frame rate a launch profile sets for Default. */
+const DEFAULT_FRAME_RATE = 60
+
+/** A launch profile's options (larp's start), shared by a project and the defaults in Settings. */
+export function RuntimeGroup({ graphics: g, onChange, console = false }: { graphics: Graphics; onChange(g: Graphics): void; console?: boolean }) {
+  const t = useT()
+  const r = g.runtime
+  const rates = [
+    { value: "default", label: t("library.graphics.frameRateDefault", { fps: DEFAULT_FRAME_RATE }) },
+    ...FRAME_RATES.map((fps) => ({ value: String(fps), label: String(fps) })),
+  ]
+  return (
+    <Group title={t("library.graphics.runtime")} description={t("library.graphics.runtimeHint")}>
+      {console && (
+        <Row label={t("library.graphics.console")} hint={t("library.graphics.consoleHint")}>
+          <Select label={t("library.graphics.console")} value={g.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => onChange({ ...g, series_s: v === "s" })} />
+        </Row>
+      )}
+      <Row label={t("library.graphics.frameRate")} hint={t("library.graphics.frameRateHint")}>
+        <Select
+          label={t("library.graphics.frameRate")}
+          value={r.frame_rate === null ? "default" : String(r.frame_rate)}
+          options={rates}
+          onChange={(v) => onChange({ ...g, runtime: { ...r, frame_rate: v === "default" ? null : Number(v) } })}
+        />
+      </Row>
+      <Row label={t("library.graphics.streamBudget")} hint={t("library.graphics.streamBudgetHint")}>
+        <Switch checked={r.stream_budget} onCheckedChange={(stream_budget) => onChange({ ...g, runtime: { ...r, stream_budget } })} aria-label={t("library.graphics.streamBudget")} />
+      </Row>
+      <Row label={t("library.graphics.skipIntro")} hint={t("library.graphics.skipIntroHint")}>
+        <Switch checked={r.skip_intro} onCheckedChange={(skip_intro) => onChange({ ...g, runtime: { ...r, skip_intro } })} aria-label={t("library.graphics.skipIntro")} />
+      </Row>
+    </Group>
   )
 }
 

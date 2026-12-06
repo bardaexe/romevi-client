@@ -6,6 +6,13 @@ The release notes for each tag are taken from the section for that version.
 
 ### New
 - **Progress for long jobs:** Install, Update, the build and the shader warm-up show how far they are, as a thin bar and a count ("Building · 120 of 340", "Downloading · 42%"), read from git's, Cargo's and the warm-up's own output. When a tool gives no total the bar keeps moving with the count alone. The parsers are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/ProgressParsers.cpp.
+- **larp (CNF) starts the way its own launch script starts it:** a launch profile chosen by the program's name (`larp.exe`) clears every `LARP_` variable but its own, keeps its cache and data in the launcher's folders so they outlive updates, and passes the console, frame rate, a lower stream budget and Skip intro videos, which its Graphics tab offers. The first run says it holds the game at its menu while it makes about 58,000 pipelines; a new version empties only the caches it cannot reuse. Versions known broken are refused with Update offered. When the source build makes no compiled replacement shaders, they are taken from the author's own ready-made package: downloaded from the third party that hosts it (never from VILauncher), checked against its SHA-256, and only its `shader-replace` folder unpacked; the Play log says what is downloaded and from where. Adapted from XSEmu's larp runner (zortos293/XSEmu v0.5.3).
+- **Laptops start the game on their fast graphics chip (#381, #384, #386):** on a PC with more than one graphics chip, Play sets Windows' graphics choice for the build's program to High performance, unless you chose one yourself.
+
+### Fixed
+- **No replacement shaders (#375, #376, #381, #382, #383, #385, #386, #388, #389):** what a build script writes into the source's own `target` folder (CNF's compiled replacement shaders) is now put where the program looks for it. A build that still has none takes them from the author's package (above); if that download or its checksum fails, Play stops with a plain explanation of what is missing.
+- **Shader code that does not compile (#377):** the error says it is the project's own `.hlsl` code, which the launcher cannot change.
+- **"Warm-up failed: …." no longer ends with two full stops.**
 
 ## 2.2.1
 

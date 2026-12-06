@@ -13,6 +13,16 @@ export interface Graphics {
   fullscreen: boolean
   output: OutputResolution
   memory: MemorySaver
+  /** A launch profile's options (src-tauri/src/launch_profile.rs): larp's. Other builds ignore them. */
+  runtime: RuntimeOptions
+}
+
+/** How a build with a launch profile (larp) is started. */
+export interface RuntimeOptions {
+  /** Frames a second; null for the profile's default (60). */
+  frame_rate: number | null
+  stream_budget: boolean
+  skip_intro: boolean
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -274,6 +284,8 @@ export interface Project {
   own_launcher: { name: string; ready: boolean } | null
   standalone: boolean
   runnable: boolean
+  /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
+  launch_profile: string | null
   activity: {
     updated_ago: string
     /** Only how long ago ("3 days ago"), for a row already labelled Updated. */

@@ -7,7 +7,7 @@ import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Input, Textarea } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { GraphicsGroups } from "@/features/library/graphics-tab"
+import { GraphicsGroups, RuntimeGroup } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
@@ -139,6 +139,9 @@ export function SettingsView() {
     graphics: () => (
       <>
         <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        {[...snap.custom, ...snap.list.items].some((p) => p.launch_profile) && (
+          <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        )}
         <Group
           title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
           description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
