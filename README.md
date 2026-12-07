@@ -67,9 +67,20 @@ Get these from [Releases](https://github.com/dazacode/vilauncher/releases/latest
 
 - **Windows:** `VILauncher.exe` (portable) or the installer.
 - **macOS:** the `.dmg` (universal: Apple silicon and Intel). Drag VILauncher to Applications. Gatekeeper and checking the download: [docs/MACOS.md](docs/MACOS.md).
-- **Linux:** the AppImage or the `.deb`.
+- **Linux:** the AppImage, the `.deb` (Debian, Ubuntu, Mint) or the `.rpm` (Fedora).
 
-On Windows and macOS the launcher checks for its own updates at start and replaces itself (the portable exe, or the whole app on macOS) after verifying the download's SHA-256 digest. On Linux, update from Releases.
+Or install it with a package manager:
+
+| System | Command |
+| --- | --- |
+| Windows (Scoop) | `scoop bucket add vilauncher https://github.com/dazacode/vilauncher` then `scoop install vilauncher/vilauncher` |
+| macOS (Homebrew) | `brew tap dazacode/vilauncher https://github.com/dazacode/vilauncher` then `brew install --cask dazacode/vilauncher/vilauncher` |
+| Debian, Ubuntu | `sudo apt install ./VILauncher_<version>_amd64.deb` |
+| Fedora | `sudo dnf install ./VILauncher-<version>-1.x86_64.rpm` |
+
+How each one is kept up to date: [docs/PACKAGES.md](docs/PACKAGES.md).
+
+On Windows and macOS the launcher checks for its own updates at start and replaces itself (the portable exe, or the whole app on macOS) after verifying the download's SHA-256 digest. On Linux, update from Releases or with the package manager you installed it with.
 
 Prebuilt builds in the list are Windows programs. On macOS and Linux you can install them, but running one needs a compatibility runner; Rust projects build and run natively.
 
@@ -79,7 +90,7 @@ A signed release verifies with `Get-AuthenticodeSignature` (signer: VIPortLive t
 
 ### Linux
 
-The launcher runs natively on Linux. Use the **AppImage** (`VILauncher_<version>_amd64.AppImage`) or the **.deb** from the same release page:
+The launcher runs natively on Linux. Use the **AppImage** (`VILauncher_<version>_amd64.AppImage`), the **.deb** or the **.rpm** from the same release page:
 
 ```sh
 chmod +x VILauncher_*_amd64.AppImage
