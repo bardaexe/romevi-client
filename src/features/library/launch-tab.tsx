@@ -13,6 +13,7 @@ import { copyText, pickFile, saveFile } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { run, useStore } from "@/lib/store"
 import type { AddonView, Project } from "@/lib/types"
+import { SwitchGuideRows } from "./switch-guide"
 
 export function LaunchTab({ project: p }: { project: Project }) {
   const t = useT()
@@ -94,6 +95,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
               <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_switches", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
             )}
           </Row>
+          <SwitchGuideRows project={p} text={switches} onChange={setSwitches} />
         </Group>
       )}
       {p.kind === "git" && !p.standalone && <Addons project={p} />}

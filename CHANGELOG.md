@@ -2,6 +2,12 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **What your switches do:** for a build that ships its own list of launch switches (KLBF Lab's `docs/klbf/launch-options.json`, also read from a release's `KLBF Lab` folder), the Launch tab explains each switch you typed in one line (what it does, and whether it is safe, experimental or for bug hunting), says when a name is not in the build's list, and *Browse* opens the whole list to search by name, what it does or category and add a switch with one click. Bug-hunting switches stay hidden until you ask. The list is the build's own text, shown as it is; nothing in it is run. Adapted from KLBF Lab (PastiiJay/klbf-lab, GPL-3.0).
+- **Switches for 8 GB cards:** on a card with 8 GB of video memory or less, the Launch tab suggests KLBF Lab's 8 GB safe mode (`KLBF_8GB_SAFE=1`) and lighter textures (`VICTORY_TEXTURE_MIP_DROP=1`) when the build lists them. Nothing is turned on until you press Add.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
