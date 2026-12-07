@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
@@ -18,7 +19,7 @@ import {
   withMode,
 } from "@/lib/format"
 import { run, useStore } from "@/lib/store"
-import type { Graphics, Project } from "@/lib/types"
+import type { Graphics, Project, RuntimeControls } from "@/lib/types"
 
 /** The console profiles: product names, the same in every language. */
 const CONSOLES = [
@@ -46,7 +47,7 @@ export function GraphicsTab({ project: p }: { project: Project }) {
             />
           </Row>
         </Group>
-        <RuntimeGroup graphics={g} onChange={set} console />
+        <RuntimeGroup graphics={g} onChange={set} console repo={p.installed ? p.repo : undefined} />
       </div>
     )
   }
@@ -78,10 +79,32 @@ const FRAME_RATES = [30, 40, 60] as const
 /** The frame rate a launch profile sets for Default. */
 const DEFAULT_FRAME_RATE = 60
 
-/** A launch profile's options (larp's start), shared by a project and the defaults in Settings. */
-export function RuntimeGroup({ graphics: g, onChange, console = false }: { graphics: Graphics; onChange(g: Graphics): void; console?: boolean }) {
+/** The controls choices (src-tauri/src/launch_profile.rs, Controls). */
+const CONTROLS: RuntimeControls[] = ["auto", "keyboard", "xbox", "playstation"]
+
+/** The NVIDIA shader heap larp's setup guide gives a card (launch_profile.rs, shader_heap_mb). */
+function shaderHeapMb(vram: number | null): number {
+  return vram !== null && vram >= 11 ? 2048 : 1024
+}
+
+/**
+ * A launch profile's options (larp's start), shared by a project and the defaults in Settings.
+ * `repo`: an installed project, which also offers the NVIDIA shader heap on Windows.
+ */
+export function RuntimeGroup({ graphics: g, onChange, console = false, repo }: { graphics: Graphics; onChange(g: Graphics): void; console?: boolean; repo?: string }) {
   const t = useT()
   const r = g.runtime
+  const windows = useStore((s) => s.snap?.brand.platform === "windows")
+  const nvidia = useStore((s) => s.snap?.system?.gpus.find((gpu) => gpu.vendor === "NVIDIA") ?? null)
+  const specVram = useStore((s) => s.snap?.settings.spec_vram_gb ?? null)
+  const busy = useStore((s) => !!s.snap && (s.snap.job.running || s.snap.active_builds > 0))
+  const heapMb = shaderHeapMb(specVram ?? nvidia?.vram_gb ?? null)
+  const controlsLabel: Record<RuntimeControls, string> = {
+    auto: t("library.graphics.controlsAuto"),
+    keyboard: t("library.graphics.controlsKeyboard"),
+    xbox: t("library.graphics.controlsXbox"),
+    playstation: t("library.graphics.controlsPlayStation"),
+  }
   const rates = [
     { value: "default", label: t("library.graphics.frameRateDefault", { fps: DEFAULT_FRAME_RATE }) },
     ...FRAME_RATES.map((fps) => ({ value: String(fps), label: String(fps) })),
@@ -107,6 +130,21 @@ export function RuntimeGroup({ graphics: g, onChange, console = false }: { graph
       <Row label={t("library.graphics.skipIntro")} hint={t("library.graphics.skipIntroHint")}>
         <Switch checked={r.skip_intro} onCheckedChange={(skip_intro) => onChange({ ...g, runtime: { ...r, skip_intro } })} aria-label={t("library.graphics.skipIntro")} />
       </Row>
+      <Row label={t("library.graphics.controls")} hint={t("library.graphics.controlsHint")}>
+        <Select
+          label={t("library.graphics.controls")}
+          value={r.controls ?? "auto"}
+          options={CONTROLS.map((value) => ({ value, label: controlsLabel[value] }))}
+          onChange={(v) => onChange({ ...g, runtime: { ...r, controls: v as RuntimeControls } })}
+        />
+      </Row>
+      {repo && windows && nvidia && (
+        <Row label={t("library.graphics.shaderHeap")} hint={t("library.graphics.shaderHeapHint", { mb: heapMb })}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ type: "set_shader_heap", repo })}>
+            {t("library.graphics.shaderHeapSet")}
+          </Button>
+        </Row>
+      )}
     </Group>
   )
 }

@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **larp: controls, a stream budget that fits the card, and the NVIDIA shader heap:** the larp Graphics tab has *Controls* (Automatic, Keyboard and mouse, Xbox controller, PlayStation controller), which sets the input mode and button icons the way larp's own launchers pair them (keyboard and mouse also turns on the direct mouse camera and keyboard driving; the PlayStation choice turns on the adaptive triggers). Your own `LARP_` switches still win. *Lower stream budget* now picks its size from the card's video memory, as larp's setup guide does: 1500 MB on 6 GB, 2500 MB on 8–10 GB, 3000 MB on 12 GB or more (2000 MB when the launcher does not know). On Windows with an NVIDIA card, *NVIDIA shader heap* runs the build's own `nv-profile --mb 2048` (1024 below 12 GB) through Windows' administrator prompt, then reads the setting back into the log: the driver's default heap fills right after the loading screen and the game stops with 0x887A0005. A build without `nv-profile` is told so. Adapted from larp's launchers and setup guide (larpcity/larp, GPL-3.0-or-later), `docs/launchers/*.bat` and `docs/setup-and-quickstart.md`.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).

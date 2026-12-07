@@ -71,7 +71,7 @@ const graphics: Graphics = {
   fullscreen: false,
   output: "Default",
   memory: "Normal",
-  runtime: { frame_rate: null, stream_budget: false, skip_intro: true },
+  runtime: { frame_rate: null, stream_budget: false, skip_intro: true, controls: "auto" },
 }
 
 /** The Developer section's tools, as dev_tools.rs lists them on Windows. */
@@ -600,6 +600,19 @@ async function act(a: Action): Promise<unknown> {
         state.job = null
         changed()
       })
+      break
+    case "set_shader_heap":
+      state.job = { repo: a.repo, stage: "Setting the NVIDIA shader heap" }
+      state.log = [
+        "== Setting the NVIDIA shader heap",
+        "Setting the NVIDIA driver's shader heap for C:\\Users\\player\\AppData\\Local\\VILauncher\\target\\larp\\release\\larp.exe to 2048 MB (larp.exe nv-profile --mb 2048), through Windows' administrator prompt.",
+        "nv-profile: shader heap for larp.exe is 2048 MiB (profile \"Larp (shader heap)\")",
+        "The NVIDIA shader heap for C:\\Users\\player\\AppData\\Local\\VILauncher\\target\\larp\\release\\larp.exe is set to 2048 MB.",
+      ]
+      setTimeout(() => {
+        state.job = { repo: a.repo, stage: "NVIDIA shader heap set" }
+        changed()
+      }, 1200)
       break
     case "clear_shader_cache":
       state.job = { repo: a.repo, stage: "Clearing the shader cache" }

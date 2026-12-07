@@ -328,5 +328,13 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "此版本需要微软的 d3dcompiler_47.dll 才能通过 Proton 运行，但未找到。请将你自己的 d3dcompiler_47.dll 放到 {folder}，然后再按一次“开始游戏”。",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "首次通过 Proton 启动：着色器会在游戏加载时转换，因此这次启动可能需要几分钟。之后的启动会复用它们。",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "此项目的代码使用了仅限 Windows 的库（windows_sys），因此无法在 Linux 上编译。启动器会将 VIctory 项目编译为 Windows 程序并通过 Proton 运行，但此项目不是 VIctory 版本。",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。"
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。",
+  "NVIDIA shader heap set": "已设置 NVIDIA 着色器堆",
+  "Setting the NVIDIA shader heap failed (see the log)": "设置 NVIDIA 着色器堆失败（见日志）",
+  "Setting the NVIDIA shader heap": "正在设置 NVIDIA 着色器堆",
+  "The NVIDIA shader heap is set on Windows only.": "NVIDIA 着色器堆只能在 Windows 上设置。",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "这台电脑没有 NVIDIA 显卡，因此没有可设置的 NVIDIA 着色器堆。",
+  "This build has no command that sets the NVIDIA shader heap.": "这个版本没有设置 NVIDIA 着色器堆的命令。",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "这个 larp 版本没有用于设置 NVIDIA 着色器堆的 nv-profile 命令。请更新到较新的版本后再试。",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "设置 NVIDIA 着色器堆需要管理员权限，而 Windows 的提示选择了“否”，因此没有做任何更改。"
 }

@@ -23,7 +23,11 @@ export interface RuntimeOptions {
   frame_rate: number | null
   stream_budget: boolean
   skip_intro: boolean
+  /** What the player plays with: the input mode and button prompts larp's own launchers pair. */
+  controls: RuntimeControls
 }
+
+export type RuntimeControls = "auto" | "keyboard" | "xbox" | "playstation"
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
 export interface ControllerControl {
@@ -803,6 +807,7 @@ export type Action =
   | { type: "open_own_launcher"; repo: string }
   | { type: "fix"; repo: string }
   | { type: "clear_shader_cache"; repo: string }
+  | { type: "set_shader_heap"; repo: string }
   | { type: "rollback"; repo: string }
   | { type: "install_version"; repo: string; version: string }
   | { type: "set_update_warning"; show: boolean }
