@@ -148,14 +148,59 @@ fn is_wines_own(bytes: &[u8]) -> bool {
         .any(|mark| head.windows(mark.len()).any(|w| w == *mark))
 }
 
+/// Other Wine prefixes under `home` that may hold Microsoft's d3dcompiler_47.dll (#407): the
+/// default `~/.wine` (where `winetricks d3dcompiler_47` puts it), Lutris's `~/Games/*`, and
+/// every Steam game's Proton prefix (`steamapps/compatdata/*/pfx`), whose installers often
+/// bring it. Their `drive_c/windows/system32` folders that exist, at most [`MAX_PREFIXES`].
+pub(crate) fn other_system32s(home: &Path) -> Vec<PathBuf> {
+    let system32 = |prefix: PathBuf| prefix.join("drive_c").join("windows").join("system32");
+    let mut prefixes = vec![home.join(".wine")];
+    let children = |dir: PathBuf| {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        found.sort();
+        found
+    };
+    prefixes.extend(children(home.join("Games")));
+    for root in steam_roots(home) {
+        prefixes.extend(
+            children(root.join("steamapps").join("compatdata"))
+                .into_iter()
+                .map(|game| game.join("pfx")),
+        );
+    }
+    let mut seen = Vec::new();
+    prefixes
+        .into_iter()
+        .map(system32)
+        .filter(|dir| dir.is_dir())
+        .filter(|dir| {
+            let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
+            let new = !seen.contains(&real);
+            seen.push(real);
+            new
+        })
+        .take(MAX_PREFIXES)
+        .collect()
+}
+
+/// How many other prefixes are searched for the compiler.
+const MAX_PREFIXES: usize = 400;
+
 /// Puts d3dcompiler_47.dll beside `exe` when it is not there: from the prefix's
-/// `drive_c/windows/system32` or the game folder, when one of them has Microsoft's copy.
-/// Ok(Some(line)) when it copied one, Ok(None) when it was there, Err(the folder it must go
-/// in) when none was found. Nothing is downloaded.
+/// `drive_c/windows/system32`, the game folder, or `others` (more `system32` folders,
+/// [`other_system32s`]), the first that has Microsoft's copy. Ok(Some(line)) when it copied
+/// one, Ok(None) when it was there, Err(the folder it must go in) when none was found.
+/// Nothing is downloaded.
 pub(crate) fn place_d3dcompiler(
     exe: &Path,
     prefix: Option<&Path>,
     game_dir: &Path,
+    others: &[PathBuf],
 ) -> Result<Option<String>, PathBuf> {
     let Some(beside) = exe.parent() else {
         return Ok(None);
@@ -168,6 +213,7 @@ pub(crate) fn place_d3dcompiler(
         .iter()
         .map(PathBuf::as_path)
         .chain([game_dir])
+        .chain(others.iter().map(PathBuf::as_path))
         .filter_map(|dir| file_in(dir, D3DCOMPILER))
         .find(|file| std::fs::read(file).is_ok_and(|bytes| !is_wines_own(&bytes)));
     let Some(source) = source else {
@@ -179,6 +225,32 @@ pub(crate) fn place_d3dcompiler(
         source.display(),
         exe.display()
     )))
+}
+
+/// `overrides` with d3dcompiler_47 loaded from the player's copy when there is one, else Wine's
+/// own (`n,b` in place of `n`), for a PC that has no copy of Microsoft's (#407). The other
+/// names of the same entry keep their mode.
+pub(crate) fn allow_wines_d3dcompiler(overrides: &str) -> String {
+    overrides
+        .split(';')
+        .flat_map(|entry| {
+            let Some((names, mode)) = entry.split_once('=') else {
+                return vec![entry.to_owned()];
+            };
+            let is_compiler = |name: &&str| name.trim().eq_ignore_ascii_case("d3dcompiler_47");
+            if mode.trim() != "n" || !names.split(',').any(|name| is_compiler(&name)) {
+                return vec![entry.to_owned()];
+            }
+            let rest: Vec<&str> = names.split(',').filter(|name| !is_compiler(name)).collect();
+            let mut out = Vec::new();
+            if !rest.is_empty() {
+                out.push(format!("{}={mode}", rest.join(",")));
+            }
+            out.push("d3dcompiler_47=n,b".to_owned());
+            out
+        })
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 #[cfg(test)]
@@ -266,7 +338,7 @@ mod tests {
         std::fs::write(&exe, b"MZ").unwrap();
         // Nowhere: the folder it must go in.
         assert_eq!(
-            place_d3dcompiler(&exe, Some(&prefix), &game),
+            place_d3dcompiler(&exe, Some(&prefix), &game, &[]),
             Err(build.clone())
         );
         // Wine's own copy in the prefix does not count.
@@ -274,20 +346,62 @@ mod tests {
         wine.extend_from_slice(b"Wine builtin DLL");
         std::fs::write(system32.join(D3DCOMPILER), &wine).unwrap();
         assert_eq!(
-            place_d3dcompiler(&exe, Some(&prefix), &game),
+            place_d3dcompiler(&exe, Some(&prefix), &game, &[]),
             Err(build.clone())
         );
         // Microsoft's in the game folder, under another case.
         std::fs::write(game.join("D3DCompiler_47.dll"), b"MZ microsoft").unwrap();
-        let copied = place_d3dcompiler(&exe, Some(&prefix), &game).unwrap();
+        let copied = place_d3dcompiler(&exe, Some(&prefix), &game, &[]).unwrap();
         assert!(copied.is_some_and(|line| line.starts_with("Copied d3dcompiler_47.dll")));
         assert_eq!(
             std::fs::read(build.join(D3DCOMPILER)).unwrap(),
             b"MZ microsoft"
         );
         // There now: nothing to do.
-        assert_eq!(place_d3dcompiler(&exe, Some(&prefix), &game), Ok(None));
+        assert_eq!(place_d3dcompiler(&exe, Some(&prefix), &game, &[]), Ok(None));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn without_microsofts_compiler_wines_own_is_allowed() {
+        assert_eq!(
+            allow_wines_d3dcompiler("d3d12=n;d3d12core=n;dxgi=n;d3d11=n;d3dcompiler_47=n"),
+            "d3d12=n;d3d12core=n;dxgi=n;d3d11=n;d3dcompiler_47=n,b"
+        );
+        assert_eq!(
+            allow_wines_d3dcompiler("d3d11,D3DCompiler_47=n;dxgi=b"),
+            "d3d11=n;d3dcompiler_47=n,b;dxgi=b"
+        );
+        assert_eq!(allow_wines_d3dcompiler("d3d12=n"), "d3d12=n");
+        assert!(!needs_own_d3dcompiler(&allow_wines_d3dcompiler(
+            "d3d11,d3dcompiler_47=n"
+        )));
+    }
+
+    #[test]
+    fn other_prefixes_are_searched_for_the_compiler() {
+        let home = temp("others");
+        let wine = home.join(".wine/drive_c/windows/system32");
+        let steam =
+            home.join(".local/share/Steam/steamapps/compatdata/1234/pfx/drive_c/windows/system32");
+        let lutris = home.join("Games/some-game/drive_c/windows/system32");
+        for dir in [&wine, &steam, &lutris] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        // A compatdata folder without a prefix yet is skipped.
+        std::fs::create_dir_all(home.join(".local/share/Steam/steamapps/compatdata/99")).unwrap();
+        let found = other_system32s(&home);
+        assert_eq!(found, [wine.clone(), lutris.clone(), steam.clone()]);
+        // Microsoft's copy in a Steam game's prefix is taken.
+        std::fs::write(steam.join(D3DCOMPILER), b"MZ microsoft").unwrap();
+        let build = home.join("build");
+        std::fs::create_dir_all(&build).unwrap();
+        let exe = build.join("victory.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        let copied = place_d3dcompiler(&exe, None, &home.join("no-game"), &found).unwrap();
+        assert!(copied.is_some_and(|line| line.starts_with("Copied d3dcompiler_47.dll")));
+        assert!(other_system32s(&home.join("nobody")).is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

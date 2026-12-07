@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### Fixed
+- **Linux: Play no longer stops when Microsoft's d3dcompiler_47.dll is missing (#407):** besides the game folder and the launcher's prefix, the launcher looks in your other Wine prefixes (`~/.wine`, Lutris's `~/Games`, every Steam game's Proton prefix) and copies Microsoft's copy from there. When none has it, the game starts with Wine's own compiler, and the Play log says how to get Microsoft's (`winetricks -q d3dcompiler_47`), since with Wine's the world can draw black (larpcity/larp's troubleshooting notes).
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).

@@ -9457,17 +9457,40 @@ fn prepare_linux_runner(
         None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
     }];
     crate::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
-    let overrides = c
+    // The overrides the launcher set (the preset's or its defaults), else the player's own.
+    let ours = c
         .get_envs()
         .find(|(key, _)| *key == "WINEDLLOVERRIDES")
         .and_then(|(_, value)| value)
-        .map(|value| value.to_string_lossy().into_owned())
+        .map(|value| value.to_string_lossy().into_owned());
+    let overrides = ours
+        .clone()
         .or_else(|| std::env::var("WINEDLLOVERRIDES").ok())
         .unwrap_or_default();
     if crate::proton::needs_own_d3dcompiler(&overrides) {
-        match crate::proton::place_d3dcompiler(exe, runner.prefix().as_deref(), &l.game_dir) {
+        let others = std::env::var_os("HOME")
+            .map(|home| crate::proton::other_system32s(Path::new(&home)))
+            .unwrap_or_default();
+        match crate::proton::place_d3dcompiler(
+            exe,
+            runner.prefix().as_deref(),
+            &l.game_dir,
+            &others,
+        ) {
             Ok(Some(line)) => lines.push(line),
             Ok(None) => {}
+            // No copy of Microsoft's on this PC (#407): with the launcher's own settings, play
+            // with Wine's compiler rather than not at all, and say where Microsoft's goes.
+            Err(folder) if ours.is_some() => {
+                c.env(
+                    "WINEDLLOVERRIDES",
+                    crate::proton::allow_wines_d3dcompiler(&overrides),
+                );
+                lines.push(format!(
+                    "Microsoft's d3dcompiler_47.dll was not found on this PC, so Wine's own is used. With it the world can draw black while menus show. To get Microsoft's, run `winetricks -q d3dcompiler_47` (it goes into ~/.wine, where the launcher finds it), or put your own copy in {}, then press Play again.",
+                    folder.display()
+                ));
+            }
             Err(folder) => {
                 job.lock().unwrap().log.extend(lines);
                 let folder = folder.display();
