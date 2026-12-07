@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### Fixed
+- **larp (CNF) crashes are named:** when larp stops, the launcher reads what the game's crash log (`crashes.log` in the build's data folder) gained during the run, and names larp's documented stops in plain words: a missing `ttdb_graphics.ttpf`, an unsupported output size, Series S at upscaler scale 1.0, a missing or renamed `appdata0.rpf`, a damaged `.rpf`, no usable audio output, and the title's 30-second watchdog. `WaterTarget: no host copy` points at the graphics chip and the card's memory, and a lost graphics device on an NVIDIA card names larp's `nv-profile` shader heap setting. Before Play, a game folder without `appdata0.rpf` (or with it renamed), or with `data	tdb` but no `graphics	tdb_graphics.ttpf`, is stopped with what to copy. Adapted from larpcity/larp (GPL-3.0-or-later), docs/troubleshooting-and-crashes.md and docs/setup-and-quickstart.md.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
