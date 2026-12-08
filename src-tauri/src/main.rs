@@ -22,6 +22,7 @@ mod dev_kit;
 mod dev_run;
 mod dev_tools;
 mod diagnose;
+mod discord;
 mod download;
 mod env_preset;
 mod fullscreen;
@@ -281,6 +282,7 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings_store::load());
+            discord::configure(app.saved.discord_presence);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(launcher::plain_start(std::env::args()));
             tauri_app.manage(Shared {

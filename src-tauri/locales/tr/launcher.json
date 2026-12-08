@@ -354,5 +354,8 @@
   "Could not download the Vice Mods VI setup: {error}": "Vice Mods VI kurulum dosyası indirilemedi: {error}",
   "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "İndirilen Vice Mods VI kurulum dosyası yayımlanan SHA-256 sağlama toplamıyla eşleşmiyor, bu yüzden başlatılmadı.",
   "Could not start {program}: {error}": "{program} başlatılamadı: {error}",
-  "Vice Mods VI is not installed on this PC.": "Vice Mods VI bu bilgisayarda kurulu değil."
+  "Vice Mods VI is not installed on this PC.": "Vice Mods VI bu bilgisayarda kurulu değil.",
+  "In the launcher": "Başlatıcıda",
+  "Playing {name}": "{name} oynuyor",
+  "Playing a custom build": "Özel bir sürüm oynuyor"
 }

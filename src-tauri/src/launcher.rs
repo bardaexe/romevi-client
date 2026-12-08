@@ -276,6 +276,9 @@ pub(crate) struct Saved {
     /// by default; the CLI and the agent tools refuse while it is off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     harness_on: bool,
+    /// Discord shows what the player is doing in the launcher (discord.rs). Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) discord_presence: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -3447,6 +3450,10 @@ impl App {
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
                 Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
             };
+            // The kinds that start the game (record_play_spawn): Discord is told it ended.
+            if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
+                crate::discord::stopped_playing();
+            }
             {
                 let mut j = job.lock().unwrap();
                 j.pid = None;
@@ -10005,6 +10012,11 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
             .play_stats
             .take()
             .map(|history| history.start(project_key(&p.repo)));
+        // Discord names only a listed project: a custom one may be a private repository.
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        crate::discord::playing((!p.custom).then_some(p.name.as_str()), since);
     }
 }
 

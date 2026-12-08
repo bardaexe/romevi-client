@@ -41,6 +41,12 @@ pub const MOD_CATALOG_REPO: &str = "https://github.com/dazacode/ViL-mods";
 pub const MOD_CATALOG_CONTRIBUTE: &str =
     "https://github.com/dazacode/ViL-mods/blob/main/CONTRIBUTING.md";
 
+/// The Discord application whose name shows as "Playing ..." on the player's profile, when they
+/// turn on Settings > General > "Show what I'm playing on Discord" (discord.rs). Paste the
+/// application ID from discord.com/developers/applications here. While it is empty the
+/// feature does nothing and its setting is hidden.
+pub const DISCORD_APP_ID: &str = "";
+
 /// The folder under the system's data folder: projects, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.

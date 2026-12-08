@@ -6,6 +6,7 @@
 // ?vicemods=missing · installed · downloading · failed: the Mods page's Vice Mods VI row (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
+// ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
@@ -149,6 +150,7 @@ const state = {
   harnessOn: false,
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
+  discordPresence: false,
   ingameBar: false,
   quitHotkey: "Alt+F4",
   controllerKeysOn: false,
@@ -283,7 +285,7 @@ function snapshot(): Snapshot {
     version: "0.1.0",
     locale,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform },
+    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,
@@ -355,6 +357,7 @@ function snapshot(): Snapshot {
             : null,
       },
       never_ask_share: state.neverAskShare,
+      discord_presence: state.discordPresence,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),
@@ -623,6 +626,9 @@ async function act(a: Action): Promise<unknown> {
     }
     case "set_never_ask_share":
       state.neverAskShare = a.value
+      break
+    case "set_discord_presence":
+      state.discordPresence = a.value
       break
     case "install_tools":
       state.toolsReady = true

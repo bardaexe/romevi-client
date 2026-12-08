@@ -354,5 +354,8 @@
   "Could not download the Vice Mods VI setup: {error}": "Das Setup von Vice Mods VI konnte nicht heruntergeladen werden: {error}",
   "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "Das heruntergeladene Setup von Vice Mods VI passt nicht zu seiner veröffentlichten SHA-256-Prüfsumme und wurde daher nicht gestartet.",
   "Could not start {program}: {error}": "{program} konnte nicht gestartet werden: {error}",
-  "Vice Mods VI is not installed on this PC.": "Vice Mods VI ist auf diesem PC nicht installiert."
+  "Vice Mods VI is not installed on this PC.": "Vice Mods VI ist auf diesem PC nicht installiert.",
+  "In the launcher": "Im Launcher",
+  "Playing {name}": "Spielt {name}",
+  "Playing a custom build": "Spielt einen eigenen Build"
 }

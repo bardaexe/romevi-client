@@ -354,5 +354,8 @@
   "Could not download the Vice Mods VI setup: {error}": "Nem sikerült letölteni a Vice Mods VI telepítőjét: {error}",
   "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "A letöltött Vice Mods VI telepítő nem egyezik a közzétett SHA-256 ellenőrzőösszegével, ezért nem indult el.",
   "Could not start {program}: {error}": "Nem sikerült elindítani: {program}: {error}",
-  "Vice Mods VI is not installed on this PC.": "A Vice Mods VI nincs telepítve ezen a gépen."
+  "Vice Mods VI is not installed on this PC.": "A Vice Mods VI nincs telepítve ezen a gépen.",
+  "In the launcher": "A launcherben",
+  "Playing {name}": "Játékban: {name}",
+  "Playing a custom build": "Egyéni buildet játszik"
 }

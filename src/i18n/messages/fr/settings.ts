@@ -79,6 +79,8 @@ export default {
     title: "Confidentialité",
     screenshot: "Mode capture d’écran",
     screenshotHint: "Affiche des noms d’exemple et masque les chemins, notes et journaux, pour partager des images du lanceur.",
+    discord: "Afficher sur Discord ce à quoi je joue",
+    discordHint: "Ton profil Discord indique que le launcher est ouvert, ou la version à laquelle tu joues et depuis combien de temps. Une version ajoutée par toi apparaît comme version personnalisée. Seule l’application Discord de ce PC est informée.",
     othersHidden: "Les autres paramètres sont masqués en mode capture d’écran.",
   },
   gameFiles: {

@@ -79,6 +79,8 @@ export default {
     title: "Adatvédelem",
     screenshot: "Képernyőkép mód",
     screenshotHint: "Mintaneveket jelenít meg, az elérési utakat, jegyzeteket és naplókat pedig elrejti, így megoszthatod a launcherről készült képeket.",
+    discord: "Mutassa a Discordon, mivel játszom",
+    discordHint: "A Discord-profilod mutatja, hogy a launcher nyitva van, vagy hogy melyik buildet játszod és mióta. Az általad hozzáadott build egyéni buildként jelenik meg. Csak az ezen a gépen futó Discord-alkalmazás kapja meg.",
     othersHidden: "Képernyőkép módban a többi beállítás rejtve van.",
   },
   gameFiles: {

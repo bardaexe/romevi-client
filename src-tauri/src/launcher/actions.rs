@@ -249,6 +249,10 @@ pub(crate) enum Action {
     BenchCommunity {
         repo: String,
     },
+    /// Discord shows what the player is doing (discord.rs).
+    SetDiscordPresence {
+        value: bool,
+    },
     /// No question when a session ends.
     SetNeverAskShare {
         value: bool,
@@ -1182,6 +1186,11 @@ impl App {
                 );
                 view.fetching = fetching;
                 serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::SetDiscordPresence { value } => {
+                self.saved.discord_presence = value;
+                crate::discord::configure(value);
+                Value::Null
             }
             Action::SetNeverAskShare { value } => {
                 self.saved.never_ask_share = value;

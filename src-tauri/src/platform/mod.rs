@@ -86,6 +86,66 @@ pub(crate) fn is_reparse_point(_: &std::fs::Metadata) -> bool {
     false
 }
 
+/// A two-way connection to the Discord app on this PC (discord.rs).
+pub(crate) trait IpcStream: std::io::Read + std::io::Write + Send {}
+
+impl<T: std::io::Read + std::io::Write + Send> IpcStream for T {}
+
+/// The Discord app's local IPC number `index` (0 to 9): the named pipe `discord-ipc-<index>`
+/// on Windows, the socket of that name in the runtime or temporary folder elsewhere (also
+/// Flatpak's and Snap's Discord). Reads and writes give up after `wait`. None: no Discord
+/// listens there.
+pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dyn IpcStream>> {
+    #[cfg(windows)]
+    {
+        windows::discord_pipe(index, wait).map(|pipe| Box::new(pipe) as Box<dyn IpcStream>)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::net::UnixStream;
+        let name = format!("discord-ipc-{index}");
+        discord_ipc_dirs(std::env::var_os)
+            .into_iter()
+            .find_map(|dir| {
+                let stream = UnixStream::connect(dir.join(&name)).ok()?;
+                stream.set_read_timeout(Some(wait)).ok()?;
+                stream.set_write_timeout(Some(wait)).ok()?;
+                Some(Box::new(stream) as Box<dyn IpcStream>)
+            })
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (index, wait);
+        None
+    }
+}
+
+/// Where Discord puts its IPC socket off Windows: `XDG_RUNTIME_DIR` (Linux), `TMPDIR` (macOS)
+/// or the other temporary folders, then `/tmp`; in each, Flatpak's and Snap's own folders too.
+#[cfg_attr(windows, allow(dead_code))]
+fn discord_ipc_dirs(env: impl Fn(&'static str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let mut bases: Vec<PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
+        .into_iter()
+        .filter_map(&env)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    bases.push(PathBuf::from("/tmp"));
+    let mut dirs = Vec::new();
+    for base in bases {
+        for dir in [
+            base.clone(),
+            base.join("app").join("com.discordapp.Discord"),
+            base.join("snap.discord"),
+        ] {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs
+}
+
 /// Whether a spawned program gets a console window. Windows: never (a
 /// detached console would flash); elsewhere a console is not a thing.
 pub(crate) fn configure_background_command(c: &mut Command) {
@@ -942,6 +1002,22 @@ pub(crate) fn is_quarantined(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discord_sockets_are_looked_for_in_the_runtime_and_temporary_folders() {
+        let env = |key: &str| match key {
+            "XDG_RUNTIME_DIR" => Some("/run/user/1000".into()),
+            "TMPDIR" => Some("".into()),
+            _ => None,
+        };
+        let dirs = discord_ipc_dirs(env);
+        assert_eq!(dirs[0], PathBuf::from("/run/user/1000"));
+        assert!(dirs.contains(&PathBuf::from("/run/user/1000/app/com.discordapp.Discord")));
+        assert!(dirs.contains(&PathBuf::from("/run/user/1000/snap.discord")));
+        assert!(dirs.contains(&PathBuf::from("/tmp")));
+        // An empty TMPDIR is no folder.
+        assert!(!dirs.contains(&PathBuf::from("")));
+    }
 
     #[test]
     fn requires_elevation_is_told_apart_on_windows_only() {
