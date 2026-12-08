@@ -4,6 +4,7 @@
 // ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?vicemods=missing · installed · downloading · failed: the Mods page's Vice Mods VI row (mock-catalog.ts).
+// ?vise=missing · installed · update: the Mods page's VISE section for the installed builds (mock-vise.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
@@ -12,6 +13,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog, mockViceMods } from "./mock-catalog"
+import { mockVise } from "./mock-vise"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
 import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
@@ -1055,6 +1057,16 @@ async function act(a: Action): Promise<unknown> {
     case "vice_mods_open":
     case "vice_mods_link":
       break
+    case "vise":
+    case "vise_install":
+    case "vise_set_on":
+    case "vise_remove":
+    case "vise_mod_add":
+    case "vise_mod_set_on":
+    case "vise_mod_remove":
+    case "vise_mod_update":
+    case "vise_dismiss":
+      return mockVise(a, params.get("vise"), platform, SAMPLE.filter((p) => state.installed.has(p.repo)).map((p) => ({ repo: p.repo, name: p.name })))
     case "reshade_check":
       break
     case "reshade_install": {

@@ -272,6 +272,15 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
   line, and one `size="sm"` button on the right (Install, or Open Vice Mods). Off Windows the line says it runs on
   Windows only and there is no button. With the app and larp builds here, each build's `larp.exe` in mono with a
   copy button. Install asks first in a dialog (version, size, where it comes from, the SHA-256 check).
+- Under it, the VISE section (`src/features/library/vise-section.tsx`, `src-tauri/src/vise.rs` and `vise_mods.rs`;
+  mock `?vise=missing|installed|update`) for one build, chosen with a `Select` when several are installed: the same
+  flat row (title, one `text-secondary text-fg-3` line, a `border-line` rule below), Install `size="sm"`, or a ghost
+  icon Remove (asks first) and a `Switch`. Then the mods as flat rows (`divide-y divide-line border-y`): name
+  `text-body` (`text-fg-3` when off), `owner/repo` (opens its page) and the version mono in `text-caption`, a plain
+  "Update available: x" with a ghost Update (asks first), Remove, `Switch`. Then a ghost "Add a mod from GitHub": a
+  dialog with the repository field and the one line warning that .asi mods are programs; when several files fit,
+  the same dialog lists them as plain rows to pick. No badges; the update of VISE itself happens before Play and the
+  line says "Updated to x". Off Windows the line says VISE support comes later, with no button.
 - Vice Mods VI's mods (`catalog: "vicemods"`) come after ViL-mods' and before the feed's, with "Works with" its
   loaders (larp, Darner, ReVIctory). With the app installed, the card's actions are Install and Open in Vice Mods
   (`vicemods://` links); without it, Open page (vicemods6.com).
@@ -292,6 +301,7 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 ![Mods, empty](design/screens/mods-empty-windows.png)
 ![Mods, offline](design/screens/mods-offline-windows.png)
 ![Mods, Vice Mods VI installed](design/screens/mods-vicemods-windows.png)
+![Mods, VISE with an update](design/screens/mods-vise-windows.png)
 
 ### Settings
 
@@ -371,6 +381,6 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-whats-new` | `/?select=avatarmanz/VIctory-7900XTX` | scroll to details, open What's new |
 | `builds-session-report` | `/?select=Belobug/VIctory-Belobug-AMD` | Activity tab, scroll to Recent sessions |
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
-| `mods-*` | `/?catalog=sample` (or `empty`, `offline`; `&vicemods=installed`) | MODS |
+| `mods-*` | `/?catalog=sample` (or `empty`, `offline`; `&vicemods=installed`; `&vise=update`) | MODS |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

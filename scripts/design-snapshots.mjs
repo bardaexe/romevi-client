@@ -116,6 +116,8 @@ const SHOTS = [
   { name: "mods-sample", platforms: ["windows", "macos"], query: "catalog=sample", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-offline", platforms: ["windows"], query: "catalog=offline", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-vicemods", platforms: ["windows"], query: "catalog=sample&vicemods=installed", run: `(await store()).setView("mods")`, wait: 2000 },
+  // The VISE section for the selected build: a newer VISE went in by itself, one mod has an update.
+  { name: "mods-vise", platforms: ["windows"], query: "catalog=sample&vise=update", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

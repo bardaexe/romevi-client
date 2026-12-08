@@ -569,6 +569,51 @@ pub(crate) enum Action {
         #[serde(default)]
         version: Option<String>,
     },
+    /// The Mods page's VISE section (vise.rs) for a build (or the selected one); GitHub is
+    /// asked again for the newest VISE and the mods' updates when `refresh`.
+    Vise {
+        #[serde(default)]
+        repo: Option<String>,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Downloads VISE's newest release from GitHub, checks it and puts it beside the program.
+    ViseInstall {
+        repo: String,
+    },
+    ViseSetOn {
+        repo: String,
+        on: bool,
+    },
+    /// Takes out every file the launcher put there for VISE and its mods.
+    ViseRemove {
+        repo: String,
+    },
+    /// Adds a mod from a GitHub repository (`source`); `asset` is the file the player picked.
+    ViseModAdd {
+        repo: String,
+        source: String,
+        #[serde(default)]
+        asset: Option<String>,
+    },
+    ViseModSetOn {
+        repo: String,
+        id: String,
+        on: bool,
+    },
+    ViseModRemove {
+        repo: String,
+        id: String,
+    },
+    /// Updates a mod; the player confirmed it.
+    ViseModUpdate {
+        repo: String,
+        id: String,
+    },
+    /// Clears what the VISE section said, and a pending choice of file.
+    ViseDismiss {
+        repo: String,
+    },
     ExportSave {
         source: String,
         path: String,
@@ -897,6 +942,18 @@ impl App {
                 Value::Null
             }
             Action::SetPsPads { on } => {
+                // The bridge and VISE need the same file name beside a program: either-or.
+                let with_vise = if on {
+                    self.vise_on_builds()
+                } else {
+                    Vec::new()
+                };
+                if !with_vise.is_empty() {
+                    let builds = with_vise.join(", ");
+                    return Err(msg!(
+                        "VISE is on for {builds}, and it needs the same file name (xinput1_4.dll) as the controller bridge. Turn VISE off for it on the Mods page first."
+                    ));
+                }
                 self.saved.ps_pads_on = on;
                 crate::pad_bridge::configure(on);
                 if !on {
@@ -1952,6 +2009,44 @@ impl App {
                 version,
             } => {
                 crate::vice_mods::open_link(&kind, &mod_ref, version.as_deref())?;
+                Value::Null
+            }
+            Action::Vise { repo, refresh } => serde_json::to_value(self.vise_view(repo, refresh))
+                .map_err(|error| error.to_string())?,
+            Action::ViseInstall { repo } => {
+                self.vise_install(&repo)?;
+                Value::Null
+            }
+            Action::ViseSetOn { repo, on } => {
+                self.vise_set_on(&repo, on)?;
+                Value::Null
+            }
+            Action::ViseRemove { repo } => {
+                self.vise_remove(&repo)?;
+                Value::Null
+            }
+            Action::ViseModAdd {
+                repo,
+                source,
+                asset,
+            } => {
+                self.vise_mod_add(&repo, &source, asset)?;
+                Value::Null
+            }
+            Action::ViseModSetOn { repo, id, on } => {
+                self.vise_mod_set_on(&repo, &id, on)?;
+                Value::Null
+            }
+            Action::ViseModRemove { repo, id } => {
+                self.vise_mod_remove(&repo, &id)?;
+                Value::Null
+            }
+            Action::ViseModUpdate { repo, id } => {
+                self.vise_mod_update(&repo, &id)?;
+                Value::Null
+            }
+            Action::ViseDismiss { repo } => {
+                self.vise_dismiss(&repo);
                 Value::Null
             }
             Action::ExportSave { source, path } => {

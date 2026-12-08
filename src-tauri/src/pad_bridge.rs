@@ -123,6 +123,11 @@ fn prepare_with(program: &Path, workspace: &Path, on: bool, dll: &[u8]) -> Optio
     })
 }
 
+/// Whether the launcher's bridge is beside the programs in `dir` (VISE needs the same name).
+pub fn in_folder(dir: &Path) -> bool {
+    std::fs::read(dir.join(FILE)).is_ok_and(|bytes| ours(&bytes))
+}
+
 /// Removes the launcher's bridge from `dir`, never another `xinput1_4.dll`. True if one went.
 fn remove(dir: &Path) -> bool {
     let path = dir.join(FILE);

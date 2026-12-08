@@ -146,6 +146,50 @@ export interface ViceModsView {
   larp: { name: string; program: string }[]
 }
 
+/** A mod in the VISE section (src-tauri/src/vise.rs `ModView`). */
+export interface ViseMod {
+  id: string
+  name: string
+  /** `owner/repo` on GitHub, and its page. */
+  source: string
+  page: string
+  /** The release's tag, or the archive's short commit. */
+  version: string
+  on: boolean
+  /** A newer version, when the last check found one. */
+  update: string | null
+}
+
+/** The Mods page's VISE section for one build (src-tauri/src/vise.rs `View`). */
+export interface ViseView {
+  /** VISE is offered on this system (Windows only for now). */
+  available: boolean
+  /** The installed builds VISE can go beside, and the one shown. */
+  builds: { repo: string; name: string }[]
+  build: string | null
+  installed: boolean
+  on: boolean
+  version: string | null
+  /** Installed, but an update replaced the build's folder: back at the next Play. */
+  missing: boolean
+  blocker: "vice_mods" | "pads" | "other_vise" | "foreign" | null
+  /** Updated by itself recently: the version before. */
+  updated_from: string | null
+  /** VISE's own mouse and keyboard plugin was turned off (larp). */
+  mnk_off: boolean
+  /** Why VISE is not offered here, in words. */
+  blocked: string | null
+  /** The newest release, when newer than the installed one (or to install). */
+  latest: string | null
+  busy: string | null
+  error: string | null
+  notice: string | null
+  /** Several files fit a mod being added: the player picks one. */
+  choose: { build: string; source: string; version: string; names: string[] } | null
+  checking: boolean
+  mods: ViseMod[]
+}
+
 /** The Mods page (mod_catalog.rs `CatalogView`). */
 export interface CatalogView {
   /** "ready": an index (perhaps an older one: `failed`); "loading"; "offline": none and no answer; "newer": needs a newer launcher. */
@@ -983,6 +1027,15 @@ export type Action =
   | { type: "vice_mods_install" }
   | { type: "vice_mods_open" }
   | { type: "vice_mods_link"; kind: "mod" | "install"; mod_ref: string; version?: string | null }
+  | { type: "vise"; repo?: string | null; refresh?: boolean }
+  | { type: "vise_install"; repo: string }
+  | { type: "vise_set_on"; repo: string; on: boolean }
+  | { type: "vise_remove"; repo: string }
+  | { type: "vise_mod_add"; repo: string; source: string; asset?: string | null }
+  | { type: "vise_mod_set_on"; repo: string; id: string; on: boolean }
+  | { type: "vise_mod_remove"; repo: string; id: string }
+  | { type: "vise_mod_update"; repo: string; id: string }
+  | { type: "vise_dismiss"; repo: string }
   | { type: "reshade_check"; again?: boolean }
   | { type: "reshade_install"; repo: string }
   | { type: "reshade_set_on"; repo: string; on: boolean }

@@ -73,6 +73,8 @@ mod update_screen;
 mod updater;
 mod versions;
 mod vice_mods;
+mod vise;
+mod vise_mods;
 
 pub(crate) use launcher::{default_workspace, hide_window};
 use launcher::{Action, App};

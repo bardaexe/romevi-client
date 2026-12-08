@@ -32,6 +32,7 @@ mod save_import;
 mod start_fixes;
 mod version_pick;
 mod view;
+mod vise_actions;
 
 pub(crate) use actions::{Action, Outcome, SaveChoice};
 pub(crate) use view::{LogView, Snapshot};
@@ -1475,6 +1476,51 @@ pub(crate) fn reshade_dir(p: &Project) -> Option<PathBuf> {
 /// beside the program. Inside the build's target folder, so Uninstall takes it too.
 pub(crate) fn reshade_store(repo: &str) -> PathBuf {
     target_dir(repo).join("reshade")
+}
+
+/// The folder VISE goes in for `p` (vise.rs): its program's, as Play finds it, on Windows,
+/// once the build is installed.
+pub(crate) fn vise_dir(p: &Project) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    project_exe(p).ok()?.parent().map(Path::to_path_buf)
+}
+
+/// The launcher's own folder for a build's VISE: its records and the verified downloads.
+/// Inside the build's target folder, so Uninstall takes it too.
+pub(crate) fn vise_store(repo: &str) -> PathBuf {
+    target_dir(repo).join("vise")
+}
+
+/// A build started through larp's launch profile.
+fn is_larp(p: &Project) -> bool {
+    project_exe(p).is_ok_and(|exe| {
+        crate::launch_profile::for_program(&exe).is_some_and(|profile| profile.id == "larp")
+    })
+}
+
+/// Before Play: VISE back beside the program when an update replaced the folder, and updated
+/// by itself when a newer release is out (vise.rs, `before_play`). Its lines go in the Play log.
+fn prepare_vise(job: &Arc<Mutex<Job>>, p: &Project, exe: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    let Some(dir) = exe.parent() else {
+        return;
+    };
+    let store = vise_store(&p.repo);
+    if !store.join("record.json").is_file() {
+        return;
+    }
+    if crate::vise::work().busy.is_some() {
+        job.lock().unwrap().log.push(
+            "VISE: a VISE download from the Mods page is running; VISE is left as it is for this start.".into(),
+        );
+        return;
+    }
+    let lines = crate::vise::before_play(dir, &store, is_larp(p), crate::github::now());
+    job.lock().unwrap().log.extend(lines);
 }
 
 /// After a job that may have replaced the program folder (an update, a reinstall, a restore),
@@ -9650,6 +9696,7 @@ fn play(
         }
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
+    prepare_vise(job, p, &exe);
     prepare_pad_bridge(job, &exe);
     stage(job, ctx, msg_str!("Playing"));
     // The build's folder: its repo for a build made here, else the program's own folder.

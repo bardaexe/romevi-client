@@ -10,6 +10,7 @@ import { act, copyText, openUrl } from "@/lib/api"
 import { allProjects, run, useStore } from "@/lib/store"
 import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useVise, ViseSection } from "./vise-section"
 
 /** How often the page asks again while the catalog downloads, and for how long. */
 const POLL_MS = 1200
@@ -33,6 +34,7 @@ export function ModsView() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const live = useRef(true)
   const vice = useViceMods()
+  const vise = useVise()
 
   const ask = useCallback((refresh: boolean, tries = 0) => {
     clearTimeout(timer.current)
@@ -75,6 +77,7 @@ export function ModsView() {
             onClick={() => {
               ask(true)
               vice.ask(true)
+              vise.ask(true)
             }}
           >
             {fetching ? <Spinner className="size-4" /> : <RefreshCw />}
@@ -84,6 +87,7 @@ export function ModsView() {
 
       <div className={cn(COLUMN, "pt-6")}>
         <ViceModsRow vice={vice} />
+        <ViseSection vise={vise} />
       </div>
 
       <div className={cn(COLUMN, "flex flex-1 flex-col pt-8 pb-12", centred && "items-center justify-center")}>
