@@ -168,6 +168,36 @@ pub(crate) fn parse_newest(body: &[u8]) -> Result<Option<Release>, String> {
         .transpose()
 }
 
+/// In the API's list of a repo's releases, the newest one of the same version as `tag` that
+/// has a download for `pc` (#422: larpcity/larp's `v1.2.4` has Windows ZIPs only, and its
+/// Linux/Proton ZIP is the pre-release `v1.2.4-linux`). Same version: its tag is `tag`, a `-`,
+/// then more. Drafts are left out.
+pub(crate) fn parse_companion(body: &[u8], tag: &str, pc: &Pc) -> Result<Option<Release>, String> {
+    let json: serde_json::Value =
+        serde_json::from_slice(body).map_err(|error| format!("GitHub's answer: {error}"))?;
+    let prefix = format!("{tag}-");
+    Ok(json
+        .as_array()
+        .ok_or("GitHub's answer is not a list of releases")?
+        .iter()
+        .filter(|release| release["draft"] != true)
+        .filter(|release| {
+            release["tag_name"]
+                .as_str()
+                .is_some_and(|name| name.trim().starts_with(&prefix))
+        })
+        .filter_map(|release| parse_release(release).ok())
+        .find(|release| choose(&release.assets, pc).is_some()))
+}
+
+/// [`parse_companion`] for `repo`'s releases on GitHub; None when it has none or GitHub could
+/// not be asked.
+pub(crate) fn companion(repo: &str, tag: &str, pc: &Pc) -> Option<Release> {
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
+    let body = crate::github::get(&url, 4 * 1024 * 1024).ok()?;
+    parse_companion(&body, tag, pc).ok().flatten()
+}
+
 fn parse_release(json: &serde_json::Value) -> Result<Release, String> {
     let tag = json["tag_name"]
         .as_str()
@@ -1019,6 +1049,75 @@ mod tests {
 
     fn chosen(list: &[Asset], pc: &Pc) -> Option<(String, Kind)> {
         choose(list, pc).map(|(asset, kind)| (asset.name.clone(), kind))
+    }
+
+    #[test]
+    fn larps_linux_zip_is_found_in_the_pre_release_beside_its_windows_release() {
+        // #422: larpcity/larp's releases, newest first.
+        let entry = |tag: &str, pre: bool, files: &[&str]| {
+            let files: Vec<String> = files
+                .iter()
+                .map(|name| {
+                    format!(
+                        r#"{{"name":"{name}","browser_download_url":"https://github.com/larpcity/larp/releases/download/{tag}/{name}","size":1}}"#
+                    )
+                })
+                .collect();
+            format!(
+                r#"{{"tag_name":"{tag}","draft":false,"prerelease":{pre},"assets":[{}]}}"#,
+                files.join(",")
+            )
+        };
+        let list = format!(
+            "[{},{},{},{},{},{}]",
+            entry("v1.2.5-rc.1", true, &["larp-v1.2.5-rc.1-windows-FULL.zip"]),
+            entry(
+                "v1.2.4",
+                false,
+                &[
+                    "larp-v1.2.4-windows-FULL.zip",
+                    "larp-v1.2.4-windows-UPDATE.zip"
+                ]
+            ),
+            entry(
+                "v1.2.4-linux",
+                true,
+                &[
+                    "larp-v1.2.4-linux-linux-FULL.zip",
+                    "larp-v1.2.4-linux-linux-UPDATE.zip"
+                ]
+            ),
+            entry(
+                "v1.2.4-amd",
+                true,
+                &["larp-v1.2.4-amd-windows-amd-FULL.zip"]
+            ),
+            entry("v1.2.3", false, &["larp-v1.2.3-windows-FULL.zip"]),
+            entry(
+                "v1.2.3-linux.1",
+                true,
+                &["larp-v1.2.3-linux.1-linux-FULL.zip"]
+            ),
+        );
+        let found = parse_companion(list.as_bytes(), "v1.2.4", &LINUX)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.tag, "v1.2.4-linux");
+        assert_eq!(
+            chosen(&found.assets, &LINUX),
+            Some(("larp-v1.2.4-linux-linux-FULL.zip".into(), Kind::Zip))
+        );
+        // Another version's is not taken, nor one with nothing for this PC.
+        let found = parse_companion(list.as_bytes(), "v1.2.3", &LINUX)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.tag, "v1.2.3-linux.1");
+        assert!(parse_companion(list.as_bytes(), "v1.2.5", &LINUX)
+            .unwrap()
+            .is_none());
+        assert!(parse_companion(list.as_bytes(), "v1.2.4", &MAC)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

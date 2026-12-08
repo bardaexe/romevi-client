@@ -1875,12 +1875,12 @@ fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(record) =
         release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
     {
+        let built = std::fs::read_to_string(built_file(&p.repo))
+            .ok()
+            .map(|s| s.trim().to_string());
         return RepoState {
             checking: false,
             installed: project_installed(&p.repo),
-            built: std::fs::read_to_string(built_file(&p.repo))
-                .ok()
-                .map(|s| s.trim().to_string()),
             remote: if p.off_github() {
                 None
             } else if let Some(source) = &record.source {
@@ -1888,8 +1888,9 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             } else {
                 release::github_repo(&p.repo)
                     .and_then(|repo| release::latest(&repo).ok().flatten())
-                    .map(|latest| latest.tag)
+                    .map(|latest| same_version_as(built.as_deref(), latest.tag))
             },
+            built,
             activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
             own_launcher: None,
         };
@@ -4223,6 +4224,21 @@ fn release_for(
         return Ok(None);
     };
     let pc = release::Pc::this(l.hardware.os_build);
+    // A release with nothing for this PC can have a twin of the same version that does
+    // (#422: larp's Linux/Proton ZIP is in the pre-release `v1.2.4-linux`).
+    let found = match release::choose(&found.assets, &pc) {
+        Some(_) => found,
+        None => match release::companion(&repo, &found.tag, &pc) {
+            Some(companion) => {
+                say(format!(
+                    "Its release {} has no download for this PC; taking {}, made for it.",
+                    found.tag, companion.tag
+                ));
+                companion
+            }
+            None => found,
+        },
+    };
     let Some((asset, kind)) = release::choose(&found.assets, &pc) else {
         let windows = release::Pc {
             os: release::Os::Windows,
@@ -4763,11 +4779,26 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if shader_source_refused(log) {
         return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
     }
+    // The project's build compiles its shaders with dxc, and this PC has none (#422: larp on
+    // Linux, where no Windows SDK brings it).
+    if shader_compiler_missing(log) {
+        return Some(msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again."));
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
     }
     None
+}
+
+/// The latest release's tag as the installed version is compared with: the installed tag when
+/// it is a twin of the same version made for this PC (`v1.2.4-linux` for `v1.2.4`, #422), so
+/// no update is offered for the release it was taken in place of.
+fn same_version_as(built: Option<&str>, latest: String) -> String {
+    match built {
+        Some(built) if built.starts_with(&format!("{latest}-")) => built.to_owned(),
+        _ => latest,
+    }
 }
 
 /// What an Install or Update does after its build failed.
@@ -4826,6 +4857,13 @@ const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"
 /// (#379: an input file the repo lacks). A build script in Cargo's download folder (a
 /// dependency looking for something on this PC) is not counted, nor a Windows-only project
 /// built off Windows.
+/// Whether a build script could not start the shader compiler dxc (larp's build.rs: "dxc (dxc)
+/// did not start: No such file or directory (os error 2); name the compiler in DXC").
+fn shader_compiler_missing(log: &[String]) -> bool {
+    log.iter()
+        .any(|line| line.contains("did not start") && line.contains("name the compiler in DXC"))
+}
+
 fn project_code_broken(log: &[String]) -> bool {
     if log
         .iter()
@@ -5051,6 +5089,15 @@ fn repair_rust_toolchain(
             .push(format!("rustc did not answer: {failure}"));
         return Err(rust_drive_full());
     }
+    // rustup fetches that toolchain from the internet: a dropped connection is no damage, and
+    // the repair (which uninstalls first) would only make things worse (#416).
+    if tools::download_failed(&failure) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("rustc did not answer: {failure}"));
+        return Err(RUST_DOWNLOAD_FAILED.to_owned());
+    }
     let Some(rustup) = tools::rustup() else {
         // No rustup to repair with: the build reports Rust's own error.
         return Ok(None);
@@ -5102,6 +5149,10 @@ fn repair_rust_toolchain(
             job.lock().unwrap().log.push(still);
             Err(rust_drive_full())
         }
+        Err(still) if tools::download_failed(&still) => {
+            job.lock().unwrap().log.push(still);
+            Err(RUST_DOWNLOAD_FAILED.to_owned())
+        }
         Err(still) => Err(match problem {
             tools::ToolchainProblem::Broken(toolchain)
             | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
@@ -5113,6 +5164,9 @@ fn repair_rust_toolchain(
         }),
     }
 }
+
+/// What a Rust toolchain whose download broke off is told as (#416).
+const RUST_DOWNLOAD_FAILED: &str = msg_str!("Rust could not download the toolchain this project needs: the connection to static.rust-lang.org broke off. Nothing on this PC is damaged. Check the internet connection (a VPN, proxy, firewall or antivirus can block the download), then press Install again.");
 
 /// Whether the last lines of the job's log say the drive is full.
 fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
@@ -5264,6 +5318,19 @@ fn build_failures_with_a_known_cause_are_explained() {
     assert!(!shader_source_refused(&lines(
         "warning: shaders/replace/a.compute.hlsl: 2 warnings"
     )));
+    // #422: a twin release of the same version is up to date; a newer version is not.
+    assert_eq!(
+        same_version_as(Some("v1.2.4-linux"), "v1.2.4".into()),
+        "v1.2.4-linux"
+    );
+    assert_eq!(
+        same_version_as(Some("v1.2.4-linux"), "v1.2.5".into()),
+        "v1.2.5"
+    );
+    assert_eq!(same_version_as(None, "v1.2.5".into()), "v1.2.5");
+    // #422: larp's build script found no dxc (Linux); not the project's code.
+    let no_dxc = lines("error: failed to run custom build command for `larp v0.1.0 (/ws/repos/larpcity_larp/apps/larp)`\n  thread 'main' (89128) panicked at apps/larp/build.rs:155:5:\n  replacement shaders:\n  dxc (dxc) did not start: No such file or directory (os error 2); name the compiler in DXC");
+    assert!(build_failure_hint(&no_dxc).unwrap().contains("(dxc)"));
     assert!(!cpp_libraries_missing(&lines(
         "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
     )));
@@ -9114,13 +9181,32 @@ fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String])
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
 /// and the `run` command of another program, when it has one.
 fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
+    standalone_start_with(p, &l.program_args)
+}
+
+/// Whether Play of `p` asks which save to start from: a game build, and a standalone one
+/// that is started the VIctory way, with the launcher's saves (a renamed fork, or a program
+/// with VIctory's `run` command: CNF's larp, Darner; #413). `program_args` are the player's own
+/// arguments for the program.
+fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
+    if !p.runs_standalone() {
+        return true;
+    }
+    let (fork, cli) = standalone_start_with(p, program_args);
+    fork || cli == Some(start_fixes::RunCli::Victory)
+}
+
+fn standalone_start_with(
+    p: &Project,
+    program_args: &[String],
+) -> (bool, Option<start_fixes::RunCli>) {
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
     // Another program the player gave no arguments of their own to: its `run` command, when it
     // has one, says how it starts a game. Run bare, such a program only prints its help and
     // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
-    let cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
+    let cli = if p.runs_standalone() && !fork && program_args.is_empty() {
         standalone_program(p)
             .ok()
             .map(|exe| crate::platform::program_for(&exe).0)
