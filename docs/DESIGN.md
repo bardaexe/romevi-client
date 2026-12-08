@@ -267,6 +267,14 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 `?catalog=empty|sample|offline|newer`; `sample` ends with two feed mods).
 
 - Header with an icon-only refresh button (`size="icon-sm" variant="ghost"`).
+- Below it, the Vice Mods VI row (`src-tauri/src/vice_mods.rs`; mock `?vicemods=missing|installed|downloading|failed`):
+  a flat row with a `border-line` rule below, title `text-body font-semibold`, one `text-secondary text-fg-3`
+  line, and one `size="sm"` button on the right (Install, or Open Vice Mods). Off Windows the line says it runs on
+  Windows only and there is no button. With the app and larp builds here, each build's `larp.exe` in mono with a
+  copy button. Install asks first in a dialog (version, size, where it comes from, the SHA-256 check).
+- Vice Mods VI's mods (`catalog: "vicemods"`) come after ViL-mods' and before the feed's, with "Works with" its
+  loaders (larp, Darner, ReVIctory). With the app installed, the card's actions are Install and Open in Vice Mods
+  (`vicemods://` links); without it, Open page (vicemods6.com).
 - Card: icon 40 px `rounded-md` (or the name's initial on `bg-fill-3`), name `text-body
   font-semibold`, version mono `text-caption text-fg-4`, authors, a two-line summary
   `text-secondary text-fg-2`, "Works with" runtime chips, then the meta line and "Open page".
@@ -283,6 +291,7 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 ![Mods, sample, macOS](design/screens/mods-sample-macos.png)
 ![Mods, empty](design/screens/mods-empty-windows.png)
 ![Mods, offline](design/screens/mods-offline-windows.png)
+![Mods, Vice Mods VI installed](design/screens/mods-vicemods-windows.png)
 
 ### Settings
 
@@ -362,6 +371,6 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-whats-new` | `/?select=avatarmanz/VIctory-7900XTX` | scroll to details, open What's new |
 | `builds-session-report` | `/?select=Belobug/VIctory-Belobug-AMD` | Activity tab, scroll to Recent sessions |
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
-| `mods-*` | `/?catalog=sample` (or `empty`, `offline`) | MODS |
+| `mods-*` | `/?catalog=sample` (or `empty`, `offline`; `&vicemods=installed`) | MODS |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

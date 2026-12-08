@@ -22,6 +22,7 @@ mod dev_kit;
 mod dev_run;
 mod dev_tools;
 mod diagnose;
+mod discord;
 mod download;
 mod env_preset;
 mod fullscreen;
@@ -31,6 +32,7 @@ mod harness;
 mod ingame_bar;
 mod job_log;
 mod known_problems;
+mod larp_settings;
 mod launch_profile;
 mod launcher;
 mod mod_catalog;
@@ -45,11 +47,14 @@ mod previous;
 mod progress;
 mod proton;
 mod proxy;
+mod quit_hotkey;
 mod release;
 mod report;
+mod reshade;
 mod runner;
 mod runtime_deps;
 mod rust_project;
+mod save_transfer;
 mod save_wgs;
 mod save_zip;
 mod saves;
@@ -67,6 +72,7 @@ mod update_notes;
 mod update_screen;
 mod updater;
 mod versions;
+mod vice_mods;
 
 pub(crate) use launcher::{default_workspace, hide_window};
 use launcher::{Action, App};
@@ -277,6 +283,7 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings_store::load());
+            discord::configure(app.saved.discord_presence);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(launcher::plain_start(std::env::args()));
             tauri_app.manage(Shared {

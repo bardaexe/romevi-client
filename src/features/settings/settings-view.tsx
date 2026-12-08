@@ -12,6 +12,7 @@ import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
 import { IngameBarRow } from "@/features/overlay/settings-row"
+import { QuitHotkeyRow } from "@/features/overlay/quit-hotkey-row"
 import { LinuxRunnerGroup, MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
@@ -57,6 +58,15 @@ export function SettingsView() {
             <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
           </Row>
           <NeverAskShareRow />
+          {snap.brand.discord && (
+            <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
+              <Switch
+                checked={s.discord_presence ?? false}
+                onCheckedChange={(value) => void run({ type: "set_discord_presence", value })}
+                aria-label={t("settings.privacy.discord")}
+              />
+            </Row>
+          )}
         </Group>
         {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
         {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}
@@ -187,6 +197,7 @@ export function SettingsView() {
           <Switch checked={s.play_on_open} onCheckedChange={(v) => void run({ type: "set_settings", patch: { play_on_open: v } })} aria-label={t("settings.shaders.playOnOpen")} />
         </Row>
         <IngameBarRow />
+        <QuitHotkeyRow />
         <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
           <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
         </Row>

@@ -40,7 +40,7 @@ pub(crate) fn valid_component(part: &str) -> bool {
 /// so both slashes separate; `.` parts (`./game.exe`) and a folder's closing slash are dropped.
 /// A path from the root (`/etc`, `\\server`), a drive letter (`C:`), a `..` part or a name
 /// Windows can't hold is refused. The ZIP's own top folder (`./`) has no parts.
-fn entry_parts(name: &str) -> Option<Vec<&str>> {
+pub(crate) fn entry_parts(name: &str) -> Option<Vec<&str>> {
     let mut parts = Vec::new();
     for (index, part) in name.split(['/', '\\']).enumerate() {
         // A leading empty part is a path from the root: never safe.

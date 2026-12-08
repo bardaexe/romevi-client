@@ -249,6 +249,10 @@ pub(crate) enum Action {
     BenchCommunity {
         repo: String,
     },
+    /// Discord shows what the player is doing (discord.rs).
+    SetDiscordPresence {
+        value: bool,
+    },
     /// No question when a session ends.
     SetNeverAskShare {
         value: bool,
@@ -341,6 +345,16 @@ pub(crate) enum Action {
     ApplyAdvice {
         repo: String,
         id: String,
+    },
+    /// larp's own game settings for a project (larp_settings.rs): every option and its value.
+    LarpSettings {
+        repo: String,
+    },
+    /// Sets one of larp's game settings for a project; refused while its game runs.
+    SetLarpSetting {
+        repo: String,
+        key: String,
+        value: String,
     },
     /// The add-ons the player can turn on for a project, with whether each is on and
     /// whether its patches were made for this project.
@@ -450,6 +464,35 @@ pub(crate) enum Action {
         names: Vec<String>,
         at: Option<u64>,
     },
+    /// Lists the saves other launchers keep, or the ones in a folder the player picked
+    /// (save_transfer.rs).
+    SaveTransferScan {
+        repo: String,
+        folder: Option<String>,
+    },
+    /// Copies the saves in a source's title folder into the build's active save, after a
+    /// backup (`at`: its time).
+    SaveTransferImport {
+        repo: String,
+        path: String,
+        at: Option<u64>,
+    },
+    /// The slots of the build's active save.
+    SaveSlots {
+        repo: String,
+    },
+    /// Gives a slot of the build's active save another name, after a backup.
+    SaveRename {
+        repo: String,
+        slot: String,
+        name: String,
+        at: Option<u64>,
+    },
+    /// The picture a slot keeps, as a `data:` address, or null.
+    SavePicture {
+        repo: String,
+        slot: String,
+    },
     SaveBackups {
         repo: String,
     },
@@ -471,10 +514,56 @@ pub(crate) enum Action {
     ModRemove {
         entry: String,
     },
+    /// ReShade (reshade.rs): looks up reshade.me's newest version and ReShade's package list,
+    /// once a start, or again when `again`.
+    ReshadeCheck {
+        #[serde(default)]
+        again: bool,
+    },
+    /// Installs ReShade beside a larp build's program, or updates it to the newest.
+    ReshadeInstall {
+        repo: String,
+    },
+    ReshadeSetOn {
+        repo: String,
+        on: bool,
+    },
+    /// Takes out every file the launcher put there for ReShade.
+    ReshadeRemove {
+        repo: String,
+    },
+    ReshadePackage {
+        repo: String,
+        name: String,
+        on: bool,
+    },
+    ReshadeLook {
+        repo: String,
+        look: String,
+    },
     /// The Mods page: the mod catalog (mod_catalog.rs), asked for again when `refresh`.
     ModCatalog {
         #[serde(default)]
         refresh: bool,
+    },
+    /// The Mods page's Vice Mods VI row (vice_mods.rs): installed or not, the setup offered,
+    /// the larp builds to choose in it. The release list is asked for again when `refresh`.
+    ViceMods {
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Downloads Vice Mods VI's setup from its own host, checks its SHA-256 and starts it. The
+    /// player agreed in the window first.
+    ViceModsInstall,
+    /// Opens Vice Mods VI.
+    ViceModsOpen,
+    /// Opens a mod of Vice Mods' catalog in the app: `kind` "mod" (its page) or "install" (its
+    /// install dialog, which asks the player), `mod_ref` its `owner/slug`.
+    ViceModsLink {
+        kind: String,
+        mod_ref: String,
+        #[serde(default)]
+        version: Option<String>,
     },
     ExportSave {
         source: String,
@@ -511,6 +600,8 @@ pub(crate) struct SettingsPatch {
     play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
     ingame_bar: Option<bool>,
+    /// "Alt+F4", "Ctrl+Shift+Q" or "off" (quit_hotkey.rs).
+    quit_hotkey: Option<String>,
     launch_args: Option<String>,
     extra_env: Option<String>,
 }
@@ -1123,6 +1214,11 @@ impl App {
                 view.fetching = fetching;
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
+            Action::SetDiscordPresence { value } => {
+                self.saved.discord_presence = value;
+                crate::discord::configure(value);
+                Value::Null
+            }
             Action::SetNeverAskShare { value } => {
                 self.saved.never_ask_share = value;
                 Value::Null
@@ -1310,6 +1406,14 @@ impl App {
                 if let Some(v) = patch.ingame_bar {
                     self.saved.ingame_bar = v;
                 }
+                if let Some(v) = patch.quit_hotkey {
+                    let Some(keys) = crate::quit_hotkey::Setting::from_text(&v) else {
+                        return Err(msg_str!("Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.").into());
+                    };
+                    self.saved.quit_hotkey = keys;
+                    // A game running now follows the new keys.
+                    crate::quit_hotkey::set_current(keys);
+                }
                 if let Some(v) = patch.launch_args {
                     self.saved.launch_args = v;
                 }
@@ -1364,6 +1468,10 @@ impl App {
                 launch.switches = value;
                 self.tidy_launch(&repo);
                 Value::Null
+            }
+            Action::LarpSettings { repo } => json!(self.larp_settings(&repo)?),
+            Action::SetLarpSetting { repo, key, value } => {
+                json!(self.set_larp_setting(&repo, &key, &value)?)
             }
             Action::Addons { repo } => json!(self.addons_for(&repo)?),
             Action::AddonSet {
@@ -1702,6 +1810,33 @@ impl App {
                 refuse_while_job(self.job_running().0)?;
                 save_import::import(&p.repo, Path::new(&folder), &names, at)?
             }
+            Action::SaveTransferScan { repo, folder } => {
+                let p = self.project(&repo)?;
+                save_import::transfer_scan(&p.repo, folder.as_deref().map(Path::new))?
+            }
+            Action::SaveTransferImport { repo, path, at } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::transfer_import(&p.repo, Path::new(&path), at)?
+            }
+            Action::SaveSlots { repo } => {
+                let p = self.project(&repo)?;
+                save_import::slots(&p.repo)?
+            }
+            Action::SaveRename {
+                repo,
+                slot,
+                name,
+                at,
+            } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::rename(&p.repo, &slot, &name, at)?
+            }
+            Action::SavePicture { repo, slot } => {
+                let p = self.project(&repo)?;
+                save_import::picture(&p.repo, &slot)?
+            }
             Action::SaveBackups { repo } => {
                 let p = self.project(&repo)?;
                 save_import::backups(&p.repo)
@@ -1725,6 +1860,30 @@ impl App {
                 crate::mods::remove(&folder, &entry)?;
                 Value::Null
             }
+            Action::ReshadeCheck { again } => {
+                self.reshade_check(again);
+                Value::Null
+            }
+            Action::ReshadeInstall { repo } => {
+                self.reshade_install(&repo)?;
+                Value::Null
+            }
+            Action::ReshadeSetOn { repo, on } => {
+                self.reshade_set_on(&repo, on)?;
+                Value::Null
+            }
+            Action::ReshadeRemove { repo } => {
+                self.reshade_remove(&repo)?;
+                Value::Null
+            }
+            Action::ReshadePackage { repo, name, on } => {
+                self.reshade_set_package(&repo, &name, on)?;
+                Value::Null
+            }
+            Action::ReshadeLook { repo, look } => {
+                self.reshade_set_look(&repo, &look)?;
+                Value::Null
+            }
             Action::ModCatalog { refresh } => {
                 // The DLLs in VIctory-NVIDIA's mods folder, on or off, to mark what is there.
                 let installed: Vec<String> = crate::mods::folder()
@@ -1738,14 +1897,50 @@ impl App {
                 // The Builds page's projects: a build in the mod feed is not listed as a mod.
                 let builds: Vec<String> = self.all_projects().into_iter().map(|p| p.repo).collect();
                 let ctx = self.ctx.clone();
-                let view = crate::mod_catalog::view(
+                let mut view = crate::mod_catalog::view(
                     &workspace().join("mod-catalog"),
                     refresh,
                     &installed,
                     &builds,
                     move || ctx.request_repaint(),
                 );
+                // Then Vice Mods VI's catalog, the mod loader of larp, Darner and ReVIctory.
+                let ctx = self.ctx.clone();
+                crate::vice_mods::extend_catalog(
+                    &mut view,
+                    &workspace().join("mod-catalog"),
+                    refresh,
+                    &self.vice_mods_builds(),
+                    move || ctx.request_repaint(),
+                );
                 serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::ViceMods { refresh } => {
+                let ctx = self.ctx.clone();
+                let view = crate::vice_mods::view(refresh, &self.vice_mods_builds(), move || {
+                    ctx.request_repaint()
+                });
+                serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::ViceModsInstall => {
+                let ctx = self.ctx.clone();
+                crate::vice_mods::install(
+                    &workspace().join("downloads").join("vice-mods"),
+                    move || ctx.request_repaint(),
+                )?;
+                Value::Null
+            }
+            Action::ViceModsOpen => {
+                crate::vice_mods::open_app()?;
+                Value::Null
+            }
+            Action::ViceModsLink {
+                kind,
+                mod_ref,
+                version,
+            } => {
+                crate::vice_mods::open_link(&kind, &mod_ref, version.as_deref())?;
+                Value::Null
             }
             Action::ExportSave { source, path } => {
                 let destination = PathBuf::from(path);
@@ -1847,6 +2042,70 @@ impl App {
             .into_iter()
             .find(|p| p.repo == repo)
             .ok_or_else(|| msg_str!("That project is no longer in the list.").to_owned())
+    }
+
+    /// Where larp keeps its game settings for a project: in the data folder it is given
+    /// (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
+    fn larp_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
+        let p = self.project(repo)?;
+        saves::active_data(&project_data(&p.repo))
+            .map(|data| data.join(crate::larp_settings::FILE))
+            .map_err(|error| msg!("Could not find the game's settings: {error}"))
+    }
+
+    /// Whether a project's game runs: its job plays, or a program runs from its folders.
+    fn larp_game_running(&self, repo: &str) -> bool {
+        self.project_job(repo).is_some_and(|job| {
+            let job = job.lock().unwrap();
+            job.running && job.stage == "Playing"
+        }) || game_running_from(&slug(repo))
+    }
+
+    /// larp's game settings for a project, as the Graphics tab shows them.
+    fn larp_settings(&self, repo: &str) -> Result<crate::larp_settings::View, String> {
+        let path = self.larp_settings_file(repo)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
+        };
+        Ok(crate::larp_settings::view(
+            text.as_deref(),
+            self.larp_game_running(repo),
+        ))
+    }
+
+    /// Sets one of larp's game settings for a project, keeping the rest of its file as it is.
+    /// Refused while the game runs: larp's own menu saves the file as it read it at start.
+    fn set_larp_setting(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<crate::larp_settings::View, String> {
+        if self.larp_game_running(repo) {
+            return Err(msg_str!(
+                "Close the game first: its own menu saves the settings it started with, which would undo this change."
+            )
+            .into());
+        }
+        let path = self.larp_settings_file(repo)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(msg_str!(
+                    "The game's settings appear after its first start. Play once, then change them here."
+                )
+                .into())
+            }
+            Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
+        };
+        let changed = crate::larp_settings::change(&text, key, value).map_err(|_| {
+            msg_str!("That is not a value larp offers for this setting.").to_owned()
+        })?;
+        crate::larp_settings::write(&path, &changed)
+            .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
+        Ok(crate::larp_settings::view(Some(&changed), false))
     }
 
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts
@@ -2036,7 +2295,14 @@ impl App {
 
     /// After the preset question: a standalone program starts; a game build asks for a save first.
     fn continue_play(&mut self, p: &Project) -> Value {
-        if p.runs_standalone() {
+        let program_args = self
+            .saved
+            .project_launch
+            .get(&project_key(&p.repo))
+            .and_then(|launch| launch.args.as_deref())
+            .map(split_args)
+            .unwrap_or_default();
+        if !asks_for_save(p, &program_args) {
             let ctx = self.ctx.clone();
             self.start(&ctx, p.clone(), Kind::Play(saves::LaunchSave::Continue));
             json!({ "next": "started" })
@@ -2100,31 +2366,7 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
-        let (pid, repo) = {
-            let mut j = self.job.lock().unwrap();
-            j.stopped = true;
-            (j.pid, j.repo.clone())
-        };
-        // A git the job runs ends with the programs it started, not left working on its own.
-        if let Some(repo) = &repo {
-            crate::git_locks::stop_for(repo);
-        }
-        if let Some(pid) = pid {
-            // A close first, so the game can save; forced only if it is still running later.
-            crate::platform::stop_program(pid);
-            // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
-            // Still there after the close and the forced stop: end what runs there.
-            let through_runner = self.job.lock().unwrap().through_runner;
-            if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
-                let job = self.job.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(10));
-                    if job.lock().unwrap().pid == Some(pid) {
-                        runner.end_all();
-                    }
-                });
-            }
-        }
+        stop_play(&self.job);
     }
 
     /// Puts a repo added by link at the top of the list and picks it.
@@ -2324,6 +2566,36 @@ struct AddonView {
     on: bool,
     /// Whether the project's history has `base`; null when that can't be told.
     fits: Option<bool>,
+}
+
+/// Stop: ends the job's program (the game, a warm-up) and the workers it started, politely
+/// first so the game can save. The quit hotkey (quit_hotkey.rs) closes the game through here too.
+pub(super) fn stop_play(job: &Arc<Mutex<Job>>) {
+    let (pid, repo) = {
+        let mut j = job.lock().unwrap();
+        j.stopped = true;
+        (j.pid, j.repo.clone())
+    };
+    // A git the job runs ends with the programs it started, not left working on its own.
+    if let Some(repo) = &repo {
+        crate::git_locks::stop_for(repo);
+    }
+    if let Some(pid) = pid {
+        // A close first, so the game can save; forced only if it is still running later.
+        crate::platform::stop_program(pid);
+        // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
+        // Still there after the close and the forced stop: end what runs there.
+        let through_runner = job.lock().unwrap().through_runner;
+        if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
+            let job = job.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                if job.lock().unwrap().pid == Some(pid) {
+                    runner.end_all();
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]

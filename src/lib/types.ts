@@ -19,10 +19,36 @@ export interface Graphics {
 
 /** How a build with a launch profile (larp) is started. */
 export interface RuntimeOptions {
+  /** DLSS's model preset (LARP_DLSS_PRESET); null leaves larp's own (M). */
+  dlss_model: DlssModel | null
+  /** FSR works out the picture's brightness itself; false sets LARP_FSR_AUTO_EXPOSURE=0. */
+  fsr_auto_exposure: boolean
+  /** Each frame waits a moment for a pipeline still compiling (LARP_PIPELINE_WAIT_MS=8). */
+  smooth_shaders: boolean
   /** Frames a second; null for the profile's default (60). */
   frame_rate: number | null
   stream_budget: boolean
   skip_intro: boolean
+}
+
+/** DLSS's model presets offered (src-tauri/src/launch_profile.rs, DlssModel). */
+export type DlssModel = "J" | "K" | "L" | "M"
+
+/** larp's own game settings for a project (src-tauri/src/larp_settings.rs, View). */
+export interface LarpSettingsView {
+  /** larp writes its settings file at the game's first start. */
+  exists: boolean
+  /** The project's game runs: nothing can be changed then. */
+  running: boolean
+  options: LarpOption[]
+}
+
+/** One of larp's game settings: its key in the file, its section, the values offered (without "default") and the file's value. */
+export interface LarpOption {
+  key: string
+  section: "picture" | "untested"
+  choices: string[]
+  value: string
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -93,12 +119,28 @@ export interface CatalogMod {
   translations: Record<string, { name?: string | null; summary?: string | null }>
   /** A DLL of it is in VIctory-NVIDIA's mods folder. */
   installed: boolean
-  /** Where it is listed: "vil" (ViL-mods) or "feed" (the community mod catalog's feed, after ViL-mods). */
-  catalog: "vil" | "feed"
+  /** Where it is listed: "vil" (ViL-mods), "vicemods" (Vice Mods VI's catalog, src-tauri/src/vice_mods.rs) or "feed" (the community mod catalog's feed, last). */
+  catalog: "vil" | "vicemods" | "feed"
   /** The feed's grade, A to D: how well it can be checked, not whether it is safe. null for ViL-mods. */
   grade: string | null
-  /** A picture for the card's cover (the feed's thumbnail), on a GitHub image host; null when there is none. */
+  /** A picture for the card's cover (the feed's thumbnail on a GitHub image host, or Vice Mods' own); null when there is none. */
   thumbnail: string | null
+  /** `owner/slug` of a mod in Vice Mods VI's catalog, for its vicemods:// links; null for the other catalogs. */
+  vicemods: string | null
+}
+
+/** The Mods page's Vice Mods VI row (src-tauri/src/vice_mods.rs `View`). */
+export interface ViceModsView {
+  /** The app runs on this system (Windows only). */
+  available: boolean
+  installed: boolean
+  version: string | null
+  /** The setup offered from Vice Mods' own host, when its release list answered. */
+  offer: { version: string; size: number } | null
+  install: { state: "idle" } | { state: "downloading"; got: number; total: number } | { state: "started" } | { state: "failed"; error: string }
+  download_page: string
+  /** The larp builds installed here: the larp.exe to choose in Vice Mods. */
+  larp: { name: string; program: string }[]
 }
 
 /** The Mods page (mod_catalog.rs `CatalogView`). */
@@ -288,6 +330,8 @@ export interface Project {
   runnable: boolean
   /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
   launch_profile: string | null
+  /** ReShade beside the program of a build with a launch profile, on Windows (src-tauri/src/reshade.rs). */
+  reshade: ReshadeView | null
   activity: {
     updated_ago: string
     /** Only how long ago ("3 days ago"), for a row already labelled Updated. */
@@ -346,7 +390,7 @@ export interface Snapshot {
   /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
   locale: string
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; source: string; platform: "windows" | "macos" | string }
+  brand: { name: string; team: string; site: string; site_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -366,6 +410,8 @@ export interface Snapshot {
     play_on_open: boolean
     /** Off by default: the in-game bar over the game while it plays (src-tauri/src/ingame_bar.rs, Windows only). */
     ingame_bar: boolean
+    /** The keys that close the game from inside it, as Stop does (src-tauri/src/quit_hotkey.rs, Windows only): "Alt+F4" by default, "Ctrl+Shift+Q", or "off". */
+    quit_hotkey: string
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -405,6 +451,8 @@ export interface Snapshot {
     ps_pads: { on: boolean; available: boolean }
     /** Off by default: on, no prompt to share a session when one ends (sharing stays a click on its report). */
     never_ask_share?: boolean
+    /** Off by default: Discord shows that the launcher is open, or the listed build being played and for how long (src-tauri/src/discord.rs). */
+    discord_presence?: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
   offline: OfflineFolder[]
@@ -537,11 +585,37 @@ export interface WgsScan {
   skipped: { name: string; reason: "missing" | "damaged" | "unsupported" }[]
 }
 
-/** A copy of a build's save, made before an import or a restore replaced it; `at` in Unix seconds. */
+/** A copy of a build's save, made before an import, a restore or a rename changed it; `at` in Unix seconds. */
 export interface SaveBackup {
   id: string
   at: number
-  reason: "import" | "restore"
+  reason: "import" | "restore" | "rename"
+  bytes: number
+}
+
+/** A folder another launcher keeps the game's saves in (save_transfer.rs); `newest` in Unix seconds. */
+export interface SaveSource {
+  /** Its title folder (`…952987A`), sent back to import from it. */
+  path: string
+  kind: "larp" | "larp_env" | "darner" | "ignition" | "fork" | "folder"
+  /** The folder's own name, for a larp fork or a picked folder. */
+  name: string
+  saves: number
+  newest: number | null
+  bytes: number
+  /** How many of its slots replace one of this build's. */
+  replaces: number
+  /** It has a `storage` folder, copied with the saves. */
+  storage: boolean
+}
+
+/** A slot of a build's active save; `modified` in Unix seconds. */
+export interface SaveSlot {
+  /** Its folder below `saves`, sent back to rename it or read its picture. */
+  id: string
+  /** The name the game shows. */
+  display: string
+  modified: number | null
   bytes: number
 }
 
@@ -841,7 +915,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; quit_hotkey: string; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }
@@ -851,6 +925,8 @@ export type Action =
   | { type: "set_project_switches"; repo: string; value: string | null }
   | { type: "apply_advice"; repo: string; id: string }
   | { type: "set_script_option"; repo: string; option: keyof ScriptOptions; enabled: boolean }
+  | { type: "larp_settings"; repo: string }
+  | { type: "set_larp_setting"; repo: string; key: string; value: string }
   | { type: "addons"; repo: string }
   | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }
@@ -883,6 +959,11 @@ export type Action =
   | { type: "import_save_zip"; path: string }
   | { type: "save_wgs_scan"; repo: string; folder: string }
   | { type: "save_wgs_import"; repo: string; folder: string; names: string[]; at?: number }
+  | { type: "save_transfer_scan"; repo: string; folder?: string }
+  | { type: "save_transfer_import"; repo: string; path: string; at?: number }
+  | { type: "save_slots"; repo: string }
+  | { type: "save_rename"; repo: string; slot: string; name: string; at?: number }
+  | { type: "save_picture"; repo: string; slot: string }
   | { type: "save_backups"; repo: string }
   | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }
@@ -894,6 +975,16 @@ export type Action =
   | { type: "mod_set_on"; entry: string; on: boolean }
   | { type: "mod_remove"; entry: string }
   | { type: "mod_catalog"; refresh?: boolean }
+  | { type: "vice_mods"; refresh?: boolean }
+  | { type: "vice_mods_install" }
+  | { type: "vice_mods_open" }
+  | { type: "vice_mods_link"; kind: "mod" | "install"; mod_ref: string; version?: string | null }
+  | { type: "reshade_check"; again?: boolean }
+  | { type: "reshade_install"; repo: string }
+  | { type: "reshade_set_on"; repo: string; on: boolean }
+  | { type: "reshade_remove"; repo: string }
+  | { type: "reshade_package"; repo: string; name: string; on: boolean }
+  | { type: "reshade_look"; repo: string; look: ReshadeLook }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
@@ -904,6 +995,7 @@ export type Action =
   | { type: "bench_save_log"; repo: string; at: number }
   | { type: "bench_community"; repo: string }
   | { type: "set_never_ask_share"; value: boolean }
+  | { type: "set_discord_presence"; value: boolean }
 
 export interface UpdateNotes {
   base: string
@@ -973,4 +1065,47 @@ export interface CommunityView {
   matched: "model" | "tier" | null
   yours: number | null
   classes: { gpu: string; rows: BenchBucket[] }[]
+}
+
+/** A look: a ReShade preset the launcher writes (Ignition's values), or ReShade's own preset file. */
+export type ReshadeLook = "none" | "sharp" | "vivid" | "cinematic" | "own"
+
+/** One effect package from ReShade's own list (EffectPackages.ini). */
+export interface ReshadePackage {
+  name: string
+  description: string
+  /** Its GitHub page. */
+  repository: string | null
+  /** ReShade's setup always installs it. */
+  required: boolean
+  /** ReShade's setup ticks it to start with. */
+  recommended: boolean
+  installed: boolean
+}
+
+/** ReShade beside a build's program (src-tauri/src/reshade.rs). */
+export interface ReshadeView {
+  installed: boolean
+  on: boolean
+  version: string | null
+  /** A dxgi.dll the launcher did not put there: left alone, so ReShade can't go in. */
+  foreign: boolean
+  /** Installed, but gone from the build's folder (an update replaced it): put back at the next Play. */
+  missing: boolean
+  look: ReshadeLook
+  /** The effect packages installed, by name. */
+  packages: string[]
+  /** reshade.me's newest version, once looked up. */
+  latest: string | null
+  /** `latest` is newer than the version installed. */
+  update: boolean
+  checked: boolean
+  /** A download runs for this build: what it says. */
+  busy: string | null
+  /** A download runs for another build. */
+  waiting: boolean
+  /** Why the last change failed. */
+  error: string | null
+  /** ReShade's list of effect packages (with which are installed here). */
+  package_list: ReshadePackage[]
 }

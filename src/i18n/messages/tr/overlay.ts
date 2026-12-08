@@ -17,4 +17,15 @@ export default {
     label: "Oyun içi çubuk",
     hint: "Oynarken ekranın üstünde ince bir çubuk: yapı, oynama süresi, Başlatıcıyı göster ve Durdur. Yalnızca oyun öndeyken görünür; Ctrl+Shift+H onu gizler.",
   },
+  quitKey: {
+    label: "Çıkış kısayolu",
+    hint: "Oyunda basıldığında bu tuşlar oyunu Durdur gibi kapatır; derlenen gölgelendiriciler korunur ve sonraki açılış daha hızlı olur. Tıklayın, sonra tuşlara basın: Esc mevcut tuşları korur, Backspace kapatır.",
+    press: "Tuşlara basın…",
+    addModifier: "Ctrl veya Alt ekleyin…",
+    off: "Kapalı",
+    reset: "Varsayılan",
+    ctrl: "Ctrl",
+    alt: "Alt",
+    shift: "Shift",
+  },
 } satisfies Translation<typeof en>

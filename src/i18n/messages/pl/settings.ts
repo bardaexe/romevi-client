@@ -77,6 +77,8 @@ export default {
     title: "Prywatność",
     screenshot: "Tryb zrzutów ekranu",
     screenshotHint: "Pokazuje przykładowe nazwy i ukrywa ścieżki, notatki i dzienniki, żeby można było udostępniać zrzuty launchera.",
+    discord: "Pokazuj na Discordzie, w co gram",
+    discordHint: "Twój profil na Discordzie pokazuje, że launcher jest otwarty, albo w którą wersję grasz i od jak dawna. Wersja dodana przez Ciebie pojawia się jako wersja własna. Informację dostaje tylko aplikacja Discord na tym komputerze.",
     othersHidden: "Pozostałe ustawienia są ukryte w trybie zrzutów ekranu.",
   },
   gameFiles: {

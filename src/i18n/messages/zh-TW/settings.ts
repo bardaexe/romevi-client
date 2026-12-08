@@ -79,6 +79,8 @@ export default {
     title: "隱私",
     screenshot: "截圖模式",
     screenshotHint: "顯示範例名稱，並隱藏路徑、筆記和記錄，方便分享啟動器的截圖。",
+    discord: "在 Discord 上顯示我正在玩什麼",
+    discordHint: "你的 Discord 個人檔案會顯示啟動器已開啟，或你正在玩的版本及時長。你自己加入的版本會顯示為自訂版本。只告知這台電腦上的 Discord 應用程式。",
     othersHidden: "截圖模式下會隱藏其他設定。",
   },
   gameFiles: {

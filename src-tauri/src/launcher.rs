@@ -27,6 +27,7 @@ mod bulk_tests;
 mod parallel_install_tests;
 mod presets;
 mod reported;
+mod reshade_actions;
 mod save_import;
 mod start_fixes;
 mod version_pick;
@@ -229,6 +230,8 @@ pub(crate) struct Saved {
     play_on_open: bool,
     /// The in-game bar over the game while it plays (ingame_bar.rs). Off by default.
     ingame_bar: bool,
+    /// The keys that close the game from inside it (quit_hotkey.rs): Alt+F4 by default, or off.
+    quit_hotkey: crate::quit_hotkey::Setting,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -274,6 +277,9 @@ pub(crate) struct Saved {
     /// by default; the CLI and the agent tools refuse while it is off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     harness_on: bool,
+    /// Discord shows what the player is doing in the launcher (discord.rs). Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) discord_presence: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -931,6 +937,8 @@ struct Launch {
     pipelines: bool,
     /// Show the in-game bar over the game (ingame_bar.rs).
     ingame_bar: bool,
+    /// The keys that close the game from inside it (quit_hotkey.rs).
+    quit_hotkey: crate::quit_hotkey::Setting,
     args: Vec<String>,
     program_args: Vec<String>,
     /// The project's settings, so a fix can lower them and have them saved.
@@ -1159,6 +1167,8 @@ pub(crate) struct App {
     pub(crate) updater: updater::Updater,
     /// "Get NVIDIA's files": the background download and its last status.
     pub(crate) streamline: crate::streamline::Shared,
+    /// ReShade on a larp build's Graphics tab (reshade.rs): the download and check that run.
+    pub(crate) reshade: crate::reshade::Shared,
     projects: ProjectsSlot,
     pub(crate) job: Arc<Mutex<Job>>,
     builds: ProjectBuilds,
@@ -1349,6 +1359,8 @@ fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
     // empty list is not written.
     let saved: Saved = serde_json::from_str("{}").unwrap();
     assert!(saved.favorites.is_empty() && saved.watched.is_empty());
+    // Settings written before the quit hotkey existed have it on, as Alt+F4.
+    assert_eq!(saved.quit_hotkey.to_string(), "Alt+F4");
     let json = serde_json::to_string(&saved).unwrap();
     assert!(
         !json.contains("favorites") && !json.contains("watched"),
@@ -1444,6 +1456,35 @@ fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
         };
     job.lock().unwrap().log.push(line);
 }
+/// The folder ReShade goes in for `p` (reshade.rs): its program's, for a build started through
+/// a launch profile (larp, which loads `dxgi.dll` from beside it), on Windows only. None for
+/// every other build: VIctory is not known to load a `dxgi.dll` from beside its program.
+pub(crate) fn reshade_dir(p: &Project) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let exe = project_exe(p).ok()?;
+    crate::launch_profile::for_program(&exe)?;
+    exe.parent().map(Path::to_path_buf)
+}
+
+/// The launcher's own folder for a build's ReShade: its record and a copy of every file it put
+/// beside the program. Inside the build's target folder, so Uninstall takes it too.
+pub(crate) fn reshade_store(repo: &str) -> PathBuf {
+    target_dir(repo).join("reshade")
+}
+
+/// After a job that may have replaced the program folder (an update, a reinstall, a restore),
+/// and before Play: ReShade's files go back from the launcher's copy (reshade.rs, `follow`).
+fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
+    let Some(dir) = reshade_dir(p) else {
+        return;
+    };
+    if let Some(line) = crate::reshade::follow(&dir, &reshade_store(&p.repo)) {
+        job.lock().unwrap().log.push(line);
+    }
+}
+
 fn built_exe(repo: &str) -> PathBuf {
     let dir = repo_dir(repo);
     let workspace = cargo_workspace(&dir).unwrap_or_else(|_| dir.clone());
@@ -1875,12 +1916,12 @@ fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(record) =
         release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
     {
+        let built = std::fs::read_to_string(built_file(&p.repo))
+            .ok()
+            .map(|s| s.trim().to_string());
         return RepoState {
             checking: false,
             installed: project_installed(&p.repo),
-            built: std::fs::read_to_string(built_file(&p.repo))
-                .ok()
-                .map(|s| s.trim().to_string()),
             remote: if p.off_github() {
                 None
             } else if let Some(source) = &record.source {
@@ -1888,8 +1929,9 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             } else {
                 release::github_repo(&p.repo)
                     .and_then(|repo| release::latest(&repo).ok().flatten())
-                    .map(|latest| latest.tag)
+                    .map(|latest| same_version_as(built.as_deref(), latest.tag))
             },
+            built,
             activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
             own_launcher: None,
         };
@@ -3003,6 +3045,7 @@ impl App {
             saved,
             updater: updater::Updater::default(),
             streamline: Arc::new(Mutex::new(crate::streamline::Fetch::default())),
+            reshade: Arc::new(Mutex::new(crate::reshade::Work::default())),
             projects: Arc::new(Mutex::new(None)),
             job: Arc::new(Mutex::new(Job::default())),
             builds: ProjectBuilds::default(),
@@ -3159,6 +3202,19 @@ impl App {
             }
         }
         v
+    }
+
+    /// The projects as Vice Mods VI's row and catalog need them (vice_mods.rs): name, repo and
+    /// the program of an installed one.
+    fn vice_mods_builds(&self) -> Vec<crate::vice_mods::Build> {
+        self.all_projects()
+            .into_iter()
+            .map(|p| crate::vice_mods::Build {
+                program: project_exe(&p).ok(),
+                name: p.name,
+                repo: p.repo,
+            })
+            .collect()
     }
 
     /// Takes the installs the list has now into `saved.kept`, as the list has them.
@@ -3369,6 +3425,7 @@ impl App {
             warm_first: self.saved.warm_before_play,
             pipelines: self.saved.warm_pipelines,
             ingame_bar: self.saved.ingame_bar,
+            quit_hotkey: self.saved.quit_hotkey,
             args,
             program_args: settings
                 .and_then(|settings| settings.args.as_deref())
@@ -3410,7 +3467,8 @@ impl App {
         );
         std::thread::spawn(move || {
             let r = match &kind {
-                Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
+                Kind::Install => install(&job, &ctx, &p, updating, &mut launch)
+                    .inspect(|()| follow_reshade(&job, &p)),
                 Kind::Play(choice) => {
                     let r = play(&job, &ctx, &p, &mut launch, choice);
                     finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
@@ -3420,12 +3478,17 @@ impl App {
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
-                Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection),
+                Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection)
+                    .inspect(|()| follow_reshade(&job, &p)),
                 // No finish_session: a developer run is not a played session.
                 Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
                 Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
             };
+            // The kinds that start the game (record_play_spawn): Discord is told it ended.
+            if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
+                crate::discord::stopped_playing();
+            }
             {
                 let mut j = job.lock().unwrap();
                 j.pid = None;
@@ -4223,6 +4286,21 @@ fn release_for(
         return Ok(None);
     };
     let pc = release::Pc::this(l.hardware.os_build);
+    // A release with nothing for this PC can have a twin of the same version that does
+    // (#422: larp's Linux/Proton ZIP is in the pre-release `v1.2.4-linux`).
+    let found = match release::choose(&found.assets, &pc) {
+        Some(_) => found,
+        None => match release::companion(&repo, &found.tag, &pc) {
+            Some(companion) => {
+                say(format!(
+                    "Its release {} has no download for this PC; taking {}, made for it.",
+                    found.tag, companion.tag
+                ));
+                companion
+            }
+            None => found,
+        },
+    };
     let Some((asset, kind)) = release::choose(&found.assets, &pc) else {
         let windows = release::Pc {
             os: release::Os::Windows,
@@ -4763,11 +4841,26 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if shader_source_refused(log) {
         return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
     }
+    // The project's build compiles its shaders with dxc, and this PC has none (#422: larp on
+    // Linux, where no Windows SDK brings it).
+    if shader_compiler_missing(log) {
+        return Some(msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again."));
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
     }
     None
+}
+
+/// The latest release's tag as the installed version is compared with: the installed tag when
+/// it is a twin of the same version made for this PC (`v1.2.4-linux` for `v1.2.4`, #422), so
+/// no update is offered for the release it was taken in place of.
+fn same_version_as(built: Option<&str>, latest: String) -> String {
+    match built {
+        Some(built) if built.starts_with(&format!("{latest}-")) => built.to_owned(),
+        _ => latest,
+    }
 }
 
 /// What an Install or Update does after its build failed.
@@ -4826,6 +4919,13 @@ const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"
 /// (#379: an input file the repo lacks). A build script in Cargo's download folder (a
 /// dependency looking for something on this PC) is not counted, nor a Windows-only project
 /// built off Windows.
+/// Whether a build script could not start the shader compiler dxc (larp's build.rs: "dxc (dxc)
+/// did not start: No such file or directory (os error 2); name the compiler in DXC").
+fn shader_compiler_missing(log: &[String]) -> bool {
+    log.iter()
+        .any(|line| line.contains("did not start") && line.contains("name the compiler in DXC"))
+}
+
 fn project_code_broken(log: &[String]) -> bool {
     if log
         .iter()
@@ -5051,6 +5151,15 @@ fn repair_rust_toolchain(
             .push(format!("rustc did not answer: {failure}"));
         return Err(rust_drive_full());
     }
+    // rustup fetches that toolchain from the internet: a dropped connection is no damage, and
+    // the repair (which uninstalls first) would only make things worse (#416).
+    if tools::download_failed(&failure) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("rustc did not answer: {failure}"));
+        return Err(RUST_DOWNLOAD_FAILED.to_owned());
+    }
     let Some(rustup) = tools::rustup() else {
         // No rustup to repair with: the build reports Rust's own error.
         return Ok(None);
@@ -5102,6 +5211,10 @@ fn repair_rust_toolchain(
             job.lock().unwrap().log.push(still);
             Err(rust_drive_full())
         }
+        Err(still) if tools::download_failed(&still) => {
+            job.lock().unwrap().log.push(still);
+            Err(RUST_DOWNLOAD_FAILED.to_owned())
+        }
         Err(still) => Err(match problem {
             tools::ToolchainProblem::Broken(toolchain)
             | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
@@ -5113,6 +5226,9 @@ fn repair_rust_toolchain(
         }),
     }
 }
+
+/// What a Rust toolchain whose download broke off is told as (#416).
+const RUST_DOWNLOAD_FAILED: &str = msg_str!("Rust could not download the toolchain this project needs: the connection to static.rust-lang.org broke off. Nothing on this PC is damaged. Check the internet connection (a VPN, proxy, firewall or antivirus can block the download), then press Install again.");
 
 /// Whether the last lines of the job's log say the drive is full.
 fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
@@ -5264,6 +5380,19 @@ fn build_failures_with_a_known_cause_are_explained() {
     assert!(!shader_source_refused(&lines(
         "warning: shaders/replace/a.compute.hlsl: 2 warnings"
     )));
+    // #422: a twin release of the same version is up to date; a newer version is not.
+    assert_eq!(
+        same_version_as(Some("v1.2.4-linux"), "v1.2.4".into()),
+        "v1.2.4-linux"
+    );
+    assert_eq!(
+        same_version_as(Some("v1.2.4-linux"), "v1.2.5".into()),
+        "v1.2.5"
+    );
+    assert_eq!(same_version_as(None, "v1.2.5".into()), "v1.2.5");
+    // #422: larp's build script found no dxc (Linux); not the project's code.
+    let no_dxc = lines("error: failed to run custom build command for `larp v0.1.0 (/ws/repos/larpcity_larp/apps/larp)`\n  thread 'main' (89128) panicked at apps/larp/build.rs:155:5:\n  replacement shaders:\n  dxc (dxc) did not start: No such file or directory (os error 2); name the compiler in DXC");
+    assert!(build_failure_hint(&no_dxc).unwrap().contains("(dxc)"));
     assert!(!cpp_libraries_missing(&lines(
         "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
     )));
@@ -5950,6 +6079,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         warm_first: false,
         pipelines: false,
         ingame_bar: false,
+        quit_hotkey: crate::quit_hotkey::Setting::default(),
         args: Vec::new(),
         program_args: Vec::new(),
         graphics: GraphicsSettings {
@@ -9114,13 +9244,32 @@ fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String])
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
 /// and the `run` command of another program, when it has one.
 fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
+    standalone_start_with(p, &l.program_args)
+}
+
+/// Whether Play of `p` asks which save to start from: a game build, and a standalone one
+/// that is started the VIctory way, with the launcher's saves (a renamed fork, or a program
+/// with VIctory's `run` command: CNF's larp, Darner; #413). `program_args` are the player's own
+/// arguments for the program.
+fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
+    if !p.runs_standalone() {
+        return true;
+    }
+    let (fork, cli) = standalone_start_with(p, program_args);
+    fork || cli == Some(start_fixes::RunCli::Victory)
+}
+
+fn standalone_start_with(
+    p: &Project,
+    program_args: &[String],
+) -> (bool, Option<start_fixes::RunCli>) {
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
     // Another program the player gave no arguments of their own to: its `run` command, when it
     // has one, says how it starts a game. Run bare, such a program only prints its help and
     // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
-    let cli = if p.runs_standalone() && !fork && l.program_args.is_empty() {
+    let cli = if p.runs_standalone() && !fork && program_args.is_empty() {
         standalone_program(p)
             .ok()
             .map(|exe| crate::platform::program_for(&exe).0)
@@ -9212,9 +9361,11 @@ fn play(
         job.lock().unwrap().last_log.clear();
         let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
         let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+        let quit = l.quit_hotkey;
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
             follow_with_bar(job, p, bar, pid, started);
+            follow_quit_hotkey(job, quit, pid);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
@@ -9234,6 +9385,9 @@ fn play(
     // A runtime with its own launch profile (larp): started as its own launch script does.
     let profile = crate::launch_profile::for_program(&exe);
     let version = installed_version(&p.repo);
+    if profile.is_some() {
+        follow_reshade(job, p);
+    }
     if let Some(profile) = profile {
         if version.as_deref().is_some_and(|v| profile.is_broken(v)) {
             return Err(msg!(
@@ -9372,6 +9526,7 @@ fn play(
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
     let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+    let quit = l.quit_hotkey;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
@@ -9389,6 +9544,7 @@ fn play(
             fullscreen::keep_borderless(pid);
         }
         follow_with_bar(job, p, bar, pid, started);
+        follow_quit_hotkey(job, quit, pid);
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
         crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
@@ -9504,6 +9660,29 @@ fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, start
     crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
         job.lock().unwrap().pid == Some(pid)
     });
+}
+
+/// The quit hotkey (quit_hotkey.rs) for the game just started: pressed in its window, it
+/// closes the game as Stop does. Watched until the game ends or an F1 restart starts another.
+fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, pid: u32) {
+    crate::quit_hotkey::set_current(keys);
+    let (running, log, stop) = (job.clone(), job.clone(), job.clone());
+    crate::quit_hotkey::follow(
+        pid,
+        move || {
+            let j = running.lock().unwrap();
+            j.pid == Some(pid) && !j.stopped
+        },
+        move |line| log.lock().unwrap().log.push(line),
+        move |combo| {
+            stop.lock()
+                .unwrap()
+                .log
+                .push(format!("Closed with the quit hotkey ({combo})."));
+            crate::ingame_bar::mark_stopping();
+            actions::stop_play(&stop);
+        },
+    );
 }
 
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player
@@ -9871,6 +10050,11 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
             .play_stats
             .take()
             .map(|history| history.start(project_key(&p.repo)));
+        // Discord names only a listed project: a custom one may be a private repository.
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        crate::discord::playing((!p.custom).then_some(p.name.as_str()), since);
     }
 }
 

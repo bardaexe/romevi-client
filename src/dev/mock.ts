@@ -3,14 +3,18 @@
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
 // ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
+// ?vicemods=missing · installed · downloading · failed: the Mods page's Vice Mods VI row (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
+// ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
+// ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
-import { mockCatalog } from "./mock-catalog"
-import { mockSaveBackups, mockSaveRestore, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import { mockCatalog, mockViceMods } from "./mock-catalog"
+import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
+import type { LarpSettingsView } from "@/lib/types"
+import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -71,7 +75,7 @@ const graphics: Graphics = {
   fullscreen: false,
   output: "Default",
   memory: "Normal",
-  runtime: { frame_rate: null, stream_budget: false, skip_intro: true },
+  runtime: { dlss_model: null, fsr_auto_exposure: true, smooth_shaders: false, frame_rate: null, stream_budget: false, skip_intro: true },
 }
 
 /** The Developer section's tools, as dev_tools.rs lists them on Windows. */
@@ -122,8 +126,14 @@ const state = {
   graphics,
   overrides: new Map<string, Graphics>(),
   keepGame: new Set<string>(),
+  // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
+  reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
+    params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
+  ),
   // Add-ons turned on, per project.
   addons: new Map<string, Set<string>>(),
+  /** larp's game settings by project: the values set (others are at default). */
+  larpSettings: new Map<string, Map<string, string>>(),
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
@@ -145,7 +155,9 @@ const state = {
   harnessOn: false,
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
+  discordPresence: false,
   ingameBar: false,
+  quitHotkey: "Alt+F4",
   controllerKeysOn: false,
   psPadsOn: false,
   controllerBindings: {} as Record<string, number>,
@@ -205,6 +217,37 @@ function stageKind(stage: string, failed = false): StageKind {
   return "other"
 }
 
+// ReShade's own list of effect packages (EffectPackages.ini), the first few.
+const RESHADE_PACKAGES: Omit<ReshadePackage, "installed">[] = [
+  { name: "Standard effects", description: "A small set of utility effects (DisplayDepth, UIMask, ...)", repository: "https://github.com/crosire/reshade-shaders/tree/slim", required: true, recommended: true },
+  { name: "SweetFX by CeeJay.dk", description: "The original SweetFX shader collection (LumaSharpen, SMAA, ...)", repository: "https://github.com/CeeJayDK/SweetFX", required: false, recommended: true },
+  { name: "Legacy effects", description: "Effects known from previous ReShade versions (AmbientLight, ...)", repository: "https://github.com/crosire/reshade-shaders/tree/legacy", required: false, recommended: false },
+  { name: "OtisFX by Otis_Inf", description: "A set of effects for virtual photographers (Cinematic DOF, ...)", repository: "https://github.com/FransBouma/OtisFX", required: false, recommended: false },
+  { name: "FXShaders by luluco250", description: "Various bloom effects, Flashlight, ...", repository: "https://github.com/luluco250/FXShaders", required: false, recommended: false },
+]
+
+/** A larp build's ReShade, on Windows only, as reshade.rs reports it. */
+function reshadeView(repo: string): ReshadeView | null {
+  if (platform !== "windows") return null
+  const r = state.reshade.get(repo)
+  return {
+    installed: !!r,
+    on: r?.on ?? false,
+    version: r ? "6.7.3" : null,
+    foreign: false,
+    missing: false,
+    look: r?.look ?? "none",
+    packages: r?.packages ?? [],
+    latest: "6.8.0",
+    update: !!r,
+    checked: true,
+    busy: null,
+    waiting: false,
+    error: null,
+    package_list: RESHADE_PACKAGES.map((p) => ({ ...p, installed: !!r?.packages.includes(p.name) })),
+  }
+}
+
 function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
   // ?release=1 shows the second project as installed from its GitHub release.
@@ -247,6 +290,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     runnable: true,
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
     launch_profile: installed && index === 1 ? params.get("profile") : null,
+    reshade: installed && index === 1 && params.get("profile") ? reshadeView(s.repo) : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,
@@ -278,7 +322,7 @@ function snapshot(): Snapshot {
     version: "0.1.0",
     locale,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform },
+    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,
@@ -294,6 +338,7 @@ function snapshot(): Snapshot {
       warm_before_play: state.warm,
       play_on_open: state.playOnOpen,
       ingame_bar: state.ingameBar,
+      quit_hotkey: state.quitHotkey,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -349,6 +394,7 @@ function snapshot(): Snapshot {
             : null,
       },
       never_ask_share: state.neverAskShare,
+      discord_presence: state.discordPresence,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),
@@ -437,6 +483,130 @@ function queueNext() {
   if (repo) setTimeout(queueNext, 1500)
 }
 
+/** larp's game settings (src-tauri/src/larp_settings.rs, SETTINGS): key, section (picture, untested), values. */
+const SWITCH = ["off", "on"]
+const QUALITY = ["low", "medium", "high", "ultra"]
+const DISTANCE = ["0.25", "0.5", "0.75", "1", "1.5", "2", "4"]
+const LARP_SETTINGS: [string, "p" | "u", string[]][] = [
+  ["resolution", "p", ["3840x2160", "5120x1440", "3440x1440", "2560x1440", "1920x1080", "1664x936", "1280x720"]],
+  ["upscaler", "p", ["off", "dlss", "fsr", "dittosr"]],
+  ["upscaler_mode", "p", ["native", "ultra quality", "quality", "balanced", "performance", "ultra performance"]],
+  ["upscaler_sharpening", "p", ["off", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"]],
+  ["hud_placement", "p", ["centered", "screen edges"]],
+  ["hud_scale", "p", ["50%", "75%", "100%", "125%", "150%"]],
+  ["exposure", "p", ["-2.0", "-1.5", "-1.0", "-0.75", "-0.5", "-0.25", "0.0", "+0.25", "+0.5", "+0.75", "+1.0", "+1.5", "+2.0"]],
+  ["frame_generation", "p", ["off", "2x", "3x", "4x", "5x", "6x"]],
+  ["frame_generator", "p", ["dlss", "fsr", "mvfg", "ditto"]],
+  ["reflex", "p", ["off", "on", "boost"]],
+  ["texture_detail", "p", ["full", "1 level down", "2 levels down"]],
+  ["nvapi_cvv", "p", SWITCH],
+  ["first_person", "p", SWITCH],
+  ["scaling_mode", "p", ["1/1", "1/2", "2/3", "3/4", "4/5", "5/6", "7/8", "9/10", "11/12", "14/15", "29/30"]],
+  ["taa", "p", ["0", "1", "2"]],
+  ["motion_blur", "p", SWITCH],
+  ["motion_blur_limit", "p", ["4", "8", "12", "16", "24", "32"]],
+  ["motion_blur_scale", "p", ["0.25", "0.5", "0.75", "1", "1.5", "2"]],
+  ["gamma", "p", ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"]],
+  ["desired_fps", "u", ["30", "40", "60"]],
+  ["directional_shadow_quality", "u", QUALITY],
+  ["global_illumination_quality", "u", QUALITY],
+  ["graphics_quality_preset", "u", ["0", "1", "2", "3"]],
+  ["lighting_quality", "u", QUALITY],
+  ["local_shadow_quality", "u", QUALITY],
+  ["mirror_quality", "u", QUALITY],
+  ["particle_quality", "u", QUALITY],
+  ["reflection_quality", "u", QUALITY],
+  ["subsurface_scatter_quality", "u", QUALITY],
+  ["tessellation", "u", QUALITY],
+  ["texture_quality", "u", QUALITY],
+  ["volumetrics_quality", "u", QUALITY],
+  ["water_quality", "u", QUALITY],
+  ["async_compute_enabled", "u", SWITCH],
+  ["alpha_transmission", "u", QUALITY],
+  ["bvh_quality", "u", QUALITY],
+  ["damage_models_enabled", "u", SWITCH],
+  ["decal_quality", "u", QUALITY],
+  ["decoration_texture_shift", "u", ["0", "1", "2", "3"]],
+  ["deepsurface_quality", "u", QUALITY],
+  ["directional_screen_space_shadow_quality", "u", ["0", "1", "2", "3"]],
+  ["fur_display_quality", "u", QUALITY],
+  ["grass_lod", "u", DISTANCE],
+  ["hair_gpu_memory_budget", "u", QUALITY],
+  ["hair_simulation_quality", "u", QUALITY],
+  ["object_detail_distance", "u", DISTANCE],
+  ["texture_distance_all", "u", DISTANCE],
+  ["texture_distance_high_mat", "u", ["0.0625", "0.125", "0.1875", "0.25", "0.375", "0.5", "1"]],
+  ["texture_distance_medium_mat", "u", ["0.125", "0.25", "0.375", "0.5", "0.75", "1", "2"]],
+  ["texture_distance_low_mat", "u", DISTANCE],
+  ["texture_distance_buildings", "u", DISTANCE],
+  ["texture_distance_objects", "u", DISTANCE],
+  ["texture_distance_hd_models", "u", DISTANCE],
+  ["texture_distance_lone_hd", "u", DISTANCE],
+  ["texture_distance_distant", "u", ["0.5", "1", "1.5", "2", "3", "4", "8"]],
+  ["texture_distance_far_1", "u", ["1", "2", "3", "4", "6", "8", "16"]],
+  ["texture_distance_far_2", "u", ["2", "4", "6", "8", "12", "16", "32"]],
+  ["texture_distance_far_3", "u", ["4", "8", "12", "16", "24", "32", "64"]],
+  ["texture_distance_far_4", "u", ["8", "16", "24", "32", "48", "64", "128"]],
+  ["small_cull_threshold", "u", ["0", "0.5", "1", "2", "4"]],
+  ["texture_upgrades_a_frame", "u", ["1", "2", "5", "10", "20", "40"]],
+  ["texture_streaming_quality", "u", QUALITY],
+  ["lens_flares_screen_res_div_exponent", "u", ["0", "1", "2", "3", "4"]],
+  ["people_texture_limit", "u", QUALITY],
+  ["people_props_texture_limit", "u", QUALITY],
+  ["pom_quality", "u", QUALITY],
+  ["rt_directional_shadows", "u", QUALITY],
+  ["rt_local_shadows", "u", QUALITY],
+  ["rt_lod_light_shadows", "u", SWITCH],
+  ["rt_dynamic_shadows", "u", SWITCH],
+  ["shadow_alpha_shadow_quality", "u", QUALITY],
+  ["shadow_alpha_tinted_shadows", "u", SWITCH],
+  ["shadow_grass_shadows", "u", QUALITY],
+  ["shadow_long_shadows", "u", SWITCH],
+  ["shadow_particle_shadows", "u", SWITCH],
+  ["shadow_soft_shadows", "u", QUALITY],
+  ["sharpen_intensity", "u", ["0", "0.25", "0.5", "0.75", "1", "1.25", "1.5", "2"]],
+  ["ssro_sample_count", "u", ["1", "2", "4", "8"]],
+  ["transfer_queues_enabled", "u", SWITCH],
+  ["tree_quality", "u", QUALITY],
+  ["tree_tessellation_enabled", "u", SWITCH],
+  ["imposter_quality", "u", QUALITY],
+  ["vehicle_lod_bias", "u", ["-1", "-0.5", "0", "0.5", "1"]],
+  ["vehicle_texture_limit", "u", QUALITY],
+  ["vehicle_hd_count", "u", ["0", "1", "2", "3", "4", "6", "8"]],
+  ["volumetrics_lighting_quality", "u", QUALITY],
+  ["volumetrics_raymarch_resolution_unclamped", "u", SWITCH],
+  ["water_lighting_quality", "u", QUALITY],
+  ["water_reflection_res_x", "u", ["256", "512", "1024", "2048"]],
+  ["water_reflection_res_y", "u", ["128", "256", "512", "1024"]],
+  ["water_reflection_ssr", "u", SWITCH],
+  ["water_simulation_quality", "u", QUALITY],
+  ["water_surface_wave_sim_quality", "u", QUALITY],
+  ["water_tessellation_quality", "u", QUALITY],
+  ["weapon_texture_limit", "u", QUALITY],
+  ["world_height_shadow_quality", "u", ["0", "1", "2", "3"]],
+  ["map_msaa", "u", SWITCH],
+  ["vrs_enabled", "u", SWITCH],
+  ["timecycle_quality", "u", QUALITY],
+  ["texture_level_bias", "u", ["-2", "-1", "-0.5", "0", "0.5", "1"]],
+]
+
+/** larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running previews those states. */
+function larpSettingsView(repo: string): LarpSettingsView {
+  const mode = params.get("larp")
+  const values = state.larpSettings.get(repo)
+  // A file larp made, with a few values changed, and a hand-edited resolution.
+  const file: Record<string, string> = { upscaler: "dlss", upscaler_mode: "quality", reflex: "boost", resolution: "1440p" }
+  return {
+    exists: mode !== "missing",
+    running: mode === "running",
+    options: LARP_SETTINGS.map(([key, section, choices]) => {
+      const value = values?.get(key) ?? (mode === "missing" ? "default" : (file[key] ?? "default"))
+      const known = value === "default" || choices.includes(value)
+      return { key, section: section === "p" ? "picture" : "untested", choices: known ? choices : [...choices, value], value }
+    }),
+  }
+}
+
 async function act(a: Action): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120))
   switch (a.type) {
@@ -493,6 +663,9 @@ async function act(a: Action): Promise<unknown> {
     }
     case "set_never_ask_share":
       state.neverAskShare = a.value
+      break
+    case "set_discord_presence":
+      state.discordPresence = a.value
       break
     case "install_tools":
       state.toolsReady = true
@@ -629,6 +802,16 @@ async function act(a: Action): Promise<unknown> {
       return mockWgsScan(a.folder)
     case "save_wgs_import":
       return mockWgsImport(a.names, a.at)
+    case "save_transfer_scan":
+      return mockTransferScan(a.folder)
+    case "save_transfer_import":
+      return mockTransferImport(a.path, a.at)
+    case "save_slots":
+      return mockSaveSlots()
+    case "save_rename":
+      return mockSaveRename(a.slot, a.name, a.at)
+    case "save_picture":
+      return mockSavePicture(a.slot)
     case "save_backups":
       return mockSaveBackups()
     case "save_restore":
@@ -645,6 +828,17 @@ async function act(a: Action): Promise<unknown> {
       if (a.value) state.keepGame.add(a.repo)
       else state.keepGame.delete(a.repo)
       break
+    case "larp_settings":
+      return larpSettingsView(a.repo)
+    case "set_larp_setting": {
+      // ?larp=missing: no settings.ini yet; ?larp=running: the game runs.
+      if (params.get("larp") === "running") throw new Error("Close the game first: its own menu saves the settings it started with, which would undo this change.")
+      if (params.get("larp") === "missing") throw new Error("The game's settings appear after its first start. Play once, then change them here.")
+      const values = state.larpSettings.get(a.repo) ?? new Map<string, string>()
+      values.set(a.key, a.value)
+      state.larpSettings.set(a.repo, values)
+      return larpSettingsView(a.repo)
+    }
     case "addons": {
       // The second sample "fits" (its history has the base), the others don't, as most forks.
       const installed = state.installed.has(a.repo)
@@ -684,6 +878,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
       if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
       if (a.patch.ingame_bar != null) state.ingameBar = a.patch.ingame_bar
+      if (a.patch.quit_hotkey != null) state.quitHotkey = a.patch.quit_hotkey
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "cancel_autoplay":
@@ -839,6 +1034,44 @@ async function act(a: Action): Promise<unknown> {
       break
     case "mod_catalog":
       return mockCatalog(params.get("catalog"), a.refresh ?? false)
+    case "vice_mods":
+      return mockViceMods(params.get("vicemods"), platform, false)
+    case "vice_mods_install":
+      mockViceMods(params.get("vicemods"), platform, true)
+      break
+    case "vice_mods_open":
+    case "vice_mods_link":
+      break
+    case "reshade_check":
+      break
+    case "reshade_install": {
+      const r = state.reshade.get(a.repo)
+      state.reshade.set(a.repo, r ?? { on: true, look: "none", packages: [] })
+      break
+    }
+    case "reshade_set_on": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      r.on = a.on
+      break
+    }
+    case "reshade_remove":
+      state.reshade.delete(a.repo)
+      break
+    case "reshade_package": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      r.packages = a.on ? [...new Set([...r.packages, a.name])] : r.packages.filter((n) => n !== a.name)
+      if (!a.on && a.name === "SweetFX by CeeJay.dk" && ["sharp", "vivid", "cinematic"].includes(r.look)) r.look = "none"
+      break
+    }
+    case "reshade_look": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      if (["sharp", "vivid", "cinematic"].includes(a.look) && !r.packages.includes("SweetFX by CeeJay.dk")) r.packages = [...r.packages, "SweetFX by CeeJay.dk"]
+      r.look = a.look
+      break
+    }
     case "acknowledge":
       if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]
       break

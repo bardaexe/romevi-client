@@ -980,7 +980,7 @@ fn peak_working_set_of(pid: u32) -> Option<u64> {
 }
 
 /// Every process with its parent's id, from a Toolhelp snapshot.
-fn process_parents() -> Vec<(u32, u32)> {
+pub(super) fn process_parents() -> Vec<(u32, u32)> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -1221,5 +1221,101 @@ mod game_search_tests {
         assert!(!searchable_drive(5)); // CD/DVD
         assert!(!searchable_drive(1)); // no root
         assert!(!searchable_drive(0)); // unknown
+    }
+}
+
+/// See `platform::registry_string`: RegGetValueW on the current user's hive or the machine's,
+/// string values only (an expandable one comes back expanded).
+pub(super) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+    };
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let hive = if machine {
+        HKEY_LOCAL_MACHINE
+    } else {
+        HKEY_CURRENT_USER
+    };
+    let subkey = wide(key);
+    let name = value.map(wide);
+    let name_ptr = name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr());
+    let mut buffer = vec![0u16; 1024];
+    let mut bytes = (buffer.len() * 2) as u32;
+    // SAFETY: the key and value names are NUL-terminated and outlive the call; the buffer is
+    // `bytes` long and RegGetValueW writes no more than that.
+    let read = unsafe {
+        RegGetValueW(
+            hive,
+            subkey.as_ptr(),
+            name_ptr,
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    if read != 0 {
+        return None;
+    }
+    let units = &buffer[..(bytes as usize / 2).min(buffer.len())];
+    let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    Some(String::from_utf16_lossy(&units[..end]))
+}
+
+/// The Discord app's local IPC pipe `\\.\pipe\discord-ipc-<index>` (discord.rs). A read waits
+/// at most `wait` for Discord's answer, so a Discord that stops answering cannot hold its thread.
+pub(super) struct DiscordPipe {
+    file: std::fs::File,
+    wait: std::time::Duration,
+}
+
+pub(super) fn discord_pipe(index: u8, wait: std::time::Duration) -> Option<DiscordPipe> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!(r"\\.\pipe\discord-ipc-{index}"))
+        .ok()
+        .map(|file| DiscordPipe { file, wait })
+}
+
+impl std::io::Read for DiscordPipe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+        let until = std::time::Instant::now() + self.wait;
+        loop {
+            let mut ready = 0u32;
+            // SAFETY: the handle is the open pipe's; no buffer is read into, only the count.
+            let ok = unsafe {
+                PeekNamedPipe(
+                    self.file.as_raw_handle(),
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                    &mut ready,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if ready > 0 {
+                return std::io::Read::read(&mut self.file, buf);
+            }
+            if std::time::Instant::now() >= until {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+    }
+}
+
+impl std::io::Write for DiscordPipe {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::io::Write::write(&mut self.file, buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::Write::flush(&mut self.file)
     }
 }

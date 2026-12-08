@@ -162,6 +162,18 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The title's folder in a build's data folder, which holds `saves` and `storage`.
+const TITLE_DIR: &str = "7952987A";
+
+/// The `storage` folder beside a build's `7952987A/saves`, when it has one: larp reads a save
+/// only with it (its FAQ: copy both `saves` and `storage`, #413). None for a checkpoint.
+fn storage_beside(save: &Path) -> Option<PathBuf> {
+    let title = save.parent()?;
+    let is_save = save.file_name()? == "saves" && title.file_name()? == TITLE_DIR;
+    let storage = title.join("storage");
+    (is_save && contains_files(&storage)).then_some(storage)
+}
+
 fn copy_save(from: &Path, to: &Path) -> io::Result<()> {
     if !contains_files(from) {
         return Err(io::Error::new(
@@ -189,6 +201,9 @@ pub fn prepare(project: &Path, choice: &LaunchSave) -> io::Result<PathBuf> {
     let result = (|| {
         if let LaunchSave::Copy(source) = choice {
             copy_save(source, &data.join(SAVE_PATH))?;
+            if let Some(storage) = storage_beside(source) {
+                copy_tree(&storage, &data.join(TITLE_DIR).join("storage"))?;
+            }
         }
         fs::write(&marker, &id)?;
         fs::rename(&marker, project.join("active-save"))
@@ -357,7 +372,7 @@ pub fn before_change(
 }
 
 /// What a save backup was made before.
-pub const BACKUP_REASONS: &[&str] = &["import", "restore"];
+pub const BACKUP_REASONS: &[&str] = &["import", "restore", "rename"];
 
 /// One save backup: `<root>\<unix seconds>-<reason>[-n]`.
 #[derive(Debug, PartialEq)]
@@ -397,7 +412,7 @@ fn tree_bytes(path: &Path) -> u64 {
 
 /// The time to name a backup by: the one the window showed the player, when it is today's,
 /// else now.
-fn backup_time(at: Option<u64>) -> io::Result<u64> {
+pub(crate) fn backup_time(at: Option<u64>) -> io::Result<u64> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
@@ -610,6 +625,40 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_save_takes_its_storage_along() -> io::Result<()> {
+        // #413: larp reads a save only with the `storage` folder beside it.
+        let root = std::env::temp_dir().join(format!(
+            "vilauncher-save-storage-{}-{}",
+            std::process::id(),
+            now_nanos()?
+        ));
+        fs::create_dir(&root)?;
+        let result = (|| {
+            let other = root.join("other");
+            fs::create_dir_all(other.join(SAVE_PATH))?;
+            fs::write(other.join(SAVE_PATH).join("slot"), b"save")?;
+            fs::create_dir_all(other.join(TITLE_DIR).join("storage"))?;
+            fs::write(other.join(TITLE_DIR).join("storage/meta"), b"meta")?;
+            let project = root.join("project");
+            let data = prepare(&project, &LaunchSave::Copy(other.join(SAVE_PATH)))?;
+            assert_eq!(fs::read(data.join(SAVE_PATH).join("slot"))?, b"save");
+            assert_eq!(
+                fs::read(data.join(TITLE_DIR).join("storage/meta"))?,
+                b"meta"
+            );
+            // A checkpoint has no storage beside it.
+            let checkpoint = root.join("checkpoints").join("Checkpoint - a");
+            fs::create_dir_all(&checkpoint)?;
+            fs::write(checkpoint.join("slot"), b"cp")?;
+            let data = prepare(&project, &LaunchSave::Copy(checkpoint))?;
+            assert!(!data.join(TITLE_DIR).join("storage").exists());
+            Ok(())
+        })();
+        fs::remove_dir_all(root)?;
+        result
+    }
+
+    #[test]
     fn backup_ids_are_strict() {
         assert_eq!(
             parse_backup_id("1700000000-import"),
@@ -619,6 +668,11 @@ mod tests {
             parse_backup_id("1700000000-restore-3"),
             Some((1700000000, "restore"))
         );
+        assert_eq!(
+            parse_backup_id("1700000000-rename"),
+            Some((1700000000, "rename"))
+        );
+        assert_eq!(parse_backup_id("1700000000-storage"), None);
         assert_eq!(parse_backup_id("1700000000-import-x"), None);
         assert_eq!(parse_backup_id("x-import"), None);
         assert_eq!(parse_backup_id(".pending-1-2"), None);

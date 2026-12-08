@@ -168,13 +168,17 @@ pub(crate) struct ModCard {
     pub translations: BTreeMap<String, Translation>,
     /// A DLL of this mod is in VIctory-NVIDIA's mods folder (src/mods.rs), matched by file name.
     pub installed: bool,
-    /// Where it is listed: "vil" (ViL-mods) or "feed" (the GTA VI mod catalog's feed).
+    /// Where it is listed: "vil" (ViL-mods), "vicemods" (Vice Mods VI's catalog, vice_mods.rs)
+    /// or "feed" (the GTA VI mod catalog's feed).
     pub catalog: &'static str,
     /// The feed's grade, A to D: how well it can be checked (a live repo, published hashes, a
     /// licence), not whether it is safe. None for ViL-mods.
     pub grade: Option<String>,
-    /// A picture for the card's cover (the feed's `thumbnail`), on a GitHub image host.
+    /// A picture for the card's cover (the feed's `thumbnail`), on a GitHub image host, or the
+    /// Vice Mods catalog's on its own.
     pub thumbnail: Option<String>,
+    /// `owner/slug` of a mod in the Vice Mods catalog (vice_mods.rs), for its app links.
+    pub vicemods: Option<String>,
 }
 
 /// The Mods page.
@@ -269,6 +273,7 @@ fn card(entry: Entry, runtimes: &[Runtime], installed: &[String]) -> ModCard {
         catalog: "vil",
         grade: None,
         thumbnail: None,
+        vicemods: None,
     }
 }
 
@@ -436,6 +441,7 @@ fn feed_card(entry: FeedEntry) -> ModCard {
         installed: false,
         catalog: "feed",
         grade: entry.trust,
+        vicemods: None,
     }
 }
 

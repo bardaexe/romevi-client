@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type * as React from "react"
-import { ArrowUpRight, Check, CloudOff, RefreshCw } from "lucide-react"
+import { ArrowUpRight, Check, CloudOff, Copy, Download, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatBytes, formatList, intlLocale, useLocale, useT } from "@/i18n"
-import { act, openUrl } from "@/lib/api"
-import { allProjects, useStore } from "@/lib/store"
-import type { CatalogMod, CatalogRuntime, CatalogView } from "@/lib/types"
+import { act, copyText, openUrl } from "@/lib/api"
+import { allProjects, run, useStore } from "@/lib/store"
+import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** How often the page asks again while the catalog downloads, and for how long. */
@@ -19,16 +20,19 @@ const COLUMN = "mx-auto w-full max-w-[1120px] px-12"
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4"
 
 /**
- * Mods: the community mod catalog (src-tauri/src/mod_catalog.rs, github.com/dazacode/ViL-mods),
- * with the builds that load each mod, then the mods of the community mod catalog's feed, with
- * their grade. Only descriptions: each mod's files are on its author's
- * page, which the card opens. The local mods folder is in Settings > Mods.
+ * Mods: the Vice Mods VI row (src-tauri/src/vice_mods.rs: the app that installs mods and starts
+ * larp, Darner and ReVIctory with them), then the community mod catalog
+ * (src-tauri/src/mod_catalog.rs, github.com/dazacode/ViL-mods) with the builds that load each
+ * mod, Vice Mods VI's catalog, and the mods of the community mod catalog's feed, with their grade.
+ * Only descriptions: a Vice Mods mod is installed by that app (its card opens it there), the
+ * others' files are on their authors' pages. The local mods folder is in Settings > Mods.
  */
 export function ModsView() {
   const t = useT()
   const [view, setView] = useState<CatalogView | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const live = useRef(true)
+  const vice = useViceMods()
 
   const ask = useCallback((refresh: boolean, tries = 0) => {
     clearTimeout(timer.current)
@@ -62,11 +66,25 @@ export function ModsView() {
           <p className="mt-1 text-secondary text-fg-3">{t("library.mods.description")}</p>
         </div>
         <Tooltip label={t("library.mods.refresh")}>
-          <Button size="icon-sm" variant="ghost" className="mt-0.5 shrink-0" aria-label={t("library.mods.refresh")} disabled={fetching} onClick={() => ask(true)}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="mt-0.5 shrink-0"
+            aria-label={t("library.mods.refresh")}
+            disabled={fetching}
+            onClick={() => {
+              ask(true)
+              vice.ask(true)
+            }}
+          >
             {fetching ? <Spinner className="size-4" /> : <RefreshCw />}
           </Button>
         </Tooltip>
       </header>
+
+      <div className={cn(COLUMN, "pt-6")}>
+        <ViceModsRow vice={vice} />
+      </div>
 
       <div className={cn(COLUMN, "flex flex-1 flex-col pt-8 pb-12", centred && "items-center justify-center")}>
         {!view || status === "loading" ? (
@@ -86,7 +104,7 @@ export function ModsView() {
             {view.failed && view.generated && <Stale generated={view.generated} />}
             <ul className={GRID}>
               {view.mods.map((mod) => (
-                <ModCard key={mod.id} mod={mod} view={view} />
+                <ModCard key={mod.id} mod={mod} view={view} vice={vice.view} />
               ))}
             </ul>
             <div className="mt-8 flex justify-center">
@@ -96,6 +114,157 @@ export function ModsView() {
         )}
       </div>
     </div>
+  )
+}
+
+/** The Vice Mods VI row's state, asked again while its setup downloads or runs. */
+function useViceMods() {
+  const [view, setView] = useState<ViceModsView | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const live = useRef(true)
+  const ask = useCallback((refresh: boolean, tries = 0) => {
+    clearTimeout(timer.current)
+    act<ViceModsView>({ type: "vice_mods", refresh })
+      .then((v) => {
+        if (!live.current) return
+        setView(v)
+        // While the setup downloads, and for ten minutes after it opened, until the app is there.
+        const waiting = v.install.state === "downloading" || (v.install.state === "started" && !v.installed)
+        if (waiting && tries < 600) timer.current = setTimeout(() => ask(false, tries + 1), v.install.state === "downloading" ? 700 : 2000)
+      })
+      .catch(() => {})
+  }, [])
+  useEffect(() => {
+    live.current = true
+    ask(false)
+    return () => {
+      live.current = false
+      clearTimeout(timer.current)
+    }
+  }, [ask])
+  return { view, ask }
+}
+
+/**
+ * Vice Mods VI: the app that installs mods and starts the builds with them. Install it (its
+ * setup from its own host, checked, after a question) or open it; with larp builds here, which
+ * larp.exe to choose in it. A flat row with a rule below, as Settings' rows are.
+ */
+function ViceModsRow({ vice }: { vice: ReturnType<typeof useViceMods> }) {
+  const t = useT()
+  const [asking, setAsking] = useState(false)
+  const v = vice.view
+  if (!v) return <div className="h-[72px] border-b border-line" aria-hidden />
+  const busy = v.install.state === "downloading"
+  const line = !v.available
+    ? t("library.mods.vice.windowsOnly")
+    : v.installed
+      ? v.version
+        ? t("library.mods.vice.installed", { version: v.version })
+        : t("library.mods.vice.installedNoVersion")
+      : v.install.state === "downloading"
+        ? t("library.mods.vice.downloading", { percent: Math.floor((v.install.got / Math.max(v.install.total, 1)) * 100) })
+        : v.install.state === "started"
+          ? t("library.mods.vice.started")
+          : t("library.mods.vice.missing")
+  const install = () => {
+    if (v.offer) setAsking(true)
+    else void openUrl(v.download_page)
+  }
+  return (
+    <section aria-labelledby="vice-mods-title" className="border-b border-line pb-5">
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <h3 id="vice-mods-title" className="text-body font-semibold text-fg">
+            {t("library.mods.vice.title")}
+          </h3>
+          <p className="mt-0.5 text-secondary text-fg-3">{line}</p>
+          {v.install.state === "failed" && !v.installed && (
+            <p role="alert" className="mt-1 text-secondary text-bad">
+              {v.install.error}
+            </p>
+          )}
+        </div>
+        {v.available && (
+          <div className="flex shrink-0 items-center gap-2">
+            {v.installed ? (
+              <Button size="sm" onClick={() => void run({ type: "vice_mods_open" }).then(() => vice.ask(false))}>
+                {t("library.mods.vice.open")}
+              </Button>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={install}>
+                {busy ? <Spinner className="size-3.5" /> : <Download />} {t("library.mods.vice.install")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {v.installed && v.larp.length > 0 && (
+        <div className="mt-4">
+          <p className="text-secondary text-fg-2">{t("library.mods.vice.larp")}</p>
+          <ul className="mt-2 space-y-1.5">
+            {v.larp.map((b) => (
+              <LarpProgram key={b.program} name={b.name} program={b.program} />
+            ))}
+          </ul>
+          <p className="mt-2 text-caption text-fg-4">{t("library.mods.vice.larpSaves")}</p>
+        </div>
+      )}
+      {asking && v.offer && (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && setAsking(false)}
+          title={t("library.mods.vice.confirm.title")}
+          description={t("library.mods.vice.confirm.body", { version: v.offer.version, size: formatBytes(v.offer.size) })}
+          footer={
+            <>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setAsking(false)
+                  void run({ type: "vice_mods_install" }).then(() => vice.ask(false))
+                }}
+              >
+                <Download /> {t("library.mods.vice.confirm.install")}
+              </Button>
+              <Button variant="ghost" onClick={() => setAsking(false)}>
+                {t("common.cancel")}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-secondary text-fg-3">{t("library.mods.vice.confirm.note")}</p>
+          <Button size="sm" variant="ghost" className="-ms-3 mt-2 text-fg-3" onClick={() => void openUrl(v.download_page)}>
+            {t("library.mods.vice.confirm.page")} <ArrowUpRight />
+          </Button>
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+/** One larp build's program, to choose in Vice Mods, with a copy button. */
+function LarpProgram({ name, program }: { name: string; program: string }) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+  return (
+    <li className="flex items-center gap-3 text-caption">
+      <span className="w-28 shrink-0 truncate text-fg-3">{name}</span>
+      <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-fg-2" title={program}>
+        {program}
+      </span>
+      <Tooltip label={copied ? t("library.mods.vice.copied") : t("library.mods.vice.copy")}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="shrink-0"
+          aria-label={t("library.mods.vice.copy")}
+          onClick={() => void copyText(program).then(() => setCopied(true), () => {})}
+        >
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </Tooltip>
+    </li>
   )
 }
 
@@ -267,7 +436,7 @@ function useKindLabel() {
   return (kind: string) => labels[kind]?.() ?? kind
 }
 
-function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
+function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice: ViceModsView | null }) {
   const t = useT()
   const locale = useLocale()
   const kindLabel = useKindLabel()
@@ -332,7 +501,7 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
       {needs.length > 0 && <p className="mt-2 text-caption text-fg-3">{t("library.mods.card.needs", { mods: formatList(needs) })}</p>}
 
       {/* The feed does not say which builds load a mod. */}
-      {mod.catalog === "vil" && <div className="mt-4">
+      {mod.catalog !== "feed" && <div className="mt-4">
         <p className="text-caption text-fg-3">{t("library.mods.card.worksWith")}</p>
         {runtimes.length === 0 ? (
           <p className="mt-2 text-caption text-fg-4">{t("library.mods.card.noBuild")}</p>
@@ -347,10 +516,32 @@ function ModCard({ mod, view }: { mod: CatalogMod; view: CatalogView }) {
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
         <p className="min-w-0 text-caption text-fg-3">{meta.map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}</p>
-        {mod.source && (
-          <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => void openUrl(mod.source!)}>
-            {t("library.mods.card.open")} <ArrowUpRight />
-          </Button>
+        {mod.vicemods && vice?.installed ? (
+          // Vice Mods VI is here: the mod opens in it, which asks before it installs anything.
+          <div className="-me-2 flex shrink-0 items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("library.mods.card.installInViceLabel", { name })}
+              onClick={() => void run({ type: "vice_mods_link", kind: "install", mod_ref: mod.vicemods!, version: mod.version || null })}
+            >
+              {t("library.mods.card.installInVice")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("library.mods.card.openInViceLabel", { name })}
+              onClick={() => void run({ type: "vice_mods_link", kind: "mod", mod_ref: mod.vicemods! })}
+            >
+              {t("library.mods.card.openInVice")} <ArrowUpRight />
+            </Button>
+          </div>
+        ) : (
+          mod.source && (
+            <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => void openUrl(mod.source!)}>
+              {t("library.mods.card.open")} <ArrowUpRight />
+            </Button>
+          )
         )}
       </div>
     </li>

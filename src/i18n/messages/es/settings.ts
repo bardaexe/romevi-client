@@ -79,6 +79,8 @@ export default {
     title: "Privacidad",
     screenshot: "Modo captura",
     screenshotHint: "Muestra nombres de ejemplo y oculta rutas, notas y registros para compartir capturas del lanzador.",
+    discord: "Mostrar en Discord a qué estoy jugando",
+    discordHint: "Tu perfil de Discord muestra que el launcher está abierto, o la versión a la que juegas y desde hace cuánto. Una versión que añadiste tú aparece como versión personalizada. Solo se informa a la app de Discord de este PC.",
     othersHidden: "El resto de la configuración se oculta en el modo captura.",
   },
   gameFiles: {
