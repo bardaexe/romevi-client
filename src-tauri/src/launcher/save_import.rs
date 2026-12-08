@@ -1,8 +1,10 @@
-//! The Saves dialog's import from an Xbox save folder and its backups: where they go for a
-//! build, and the answers the window reads (`SaveWgsScan`, `SaveWgsImport`, `SaveBackups`,
-//! `SaveRestore` in actions.rs).
+//! The Saves dialog's import from an Xbox save folder or another launcher, its slots (rename,
+//! picture) and its backups: where they go for a build, and the answers the window reads
+//! (`SaveWgsScan`, `SaveWgsImport`, `SaveTransferScan`, `SaveTransferImport`, `SaveSlots`,
+//! `SaveRename`, `SavePicture`, `SaveBackups`, `SaveRestore` in actions.rs).
 
 use super::{project_data, shared_saves, slug, workspace};
+use crate::save_transfer::{self, Source};
 use crate::{save_wgs, saves};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -84,4 +86,126 @@ pub(super) fn restore(repo: &str, id: &str, at: Option<u64>) -> Result<Value, St
     let kept = saves::restore(&backup_root(repo), &project_data(repo), id, at)
         .map_err(|error| msg!("Could not restore the save backup: {error}"))?;
     Ok(json!({ "backup": kept }))
+}
+
+/// The build's title folder (`…952987A`), which holds `saves` and `storage`.
+fn title_folder(repo: &str) -> Result<PathBuf, String> {
+    saves::active_save_path(&project_data(repo))
+        .ok()
+        .and_then(|save| save.parent().map(Path::to_path_buf))
+        .ok_or_else(|| msg!("The active save profile is missing"))
+}
+
+/// What is the launcher's own: the workspace, and the shared saves folder.
+fn own_folders() -> Vec<PathBuf> {
+    let mut own = vec![workspace()];
+    own.extend(shared_saves());
+    own
+}
+
+fn is_own(path: &Path) -> bool {
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let path = real(path);
+    own_folders().iter().any(|dir| path.starts_with(real(dir)))
+}
+
+fn source_json(source: &Source, saves: &Path) -> Value {
+    let replaces = save_transfer::plan(&source.slots, saves)
+        .iter()
+        .filter(|(_, target)| target.is_dir())
+        .count();
+    json!({
+        "path": source.title.display().to_string(),
+        "kind": source.kind.code(),
+        "name": source.name,
+        "saves": source.slots.len(),
+        "newest": source.slots.iter().filter_map(|s| s.modified).max(),
+        "bytes": source.slots.iter().map(|s| s.bytes).sum::<u64>(),
+        "replaces": replaces,
+        "storage": source.has_storage(),
+    })
+}
+
+/// The saves other launchers keep (larp, Darner, larp forks), or the ones in a folder the
+/// player picked (Ignition's, or any other). Only read.
+pub(super) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, String> {
+    let saves = title_folder(repo)?.join("saves");
+    let sources = match folder {
+        None => save_transfer::find(&save_transfer::Places::from_env(), &own_folders()),
+        Some(folder) => {
+            let source = save_transfer::in_folder(folder)
+                .ok_or_else(|| msg!("No saves were found in that folder."))?;
+            if is_own(&source.title) {
+                return Err(msg!("Those are this build's own saves."));
+            }
+            vec![source]
+        }
+    };
+    let list: Vec<Value> = sources.iter().map(|s| source_json(s, &saves)).collect();
+    Ok(json!({ "sources": list }))
+}
+
+/// Copies the saves in `path` (a source's title folder) into the build's active save: its
+/// slots and its `storage`, after a backup of the save and a copy of its `storage`.
+pub(super) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Result<Value, String> {
+    let fail = |error: std::io::Error| msg!("Could not copy the saves: {error}");
+    // Read again now: the folder may have changed since it was listed.
+    let source = save_transfer::in_folder(path)
+        .filter(|source| source.title == path)
+        .ok_or_else(|| msg!("No saves were found in that folder."))?;
+    if is_own(&source.title) {
+        return Err(msg!("Those are this build's own saves."));
+    }
+    let project = project_data(repo);
+    let title = title_folder(repo)?;
+    let root = backup_root(repo);
+    let backup = saves::backup(&root, &project, "import", at).map_err(fail)?;
+    let at = saves::backup_time(at).map_err(fail)?;
+    save_transfer::keep_storage(&root, &title, at).map_err(fail)?;
+    let done = save_transfer::import(&source, &title).map_err(fail)?;
+    Ok(json!({ "backup": backup, "imported": done.slots }))
+}
+
+/// The slots of the build's active save, newest first.
+pub(super) fn slots(repo: &str) -> Result<Value, String> {
+    let saves = title_folder(repo)?.join("saves");
+    let list: Vec<Value> = save_transfer::slots(&saves)
+        .iter()
+        .map(|slot| {
+            json!({
+                "id": slot.relative.to_string_lossy(),
+                "display": slot.display,
+                "modified": slot.modified,
+                "bytes": slot.bytes,
+            })
+        })
+        .collect();
+    Ok(json!(list))
+}
+
+/// Renames a slot of the build's active save, after a backup of the save.
+pub(super) fn rename(repo: &str, id: &str, name: &str, at: Option<u64>) -> Result<Value, String> {
+    let fail = |error: std::io::Error| msg!("Could not rename the slot: {error}");
+    let saves = title_folder(repo)?.join("saves");
+    let slot = save_transfer::slot_at(&saves, id).map_err(fail)?;
+    if slot.display == name.trim() {
+        return Ok(json!({ "backup": null }));
+    }
+    let backup =
+        saves::backup(&backup_root(repo), &project_data(repo), "rename", at).map_err(fail)?;
+    save_transfer::rename(&saves, id, name).map_err(fail)?;
+    Ok(json!({ "backup": backup }))
+}
+
+/// The picture a slot keeps, as a `data:` address, or null.
+pub(super) fn picture(repo: &str, id: &str) -> Result<Value, String> {
+    let saves = title_folder(repo)?.join("saves");
+    let Ok(slot) = save_transfer::slot_at(&saves, id) else {
+        return Ok(Value::Null);
+    };
+    Ok(
+        save_transfer::picture(&slot).map_or(Value::Null, |(kind, bytes)| {
+            json!(save_transfer::data_url(kind, &bytes))
+        }),
+    )
 }

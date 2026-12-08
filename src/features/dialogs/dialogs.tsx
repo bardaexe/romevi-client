@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, Plus, Search, Star, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, ListOrdered, Plus, Search, Star, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
 import { NoticeDialog } from "./notice-dialog"
 import { chooseXboxFolder, SaveBackupsDialog, SaveImportDialog } from "./save-import"
+import { SaveSlotsDialog, SaveTransferDialog } from "./save-transfer"
 import { requestInstall, TrustDialog } from "./trust-dialog"
 
 /** Every dialog, opened from the store or by the launcher itself (a failed import, a move). */
@@ -512,8 +513,9 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const [index, setIndex] = useState(0)
   const [naming, setNaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  // A drill-in: the slots of an Xbox save folder, or this build's save backups.
-  const [sub, setSub] = useState<{ folder: string } | "backups" | null>(null)
+  // A drill-in: the slots of an Xbox save folder, another launcher's saves, this build's slots,
+  // or its save backups.
+  const [sub, setSub] = useState<{ folder: string } | "backups" | "transfer" | "slots" | null>(null)
   const load = async (keep?: { tab: SaveTab; title?: string }) => {
     const l = await run<SavesList>({ type: "saves_list", repo })
     if (!l) return
@@ -538,6 +540,8 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
     void load({ tab: "this_build" })
   }
   if (sub === "backups") return <SaveBackupsDialog repo={repo} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
+  if (sub === "transfer") return <SaveTransferDialog repo={repo} hasSave={list?.has_current ?? false} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
+  if (sub === "slots") return <SaveSlotsDialog repo={repo} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
   if (sub) return <SaveImportDialog repo={repo} folder={sub.folder} hasSave={list?.has_current ?? false} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
   return (
     <Dialog
@@ -626,6 +630,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
                     >
                       {t("saveImport.menu.folder")}
                     </MenuItem>
+                    <MenuItem onSelect={() => setSub("transfer")}>{t("saveImport.menu.transfer")}</MenuItem>
                     <MenuSeparator />
                     <MenuItem onSelect={() => setSub("backups")}>{t("saveImport.menu.backups")}</MenuItem>
                   </MenuContent>
@@ -677,6 +682,11 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
         option && !screenshot && (
           <div className="mt-3 flex flex-wrap gap-1">
             {option.source && <Button size="sm" variant="ghost" onClick={() => setNaming("")}><Star /> {t("dialogs.saves.favorite")}</Button>}
+            {tab === "this_build" && option.kind === "continue" && option.source && (
+              <Button size="sm" variant="ghost" onClick={() => setSub("slots")}>
+                <ListOrdered /> {t("saveImport.slotList.open")}
+              </Button>
+            )}
             {exportable && (
               <Button
                 size="sm"

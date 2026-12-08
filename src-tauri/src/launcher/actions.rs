@@ -450,6 +450,35 @@ pub(crate) enum Action {
         names: Vec<String>,
         at: Option<u64>,
     },
+    /// Lists the saves other launchers keep, or the ones in a folder the player picked
+    /// (save_transfer.rs).
+    SaveTransferScan {
+        repo: String,
+        folder: Option<String>,
+    },
+    /// Copies the saves in a source's title folder into the build's active save, after a
+    /// backup (`at`: its time).
+    SaveTransferImport {
+        repo: String,
+        path: String,
+        at: Option<u64>,
+    },
+    /// The slots of the build's active save.
+    SaveSlots {
+        repo: String,
+    },
+    /// Gives a slot of the build's active save another name, after a backup.
+    SaveRename {
+        repo: String,
+        slot: String,
+        name: String,
+        at: Option<u64>,
+    },
+    /// The picture a slot keeps, as a `data:` address, or null.
+    SavePicture {
+        repo: String,
+        slot: String,
+    },
     SaveBackups {
         repo: String,
     },
@@ -1701,6 +1730,33 @@ impl App {
                 let p = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
                 save_import::import(&p.repo, Path::new(&folder), &names, at)?
+            }
+            Action::SaveTransferScan { repo, folder } => {
+                let p = self.project(&repo)?;
+                save_import::transfer_scan(&p.repo, folder.as_deref().map(Path::new))?
+            }
+            Action::SaveTransferImport { repo, path, at } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::transfer_import(&p.repo, Path::new(&path), at)?
+            }
+            Action::SaveSlots { repo } => {
+                let p = self.project(&repo)?;
+                save_import::slots(&p.repo)?
+            }
+            Action::SaveRename {
+                repo,
+                slot,
+                name,
+                at,
+            } => {
+                let p = self.project(&repo)?;
+                refuse_while_job(self.job_running().0)?;
+                save_import::rename(&p.repo, &slot, &name, at)?
+            }
+            Action::SavePicture { repo, slot } => {
+                let p = self.project(&repo)?;
+                save_import::picture(&p.repo, &slot)?
             }
             Action::SaveBackups { repo } => {
                 let p = self.project(&repo)?;

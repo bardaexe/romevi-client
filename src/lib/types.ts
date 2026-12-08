@@ -537,11 +537,37 @@ export interface WgsScan {
   skipped: { name: string; reason: "missing" | "damaged" | "unsupported" }[]
 }
 
-/** A copy of a build's save, made before an import or a restore replaced it; `at` in Unix seconds. */
+/** A copy of a build's save, made before an import, a restore or a rename changed it; `at` in Unix seconds. */
 export interface SaveBackup {
   id: string
   at: number
-  reason: "import" | "restore"
+  reason: "import" | "restore" | "rename"
+  bytes: number
+}
+
+/** A folder another launcher keeps the game's saves in (save_transfer.rs); `newest` in Unix seconds. */
+export interface SaveSource {
+  /** Its title folder (`…952987A`), sent back to import from it. */
+  path: string
+  kind: "larp" | "larp_env" | "darner" | "ignition" | "fork" | "folder"
+  /** The folder's own name, for a larp fork or a picked folder. */
+  name: string
+  saves: number
+  newest: number | null
+  bytes: number
+  /** How many of its slots replace one of this build's. */
+  replaces: number
+  /** It has a `storage` folder, copied with the saves. */
+  storage: boolean
+}
+
+/** A slot of a build's active save; `modified` in Unix seconds. */
+export interface SaveSlot {
+  /** Its folder below `saves`, sent back to rename it or read its picture. */
+  id: string
+  /** The name the game shows. */
+  display: string
+  modified: number | null
   bytes: number
 }
 
@@ -883,6 +909,11 @@ export type Action =
   | { type: "import_save_zip"; path: string }
   | { type: "save_wgs_scan"; repo: string; folder: string }
   | { type: "save_wgs_import"; repo: string; folder: string; names: string[]; at?: number }
+  | { type: "save_transfer_scan"; repo: string; folder?: string }
+  | { type: "save_transfer_import"; repo: string; path: string; at?: number }
+  | { type: "save_slots"; repo: string }
+  | { type: "save_rename"; repo: string; slot: string; name: string; at?: number }
+  | { type: "save_picture"; repo: string; slot: string }
   | { type: "save_backups"; repo: string }
   | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }

@@ -328,5 +328,13 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "این بیلد برای اجرا با Proton به d3dcompiler_47.dll مایکروسافت نیاز دارد و پیدا نشد. نسخهٔ خودتان از d3dcompiler_47.dll را در {folder} بگذارید، سپس دوباره «بازی» را بزنید.",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "نخستین اجرا با Proton: شیدرها هنگام بارگذاری بازی ترجمه می‌شوند، پس این اجرا ممکن است چند دقیقه طول بکشد. اجراهای بعدی از آن‌ها دوباره استفاده می‌کنند.",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "کد این پروژه از کتابخانه‌های مخصوص ویندوز (windows_sys) استفاده می‌کند، بنابراین در لینوکس ساخته نمی‌شود. لانچر پروژه‌های VIctory را برای ویندوز می‌سازد و با Proton اجرا می‌کند، اما این یکی بیلد VIctory نیست.",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "ساختن این پروژه برای ویندوز به پیوند‌دهندهٔ متقابل MinGW (x86_64-w64-mingw32-gcc) نیاز دارد که نصب نیست. آن را با بسته‌های سیستم خود نصب کنید، سپس دوباره «نصب» را بزنید: gcc-mingw-w64-x86-64 در Debian و Ubuntu، mingw-w64-gcc در Arch، mingw64-gcc در Fedora، mingw64-cross-gcc در openSUSE."
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "ساختن این پروژه برای ویندوز به پیوند‌دهندهٔ متقابل MinGW (x86_64-w64-mingw32-gcc) نیاز دارد که نصب نیست. آن را با بسته‌های سیستم خود نصب کنید، سپس دوباره «نصب» را بزنید: gcc-mingw-w64-x86-64 در Debian و Ubuntu، mingw-w64-gcc در Arch، mingw64-gcc در Fedora، mingw64-cross-gcc در openSUSE.",
+  "The save folder is redirected.": "پوشه سیو به جای دیگری هدایت شده است.",
+  "Those are this build's own saves.": "این‌ها سیوهای خود این بیلد هستند.",
+  "This slot is no longer in the save, or some of its files are missing.": "این اسلات دیگر در سیو نیست یا بعضی از فایل‌هایش وجود ندارد.",
+  "Use 1–200 characters for the name.": "برای نام ۱ تا ۲۰۰ نویسه به کار ببرید.",
+  "No saves were found in that folder.": "در آن پوشه سیوی پیدا نشد.",
+  "Could not copy the saves: {error}": "کپی کردن سیوها ممکن نشد: {error}",
+  "Could not rename the slot: {error}": "تغییر نام اسلات ممکن نشد: {error}",
+  "This slot is damaged.": "این اسلات آسیب دیده است."
 }

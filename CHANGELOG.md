@@ -2,6 +2,14 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Import saves from another launcher:** the Saves dialog's *Import* menu has *From another launcher…*. It lists the saves larp keeps on its own (`%LOCALAPPDATA%\larp\data`, or a `LARP_DATA_DIR` you set), Darner's (its data folder, found the way Darner finds it) and a larp fork's own folder, with each one's number of saves and newest time; *Choose a folder…* reads any other, such as Ignition's (the folder with Ignition.exe). Import copies the saves and the `storage` folder into this build's save, after a backup of the save (and a copy of its `storage` beside the backups). Settings and temporary files are never copied, since they make the game crash, and the other launcher's folder is only read.
+- **Rename a slot:** *Slots* under *Continue* lists the saves the game shows in this build's save, with the picture a slot keeps when it has one (a JPEG or PNG inside its data, found by its structure, nothing decoded). Rename changes only the name the game shows: it writes a new version of the slot the way larp does (`v<n>.new`, renamed when whole), after a backup of the save, and only while the game is closed.
+
+Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs, SavesPage.cs, SaveWindow.cs and Darner.cs.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
