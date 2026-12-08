@@ -4095,11 +4095,14 @@ fn build_project(
     // Cargo's output.
     let victory = rust_project::victory_program(&metadata)
         .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
-    // VIctory games are Windows-only (their code calls Windows' own libraries): on Linux the
-    // program is built for Windows with MinGW and played through Proton (#401); on macOS the
-    // build would end in dozens of compile errors (#255, #263), so it is not started.
-    let cross = rust_project::cross_target(std::env::consts::OS, victory.is_some());
-    if victory.is_some() && !cfg!(windows) && cross.is_none() {
+    // VIctory games are Windows-only (their code calls Windows' own libraries), and so is a
+    // workspace whose own packages say so (a VIctory layer crate, or a Windows library on every
+    // target) whatever its program is called (AnyXboxX, #439). On Linux the program is built
+    // for Windows with MinGW and played through Proton (#401); on macOS the build would end in
+    // dozens of compile errors (#255, #263), so it is not started.
+    let windows_only = victory.is_some() || rust_project::windows_only(&metadata);
+    let cross = rust_project::cross_target(std::env::consts::OS, windows_only);
+    if windows_only && !cfg!(windows) && cross.is_none() {
         job.lock()
             .unwrap()
             .log
@@ -4220,6 +4223,9 @@ fn build_project(
             )
         })
         .map_err(|error| explain_build_failure(job, error))?;
+        // Built for Windows on Linux, the program is the `.exe` under
+        // target/x86_64-pc-windows-gnu/release/, which Play starts through Proton as it does
+        // any Windows program; it is not a VIctory build, so it is played as its own program.
         let artifacts = artifacts.lock().unwrap();
         let executable = rust_project::select_executable(&metadata, &artifacts)
             .map(|exe| Path::new(exe).strip_prefix(target).map(Path::to_owned))
@@ -10605,15 +10611,26 @@ fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     };
     lines
         .iter()
-        .any(|line| names_missing_windows_crate(line))
+        .any(|line| names_missing_windows_crate(line) || configured_out_off_windows(line))
         .then_some(text)
+}
+
+/// Whether a compiler message (rendered whole, as Cargo's JSON gives it) says the code uses an
+/// item that exists only on Windows: rustc's "found an item that was configured out" with the
+/// `#[cfg(windows)]` (or `target_os = "windows"`) that gates it (#439).
+fn configured_out_off_windows(message: &str) -> bool {
+    message.contains("configured out")
+        && (message.contains("cfg(windows)") || message.contains("target_os = \"windows\""))
 }
 
 /// Whether a compiler error line says a Windows crate, or a path in one, is not there:
 /// "cannot find module or crate `windows_sys`", "unresolved import `windows::Win32`",
-/// "failed to resolve: use of undeclared crate or module `winapi`" (#255, #263).
+/// "failed to resolve: use of undeclared crate or module `winapi`" (#255, #263), "use of
+/// unresolved module or unlinked crate `windows_sys`", or the standard library's own Windows
+/// part, "unresolved import `std::os::windows`" (#439).
 fn names_missing_windows_crate(line: &str) -> bool {
     const CRATES: [&str; 4] = ["windows_sys", "windows", "winapi", "windows_core"];
+    const STD_WINDOWS: [&str; 2] = ["std::os::windows", "core::os::windows"];
     const MISSING: [&str; 6] = [
         "cannot find",
         "could not find",
@@ -10626,10 +10643,13 @@ fn names_missing_windows_crate(line: &str) -> bool {
         return false;
     }
     // Each `quoted` name in the line, and the crate it starts with.
-    line.split('`')
-        .skip(1)
-        .step_by(2)
-        .any(|name| CRATES.contains(&name.split("::").next().unwrap_or_default()))
+    line.split('`').skip(1).step_by(2).any(|name| {
+        CRATES.contains(&name.split("::").next().unwrap_or_default())
+            || STD_WINDOWS.iter().any(|path| {
+                name.strip_prefix(path)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+            })
+    })
 }
 
 impl App {
@@ -10809,6 +10829,41 @@ mod windows_only_hint_tests {
         // Naming the crate without an error is not one either.
         let fine = vec!["   Compiling windows-sys v0.59.0 (`windows_sys`)".to_string()];
         assert!(windows_only_hint(&fine, false).is_none());
+    }
+
+    #[test]
+    fn current_rustc_wordings_of_windows_only_code_get_the_hint() {
+        // #439: rustc 1.85 and later name a missing crate "unresolved module or unlinked
+        // crate", and code using the standard library's Windows part or an item gated on
+        // Windows fails without naming a Windows crate at all.
+        for line in [
+            "error[E0433]: failed to resolve: use of unresolved module or unlinked crate `windows_sys`",
+            "error[E0433]: failed to resolve: use of unresolved module or unlinked crate `winapi`\n  = help: if you wanted to use a crate named `winapi`, use `cargo add winapi` to add it to your `Cargo.toml`",
+            "error[E0432]: unresolved import `windows_core`",
+            "error[E0432]: unresolved import `std::os::windows`",
+            "error[E0432]: unresolved import `std::os::windows::io::AsRawHandle`",
+            "error[E0433]: failed to resolve: could not find `windows` in `os`",
+            "error[E0425]: cannot find function `map_view` in module `pe`\n  --> crates/victory-pe/src/lib.rs:40:9\nnote: found an item that was configured out\n  --> crates/victory-pe/src/pe.rs:12:8\n   |\n11 | #[cfg(windows)]\n   |       ------- the item is gated here",
+            "error[E0412]: cannot find type `Device` in module `d3d`\nnote: found an item that was configured out\n   |\n 3 | #[cfg(target_os = \"windows\")]",
+        ] {
+            assert!(
+                windows_only_hint(&[line.to_string()], false).is_some(),
+                "{line}"
+            );
+            assert!(windows_only_hint(&[line.to_string()], true).is_none(), "{line}");
+        }
+        // Another standard library module, or an item configured out for another reason, is
+        // not one.
+        for line in [
+            "error[E0432]: unresolved import `std::os::windowsx`",
+            "error[E0432]: unresolved import `std::os::unix::fs::PermissionsExt`",
+            "error[E0425]: cannot find function `trace` in module `log`\nnote: found an item that was configured out\n   |\n 3 | #[cfg(feature = \"trace\")]",
+        ] {
+            assert!(
+                windows_only_hint(&[line.to_string()], false).is_none(),
+                "{line}"
+            );
+        }
     }
 
     #[test]

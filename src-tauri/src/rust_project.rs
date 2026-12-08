@@ -55,6 +55,41 @@ fn has_layer_crates(packages: &[Value]) -> bool {
         .any(|package| package["name"] == "victory-hle" || package["name"] == "victory-loader")
 }
 
+/// Windows' own libraries, as Cargo packages: a workspace that needs one on every target
+/// calls Windows.
+const WINDOWS_CRATES: [&str; 4] = ["windows-sys", "windows", "winapi", "windows-core"];
+
+/// The VIctory layer's own crates. A workspace with one is built on the layer, which calls
+/// Windows (AnyXboxX, #439: `victory-gpu` and `victory-pe` beside its own `anyxboxx`).
+const LAYER_CRATES: [&str; 4] = ["victory-hle", "victory-loader", "victory-pe", "victory-gpu"];
+
+/// Whether the workspace's own packages say its code is Windows-only, whatever its program is
+/// called: one of them is a VIctory layer crate, or depends on a Windows library for every
+/// target (a plain, non-optional dependency without a `target` such as `cfg(windows)`).
+/// Dev and build dependencies do not count. Read from `cargo metadata --no-deps`.
+pub fn windows_only(metadata: &Value) -> bool {
+    let Some(packages) = metadata["packages"].as_array() else {
+        return false;
+    };
+    packages.iter().any(|package| {
+        package["name"]
+            .as_str()
+            .is_some_and(|name| LAYER_CRATES.contains(&name))
+            || package["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|dependency| {
+                    dependency["name"]
+                        .as_str()
+                        .is_some_and(|name| WINDOWS_CRATES.contains(&name))
+                        && dependency["kind"].is_null()
+                        && dependency["target"].is_null()
+                        && dependency["optional"] != true
+                })
+    })
+}
+
 /// Whether a custom project is a VIctory build: the program, plus the layer's own folders
 /// or crates.
 pub fn is_victory(workspace: &Path, metadata: &Value) -> bool {
@@ -295,6 +330,95 @@ fn a_listed_project_without_the_victory_package_is_not_built_by_name() {
         }]
     });
     assert_eq!(victory_program(&with), Some("victory"));
+}
+
+/// AnyXboxX's shape (#439): no `victory` package, a `victory-gpu` library, and its own
+/// program `anyxboxx`. `gpu_windows` is the `victory-gpu` library's `windows-sys` dependency.
+#[cfg(test)]
+fn anyxboxx(gpu_windows: Value) -> Value {
+    serde_json::json!({
+        "workspace_default_members": ["anyxboxx 0.1.0", "gpu 0.1.0"],
+        "packages": [{
+            "id": "gpu 0.1.0",
+            "name": "victory-gpu",
+            "targets": [{ "kind": ["lib"], "name": "victory_gpu" }],
+            "dependencies": [gpu_windows, {
+                "name": "bytemuck", "kind": null, "target": null, "optional": false
+            }]
+        }, {
+            "id": "anyxboxx 0.1.0",
+            "name": "anyxboxx",
+            "targets": [{ "kind": ["bin"], "name": "anyxboxx" }],
+            "dependencies": [{
+                "name": "victory-gpu", "kind": null, "target": null, "optional": false
+            }]
+        }]
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn a_workspace_that_needs_windows_on_every_target_is_windows_only() {
+    let plain = serde_json::json!({
+        "name": "windows-sys", "kind": null, "target": null, "optional": false
+    });
+    let unconditional = anyxboxx(plain.clone());
+    assert_eq!(victory_program(&unconditional), None);
+    assert!(windows_only(&unconditional));
+    // On Linux it is built for Windows, whole: its program is the `.exe` under the triple.
+    assert_eq!(
+        cross_target("linux", windows_only(&unconditional)),
+        Some(WINDOWS_GNU)
+    );
+    let exe = "/w/target/a/x86_64-pc-windows-gnu/release/anyxboxx.exe";
+    let artifacts = [serde_json::json!({
+        "package_id": "anyxboxx 0.1.0",
+        "target": { "name": "anyxboxx" },
+        "executable": exe
+    })];
+    assert_eq!(select_executable(&unconditional, &artifacts), Some(exe));
+    // Each of Windows' libraries counts, under its Cargo name.
+    for name in ["windows-sys", "windows", "winapi", "windows-core"] {
+        let mut dependency = plain.clone();
+        dependency["name"] = name.into();
+        let mut renamed = anyxboxx(dependency);
+        renamed["packages"][0]["name"] = "gpu".into();
+        assert!(windows_only(&renamed), "{name}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_windows_library_for_windows_only_or_for_tests_does_not_make_it_windows_only() {
+    let with = |dependency: Value| {
+        let mut metadata = anyxboxx(dependency);
+        // Without the layer's name, only the dependency decides.
+        metadata["packages"][0]["name"] = "gpu".into();
+        windows_only(&metadata)
+    };
+    for (kind, target, optional) in [
+        (Value::Null, "cfg(windows)".into(), false),
+        (Value::Null, "cfg(target_os = \"windows\")".into(), false),
+        ("dev".into(), Value::Null, false),
+        ("build".into(), Value::Null, false),
+        (Value::Null, Value::Null, true),
+    ] {
+        let dependency = serde_json::json!({
+            "name": "windows-sys", "kind": kind, "target": target, "optional": optional
+        });
+        assert!(!with(dependency.clone()), "{dependency}");
+    }
+    let similar = serde_json::json!({
+        "name": "windows-shim", "kind": null, "target": null, "optional": false
+    });
+    assert!(!with(similar));
+    assert!(!windows_only(&serde_json::json!({ "packages": [] })));
+    assert!(!windows_only(&serde_json::json!({})));
+    // A VIctory layer crate is Windows-only by itself, whatever its dependencies say.
+    let gated = serde_json::json!({
+        "name": "windows-sys", "kind": null, "target": "cfg(windows)", "optional": false
+    });
+    assert!(windows_only(&anyxboxx(gated)));
 }
 
 #[cfg(test)]
