@@ -9,7 +9,7 @@
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
-import { mockSaveBackups, mockSaveRestore, mockWgsImport, mockWgsScan } from "./mock-saves"
+import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
 import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
@@ -756,6 +756,16 @@ async function act(a: Action): Promise<unknown> {
       return mockWgsScan(a.folder)
     case "save_wgs_import":
       return mockWgsImport(a.names, a.at)
+    case "save_transfer_scan":
+      return mockTransferScan(a.folder)
+    case "save_transfer_import":
+      return mockTransferImport(a.path, a.at)
+    case "save_slots":
+      return mockSaveSlots()
+    case "save_rename":
+      return mockSaveRename(a.slot, a.name, a.at)
+    case "save_picture":
+      return mockSavePicture(a.slot)
     case "save_backups":
       return mockSaveBackups()
     case "save_restore":

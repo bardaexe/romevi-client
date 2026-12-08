@@ -1,9 +1,10 @@
-// Importing saves from an Xbox save folder, and save backups (src/features/dialogs/save-import.tsx).
+// Importing saves from an Xbox save folder or another launcher, this build's slots, and save backups (src/features/dialogs/save-import.tsx, save-transfer.tsx).
 export default {
   /** The Saves dialog's Import menu. */
   menu: {
     zip: "Save ZIP…",
     folder: "Xbox save folder…",
+    transfer: "From another launcher…",
     backups: "Backups",
   },
   /** The folder picker's title. */
@@ -33,6 +34,47 @@ export default {
   backupName: {
     import: "Before import, {time}",
     restore: "Before restore, {time}",
+    rename: "Before rename, {time}",
+  },
+  /** Saves from another launcher: larp on its own, Darner, Ignition, a larp fork or a folder (save-transfer.tsx). */
+  transfer: {
+    title: "Import from another launcher",
+    description: "Copies the saves another launcher keeps into this build's save. VILauncher only reads that launcher's folder and never changes it.",
+    sources: "Launchers with saves",
+    /** The launchers' names: kept as they are, except where your language writes them otherwise. */
+    kinds: {
+      larp: "larp",
+      larp_env: "larp (LARP_DATA_DIR)",
+      darner: "Darner",
+      ignition: "Ignition",
+    },
+    count: { one: "{count} save", other: "{count} saves" },
+    newest: "newest {time}",
+    empty: "No saves from other launchers were found in the usual places. Choose the other launcher's folder.",
+    hint: "Not listed? Choose its folder. For Ignition, that's the folder with Ignition.exe.",
+    pick: "Choose a folder…",
+    /** The folder picker's title. */
+    pickTitle: "Choose the other launcher's folder",
+    choose: { one: "Import {count} save", other: "Import {count} saves" },
+    replacing: { one: "{count} save with the same name will be replaced.", other: "{count} saves with the same name will be replaced." },
+    storage: "Its storage folder comes too. Its settings and temporary files stay behind, because they make the game crash.",
+    left: "Its settings and temporary files stay behind, because they make the game crash.",
+    imported: { one: "Imported {count} save", other: "Imported {count} saves" },
+  },
+  /** The slots of this build's save, as the game lists them (save-transfer.tsx). */
+  slotList: {
+    open: "Slots",
+    title: "Slots in this save",
+    description: "The saves the game lists. Renaming one changes only the name the game shows. VILauncher backs up this build's save first.",
+    empty: "No slots yet. They show here once the game has saved.",
+    rename: "Rename",
+    name: "Slot name",
+    rule: "Up to 200 characters.",
+    save: "Save name",
+    renamed: "Slot renamed",
+    closeGame: "Close the game first: it may write the save while it runs.",
+    /** The picture a slot keeps, for screen readers. */
+    picture: "Picture kept in this slot",
   },
   backups: {
     title: "Save backups",

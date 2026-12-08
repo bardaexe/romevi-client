@@ -372,7 +372,7 @@ pub fn before_change(
 }
 
 /// What a save backup was made before.
-pub const BACKUP_REASONS: &[&str] = &["import", "restore"];
+pub const BACKUP_REASONS: &[&str] = &["import", "restore", "rename"];
 
 /// One save backup: `<root>\<unix seconds>-<reason>[-n]`.
 #[derive(Debug, PartialEq)]
@@ -412,7 +412,7 @@ fn tree_bytes(path: &Path) -> u64 {
 
 /// The time to name a backup by: the one the window showed the player, when it is today's,
 /// else now.
-fn backup_time(at: Option<u64>) -> io::Result<u64> {
+pub(crate) fn backup_time(at: Option<u64>) -> io::Result<u64> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
@@ -668,6 +668,11 @@ mod tests {
             parse_backup_id("1700000000-restore-3"),
             Some((1700000000, "restore"))
         );
+        assert_eq!(
+            parse_backup_id("1700000000-rename"),
+            Some((1700000000, "rename"))
+        );
+        assert_eq!(parse_backup_id("1700000000-storage"), None);
         assert_eq!(parse_backup_id("1700000000-import-x"), None);
         assert_eq!(parse_backup_id("x-import"), None);
         assert_eq!(parse_backup_id(".pending-1-2"), None);

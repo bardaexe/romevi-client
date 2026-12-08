@@ -27,7 +27,7 @@ export async function chooseXboxFolder(): Promise<string | null> {
 }
 
 /** Puts a backup back, then says which backup now holds the save it replaced. */
-async function restore(repo: string, id: string): Promise<boolean> {
+export async function restoreBackup(repo: string, id: string): Promise<boolean> {
   const done = await run<{ backup: string | null }>({ type: "save_restore", repo, id, at: seconds() })
   if (!done) return false
   toast.success(translate("saveImport.backups.restored"), {
@@ -37,9 +37,9 @@ async function restore(repo: string, id: string): Promise<boolean> {
 }
 
 /** `<unix seconds>-<reason>[-n]`, as saves.rs names a backup. */
-function nameOfId(id: string): string {
+export function nameOfId(id: string): string {
   const [at, reason] = id.split("-")
-  return reason === "import" || reason === "restore" ? backupName({ at: Number(at), reason }) : id
+  return reason === "import" || reason === "restore" || reason === "rename" ? backupName({ at: Number(at), reason }) : id
 }
 
 /**
@@ -73,7 +73,7 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
     const backup = done.backup
     toast.success(t("saveImport.imported", { count: done.imported }), {
       description: backup ? t("saveImport.kept", { backup: nameOfId(backup) }) : undefined,
-      action: backup ? { label: t("saveImport.restore"), onClick: () => void restore(repo, backup) } : undefined,
+      action: backup ? { label: t("saveImport.restore"), onClick: () => void restoreBackup(repo, backup) } : undefined,
       duration: 10_000,
     })
     onBack()
@@ -176,7 +176,7 @@ export function SaveBackupsDialog({ repo, eyebrow, onBack, onClose }: { repo: st
               disabled={busy}
               onClick={async () => {
                 setBusy(true)
-                const ok = await restore(repo, confirming.id)
+                const ok = await restoreBackup(repo, confirming.id)
                 setBusy(false)
                 if (ok) onBack()
               }}

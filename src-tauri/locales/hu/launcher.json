@@ -338,5 +338,13 @@
   "Close the game first: its own menu saves the settings it started with, which would undo this change.": "Előbb zárd be a játékot: a saját menüje az indításkori beállításokat menti el, ami visszavonná ezt a módosítást.",
   "The game's settings appear after its first start. Play once, then change them here.": "A játék beállításai az első indítás után jelennek meg. Játssz egyszer, aztán itt módosíthatod őket.",
   "That is not a value larp offers for this setting.": "A larp nem kínál ilyen értéket ehhez a beállításhoz.",
-  "Could not save the game's settings: {error}": "Nem sikerült menteni a játék beállításait: {error}"
+  "Could not save the game's settings: {error}": "Nem sikerült menteni a játék beállításait: {error}",
+  "The save folder is redirected.": "A mentésmappa át van irányítva.",
+  "Those are this build's own saves.": "Ezek ennek a buildnek a saját mentései.",
+  "This slot is no longer in the save, or some of its files are missing.": "Ez a slot már nincs a mentésben, vagy hiányzik néhány fájlja.",
+  "Use 1–200 characters for the name.": "A név legyen 1–200 karakter.",
+  "No saves were found in that folder.": "Ebben a mappában nem található mentés.",
+  "Could not copy the saves: {error}": "Nem sikerült átmásolni a mentéseket: {error}",
+  "Could not rename the slot: {error}": "Nem sikerült átnevezni a slotot: {error}",
+  "This slot is damaged.": "Ez a slot sérült."
 }
