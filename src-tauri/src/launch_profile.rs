@@ -828,6 +828,7 @@ mod tests {
                 &exe,
                 Path::new("g.exe"),
                 false,
+                None,
                 options,
                 &folders,
                 switches,
