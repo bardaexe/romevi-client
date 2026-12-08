@@ -21,6 +21,7 @@ Hello, this is v2.4.0. Mods are now installed by Vice Mods VI, larp builds get t
 - **Rust's download breaking off (#416):** when rustup could not download the toolchain, the launcher called it a damaged toolchain and uninstalled it to repair it. It now says the connection broke off and changes nothing.
 - **Save picker for larp and Darner (#413):** Play skipped the save picker for every build that runs on its own, but larp and Darner use the launcher's saves. It opens for them again, and a copied save takes its `storage` folder along, which larp needs.
 - **AMD shader compiler crashes (#412, #418):** a crash inside the AMD driver's shader compiler (`amdxc64.dll`) is named in the problem report, with what helps: the newest driver, a build made for AMD cards, Clear shader cache, and larp's `LARP_LEAVE_OUT` switch. This follows larp's own troubleshooting guide.
+- **Linux: Play no longer stops when Microsoft's d3dcompiler_47.dll is missing (#407):** besides the game folder and the launcher's prefix, the launcher looks in your other Wine prefixes (`~/.wine`, Lutris's `~/Games`, every Steam game's Proton prefix) and copies Microsoft's copy from there. When none has it, the game starts with Wine's own compiler, and the Play log says how to get Microsoft's (`winetricks -q d3dcompiler_47`), since with Wine's the world can draw black (larpcity/larp's troubleshooting notes).
 
 ## 2.3.0
 
