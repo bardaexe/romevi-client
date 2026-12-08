@@ -328,5 +328,22 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "Este build necesita el d3dcompiler_47.dll de Microsoft para ejecutarse con Proton, y no se encontró. Pon tu propia copia de d3dcompiler_47.dll en {folder} y pulsa Jugar de nuevo.",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "Primer inicio con Proton: los shaders se traducen mientras el juego carga, así que este inicio puede tardar varios minutos. Los siguientes los reutilizan.",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "El código de este proyecto usa bibliotecas exclusivas de Windows (windows_sys), así que no se puede compilar en Linux. El launcher compila los proyectos VIctory para Windows y los ejecuta con Proton, pero este no es un build de VIctory.",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "Compilar este proyecto para Windows necesita el enlazador cruzado de MinGW (x86_64-w64-mingw32-gcc), que no está instalado. Instálalo con los paquetes de tu sistema y pulsa Instalar de nuevo: gcc-mingw-w64-x86-64 en Debian y Ubuntu, mingw-w64-gcc en Arch, mingw64-gcc en Fedora, mingw64-cross-gcc en openSUSE."
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "Compilar este proyecto para Windows necesita el enlazador cruzado de MinGW (x86_64-w64-mingw32-gcc), que no está instalado. Instálalo con los paquetes de tu sistema y pulsa Instalar de nuevo: gcc-mingw-w64-x86-64 en Debian y Ubuntu, mingw-w64-gcc en Arch, mingw64-gcc en Fedora, mingw64-cross-gcc en openSUSE.",
+  "The download from reshade.me is not ReShade: nothing was kept.": "La descarga de reshade.me no es ReShade: no se guardó nada.",
+  "Could not change ReShade's files: {error}": "No se pudieron cambiar los archivos de ReShade: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "La carpeta de esta build ya tiene un dxgi.dll que no es el ReShade del launcher. Se deja como está, así que ReShade no puede ir a su lado.",
+  "Install ReShade first.": "Instala ReShade primero.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "Los archivos de ReShade no están en la carpeta de esta build. Pulsa Jugar una vez para volver a ponerlos, o instala ReShade de nuevo.",
+  "{name} has no effects in it: nothing was kept.": "{name} no contiene efectos: no se guardó nada.",
+  "{name} could not be read: {error}. Nothing was kept.": "No se pudo leer {name}: {error}. No se guardó nada.",
+  "The download is larger than it should be: nothing was kept.": "La descarga es más grande de lo que debería: no se guardó nada.",
+  "Could not download {url}: {error}": "No se pudo descargar {url}: {error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me no indicó cuál es el ReShade más reciente.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade se ofrece para builds instaladas que se inician con larp, en Windows.",
+  "Close the game first: ReShade reads its files when the game starts.": "Cierra primero el juego: ReShade lee sus archivos cuando el juego se inicia.",
+  "Wait for the ReShade download to finish.": "Espera a que termine la descarga de ReShade.",
+  "Asking reshade.me for the newest ReShade…": "Preguntando a reshade.me por el ReShade más reciente…",
+  "That effect package is not on ReShade's list.": "Ese paquete de efectos no está en la lista de ReShade.",
+  "Downloading {name}: {megabytes} MB": "Descargando {name}: {megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "La descarga de ReShade se detuvo de forma inesperada: no se guardó nada."
 }

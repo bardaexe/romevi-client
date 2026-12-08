@@ -328,5 +328,22 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "此版本需要微软的 d3dcompiler_47.dll 才能通过 Proton 运行，但未找到。请将你自己的 d3dcompiler_47.dll 放到 {folder}，然后再按一次“开始游戏”。",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "首次通过 Proton 启动：着色器会在游戏加载时转换，因此这次启动可能需要几分钟。之后的启动会复用它们。",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "此项目的代码使用了仅限 Windows 的库（windows_sys），因此无法在 Linux 上编译。启动器会将 VIctory 项目编译为 Windows 程序并通过 Proton 运行，但此项目不是 VIctory 版本。",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。"
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。",
+  "The download from reshade.me is not ReShade: nothing was kept.": "从 reshade.me 下载的不是 ReShade：未保留任何文件。",
+  "Could not change ReShade's files: {error}": "无法更改 ReShade 的文件：{error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "此构建的文件夹中已有一个不属于启动器 ReShade 的 dxgi.dll。启动器不会动它，因此无法在旁边安装 ReShade。",
+  "Install ReShade first.": "请先安装 ReShade。",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "此构建的文件夹中没有 ReShade 的文件。按一次“开始游戏”即可放回，或重新安装 ReShade。",
+  "{name} has no effects in it: nothing was kept.": "{name} 中没有效果：未保留任何文件。",
+  "{name} could not be read: {error}. Nothing was kept.": "无法读取 {name}：{error}。未保留任何文件。",
+  "The download is larger than it should be: nothing was kept.": "下载的文件比应有的大：未保留任何文件。",
+  "Could not download {url}: {error}": "无法下载 {url}：{error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me 没有说明哪个 ReShade 是最新版本。",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade 仅适用于在 Windows 上通过 larp 启动的已安装构建。",
+  "Close the game first: ReShade reads its files when the game starts.": "请先关闭游戏：ReShade 会在游戏启动时读取其文件。",
+  "Wait for the ReShade download to finish.": "请等待 ReShade 下载完成。",
+  "Asking reshade.me for the newest ReShade…": "正在向 reshade.me 查询最新的 ReShade…",
+  "That effect package is not on ReShade's list.": "该效果包不在 ReShade 的列表中。",
+  "Downloading {name}: {megabytes} MB": "正在下载 {name}：{megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade 下载意外停止：未保留任何文件。"
 }

@@ -328,5 +328,22 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "Bu derleme Proton ile çalışmak için Microsoft'un d3dcompiler_47.dll dosyasına ihtiyaç duyar ve bulunamadı. Kendi d3dcompiler_47.dll kopyanı {folder} içine koy, sonra tekrar Oyna'ya bas.",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "Proton ile ilk başlatma: gölgelendiriciler oyun yüklenirken çevrilir, bu yüzden bu başlatma birkaç dakika sürebilir. Sonraki başlatmalar onları yeniden kullanır.",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "Bu projenin kodu yalnızca Windows'a özgü kitaplıklar (windows_sys) kullanıyor, bu yüzden Linux'ta derlenemez. Başlatıcı VIctory projelerini Windows için derler ve Proton ile çalıştırır, ama bu bir VIctory derlemesi değil.",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "Bu projeyi Windows için derlemek MinGW çapraz bağlayıcısını (x86_64-w64-mingw32-gcc) gerektirir ve yüklü değil. Sisteminin paketleriyle yükle, sonra tekrar Yükle'ye bas: Debian ve Ubuntu'da gcc-mingw-w64-x86-64, Arch'ta mingw-w64-gcc, Fedora'da mingw64-gcc, openSUSE'de mingw64-cross-gcc."
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "Bu projeyi Windows için derlemek MinGW çapraz bağlayıcısını (x86_64-w64-mingw32-gcc) gerektirir ve yüklü değil. Sisteminin paketleriyle yükle, sonra tekrar Yükle'ye bas: Debian ve Ubuntu'da gcc-mingw-w64-x86-64, Arch'ta mingw-w64-gcc, Fedora'da mingw64-gcc, openSUSE'de mingw64-cross-gcc.",
+  "The download from reshade.me is not ReShade: nothing was kept.": "reshade.me'den indirilen dosya ReShade değil: hiçbir şey saklanmadı.",
+  "Could not change ReShade's files: {error}": "ReShade dosyaları değiştirilemedi: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "Bu derlemenin klasöründe zaten başlatıcının ReShade'i olmayan bir dxgi.dll var. Ona dokunulmuyor, bu yüzden ReShade yanına konamıyor.",
+  "Install ReShade first.": "Önce ReShade'i kurun.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "ReShade dosyaları bu derlemenin klasöründe değil. Geri koymak için bir kez Oyna'ya basın ya da ReShade'i yeniden kurun.",
+  "{name} has no effects in it: nothing was kept.": "{name} içinde hiç efekt yok: hiçbir şey saklanmadı.",
+  "{name} could not be read: {error}. Nothing was kept.": "{name} okunamadı: {error}. Hiçbir şey saklanmadı.",
+  "The download is larger than it should be: nothing was kept.": "İndirilen dosya olması gerekenden büyük: hiçbir şey saklanmadı.",
+  "Could not download {url}: {error}": "{url} indirilemedi: {error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me en yeni ReShade'in hangisi olduğunu söylemedi.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade, Windows'ta larp ile başlatılan kurulu derlemeler için sunulur.",
+  "Close the game first: ReShade reads its files when the game starts.": "Önce oyunu kapatın: ReShade dosyalarını oyun başlarken okur.",
+  "Wait for the ReShade download to finish.": "ReShade indirmesinin bitmesini bekleyin.",
+  "Asking reshade.me for the newest ReShade…": "En yeni ReShade reshade.me'ye soruluyor…",
+  "That effect package is not on ReShade's list.": "Bu efekt paketi ReShade'in listesinde yok.",
+  "Downloading {name}: {megabytes} MB": "{name} indiriliyor: {megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade indirmesi beklenmedik şekilde durdu: hiçbir şey saklanmadı."
 }

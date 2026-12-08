@@ -5,12 +5,13 @@
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
+// ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { mockCatalog } from "./mock-catalog"
 import { mockSaveBackups, mockSaveRestore, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Action, AddonView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -122,6 +123,10 @@ const state = {
   graphics,
   overrides: new Map<string, Graphics>(),
   keepGame: new Set<string>(),
+  // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
+  reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
+    params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
+  ),
   // Add-ons turned on, per project.
   addons: new Map<string, Set<string>>(),
   branches: new Map<string, string>(),
@@ -205,6 +210,37 @@ function stageKind(stage: string, failed = false): StageKind {
   return "other"
 }
 
+// ReShade's own list of effect packages (EffectPackages.ini), the first few.
+const RESHADE_PACKAGES: Omit<ReshadePackage, "installed">[] = [
+  { name: "Standard effects", description: "A small set of utility effects (DisplayDepth, UIMask, ...)", repository: "https://github.com/crosire/reshade-shaders/tree/slim", required: true, recommended: true },
+  { name: "SweetFX by CeeJay.dk", description: "The original SweetFX shader collection (LumaSharpen, SMAA, ...)", repository: "https://github.com/CeeJayDK/SweetFX", required: false, recommended: true },
+  { name: "Legacy effects", description: "Effects known from previous ReShade versions (AmbientLight, ...)", repository: "https://github.com/crosire/reshade-shaders/tree/legacy", required: false, recommended: false },
+  { name: "OtisFX by Otis_Inf", description: "A set of effects for virtual photographers (Cinematic DOF, ...)", repository: "https://github.com/FransBouma/OtisFX", required: false, recommended: false },
+  { name: "FXShaders by luluco250", description: "Various bloom effects, Flashlight, ...", repository: "https://github.com/luluco250/FXShaders", required: false, recommended: false },
+]
+
+/** A larp build's ReShade, on Windows only, as reshade.rs reports it. */
+function reshadeView(repo: string): ReshadeView | null {
+  if (platform !== "windows") return null
+  const r = state.reshade.get(repo)
+  return {
+    installed: !!r,
+    on: r?.on ?? false,
+    version: r ? "6.7.3" : null,
+    foreign: false,
+    missing: false,
+    look: r?.look ?? "none",
+    packages: r?.packages ?? [],
+    latest: "6.8.0",
+    update: !!r,
+    checked: true,
+    busy: null,
+    waiting: false,
+    error: null,
+    package_list: RESHADE_PACKAGES.map((p) => ({ ...p, installed: !!r?.packages.includes(p.name) })),
+  }
+}
+
 function project(s: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(s.repo)
   // ?release=1 shows the second project as installed from its GitHub release.
@@ -247,6 +283,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     runnable: true,
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
     launch_profile: installed && index === 1 ? params.get("profile") : null,
+    reshade: installed && index === 1 && params.get("profile") ? reshadeView(s.repo) : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,
@@ -839,6 +876,36 @@ async function act(a: Action): Promise<unknown> {
       break
     case "mod_catalog":
       return mockCatalog(params.get("catalog"), a.refresh ?? false)
+    case "reshade_check":
+      break
+    case "reshade_install": {
+      const r = state.reshade.get(a.repo)
+      state.reshade.set(a.repo, r ?? { on: true, look: "none", packages: [] })
+      break
+    }
+    case "reshade_set_on": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      r.on = a.on
+      break
+    }
+    case "reshade_remove":
+      state.reshade.delete(a.repo)
+      break
+    case "reshade_package": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      r.packages = a.on ? [...new Set([...r.packages, a.name])] : r.packages.filter((n) => n !== a.name)
+      if (!a.on && a.name === "SweetFX by CeeJay.dk" && ["sharp", "vivid", "cinematic"].includes(r.look)) r.look = "none"
+      break
+    }
+    case "reshade_look": {
+      const r = state.reshade.get(a.repo)
+      if (!r) throw new Error("Install ReShade first.")
+      if (["sharp", "vivid", "cinematic"].includes(a.look) && !r.packages.includes("SweetFX by CeeJay.dk")) r.packages = [...r.packages, "SweetFX by CeeJay.dk"]
+      r.look = a.look
+      break
+    }
     case "acknowledge":
       if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]
       break

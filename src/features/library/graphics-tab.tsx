@@ -2,7 +2,8 @@ import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
+import { ReshadeGroup, ReshadePackages } from "@/features/library/reshade-group"
 import { useT } from "@/i18n"
 import { withSpec } from "@/lib/compat"
 import {
@@ -34,22 +35,7 @@ export function GraphicsTab({ project: p }: { project: Project }) {
   const g = p.launch.graphics
   const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
   // A build with its own launch profile (larp) takes only the console and its own options.
-  if (p.launch_profile) {
-    return (
-      <div className="max-w-[760px] space-y-8">
-        <Group>
-          <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
-            <Switch
-              checked={!p.launch.graphics_override}
-              onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
-              aria-label={t("library.graphics.useDefaults")}
-            />
-          </Row>
-        </Group>
-        <RuntimeGroup graphics={g} onChange={set} console />
-      </div>
-    )
-  }
+  if (p.launch_profile) return <ProfileGraphics project={p} />
   return (
     <div className="max-w-[760px] space-y-8">
       <Group>
@@ -69,6 +55,30 @@ export function GraphicsTab({ project: p }: { project: Project }) {
         </Row>
       </Group>
       <GraphicsGroups graphics={g} onChange={set} />
+    </div>
+  )
+}
+
+/** A build with a launch profile (larp): the console, the profile's options, and ReShade on Windows. */
+function ProfileGraphics({ project: p }: { project: Project }) {
+  const t = useT()
+  const [packages, setPackages] = useState(false)
+  const g = p.launch.graphics
+  const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
+  if (packages && p.reshade) return <ReshadePackages project={p} back={() => setPackages(false)} />
+  return (
+    <div className="max-w-[760px] space-y-8">
+      <Group>
+        <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+          <Switch
+            checked={!p.launch.graphics_override}
+            onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+            aria-label={t("library.graphics.useDefaults")}
+          />
+        </Row>
+      </Group>
+      <RuntimeGroup graphics={g} onChange={set} console />
+      {p.reshade && <ReshadeGroup project={p} openPackages={() => setPackages(true)} />}
     </div>
   )
 }

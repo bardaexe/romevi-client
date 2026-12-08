@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **ReShade for larp builds (Windows, opt-in):** the Graphics tab of a build started through larp (CNF) offers ReShade. Nothing is downloaded until you press Install: the setup comes from reshade.me (its version read from reshade.me's page), `ReShade64.dll` is taken out of the ZIP appended to it without running it, checked to be a 64-bit DLL that names ReShade, and put beside `larp.exe` as `dxgi.dll` with a `ReShade.ini`. The launcher never hosts or mirrors ReShade or its effects. On and off renames `dxgi.dll` to `dxgi.dll.off`; Updates compares with reshade.me's current version; Look picks one of a few ready-made presets (None, Sharper, Vivid, Cinematic, or your own); Effect packages lists ReShade's own package list, each downloaded from its authors' GitHub repository; Remove deletes only the files the launcher put there, listed in a small record. When an update or a reinstall replaces the build's folder, ReShade's files go back from the launcher's own copy at the next Play. Nothing changes while the game runs. VIctory builds are not offered ReShade: they are not known to load a `dxgi.dll` from beside their program. ReShade by crosire (reshade.me); the effect packages by their authors; the looks' values are Ignition's, made of SweetFX's effects by CeeJay.dk. Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), ReShade.cs.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
