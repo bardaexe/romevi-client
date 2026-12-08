@@ -347,5 +347,12 @@
   "Could not copy the saves: {error}": "無法複製存檔：{error}",
   "Could not rename the slot: {error}": "無法重新命名欄位：{error}",
   "This slot is damaged.": "這個欄位已損壞。",
-  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "這組按鍵不能用來關閉遊戲。請使用功能鍵，或搭配 Ctrl 或 Alt 的按鍵。"
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "這組按鍵不能用來關閉遊戲。請使用功能鍵，或搭配 Ctrl 或 Alt 的按鍵。",
+  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} 不是 Vice Mods 的模組。",
+  "Vice Mods VI runs on Windows only.": "Vice Mods VI 僅支援 Windows。",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "尚不清楚 Vice Mods VI 的安裝程式。請改為開啟它的下載頁面。",
+  "Could not download the Vice Mods VI setup: {error}": "無法下載 Vice Mods VI 安裝程式：{error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "下載的 Vice Mods VI 安裝程式與其公布的 SHA-256 總和檢查碼不符，因此沒有啟動。",
+  "Could not start {program}: {error}": "無法啟動 {program}：{error}",
+  "Vice Mods VI is not installed on this PC.": "這台電腦上沒有安裝 Vice Mods VI。"
 }

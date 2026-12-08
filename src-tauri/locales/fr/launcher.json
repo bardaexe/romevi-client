@@ -347,5 +347,12 @@
   "Could not copy the saves: {error}": "Impossible de copier les sauvegardes : {error}",
   "Could not rename the slot: {error}": "Impossible de renommer l’emplacement : {error}",
   "This slot is damaged.": "Cet emplacement est endommagé.",
-  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Ces touches ne peuvent pas fermer le jeu. Utilisez une touche de fonction, ou une touche avec Ctrl ou Alt."
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Ces touches ne peuvent pas fermer le jeu. Utilisez une touche de fonction, ou une touche avec Ctrl ou Alt.",
+  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} n'est pas un mod de Vice Mods.",
+  "Vice Mods VI runs on Windows only.": "Vice Mods VI ne fonctionne que sous Windows.",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "Le programme d'installation de Vice Mods VI n'est pas encore connu. Ouvrez plutôt sa page de téléchargement.",
+  "Could not download the Vice Mods VI setup: {error}": "Impossible de télécharger le programme d'installation de Vice Mods VI : {error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "Le programme d'installation de Vice Mods VI téléchargé ne correspond pas à sa somme SHA-256 publiée : il n'a pas été lancé.",
+  "Could not start {program}: {error}": "Impossible de lancer {program} : {error}",
+  "Vice Mods VI is not installed on this PC.": "Vice Mods VI n'est pas installé sur ce PC."
 }

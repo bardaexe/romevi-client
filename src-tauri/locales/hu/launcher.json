@@ -347,5 +347,12 @@
   "Could not copy the saves: {error}": "Nem sikerült átmásolni a mentéseket: {error}",
   "Could not rename the slot: {error}": "Nem sikerült átnevezni a slotot: {error}",
   "This slot is damaged.": "Ez a slot sérült.",
-  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Ezekkel a billentyűkkel nem zárható be a játék. Használj funkcióbillentyűt, vagy egy billentyűt Ctrl-lal vagy Alttal."
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Ezekkel a billentyűkkel nem zárható be a játék. Használj funkcióbillentyűt, vagy egy billentyűt Ctrl-lal vagy Alttal.",
+  "{mod_ref} is not a Vice Mods mod.": "A(z) {mod_ref} nem a Vice Mods modja.",
+  "Vice Mods VI runs on Windows only.": "A Vice Mods VI csak Windowson fut.",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "A Vice Mods VI telepítője még nem ismert. Nyisd meg inkább a letöltési oldalát.",
+  "Could not download the Vice Mods VI setup: {error}": "Nem sikerült letölteni a Vice Mods VI telepítőjét: {error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "A letöltött Vice Mods VI telepítő nem egyezik a közzétett SHA-256 ellenőrzőösszegével, ezért nem indult el.",
+  "Could not start {program}: {error}": "Nem sikerült elindítani: {program}: {error}",
+  "Vice Mods VI is not installed on this PC.": "A Vice Mods VI nincs telepítve ezen a gépen."
 }

@@ -54,7 +54,33 @@ export default {
       "open": "Seite öffnen",
       "openLabel": "Seite von {name} öffnen",
       "source": "Aus Quellcode kompilieren",
-      "yourBuild": "Auf diesem PC installiert"
+      "yourBuild": "Auf diesem PC installiert",
+      "installInVice": "Installieren",
+      "installInViceLabel": "{name} in Vice Mods installieren",
+      "openInVice": "In Vice Mods öffnen",
+      "openInViceLabel": "{name} in Vice Mods öffnen"
+    },
+    "vice": {
+      "title": "Mods werden von Vice Mods VI installiert",
+      "missing": "Vice Mods VI installiert Mods und startet larp-, Darner- und ReVIctory-Builds mit ihnen. Kostenlos, von vicemods6.com.",
+      "installed": "Vice Mods VI {version} ist auf diesem PC. Installiere unten eine Mod, sie öffnet sich dort.",
+      "installedNoVersion": "Vice Mods VI ist auf diesem PC. Installiere unten eine Mod, sie öffnet sich dort.",
+      "windowsOnly": "Vice Mods VI läuft nur unter Windows.",
+      "downloading": "Setup von Vice Mods VI wird heruntergeladen… {percent} %",
+      "started": "Das Setup von Vice Mods VI ist geöffnet. Schließe es dort ab und komm dann zurück.",
+      "install": "Installieren",
+      "open": "Vice Mods öffnen",
+      "larp": "Um einen larp-Build mit Mods zu spielen, wähle in Vice Mods seine larp.exe:",
+      "larpSaves": "Vice Mods speichert die Spielstände dieses Spiels getrennt von denen in VILauncher.",
+      "copy": "Pfad kopieren",
+      "copied": "Kopiert",
+      "confirm": {
+        "title": "Vice Mods VI installieren?",
+        "body": "VILauncher lädt das Setup von Vice Mods VI {version} ({size}) von vicemods6.com herunter, prüft es mit der SHA-256-Prüfsumme, die Vice Mods veröffentlicht, und startet es dann.",
+        "note": "Vice Mods VI wird von Vice Mods entwickelt, nicht von VILauncher. Das Setup ist nicht signiert, daher kann Windows vor dem Start warnen.",
+        "install": "Herunterladen und installieren",
+        "page": "Stattdessen die Downloadseite öffnen"
+      }
     },
     "kinds": {
       "victoryDll": "VIctory-DLL",

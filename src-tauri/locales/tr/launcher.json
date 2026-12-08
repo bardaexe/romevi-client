@@ -347,5 +347,12 @@
   "Could not copy the saves: {error}": "Kayıtlar kopyalanamadı: {error}",
   "Could not rename the slot: {error}": "Yuva yeniden adlandırılamadı: {error}",
   "This slot is damaged.": "Bu yuva bozuk.",
-  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Bu tuşlar oyunu kapatamaz. Bir işlev tuşu ya da Ctrl veya Alt ile bir tuş kullanın."
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Bu tuşlar oyunu kapatamaz. Bir işlev tuşu ya da Ctrl veya Alt ile bir tuş kullanın.",
+  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} bir Vice Mods modu değil.",
+  "Vice Mods VI runs on Windows only.": "Vice Mods VI yalnızca Windows'ta çalışır.",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "Vice Mods VI kurulum dosyası henüz bilinmiyor. Bunun yerine indirme sayfasını açın.",
+  "Could not download the Vice Mods VI setup: {error}": "Vice Mods VI kurulum dosyası indirilemedi: {error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "İndirilen Vice Mods VI kurulum dosyası yayımlanan SHA-256 sağlama toplamıyla eşleşmiyor, bu yüzden başlatılmadı.",
+  "Could not start {program}: {error}": "{program} başlatılamadı: {error}",
+  "Vice Mods VI is not installed on this PC.": "Vice Mods VI bu bilgisayarda kurulu değil."
 }

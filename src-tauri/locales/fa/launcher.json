@@ -347,5 +347,12 @@
   "Could not copy the saves: {error}": "کپی کردن سیوها ممکن نشد: {error}",
   "Could not rename the slot: {error}": "تغییر نام اسلات ممکن نشد: {error}",
   "This slot is damaged.": "این اسلات آسیب دیده است.",
-  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "این کلیدها نمی‌توانند بازی را ببندند. یک کلید تابعی، یا کلیدی همراه با Ctrl یا Alt انتخاب کنید."
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "این کلیدها نمی‌توانند بازی را ببندند. یک کلید تابعی، یا کلیدی همراه با Ctrl یا Alt انتخاب کنید.",
+  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} یک ماد Vice Mods نیست.",
+  "Vice Mods VI runs on Windows only.": "Vice Mods VI فقط روی ویندوز اجرا می‌شود.",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "نصب‌کننده‌ی Vice Mods VI هنوز مشخص نیست. به‌جای آن صفحه‌ی دانلودش را باز کنید.",
+  "Could not download the Vice Mods VI setup: {error}": "دانلود نصب‌کننده‌ی Vice Mods VI ممکن نشد: {error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "نصب‌کننده‌ی دانلودشده‌ی Vice Mods VI با چک‌سام SHA-256 منتشرشده‌اش مطابقت ندارد، پس اجرا نشد.",
+  "Could not start {program}: {error}": "اجرای {program} ممکن نشد: {error}",
+  "Vice Mods VI is not installed on this PC.": "Vice Mods VI روی این رایانه نصب نیست."
 }

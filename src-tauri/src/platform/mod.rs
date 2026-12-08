@@ -172,6 +172,21 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
     }
 }
 
+/// A string value from the Windows registry, under the current user's hive or, with `machine`,
+/// the machine's: `value` None reads the key's default value. None when the key or value is
+/// missing or is not a string, and always on other systems (they have no registry).
+pub(crate) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> Option<String> {
+    #[cfg(windows)]
+    {
+        windows::registry_string(machine, key, value)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (machine, key, value);
+        None
+    }
+}
+
 /// Opens a folder in the system's file manager.
 pub(crate) fn open_folder(path: &Path) -> Result<(), String> {
     #[cfg(windows)]

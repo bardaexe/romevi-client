@@ -119,12 +119,28 @@ export interface CatalogMod {
   translations: Record<string, { name?: string | null; summary?: string | null }>
   /** A DLL of it is in VIctory-NVIDIA's mods folder. */
   installed: boolean
-  /** Where it is listed: "vil" (ViL-mods) or "feed" (the community mod catalog's feed, after ViL-mods). */
-  catalog: "vil" | "feed"
+  /** Where it is listed: "vil" (ViL-mods), "vicemods" (Vice Mods VI's catalog, src-tauri/src/vice_mods.rs) or "feed" (the community mod catalog's feed, last). */
+  catalog: "vil" | "vicemods" | "feed"
   /** The feed's grade, A to D: how well it can be checked, not whether it is safe. null for ViL-mods. */
   grade: string | null
-  /** A picture for the card's cover (the feed's thumbnail), on a GitHub image host; null when there is none. */
+  /** A picture for the card's cover (the feed's thumbnail on a GitHub image host, or Vice Mods' own); null when there is none. */
   thumbnail: string | null
+  /** `owner/slug` of a mod in Vice Mods VI's catalog, for its vicemods:// links; null for the other catalogs. */
+  vicemods: string | null
+}
+
+/** The Mods page's Vice Mods VI row (src-tauri/src/vice_mods.rs `View`). */
+export interface ViceModsView {
+  /** The app runs on this system (Windows only). */
+  available: boolean
+  installed: boolean
+  version: string | null
+  /** The setup offered from Vice Mods' own host, when its release list answered. */
+  offer: { version: string; size: number } | null
+  install: { state: "idle" } | { state: "downloading"; got: number; total: number } | { state: "started" } | { state: "failed"; error: string }
+  download_page: string
+  /** The larp builds installed here: the larp.exe to choose in Vice Mods. */
+  larp: { name: string; program: string }[]
 }
 
 /** The Mods page (mod_catalog.rs `CatalogView`). */
@@ -955,6 +971,10 @@ export type Action =
   | { type: "mod_set_on"; entry: string; on: boolean }
   | { type: "mod_remove"; entry: string }
   | { type: "mod_catalog"; refresh?: boolean }
+  | { type: "vice_mods"; refresh?: boolean }
+  | { type: "vice_mods_install" }
+  | { type: "vice_mods_open" }
+  | { type: "vice_mods_link"; kind: "mod" | "install"; mod_ref: string; version?: string | null }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
