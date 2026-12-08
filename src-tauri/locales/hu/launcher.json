@@ -357,5 +357,22 @@
   "Vice Mods VI is not installed on this PC.": "A Vice Mods VI nincs telepítve ezen a gépen.",
   "In the launcher": "A launcherben",
   "Playing {name}": "Játékban: {name}",
-  "Playing a custom build": "Egyéni buildet játszik"
+  "Playing a custom build": "Egyéni buildet játszik",
+  "The download from reshade.me is not ReShade: nothing was kept.": "A reshade.me-ről letöltött fájl nem ReShade: semmi sem maradt meg.",
+  "Could not change ReShade's files: {error}": "Nem sikerült módosítani a ReShade fájljait: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "Ennek a buildnek a mappájában már van egy dxgi.dll, amely nem a launcher ReShade-je. Érintetlenül marad, így a ReShade nem kerülhet mellé.",
+  "Install ReShade first.": "Előbb telepítsd a ReShade-et.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "A ReShade fájljai nincsenek ennek a buildnek a mappájában. Nyomd meg egyszer a Játék gombot a visszahelyezésükhöz, vagy telepítsd újra a ReShade-et.",
+  "{name} has no effects in it: nothing was kept.": "A(z) {name} nem tartalmaz effekteket: semmi sem maradt meg.",
+  "{name} could not be read: {error}. Nothing was kept.": "A(z) {name} nem olvasható: {error}. Semmi sem maradt meg.",
+  "The download is larger than it should be: nothing was kept.": "A letöltés nagyobb a vártnál: semmi sem maradt meg.",
+  "Could not download {url}: {error}": "Nem sikerült letölteni: {url}: {error}",
+  "reshade.me did not say which ReShade is the newest.": "A reshade.me nem jelezte, melyik a legújabb ReShade.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "A ReShade a larp-on keresztül indított, telepített buildekhez érhető el, Windowson.",
+  "Close the game first: ReShade reads its files when the game starts.": "Előbb zárd be a játékot: a ReShade a játék indulásakor olvassa be a fájljait.",
+  "Wait for the ReShade download to finish.": "Várd meg, amíg a ReShade letöltése befejeződik.",
+  "Asking reshade.me for the newest ReShade…": "A legújabb ReShade lekérdezése a reshade.me-től…",
+  "That effect package is not on ReShade's list.": "Ez az effektcsomag nem szerepel a ReShade listáján.",
+  "Downloading {name}: {megabytes} MB": "{name} letöltése: {megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "A ReShade letöltése váratlanul leállt: semmi sem maradt meg."
 }

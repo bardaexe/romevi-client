@@ -357,5 +357,22 @@
   "Vice Mods VI is not installed on this PC.": "這台電腦上沒有安裝 Vice Mods VI。",
   "In the launcher": "在啟動器中",
   "Playing {name}": "正在玩 {name}",
-  "Playing a custom build": "正在玩自訂版本"
+  "Playing a custom build": "正在玩自訂版本",
+  "The download from reshade.me is not ReShade: nothing was kept.": "從 reshade.me 下載的不是 ReShade：未保留任何檔案。",
+  "Could not change ReShade's files: {error}": "無法變更 ReShade 的檔案：{error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "此組建的資料夾中已有一個不屬於啟動器 ReShade 的 dxgi.dll。啟動器不會動它，因此無法在旁邊安裝 ReShade。",
+  "Install ReShade first.": "請先安裝 ReShade。",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "此組建的資料夾中沒有 ReShade 的檔案。按一次「開始遊戲」即可放回，或重新安裝 ReShade。",
+  "{name} has no effects in it: nothing was kept.": "{name} 中沒有效果：未保留任何檔案。",
+  "{name} could not be read: {error}. Nothing was kept.": "無法讀取 {name}：{error}。未保留任何檔案。",
+  "The download is larger than it should be: nothing was kept.": "下載的檔案比應有的大：未保留任何檔案。",
+  "Could not download {url}: {error}": "無法下載 {url}：{error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me 沒有說明哪個 ReShade 是最新版本。",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade 僅適用於在 Windows 上透過 larp 啟動的已安裝組建。",
+  "Close the game first: ReShade reads its files when the game starts.": "請先關閉遊戲：ReShade 會在遊戲啟動時讀取其檔案。",
+  "Wait for the ReShade download to finish.": "請等待 ReShade 下載完成。",
+  "Asking reshade.me for the newest ReShade…": "正在向 reshade.me 查詢最新的 ReShade…",
+  "That effect package is not on ReShade's list.": "該效果包不在 ReShade 的清單中。",
+  "Downloading {name}: {megabytes} MB": "正在下載 {name}：{megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade 下載意外停止：未保留任何檔案。"
 }

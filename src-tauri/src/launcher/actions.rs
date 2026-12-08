@@ -514,6 +514,33 @@ pub(crate) enum Action {
     ModRemove {
         entry: String,
     },
+    /// ReShade (reshade.rs): looks up reshade.me's newest version and ReShade's package list,
+    /// once a start, or again when `again`.
+    ReshadeCheck {
+        #[serde(default)]
+        again: bool,
+    },
+    /// Installs ReShade beside a larp build's program, or updates it to the newest.
+    ReshadeInstall {
+        repo: String,
+    },
+    ReshadeSetOn {
+        repo: String,
+        on: bool,
+    },
+    /// Takes out every file the launcher put there for ReShade.
+    ReshadeRemove {
+        repo: String,
+    },
+    ReshadePackage {
+        repo: String,
+        name: String,
+        on: bool,
+    },
+    ReshadeLook {
+        repo: String,
+        look: String,
+    },
     /// The Mods page: the mod catalog (mod_catalog.rs), asked for again when `refresh`.
     ModCatalog {
         #[serde(default)]
@@ -1831,6 +1858,30 @@ impl App {
             Action::ModRemove { entry } => {
                 let folder = crate::mods::folder().ok_or(NO_MODS)?;
                 crate::mods::remove(&folder, &entry)?;
+                Value::Null
+            }
+            Action::ReshadeCheck { again } => {
+                self.reshade_check(again);
+                Value::Null
+            }
+            Action::ReshadeInstall { repo } => {
+                self.reshade_install(&repo)?;
+                Value::Null
+            }
+            Action::ReshadeSetOn { repo, on } => {
+                self.reshade_set_on(&repo, on)?;
+                Value::Null
+            }
+            Action::ReshadeRemove { repo } => {
+                self.reshade_remove(&repo)?;
+                Value::Null
+            }
+            Action::ReshadePackage { repo, name, on } => {
+                self.reshade_set_package(&repo, &name, on)?;
+                Value::Null
+            }
+            Action::ReshadeLook { repo, look } => {
+                self.reshade_set_look(&repo, &look)?;
                 Value::Null
             }
             Action::ModCatalog { refresh } => {

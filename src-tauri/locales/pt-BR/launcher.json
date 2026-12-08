@@ -357,5 +357,22 @@
   "Vice Mods VI is not installed on this PC.": "O Vice Mods VI não está instalado neste PC.",
   "In the launcher": "No launcher",
   "Playing {name}": "Jogando {name}",
-  "Playing a custom build": "Jogando uma build personalizada"
+  "Playing a custom build": "Jogando uma build personalizada",
+  "The download from reshade.me is not ReShade: nothing was kept.": "O download de reshade.me não é o ReShade: nada foi mantido.",
+  "Could not change ReShade's files: {error}": "Não foi possível alterar os arquivos do ReShade: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "A pasta desta build já tem um dxgi.dll que não é o ReShade do launcher. Ele não é tocado, então o ReShade não pode ficar ao lado dele.",
+  "Install ReShade first.": "Instale o ReShade primeiro.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "Os arquivos do ReShade não estão na pasta desta build. Pressione Jogar uma vez para colocá-los de volta, ou instale o ReShade de novo.",
+  "{name} has no effects in it: nothing was kept.": "{name} não tem efeitos: nada foi mantido.",
+  "{name} could not be read: {error}. Nothing was kept.": "Não foi possível ler {name}: {error}. Nada foi mantido.",
+  "The download is larger than it should be: nothing was kept.": "O download é maior do que deveria: nada foi mantido.",
+  "Could not download {url}: {error}": "Não foi possível baixar {url}: {error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me não informou qual é o ReShade mais recente.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "O ReShade é oferecido para builds instaladas iniciadas pelo larp, no Windows.",
+  "Close the game first: ReShade reads its files when the game starts.": "Feche o jogo primeiro: o ReShade lê seus arquivos quando o jogo inicia.",
+  "Wait for the ReShade download to finish.": "Aguarde o download do ReShade terminar.",
+  "Asking reshade.me for the newest ReShade…": "Perguntando ao reshade.me qual é o ReShade mais recente…",
+  "That effect package is not on ReShade's list.": "Esse pacote de efeitos não está na lista do ReShade.",
+  "Downloading {name}: {megabytes} MB": "Baixando {name}: {megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "O download do ReShade parou inesperadamente: nada foi mantido."
 }

@@ -357,5 +357,22 @@
   "Vice Mods VI is not installed on this PC.": "Vice Mods VI не установлен на этом ПК.",
   "In the launcher": "В лаунчере",
   "Playing {name}": "Играет в {name}",
-  "Playing a custom build": "Играет в свою сборку"
+  "Playing a custom build": "Играет в свою сборку",
+  "The download from reshade.me is not ReShade: nothing was kept.": "Загруженный с reshade.me файл не является ReShade: ничего не сохранено.",
+  "Could not change ReShade's files: {error}": "Не удалось изменить файлы ReShade: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "В папке этой сборки уже есть dxgi.dll, который не является ReShade лаунчера. Он остаётся нетронутым, поэтому ReShade нельзя поставить рядом.",
+  "Install ReShade first.": "Сначала установите ReShade.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "Файлов ReShade нет в папке этой сборки. Нажмите «Играть» один раз, чтобы вернуть их, или установите ReShade заново.",
+  "{name} has no effects in it: nothing was kept.": "В {name} нет эффектов: ничего не сохранено.",
+  "{name} could not be read: {error}. Nothing was kept.": "Не удалось прочитать {name}: {error}. Ничего не сохранено.",
+  "The download is larger than it should be: nothing was kept.": "Загрузка больше, чем должна быть: ничего не сохранено.",
+  "Could not download {url}: {error}": "Не удалось загрузить {url}: {error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me не сообщил, какая версия ReShade новейшая.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade доступен для установленных сборок, запускаемых через larp, в Windows.",
+  "Close the game first: ReShade reads its files when the game starts.": "Сначала закройте игру: ReShade читает свои файлы при запуске игры.",
+  "Wait for the ReShade download to finish.": "Дождитесь окончания загрузки ReShade.",
+  "Asking reshade.me for the newest ReShade…": "Запрос новейшей версии ReShade у reshade.me…",
+  "That effect package is not on ReShade's list.": "Этого пакета эффектов нет в списке ReShade.",
+  "Downloading {name}: {megabytes} MB": "Загрузка {name}: {megabytes} МБ",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "Загрузка ReShade неожиданно прервалась: ничего не сохранено."
 }

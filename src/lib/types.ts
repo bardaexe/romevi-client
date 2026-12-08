@@ -330,6 +330,8 @@ export interface Project {
   runnable: boolean
   /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
   launch_profile: string | null
+  /** ReShade beside the program of a build with a launch profile, on Windows (src-tauri/src/reshade.rs). */
+  reshade: ReshadeView | null
   activity: {
     updated_ago: string
     /** Only how long ago ("3 days ago"), for a row already labelled Updated. */
@@ -977,6 +979,12 @@ export type Action =
   | { type: "vice_mods_install" }
   | { type: "vice_mods_open" }
   | { type: "vice_mods_link"; kind: "mod" | "install"; mod_ref: string; version?: string | null }
+  | { type: "reshade_check"; again?: boolean }
+  | { type: "reshade_install"; repo: string }
+  | { type: "reshade_set_on"; repo: string; on: boolean }
+  | { type: "reshade_remove"; repo: string }
+  | { type: "reshade_package"; repo: string; name: string; on: boolean }
+  | { type: "reshade_look"; repo: string; look: ReshadeLook }
   | { type: "get_nvidia_files" }
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
@@ -1057,4 +1065,47 @@ export interface CommunityView {
   matched: "model" | "tier" | null
   yours: number | null
   classes: { gpu: string; rows: BenchBucket[] }[]
+}
+
+/** A look: a ReShade preset the launcher writes (Ignition's values), or ReShade's own preset file. */
+export type ReshadeLook = "none" | "sharp" | "vivid" | "cinematic" | "own"
+
+/** One effect package from ReShade's own list (EffectPackages.ini). */
+export interface ReshadePackage {
+  name: string
+  description: string
+  /** Its GitHub page. */
+  repository: string | null
+  /** ReShade's setup always installs it. */
+  required: boolean
+  /** ReShade's setup ticks it to start with. */
+  recommended: boolean
+  installed: boolean
+}
+
+/** ReShade beside a build's program (src-tauri/src/reshade.rs). */
+export interface ReshadeView {
+  installed: boolean
+  on: boolean
+  version: string | null
+  /** A dxgi.dll the launcher did not put there: left alone, so ReShade can't go in. */
+  foreign: boolean
+  /** Installed, but gone from the build's folder (an update replaced it): put back at the next Play. */
+  missing: boolean
+  look: ReshadeLook
+  /** The effect packages installed, by name. */
+  packages: string[]
+  /** reshade.me's newest version, once looked up. */
+  latest: string | null
+  /** `latest` is newer than the version installed. */
+  update: boolean
+  checked: boolean
+  /** A download runs for this build: what it says. */
+  busy: string | null
+  /** A download runs for another build. */
+  waiting: boolean
+  /** Why the last change failed. */
+  error: string | null
+  /** ReShade's list of effect packages (with which are installed here). */
+  package_list: ReshadePackage[]
 }

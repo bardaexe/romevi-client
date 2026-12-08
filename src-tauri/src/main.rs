@@ -50,6 +50,7 @@ mod proxy;
 mod quit_hotkey;
 mod release;
 mod report;
+mod reshade;
 mod runner;
 mod runtime_deps;
 mod rust_project;

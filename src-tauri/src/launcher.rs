@@ -27,6 +27,7 @@ mod bulk_tests;
 mod parallel_install_tests;
 mod presets;
 mod reported;
+mod reshade_actions;
 mod save_import;
 mod start_fixes;
 mod version_pick;
@@ -1166,6 +1167,8 @@ pub(crate) struct App {
     pub(crate) updater: updater::Updater,
     /// "Get NVIDIA's files": the background download and its last status.
     pub(crate) streamline: crate::streamline::Shared,
+    /// ReShade on a larp build's Graphics tab (reshade.rs): the download and check that run.
+    pub(crate) reshade: crate::reshade::Shared,
     projects: ProjectsSlot,
     pub(crate) job: Arc<Mutex<Job>>,
     builds: ProjectBuilds,
@@ -1453,6 +1456,35 @@ fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
         };
     job.lock().unwrap().log.push(line);
 }
+/// The folder ReShade goes in for `p` (reshade.rs): its program's, for a build started through
+/// a launch profile (larp, which loads `dxgi.dll` from beside it), on Windows only. None for
+/// every other build: VIctory is not known to load a `dxgi.dll` from beside its program.
+pub(crate) fn reshade_dir(p: &Project) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let exe = project_exe(p).ok()?;
+    crate::launch_profile::for_program(&exe)?;
+    exe.parent().map(Path::to_path_buf)
+}
+
+/// The launcher's own folder for a build's ReShade: its record and a copy of every file it put
+/// beside the program. Inside the build's target folder, so Uninstall takes it too.
+pub(crate) fn reshade_store(repo: &str) -> PathBuf {
+    target_dir(repo).join("reshade")
+}
+
+/// After a job that may have replaced the program folder (an update, a reinstall, a restore),
+/// and before Play: ReShade's files go back from the launcher's copy (reshade.rs, `follow`).
+fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
+    let Some(dir) = reshade_dir(p) else {
+        return;
+    };
+    if let Some(line) = crate::reshade::follow(&dir, &reshade_store(&p.repo)) {
+        job.lock().unwrap().log.push(line);
+    }
+}
+
 fn built_exe(repo: &str) -> PathBuf {
     let dir = repo_dir(repo);
     let workspace = cargo_workspace(&dir).unwrap_or_else(|_| dir.clone());
@@ -3013,6 +3045,7 @@ impl App {
             saved,
             updater: updater::Updater::default(),
             streamline: Arc::new(Mutex::new(crate::streamline::Fetch::default())),
+            reshade: Arc::new(Mutex::new(crate::reshade::Work::default())),
             projects: Arc::new(Mutex::new(None)),
             job: Arc::new(Mutex::new(Job::default())),
             builds: ProjectBuilds::default(),
@@ -3434,7 +3467,8 @@ impl App {
         );
         std::thread::spawn(move || {
             let r = match &kind {
-                Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
+                Kind::Install => install(&job, &ctx, &p, updating, &mut launch)
+                    .inspect(|()| follow_reshade(&job, &p)),
                 Kind::Play(choice) => {
                     let r = play(&job, &ctx, &p, &mut launch, choice);
                     finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
@@ -3444,7 +3478,8 @@ impl App {
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
-                Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection),
+                Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection)
+                    .inspect(|()| follow_reshade(&job, &p)),
                 // No finish_session: a developer run is not a played session.
                 Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
@@ -9350,6 +9385,9 @@ fn play(
     // A runtime with its own launch profile (larp): started as its own launch script does.
     let profile = crate::launch_profile::for_program(&exe);
     let version = installed_version(&p.repo);
+    if profile.is_some() {
+        follow_reshade(job, p);
+    }
     if let Some(profile) = profile {
         if version.as_deref().is_some_and(|v| profile.is_broken(v)) {
             return Err(msg!(

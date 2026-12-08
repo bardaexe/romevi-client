@@ -357,5 +357,22 @@
   "Vice Mods VI is not installed on this PC.": "Vice Mods VI bu bilgisayarda kurulu değil.",
   "In the launcher": "Başlatıcıda",
   "Playing {name}": "{name} oynuyor",
-  "Playing a custom build": "Özel bir sürüm oynuyor"
+  "Playing a custom build": "Özel bir sürüm oynuyor",
+  "The download from reshade.me is not ReShade: nothing was kept.": "reshade.me'den indirilen dosya ReShade değil: hiçbir şey saklanmadı.",
+  "Could not change ReShade's files: {error}": "ReShade dosyaları değiştirilemedi: {error}",
+  "This build's folder already has a dxgi.dll that is not the launcher's ReShade. It is left alone, so ReShade cannot go beside it.": "Bu derlemenin klasöründe zaten başlatıcının ReShade'i olmayan bir dxgi.dll var. Ona dokunulmuyor, bu yüzden ReShade yanına konamıyor.",
+  "Install ReShade first.": "Önce ReShade'i kurun.",
+  "ReShade's files are not in this build's folder. Press Play once to put them back, or install ReShade again.": "ReShade dosyaları bu derlemenin klasöründe değil. Geri koymak için bir kez Oyna'ya basın ya da ReShade'i yeniden kurun.",
+  "{name} has no effects in it: nothing was kept.": "{name} içinde hiç efekt yok: hiçbir şey saklanmadı.",
+  "{name} could not be read: {error}. Nothing was kept.": "{name} okunamadı: {error}. Hiçbir şey saklanmadı.",
+  "The download is larger than it should be: nothing was kept.": "İndirilen dosya olması gerekenden büyük: hiçbir şey saklanmadı.",
+  "Could not download {url}: {error}": "{url} indirilemedi: {error}",
+  "reshade.me did not say which ReShade is the newest.": "reshade.me en yeni ReShade'in hangisi olduğunu söylemedi.",
+  "ReShade is offered for installed builds started through larp, on Windows.": "ReShade, Windows'ta larp ile başlatılan kurulu derlemeler için sunulur.",
+  "Close the game first: ReShade reads its files when the game starts.": "Önce oyunu kapatın: ReShade dosyalarını oyun başlarken okur.",
+  "Wait for the ReShade download to finish.": "ReShade indirmesinin bitmesini bekleyin.",
+  "Asking reshade.me for the newest ReShade…": "En yeni ReShade reshade.me'ye soruluyor…",
+  "That effect package is not on ReShade's list.": "Bu efekt paketi ReShade'in listesinde yok.",
+  "Downloading {name}: {megabytes} MB": "{name} indiriliyor: {megabytes} MB",
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade indirmesi beklenmedik şekilde durdu: hiçbir şey saklanmadı."
 }
