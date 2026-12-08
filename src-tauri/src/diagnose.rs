@@ -1316,6 +1316,14 @@ pub(crate) const LOG_MACOS_BLOCKED: &str = "log-macos-blocked";
 pub(crate) const LOG_PERMISSIONS: &str = "log-permissions";
 pub(crate) const LOG_TITLE_DLLS: &str = "log-title-dlls-missing";
 pub(crate) const LOG_IMAGE_LOAD: &str = "log-image-load";
+pub(crate) const LOG_AMD_COMPILER: &str = "log-amd-shader-compiler";
+
+/// Whether `line` is a crash stack's frame in AMD's shader compiler, the graphics driver's
+/// `amdxc64.dll` (#412, #418: `#21 amdxc64.dll+0x63114d`).
+fn amd_compiler_frame(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with('#') && line.to_ascii_lowercase().contains("amdxc64.dll+0x")
+}
 
 /// Whether `line` is the game's loader refusing the program image it keeps in the cache
 /// folder (#370: `LoadLibraryExW(<cache>\images\victory-image-....dll) failed`).
@@ -1630,6 +1638,18 @@ fn from_log_ids_in<S: AsRef<str>>(
             },
         ));
     }
+    // AMD's driver compiles the game's shaders with amdxc64.dll, which crashes on some of
+    // them on RX 9060 XT and RX 9070 cards (larpcity/larp's troubleshooting, section 2B).
+    if lines.iter().any(|line| amd_compiler_frame(line.as_ref())) {
+        found.push((LOG_AMD_COMPILER, Finding {
+            title: msg_str!("The AMD graphics driver's shader compiler (amdxc64.dll) crashed.").to_string(),
+            detail: msg_str!("It crashed while compiling one of the game's shaders, which is known on Radeon RX 9060 XT and RX 9070 cards. Install the newest AMD driver, and play a build made for AMD cards (larp's AMD release, or larp-amd); then press Clear shader cache, so no shader compiled before is fed to the driver again. If one shader still crashes it, the build's LARP_LEAVE_OUT switch can skip it by its hash.").to_string(),
+            fix: Some(FIX_DRIVER_PAGE),
+            heavy: true,
+            data: None,
+            advice: None,
+        }));
+    }
     // Vesper names the title's own DLLs it found neither beside the program nor in itself
     // (#327): the game copy is partial. Only Vesper says so; VIctory runs without some of
     // them (XboxBvhBuilder.dll), so they are not required game files for every project.
@@ -1800,6 +1820,18 @@ pub(crate) fn fix_logging(
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn a_crash_in_amds_shader_compiler_is_named() {
+        // #418: larp-amd on an RX 9060 XT.
+        let log = ["  #21 amdxc64.dll+0x63114d", "  #28 D3D12Core.dll+0x10af92"];
+        let found = from_log_ids(&log);
+        assert!(found.iter().any(|(id, _)| *id == LOG_AMD_COMPILER));
+        assert!(LOG_AMD_COMPILER.len() <= 64);
+        assert!(from_log_ids(&["Loaded amdxc64.dll"])
+            .iter()
+            .all(|(id, _)| *id != LOG_AMD_COMPILER));
+    }
 
     /// A game that lost its graphics device and said so only by its exit code (#400) still
     /// gets the device-removed finding.

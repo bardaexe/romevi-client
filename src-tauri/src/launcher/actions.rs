@@ -2036,7 +2036,14 @@ impl App {
 
     /// After the preset question: a standalone program starts; a game build asks for a save first.
     fn continue_play(&mut self, p: &Project) -> Value {
-        if p.runs_standalone() {
+        let program_args = self
+            .saved
+            .project_launch
+            .get(&project_key(&p.repo))
+            .and_then(|launch| launch.args.as_deref())
+            .map(split_args)
+            .unwrap_or_default();
+        if !asks_for_save(p, &program_args) {
             let ctx = self.ctx.clone();
             self.start(&ctx, p.clone(), Kind::Play(saves::LaunchSave::Continue));
             json!({ "next": "started" })

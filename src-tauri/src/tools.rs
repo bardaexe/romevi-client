@@ -436,6 +436,21 @@ pub fn disk_full(text: &str) -> bool {
         || lower.contains("not enough space on the disk")
 }
 
+/// Whether rustup's output says a download failed on the way (#416: "could not download file
+/// from 'https://static.rust-lang.org/…': error sending request … forcibly closed by the remote
+/// host (os error 10054)"): the network, not a damaged toolchain. rustup writes these words in
+/// English in every language.
+pub fn download_failed(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    [
+        "could not download file",
+        "error downloading file",
+        "error sending request for url",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
 /// The host triple in `rustc -vV`'s answer (`host: x86_64-pc-windows-msvc`).
 pub fn rustc_host(version_output: &str) -> Option<&str> {
     version_output
@@ -940,6 +955,15 @@ mod tests {
             }
             assert_eq!(by_hand_hint(&["Git"]), LINUX_PACKAGES_HINT);
         }
+    }
+
+    #[test]
+    fn a_failed_download_is_told_apart_from_a_damaged_toolchain() {
+        // #416
+        assert!(download_failed("info: syncing channel updates for 1.98.1-x86_64-pc-windows-msvc\nerror: could not download file from 'https://static.rust-lang.org/dist/channel-rust-1.98.1.toml.sha256' to 'C:\\x\\.rustup\\tmp\\i0e_file': error downloading file: error sending request for url (https://static.rust-lang.org/dist/channel-rust-1.98.1.toml.sha256): client error (Connect): An existing connection was forcibly closed by the remote host. (os error 10054)"));
+        assert!(!download_failed(
+            "error: missing manifest in toolchain 'stable-x86_64-pc-windows-msvc'"
+        ));
     }
 
     #[test]
