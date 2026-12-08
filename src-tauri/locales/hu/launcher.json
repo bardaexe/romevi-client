@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "A legújabb ReShade lekérdezése a reshade.me-től…",
   "That effect package is not on ReShade's list.": "Ez az effektcsomag nem szerepel a ReShade listáján.",
   "Downloading {name}: {megabytes} MB": "{name} letöltése: {megabytes} MB",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "A ReShade letöltése váratlanul leállt: semmi sem maradt meg."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "A ReShade letöltése váratlanul leállt: semmi sem maradt meg.",
+  "NVIDIA shader heap set": "NVIDIA shader-halom beállítva",
+  "Setting the NVIDIA shader heap failed (see the log)": "Az NVIDIA shader-halom beállítása nem sikerült (lásd a naplót)",
+  "Setting the NVIDIA shader heap": "NVIDIA shader-halom beállítása",
+  "The NVIDIA shader heap is set on Windows only.": "Az NVIDIA shader-halom csak Windowson állítható be.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "Ebben a gépben nincs NVIDIA videokártya, így nincs beállítandó NVIDIA shader-halom.",
+  "This build has no command that sets the NVIDIA shader heap.": "Ennek a buildnek nincs parancsa az NVIDIA shader-halom beállítására.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "Ennek a larp buildnek nincs nv-profile parancsa, amely az NVIDIA shader-halmot beállítja. Frissítsd újabb verzióra, majd próbáld újra.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "Az NVIDIA shader-halom beállításához rendszergazdai jog kell, és a Windows kérdésére Nem volt a válasz, így semmi sem változott."
 }

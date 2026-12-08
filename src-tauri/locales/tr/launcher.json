@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "En yeni ReShade reshade.me'ye soruluyor…",
   "That effect package is not on ReShade's list.": "Bu efekt paketi ReShade'in listesinde yok.",
   "Downloading {name}: {megabytes} MB": "{name} indiriliyor: {megabytes} MB",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade indirmesi beklenmedik şekilde durdu: hiçbir şey saklanmadı."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade indirmesi beklenmedik şekilde durdu: hiçbir şey saklanmadı.",
+  "NVIDIA shader heap set": "NVIDIA gölgelendirici yığını ayarlandı",
+  "Setting the NVIDIA shader heap failed (see the log)": "NVIDIA gölgelendirici yığını ayarlanamadı (günlüğe bakın)",
+  "Setting the NVIDIA shader heap": "NVIDIA gölgelendirici yığını ayarlanıyor",
+  "The NVIDIA shader heap is set on Windows only.": "NVIDIA gölgelendirici yığını yalnızca Windows'ta ayarlanır.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "Bu bilgisayarda NVIDIA ekran kartı yok, bu yüzden ayarlanacak bir NVIDIA gölgelendirici yığını yok.",
+  "This build has no command that sets the NVIDIA shader heap.": "Bu derlemede NVIDIA gölgelendirici yığınını ayarlayan bir komut yok.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "Bu larp derlemesinde NVIDIA gölgelendirici yığınını ayarlayan nv-profile komutu yok. Daha yeni bir sürüme güncelleyip yeniden deneyin.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "NVIDIA gölgelendirici yığınını ayarlamak yönetici hakları ister ve Windows'un sorusuna Hayır yanıtı verildi, bu yüzden hiçbir şey değişmedi."
 }

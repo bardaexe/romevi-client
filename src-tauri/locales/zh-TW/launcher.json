@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "正在向 reshade.me 查詢最新的 ReShade…",
   "That effect package is not on ReShade's list.": "該效果包不在 ReShade 的清單中。",
   "Downloading {name}: {megabytes} MB": "正在下載 {name}：{megabytes} MB",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade 下載意外停止：未保留任何檔案。"
+  "The ReShade download stopped unexpectedly: nothing was kept.": "ReShade 下載意外停止：未保留任何檔案。",
+  "NVIDIA shader heap set": "已設定 NVIDIA 著色器堆積",
+  "Setting the NVIDIA shader heap failed (see the log)": "設定 NVIDIA 著色器堆積失敗（見記錄）",
+  "Setting the NVIDIA shader heap": "正在設定 NVIDIA 著色器堆積",
+  "The NVIDIA shader heap is set on Windows only.": "NVIDIA 著色器堆積只能在 Windows 上設定。",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "這台電腦沒有 NVIDIA 顯示卡，因此沒有可設定的 NVIDIA 著色器堆積。",
+  "This build has no command that sets the NVIDIA shader heap.": "這個版本沒有設定 NVIDIA 著色器堆積的指令。",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "這個 larp 版本沒有用來設定 NVIDIA 著色器堆積的 nv-profile 指令。請更新到較新的版本後再試。",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "設定 NVIDIA 著色器堆積需要系統管理員權限，而 Windows 的提示選擇了「否」，因此沒有做任何變更。"
 }

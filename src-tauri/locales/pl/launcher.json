@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "Pytanie reshade.me o najnowszy ReShade…",
   "That effect package is not on ReShade's list.": "Tego pakietu efektów nie ma na liście ReShade.",
   "Downloading {name}: {megabytes} MB": "Pobieranie {name}: {megabytes} MB",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "Pobieranie ReShade nieoczekiwanie się przerwało: niczego nie zachowano."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "Pobieranie ReShade nieoczekiwanie się przerwało: niczego nie zachowano.",
+  "NVIDIA shader heap set": "Ustawiono stertę shaderów NVIDIA",
+  "Setting the NVIDIA shader heap failed (see the log)": "Nie udało się ustawić sterty shaderów NVIDIA (zobacz dziennik)",
+  "Setting the NVIDIA shader heap": "Ustawianie sterty shaderów NVIDIA",
+  "The NVIDIA shader heap is set on Windows only.": "Stertę shaderów NVIDIA ustawia się tylko w systemie Windows.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "Ten komputer nie ma karty graficznej NVIDIA, więc nie ma sterty shaderów NVIDIA do ustawienia.",
+  "This build has no command that sets the NVIDIA shader heap.": "Ta kompilacja nie ma polecenia ustawiającego stertę shaderów NVIDIA.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "Ta kompilacja larp nie ma polecenia nv-profile, które ustawia stertę shaderów NVIDIA. Zaktualizuj ją do nowszej wersji i spróbuj ponownie.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "Ustawienie sterty shaderów NVIDIA wymaga uprawnień administratora, a na pytanie systemu Windows odpowiedziano Nie, więc nic nie zmieniono."
 }

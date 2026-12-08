@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "Demande du ReShade le plus récent à reshade.me…",
   "That effect package is not on ReShade's list.": "Ce paquet d'effets n'est pas dans la liste de ReShade.",
   "Downloading {name}: {megabytes} MB": "Téléchargement de {name} : {megabytes} Mo",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "Le téléchargement de ReShade s'est arrêté de façon inattendue : rien n'a été conservé."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "Le téléchargement de ReShade s'est arrêté de façon inattendue : rien n'a été conservé.",
+  "NVIDIA shader heap set": "Tas de shaders NVIDIA défini",
+  "Setting the NVIDIA shader heap failed (see the log)": "Échec du réglage du tas de shaders NVIDIA (voir le journal)",
+  "Setting the NVIDIA shader heap": "Réglage du tas de shaders NVIDIA",
+  "The NVIDIA shader heap is set on Windows only.": "Le tas de shaders NVIDIA ne se règle que sous Windows.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "Ce PC n’a pas de carte graphique NVIDIA : il n’y a pas de tas de shaders NVIDIA à régler.",
+  "This build has no command that sets the NVIDIA shader heap.": "Ce build n’a pas de commande qui règle le tas de shaders NVIDIA.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "Ce build de larp n’a pas la commande nv-profile, qui règle le tas de shaders NVIDIA. Mettez-le à jour vers une version plus récente, puis réessayez.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "Régler le tas de shaders NVIDIA demande les droits d’administrateur, et la demande de Windows a reçu la réponse Non : rien n’a été changé."
 }

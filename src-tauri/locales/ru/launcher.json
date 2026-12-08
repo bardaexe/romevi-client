@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "Запрос новейшей версии ReShade у reshade.me…",
   "That effect package is not on ReShade's list.": "Этого пакета эффектов нет в списке ReShade.",
   "Downloading {name}: {megabytes} MB": "Загрузка {name}: {megabytes} МБ",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "Загрузка ReShade неожиданно прервалась: ничего не сохранено."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "Загрузка ReShade неожиданно прервалась: ничего не сохранено.",
+  "NVIDIA shader heap set": "Куча шейдеров NVIDIA задана",
+  "Setting the NVIDIA shader heap failed (see the log)": "Не удалось задать кучу шейдеров NVIDIA (см. журнал)",
+  "Setting the NVIDIA shader heap": "Задаётся куча шейдеров NVIDIA",
+  "The NVIDIA shader heap is set on Windows only.": "Кучу шейдеров NVIDIA можно задать только в Windows.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "На этом ПК нет видеокарты NVIDIA, поэтому задавать кучу шейдеров NVIDIA не для чего.",
+  "This build has no command that sets the NVIDIA shader heap.": "В этой сборке нет команды, задающей кучу шейдеров NVIDIA.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "В этой сборке larp нет команды nv-profile, которая задаёт кучу шейдеров NVIDIA. Обновите её до более новой версии и попробуйте снова.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "Для изменения кучи шейдеров NVIDIA нужны права администратора, а на запрос Windows был дан ответ «Нет», поэтому ничего не изменено."
 }

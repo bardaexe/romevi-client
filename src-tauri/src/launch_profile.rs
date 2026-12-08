@@ -20,6 +20,10 @@
 //!   [`Options::fsr_auto_exposure`], [`Options::smooth_shaders`]): switches larp documents
 //!   (larpcity/larp, GPL-3.0-or-later: `docs/environment-variables.md`), offered as Ignition
 //!   offers them (zro-zro-zro-zro/Ignition, MIT: `MainForm.Graphics.cs`, `MainForm.Features.cs`).
+//! - The player's controls ([`Controls`]), the stream budget picked from the card's video
+//!   memory ([`Profile::stream_budget_mb`]) and the NVIDIA driver's shader heap
+//!   ([`Profile::shader_heap_mb`]): adapted from larp's own launchers and setup guide
+//!   (larpcity/larp, GPL-3.0-or-later: `docs/launchers/*.bat`, `docs/setup-and-quickstart.md`).
 //! - [`Prebuilt`]: kept in one small table so the maintainer can change or drop it, and used
 //!   only while [`OFFER_PREBUILT`] is true. Only its `shader-replace` folder is taken
 //!   ([`install_replacements`]), into the launcher's folder for the build; the program stays
@@ -81,8 +85,16 @@ pub(crate) struct Profile {
     pub beside_program: &'static [(&'static str, &'static str)],
     /// The variable naming the compiled replacement shaders' folder, and that folder's name.
     pub replacements: Option<(&'static str, &'static str)>,
-    /// The "Lower stream budget" option's arguments.
-    pub stream_budget: &'static [&'static str],
+    /// The "Lower stream budget" option's argument; its value is [`Profile::stream_budget_mb`].
+    pub stream_budget: &'static str,
+    /// The stream budget (MB) by the card's video memory: the first entry whose bound (GB)
+    /// is above it; [`Self::default_stream_budget`] when the launcher does not know it.
+    pub stream_budgets: &'static [(u32, u32)],
+    pub default_stream_budget: u32,
+    /// The variables each controls choice sets, as the runtime's own launchers set them.
+    pub controls: &'static [(Controls, &'static [(&'static str, &'static str)])],
+    /// The subcommand that sets the NVIDIA driver's shader heap for the program, if it has one.
+    pub shader_heap_command: Option<&'static str>,
     /// The title's own argument for skipping its intro videos (after `--`).
     pub skip_intro: &'static [&'static str],
     /// Folders in the cache emptied before the first run of another version.
@@ -108,7 +120,37 @@ pub(crate) const PROFILES: &[Profile] = &[Profile {
     shader_wait: ("LARP_PIPELINE_WAIT_MS", "8"),
     beside_program: &[("LARP_DLSS_PATH", "dlss"), ("LARP_FSR_PATH", "fsr")],
     replacements: Some(("LARP_SHADER_REPLACE", "shader-replace")),
-    stream_budget: &["--stream-budget", "2000"],
+    stream_budget: "--stream-budget",
+    // larp's setup guide: 6 GB cards 1500, 8-10 GB 2500, 12 GB and more 3000 (cards report a
+    // little under their size, so the bounds sit between the sizes).
+    stream_budgets: &[(7, 1500), (11, 2500), (u32::MAX, 3000)],
+    default_stream_budget: 2000,
+    // larp's docs/launchers: 3-Play-*-KBM.bat, 4-Play-*-Gamepad-Xbox.bat, 5-Play-*-Gamepad-PS.bat.
+    controls: &[
+        (
+            Controls::Keyboard,
+            &[
+                ("LARP_CONTROLS", "mnk"),
+                ("LARP_PROMPTS", "keys"),
+                ("LARP_MOUSE_CAMERA", "direct"),
+                ("LARP_KEYBOARD_DRIVING", "1"),
+                ("LARP_VEHICLE_AUTO_CENTER", "0"),
+            ],
+        ),
+        (
+            Controls::Xbox,
+            &[("LARP_CONTROLS", "pad"), ("LARP_PROMPTS", "xbox")],
+        ),
+        (
+            Controls::PlayStation,
+            &[
+                ("LARP_CONTROLS", "pad"),
+                ("LARP_PROMPTS", "playstation"),
+                ("LARP_DS_TRIGGERS", "1"),
+            ],
+        ),
+    ],
+    shader_heap_command: Some("nv-profile"),
     skip_intro: &["-skipToIIS"],
     clear_on_version_change: &["shaders", "pipelines"],
     first_run_folder: "pipelines",
@@ -127,6 +169,19 @@ pub(crate) const PROFILES: &[Profile] = &[Profile {
     }),
 }];
 
+/// What the player plays with, for a profile's start: the input mode and the button prompts
+/// its launchers pair with it. Auto sets nothing (the runtime picks).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Controls {
+    #[default]
+    Auto,
+    Keyboard,
+    Xbox,
+    #[serde(rename = "playstation")]
+    PlayStation,
+}
+
 /// The player's choices for a profile's start (per project, with the launcher's defaults;
 /// `runtime` in the graphics settings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +198,7 @@ pub(crate) struct Options {
     pub frame_rate: Option<u32>,
     pub stream_budget: bool,
     pub skip_intro: bool,
+    pub controls: Controls,
 }
 
 impl Default for Options {
@@ -154,6 +210,7 @@ impl Default for Options {
             frame_rate: None,
             stream_budget: false,
             skip_intro: true,
+            controls: Controls::Auto,
         }
     }
 }
@@ -283,6 +340,27 @@ impl Profile {
     }
 
     /// Whether `version` is known broken.
+    /// The stream budget (MB) for a card with `vram_gb` of video memory.
+    pub(crate) fn stream_budget_mb(&self, vram_gb: Option<f64>) -> u32 {
+        let Some(vram) = vram_gb.filter(|gb| *gb > 0.0) else {
+            return self.default_stream_budget;
+        };
+        self.stream_budgets
+            .iter()
+            .find(|(below, _)| vram < f64::from(*below))
+            .map_or(self.default_stream_budget, |(_, mb)| *mb)
+    }
+
+    /// The NVIDIA driver shader heap (MB) larp's setup guide gives a card with `vram_gb`:
+    /// 2048 from 12 GB of video memory, else 1024 (also when the launcher does not know).
+    pub(crate) fn shader_heap_mb(vram_gb: Option<f64>) -> u32 {
+        if vram_gb.is_some_and(|gb| gb >= 11.0) {
+            2048
+        } else {
+            1024
+        }
+    }
+
     pub(crate) fn is_broken(&self, version: &str) -> bool {
         self.broken_versions.contains(&version.trim())
     }
@@ -315,6 +393,7 @@ impl Profile {
         exe: &Path,
         game_exe: &Path,
         series_s: bool,
+        vram_gb: Option<f64>,
         options: Options,
         folders: &Folders,
         switches: &str,
@@ -363,6 +442,12 @@ impl Profile {
         ) {
             command.env(var, found);
         }
+        // The controls choice, under the player's own switches.
+        if let Some((_, vars)) = self.controls.iter().find(|(c, _)| *c == options.controls) {
+            for (name, value) in *vars {
+                command.env(name, value);
+            }
+        }
         for line in switches.lines() {
             if let Some((name, value)) = line.trim().split_once('=') {
                 let name = name.trim();
@@ -378,7 +463,9 @@ impl Profile {
             .arg("--execute")
             .args(["--console", if series_s { "series-s" } else { "series-x" }]);
         if options.stream_budget {
-            command.args(self.stream_budget);
+            command
+                .arg(self.stream_budget)
+                .arg(self.stream_budget_mb(vram_gb).to_string());
         }
         let split = args.iter().position(|arg| arg == "--");
         let (run_args, title_args) = match split {
@@ -490,6 +577,7 @@ mod tests {
             &exe,
             game,
             false,
+            None,
             Options::default(),
             &folders,
             "VICTORY_X=1\nLARP_LOG=info",
@@ -531,9 +619,10 @@ mod tests {
             frame_rate: Some(30),
             stream_budget: true,
             skip_intro: false,
+            controls: Controls::Auto,
         };
         let own = ["--fast".to_owned(), "--".to_owned(), "-title".to_owned()];
-        let command = larp().command(&exe, game, true, options, &folders, "", &own);
+        let command = larp().command(&exe, game, true, None, options, &folders, "", &own);
         assert_eq!(
             args(&command)[3..],
             [
@@ -552,8 +641,93 @@ mod tests {
             frame_rate: Some(7),
             ..options
         };
-        let command = larp().command(&exe, game, true, odd, &folders, "", &[]);
+        let command = larp().command(&exe, game, true, None, odd, &folders, "", &[]);
         assert_eq!(env(&command, "LARP_FRAME_RATE"), Some(Some("60".into())));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_stream_budget_follows_the_cards_video_memory() {
+        let p = larp();
+        assert_eq!(p.stream_budget_mb(None), 2000);
+        assert_eq!(p.stream_budget_mb(Some(0.0)), 2000);
+        assert_eq!(p.stream_budget_mb(Some(6.0)), 1500);
+        assert_eq!(p.stream_budget_mb(Some(7.8)), 2500);
+        assert_eq!(p.stream_budget_mb(Some(10.0)), 2500);
+        assert_eq!(p.stream_budget_mb(Some(11.9)), 3000);
+        assert_eq!(p.stream_budget_mb(Some(24.0)), 3000);
+        assert_eq!(Profile::shader_heap_mb(Some(8.0)), 1024);
+        assert_eq!(Profile::shader_heap_mb(Some(11.9)), 2048);
+        assert_eq!(Profile::shader_heap_mb(None), 1024);
+        let root = temp("budget");
+        let folders = Folders {
+            cache: &root,
+            data: &root,
+            replacements: &[],
+        };
+        let options = Options {
+            stream_budget: true,
+            ..Options::default()
+        };
+        let exe = root.join("larp.exe");
+        let command = p.command(
+            &exe,
+            Path::new("g.exe"),
+            true,
+            Some(8.0),
+            options,
+            &folders,
+            "",
+            &[],
+        );
+        assert_eq!(args(&command)[5..7], ["--stream-budget", "2500"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn controls_set_what_larps_own_launchers_set_under_the_players_switches() {
+        let root = temp("controls");
+        let folders = Folders {
+            cache: &root,
+            data: &root,
+            replacements: &[],
+        };
+        let exe = root.join("larp.exe");
+        let start = |controls, switches: &str| {
+            let options = Options {
+                controls,
+                ..Options::default()
+            };
+            larp().command(
+                &exe,
+                Path::new("g.exe"),
+                false,
+                None,
+                options,
+                &folders,
+                switches,
+                &[],
+            )
+        };
+        let auto = start(Controls::Auto, "");
+        assert!(env(&auto, "LARP_CONTROLS").is_none());
+        let keys = start(Controls::Keyboard, "LARP_PROMPTS=xbox");
+        assert_eq!(env(&keys, "LARP_CONTROLS"), Some(Some("mnk".into())));
+        assert_eq!(env(&keys, "LARP_KEYBOARD_DRIVING"), Some(Some("1".into())));
+        // The player's own switch wins.
+        assert_eq!(env(&keys, "LARP_PROMPTS"), Some(Some("xbox".into())));
+        let pad = start(Controls::PlayStation, "");
+        assert_eq!(env(&pad, "LARP_CONTROLS"), Some(Some("pad".into())));
+        assert_eq!(env(&pad, "LARP_PROMPTS"), Some(Some("playstation".into())));
+        assert_eq!(env(&pad, "LARP_DS_TRIGGERS"), Some(Some("1".into())));
+        let xbox = start(Controls::Xbox, "");
+        assert_eq!(env(&xbox, "LARP_PROMPTS"), Some(Some("xbox".into())));
+        assert!(env(&xbox, "LARP_DS_TRIGGERS").is_none());
+        // Old settings without the choice load as Auto.
+        let old: Options = serde_json::from_str(r#"{"frame_rate":30}"#).unwrap();
+        assert_eq!(old.controls, Controls::Auto);
+        let ps: Options = serde_json::from_str(r#"{"controls":"playstation"}"#).unwrap();
+        assert_eq!(ps.controls, Controls::PlayStation);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "Preguntando a reshade.me por el ReShade más reciente…",
   "That effect package is not on ReShade's list.": "Ese paquete de efectos no está en la lista de ReShade.",
   "Downloading {name}: {megabytes} MB": "Descargando {name}: {megabytes} MB",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "La descarga de ReShade se detuvo de forma inesperada: no se guardó nada."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "La descarga de ReShade se detuvo de forma inesperada: no se guardó nada.",
+  "NVIDIA shader heap set": "Montón de sombreadores de NVIDIA establecido",
+  "Setting the NVIDIA shader heap failed (see the log)": "No se pudo establecer el montón de sombreadores de NVIDIA (ver el registro)",
+  "Setting the NVIDIA shader heap": "Estableciendo el montón de sombreadores de NVIDIA",
+  "The NVIDIA shader heap is set on Windows only.": "El montón de sombreadores de NVIDIA solo se establece en Windows.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "Este PC no tiene una tarjeta gráfica NVIDIA, así que no hay montón de sombreadores de NVIDIA que establecer.",
+  "This build has no command that sets the NVIDIA shader heap.": "Esta compilación no tiene un comando que establezca el montón de sombreadores de NVIDIA.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "Esta compilación de larp no tiene el comando nv-profile, que establece el montón de sombreadores de NVIDIA. Actualízala a una versión más reciente y vuelve a intentarlo.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "Establecer el montón de sombreadores de NVIDIA necesita permisos de administrador y se respondió No al aviso de Windows, así que no se cambió nada."
 }

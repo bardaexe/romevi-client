@@ -374,5 +374,13 @@
   "Asking reshade.me for the newest ReShade…": "در حال پرسیدن جدیدترین ReShade از reshade.me…",
   "That effect package is not on ReShade's list.": "این بستهٔ افکت در فهرست ReShade نیست.",
   "Downloading {name}: {megabytes} MB": "در حال دانلود {name}: {megabytes} مگابایت",
-  "The ReShade download stopped unexpectedly: nothing was kept.": "دانلود ReShade به‌طور غیرمنتظره متوقف شد: چیزی نگه داشته نشد."
+  "The ReShade download stopped unexpectedly: nothing was kept.": "دانلود ReShade به‌طور غیرمنتظره متوقف شد: چیزی نگه داشته نشد.",
+  "NVIDIA shader heap set": "هیپ شیدر NVIDIA تنظیم شد",
+  "Setting the NVIDIA shader heap failed (see the log)": "تنظیم هیپ شیدر NVIDIA ناموفق بود (گزارش را ببینید)",
+  "Setting the NVIDIA shader heap": "در حال تنظیم هیپ شیدر NVIDIA",
+  "The NVIDIA shader heap is set on Windows only.": "هیپ شیدر NVIDIA فقط در ویندوز تنظیم می‌شود.",
+  "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set.": "این رایانه کارت گرافیک NVIDIA ندارد، پس هیپ شیدر NVIDIA برای تنظیم وجود ندارد.",
+  "This build has no command that sets the NVIDIA shader heap.": "این بیلد فرمانی برای تنظیم هیپ شیدر NVIDIA ندارد.",
+  "This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again.": "این بیلد larp فرمان nv-profile را که هیپ شیدر NVIDIA را تنظیم می‌کند ندارد. آن را به نسخهٔ جدیدتر به‌روز کنید و دوباره امتحان کنید.",
+  "Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.": "تنظیم هیپ شیدر NVIDIA به دسترسی مدیر نیاز دارد و به پرسش ویندوز پاسخ «خیر» داده شد، پس چیزی تغییر نکرد."
 }

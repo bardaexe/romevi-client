@@ -1319,6 +1319,9 @@ pub(crate) enum Kind {
     Harness(Box<crate::harness::Scenario>),
     /// Open the project's own launcher, fetching it from the release first (own_launcher.rs).
     OwnLauncher,
+    /// Set the NVIDIA driver's shader heap for a launch profile's program (larp's
+    /// `nv-profile`), as administrator.
+    ShaderHeap,
 }
 
 /// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
@@ -3484,6 +3487,7 @@ impl App {
                 Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
                 Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
+                Kind::ShaderHeap => shader_heap_job(&job, &ctx, &p, &launch),
             };
             // The kinds that start the game (record_play_spawn): Discord is told it ended.
             if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
@@ -3524,6 +3528,7 @@ impl App {
                             Kind::OwnLauncher => {
                                 msg_str!("The project's own launcher is open").into()
                             }
+                            Kind::ShaderHeap => msg_str!("NVIDIA shader heap set").into(),
                         }
                     }
                     Err(e) => {
@@ -3548,6 +3553,10 @@ impl App {
                                 "The project's own launcher could not be opened (see the log)"
                             )
                             .into(),
+                            Kind::ShaderHeap => {
+                                msg_str!("Setting the NVIDIA shader heap failed (see the log)")
+                                    .into()
+                            }
                             _ => msg_str!("Failed").into(),
                         };
                         j.log.push(format!("ERROR: {e}"));
@@ -7122,6 +7131,7 @@ fn profile_command(
         exe,
         &l.game_dir.join(EXE_NAME),
         l.series_s,
+        l.vram_gb,
         l.graphics.runtime,
         &folders,
         &l.extra,
@@ -7932,6 +7942,90 @@ fn fix_build(
         "Rebuilt and checked that {} answers.",
         exe.display()
     ))
+}
+
+/// Sets the NVIDIA driver's shader heap for a launch profile's program, as larp's setup guide
+/// and its `2-Fix-NVIDIA-ShaderHeap-RunAsAdmin.bat` do (larpcity/larp, GPL-3.0-or-later): the
+/// driver's default 512 MB heap fills right after the loading screen and the device is
+/// removed (0x887A0005). Runs `<program> nv-profile --mb <2048 from 12 GB, else 1024>` through
+/// Windows' administrator prompt, then reads the setting back without it. Windows and NVIDIA
+/// cards only; a build without the subcommand is told apart.
+fn shader_heap_job(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Setting the NVIDIA shader heap"));
+    if !cfg!(windows) {
+        return Err(msg!("The NVIDIA shader heap is set on Windows only."));
+    }
+    if !l
+        .hardware
+        .gpus
+        .iter()
+        .any(|(vendor, _)| *vendor == Some("nvidia"))
+    {
+        return Err(msg!(
+            "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set."
+        ));
+    }
+    let exe = project_exe(p)?;
+    let Some(subcommand) =
+        crate::launch_profile::for_program(&exe).and_then(|profile| profile.shader_heap_command)
+    else {
+        return Err(msg!(
+            "This build has no command that sets the NVIDIA shader heap."
+        ));
+    };
+    if victory_help(&exe, subcommand).is_none() {
+        return Err(msg!("This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again."));
+    }
+    let mb = crate::launch_profile::Profile::shader_heap_mb(l.vram_gb);
+    let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut c = Command::new(&exe);
+    c.args([subcommand, "--mb", &mb.to_string()])
+        .current_dir(&dir);
+    job.lock().unwrap().log.push(format!(
+        "Setting the NVIDIA driver's shader heap for {} to {mb} MB ({} {subcommand} --mb {mb}), through Windows' administrator prompt.",
+        exe.display(),
+        exe.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    let status = crate::platform::run_elevated(&c, |_| {})
+        .map_err(|error| format!("could not start {} as administrator: {error}", exe.display()))?
+        .ok_or_else(|| {
+            msg!("Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.")
+        })?;
+    if !status.success() {
+        return Err(format!("{subcommand} --mb {mb} ended with {status}"));
+    }
+    // Read back, without administrator rights.
+    let mut check = Command::new(&exe);
+    check.arg(subcommand).current_dir(&dir);
+    hide_window(&mut check);
+    match check.output() {
+        Ok(out) => {
+            let mut j = job.lock().unwrap();
+            j.log.extend(
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .chain(String::from_utf8_lossy(&out.stderr).lines())
+                    .map(str::trim_end)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+        Err(error) => job
+            .lock()
+            .unwrap()
+            .log
+            .push(format!("Could not read the setting back: {error}")),
+    }
+    job.lock().unwrap().log.push(format!(
+        "The NVIDIA shader heap for {} is set to {mb} MB.",
+        exe.display()
+    ));
+    Ok(())
 }
 
 /// The opt-in "Clear shader cache": the one fix the player asked for, run through the
