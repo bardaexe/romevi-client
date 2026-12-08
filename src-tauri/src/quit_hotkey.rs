@@ -252,7 +252,7 @@ fn watch(
             }
         };
         if let Some(combo) = hit {
-            drop(held);
+            // The keys are given back as this returns.
             pressed(combo);
             return;
         }
