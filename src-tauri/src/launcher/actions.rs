@@ -342,6 +342,16 @@ pub(crate) enum Action {
         repo: String,
         id: String,
     },
+    /// larp's own game settings for a project (larp_settings.rs): every option and its value.
+    LarpSettings {
+        repo: String,
+    },
+    /// Sets one of larp's game settings for a project; refused while its game runs.
+    SetLarpSetting {
+        repo: String,
+        key: String,
+        value: String,
+    },
     /// The add-ons the player can turn on for a project, with whether each is on and
     /// whether its patches were made for this project.
     Addons {
@@ -1365,6 +1375,10 @@ impl App {
                 self.tidy_launch(&repo);
                 Value::Null
             }
+            Action::LarpSettings { repo } => json!(self.larp_settings(&repo)?),
+            Action::SetLarpSetting { repo, key, value } => {
+                json!(self.set_larp_setting(&repo, &key, &value)?)
+            }
             Action::Addons { repo } => json!(self.addons_for(&repo)?),
             Action::AddonSet {
                 repo,
@@ -1847,6 +1861,70 @@ impl App {
             .into_iter()
             .find(|p| p.repo == repo)
             .ok_or_else(|| msg_str!("That project is no longer in the list.").to_owned())
+    }
+
+    /// Where larp keeps its game settings for a project: in the data folder it is given
+    /// (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
+    fn larp_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
+        let p = self.project(repo)?;
+        saves::active_data(&project_data(&p.repo))
+            .map(|data| data.join(crate::larp_settings::FILE))
+            .map_err(|error| msg!("Could not find the game's settings: {error}"))
+    }
+
+    /// Whether a project's game runs: its job plays, or a program runs from its folders.
+    fn larp_game_running(&self, repo: &str) -> bool {
+        self.project_job(repo).is_some_and(|job| {
+            let job = job.lock().unwrap();
+            job.running && job.stage == "Playing"
+        }) || game_running_from(&slug(repo))
+    }
+
+    /// larp's game settings for a project, as the Graphics tab shows them.
+    fn larp_settings(&self, repo: &str) -> Result<crate::larp_settings::View, String> {
+        let path = self.larp_settings_file(repo)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
+        };
+        Ok(crate::larp_settings::view(
+            text.as_deref(),
+            self.larp_game_running(repo),
+        ))
+    }
+
+    /// Sets one of larp's game settings for a project, keeping the rest of its file as it is.
+    /// Refused while the game runs: larp's own menu saves the file as it read it at start.
+    fn set_larp_setting(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<crate::larp_settings::View, String> {
+        if self.larp_game_running(repo) {
+            return Err(msg_str!(
+                "Close the game first: its own menu saves the settings it started with, which would undo this change."
+            )
+            .into());
+        }
+        let path = self.larp_settings_file(repo)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(msg_str!(
+                    "The game's settings appear after its first start. Play once, then change them here."
+                )
+                .into())
+            }
+            Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
+        };
+        let changed = crate::larp_settings::change(&text, key, value).map_err(|_| {
+            msg_str!("That is not a value larp offers for this setting.").to_owned()
+        })?;
+        crate::larp_settings::write(&path, &changed)
+            .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
+        Ok(crate::larp_settings::view(Some(&changed), false))
     }
 
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts

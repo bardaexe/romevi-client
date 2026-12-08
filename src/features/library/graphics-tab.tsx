@@ -2,8 +2,11 @@ import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { useMemo } from "react"
+import { ChevronRight } from "lucide-react"
+import { useMemo, useState } from "react"
 import { useT } from "@/i18n"
+import type { DlssModel } from "@/lib/types"
+import { LarpGameSettings } from "./larp-game-settings"
 import { withSpec } from "@/lib/compat"
 import {
   graphicsMode,
@@ -28,6 +31,7 @@ const CONSOLES = [
 
 export function GraphicsTab({ project: p }: { project: Project }) {
   const t = useT()
+  const [gameSettings, setGameSettings] = useState(false)
   if (p.standalone && !p.launch_profile) {
     return <p className="text-body text-fg-3">{t("library.graphics.standalone")}</p>
   }
@@ -35,8 +39,16 @@ export function GraphicsTab({ project: p }: { project: Project }) {
   const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
   // A build with its own launch profile (larp) takes only the console and its own options.
   if (p.launch_profile) {
+    if (gameSettings) return <LarpGameSettings project={p} back={() => setGameSettings(false)} />
     return (
       <div className="max-w-[760px] space-y-8">
+        <Group>
+          <button type="button" onClick={() => setGameSettings(true)} className="group block w-full cursor-pointer text-start">
+            <Row label={t("larp.row")} hint={t("larp.rowHint")}>
+              <ChevronRight className="size-4 text-fg-4 group-hover:text-fg rtl:rotate-180" aria-hidden />
+            </Row>
+          </button>
+        </Group>
         <Group>
           <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
             <Switch
@@ -73,6 +85,9 @@ export function GraphicsTab({ project: p }: { project: Project }) {
   )
 }
 
+/** DLSS's model presets offered (src-tauri/src/launch_profile.rs, DlssModel). */
+const DLSS_MODELS: readonly DlssModel[] = ["J", "K", "L", "M"]
+
 /** Frame rates offered besides Default (src-tauri/src/launch_profile.rs, FRAME_RATES). */
 const FRAME_RATES = [30, 40, 60] as const
 /** The frame rate a launch profile sets for Default. */
@@ -100,6 +115,20 @@ export function RuntimeGroup({ graphics: g, onChange, console = false }: { graph
           options={rates}
           onChange={(v) => onChange({ ...g, runtime: { ...r, frame_rate: v === "default" ? null : Number(v) } })}
         />
+      </Row>
+      <Row label={t("larp.dlssModel")} hint={t("larp.dlssModelHint")}>
+        <Select
+          label={t("larp.dlssModel")}
+          value={r.dlss_model ?? "default"}
+          options={[{ value: "default", label: t("larp.dlssModelDefault") }, ...DLSS_MODELS.map((m) => ({ value: m, label: m }))]}
+          onChange={(v) => onChange({ ...g, runtime: { ...r, dlss_model: v === "default" ? null : (v as DlssModel) } })}
+        />
+      </Row>
+      <Row label={t("larp.fsrExposure")} hint={t("larp.fsrExposureHint")}>
+        <Switch checked={r.fsr_auto_exposure} onCheckedChange={(fsr_auto_exposure) => onChange({ ...g, runtime: { ...r, fsr_auto_exposure } })} aria-label={t("larp.fsrExposure")} />
+      </Row>
+      <Row label={t("larp.smoothShaders")} hint={t("larp.smoothShadersHint")}>
+        <Switch checked={r.smooth_shaders} onCheckedChange={(smooth_shaders) => onChange({ ...g, runtime: { ...r, smooth_shaders } })} aria-label={t("larp.smoothShaders")} />
       </Row>
       <Row label={t("library.graphics.streamBudget")} hint={t("library.graphics.streamBudgetHint")}>
         <Switch checked={r.stream_budget} onCheckedChange={(stream_budget) => onChange({ ...g, runtime: { ...r, stream_budget } })} aria-label={t("library.graphics.streamBudget")} />
