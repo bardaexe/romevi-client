@@ -288,33 +288,6 @@ jobs:
           path: smoke/
           if-no-files-found: ignore
 
-      # The AUR package (vilauncher-bin) repackages the .deb. Build and install it on Arch
-      # from this build's .deb, so a PKGBUILD that no longer fits the .deb fails here, not
-      # for players (docs/PACKAGES.md).
-      - name: Check the AUR package installs on Arch Linux
-        run: |
-          deb=$(ls src-tauri/target/release/bundle/deb/*_amd64.deb)
-          version=$(node -p "require('./package.json').version")
-          jq -n --arg v "$version" --arg deb "$(basename "$deb")" --arg sha "$(sha256sum "$deb" | cut -d' ' -f1)" \
-            '{version: $v, assets: [
-              {name: "VILauncher.exe", sha256: ("0" * 64)},
-              {name: ("VILauncher_" + $v + "_universal.dmg"), sha256: ("0" * 64)},
-              {name: $deb, sha256: $sha}]}' > "$RUNNER_TEMP/latest.json"
-          aur="$RUNNER_TEMP/aur"
-          node scripts/package-manifests.mjs "$RUNNER_TEMP/latest.json" --out "$aur"
-          cp "$deb" "$aur/packaging/aur/"
-          docker run --rm -v "$aur/packaging/aur:/pkg" archlinux:latest bash -euo pipefail -c '
-            pacman -Syu --noconfirm --needed base-devel >/dev/null
-            useradd -m builder
-            cp -r /pkg /home/builder/pkg && chown -R builder /home/builder/pkg
-            echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
-            cd /home/builder/pkg
-            su builder -c "makepkg -si --noconfirm"
-            pacman -Ql vilauncher-bin | grep -E "/usr/bin/|\.desktop$"
-            missing=$(ldd /usr/bin/VILauncher | grep "not found" || true)
-            if [ -n "$missing" ]; then echo "$missing"; exit 1; fi
-          '
-
       - name: Print the SHA-256 digests
         run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm
 
@@ -528,10 +501,10 @@ jobs:
             release/macos/VILauncher-macos.app.tar.gz
             release/latest.json
 
-  # Scoop (bucket/), Homebrew (Casks/) and the AUR (packaging/aur/) install from the release
-  # just published; their files name its version and SHA-256 digests. Written from the
-  # release's latest.json and committed to main, so `scoop update` and `brew upgrade` see the
-  # new version. The AUR and winget are only updated when their secrets are set (docs/PACKAGES.md).
+  # Scoop (bucket/) and Homebrew (Casks/) install from the release just published; their files
+  # name its version and SHA-256 digests. Written from the release's latest.json and committed
+  # to main, so `scoop update` and `brew upgrade` see the new version. winget is only updated
+  # when its secret is set. The AUR's `vilauncher` is kept by its own maintainer (docs/PACKAGES.md).
   packages:
     name: Update the package managers
     needs: [release]
@@ -543,7 +516,7 @@ jobs:
         with:
           ref: main
 
-      - name: Write the Scoop, Homebrew and AUR files
+      - name: Write the Scoop and Homebrew files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -552,7 +525,7 @@ jobs:
 
       - name: Commit them to main
         run: |
-          git add bucket/vilauncher.json Casks/vilauncher.rb packaging/aur/PKGBUILD packaging/aur/.SRCINFO
+          git add bucket/vilauncher.json Casks/vilauncher.rb
           if git diff --cached --quiet; then
             echo 'The package files already name this release.'
             exit 0
@@ -560,33 +533,6 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "Package managers: VILauncher ${GITHUB_REF_NAME#v} [skip ci]"
           git push origin HEAD:main
-
-      # Needs an AUR account whose SSH public key is on aur.archlinux.org; its private key
-      # goes in the AUR_SSH_PRIVATE_KEY secret. The first push creates vilauncher-bin.
-      - name: Publish vilauncher-bin to the AUR
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: |
-          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
-            echo 'No AUR_SSH_PRIVATE_KEY secret is set: the AUR package is not updated.'
-            exit 0
-          fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
-          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
-          export GIT_SSH_COMMAND='ssh -i ~/.ssh/aur -o IdentitiesOnly=yes'
-          git clone ssh://aur@aur.archlinux.org/vilauncher-bin.git "$RUNNER_TEMP/aur"
-          cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO "$RUNNER_TEMP/aur/"
-          cd "$RUNNER_TEMP/aur"
-          git add PKGBUILD .SRCINFO
-          if git diff --cached --quiet; then
-            echo 'The AUR package already names this release.'
-            exit 0
-          fi
-          git -c user.name='VIPortLive team' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "VILauncher ${GITHUB_REF_NAME#v}"
-          git push origin HEAD:master
 
       # Needs the first version of dazacode.VILauncher already in microsoft/winget-pkgs and a
       # classic GitHub token with public_repo in the WINGET_TOKEN secret; it opens the PR there.

@@ -18,19 +18,10 @@ The **Update the package managers** job in `.github/workflows/build.yml` then ru
 | --- | --- | --- | --- |
 | Scoop | `bucket/vilauncher.json` | `scoop bucket add vilauncher https://github.com/dazacode/vilauncher` then `scoop install vilauncher/vilauncher` | nothing: this repo is the bucket |
 | Homebrew | `Casks/vilauncher.rb` | `brew tap dazacode/vilauncher https://github.com/dazacode/vilauncher` then `brew install --cask dazacode/vilauncher/vilauncher` | nothing: this repo is the tap |
-| AUR | `packaging/aur/PKGBUILD`, `.SRCINFO` (`vilauncher-bin`, repackages the `.deb`) | `yay -S vilauncher-bin` | the `AUR_SSH_PRIVATE_KEY` secret |
+| AUR | not here: [`vilauncher`](https://aur.archlinux.org/packages/vilauncher), kept by Felitendo, builds from the release's source and updates itself (github.com/Felitendo/PKGBUILDS) | `yay -S vilauncher` | nothing from us |
 | winget | in microsoft/winget-pkgs (`dazacode.VILauncher`) | `winget install dazacode.VILauncher` | the first version merged there, and the `WINGET_TOKEN` secret |
 
-The Linux build job also builds and installs `vilauncher-bin` on Arch Linux from that build's
-`.deb`, so a PKGBUILD that stops fitting the `.deb` fails CI.
-
-## Setting up the AUR
-
-1. Make an account on https://aur.archlinux.org and add an SSH public key to it
-   (`ssh-keygen -t ed25519 -f aur -C vilauncher-aur`, paste `aur.pub` into *My Account*).
-2. Put the private key (`aur`) in the repository secret `AUR_SSH_PRIVATE_KEY`.
-3. The next release creates `vilauncher-bin`. To publish the current version now, rerun the
-   last release's **Update the package managers** job.
+`vilauncher-bin` on the AUR is a different program (a Minecraft launcher); do not point players to it.
 
 ## Setting up winget
 

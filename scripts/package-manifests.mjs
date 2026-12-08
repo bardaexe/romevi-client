@@ -2,8 +2,6 @@
 // Writes the package-manager files for one release from its latest.json:
 //   bucket/vilauncher.json      Scoop (Windows), this repo is the bucket
 //   Casks/vilauncher.rb         Homebrew (macOS), this repo is the tap
-//   packaging/aur/PKGBUILD      AUR vilauncher-bin (Arch Linux), from the .deb
-//   packaging/aur/.SRCINFO
 // The release workflow runs it after publishing and commits the result (docs/PACKAGES.md).
 //
 //   node scripts/package-manifests.mjs <latest.json> [--out <repo root>]
@@ -27,7 +25,6 @@ export function manifests(latest) {
   };
   const exe = find((n) => n === 'VILauncher.exe', 'VILauncher.exe');
   const dmg = find((n) => n.endsWith('.dmg'), '.dmg');
-  const deb = find((n) => n.endsWith('_amd64.deb'), 'amd64 .deb');
   const download = (name) => `${HOME}/releases/download/v${version}/${name}`;
 
   const scoop =
@@ -78,66 +75,9 @@ export function manifests(latest) {
 end
 `;
 
-  const debName = deb.name.replace(version, '${pkgver}');
-  const pkgbuild = `# Maintainer: VIPortLive team <${HOME}>
-# Written by scripts/package-manifests.mjs in ${HOME}; edit it there.
-pkgname=vilauncher-bin
-pkgver=${version}
-pkgrel=1
-pkgdesc="${DESC}"
-arch=('x86_64')
-url="${HOME}"
-license=('${LICENSE}')
-depends=('webkit2gtk-4.1' 'gtk3' 'cairo' 'gdk-pixbuf2' 'glib2' 'libsoup3' 'openssl' 'hicolor-icon-theme')
-optdepends=('git: install and update projects'
-            'rustup: build Rust projects'
-            'gcc: build Rust projects'
-            'steam: play Windows builds through Proton')
-provides=('vilauncher')
-conflicts=('vilauncher')
-options=('!strip' '!debug')
-source=("${HOME}/releases/download/v\${pkgver}/${debName}")
-sha256sums=('${deb.sha256}')
-
-package() {
-  bsdtar -xf data.tar.* -C "\${pkgdir}"
-}
-`;
-
-  const srcinfo = `pkgbase = vilauncher-bin
-\tpkgdesc = ${DESC}
-\tpkgver = ${version}
-\tpkgrel = 1
-\turl = ${HOME}
-\tarch = x86_64
-\tlicense = ${LICENSE}
-\tdepends = webkit2gtk-4.1
-\tdepends = gtk3
-\tdepends = cairo
-\tdepends = gdk-pixbuf2
-\tdepends = glib2
-\tdepends = libsoup3
-\tdepends = openssl
-\tdepends = hicolor-icon-theme
-\toptdepends = git: install and update projects
-\toptdepends = rustup: build Rust projects
-\toptdepends = gcc: build Rust projects
-\toptdepends = steam: play Windows builds through Proton
-\tprovides = vilauncher
-\tconflicts = vilauncher
-\toptions = !strip
-\toptions = !debug
-\tsource = ${download(deb.name)}
-\tsha256sums = ${deb.sha256}
-
-pkgname = vilauncher-bin
-`;
-
   return {
     'bucket/vilauncher.json': scoop,
     'Casks/vilauncher.rb': cask,
-    'packaging/aur/PKGBUILD': pkgbuild,
-    'packaging/aur/.SRCINFO': srcinfo,
   };
 }
 

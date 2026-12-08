@@ -77,6 +77,7 @@ Or install it with a package manager:
 | macOS (Homebrew) | `brew tap dazacode/vilauncher https://github.com/dazacode/vilauncher` then `brew install --cask dazacode/vilauncher/vilauncher` |
 | Debian, Ubuntu | `sudo apt install ./VILauncher_<version>_amd64.deb` |
 | Fedora | `sudo dnf install ./VILauncher-<version>-1.x86_64.rpm` |
+| Arch Linux (AUR) | `yay -S vilauncher` (kept by Felitendo, builds from source) |
 
 How each one is kept up to date: [docs/PACKAGES.md](docs/PACKAGES.md).
 
