@@ -109,6 +109,19 @@ export default {
     "body": "VILauncher lädt die Liste der Community-Builds von viportlive.com. Prüfe deine Verbindung und versuche es erneut."
   },
   "loading": "Bibliothek wird geladen",
+  badges: {
+    fit: "PC-Eignung",
+    match: "Passend",
+    mismatch: "GPU passt nicht",
+    limits: "Grenzen prüfen",
+    focus: "GPU-Fokus",
+    confidence: "FPS-Vertrauen",
+    scoreGuide: "Hardware-Einschätzung aus GPU-Ziel, nötigen Grafikfunktionen, VRAM, RAM und Commit-Spielraum. Fehlende Angaben zählen neutral.",
+    evidenceNone: "Hier sind keine FPS-Messungen aufgeführt.",
+    evidenceCatalog: "FPS aus dem Katalog. Testhardware und Einstellungen können von deinen abweichen.",
+    evidenceLocal: "Auf diesem PC gemessene FPS. Prüfe Build und Einstellungen vor dem Vergleich.",
+    evidenceRepeat: "Wiederholte Messungen auf diesem PC mit gleichem Build, gleichen Einstellungen und gleichem Treiber, ohne Frame-Generierung.",
+  },
   "hero": {
     "details": "Details",
     "community": "Zur Community",

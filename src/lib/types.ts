@@ -317,6 +317,8 @@ export interface Project {
   installed: boolean
   checking: boolean
   built: string | null
+  /** Identity of the build currently installed, when local FPS data exists. */
+  build_identity?: string | null
   update: string | null
   /** The build before the last update, when it can be restored: its commit ("" if not recorded). */
   previous_build: string | null

@@ -1,0 +1,30 @@
+import type { Project } from "./types"
+
+const notes = [
+  "library.badges.evidenceNone",
+  "library.badges.evidenceCatalog",
+  "library.badges.evidenceLocal",
+  "library.badges.evidenceRepeat",
+] as const
+
+type Score = 0 | 1 | 2 | 3
+
+/** Grades the provenance of FPS data. A catalog number alone earns one point. */
+export function fpsEvidence(project: Pick<Project, "fps" | "sessions" | "build_identity">) {
+  const measured = project.sessions.filter((session) =>
+    project.build_identity && session.b === project.build_identity && session.fps &&
+    session.fps.n > 0 && session.fps.med > 0
+  )
+  const last = measured.at(-1)
+  let score: Score = project.fps != null && Number.isFinite(project.fps) && project.fps > 0 ? 1 : 0
+  if (last) {
+    score = 2
+    const { rt, up, fg, scale, ss } = last.cfg
+    const knownSettings = rt != null && up != null && fg === false && scale != null && ss != null
+    if (last.gpu && last.drv && knownSettings && measured.slice(0, -1).some((session) =>
+      session.at !== last.at && session.b === last.b && session.gpu === last.gpu &&
+      session.drv === last.drv && JSON.stringify(session.cfg) === JSON.stringify(last.cfg)
+    )) score = 3
+  }
+  return { score, note: notes[score] }
+}

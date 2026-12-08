@@ -282,6 +282,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     installed,
     checking: false,
     built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(s.repo)?.built ?? "a1b2c3d4e5f6") : null,
+    build_identity: installed && !state.picked.has(s.repo) ? BUILD_NOW : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && state.picked.has(s.repo) ? state.picked.get(s.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
