@@ -550,6 +550,8 @@ pub(crate) struct SettingsPatch {
     play_on_open: Option<bool>,
     warm_pipelines: Option<bool>,
     ingame_bar: Option<bool>,
+    /// "Alt+F4", "Ctrl+Shift+Q" or "off" (quit_hotkey.rs).
+    quit_hotkey: Option<String>,
     launch_args: Option<String>,
     extra_env: Option<String>,
 }
@@ -1348,6 +1350,14 @@ impl App {
                 }
                 if let Some(v) = patch.ingame_bar {
                     self.saved.ingame_bar = v;
+                }
+                if let Some(v) = patch.quit_hotkey {
+                    let Some(keys) = crate::quit_hotkey::Setting::from_text(&v) else {
+                        return Err(msg_str!("Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.").into());
+                    };
+                    self.saved.quit_hotkey = keys;
+                    // A game running now follows the new keys.
+                    crate::quit_hotkey::set_current(keys);
                 }
                 if let Some(v) = patch.launch_args {
                     self.saved.launch_args = v;
@@ -2241,31 +2251,7 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
-        let (pid, repo) = {
-            let mut j = self.job.lock().unwrap();
-            j.stopped = true;
-            (j.pid, j.repo.clone())
-        };
-        // A git the job runs ends with the programs it started, not left working on its own.
-        if let Some(repo) = &repo {
-            crate::git_locks::stop_for(repo);
-        }
-        if let Some(pid) = pid {
-            // A close first, so the game can save; forced only if it is still running later.
-            crate::platform::stop_program(pid);
-            // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
-            // Still there after the close and the forced stop: end what runs there.
-            let through_runner = self.job.lock().unwrap().through_runner;
-            if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
-                let job = self.job.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(10));
-                    if job.lock().unwrap().pid == Some(pid) {
-                        runner.end_all();
-                    }
-                });
-            }
-        }
+        stop_play(&self.job);
     }
 
     /// Puts a repo added by link at the top of the list and picks it.
@@ -2465,6 +2451,36 @@ struct AddonView {
     on: bool,
     /// Whether the project's history has `base`; null when that can't be told.
     fits: Option<bool>,
+}
+
+/// Stop: ends the job's program (the game, a warm-up) and the workers it started, politely
+/// first so the game can save. The quit hotkey (quit_hotkey.rs) closes the game through here too.
+pub(super) fn stop_play(job: &Arc<Mutex<Job>>) {
+    let (pid, repo) = {
+        let mut j = job.lock().unwrap();
+        j.stopped = true;
+        (j.pid, j.repo.clone())
+    };
+    // A git the job runs ends with the programs it started, not left working on its own.
+    if let Some(repo) = &repo {
+        crate::git_locks::stop_for(repo);
+    }
+    if let Some(pid) = pid {
+        // A close first, so the game can save; forced only if it is still running later.
+        crate::platform::stop_program(pid);
+        // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
+        // Still there after the close and the forced stop: end what runs there.
+        let through_runner = job.lock().unwrap().through_runner;
+        if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
+            let job = job.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                if job.lock().unwrap().pid == Some(pid) {
+                    runner.end_all();
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]

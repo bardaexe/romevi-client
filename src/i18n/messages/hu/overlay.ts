@@ -17,4 +17,15 @@ export default {
     label: "Játék közbeni sáv",
     hint: "Vékony sáv a képernyő tetején játék közben: a build, a játékidő, az Indító megjelenítése és a Leállítás. Csak akkor látszik, ha a játék van elöl; a Ctrl+Shift+H elrejti.",
   },
+  quitKey: {
+    label: "Kilépés gyorsbillentyű",
+    hint: "A játékban lenyomva ezek a billentyűk úgy zárják be, mint a Leállítás, így a lefordított shaderek megmaradnak, és a következő indítás gyorsabb. Kattints, majd nyomd le a billentyűket: az Esc megtartja a mostaniakat, a Backspace kikapcsolja.",
+    press: "Nyomd le a billentyűket…",
+    addModifier: "Adj hozzá Ctrl-t vagy Altot…",
+    off: "Ki",
+    reset: "Alapértelmezett",
+    ctrl: "Ctrl",
+    alt: "Alt",
+    shift: "Shift",
+  },
 } satisfies Translation<typeof en>

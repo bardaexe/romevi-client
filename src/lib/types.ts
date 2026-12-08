@@ -392,6 +392,8 @@ export interface Snapshot {
     play_on_open: boolean
     /** Off by default: the in-game bar over the game while it plays (src-tauri/src/ingame_bar.rs, Windows only). */
     ingame_bar: boolean
+    /** The keys that close the game from inside it, as Stop does (src-tauri/src/quit_hotkey.rs, Windows only): "Alt+F4" by default, "Ctrl+Shift+Q", or "off". */
+    quit_hotkey: string
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -893,7 +895,7 @@ export type Action =
   | { type: "find_game_files" }
   | {
       type: "set_settings"
-      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+      patch: Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; quit_hotkey: string; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
     }
   | { type: "set_default_graphics"; graphics: Graphics }
   | { type: "set_project_graphics"; repo: string; graphics: Graphics | null }

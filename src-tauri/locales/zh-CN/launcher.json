@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "在该文件夹中没有找到存档。",
   "Could not copy the saves: {error}": "无法复制存档：{error}",
   "Could not rename the slot: {error}": "无法重命名存档位：{error}",
-  "This slot is damaged.": "此存档位已损坏。"
+  "This slot is damaged.": "此存档位已损坏。",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "这组按键不能用来关闭游戏。请使用功能键，或与 Ctrl 或 Alt 组合的按键。"
 }

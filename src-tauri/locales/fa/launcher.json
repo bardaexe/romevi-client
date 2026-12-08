@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "در آن پوشه سیوی پیدا نشد.",
   "Could not copy the saves: {error}": "کپی کردن سیوها ممکن نشد: {error}",
   "Could not rename the slot: {error}": "تغییر نام اسلات ممکن نشد: {error}",
-  "This slot is damaged.": "این اسلات آسیب دیده است."
+  "This slot is damaged.": "این اسلات آسیب دیده است.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "این کلیدها نمی‌توانند بازی را ببندند. یک کلید تابعی، یا کلیدی همراه با Ctrl یا Alt انتخاب کنید."
 }

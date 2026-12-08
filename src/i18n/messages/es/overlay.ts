@@ -17,4 +17,15 @@ export default {
     label: "Barra en el juego",
     hint: "Una barra fina en la parte superior de la pantalla mientras juegas: la build, el tiempo de juego, Mostrar el launcher y Detener. Solo aparece cuando el juego está al frente, y Ctrl+Mayús+H la oculta.",
   },
+  quitKey: {
+    label: "Atajo para salir",
+    hint: "Al pulsarlas en el juego, estas teclas lo cierran como Detener, así se conservan los shaders compilados y el siguiente inicio es más rápido. Haz clic y pulsa las teclas: Esc mantiene las actuales, Retroceso lo desactiva.",
+    press: "Pulsa las teclas…",
+    addModifier: "Añade Ctrl o Alt…",
+    off: "Desactivado",
+    reset: "Predeterminado",
+    ctrl: "Ctrl",
+    alt: "Alt",
+    shift: "Mayús",
+  },
 } satisfies Translation<typeof en>

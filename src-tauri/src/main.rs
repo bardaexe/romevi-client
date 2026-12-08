@@ -46,6 +46,7 @@ mod previous;
 mod progress;
 mod proton;
 mod proxy;
+mod quit_hotkey;
 mod release;
 mod report;
 mod runner;

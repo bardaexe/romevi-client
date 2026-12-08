@@ -10,6 +10,7 @@ The release notes for each tag are taken from the section for that version.
 - **Rename a slot:** *Slots* under *Continue* lists the saves the game shows in this build's save, with the picture a slot keeps when it has one (a JPEG or PNG inside its data, found by its structure, nothing decoded). Rename changes only the name the game shows: it writes a new version of the slot the way larp does (`v<n>.new`, renamed when whole), after a backup of the save, and only while the game is closed.
 
 Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs, SavesPage.cs, SaveWindow.cs and Darner.cs.
+- **Quit hotkey (Windows):** while the game runs, Alt+F4 pressed in the game's own window closes it the same polite way as Stop, so larp and VIctory write the pipelines they compiled before ending and the next start doesn't compile them again. The Play log says "Closed with the quit hotkey". The keys are taken only while the game is in front; in any other window they do what they always do. Change them or turn them off in Settings › Shaders and launch: click the keys, then press new ones (Esc keeps the old ones, Backspace turns it off). Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), QuitHotkey.cs.
 
 ## 2.3.0
 

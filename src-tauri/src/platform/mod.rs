@@ -27,7 +27,9 @@ pub(crate) use windows::is_reparse_point;
 // The in-game bar (ingame_bar.rs): Windows only. Elsewhere the bar does not open, and these
 // answer as if nothing were there.
 #[cfg(windows)]
-pub(crate) use windows_bar::{hide_bar, in_front, is_front, keep_unfocused, show_bar, Hotkey};
+pub(crate) use windows_bar::{
+    hide_bar, in_front, is_front, keep_unfocused, show_bar, tree_in_front, Hotkey,
+};
 
 #[cfg(not(windows))]
 pub(crate) fn in_front(_pid: u32, _ours: isize) -> bool {
@@ -36,6 +38,12 @@ pub(crate) fn in_front(_pid: u32, _ours: isize) -> bool {
 
 #[cfg(not(windows))]
 pub(crate) fn is_front(_hwnd: isize) -> bool {
+    false
+}
+
+/// The quit hotkey (quit_hotkey.rs): Windows only.
+#[cfg(not(windows))]
+pub(crate) fn tree_in_front(_pid: u32) -> bool {
     false
 }
 
@@ -54,6 +62,16 @@ pub(crate) struct Hotkey;
 #[cfg(not(windows))]
 impl Hotkey {
     pub(crate) fn ctrl_shift(_key: char) -> Option<Self> {
+        None
+    }
+
+    pub(crate) fn combo(
+        _id: i32,
+        _ctrl: bool,
+        _alt: bool,
+        _shift: bool,
+        _key: u16,
+    ) -> Option<Self> {
         None
     }
 

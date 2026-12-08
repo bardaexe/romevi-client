@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "No se encontraron partidas en esa carpeta.",
   "Could not copy the saves: {error}": "No se pudieron copiar las partidas: {error}",
   "Could not rename the slot: {error}": "No se pudo renombrar la ranura: {error}",
-  "This slot is damaged.": "Esta ranura está dañada."
+  "This slot is damaged.": "Esta ranura está dañada.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Esas teclas no pueden cerrar el juego. Usa una tecla de función, o una tecla con Ctrl o Alt."
 }

@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "In diesem Ordner wurden keine Spielstände gefunden.",
   "Could not copy the saves: {error}": "Die Spielstände konnten nicht kopiert werden: {error}",
   "Could not rename the slot: {error}": "Der Slot konnte nicht umbenannt werden: {error}",
-  "This slot is damaged.": "Dieser Slot ist beschädigt."
+  "This slot is damaged.": "Dieser Slot ist beschädigt.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Mit diesen Tasten lässt sich das Spiel nicht schließen. Nimm eine Funktionstaste oder eine Taste mit Strg oder Alt."
 }

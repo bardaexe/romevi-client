@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "O klasörde kayıt bulunamadı.",
   "Could not copy the saves: {error}": "Kayıtlar kopyalanamadı: {error}",
   "Could not rename the slot: {error}": "Yuva yeniden adlandırılamadı: {error}",
-  "This slot is damaged.": "Bu yuva bozuk."
+  "This slot is damaged.": "Bu yuva bozuk.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Bu tuşlar oyunu kapatamaz. Bir işlev tuşu ya da Ctrl veya Alt ile bir tuş kullanın."
 }

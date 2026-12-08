@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "В этой папке не найдено сохранений.",
   "Could not copy the saves: {error}": "Не удалось скопировать сохранения: {error}",
   "Could not rename the slot: {error}": "Не удалось переименовать слот: {error}",
-  "This slot is damaged.": "Этот слот повреждён."
+  "This slot is damaged.": "Этот слот повреждён.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Этими клавишами нельзя закрыть игру. Выберите функциональную клавишу или клавишу с Ctrl или Alt."
 }

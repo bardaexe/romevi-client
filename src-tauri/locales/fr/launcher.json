@@ -346,5 +346,6 @@
   "No saves were found in that folder.": "Aucune sauvegarde n’a été trouvée dans ce dossier.",
   "Could not copy the saves: {error}": "Impossible de copier les sauvegardes : {error}",
   "Could not rename the slot: {error}": "Impossible de renommer l’emplacement : {error}",
-  "This slot is damaged.": "Cet emplacement est endommagé."
+  "This slot is damaged.": "Cet emplacement est endommagé.",
+  "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Ces touches ne peuvent pas fermer le jeu. Utilisez une touche de fonction, ou une touche avec Ctrl ou Alt."
 }
