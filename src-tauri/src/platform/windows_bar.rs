@@ -1,5 +1,6 @@
 //! Windows: what the in-game bar (ingame_bar.rs) needs of the system: whether the game has
 //! the keyboard, a bar window that never takes it, and Ctrl+Shift+H for the whole system.
+//! The quit hotkey (quit_hotkey.rs) uses the same registration for its keys.
 //! Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/NativeWindow.cpp
 //! and launcher/src/shell/FloatingBar.cpp.
 
@@ -7,7 +8,8 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
+    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+    MOD_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId, MsgWaitForMultipleObjects,
@@ -34,6 +36,25 @@ pub(crate) fn in_front(pid: u32, ours: isize) -> bool {
         GetWindowThreadProcessId(front, &mut owner);
         owner == pid
     }
+}
+
+/// Whether the window in front belongs to process `pid` or to a program it started (a
+/// wrapper's game).
+pub(crate) fn tree_in_front(pid: u32) -> bool {
+    // SAFETY: plain queries; a null window is answered with process 0.
+    let owner = unsafe {
+        let front = GetForegroundWindow();
+        if front.is_null() {
+            return false;
+        }
+        let mut owner = 0u32;
+        GetWindowThreadProcessId(front, &mut owner);
+        owner
+    };
+    if owner == 0 || owner == std::process::id() {
+        return false;
+    }
+    owner == pid || super::process_tree(pid, &super::windows::process_parents()).contains(&owner)
 }
 
 /// Whether the window in front is `hwnd`.
@@ -89,26 +110,48 @@ pub(crate) fn hide_bar(hwnd: isize) {
     }
 }
 
-/// Ctrl+Shift+`key` for the whole system, held by the thread that registered it until
+/// A key combination for the whole system, held by the thread that registered it until
 /// dropped there (it is not `Send`). Another program holding the same keys makes
-/// `ctrl_shift` give None.
-pub(crate) struct Hotkey(std::marker::PhantomData<*const ()>);
+/// `ctrl_shift` and `combo` give None.
+pub(crate) struct Hotkey {
+    id: i32,
+    _thread: std::marker::PhantomData<*const ()>,
+}
 
 impl Hotkey {
+    /// Ctrl+Shift+`key`: the in-game bar's.
     pub(crate) fn ctrl_shift(key: char) -> Option<Self> {
+        Self::register(
+            HOTKEY_ID,
+            MOD_CONTROL | MOD_SHIFT,
+            key.to_ascii_uppercase() as u32,
+        )
+    }
+
+    /// Any combination of Ctrl, Alt and Shift with the virtual key `key`, under `id` (each
+    /// thread has its own ids).
+    pub(crate) fn combo(id: i32, ctrl: bool, alt: bool, shift: bool, key: u16) -> Option<Self> {
+        let mut mods = 0;
+        for (on, m) in [(ctrl, MOD_CONTROL), (alt, MOD_ALT), (shift, MOD_SHIFT)] {
+            if on {
+                mods |= m;
+            }
+        }
+        Self::register(id, mods, u32::from(key))
+    }
+
+    fn register(id: i32, mods: HOT_KEY_MODIFIERS, key: u32) -> Option<Self> {
         let mut msg: MSG = unsafe { std::mem::zeroed() };
         // SAFETY: the first peek gives this thread its message queue, where the key's
         // messages arrive (a null window: the thread's own queue).
         let ok = unsafe {
             PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-            RegisterHotKey(
-                std::ptr::null_mut(),
-                HOTKEY_ID,
-                MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
-                key.to_ascii_uppercase() as u32,
-            )
+            RegisterHotKey(std::ptr::null_mut(), id, mods | MOD_NOREPEAT, key)
         };
-        (ok != 0).then_some(Self(std::marker::PhantomData))
+        (ok != 0).then_some(Self {
+            id,
+            _thread: std::marker::PhantomData,
+        })
     }
 
     /// Waits up to `wait` for the keys; true when they were pressed.
@@ -127,7 +170,7 @@ impl Hotkey {
                 PM_REMOVE,
             ) != 0
             {
-                pressed |= msg.wParam == HOTKEY_ID as usize;
+                pressed |= msg.wParam == self.id as usize;
             }
         }
         pressed
@@ -137,6 +180,6 @@ impl Hotkey {
 impl Drop for Hotkey {
     fn drop(&mut self) {
         // SAFETY: the registration this thread made.
-        unsafe { UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID) };
+        unsafe { UnregisterHotKey(std::ptr::null_mut(), self.id) };
     }
 }

@@ -146,6 +146,7 @@ const state = {
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
   ingameBar: false,
+  quitHotkey: "Alt+F4",
   controllerKeysOn: false,
   psPadsOn: false,
   controllerBindings: {} as Record<string, number>,
@@ -294,6 +295,7 @@ function snapshot(): Snapshot {
       warm_before_play: state.warm,
       play_on_open: state.playOnOpen,
       ingame_bar: state.ingameBar,
+      quit_hotkey: state.quitHotkey,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -684,6 +686,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
       if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
       if (a.patch.ingame_bar != null) state.ingameBar = a.patch.ingame_bar
+      if (a.patch.quit_hotkey != null) state.quitHotkey = a.patch.quit_hotkey
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "cancel_autoplay":

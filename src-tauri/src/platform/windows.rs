@@ -980,7 +980,7 @@ fn peak_working_set_of(pid: u32) -> Option<u64> {
 }
 
 /// Every process with its parent's id, from a Toolhelp snapshot.
-fn process_parents() -> Vec<(u32, u32)> {
+pub(super) fn process_parents() -> Vec<(u32, u32)> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,

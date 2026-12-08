@@ -229,6 +229,8 @@ pub(crate) struct Saved {
     play_on_open: bool,
     /// The in-game bar over the game while it plays (ingame_bar.rs). Off by default.
     ingame_bar: bool,
+    /// The keys that close the game from inside it (quit_hotkey.rs): Alt+F4 by default, or off.
+    quit_hotkey: crate::quit_hotkey::Setting,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.
@@ -931,6 +933,8 @@ struct Launch {
     pipelines: bool,
     /// Show the in-game bar over the game (ingame_bar.rs).
     ingame_bar: bool,
+    /// The keys that close the game from inside it (quit_hotkey.rs).
+    quit_hotkey: crate::quit_hotkey::Setting,
     args: Vec<String>,
     program_args: Vec<String>,
     /// The project's settings, so a fix can lower them and have them saved.
@@ -1349,6 +1353,8 @@ fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
     // empty list is not written.
     let saved: Saved = serde_json::from_str("{}").unwrap();
     assert!(saved.favorites.is_empty() && saved.watched.is_empty());
+    // Settings written before the quit hotkey existed have it on, as Alt+F4.
+    assert_eq!(saved.quit_hotkey.to_string(), "Alt+F4");
     let json = serde_json::to_string(&saved).unwrap();
     assert!(
         !json.contains("favorites") && !json.contains("watched"),
@@ -3369,6 +3375,7 @@ impl App {
             warm_first: self.saved.warm_before_play,
             pipelines: self.saved.warm_pipelines,
             ingame_bar: self.saved.ingame_bar,
+            quit_hotkey: self.saved.quit_hotkey,
             args,
             program_args: settings
                 .and_then(|settings| settings.args.as_deref())
@@ -5950,6 +5957,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         warm_first: false,
         pipelines: false,
         ingame_bar: false,
+        quit_hotkey: crate::quit_hotkey::Setting::default(),
         args: Vec::new(),
         program_args: Vec::new(),
         graphics: GraphicsSettings {
@@ -9212,9 +9220,11 @@ fn play(
         job.lock().unwrap().last_log.clear();
         let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
         let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+        let quit = l.quit_hotkey;
         let result = run_with(job, ctx, &mut command, |pid| {
             record_play_spawn(job, p, pid);
             follow_with_bar(job, p, bar, pid, started);
+            follow_quit_hotkey(job, quit, pid);
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
@@ -9372,6 +9382,7 @@ fn play(
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
     let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+    let quit = l.quit_hotkey;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
@@ -9389,6 +9400,7 @@ fn play(
             fullscreen::keep_borderless(pid);
         }
         follow_with_bar(job, p, bar, pid, started);
+        follow_quit_hotkey(job, quit, pid);
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
         crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
@@ -9504,6 +9516,29 @@ fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, start
     crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
         job.lock().unwrap().pid == Some(pid)
     });
+}
+
+/// The quit hotkey (quit_hotkey.rs) for the game just started: pressed in its window, it
+/// closes the game as Stop does. Watched until the game ends or an F1 restart starts another.
+fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, pid: u32) {
+    crate::quit_hotkey::set_current(keys);
+    let (running, log, stop) = (job.clone(), job.clone(), job.clone());
+    crate::quit_hotkey::follow(
+        pid,
+        move || {
+            let j = running.lock().unwrap();
+            j.pid == Some(pid) && !j.stopped
+        },
+        move |line| log.lock().unwrap().log.push(line),
+        move |combo| {
+            stop.lock()
+                .unwrap()
+                .log
+                .push(format!("Closed with the quit hotkey ({combo})."));
+            crate::ingame_bar::mark_stopping();
+            actions::stop_play(&stop);
+        },
+    );
 }
 
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player

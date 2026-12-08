@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Quit hotkey (Windows):** while the game runs, Alt+F4 pressed in the game's own window closes it the same polite way as Stop, so larp and VIctory write the pipelines they compiled before ending and the next start doesn't compile them again. The Play log says "Closed with the quit hotkey". The keys are taken only while the game is in front; in any other window they do what they always do. Change them or turn them off in Settings › Shaders and launch: click the keys, then press new ones (Esc keeps the old ones, Backspace turns it off). Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), QuitHotkey.cs.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).
