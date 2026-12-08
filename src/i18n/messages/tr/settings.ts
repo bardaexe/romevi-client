@@ -78,6 +78,8 @@ export default {
     "title": "Gizlilik",
     "screenshot": "Ekran görüntüsü modu",
     "screenshotHint": "Başlatıcının resimlerini paylaşabilmen için örnek adlar gösterir; yolları, notları ve günlükleri gizler.",
+    "discord": "Discord'da ne oynadığımı göster",
+    "discordHint": "Discord profilin başlatıcının açık olduğunu ya da hangi sürümü ne kadar süredir oynadığını gösterir. Kendi eklediğin bir sürüm özel sürüm olarak görünür. Yalnızca bu bilgisayardaki Discord uygulamasına bildirilir.",
     "othersHidden": "Diğer ayarlar Ekran görüntüsü modunda gizlidir."
   },
   "gameFiles": {

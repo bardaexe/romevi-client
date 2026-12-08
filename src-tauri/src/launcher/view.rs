@@ -47,6 +47,8 @@ struct BrandView {
     /// "windows", "macos" or the system's own name: the UI follows it for
     /// labels, shortcuts and window chrome.
     platform: &'static str,
+    /// The build has a Discord application ID: the Discord setting shows.
+    discord: bool,
 }
 
 #[derive(Serialize)]
@@ -313,6 +315,8 @@ struct SettingsView {
     developer: DeveloperView,
     /// No question when a session ends whether to share it.
     never_ask_share: bool,
+    /// Discord shows what the player is doing.
+    discord_presence: bool,
     controller_keys: ControllerKeysView,
     mods: Option<ModsView>,
     ps_pads: PsPadsView,
@@ -650,6 +654,7 @@ impl App {
                 site_label: brand::SITE_LABEL,
                 source: brand::SOURCE_URL,
                 platform: std::env::consts::OS,
+                discord: crate::discord::available(),
             },
             list: ListView {
                 status,
@@ -698,6 +703,7 @@ impl App {
                 agent_access: self.saved.agent_access,
                 developer: self.developer_view(),
                 never_ask_share: self.saved.never_ask_share,
+                discord_presence: self.saved.discord_presence,
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
                 ps_pads: PsPadsView {

@@ -57,6 +57,15 @@ export function SettingsView() {
             <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
           </Row>
           <NeverAskShareRow />
+          {snap.brand.discord && (
+            <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
+              <Switch
+                checked={s.discord_presence ?? false}
+                onCheckedChange={(value) => void run({ type: "set_discord_presence", value })}
+                aria-label={t("settings.privacy.discord")}
+              />
+            </Row>
+          )}
         </Group>
         {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
         {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}

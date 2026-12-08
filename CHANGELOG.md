@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Discord shows what you're playing:** with Settings › General › Privacy › *Show what I'm playing on Discord* on, your Discord profile shows *In the launcher* while the launcher is open, and the build you're playing with the time since it started. Only listed projects are named; a build you added yourself shows as *Playing a custom build*, so a private repository never shows. The launcher talks only to the Discord app on this PC, over its local connection, and tries again quietly when Discord starts later or closes. Off by default, and shown only in launcher builds that have a Discord application ID. Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), DiscordPresence.cs and MainForm.Features.cs.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).

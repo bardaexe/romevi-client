@@ -346,7 +346,7 @@ export interface Snapshot {
   /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
   locale: string
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; source: string; platform: "windows" | "macos" | string }
+  brand: { name: string; team: string; site: string; site_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -405,6 +405,8 @@ export interface Snapshot {
     ps_pads: { on: boolean; available: boolean }
     /** Off by default: on, no prompt to share a session when one ends (sharing stays a click on its report). */
     never_ask_share?: boolean
+    /** Off by default: Discord shows that the launcher is open, or the listed build being played and for how long (src-tauri/src/discord.rs). */
+    discord_presence?: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
   offline: OfflineFolder[]
@@ -904,6 +906,7 @@ export type Action =
   | { type: "bench_save_log"; repo: string; at: number }
   | { type: "bench_community"; repo: string }
   | { type: "set_never_ask_share"; value: boolean }
+  | { type: "set_discord_presence"; value: boolean }
 
 export interface UpdateNotes {
   base: string

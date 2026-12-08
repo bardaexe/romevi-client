@@ -1223,3 +1223,61 @@ mod game_search_tests {
         assert!(!searchable_drive(0)); // unknown
     }
 }
+
+/// The Discord app's local IPC pipe `\\.\pipe\discord-ipc-<index>` (discord.rs). A read waits
+/// at most `wait` for Discord's answer, so a Discord that stops answering cannot hold its thread.
+pub(super) struct DiscordPipe {
+    file: std::fs::File,
+    wait: std::time::Duration,
+}
+
+pub(super) fn discord_pipe(index: u8, wait: std::time::Duration) -> Option<DiscordPipe> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!(r"\\.\pipe\discord-ipc-{index}"))
+        .ok()
+        .map(|file| DiscordPipe { file, wait })
+}
+
+impl std::io::Read for DiscordPipe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+        let until = std::time::Instant::now() + self.wait;
+        loop {
+            let mut ready = 0u32;
+            // SAFETY: the handle is the open pipe's; no buffer is read into, only the count.
+            let ok = unsafe {
+                PeekNamedPipe(
+                    self.file.as_raw_handle(),
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                    &mut ready,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if ready > 0 {
+                return std::io::Read::read(&mut self.file, buf);
+            }
+            if std::time::Instant::now() >= until {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+    }
+}
+
+impl std::io::Write for DiscordPipe {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::io::Write::write(&mut self.file, buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::Write::flush(&mut self.file)
+    }
+}

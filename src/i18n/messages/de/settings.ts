@@ -78,6 +78,8 @@ export default {
     "title": "Datenschutz",
     "screenshot": "Screenshot-Modus",
     "screenshotHint": "Zeigt Beispielnamen und blendet Pfade, Notizen und Logs aus, damit du Bilder des Launchers teilen kannst.",
+    "discord": "Auf Discord zeigen, was ich spiele",
+    "discordHint": "Dein Discord-Profil zeigt, dass der Launcher offen ist, oder welchen Build du spielst und wie lange schon. Ein Build, den du selbst hinzugefügt hast, erscheint als eigener Build. Nur die Discord-App auf diesem PC erfährt davon.",
     "othersHidden": "Die übrigen Einstellungen sind im Screenshot-Modus ausgeblendet."
   },
   "gameFiles": {

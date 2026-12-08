@@ -79,6 +79,8 @@ export default {
     title: "Privacidade",
     screenshot: "Modo captura de tela",
     screenshotHint: "Mostra nomes de exemplo e oculta caminhos, anotações e logs, para compartilhar imagens do launcher.",
+    discord: "Mostrar no Discord o que estou jogando",
+    discordHint: "Seu perfil do Discord mostra que o launcher está aberto, ou a build que você está jogando e há quanto tempo. Uma build que você adicionou aparece como build personalizada. Só o app do Discord deste PC é avisado.",
     othersHidden: "As outras configurações ficam ocultas no Modo captura de tela.",
   },
   gameFiles: {
