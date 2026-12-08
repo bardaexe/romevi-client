@@ -111,6 +111,10 @@ pub(crate) enum Action {
     ClearShaderCache {
         repo: String,
     },
+    /// Set the NVIDIA driver's shader heap for the installed larp build (`nv-profile`).
+    SetShaderHeap {
+        repo: String,
+    },
     /// Swap the installed build with the one before the last update.
     Rollback {
         repo: String,
@@ -1248,6 +1252,14 @@ impl App {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 self.start(&ctx, p, Kind::ClearCache);
+                Value::Null
+            }
+            Action::SetShaderHeap { repo } => {
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                self.start(&ctx, p, Kind::ShaderHeap);
                 Value::Null
             }
             Action::Uninstall { repo } => {

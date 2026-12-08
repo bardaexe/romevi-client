@@ -1319,6 +1319,9 @@ pub(crate) enum Kind {
     Harness(Box<crate::harness::Scenario>),
     /// Open the project's own launcher, fetching it from the release first (own_launcher.rs).
     OwnLauncher,
+    /// Set the NVIDIA driver's shader heap for a launch profile's program (larp's
+    /// `nv-profile`), as administrator.
+    ShaderHeap,
 }
 
 /// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
@@ -3484,6 +3487,7 @@ impl App {
                 Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
                 Kind::OwnLauncher => open_own_launcher(&job, &ctx, &p),
+                Kind::ShaderHeap => shader_heap_job(&job, &ctx, &p, &launch),
             };
             // The kinds that start the game (record_play_spawn): Discord is told it ended.
             if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
@@ -3524,6 +3528,7 @@ impl App {
                             Kind::OwnLauncher => {
                                 msg_str!("The project's own launcher is open").into()
                             }
+                            Kind::ShaderHeap => msg_str!("NVIDIA shader heap set").into(),
                         }
                     }
                     Err(e) => {
@@ -3548,6 +3553,10 @@ impl App {
                                 "The project's own launcher could not be opened (see the log)"
                             )
                             .into(),
+                            Kind::ShaderHeap => {
+                                msg_str!("Setting the NVIDIA shader heap failed (see the log)")
+                                    .into()
+                            }
                             _ => msg_str!("Failed").into(),
                         };
                         j.log.push(format!("ERROR: {e}"));
@@ -7122,6 +7131,7 @@ fn profile_command(
         exe,
         &l.game_dir.join(EXE_NAME),
         l.series_s,
+        l.vram_gb,
         l.graphics.runtime,
         &folders,
         &l.extra,
@@ -7473,6 +7483,104 @@ fn game_program_problem(dir: &Path) -> Option<String> {
         Err(error) if path.is_file() => Some(game_program_unreadable(&path, &error)),
         Err(_) => None,
     }
+}
+
+/// The size of the graphics texture database in the retail game (larpcity/larp,
+/// docs/setup-and-quickstart.md).
+const TTDB_GRAPHICS_SIZE: u64 = 34_411_776;
+
+/// What larp's makers found stops it in an incomplete game copy (larpcity/larp,
+/// GPL-3.0-or-later, docs/troubleshooting-and-crashes.md): no `appdata0.rpf` beside the
+/// game's program (a stop within a second, +0x2237178), or a `data\ttdb` folder without
+/// `graphics\ttdb_graphics.ttpf` (a stop entering the world, +0x3e42541). The stop, if any,
+/// and lines for the log: a database of another size, or no `data\ttdb` at all, is only
+/// noted, as another version of the game may differ.
+fn larp_game_folder_problem(dir: &Path) -> (Option<String>, Vec<String>) {
+    let mut notes = Vec::new();
+    if !dir.join(EXE_NAME).is_file() {
+        // The file check names a missing program.
+        return (None, notes);
+    }
+    if !dir.join("appdata0.rpf").is_file() {
+        let renamed = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .find(|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.starts_with("appdata0") && lower.ends_with(".rpf")
+            });
+        let folder = dir.display();
+        return (
+            Some(match renamed {
+                Some(name) => msg!(
+                    "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play."
+                ),
+                None => msg!(
+                    "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play."
+                ),
+            }),
+            notes,
+        );
+    }
+    let ttdb = dir.join("data").join("ttdb");
+    let graphics = ttdb.join("graphics").join("ttdb_graphics.ttpf");
+    match std::fs::metadata(&graphics) {
+        Ok(meta) if meta.len() != TTDB_GRAPHICS_SIZE => notes.push(format!(
+            "{} is {} bytes, not the {TTDB_GRAPHICS_SIZE} of the retail game: if the game stops a few seconds after the title screen, copy it again from your own copy.",
+            graphics.display(),
+            meta.len()
+        )),
+        Ok(_) => {}
+        Err(_) if ttdb.is_dir() => {
+            let folder = dir.display();
+            return (
+                Some(msg!(
+                    "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play."
+                )),
+                notes,
+            );
+        }
+        Err(_) => notes.push(format!(
+            "{} was not found: if the game stops a few seconds after the title screen, the game copy is incomplete.",
+            graphics.display()
+        )),
+    }
+    (None, notes)
+}
+
+#[cfg(test)]
+#[test]
+fn an_incomplete_game_copy_is_named_before_larp_starts() {
+    let dir = std::env::temp_dir().join(format!("vil-larp-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // No program: left to the file check.
+    assert_eq!(larp_game_folder_problem(&dir), (None, vec![]));
+    std::fs::write(dir.join(EXE_NAME), b"MZ").unwrap();
+    // A renamed package is named.
+    std::fs::write(dir.join("appdata0 (1).rpf"), b"x").unwrap();
+    let (stop, _) = larp_game_folder_problem(&dir);
+    assert!(stop.is_some_and(|stop| stop.contains("Rename appdata0 (1).rpf")));
+    std::fs::remove_file(dir.join("appdata0 (1).rpf")).unwrap();
+    let (stop, _) = larp_game_folder_problem(&dir);
+    assert!(stop.is_some_and(|stop| stop.contains("no appdata0.rpf")));
+    std::fs::write(dir.join("appdata0.rpf"), b"x").unwrap();
+    // No ttdb folder at all: only noted.
+    let (stop, notes) = larp_game_folder_problem(&dir);
+    assert_eq!(stop, None);
+    assert_eq!(notes.len(), 1);
+    // A ttdb folder without the graphics database: stopped.
+    std::fs::create_dir_all(dir.join("data/ttdb/graphics")).unwrap();
+    let (stop, _) = larp_game_folder_problem(&dir);
+    assert!(stop.is_some_and(|stop| stop.contains("ttdb_graphics.ttpf")));
+    // Another size: only noted.
+    std::fs::write(dir.join("data/ttdb/graphics/ttdb_graphics.ttpf"), b"short").unwrap();
+    let (stop, notes) = larp_game_folder_problem(&dir);
+    assert_eq!(stop, None);
+    assert!(notes[0].contains("not the 34411776"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// What to do when the game's program at `path` is listed but cannot be opened.
@@ -7932,6 +8040,90 @@ fn fix_build(
         "Rebuilt and checked that {} answers.",
         exe.display()
     ))
+}
+
+/// Sets the NVIDIA driver's shader heap for a launch profile's program, as larp's setup guide
+/// and its `2-Fix-NVIDIA-ShaderHeap-RunAsAdmin.bat` do (larpcity/larp, GPL-3.0-or-later): the
+/// driver's default 512 MB heap fills right after the loading screen and the device is
+/// removed (0x887A0005). Runs `<program> nv-profile --mb <2048 from 12 GB, else 1024>` through
+/// Windows' administrator prompt, then reads the setting back without it. Windows and NVIDIA
+/// cards only; a build without the subcommand is told apart.
+fn shader_heap_job(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Setting the NVIDIA shader heap"));
+    if !cfg!(windows) {
+        return Err(msg!("The NVIDIA shader heap is set on Windows only."));
+    }
+    if !l
+        .hardware
+        .gpus
+        .iter()
+        .any(|(vendor, _)| *vendor == Some("nvidia"))
+    {
+        return Err(msg!(
+            "This PC has no NVIDIA graphics card, so there is no NVIDIA shader heap to set."
+        ));
+    }
+    let exe = project_exe(p)?;
+    let Some(subcommand) =
+        crate::launch_profile::for_program(&exe).and_then(|profile| profile.shader_heap_command)
+    else {
+        return Err(msg!(
+            "This build has no command that sets the NVIDIA shader heap."
+        ));
+    };
+    if victory_help(&exe, subcommand).is_none() {
+        return Err(msg!("This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again."));
+    }
+    let mb = crate::launch_profile::Profile::shader_heap_mb(l.vram_gb);
+    let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut c = Command::new(&exe);
+    c.args([subcommand, "--mb", &mb.to_string()])
+        .current_dir(&dir);
+    job.lock().unwrap().log.push(format!(
+        "Setting the NVIDIA driver's shader heap for {} to {mb} MB ({} {subcommand} --mb {mb}), through Windows' administrator prompt.",
+        exe.display(),
+        exe.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    let status = crate::platform::run_elevated(&c, |_| {})
+        .map_err(|error| format!("could not start {} as administrator: {error}", exe.display()))?
+        .ok_or_else(|| {
+            msg!("Setting the NVIDIA shader heap needs administrator rights, and Windows' prompt was answered No, so nothing was changed.")
+        })?;
+    if !status.success() {
+        return Err(format!("{subcommand} --mb {mb} ended with {status}"));
+    }
+    // Read back, without administrator rights.
+    let mut check = Command::new(&exe);
+    check.arg(subcommand).current_dir(&dir);
+    hide_window(&mut check);
+    match check.output() {
+        Ok(out) => {
+            let mut j = job.lock().unwrap();
+            j.log.extend(
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .chain(String::from_utf8_lossy(&out.stderr).lines())
+                    .map(str::trim_end)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+        Err(error) => job
+            .lock()
+            .unwrap()
+            .log
+            .push(format!("Could not read the setting back: {error}")),
+    }
+    job.lock().unwrap().log.push(format!(
+        "The NVIDIA shader heap for {} is set to {mb} MB.",
+        exe.display()
+    ));
+    Ok(())
 }
 
 /// The opt-in "Clear shader cache": the one fix the player asked for, run through the
@@ -9420,6 +9612,14 @@ fn play(
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
     }
+    // larp's documented stops from an incomplete game copy, checked before its long first run.
+    if profile.is_some_and(|profile| profile.id == "larp") {
+        let (stop, notes) = larp_game_folder_problem(&l.game_dir);
+        job.lock().unwrap().log.extend(notes);
+        if let Some(stop) = stop {
+            return Err(stop);
+        }
+    }
     let cache = run_cache(&p.repo, &l.game_dir);
     if cache != project_cache(&p.repo) {
         job.lock().unwrap().log.push(format!(
@@ -9480,6 +9680,9 @@ fn play(
     let project_data = project_data(&p.repo);
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
+    // The game's crash log (`<data>\<title id>\crashes.log`) names where it stopped, which its
+    // output may not (larp writes it there only): what it gains is read for a failed run.
+    let crash_sizes = crate::harness::crash_sizes(&data);
     let mut c = if let Some(profile) = profile {
         profile_command(
             job,
@@ -9520,7 +9723,7 @@ fn play(
         command
     };
     if data != project_data && profile.is_none() {
-        c.env("VICTORY_DATA_DIR", data);
+        c.env("VICTORY_DATA_DIR", &data);
     }
     prepare_linux_runner(job, p, l, &exe, &root, &mut c)?;
     let fullscreen = l.fullscreen;
@@ -9574,6 +9777,12 @@ fn play(
         j.stopped
     };
     if let (Err(error), false) = (&result, stopped) {
+        let crashes = crate::harness::crash_growth(&data, &crash_sizes);
+        if !crashes.is_empty() {
+            let mut j = job.lock().unwrap();
+            j.log.push("The game's crash log gained:".to_owned());
+            j.log.extend(crashes);
+        }
         report_known_problems(job, p, l, error);
     }
     result
@@ -9613,17 +9822,40 @@ fn prepare_linux_runner(
         None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
     }];
     crate::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
-    let overrides = c
+    // The overrides the launcher set (the preset's or its defaults), else the player's own.
+    let ours = c
         .get_envs()
         .find(|(key, _)| *key == "WINEDLLOVERRIDES")
         .and_then(|(_, value)| value)
-        .map(|value| value.to_string_lossy().into_owned())
+        .map(|value| value.to_string_lossy().into_owned());
+    let overrides = ours
+        .clone()
         .or_else(|| std::env::var("WINEDLLOVERRIDES").ok())
         .unwrap_or_default();
     if crate::proton::needs_own_d3dcompiler(&overrides) {
-        match crate::proton::place_d3dcompiler(exe, runner.prefix().as_deref(), &l.game_dir) {
+        let others = std::env::var_os("HOME")
+            .map(|home| crate::proton::other_system32s(Path::new(&home)))
+            .unwrap_or_default();
+        match crate::proton::place_d3dcompiler(
+            exe,
+            runner.prefix().as_deref(),
+            &l.game_dir,
+            &others,
+        ) {
             Ok(Some(line)) => lines.push(line),
             Ok(None) => {}
+            // No copy of Microsoft's on this PC (#407): with the launcher's own settings, play
+            // with Wine's compiler rather than not at all, and say where Microsoft's goes.
+            Err(folder) if ours.is_some() => {
+                c.env(
+                    "WINEDLLOVERRIDES",
+                    crate::proton::allow_wines_d3dcompiler(&overrides),
+                );
+                lines.push(format!(
+                    "Microsoft's d3dcompiler_47.dll was not found on this PC, so Wine's own is used. With it the world can draw black while menus show. To get Microsoft's, run `winetricks -q d3dcompiler_47` (it goes into ~/.wine, where the launcher finds it), or put your own copy in {}, then press Play again.",
+                    folder.display()
+                ));
+            }
             Err(folder) => {
                 job.lock().unwrap().log.extend(lines);
                 let folder = folder.display();
@@ -9714,6 +9946,14 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
         agility_in_place: project_exe(p)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
         native_play: project_exe(p).is_ok_and(|exe| starts_native(&exe, l)),
+        larp: project_exe(p).is_ok_and(|exe| {
+            crate::launch_profile::for_program(&exe).is_some_and(|pr| pr.id == "larp")
+        }),
+        nvidia: l
+            .hardware
+            .gpus
+            .iter()
+            .any(|(vendor, _)| *vendor == Some("nvidia")),
     };
     for finding in diagnose::from_log_in(&lines, context) {
         let action = if finding.fix.is_some() {
