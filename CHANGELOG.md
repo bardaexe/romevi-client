@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Vice Mods VI is the mod loader:** the Mods page opens with a Vice Mods VI row. When the app is not on this PC (Windows only, as Vice Mods VI is), *Install* asks first, then downloads its setup from Vice Mods' own host (never from VILauncher), checks it against the SHA-256 Vice Mods publishes and starts it; without that information it opens vicemods6.com/download. Once it is installed, *Open Vice Mods* starts it, and the page names the `larp.exe` of each larp build here to choose in it. The page lists Vice Mods' public catalog after ViL-mods' mods, with the builds whose loader (larp, Darner, ReVIctory) loads each mod; *Install* and *Open in Vice Mods* hand the mod to the app through its `vicemods://` links, which it confirms with you. VILauncher never deploys or changes Vice Mods' files, and its own Play of larp tells Vice Mods' runtimes the game is clean. Thanks to figa-0 for vm6-mod (figa-0/vm6-mod) and Vice Mods VI (figa-0/vicemods6-app); the link grammar is adapted from figa-0/vicemods6-app `app/src-tauri/src/deeplink.rs` and `app/src-tauri/src/backend/util.rs`, with the owner's permission.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).

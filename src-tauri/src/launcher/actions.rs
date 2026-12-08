@@ -476,6 +476,25 @@ pub(crate) enum Action {
         #[serde(default)]
         refresh: bool,
     },
+    /// The Mods page's Vice Mods VI row (vice_mods.rs): installed or not, the setup offered,
+    /// the larp builds to choose in it. The release list is asked for again when `refresh`.
+    ViceMods {
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Downloads Vice Mods VI's setup from its own host, checks its SHA-256 and starts it. The
+    /// player agreed in the window first.
+    ViceModsInstall,
+    /// Opens Vice Mods VI.
+    ViceModsOpen,
+    /// Opens a mod of Vice Mods' catalog in the app: `kind` "mod" (its page) or "install" (its
+    /// install dialog, which asks the player), `mod_ref` its `owner/slug`.
+    ViceModsLink {
+        kind: String,
+        mod_ref: String,
+        #[serde(default)]
+        version: Option<String>,
+    },
     ExportSave {
         source: String,
         path: String,
@@ -1738,14 +1757,50 @@ impl App {
                 // The Builds page's projects: a build in the mod feed is not listed as a mod.
                 let builds: Vec<String> = self.all_projects().into_iter().map(|p| p.repo).collect();
                 let ctx = self.ctx.clone();
-                let view = crate::mod_catalog::view(
+                let mut view = crate::mod_catalog::view(
                     &workspace().join("mod-catalog"),
                     refresh,
                     &installed,
                     &builds,
                     move || ctx.request_repaint(),
                 );
+                // Then Vice Mods VI's catalog, the mod loader of larp, Darner and ReVIctory.
+                let ctx = self.ctx.clone();
+                crate::vice_mods::extend_catalog(
+                    &mut view,
+                    &workspace().join("mod-catalog"),
+                    refresh,
+                    &self.vice_mods_builds(),
+                    move || ctx.request_repaint(),
+                );
                 serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::ViceMods { refresh } => {
+                let ctx = self.ctx.clone();
+                let view = crate::vice_mods::view(refresh, &self.vice_mods_builds(), move || {
+                    ctx.request_repaint()
+                });
+                serde_json::to_value(view).map_err(|error| error.to_string())?
+            }
+            Action::ViceModsInstall => {
+                let ctx = self.ctx.clone();
+                crate::vice_mods::install(
+                    &workspace().join("downloads").join("vice-mods"),
+                    move || ctx.request_repaint(),
+                )?;
+                Value::Null
+            }
+            Action::ViceModsOpen => {
+                crate::vice_mods::open_app()?;
+                Value::Null
+            }
+            Action::ViceModsLink {
+                kind,
+                mod_ref,
+                version,
+            } => {
+                crate::vice_mods::open_link(&kind, &mod_ref, version.as_deref())?;
+                Value::Null
             }
             Action::ExportSave { source, path } => {
                 let destination = PathBuf::from(path);

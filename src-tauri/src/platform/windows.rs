@@ -1223,3 +1223,41 @@ mod game_search_tests {
         assert!(!searchable_drive(0)); // unknown
     }
 }
+
+/// See `platform::registry_string`: RegGetValueW on the current user's hive or the machine's,
+/// string values only (an expandable one comes back expanded).
+pub(super) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+    };
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let hive = if machine {
+        HKEY_LOCAL_MACHINE
+    } else {
+        HKEY_CURRENT_USER
+    };
+    let subkey = wide(key);
+    let name = value.map(wide);
+    let name_ptr = name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr());
+    let mut buffer = vec![0u16; 1024];
+    let mut bytes = (buffer.len() * 2) as u32;
+    // SAFETY: the key and value names are NUL-terminated and outlive the call; the buffer is
+    // `bytes` long and RegGetValueW writes no more than that.
+    let read = unsafe {
+        RegGetValueW(
+            hive,
+            subkey.as_ptr(),
+            name_ptr,
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    if read != 0 {
+        return None;
+    }
+    let units = &buffer[..(bytes as usize / 2).min(buffer.len())];
+    let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    Some(String::from_utf16_lossy(&units[..end]))
+}

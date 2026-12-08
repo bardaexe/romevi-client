@@ -328,5 +328,12 @@
   "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again.": "此版本需要微软的 d3dcompiler_47.dll 才能通过 Proton 运行，但未找到。请将你自己的 d3dcompiler_47.dll 放到 {folder}，然后再按一次“开始游戏”。",
   "First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.": "首次通过 Proton 启动：着色器会在游戏加载时转换，因此这次启动可能需要几分钟。之后的启动会复用它们。",
   "This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.": "此项目的代码使用了仅限 Windows 的库（windows_sys），因此无法在 Linux 上编译。启动器会将 VIctory 项目编译为 Windows 程序并通过 Proton 运行，但此项目不是 VIctory 版本。",
-  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。"
+  "Building this project for Windows needs the MinGW cross linker (x86_64-w64-mingw32-gcc), which is not installed. Install it with your system's packages, then press Install again: gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw-w64-gcc on Arch, mingw64-gcc on Fedora, mingw64-cross-gcc on openSUSE.": "为 Windows 编译此项目需要 MinGW 交叉链接器（x86_64-w64-mingw32-gcc），但它没有安装。请用系统的软件包安装它，然后再次按“安装”：Debian 和 Ubuntu 上为 gcc-mingw-w64-x86-64，Arch 上为 mingw-w64-gcc，Fedora 上为 mingw64-gcc，openSUSE 上为 mingw64-cross-gcc。",
+  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} 不是 Vice Mods 的模组。",
+  "Vice Mods VI runs on Windows only.": "Vice Mods VI 仅支持 Windows。",
+  "The Vice Mods VI setup is not known yet. Open its download page instead.": "尚不清楚 Vice Mods VI 的安装程序。请改为打开它的下载页面。",
+  "Could not download the Vice Mods VI setup: {error}": "无法下载 Vice Mods VI 安装程序：{error}",
+  "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started.": "下载的 Vice Mods VI 安装程序与其公布的 SHA-256 校验和不符，因此没有启动。",
+  "Could not start {program}: {error}": "无法启动 {program}：{error}",
+  "Vice Mods VI is not installed on this PC.": "此电脑上没有安装 Vice Mods VI。"
 }

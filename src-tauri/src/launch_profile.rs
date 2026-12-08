@@ -280,6 +280,9 @@ impl Profile {
                 command.env_remove(name);
             }
         }
+        // Vice Mods VI's files may sit in the game folder (vice_mods.rs): its runtimes load mods
+        // only when the app started the game ("modded"), so the launcher's own start says clean.
+        command.env("VICEMODS_PLAY_MODE", "clean");
         command
             .env(self.cache_var, folders.cache)
             .env(self.data_var, folders.data)
@@ -447,6 +450,10 @@ mod tests {
                 "--",
                 "-skipToIIS"
             ]
+        );
+        assert_eq!(
+            env(&command, "VICEMODS_PLAY_MODE"),
+            Some(Some("clean".into()))
         );
         assert_eq!(env(&command, "LARP_FRAME_RATE"), Some(Some("60".into())));
         assert_eq!(env(&command, "LARP_LOG"), Some(Some("info".into())));

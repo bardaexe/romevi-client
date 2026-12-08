@@ -1,8 +1,10 @@
 // The mod catalog for the mock launcher (src-tauri/src/mod_catalog.rs, `mod_catalog`).
 // ?catalog=empty (the default: no mods from either catalog) · sample (a few entries, two from the feed)
 // · offline (no answer, nothing cached) · newer (the index needs a newer launcher).
+// Vice Mods VI's row (src-tauri/src/vice_mods.rs, `vice_mods`): ?vicemods=missing (the default) ·
+// installed · downloading · failed. `sample` lists two Vice Mods mods between ViL-mods' and the feed's.
 
-import type { CatalogMod, CatalogRuntime, CatalogView } from "@/lib/types"
+import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsView } from "@/lib/types"
 
 const RUNTIMES: CatalogRuntime[] = [
   { id: "victory-nvidia", name: "VIctory-NVIDIA", repos: ["trustno1-coder/VIctory-NVIDIA", "tiadiff/VIctory-NVIDIA-LowStutter"] },
@@ -11,9 +13,50 @@ const RUNTIMES: CatalogRuntime[] = [
   { id: "neptune", name: "Project Neptune", repos: ["PossiblyPix/ProjectNeptune", "ECHOZwei/TRIDENT"] },
   { id: "leonida", name: "Leonida family", repos: ["ProjectLeonida/mandy", "luizwidmer/palmetto"] },
   { id: "viper", name: "VIper", repos: ["viper-community/viper"] },
+  // Vice Mods VI's loaders (vice_mods.rs LOADERS), with the mock's builds of each.
+  { id: "vicemods-larp", name: "larp", repos: ["larpcity/larp"] },
+  { id: "vicemods-darner", name: "Darner", repos: [] },
+  { id: "vicemods-revictory", name: "ReVIctory", repos: [] },
 ]
 
-const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed" | "catalog" | "grade" | "thumbnail"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false, catalog: "vil", grade: null, thumbnail: null }
+const base: Pick<CatalogMod, "license" | "tags" | "language" | "requires" | "delivery" | "icon" | "translations" | "installed" | "catalog" | "grade" | "thumbnail" | "vicemods"> = { license: "MIT", tags: [], language: null, requires: [], delivery: "files", icon: null, translations: {}, installed: false, catalog: "vil", grade: null, thumbnail: null, vicemods: null }
+
+/** Mods from Vice Mods VI's catalog: installed through that app. */
+const VICE: CatalogMod[] = [
+  {
+    ...base,
+    catalog: "vicemods",
+    vicemods: "vicemods/speedometer",
+    license: null,
+    id: "vicemods:vicemods/speedometer",
+    name: "Speedometer",
+    version: "0.1.0",
+    summary: "A round dial with your speed, gear, revs, NOS and fuel while you drive. Needs no other mod.",
+    authors: [{ name: "Mikhail" }],
+    source: "https://vicemods6.com/mods/maksim-mods/speedometer",
+    tags: ["hud", "speedometer", "vehicles"],
+    kind: "utility",
+    runtimes: ["vicemods-larp", "vicemods-darner", "vicemods-revictory"],
+    size: 262_219,
+  },
+  {
+    ...base,
+    catalog: "vicemods",
+    vicemods: "vicemods/weapons-trainer",
+    license: null,
+    id: "vicemods:vicemods/weapons-trainer",
+    name: "Weapons Trainer",
+    version: "0.3.0",
+    summary: "Give yourself any weapon and ammo from the Mod Menu.",
+    authors: [{ name: "Mikhail" }],
+    source: "https://vicemods6.com/mods/maksim-mods/weapons-trainer",
+    tags: ["mod-menu", "trainer", "weapons"],
+    kind: "weapon",
+    runtimes: ["vicemods-larp", "vicemods-darner", "vicemods-revictory"],
+    requires: ["vicemods:vicemods/mod-menu"],
+    size: 1_204_224,
+  },
+]
 
 /** Mods from the community mod catalog's feed: no runtimes, a grade. */
 const FEED: CatalogMod[] = [
@@ -135,10 +178,34 @@ export function mockCatalog(param: string | null, refresh: boolean): CatalogView
     repo: "https://github.com/dazacode/ViL-mods",
     contribute: "https://github.com/dazacode/ViL-mods/blob/main/CONTRIBUTING.md",
     runtimes: RUNTIMES,
-    mods: which === "sample" ? [...SAMPLE, ...FEED] : [],
+    mods: which === "sample" ? [...SAMPLE, ...VICE, ...FEED] : [],
   }
   if (fetching) return { ...view, status: "loading", generated: null, runtimes: [], mods: [] }
   if (which === "offline") return { ...view, status: "offline", failed: true, generated: null, runtimes: [], mods: [] }
   if (which === "newer") return { ...view, status: "newer", failed: true, generated: null, runtimes: [], mods: [] }
+  return view
+}
+
+let downloadStarted = 0
+
+/** Vice Mods VI's row: `param` is ?vicemods= (missing, installed, downloading, failed). */
+export function mockViceMods(param: string | null, platform: string, install: boolean): ViceModsView {
+  const which = install ? "downloading" : (param ?? "missing")
+  if (install && !downloadStarted) downloadStarted = Date.now()
+  const view: ViceModsView = {
+    available: platform === "windows",
+    installed: which === "installed",
+    version: which === "installed" ? "0.2.10" : null,
+    offer: { version: "0.2.10", size: 14_059_896 },
+    install: { state: "idle" },
+    download_page: "https://vicemods6.com/download",
+    larp: [{ name: "CNF", program: "C:\\VILauncher\\target\\git-c5\\release\\larp.exe" }],
+  }
+  if (!view.available) return { ...view, installed: false, version: null, offer: null }
+  if (which === "failed") return { ...view, install: { state: "failed", error: "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started." } }
+  if (which === "downloading" || downloadStarted) {
+    const got = Math.min(14_059_896, ((Date.now() - (downloadStarted || Date.now() - 3000)) / 6000) * 14_059_896)
+    return { ...view, install: got >= 14_059_896 ? { state: "started" } : { state: "downloading", got, total: 14_059_896 } }
+  }
   return view
 }

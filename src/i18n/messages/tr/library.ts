@@ -54,7 +54,33 @@ export default {
       "open": "Sayfayı aç",
       "openLabel": "Sayfayı aç: {name}",
       "source": "Kaynaktan derle",
-      "yourBuild": "Bu bilgisayarda yüklü"
+      "yourBuild": "Bu bilgisayarda yüklü",
+      "installInVice": "Kur",
+      "installInViceLabel": "{name} modunu Vice Mods'ta kur",
+      "openInVice": "Vice Mods'ta aç",
+      "openInViceLabel": "{name} modunu Vice Mods'ta aç"
+    },
+    "vice": {
+      "title": "Modları Vice Mods VI kurar",
+      "missing": "Vice Mods VI modları kurar ve larp, Darner ve ReVIctory derlemelerini onlarla oynatır. Ücretsiz, vicemods6.com'dan.",
+      "installed": "Vice Mods VI {version} bu bilgisayarda. Aşağıdan bir mod kurun, orada açılır.",
+      "installedNoVersion": "Vice Mods VI bu bilgisayarda. Aşağıdan bir mod kurun, orada açılır.",
+      "windowsOnly": "Vice Mods VI yalnızca Windows'ta çalışır.",
+      "downloading": "Vice Mods VI kurulum dosyası indiriliyor… %{percent}",
+      "started": "Vice Mods VI kurulumu açık. Kurulumu orada bitirin, sonra buraya dönün.",
+      "install": "Kur",
+      "open": "Vice Mods'u aç",
+      "larp": "Bir larp derlemesini modlarla oynamak için Vice Mods'ta onun larp.exe dosyasını seçin:",
+      "larpSaves": "Vice Mods o oyunun kayıtlarını VILauncher'ınkilerden ayrı tutar.",
+      "copy": "Yolu kopyala",
+      "copied": "Kopyalandı",
+      "confirm": {
+        "title": "Vice Mods VI kurulsun mu?",
+        "body": "VILauncher, Vice Mods VI {version} kurulum dosyasını ({size}) vicemods6.com'dan indirir, Vice Mods'un yayımladığı SHA-256 sağlama toplamıyla denetler ve sonra başlatır.",
+        "note": "Vice Mods VI'yı Vice Mods yapar, VILauncher değil. Kurulum dosyası imzalı değildir, bu yüzden Windows çalıştırmadan önce uyarabilir.",
+        "install": "İndir ve kur",
+        "page": "Bunun yerine indirme sayfasını aç"
+      }
     },
     "kinds": {
       "victoryDll": "VIctory DLL’si",

@@ -3161,6 +3161,19 @@ impl App {
         v
     }
 
+    /// The projects as Vice Mods VI's row and catalog need them (vice_mods.rs): name, repo and
+    /// the program of an installed one.
+    fn vice_mods_builds(&self) -> Vec<crate::vice_mods::Build> {
+        self.all_projects()
+            .into_iter()
+            .map(|p| crate::vice_mods::Build {
+                program: project_exe(&p).ok(),
+                name: p.name,
+                repo: p.repo,
+            })
+            .collect()
+    }
+
     /// Takes the installs the list has now into `saved.kept`, as the list has them.
     fn sync_kept(&mut self, list: &[Project]) {
         self.saved.kept = keep_installed(&self.saved.kept, list, project_installed);
