@@ -1324,6 +1324,9 @@ fn amd_compiler_frame(line: &str) -> bool {
     let line = line.trim_start();
     line.starts_with('#') && line.to_ascii_lowercase().contains("amdxc64.dll+0x")
 }
+pub(crate) const LOG_LARP_CRASH: &str = "log-larp-crash";
+pub(crate) const LOG_LARP_WATER_TARGET: &str = "log-larp-water-target";
+pub(crate) const LOG_NVIDIA_SHADER_HEAP: &str = "log-nvidia-shader-heap";
 
 /// Whether `line` is the game's loader refusing the program image it keeps in the cache
 /// folder (#370: `LoadLibraryExW(<cache>\images\victory-image-....dll) failed`).
@@ -1338,7 +1341,57 @@ fn cached_image_refused(line: &str) -> bool {
 const UNHANDLED_EXCEPTION_TOKENS: &[&str] = &[
     "VIctory: unhandled exception",
     "Leonida: unhandled exception",
+    "larp: unhandled exception",
 ];
+
+/// The offset in the title's image where larp's crash reporter says the game stopped
+/// (`larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3e42541`, in
+/// its output or `<data>\7952987A\crashes.log`), lower case without leading zeros.
+fn larp_crash_offset(line: &str) -> Option<String> {
+    let (_, rest) = line.split_once("larp-image-")?;
+    let (_, rest) = rest.split_once("+0x")?;
+    let hex: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+    let hex = hex.trim_start_matches('0').to_ascii_lowercase();
+    (!hex.is_empty() && hex.len() <= 16).then_some(hex)
+}
+
+/// What larp's documented crash offsets mean (larpcity/larp, GPL-3.0-or-later,
+/// docs/troubleshooting-and-crashes.md, section 3), as a title and advice for the player.
+/// The offsets are in the retail title's image (b99f876b74d4a77f), so they hold for every
+/// larp build of it.
+fn larp_crash(offset: &str) -> Option<(&'static str, &'static str)> {
+    Some(match offset {
+        "3e42541" => (
+            msg_str!("The game copy is missing its graphics texture database."),
+            msg_str!("The game stopped as it entered the world because data\\ttdb\\graphics\\ttdb_graphics.ttpf is not in the game folder (incomplete copies sometimes leave out the graphics folder). Copy that file from your own complete copy of the game into the game folder, then Play again."),
+        ),
+        "247af2d" => (
+            msg_str!("The game stopped on an output size this build does not support."),
+            msg_str!("A resolution other than the console profile's own, set in the game's settings.ini (in the project's data folder, under 7952987A), stops older builds at the start. Press Update for a build that supports 1440p, 1080p, 936p and 720p, or delete the resolution line from settings.ini, then Play again."),
+        ),
+        "2219650" => (
+            msg_str!("Series S cannot run the upscaler at full size."),
+            msg_str!("The game stopped during its boot screens because the upscaler scale is 1.0 (native 1080p, DLAA), which Series S does not support. Set upscaler_scale to quality or performance in the F10 menu or in the game's settings.ini (in the project's data folder, under 7952987A), or set Console profile to Series X."),
+        ),
+        "2237178" | "2237320" => (
+            msg_str!("The game could not open its packages."),
+            msg_str!("It stopped within a second because appdata0.rpf is missing, damaged or renamed (such as appdata0 (1).rpf), or game_scarlett_master.exe is not in the same folder as the .rpf files. Put the game's program beside appdata0.rpf and the other .rpf files, then Play again."),
+        ),
+        "1ce6e13" | "29defb1" => (
+            msg_str!("A game package file is damaged."),
+            msg_str!("The game stopped while it loaded because an .rpf file is cut short or filled with zeros, often story000_restofworld.rpf or levels.rpf after an interrupted copy, even when its size looks right. Copy the .rpf files again from your own copy of the game, then Play again."),
+        ),
+        "4dcbc9d" => (
+            msg_str!("The game found no audio output it could use."),
+            msg_str!("It stopped about 15 seconds in because Windows' spatial audio could not be set up on the default playback device. Press Update: newer larp builds keep running without sound. What helped on one PC: in Settings, System, Sound, open the playback device and set Spatial sound to Windows Sonic for Headphones once (you can set it back to Off), then Play again."),
+        ),
+        "2215c35" | "23cf683" => (
+            msg_str!("The game stalled for 30 seconds and its watchdog closed it."),
+            msg_str!("Its main loop waited too long, usually on first-time shader work or a slow disk. Play again: the pipelines already made stay in the cache, so it goes on where it stopped."),
+        ),
+        _ => return None,
+    })
+}
 
 /// What Vesper prints before the DLL names when the title's own DLLs are not beside it.
 const TITLE_DLLS_MISSING: &str = "the title's own DLLs are missing:";
@@ -1380,6 +1433,10 @@ pub(crate) struct LogContext {
     /// memory saver lowers the shader workers from up to eight to two. Other builds (Darner,
     /// #378) log the same memory lines but are not told about that build.
     pub(crate) native_play: bool,
+    /// The start went through larp's launch profile (launch_profile.rs).
+    pub(crate) larp: bool,
+    /// The PC has an NVIDIA graphics card.
+    pub(crate) nvidia: bool,
 }
 
 /// What a line says when the graphics device went away (removed, reset or hung).
@@ -1611,7 +1668,38 @@ fn from_log_ids_in<S: AsRef<str>>(
     // cause is an experimental switch, but not when the reservation above is why, and not
     // when memory ran out or the graphics device went away first: the exception follows
     // from that, and clearing the switches does not help (#329).
-    if !xmem && has(UNHANDLED_EXCEPTION_TOKENS) {
+    // larp's crash reporter names where in the title's image it stopped, and its makers
+    // documented what the common places mean: that advice is better than the switches'.
+    let larp_crash = lines
+        .iter()
+        .filter_map(|line| larp_crash_offset(line.as_ref()))
+        .find_map(|offset| larp_crash(&offset));
+    if let Some((title, detail)) = larp_crash {
+        found.push((
+            LOG_LARP_CRASH,
+            Finding {
+                title: title.to_string(),
+                detail: detail.to_string(),
+                fix: None,
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
+    }
+    // larp stops on purpose (0xC0000409) when it cannot keep a host copy of the water's
+    // render target: the wrong graphics chip, or a card whose memory is full.
+    if has(&["WaterTarget: no host copy"]) {
+        found.push((LOG_LARP_WATER_TARGET, Finding {
+            title: msg_str!("The game could not keep its water picture in memory.").to_string(),
+            detail: msg_str!("It stopped (WaterTarget: no host copy) because it ran on the wrong graphics chip or the card's memory was full. On a laptop or a PC with integrated graphics, set larp.exe to High performance in Windows Settings, System, Display, Graphics. With 6 to 8 GB of video memory, set Console profile to Series S and turn on Lower stream budget. Let Windows manage the page file size too (System, About, Advanced system settings, Performance, Virtual memory).").to_string(),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        }));
+    }
+    if !xmem && larp_crash.is_none() && has(UNHANDLED_EXCEPTION_TOKENS) {
         // #364, #366: the code is the one the reporter printed (0xe06d7363 there), not an
         // example of another.
         let code = lines.iter().find_map(|line| exception_code(line.as_ref()));
@@ -1663,6 +1751,19 @@ fn from_log_ids_in<S: AsRef<str>>(
                 "The game's own files {} are not next to its program, so it stops at the start. Copy every file of your game package into the game folder, next to the game's program (not only the .rpf archives), then Play again. The launcher cannot download them.",
                 names.join(", ")
             ),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        }));
+    }
+    // NVIDIA's driver gives a D3D12 program a 512 MB shader heap, which larp fills right after
+    // the loading screen; larp's own `nv-profile` raises it (larpcity/larp,
+    // docs/troubleshooting-and-crashes.md, 2A).
+    if device_removed && context.larp && context.nvidia {
+        found.push((LOG_NVIDIA_SHADER_HEAP, Finding {
+            title: msg_str!("NVIDIA's shader heap may be too small for larp.").to_string(),
+            detail: msg_str!("NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.").to_string(),
             fix: None,
             heavy: false,
             data: None,
@@ -2724,6 +2825,99 @@ mod tests {
         assert!(!from_log_ids(&other)
             .iter()
             .any(|(id, _)| *id == LOG_GAME_PROGRAM_NOT_FOUND));
+    }
+
+    #[test]
+    fn larps_documented_crash_offsets_are_named() {
+        assert_eq!(
+            larp_crash_offset("larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3E42541 on thread 7"),
+            Some("3e42541".to_string())
+        );
+        assert_eq!(
+            larp_crash_offset("VIctory: unhandled exception at victory-image-0.dll+0x3e42541"),
+            None
+        );
+        for (offset, words) in [
+            ("3e42541", "ttdb_graphics.ttpf"),
+            ("247af2d", "resolution"),
+            ("2219650", "Series S"),
+            ("2237178", "appdata0.rpf"),
+            ("2237320", "appdata0.rpf"),
+            ("1ce6e13", ".rpf"),
+            ("29defb1", ".rpf"),
+            ("4dcbc9d", "Spatial sound"),
+            ("2215c35", "watchdog"),
+            ("23cf683", "watchdog"),
+        ] {
+            let line = format!(
+                "larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x{offset}"
+            );
+            let found = from_log_ids(&[line]);
+            let (id, finding) = &found[0];
+            assert_eq!(*id, LOG_LARP_CRASH, "{offset}");
+            assert!(
+                finding.title.contains(words) || finding.detail.contains(words),
+                "{offset}: {finding:?}"
+            );
+            // Its own advice, not the switches'.
+            assert!(
+                !found.iter().any(|(id, _)| *id == LOG_UNHANDLED_EXCEPTION),
+                "{offset}"
+            );
+        }
+        // Another offset: the plain unhandled exception, with larp's line read like VIctory's.
+        let other = from_log_ids(&[
+            "larp: unhandled exception 0xc0000005 at larp-image-b99f876b74d4a77f.dll+0x123",
+        ]);
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].0, LOG_UNHANDLED_EXCEPTION);
+        assert!(other[0].1.detail.contains("0xc0000005"));
+    }
+
+    #[test]
+    fn larps_water_target_stop_points_at_the_graphics_chip_and_memory() {
+        let found = from_log_ids(&[
+            "ERROR larp_gpu: WaterTarget: no host copy of the texture; stopping",
+            "ERROR: larp.exe ended with exit code: 0xc0000409",
+        ]);
+        let (_, finding) = found
+            .iter()
+            .find(|(id, _)| *id == LOG_LARP_WATER_TARGET)
+            .expect("the water target finding");
+        assert!(finding.detail.contains("High performance"));
+        assert!(finding.detail.contains("Series S"));
+    }
+
+    #[test]
+    fn a_lost_device_under_larp_on_nvidia_names_the_shader_heap() {
+        let lines = ["ERROR: larp.exe ended with exit code: 0x887a0005"];
+        let heap = |context| {
+            from_log_ids_in(&lines, context)
+                .iter()
+                .any(|(id, _)| *id == LOG_NVIDIA_SHADER_HEAP)
+        };
+        let larp_nvidia = LogContext {
+            larp: true,
+            nvidia: true,
+            ..LogContext::default()
+        };
+        assert!(heap(larp_nvidia));
+        assert!(!heap(LogContext {
+            nvidia: false,
+            ..larp_nvidia
+        }));
+        assert!(!heap(LogContext {
+            larp: false,
+            ..larp_nvidia
+        }));
+        let found = from_log_ids_in(&lines, larp_nvidia);
+        let (_, finding) = found
+            .iter()
+            .find(|(id, _)| *id == LOG_NVIDIA_SHADER_HEAP)
+            .unwrap();
+        assert!(finding.detail.contains("nv-profile --mb 2048"));
+        // The lost device is still named, with its fix.
+        assert!(found.iter().any(|(id, _)| *id == LOG_DEVICE_REMOVED));
     }
 
     #[test]
