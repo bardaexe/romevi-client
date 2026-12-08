@@ -31,6 +31,7 @@ mod harness;
 mod ingame_bar;
 mod job_log;
 mod known_problems;
+mod larp_settings;
 mod launch_profile;
 mod launcher;
 mod mod_catalog;

@@ -19,10 +19,36 @@ export interface Graphics {
 
 /** How a build with a launch profile (larp) is started. */
 export interface RuntimeOptions {
+  /** DLSS's model preset (LARP_DLSS_PRESET); null leaves larp's own (M). */
+  dlss_model: DlssModel | null
+  /** FSR works out the picture's brightness itself; false sets LARP_FSR_AUTO_EXPOSURE=0. */
+  fsr_auto_exposure: boolean
+  /** Each frame waits a moment for a pipeline still compiling (LARP_PIPELINE_WAIT_MS=8). */
+  smooth_shaders: boolean
   /** Frames a second; null for the profile's default (60). */
   frame_rate: number | null
   stream_budget: boolean
   skip_intro: boolean
+}
+
+/** DLSS's model presets offered (src-tauri/src/launch_profile.rs, DlssModel). */
+export type DlssModel = "J" | "K" | "L" | "M"
+
+/** larp's own game settings for a project (src-tauri/src/larp_settings.rs, View). */
+export interface LarpSettingsView {
+  /** larp writes its settings file at the game's first start. */
+  exists: boolean
+  /** The project's game runs: nothing can be changed then. */
+  running: boolean
+  options: LarpOption[]
+}
+
+/** One of larp's game settings: its key in the file, its section, the values offered (without "default") and the file's value. */
+export interface LarpOption {
+  key: string
+  section: "picture" | "untested"
+  choices: string[]
+  value: string
 }
 
 /** One control VIctory reads from the keyboard (src-tauri/src/controller_keys.rs). */
@@ -851,6 +877,8 @@ export type Action =
   | { type: "set_project_switches"; repo: string; value: string | null }
   | { type: "apply_advice"; repo: string; id: string }
   | { type: "set_script_option"; repo: string; option: keyof ScriptOptions; enabled: boolean }
+  | { type: "larp_settings"; repo: string }
+  | { type: "set_larp_setting"; repo: string; key: string; value: string }
   | { type: "addons"; repo: string }
   | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }

@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **larp (CNF): the game's own settings:** a larp build's Graphics tab has *Game settings*, which edits larp's settings file for that build (`7952987A\settings.ini` in its data folder, which larp writes at the game's first start and reads at each start). The options larp knows work (resolution, upscaler and its mode, sharpening, frame generation, Reflex, exposure, gamma, motion blur, texture detail, the HUD and first-person view) are rows with a line on each; the game's own quality settings, which larp passes on untested, are behind *Show 81 more*. *Default* leaves larp's or the game's own value. Only the line of the value you change is rewritten: every other line, comment and key stays as it was. While the game runs the page is locked (larp's F10 menu would save over a change), and before the first start it says the file appears then. The launcher's larp options also gain *DLSS model* (J to M; larp asks for M by itself), *FSR auto exposure* and *Smoother shader loading* (`LARP_DLSS_PRESET`, `LARP_FSR_AUTO_EXPOSURE=0` and `LARP_PIPELINE_WAIT_MS=8`, as larp's documentation describes them; your own `LARP_` switches still win). The options and the file's rules are larp's own (larpcity/larp, GPL-3.0-or-later, `crates/larp-game/src/settings.rs`, `crates/larp-hle/src/settings/file.rs`, `docs/environment-variables.md`). Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), `LarpSettings.cs`, `MainForm.Graphics.cs` and `MainForm.Features.cs`.
+
 ## 2.3.0
 
 Hello, this is v2.3.0. Long jobs now show their progress, you can install any listed version of a project, the launcher tells you when your graphics card lacks a feature a build needs, saves are backed up before anything replaces them, and an optional bar sits over the running game. CNF (larp) now starts the way its own runner starts it, and this release fixes the problems behind the reports you sent since 2.2.1. Several of the new features are adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later).

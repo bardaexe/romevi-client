@@ -16,6 +16,10 @@
 //!   another version (larp's translated shaders and pipeline blobs; its `dstorage` and
 //!   `images` are kept). Only inside the launcher's own cache folder for the project.
 //! - [`Profile::broken_versions`]: Play is refused, and Update offered, for these.
+//! - The upscaler's own options and the smoother shader loading ([`Options::dlss_model`],
+//!   [`Options::fsr_auto_exposure`], [`Options::smooth_shaders`]): switches larp documents
+//!   (larpcity/larp, GPL-3.0-or-later: `docs/environment-variables.md`), offered as Ignition
+//!   offers them (zro-zro-zro-zro/Ignition, MIT: `MainForm.Graphics.cs`, `MainForm.Features.cs`).
 //! - [`Prebuilt`]: kept in one small table so the maintainer can change or drop it, and used
 //!   only while [`OFFER_PREBUILT`] is true. Only its `shader-replace` folder is taken
 //!   ([`install_replacements`]), into the launcher's folder for the build; the program stays
@@ -66,6 +70,13 @@ pub(crate) struct Profile {
     pub frame_rate_var: &'static str,
     /// The frame rate set when the player chose Default.
     pub default_frame_rate: u32,
+    /// The variable naming DLSS's model preset ([`Options::dlss_model`]).
+    pub dlss_model_var: &'static str,
+    /// The variable, and its value, that turn FSR's automatic exposure off.
+    pub fsr_exposure_off: (&'static str, &'static str),
+    /// The variable, and its value (ms), that make each frame wait a moment for a pipeline
+    /// still compiling ([`Options::smooth_shaders`]).
+    pub shader_wait: (&'static str, &'static str),
     /// Variables naming a folder beside the program, set when that folder exists.
     pub beside_program: &'static [(&'static str, &'static str)],
     /// The variable naming the compiled replacement shaders' folder, and that folder's name.
@@ -91,6 +102,10 @@ pub(crate) const PROFILES: &[Profile] = &[Profile {
     data_var: "LARP_DATA_DIR",
     frame_rate_var: "LARP_FRAME_RATE",
     default_frame_rate: 60,
+    dlss_model_var: "LARP_DLSS_PRESET",
+    fsr_exposure_off: ("LARP_FSR_AUTO_EXPOSURE", "0"),
+    // larp's FAQ and troubleshooting guide suggest 8 ms against hitches while driving.
+    shader_wait: ("LARP_PIPELINE_WAIT_MS", "8"),
     beside_program: &[("LARP_DLSS_PATH", "dlss"), ("LARP_FSR_PATH", "fsr")],
     replacements: Some(("LARP_SHADER_REPLACE", "shader-replace")),
     stream_budget: &["--stream-budget", "2000"],
@@ -117,6 +132,13 @@ pub(crate) const PROFILES: &[Profile] = &[Profile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Options {
+    /// The model DLSS draws with; None leaves larp's own choice (M).
+    pub dlss_model: Option<DlssModel>,
+    /// FSR works out the picture's brightness itself; off leaves that to the game.
+    pub fsr_auto_exposure: bool,
+    /// Each frame waits a moment for a pipeline still compiling instead of drawing without
+    /// it: fewer long hitches, a few short ones.
+    pub smooth_shaders: bool,
     /// Frames a second; None for the profile's default.
     pub frame_rate: Option<u32>,
     pub stream_budget: bool,
@@ -126,9 +148,33 @@ pub(crate) struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            dlss_model: None,
+            fsr_auto_exposure: true,
+            smooth_shaders: false,
             frame_rate: None,
             stream_budget: false,
             skip_intro: true,
+        }
+    }
+}
+
+/// DLSS's model presets offered (`LARP_DLSS_PRESET`): the ones larp's documentation calls
+/// useful with a recent DLSS file. larp asks for M when none is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum DlssModel {
+    J,
+    K,
+    L,
+    M,
+}
+
+impl DlssModel {
+    fn letter(self) -> &'static str {
+        match self {
+            DlssModel::J => "J",
+            DlssModel::K => "K",
+            DlssModel::L => "L",
+            DlssModel::M => "M",
         }
     }
 }
@@ -291,6 +337,16 @@ impl Profile {
                     .unwrap_or(self.default_frame_rate)
                     .to_string(),
             );
+        // The upscaler's options and the shader wait, under the player's own switches.
+        if let Some(model) = options.dlss_model {
+            command.env(self.dlss_model_var, model.letter());
+        }
+        if !options.fsr_auto_exposure {
+            command.env(self.fsr_exposure_off.0, self.fsr_exposure_off.1);
+        }
+        if options.smooth_shaders {
+            command.env(self.shader_wait.0, self.shader_wait.1);
+        }
         let dir = exe.parent().unwrap_or(Path::new("."));
         for (var, folder) in self.beside_program {
             let path = dir.join(folder);
@@ -462,6 +518,9 @@ mod tests {
         assert_eq!(command.get_current_dir(), Some(bin.as_path()));
         // Series S, 30 fps, the lower stream budget, the intro kept, the player's arguments.
         let options = Options {
+            dlss_model: None,
+            fsr_auto_exposure: true,
+            smooth_shaders: false,
             frame_rate: Some(30),
             stream_budget: true,
             skip_intro: false,
@@ -571,6 +630,67 @@ mod tests {
             larp().replacements_for(&exe, std::slice::from_ref(&dest)),
             Some(dest.clone())
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_upscalers_options_and_the_shader_wait_set_larps_switches() {
+        let root = temp("upscaler");
+        let folders = Folders {
+            cache: &root,
+            data: &root,
+            replacements: &[],
+        };
+        let exe = root.join("larp.exe");
+        let start = |options: Options, switches: &str| {
+            larp().command(
+                &exe,
+                Path::new("g.exe"),
+                false,
+                options,
+                &folders,
+                switches,
+                &[],
+            )
+        };
+        // Left alone, larp chooses.
+        let plain = start(Options::default(), "");
+        for var in [
+            "LARP_DLSS_PRESET",
+            "LARP_FSR_AUTO_EXPOSURE",
+            "LARP_PIPELINE_WAIT_MS",
+        ] {
+            assert!(env(&plain, var).is_none(), "{var}");
+        }
+        let chosen = Options {
+            dlss_model: Some(DlssModel::K),
+            fsr_auto_exposure: false,
+            smooth_shaders: true,
+            ..Options::default()
+        };
+        let command = start(chosen, "");
+        assert_eq!(env(&command, "LARP_DLSS_PRESET"), Some(Some("K".into())));
+        assert_eq!(
+            env(&command, "LARP_FSR_AUTO_EXPOSURE"),
+            Some(Some("0".into()))
+        );
+        assert_eq!(
+            env(&command, "LARP_PIPELINE_WAIT_MS"),
+            Some(Some("8".into()))
+        );
+        // The player's own switch wins.
+        let command = start(chosen, "LARP_DLSS_PRESET=L");
+        assert_eq!(env(&command, "LARP_DLSS_PRESET"), Some(Some("L".into())));
+        // Settings saved before these options load with larp's own choices.
+        let old: Options =
+            serde_json::from_str(r#"{"frame_rate":30,"stream_budget":true,"skip_intro":true}"#)
+                .unwrap();
+        assert_eq!(
+            (old.dlss_model, old.fsr_auto_exposure, old.smooth_shaders),
+            (None, true, false)
+        );
+        let saved: Options = serde_json::from_str(r#"{"dlss_model":"M"}"#).unwrap();
+        assert_eq!(saved.dlss_model, Some(DlssModel::M));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -9,15 +9,16 @@ interface Props<T extends string> {
   label: string
   className?: string
   placeholder?: string
+  disabled?: boolean
 }
 
-export function Select<T extends string>({ value, options, onChange, label, className, placeholder }: Props<T>) {
+export function Select<T extends string>({ value, options, onChange, label, className, placeholder, disabled }: Props<T>) {
   return (
-    <S.Root value={value} onValueChange={(v) => onChange(v as T)}>
+    <S.Root value={value} onValueChange={(v) => onChange(v as T)} disabled={disabled}>
       <S.Trigger
         aria-label={label}
         className={cn(
-          "inline-flex h-8 min-w-40 cursor-pointer items-center justify-between gap-2 rounded-md border border-line bg-fill-1 px-3 text-secondary text-fg transition-colors hover:border-line-2 hover:bg-fill-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+          "inline-flex h-8 min-w-40 cursor-pointer items-center justify-between gap-2 rounded-md border border-line bg-fill-1 px-3 text-secondary text-fg transition-colors hover:border-line-2 hover:bg-fill-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:cursor-default disabled:opacity-50 disabled:hover:border-line disabled:hover:bg-fill-1",
           className,
         )}
       >
@@ -30,7 +31,7 @@ export function Select<T extends string>({ value, options, onChange, label, clas
         <S.Content
           position="popper"
           sideOffset={6}
-          className="glass z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg p-1"
+          className="glass z-50 max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg p-1"
         >
           <S.Viewport>
             {options.map((o) => (

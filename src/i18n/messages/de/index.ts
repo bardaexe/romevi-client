@@ -13,5 +13,6 @@ import versions from "./versions"
 import hardware from "./hardware"
 import overlay from "./overlay"
 import saveImport from "./saveImport"
+import larp from "./larp"
 
-export const de = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport } satisfies Translation<Messages>
+export const de = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, larp } satisfies Translation<Messages>
