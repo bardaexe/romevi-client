@@ -1,10 +1,9 @@
 import { ExternalLink, ShieldAlert } from "lucide-react"
 import { useEffect, useState } from "react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 
@@ -89,7 +88,7 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
           variant="secondary"
           size="sm"
           className="mt-3"
-          onClick={() => openUrl(p.web_url!).catch((error) => toast.error(String(error)))}
+          onClick={() => openLink(p.web_url!)}
         >
           <ExternalLink /> {t("dialogs.trust.openSource")}
         </Button>

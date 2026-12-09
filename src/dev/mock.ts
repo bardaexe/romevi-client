@@ -2,8 +2,8 @@
 // Never part of the app: api.ts loads it only outside the Tauri window.
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
 // ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
-// ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
-// ?vicemods=missing · installed · downloading · failed: the Mods page's Vice Mods VI row (mock-catalog.ts).
+// ?vicemods=missing · signedout · notlinked · ready · unknown · downloading · failed: Vice Mods VI's state, the Mods tab and the Overview's Mods row (mock-vicemods.ts).
+// ?builds=none: no installed builds (with ?offline, their drive unplugged), as the Mods tab's setup panel shows it.
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
@@ -11,7 +11,7 @@
 
 import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
-import { mockCatalog, mockViceMods } from "./mock-catalog"
+import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
 import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
@@ -115,7 +115,8 @@ const state = {
   listTier: 0,
   specRam: null as number | null,
   specVram: null as number | null,
-  installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo]),
+  // With ?vicemods=, also a build no Vice Mods VI loader starts (mock-vicemods.ts); ?builds=none installs none.
+  installed: new Set(mode === "fresh" || params.get("builds") === "none" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
   // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
@@ -291,6 +292,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
     launch_profile: installed && index === 1 ? params.get("profile") : null,
     reshade: installed && index === 1 && params.get("profile") ? reshadeView(s.repo) : null,
+    vicemods: installed ? mockViceModsBuild(s.repo, s.name, params.get("vicemods"), platform) : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,
@@ -739,6 +741,8 @@ async function act(a: Action): Promise<unknown> {
       else state.watched.delete(a.repo)
       break
     case "play":
+      // A build with a Vice Mods VI preset while signed out: the sign-in step.
+      if (params.get("vicemods") === "signedout" && mockViceModsBuild(a.repo, "", "signedout", platform)?.preset) return { next: "vicemods_signin" }
       return { next: "saves" }
     case "open_own_launcher":
       state.log = ["== Downloading the project's own launcher", "Getting VesperLauncher.exe from release v0.9.1.", "== Opening the project's own launcher"]
@@ -1045,15 +1049,16 @@ async function act(a: Action): Promise<unknown> {
       if (!state.mods.some((m) => m.entry === a.entry)) throw new Error(`The mod ${a.entry} is not in the mods folder.`)
       state.mods = state.mods.filter((m) => m.entry !== a.entry)
       break
-    case "mod_catalog":
-      return mockCatalog(params.get("catalog"), a.refresh ?? false)
     case "vice_mods":
-      return mockViceMods(params.get("vicemods"), platform, false)
+      return mockViceMods(params.get("vicemods"), platform, false, SAMPLE.filter((p) => state.installed.has(p.repo)).map((p) => ({ repo: p.repo, name: p.name })))
     case "vice_mods_install":
       mockViceMods(params.get("vicemods"), platform, true)
       break
+    case "vice_mods_preset":
+      mockChoosePreset(a.repo, a.preset)
+      break
     case "vice_mods_open":
-    case "vice_mods_link":
+    case "vice_mods_send":
       break
     case "reshade_check":
       break

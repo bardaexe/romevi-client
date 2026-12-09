@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// `<workspace>\save-backups\<build>`, or `shared` when builds share one saves folder.
-fn backup_root(repo: &str) -> PathBuf {
+pub(super) fn backup_root(repo: &str) -> PathBuf {
     let key = if shared_saves().is_some() {
         "shared".to_owned()
     } else {

@@ -348,7 +348,6 @@
   "Could not rename the slot: {error}": "Nie udało się zmienić nazwy slotu: {error}",
   "This slot is damaged.": "Ten slot jest uszkodzony.",
   "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Te klawisze nie mogą zamknąć gry. Użyj klawisza funkcyjnego albo klawisza z Ctrl lub Alt.",
-  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} nie jest modem Vice Mods.",
   "Vice Mods VI runs on Windows only.": "Vice Mods VI działa tylko w systemie Windows.",
   "The Vice Mods VI setup is not known yet. Open its download page instead.": "Instalator Vice Mods VI nie jest jeszcze znany. Zamiast tego otwórz jego stronę pobierania.",
   "Could not download the Vice Mods VI setup: {error}": "Nie udało się pobrać instalatora Vice Mods VI: {error}",
@@ -403,5 +402,11 @@
   "NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.": "Sterownik NVIDIA daje programowi D3D12 512 MB na shadery, a larp zapełnia je zaraz po ekranie wczytywania, co kończy się utratą urządzenia graficznego (0x887A0005). Otwórz PowerShell jako administrator w folderze kompilacji i uruchom .\\larp.exe nv-profile --mb 2048 (--mb 1024 na karcie z 8–10 GB), a potem uruchom grę ponownie. Samo .\\larp.exe nv-profile pokazuje ustawienie.",
   "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play.": "Folder gry {folder} ma {name}, ale nie ma appdata0.rpf, więc gra zatrzymałaby się w ciągu sekundy. Zmień nazwę {name} na appdata0.rpf, a potem naciśnij Graj.",
   "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play.": "Folder gry {folder} nie ma appdata0.rpf obok game_scarlett_master.exe, więc gra zatrzymałaby się w ciągu sekundy. Wybierz folder, w którym program gry leży razem z plikami .rpf, albo skopiuj appdata0.rpf z własnej kopii gry, a potem naciśnij Graj.",
-  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "Folder gry {folder} ma data\\ttdb, ale nie ma data\\ttdb\\graphics\\ttdb_graphics.ttpf, więc gra zatrzymałaby się przy wejściu do świata. Skopiuj ten plik z własnej pełnej kopii gry w to samo miejsce, a potem naciśnij Graj."
+  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "Folder gry {folder} ma data\\ttdb, ale nie ma data\\ttdb\\graphics\\ttdb_graphics.ttpf, więc gra zatrzymałaby się przy wejściu do świata. Skopiuj ten plik z własnej pełnej kopii gry w to samo miejsce, a potem naciśnij Graj.",
+  "Could not reach Vice Mods VI: {error}": "Nie udało się połączyć z Vice Mods VI: {error}",
+  "Update Vice Mods VI to use this from the launcher.": "Zaktualizuj Vice Mods VI, aby używać tego z launchera.",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI nie uruchomił gry. Otwórz Vice Mods VI, aby zobaczyć dlaczego, i ponownie naciśnij Graj.",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI nie ma tego zestawu.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI nie skonfigurował jeszcze {build}. Skonfiguruj go tam i ponownie naciśnij Graj.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI nie przyjąłby tego linku."
 }

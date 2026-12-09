@@ -33,6 +33,7 @@ export default {
     import: "پیش از وارد کردن، {time}",
     restore: "پیش از بازیابی، {time}",
     rename: "پیش از تغییر نام، {time}",
+    modded: "ذخیره‌های ماددار، {time}",
   },
   transfer: {
     title: "وارد کردن از لانچر دیگر",

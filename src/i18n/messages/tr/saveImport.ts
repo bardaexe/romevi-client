@@ -33,6 +33,7 @@ export default {
     import: "İçe aktarmadan önce, {time}",
     restore: "Geri yüklemeden önce, {time}",
     rename: "Yeniden adlandırmadan önce, {time}",
+    modded: "Modlu kayıtlar, {time}",
   },
   transfer: {
     title: "Başka bir başlatıcıdan içe aktar",

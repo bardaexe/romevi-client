@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
-import { inTauri, openUrl } from "@/lib/api"
+import { inTauri, openLink } from "@/lib/api"
 import { shortCommit } from "@/lib/format"
 import { run, useStore } from "@/lib/store"
 import type { Project, UpdateNotes } from "@/lib/types"
@@ -154,7 +154,7 @@ export function UpdateNotesContent({ notes, error }: { notes: UpdateNotes | null
         </span>
         <button
           type="button"
-          onClick={() => void openUrl(notes.url)}
+          onClick={() => openLink(notes.url)}
           className="inline-flex items-center gap-1 rounded-sm font-medium text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {t("library.overview.changes.compare")}

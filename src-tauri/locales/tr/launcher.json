@@ -348,7 +348,6 @@
   "Could not rename the slot: {error}": "Yuva yeniden adlandırılamadı: {error}",
   "This slot is damaged.": "Bu yuva bozuk.",
   "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "Bu tuşlar oyunu kapatamaz. Bir işlev tuşu ya da Ctrl veya Alt ile bir tuş kullanın.",
-  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} bir Vice Mods modu değil.",
   "Vice Mods VI runs on Windows only.": "Vice Mods VI yalnızca Windows'ta çalışır.",
   "The Vice Mods VI setup is not known yet. Open its download page instead.": "Vice Mods VI kurulum dosyası henüz bilinmiyor. Bunun yerine indirme sayfasını açın.",
   "Could not download the Vice Mods VI setup: {error}": "Vice Mods VI kurulum dosyası indirilemedi: {error}",
@@ -403,5 +402,11 @@
   "NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.": "NVIDIA sürücüsü bir D3D12 programına gölgelendiriciler için 512 MB verir ve larp bunu yükleme ekranından hemen sonra doldurur; bu da kaybedilen bir grafik cihazıyla sonuçlanır (0x887A0005). Derlemenin klasöründe PowerShell'i yönetici olarak aç ve .\\larp.exe nv-profile --mb 2048 çalıştır (8 ila 10 GB'lık bir kartta --mb 1024), sonra yeniden oyna. Yalnızca .\\larp.exe nv-profile ayarı gösterir.",
   "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play.": "{folder} oyun klasöründe {name} var ama appdata0.rpf yok, bu yüzden oyun bir saniye içinde dururdu. {name} dosyasının adını appdata0.rpf yap, sonra Oyna'ya bas.",
   "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play.": "{folder} oyun klasöründe game_scarlett_master.exe'nin yanında appdata0.rpf yok, bu yüzden oyun bir saniye içinde dururdu. Oyunun programını .rpf dosyalarıyla birlikte barındıran klasörü seç ya da appdata0.rpf'yi oyunun kendi kopyandan kopyala, sonra Oyna'ya bas.",
-  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "{folder} oyun klasöründe data\\ttdb var ama data\\ttdb\\graphics\\ttdb_graphics.ttpf yok, bu yüzden oyun dünyaya girerken dururdu. Bu dosyayı oyunun kendi tam kopyandan aynı yere kopyala, sonra Oyna'ya bas."
+  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "{folder} oyun klasöründe data\\ttdb var ama data\\ttdb\\graphics\\ttdb_graphics.ttpf yok, bu yüzden oyun dünyaya girerken dururdu. Bu dosyayı oyunun kendi tam kopyandan aynı yere kopyala, sonra Oyna'ya bas.",
+  "Could not reach Vice Mods VI: {error}": "Vice Mods VI'a ulaşılamadı: {error}",
+  "Update Vice Mods VI to use this from the launcher.": "Bunu başlatıcıdan kullanmak için Vice Mods VI'ı güncelleyin.",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI oyunu başlatmadı. Nedenini görmek için Vice Mods VI'ı açın, sonra yeniden Oyna'ya basın.",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI bu ön ayarı listelemiyor.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI henüz {build} derlemesini kurmadı. Orada kurun, sonra yeniden Oyna'ya basın.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI bu bağlantıyı kabul etmez."
 }
