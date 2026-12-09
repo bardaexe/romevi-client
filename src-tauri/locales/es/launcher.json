@@ -441,7 +441,7 @@
   "VISE's files are not in this build's folder. Press Play once to put them back, or install VISE again.": "Los archivos de VISE no están en la carpeta de esta build. Pulsa Jugar una vez para volver a ponerlos, o instala VISE de nuevo.",
   "VISE's newest release on GitHub has no Windows bundle with a checksum list.": "La versión más reciente de VISE en GitHub no tiene un paquete para Windows con una lista de sumas de comprobación.",
   "VISE's own mouse and keyboard plugin is off for this larp build: larp reads mouse and keyboard itself, and with both the camera jitters.": "El plugin de ratón y teclado propio de VISE está desactivado para esta build de larp: larp lee el ratón y el teclado por sí mismo, y con los dos la cámara tiembla.",
-  "Vice Mods VI's own VISE is installed for this game, and the two must not run together. Use VISE through Vice Mods VI, or remove its VISE package there first.": "El VISE propio de Vice Mods VI está instalado para este juego, y los dos no deben ejecutarse a la vez. Usa VISE a través de Vice Mods VI, o quita primero allí su paquete de VISE.",
+  "Script mods for this build are managed in Vice Mods VI, so the launcher's VISE stays out of it: the two must not run together.": "Los mods de scripts de esta build se gestionan en Vice Mods VI, así que el VISE del launcher se queda fuera: los dos no deben funcionar a la vez.",
   "Wait for the VISE download to finish.": "Espera a que termine la descarga de VISE.",
   "Wait for the update check to finish.": "Espera a que termine la búsqueda de actualizaciones.",
   "{name} could not be read: {error}. Nothing was installed.": "No se pudo leer {name}: {error}. No se instaló nada.",

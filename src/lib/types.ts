@@ -179,6 +179,8 @@ export interface ViseView {
   mnk_off: boolean
   /** Why VISE is not offered here, in words. */
   blocked: string | null
+  /** Vice Mods VI manages this build's script mods (set up there, or vm6's VISE Menu package in its folders): the row only says so. */
+  managed: boolean
   /** The newest release, when newer than the installed one (or to install). */
   latest: string | null
   busy: string | null

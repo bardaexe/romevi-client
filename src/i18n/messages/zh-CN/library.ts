@@ -84,6 +84,8 @@ export default {
     },
     vise: {
       title: "VISE",
+      row: "脚本模组 (VISE)",
+      managed: "此版本的脚本模组由 Vice Mods VI 管理。",
       laterOs: "此系统上的 VISE 支持稍后推出。目前它在 Windows 上运行。",
       noBuild: "请先安装一个版本：VISE 会放在它的程序旁边。",
       build: "版本",

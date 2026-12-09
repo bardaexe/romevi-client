@@ -4,7 +4,7 @@
 // ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?catalog=empty · sample · offline · newer: the Mods page (mock-catalog.ts).
 // ?vicemods=missing · installed · downloading · failed: the Mods page's Vice Mods VI row (mock-catalog.ts).
-// ?vise=missing · installed · update: the Mods page's VISE section for the installed builds (mock-vise.ts).
+// ?vise=missing · installed · update · managed: the Mods page's VISE section for the installed builds (mock-vise.ts).
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.

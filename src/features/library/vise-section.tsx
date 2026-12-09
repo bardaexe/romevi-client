@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Plus, Trash2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { act, openUrl } from "@/lib/api"
+import { act, openLink } from "@/lib/api"
 import { run } from "@/lib/store"
 import type { Action, ViseMod, ViseView } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -42,13 +42,71 @@ export function useVise() {
 
 type Vise = ReturnType<typeof useVise>
 
+/** The words for VISE's state on the build shown: one line, as the row and the page show it. */
+function viseLine(t: ReturnType<typeof useT>, v: ViseView) {
+  return v.managed
+    ? t("library.mods.vise.managed")
+    : !v.available
+      ? t("library.mods.vise.laterOs")
+      : !v.build
+        ? t("library.mods.vise.noBuild")
+        : !v.installed
+          ? v.blocked ?? (v.latest ? t("library.mods.vise.missingVersion", { version: v.latest }) : t("library.mods.vise.missing"))
+          : v.missing
+            ? t("library.mods.vise.gone")
+            : v.updated_from
+              ? t("library.mods.vise.updated", { version: v.version ?? "" })
+              : v.latest
+                ? t("library.mods.vise.next", { version: v.version ?? "", latest: v.latest })
+                : v.on
+                  ? t("library.mods.vise.on", { version: v.version ?? "" })
+                  : t("library.mods.vise.off", { version: v.version ?? "" })
+}
+
 /**
- * VISE (src-tauri/src/vise.rs): the script extender that loads plugins, Luau scripts and loose
- * files, beside one build's program. Install, on or off, Remove; it updates by itself before
- * Play. Then its mods (vise_mods.rs), each from a GitHub repository: on or off, an update when
- * one is out, Remove, and "Add a mod from GitHub". Flat rows, as Settings' rows are.
+ * The Mods tab's last row: "Script mods (VISE)" and its state in one line, a drill-in to the VISE
+ * page. On a build Vice Mods VI manages (set up there, or vm6's VISE Menu package in its
+ * folders) it only says so: script mods are managed there, and the two never run together.
  */
-export function ViseSection({ vise }: { vise: Vise }) {
+export function ViseRow({ vise, onOpen }: { vise: Vise; onOpen(): void }) {
+  const t = useT()
+  const v = vise.view
+  if (!v) return null
+  const line = viseLine(t, v)
+  // Nothing to do on a managed build, unless the launcher's own VISE is still to remove there
+  // or another build can be picked.
+  const opens = v.available && !!v.build && (!v.managed || v.installed || v.builds.length > 1)
+  const body = (
+    <div className="flex min-h-16 items-center gap-6 py-[18px]">
+      <div className="min-w-0 flex-1">
+        <p className="text-body text-fg">{t("library.mods.vise.row")}</p>
+        <p className="mt-0.5 text-secondary text-fg-3">{line}</p>
+      </div>
+      {opens && <ChevronRight className="size-4 shrink-0 text-fg-4 group-hover:text-fg" aria-hidden />}
+    </div>
+  )
+  return (
+    <section aria-label={t("library.mods.vise.row")} className="border-y border-line">
+      {opens ? (
+        <button type="button" onClick={onOpen} className="group block w-full cursor-pointer text-start">
+          {body}
+        </button>
+      ) : (
+        body
+      )}
+    </section>
+  )
+}
+
+/**
+ * VISE (src-tauri/src/vise.rs), behind the Mods tab's last row: the script extender that loads
+ * plugins, Luau scripts and loose files, beside one build's program. Install, on or off, Remove;
+ * it updates by itself before Play. Then its mods (vise_mods.rs), each from a GitHub repository:
+ * on or off, an update when one is out, Remove, and "Add a mod from GitHub". Flat rows, as
+ * Settings' rows are. On a build Vice Mods VI manages, only the line saying so (and Remove, when
+ * the launcher's VISE is still there).
+ */
+export function ViseSection({ vise, back }: { vise: Vise; back(): void }) {
   const t = useT()
   const v = vise.view
   const [adding, setAdding] = useState(false)
@@ -57,34 +115,22 @@ export function ViseSection({ vise }: { vise: Vise }) {
   const repo = v.build
   const working = !!v.busy
   const send = (action: Action) => void run(action).then(() => vise.ask(false))
-
-  const line = !v.available
-    ? t("library.mods.vise.laterOs")
-    : !repo
-      ? t("library.mods.vise.noBuild")
-      : !v.installed
-        ? v.blocked ?? (v.latest ? t("library.mods.vise.missingVersion", { version: v.latest }) : t("library.mods.vise.missing"))
-        : v.missing
-          ? t("library.mods.vise.gone")
-          : v.updated_from
-            ? t("library.mods.vise.updated", { version: v.version ?? "" })
-            : v.latest
-              ? t("library.mods.vise.next", { version: v.version ?? "", latest: v.latest })
-              : v.on
-                ? t("library.mods.vise.on", { version: v.version ?? "" })
-                : t("library.mods.vise.off", { version: v.version ?? "" })
+  const line = viseLine(t, v)
   const buildName = v.builds.find((b) => b.repo === repo)?.name ?? repo ?? ""
 
   return (
-    <section aria-labelledby="vise-title" className="border-b border-line py-5">
+    <section aria-labelledby="vise-title" className="pb-5">
+      <button type="button" onClick={back} className="mb-4 flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
+        <ChevronLeft className="size-4" /> {t("common.back")}
+      </button>
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0">
           <h3 id="vise-title" className="text-body font-semibold text-fg">
-            {t("library.mods.vise.title")}
+            {t("library.mods.vise.row")}
           </h3>
           <p className="mt-0.5 text-secondary text-fg-3">{line}</p>
           {v.installed && v.mnk_off && <p className="mt-0.5 text-caption text-fg-4">{t("library.mods.vise.mnkOff")}</p>}
-          {v.installed && v.blocked && <p className="mt-1 text-secondary text-warn">{v.blocked}</p>}
+          {v.installed && v.blocked && !v.managed && <p className="mt-1 text-secondary text-warn">{v.blocked}</p>}
         </div>
         {v.available && repo && (
           <div className="flex shrink-0 items-center gap-3">
@@ -97,7 +143,13 @@ export function ViseSection({ vise }: { vise: Vise }) {
                 disabled={working}
               />
             )}
-            {!v.installed ? (
+            {v.managed ? (
+              v.installed && (
+                <Button size="sm" variant="ghost" disabled={working} onClick={() => setRemoving(true)}>
+                  {t("library.mods.vise.remove")}
+                </Button>
+              )
+            ) : !v.installed ? (
               !v.blocked && (
                 <Button size="sm" disabled={working} onClick={() => send({ type: "vise_install", repo })}>
                   {t("library.mods.vise.install")}
@@ -135,7 +187,7 @@ export function ViseSection({ vise }: { vise: Vise }) {
         <p className="mt-3 text-secondary text-fg-2">{v.notice}</p>
       ) : null}
 
-      {v.installed && repo && (
+      {v.installed && !v.managed && repo && (
         <div className="mt-4">
           {v.mods.length === 0 ? (
             <p className="text-secondary text-fg-3">{t("library.mods.vise.noMods")}</p>
@@ -206,7 +258,7 @@ function ModRow({ mod: m, repo, disabled, send }: { mod: ViseMod; repo: string; 
       <div className="min-w-0">
         <p className={cn("truncate text-body", m.on ? "text-fg" : "text-fg-3")}>{m.name}</p>
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-fg-3">
-          <button type="button" className="truncate hover:text-fg-2" onClick={() => void openUrl(m.page)}>
+          <button type="button" className="truncate hover:text-fg-2" onClick={() => openLink(m.page)}>
             <span dir="ltr">{m.source}</span>
           </button>
           <span aria-hidden>·</span>

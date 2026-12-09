@@ -6,11 +6,11 @@ import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatBytes, formatList, intlLocale, useLocale, useT } from "@/i18n"
-import { act, copyText, openUrl } from "@/lib/api"
+import { act, copyText, openLink } from "@/lib/api"
 import { allProjects, run, useStore } from "@/lib/store"
 import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useVise, ViseSection } from "./vise-section"
+import { useVise, ViseRow, ViseSection } from "./vise-section"
 
 /** How often the page asks again while the catalog downloads, and for how long. */
 const POLL_MS = 1200
@@ -35,6 +35,8 @@ export function ModsView() {
   const live = useRef(true)
   const vice = useViceMods()
   const vise = useVise()
+  // The VISE page, behind the tab's last row.
+  const [viseOpen, setViseOpen] = useState(false)
 
   const ask = useCallback((refresh: boolean, tries = 0) => {
     clearTimeout(timer.current)
@@ -85,9 +87,14 @@ export function ModsView() {
         </Tooltip>
       </header>
 
+      {viseOpen ? (
+        <div className={cn(COLUMN, "pt-6 pb-12")}>
+          <ViseSection vise={vise} back={() => setViseOpen(false)} />
+        </div>
+      ) : (
+        <>
       <div className={cn(COLUMN, "pt-6")}>
         <ViceModsRow vice={vice} />
-        <ViseSection vise={vise} />
       </div>
 
       <div className={cn(COLUMN, "flex flex-1 flex-col pt-8 pb-12", centred && "items-center justify-center")}>
@@ -117,6 +124,13 @@ export function ModsView() {
           </>
         )}
       </div>
+
+      {/* Last: VISE, the launcher's own script loader, as one drill-in row. */}
+      <div className={cn(COLUMN, "pb-12")}>
+        <ViseRow vise={vise} onOpen={() => setViseOpen(true)} />
+      </div>
+        </>
+      )}
     </div>
   )
 }
@@ -173,7 +187,7 @@ function ViceModsRow({ vice }: { vice: ReturnType<typeof useViceMods> }) {
           : t("library.mods.vice.missing")
   const install = () => {
     if (v.offer) setAsking(true)
-    else void openUrl(v.download_page)
+    else openLink(v.download_page)
   }
   return (
     <section aria-labelledby="vice-mods-title" className="border-b border-line pb-5">
@@ -238,7 +252,7 @@ function ViceModsRow({ vice }: { vice: ReturnType<typeof useViceMods> }) {
           }
         >
           <p className="text-secondary text-fg-3">{t("library.mods.vice.confirm.note")}</p>
-          <Button size="sm" variant="ghost" className="-ms-3 mt-2 text-fg-3" onClick={() => void openUrl(v.download_page)}>
+          <Button size="sm" variant="ghost" className="-ms-3 mt-2 text-fg-3" onClick={() => openLink(v.download_page)}>
             {t("library.mods.vice.confirm.page")} <ArrowUpRight />
           </Button>
         </Dialog>
@@ -295,7 +309,7 @@ function ContributeLink({ url }: { url: string }) {
   const t = useT()
   if (!url) return null
   return (
-    <Button size="sm" variant="ghost" className="text-fg-3" onClick={() => void openUrl(url)}>
+    <Button size="sm" variant="ghost" className="text-fg-3" onClick={() => openLink(url)}>
       {t("library.mods.contribute")} <ArrowUpRight />
     </Button>
   )
@@ -467,16 +481,17 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
 
   return (
     <li className="flex flex-col overflow-hidden rounded-lg border border-line bg-fill-1 p-4">
-      {/* The feed's thumbnail: the repo's social preview or a README picture, shown whole. */}
-      {mod.thumbnail && !coverFailed && (
-        <img
-          src={mod.thumbnail}
-          alt=""
-          loading="lazy"
-          className="-mx-4 -mt-4 mb-4 aspect-[2/1] w-[calc(100%+2rem)] max-w-none border-b border-line bg-fill-2 object-contain"
-          onError={() => setCoverFailed(true)}
-        />
-      )}
+      {/* Every card has the same picture frame: the feed's thumbnail (the repo's social preview
+          or a README picture) filling it, or a plain panel with the mod's initial. */}
+      <div className="-mx-4 -mt-4 mb-4 aspect-[2/1] w-[calc(100%+2rem)] max-w-none overflow-hidden border-b border-line bg-fill-2">
+        {mod.thumbnail && !coverFailed ? (
+          <img src={mod.thumbnail} alt="" loading="lazy" className="size-full object-cover" onError={() => setCoverFailed(true)} />
+        ) : (
+          <div aria-hidden className="grid size-full place-items-center font-display text-[56px] font-semibold text-fg-4/60">
+            {name.slice(0, 1).toUpperCase()}
+          </div>
+        )}
+      </div>
       <div className="flex items-start gap-3">
         {mod.icon && !iconFailed ? (
           <img src={mod.icon} alt="" className="size-10 shrink-0 rounded-md bg-fill-2 object-cover" onError={() => setIconFailed(true)} />
@@ -496,26 +511,28 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
         </div>
       </div>
 
-      <p className="mt-3 line-clamp-2 text-secondary text-fg-2">{summary}</p>
-      {mod.installed && (
-        <p className="mt-2 flex items-center gap-1 text-caption text-ok">
-          <Check className="size-3.5" aria-hidden /> {t("library.mods.card.installed")}
-        </p>
-      )}
-      {needs.length > 0 && <p className="mt-2 text-caption text-fg-3">{t("library.mods.card.needs", { mods: formatList(needs) })}</p>}
+      {/* Two lines of summary and one status line on every card, so cards side by side line up. */}
+      <p className="mt-3 line-clamp-2 min-h-[2lh] text-secondary text-fg-2">{summary}</p>
+      <p className="mt-2 flex min-h-[1lh] items-center gap-1 truncate text-caption text-fg-3">
+        {mod.installed && (
+          <span className="flex items-center gap-1 text-ok">
+            <Check className="size-3.5" aria-hidden /> {t("library.mods.card.installed")}
+          </span>
+        )}
+        {mod.installed && needs.length > 0 && <span aria-hidden> · </span>}
+        {needs.length > 0 && <span className="truncate">{t("library.mods.card.needs", { mods: formatList(needs) })}</span>}
+      </p>
 
       {/* The feed does not say which builds load a mod. */}
       {mod.catalog !== "feed" && <div className="mt-4">
         <p className="text-caption text-fg-3">{t("library.mods.card.worksWith")}</p>
-        {runtimes.length === 0 ? (
-          <p className="mt-2 text-caption text-fg-4">{t("library.mods.card.noBuild")}</p>
-        ) : (
-          <ul className="mt-2 flex flex-wrap gap-2 text-caption">
-            {runtimes.map((r) => (
-              <RuntimeChip key={r.id} runtime={r} yours={hasRuntime(r, installed)} />
-            ))}
-          </ul>
-        )}
+        <ul className="mt-2 flex flex-wrap gap-2 text-caption">
+          {runtimes.length === 0 ? (
+            <li className="rounded-sm border border-line px-2 py-0.5 text-fg-4">{t("library.mods.card.noBuild")}</li>
+          ) : (
+            runtimes.map((r) => <RuntimeChip key={r.id} runtime={r} yours={hasRuntime(r, installed)} />)
+          )}
+        </ul>
       </div>}
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
@@ -542,7 +559,7 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
           </div>
         ) : (
           mod.source && (
-            <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => void openUrl(mod.source!)}>
+            <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => openLink(mod.source!)}>
               {t("library.mods.card.open")} <ArrowUpRight />
             </Button>
           )

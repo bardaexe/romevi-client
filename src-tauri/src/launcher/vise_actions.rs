@@ -65,6 +65,7 @@ impl App {
         let others = self.vise_others();
         let others: Vec<&Path> = others.iter().map(PathBuf::as_path).collect();
         view.state = vise::state(&dir, &store, &others, now());
+        view.managed = super::vicemods_manages_vise(&p, &dir, &others);
         if !view.state.on && view.state.blocker.is_none() && self.saved.ps_pads_on {
             view.state.blocker = Some(vise::Blocker::Pads);
         }
@@ -179,11 +180,11 @@ impl App {
 
     /// The reason VISE cannot be on for this build, if one stands: Vice Mods VI's own VISE, or
     /// the pad bridge (its setting, or its file in the folder).
-    fn vise_blocked(&self, dir: &Path) -> Option<String> {
+    fn vise_blocked(&self, p: &Project, dir: &Path) -> Option<String> {
         let others = self.vise_others();
         let mut dirs: Vec<&Path> = vec![dir];
         dirs.extend(others.iter().map(PathBuf::as_path));
-        let blocker = if vise::vice_mods_package(&dirs) {
+        let blocker = if super::vicemods_manages_vise(p, dir, &dirs[1..]) {
             vise::Blocker::ViceMods
         } else if self.saved.ps_pads_on || crate::pad_bridge::in_folder(dir) {
             vise::Blocker::Pads
@@ -238,7 +239,7 @@ impl App {
     /// Install VISE from its newest release.
     pub(super) fn vise_install(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir, store) = self.vise_ready(repo)?;
-        if let Some(why) = self.vise_blocked(&dir) {
+        if let Some(why) = self.vise_blocked(&p, &dir) {
             return Err(why);
         }
         let larp = is_larp(&p);
@@ -285,9 +286,9 @@ impl App {
     }
 
     pub(super) fn vise_set_on(&mut self, repo: &str, on: bool) -> Result<(), String> {
-        let (_, dir, store) = self.vise_ready(repo)?;
+        let (p, dir, store) = self.vise_ready(repo)?;
         if on {
-            if let Some(why) = self.vise_blocked(&dir) {
+            if let Some(why) = self.vise_blocked(&p, &dir) {
                 return Err(why);
             }
         }

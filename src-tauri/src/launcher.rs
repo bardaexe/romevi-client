@@ -1392,6 +1392,25 @@ pub(crate) fn slug(repo: &str) -> String {
     repo.replace('/', "_")
 }
 
+/// A build's id for Vice Mods VI (vicemods.json and its links): the project's folder name in
+/// lowercase, `[a-z0-9_.-]{1,64}`, the same across updates. A longer or odder one is hashed.
+pub(crate) fn vicemods_build_id(repo: &str) -> String {
+    let id = slug(repo).to_ascii_lowercase();
+    let plain = (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b));
+    if plain {
+        return id;
+    }
+    let hash = ring::digest::digest(&ring::digest::SHA256, project_key(repo).as_bytes());
+    let hex: String = hash.as_ref()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("b-{hex}")
+}
+
 #[derive(Serialize, Deserialize)]
 struct RustInstall {
     executable: Option<PathBuf>,
@@ -1493,6 +1512,20 @@ pub(crate) fn vise_store(repo: &str) -> PathBuf {
     target_dir(repo).join("vise")
 }
 
+/// Vice Mods VI manages script mods for `p`: the build is set up there (its status file), or
+/// vm6's VISE Menu package is in the program's folder or one of `others` (the game folder).
+/// The launcher's own VISE then stays out of that build, so the two never run together.
+pub(crate) fn vicemods_manages_vise(p: &Project, dir: &Path, others: &[&Path]) -> bool {
+    let mut dirs = vec![dir];
+    dirs.extend_from_slice(others);
+    crate::vise::vice_mods_package(&dirs)
+        || crate::vicemods_status::read().is_some_and(|status| {
+            status
+                .install_for(&vicemods_build_id(&p.repo), project_exe(p).ok().as_deref())
+                .is_some()
+        })
+}
+
 /// A build started through larp's launch profile.
 fn is_larp(p: &Project) -> bool {
     project_exe(p).is_ok_and(|exe| {
@@ -1511,6 +1544,12 @@ fn prepare_vise(job: &Arc<Mutex<Job>>, p: &Project, exe: &Path) {
     };
     let store = vise_store(&p.repo);
     if !store.join("record.json").is_file() {
+        return;
+    }
+    if vicemods_manages_vise(p, dir, &[]) {
+        job.lock().unwrap().log.push(
+            "VISE: this build is set up in Vice Mods VI, which manages its script mods; the launcher's VISE is left as it is.".into(),
+        );
         return;
     }
     if crate::vise::work().busy.is_some() {

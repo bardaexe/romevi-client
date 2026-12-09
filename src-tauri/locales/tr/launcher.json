@@ -441,7 +441,7 @@
   "VISE's files are not in this build's folder. Press Play once to put them back, or install VISE again.": "VISE dosyaları bu derlemenin klasöründe değil. Geri koymak için bir kez Oyna'ya basın ya da VISE'ı yeniden kurun.",
   "VISE's newest release on GitHub has no Windows bundle with a checksum list.": "VISE'ın GitHub'daki en yeni sürümünde sağlama toplamı listesi olan bir Windows paketi yok.",
   "VISE's own mouse and keyboard plugin is off for this larp build: larp reads mouse and keyboard itself, and with both the camera jitters.": "VISE'ın kendi fare ve klavye eklentisi bu larp derlemesi için kapalı: larp fareyi ve klavyeyi kendisi okur ve ikisi birlikte olunca kamera titrer.",
-  "Vice Mods VI's own VISE is installed for this game, and the two must not run together. Use VISE through Vice Mods VI, or remove its VISE package there first.": "Bu oyun için Vice Mods VI'ın kendi VISE'ı kurulu ve ikisi birlikte çalışmamalı. VISE'ı Vice Mods VI üzerinden kullanın ya da önce oradaki VISE paketini kaldırın.",
+  "Script mods for this build are managed in Vice Mods VI, so the launcher's VISE stays out of it: the two must not run together.": "Bu derlemenin betik modları Vice Mods VI'da yönetilir, bu yüzden başlatıcının VISE'ı devreye girmez: ikisi birlikte çalışmamalı.",
   "Wait for the VISE download to finish.": "VISE indirmesinin bitmesini bekleyin.",
   "Wait for the update check to finish.": "Güncelleme denetiminin bitmesini bekleyin.",
   "{name} could not be read: {error}. Nothing was installed.": "{name} okunamadı: {error}. Hiçbir şey kurulmadı.",

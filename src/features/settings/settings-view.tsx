@@ -19,7 +19,7 @@ import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
-import { openUrl, pickFile, pickFolder } from "@/lib/api"
+import { openLink, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { validProxy } from "@/lib/proxy"
 import { run, useStore } from "@/lib/store"
@@ -94,9 +94,9 @@ export function SettingsView() {
             {!["available", "downloaded", "checking", "downloading"].includes(u.state) && <Button size="sm" onClick={() => void run({ type: "check_update" })}>{t("settings.updates.check")}</Button>}
             {/* While GitHub limits the check, the releases page is the way to the update. */}
             {u.limited_until ? (
-              <Button size="sm" variant="primary" onClick={() => void openUrl(u.releases)}>{t("shell.update.page")}</Button>
+              <Button size="sm" variant="primary" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>
             ) : (
-              <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("settings.updates.notes")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("settings.updates.notes")}</Button>
             )}
           </Row>
           <Row label={t("settings.updates.warn")} hint={t("settings.updates.warnHint")}>
@@ -278,10 +278,10 @@ export function SettingsView() {
     about: () => (
       <Group>
         <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
-          <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
         </Row>
         <Row label={t("settings.about.basedOn")} hint={t("settings.about.license")}>
-          <Button size="sm" variant="ghost" onClick={() => void openUrl(snap.brand.source)}><ExternalLink /> {t("settings.about.source")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.source)}><ExternalLink /> {t("settings.about.source")}</Button>
         </Row>
         <Row label={t("settings.about.legal")} hint={t("settings.about.legalHint")}>
           <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "notice" })}>{t("common.read")}</Button>

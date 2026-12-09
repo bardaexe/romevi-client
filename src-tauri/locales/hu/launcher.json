@@ -441,7 +441,7 @@
   "VISE's files are not in this build's folder. Press Play once to put them back, or install VISE again.": "A VISE fájljai nincsenek ennek a buildnek a mappájában. Nyomd meg egyszer a Játék gombot a visszahelyezésükhöz, vagy telepítsd újra a VISE-t.",
   "VISE's newest release on GitHub has no Windows bundle with a checksum list.": "A VISE legújabb kiadásában a GitHubon nincs Windows-csomag ellenőrzőösszeg-listával.",
   "VISE's own mouse and keyboard plugin is off for this larp build: larp reads mouse and keyboard itself, and with both the camera jitters.": "A VISE saját egér- és billentyűzet-pluginje ki van kapcsolva ennél a larp-buildnél: a larp maga olvassa az egeret és a billentyűzetet, és ha mindkettő működik, a kamera remeg.",
-  "Vice Mods VI's own VISE is installed for this game, and the two must not run together. Use VISE through Vice Mods VI, or remove its VISE package there first.": "A Vice Mods VI saját VISE-ja telepítve van ehhez a játékhoz, és a kettő nem futhat együtt. Használd a VISE-t a Vice Mods VI-on keresztül, vagy előbb távolítsd el ott a VISE-csomagját.",
+  "Script mods for this build are managed in Vice Mods VI, so the launcher's VISE stays out of it: the two must not run together.": "Ennek a buildnek a szkript-modjait a Vice Mods VI kezeli, ezért az indító VISE-e kimarad belőle: a kettő nem futhat együtt.",
   "Wait for the VISE download to finish.": "Várd meg, amíg a VISE letöltése befejeződik.",
   "Wait for the update check to finish.": "Várd meg, amíg a frissítések keresése befejeződik.",
   "{name} could not be read: {error}. Nothing was installed.": "A(z) {name} nem olvasható: {error}. Semmi sem lett telepítve.",

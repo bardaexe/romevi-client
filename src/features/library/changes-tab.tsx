@@ -1,9 +1,8 @@
 import { useState } from "react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { isRtl, useLocale, useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { githubVersionLinks } from "@/lib/version-links"
@@ -17,7 +16,7 @@ export function ChangesTab({ project: p }: { project: Project }) {
   const [confirm, setConfirm] = useState(false)
   const links = p.kind === "git" && !p.listing.nuked ? githubVersionLinks(p.web_url, p.built, p.update) : null
   const value = (sha: string | null) => sha || t("library.details.versionUnknown")
-  const browse = (url: string) => void openUrl(url).catch((error) => toast.error(String(error)))
+  const browse = (url: string) => openLink(url)
   return (
     <section className="max-w-[760px] space-y-4">
       <h2 className="font-semibold">{t("library.tabs.changes")}</h2>

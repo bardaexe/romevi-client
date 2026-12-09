@@ -12,7 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
 import { assess, mainGpu, SORTS, sortLabel, withSpec } from "@/lib/compat"
-import { openUrl, platformName } from "@/lib/api"
+import { openLink, platformName } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
@@ -406,7 +406,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
         }
         // A taken-down project has nothing to install: its page on VIPortLive explains it. An installed copy still plays.
         if (p.listing.nuked && !p.installed) {
-          void openUrl(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
+          openLink(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
           return
         }
         setView("library")

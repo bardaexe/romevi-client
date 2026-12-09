@@ -116,8 +116,17 @@ const SHOTS = [
   { name: "mods-sample", platforms: ["windows", "macos"], query: "catalog=sample", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-offline", platforms: ["windows"], query: "catalog=offline", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-vicemods", platforms: ["windows"], query: "catalog=sample&vicemods=installed", run: `(await store()).setView("mods")`, wait: 2000 },
-  // The VISE section for the selected build: a newer VISE went in by itself, one mod has an update.
-  { name: "mods-vise", platforms: ["windows"], query: "catalog=sample&vise=update", run: `(await store()).setView("mods")`, wait: 2000 },
+  // The VISE page behind the Mods tab's last row: a newer VISE went in by itself, one mod has an update.
+  {
+    name: "mods-vise",
+    platforms: ["windows"],
+    query: "catalog=sample&vise=update",
+    run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
+      ;[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Script mods (VISE)"))?.click()`,
+    wait: 800,
+  },
+  // A build set up in Vice Mods VI: the last row only says its script mods are managed there.
+  { name: "mods-vise-managed", platforms: ["windows"], query: "catalog=sample&vise=managed", run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 2500)); document.querySelector("[aria-label='Script mods (VISE)']")?.scrollIntoView({ block: "end" })`, wait: 800 },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

@@ -272,23 +272,29 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
   line, and one `size="sm"` button on the right (Install, or Open Vice Mods). Off Windows the line says it runs on
   Windows only and there is no button. With the app and larp builds here, each build's `larp.exe` in mono with a
   copy button. Install asks first in a dialog (version, size, where it comes from, the SHA-256 check).
-- Under it, the VISE section (`src/features/library/vise-section.tsx`, `src-tauri/src/vise.rs` and `vise_mods.rs`;
-  mock `?vise=missing|installed|update`) for one build, chosen with a `Select` when several are installed: the same
-  flat row (title, one `text-secondary text-fg-3` line, a `border-line` rule below), Install `size="sm"`, or a ghost
-  icon Remove (asks first) and a `Switch`. Then the mods as flat rows (`divide-y divide-line border-y`): name
-  `text-body` (`text-fg-3` when off), `owner/repo` (opens its page) and the version mono in `text-caption`, a plain
-  "Update available: x" with a ghost Update (asks first), Remove, `Switch`. Then a ghost "Add a mod from GitHub": a
-  dialog with the repository field and the one line warning that .asi mods are programs; when several files fit,
-  the same dialog lists them as plain rows to pick. No badges; the update of VISE itself happens before Play and the
-  line says "Updated to x". Off Windows the line says VISE support comes later, with no button.
+- Last on the page, VISE as one drill-in row, *Script mods (VISE)* (`src/features/library/vise-section.tsx`,
+  `src-tauri/src/vise.rs` and `vise_mods.rs`; mock `?vise=missing|installed|update|managed`): label `text-body`, its
+  state in one `text-secondary text-fg-3` line, a `ChevronRight`, `border-y border-line`. On a build Vice Mods VI
+  manages (set up there per its status file, or vm6's VISE Menu package in the program or game folder) the line says
+  "Script mods for this build are managed in Vice Mods VI." and the launcher never installs, turns on or updates its
+  own VISE there; the row opens only to remove a launcher VISE still there, or to pick another build.
+- Behind it, the VISE page (a Back link) for one build, chosen with a `Select` when several are installed: title,
+  one line, Install `size="sm"`, or a ghost icon Remove (asks first) and a `Switch`. Then the mods as flat rows
+  (`divide-y divide-line border-y`): name `text-body` (`text-fg-3` when off), `owner/repo` (opens its page) and the
+  version mono in `text-caption`, a plain "Update available: x" with a ghost Update (asks first), Remove, `Switch`.
+  Then a ghost "Add a mod from GitHub": a dialog with the repository field and the one line warning that .asi mods
+  are programs; when several files fit, the same dialog lists them as plain rows to pick. No badges; the update of
+  VISE itself happens before Play and the line says "Updated to x". Off Windows the line says VISE support comes
+  later, with no button.
 - Vice Mods VI's mods (`catalog: "vicemods"`) come after ViL-mods' and before the feed's, with "Works with" its
   loaders (larp, Darner, ReVIctory). With the app installed, the card's actions are Install and Open in Vice Mods
   (`vicemods://` links); without it, Open page (vicemods6.com).
-- Card: icon 40 px `rounded-md` (or the name's initial on `bg-fill-3`), name `text-body
-  font-semibold`, version mono `text-caption text-fg-4`, authors, a two-line summary
-  `text-secondary text-fg-2`, "Works with" runtime chips, then the meta line and "Open page".
-- A feed card's icon is the author's GitHub picture; with a thumbnail, the card opens with it as a
-  2:1 cover above the icon (`object-contain` on `bg-fill-2`, a `border-line` rule below).
+- Card: every card has the same frame, so cards side by side line up: a 2:1 picture on top (the thumbnail,
+  `object-cover`, or the name's initial on `bg-fill-2`, a `border-line` rule below), icon 40 px `rounded-md` (or the
+  initial on `bg-fill-3`), name `text-body font-semibold`, version mono `text-caption text-fg-4`, authors, a summary
+  of always two lines `text-secondary text-fg-2`, one status line (Installed, Needs x; blank when neither),
+  "Works with" runtime chips (a "No build loads it yet" chip when none), then the meta line and the action.
+- A feed card's icon is the author's GitHub picture.
 - A feed card has no "Works with" (the feed doesn't say); its meta line starts with the grade
   ("Grade A", `font-medium text-fg-2`, tooltip on what the grade means). Builds in the feed are
   not shown: they are on the Builds page.
@@ -302,6 +308,7 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 ![Mods, offline](design/screens/mods-offline-windows.png)
 ![Mods, Vice Mods VI installed](design/screens/mods-vicemods-windows.png)
 ![Mods, VISE with an update](design/screens/mods-vise-windows.png)
+![Mods, a build Vice Mods VI manages](design/screens/mods-vise-managed-windows.png)
 
 ### Settings
 

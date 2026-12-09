@@ -393,7 +393,7 @@ fn blocker_before_install(dir: &Path) -> Option<Blocker> {
 pub(crate) fn blocker_text(blocker: Blocker) -> &'static str {
     match blocker {
         Blocker::ViceMods => msg_str!(
-            "Vice Mods VI's own VISE is installed for this game, and the two must not run together. Use VISE through Vice Mods VI, or remove its VISE package there first."
+            "Script mods for this build are managed in Vice Mods VI, so the launcher's VISE stays out of it: the two must not run together."
         ),
         Blocker::Pads => msg_str!(
             "PS4/PS5 controllers (Settings) puts a file named xinput1_4.dll beside this build's program, and VISE needs that name. Turn PS4/PS5 controllers off first."
@@ -1072,6 +1072,9 @@ pub(crate) struct View {
     pub state: State,
     /// Why VISE is not offered for this build, in words.
     pub blocked: Option<String>,
+    /// Vice Mods VI manages this build's script mods (it is set up there, or vm6's VISE Menu
+    /// package is in its folders): the section shows one line instead of VISE.
+    pub managed: bool,
     /// The newest release, when it is newer than the installed one (or to install).
     pub latest: Option<String>,
     pub busy: Option<String>,

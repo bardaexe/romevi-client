@@ -84,6 +84,8 @@ export default {
     },
     "vise": {
       "title": "VISE",
+      "row": "Betik modları (VISE)",
+      "managed": "Bu derlemenin betik modları Vice Mods VI'da yönetilir.",
       "laterOs": "Bu sistemde VISE desteği daha sonra gelecek. Şimdilik Windows'ta çalışıyor.",
       "noBuild": "Önce bir sürüm yükle: VISE onun programının yanına gider.",
       "build": "Sürüm",

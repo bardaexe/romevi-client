@@ -89,6 +89,8 @@ export default {
     },
     vise: {
       title: "VISE",
+      row: "مادهای اسکریپتی (VISE)",
+      managed: "مادهای اسکریپتی این بیلد در Vice Mods VI مدیریت می‌شوند.",
       laterOs: "پشتیبانی VISE در این سیستم بعداً می‌آید. فعلاً روی Windows کار می‌کند.",
       noBuild: "اول یک بیلد نصب کنید: VISE کنار برنامهٔ آن قرار می‌گیرد.",
       build: "بیلد",

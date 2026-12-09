@@ -84,6 +84,8 @@ export default {
     },
     vise: {
       title: "VISE",
+      row: "Szkript-modok (VISE)",
+      managed: "Ennek a buildnek a szkript-modjait a Vice Mods VI kezeli.",
       laterOs: "A VISE később érkezik erre a rendszerre. Egyelőre Windowson fut.",
       noBuild: "Előbb telepíts egy buildet: a VISE a programja mellé kerül.",
       build: "Build",

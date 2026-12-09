@@ -19,44 +19,53 @@ pub(super) fn hide_window(c: &mut Command) {
     c.creation_flags(CREATE_NO_WINDOW);
 }
 
-/// Opens a web link in the default browser with ShellExecuteW, the way the shell opens one.
+/// Opens a web link in the default browser with ShellExecuteExW, the way the shell opens one.
 /// `explorer.exe <link>` took a link it could not read as one (a long one, say) for a folder
 /// and opened Documents (issue #104). The call runs on its own thread, set up for COM as
-/// ShellExecute asks, and waits for the answer.
+/// ShellExecute asks, and waits for the answer. `SEE_MASK_NOASYNC`: the thread ends (and
+/// COM with it) right after the call, so a browser reached through DDE or a COM handler
+/// (`ddeexec`, `DelegateExecute`) must be started before it returns, or the shell drops the
+/// request and nothing opens. The browser may also come to the front: the launcher is the
+/// foreground window when the player clicks.
 pub(super) fn open_url(url: &str) -> Result<(), String> {
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     };
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, SW_SHOWNORMAL};
+    const ASFW_ANY: u32 = u32::MAX;
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (verb, file) = (wide("open"), wide(url));
     std::thread::spawn(move || {
-        // SAFETY: both strings are NUL-terminated and outlive the call; COM is set up and
-        // torn down on this thread alone.
-        let code = unsafe {
+        // SAFETY: both strings are NUL-terminated and outlive the call; the info struct is
+        // zeroed and sized as the API asks; COM is set up and torn down on this thread alone.
+        unsafe {
             let com = CoInitializeEx(
                 std::ptr::null(),
                 (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
             );
-            let result = ShellExecuteW(
-                std::ptr::null_mut(),
-                verb.as_ptr(),
-                file.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                SW_SHOWNORMAL,
-            ) as isize;
+            AllowSetForegroundWindow(ASFW_ANY);
+            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.lpVerb = verb.as_ptr();
+            info.lpFile = file.as_ptr();
+            info.nShow = SW_SHOWNORMAL;
+            let opened = ShellExecuteExW(&mut info) != 0;
+            let code = info.hInstApp as isize;
             if com >= 0 {
                 CoUninitialize();
             }
-            result
-        };
-        // Above 32 is success; the rest are error codes.
-        if code > 32 {
-            Ok(())
-        } else {
-            Err(format!("ShellExecute error {code}"))
+            if opened {
+                Ok(())
+            } else {
+                Err(format!(
+                    "ShellExecuteEx error {code} ({})",
+                    std::io::Error::last_os_error()
+                ))
+            }
         }
     })
     .join()

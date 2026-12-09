@@ -133,23 +133,25 @@ export async function copyText(text: string) {
 }
 
 /**
- * Opens a web link: the opener plugin, then the launcher itself (the system's
- * shell opens the default browser).
- * Throws only when both fail, so the caller can say so.
+ * Opens a web link in the player's browser through the launcher (launcher/actions.rs `open_link`:
+ * https links only, the system's own way of opening one). The opener plugin is not asked: its
+ * permission has no URL scope, so it refused every link and each click went the long way round.
+ * Throws when the link could not be opened, so the caller can say so (`openLink` does).
  */
 export async function openUrl(url: string) {
   if (inTauri) {
-    try {
-      const { openUrl } = await import("@tauri-apps/plugin-opener")
-      await openUrl(url)
-      return
-    } catch {
-      const { invoke } = await import("@tauri-apps/api/core")
-      await invoke("act", { action: { type: "open_link", url } })
-      return
-    }
+    const { invoke } = await import("@tauri-apps/api/core")
+    await invoke("act", { action: { type: "open_link", url } })
+    return
   }
   window.open(url, "_blank", "noopener")
+}
+
+/** Opens a web link and tells the player when it could not be opened (a toast), never silently. */
+export function openLink(url: string) {
+  openUrl(url).catch((error) => {
+    void import("sonner").then(({ toast }) => toast.error(String(error)))
+  })
 }
 
 /** A local picture as the window can load it. */

@@ -9,7 +9,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
-import { copyText, openUrl, pickFolder } from "@/lib/api"
+import { copyText, openLink, pickFolder } from "@/lib/api"
 import { useBackdrop } from "@/lib/backdrops"
 import { fps, gpuText, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
@@ -200,7 +200,7 @@ function CommunityLink() {
         data-shown={shown}
         onClick={(e) => {
           e.preventDefault()
-          void openUrl(FLUXER_INVITE).catch((error) => toast.error(String(error)))
+          openLink(FLUXER_INVITE)
         }}
         onPointerEnter={() => setStirred(true)}
         onPointerLeave={() => setStirred(false)}
@@ -593,7 +593,7 @@ function Kebab({ project: p }: { project: Project }) {
         )}
         {p.web_url && !screenshot && (
           <>
-            <MenuItem onSelect={() => void openUrl(p.web_url!).catch((e) => toast.error(String(e)))}>
+            <MenuItem onSelect={() => openLink(p.web_url!)}>
               <ExternalLink /> {t("library.hero.openRepo")}
             </MenuItem>
             <MenuItem onSelect={() => copyText(p.web_url!).then(() => toast.success(t("library.menu.linkCopied"))).catch((e) => toast.error(String(e)))}>

@@ -83,6 +83,8 @@ export default {
     },
     vise: {
       title: "VISE",
+      row: "Mody skryptowe (VISE)",
+      managed: "Mody skryptowe tego buildu są zarządzane w Vice Mods VI.",
       laterOs: "Obsługa VISE w tym systemie pojawi się później. Na razie działa w Windows.",
       noBuild: "Najpierw zainstaluj build: VISE trafia obok jego programu.",
       build: "Build",

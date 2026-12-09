@@ -90,6 +90,8 @@ export default {
     },
     vise: {
       title: "VISE",
+      row: "Mods de scripts (VISE)",
+      managed: "Les mods de scripts de cette build sont gérés dans Vice Mods VI.",
       laterOs: "VISE arrivera plus tard sur ce système. Pour l'instant, il fonctionne sous Windows.",
       noBuild: "Installez d'abord une build : VISE se place à côté de son programme.",
       build: "Build",

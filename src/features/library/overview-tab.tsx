@@ -5,7 +5,7 @@ import { ClassPicker, CommunityDetails, CommunityFinePrint, CommunityLevel, Comm
 import { fps } from "@/features/bench/format"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
@@ -67,7 +67,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
           {p.kind === "git" && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
-                <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => void openUrl(p.web_url!)}>
+                <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => openLink(p.web_url!)}>
                   <ExternalLink />
                 </Button>
               )}

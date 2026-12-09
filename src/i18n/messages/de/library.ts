@@ -84,6 +84,8 @@ export default {
     },
     "vise": {
       "title": "VISE",
+      "row": "Skript-Mods (VISE)",
+      "managed": "Skript-Mods für diesen Build werden in Vice Mods VI verwaltet.",
       "laterOs": "VISE kommt auf diesem System später. Vorerst läuft es unter Windows.",
       "noBuild": "Installiere zuerst einen Build: VISE kommt neben sein Programm.",
       "build": "Build",

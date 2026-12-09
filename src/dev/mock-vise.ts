@@ -1,6 +1,6 @@
 // The Mods page's VISE section (src-tauri/src/vise.rs, `vise` and its actions) in the browser mock.
 // ?vise=missing (the default: not installed) · installed (VISE on, two mods) · update (a newer VISE
-// went in by itself, and one mod has an update). Off Windows the section says VISE comes later.
+// went in by itself, and one mod has an update) · managed (the build is set up in Vice Mods VI). Off Windows the section says VISE comes later.
 
 import type { Action, ViseMod, ViseView } from "@/lib/types"
 
@@ -63,6 +63,7 @@ export function mockVise(a: Action, param: string | null, platform: string, buil
       updated_from: null,
       mnk_off: false,
       blocked: null,
+      managed: false,
       latest: "0.3.2",
       busy: null,
       error: null,
@@ -89,6 +90,8 @@ export function mockVise(a: Action, param: string | null, platform: string, buil
       notice: v.notice,
       choose: v.choose,
       mods: v.installed ? v.mods : [],
+      // ?vise=managed: the build is set up in Vice Mods VI, which manages its script mods.
+      managed: param === "managed",
     }
   }
   if (!("repo" in a) || typeof a.repo !== "string") return null

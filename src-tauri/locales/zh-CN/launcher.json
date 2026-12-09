@@ -441,7 +441,7 @@
   "VISE's files are not in this build's folder. Press Play once to put them back, or install VISE again.": "此构建的文件夹中没有 VISE 的文件。按一次“开始游戏”即可放回，或重新安装 VISE。",
   "VISE's newest release on GitHub has no Windows bundle with a checksum list.": "GitHub 上 VISE 的最新发行版中没有带校验和列表的 Windows 包。",
   "VISE's own mouse and keyboard plugin is off for this larp build: larp reads mouse and keyboard itself, and with both the camera jitters.": "此 larp 构建已关闭 VISE 自带的鼠标和键盘插件：larp 会自行读取鼠标和键盘，两者同时启用会导致镜头抖动。",
-  "Vice Mods VI's own VISE is installed for this game, and the two must not run together. Use VISE through Vice Mods VI, or remove its VISE package there first.": "此游戏已安装 Vice Mods VI 自带的 VISE，两者不能同时运行。请通过 Vice Mods VI 使用 VISE，或先在那里移除其 VISE 包。",
+  "Script mods for this build are managed in Vice Mods VI, so the launcher's VISE stays out of it: the two must not run together.": "此版本的脚本模组由 Vice Mods VI 管理，因此启动器的 VISE 不会介入：两者不能同时运行。",
   "Wait for the VISE download to finish.": "请等待 VISE 下载完成。",
   "Wait for the update check to finish.": "请等待更新检查完成。",
   "{name} could not be read: {error}. Nothing was installed.": "无法读取 {name}：{error}。未安装任何文件。",

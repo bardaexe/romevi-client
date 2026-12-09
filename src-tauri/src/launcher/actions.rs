@@ -2532,13 +2532,36 @@ fn known_responsibility(id: &str) -> Option<&'static str> {
 /// Opens an https link in the player's browser. Only plain https links are accepted, and no shell
 /// is involved: the link is passed to Explorer as one argument.
 fn open_link(url: &str) -> Result<(), String> {
-    let plain = url.len() <= 2048
-        && url.starts_with("https://")
-        && !url.chars().any(|c| c.is_control() || c.is_whitespace());
-    if !plain {
+    if !plain_link(url) {
         return Err(msg_str!("Only https links can be opened from the launcher.").into());
     }
     crate::platform::open_url(url)
+}
+
+/// A link the launcher opens: https, at most 2048 characters, no spaces or control characters.
+fn plain_link(url: &str) -> bool {
+    url.len() <= 2048
+        && url.starts_with("https://")
+        && url.len() > "https://".len()
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+#[cfg(test)]
+mod open_link_tests {
+    use super::plain_link;
+
+    #[test]
+    fn only_plain_https_links_open() {
+        assert!(plain_link("https://vicemods6.com/mods/maksim-mods/menyoo"));
+        assert!(plain_link("https://github.com/boykopovar/AnyPS5"));
+        assert!(!plain_link("http://example.com"));
+        assert!(!plain_link("https://"));
+        assert!(!plain_link("https://a b"));
+        assert!(!plain_link("https://a\tb"));
+        assert!(!plain_link("file:///C:/Windows"));
+        assert!(!plain_link("vicemods://play"));
+        assert!(!plain_link(&format!("https://{}", "a".repeat(2048))));
+    }
 }
 
 /// VIctory-NVIDIA loads its mods with LoadLibrary: there is a mods folder on Windows only.
