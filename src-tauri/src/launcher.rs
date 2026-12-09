@@ -4055,6 +4055,8 @@ fn install(
             free_bytes: None,
             gpu: l.gpu_vendor,
             hardware: Some(&l.hardware),
+            // No game output is read here.
+            commit_fix: diagnose::CommitFix::default(),
         };
         for finding in diagnose::preflight_with_permissions(&check, !updating || l.save_protection)
         {
@@ -8765,6 +8767,11 @@ fn run_fixes(
         free_bytes: all.then(|| free_bytes(&ws)).flatten(),
         gpu: l.gpu_vendor,
         hardware: Some(&l.hardware),
+        commit_fix: if last_log.is_empty() {
+            diagnose::CommitFix::default()
+        } else {
+            commit_fix_reach(p, l)
+        },
     };
     let findings = diagnose::preflight(&check);
     if findings.is_empty() {
@@ -9089,6 +9096,151 @@ fn starts_native(exe: &Path, l: &Launch) -> bool {
     victory_help(exe, "play")
         .filter(|help| has_native_play(help))
         .is_some_and(|help| native_nvidia_args(l, &help).is_ok())
+}
+
+/// What Fix and verify's commit fix (Series S and the memory saver) reaches when [`play`] starts
+/// `p`, so the advice after a crash names only that (#444): Darner was told about VIctory-NVIDIA.
+fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
+    if p.runs_standalone() {
+        match standalone_start(p, l) {
+            // Started bare: neither the console nor the switches are given.
+            (false, None) => return diagnose::CommitFix::Nothing,
+            (false, Some(start_fixes::RunCli::GameDir { console, .. })) => {
+                return if console {
+                    diagnose::CommitFix::SeriesS
+                } else {
+                    diagnose::CommitFix::Nothing
+                };
+            }
+            _ => {}
+        }
+    }
+    let Ok(exe) = project_exe(p) else {
+        return diagnose::CommitFix::default();
+    };
+    commit_fix_for(
+        &p.repo,
+        &exe,
+        crate::launch_profile::for_program(&exe).is_some(),
+        || starts_native(&exe, l),
+    )
+}
+
+/// [`commit_fix_reach`] for a program started with VIctory's `run` or `play`, or a launch
+/// profile's (`profile`). `native`: whether it goes through VIctory-NVIDIA's own `play`.
+fn commit_fix_for(
+    repo: &str,
+    exe: &Path,
+    profile: bool,
+    native: impl FnOnce() -> bool,
+) -> diagnose::CommitFix {
+    let stem = exe
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    // A profile passes only its own prefix's switches (larp: `LARP_`), never the memory saver's.
+    if profile {
+        return diagnose::CommitFix::SeriesS;
+    }
+    match crate::vicemods_bridge::runtime_of(repo, exe) {
+        "cnf-larp" => diagnose::CommitFix::SeriesS,
+        // Through `play` or `run`, it is given the two pipeline workers ([`run_memory_switches`]).
+        "darner" => diagnose::CommitFix::Darner,
+        // ReVIctory reads `VICTORY_PIPELINE_WORKERS` but none of the memory saver's switches,
+        // and Vesper only its own `VESPER_` ones (monte-alt/vesper README): both get Series S.
+        "revictory" => diagnose::CommitFix::SeriesS,
+        _ if stem == "vesper" => diagnose::CommitFix::SeriesS,
+        _ if native() => diagnose::CommitFix::VictoryNvidia,
+        _ => diagnose::CommitFix::Run,
+    }
+}
+
+#[test]
+fn the_commit_fix_is_told_per_runtime() {
+    use diagnose::CommitFix;
+    let reach = |repo: &str, exe: &str, profile: bool, native: bool| {
+        commit_fix_for(repo, Path::new(exe), profile, || native)
+    };
+    // #444: JustCity is Darner, through its own `play` or through `run`.
+    assert_eq!(
+        reach("JustNowaa/JustCity", "C:/t/darner.exe", false, true),
+        CommitFix::Darner
+    );
+    assert_eq!(
+        reach("JustNowaa/JustCity", "C:/t/darner.exe", false, false),
+        CommitFix::Darner
+    );
+    assert_eq!(
+        reach("x/VIctory-NVIDIA", "C:/t/victory.exe", false, true),
+        CommitFix::VictoryNvidia
+    );
+    assert_eq!(
+        reach("x/VIctory-LITE", "C:/t/victory.exe", false, false),
+        CommitFix::Run
+    );
+    assert_eq!(
+        reach("larpcity/larp", "C:/t/larp.exe", true, false),
+        CommitFix::SeriesS
+    );
+    assert_eq!(
+        reach("ReTerryDavis/ReVIctory", "C:/t/victory.exe", false, false),
+        CommitFix::SeriesS
+    );
+    assert_eq!(
+        reach("monte-alt/vesper", "C:/t/vesper.exe", false, false),
+        CommitFix::SeriesS
+    );
+}
+
+/// The memory saver's switches a `run` start of `exe` is given beside its Launch options lines:
+/// Darner's pipeline workers, as its own `play` is given them ([`native_memory_switches`]).
+/// Darner reads each `VICTORY_` name as its `DARNER_` one (JustNowaa/JustCity
+/// `crates/darner-core/src/renamed.rs`), and `DARNER_PIPELINE_WORKERS` sets how many workers
+/// make pipelines (`crates/darner-gpu/src/pipeline/make.rs`); its `docs/rig-launcher.md` lowers
+/// them to 2 when Windows' commit runs short. Other builds: none.
+fn run_memory_switches(
+    repo: &str,
+    exe: &Path,
+    memory: MemorySaver,
+) -> &'static [(&'static str, &'static str)] {
+    if crate::vicemods_bridge::runtime_of(repo, exe) == "darner" {
+        native_memory_switches(memory)
+    } else {
+        &[]
+    }
+}
+
+#[test]
+fn darner_started_with_run_gets_the_pipeline_workers() {
+    let darner = Path::new("C:/t/darner.exe");
+    assert_eq!(
+        run_memory_switches("JustNowaa/JustCity", darner, MemorySaver::Light),
+        [("VICTORY_PIPELINE_WORKERS", "2")]
+    );
+    assert!(run_memory_switches("JustNowaa/JustCity", darner, MemorySaver::Normal).is_empty());
+    assert!(run_memory_switches(
+        "x/VIctory-LITE",
+        Path::new("C:/t/victory.exe"),
+        MemorySaver::Light
+    )
+    .is_empty());
+    // A player's own line wins: Launch options are set after these.
+    let root = std::env::temp_dir();
+    let mut launch = test_launch(root.clone());
+    launch.graphics.memory = MemorySaver::Light;
+    launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
+    let mut command = Command::new(darner);
+    for (key, value) in run_memory_switches("JustNowaa/JustCity", darner, launch.graphics.memory) {
+        command.env(key, value);
+    }
+    victory_env(&mut command, &test_project(), &launch);
+    let workers = command
+        .get_envs()
+        .find(|(key, _)| *key == "VICTORY_PIPELINE_WORKERS")
+        .and_then(|(_, value)| value)
+        .map(|value| value.to_string_lossy().into_owned());
+    assert_eq!(workers.as_deref(), Some("4"));
 }
 
 /// The switches a start sends, as the checks read them: the player's and the fixes' lines,
@@ -9802,6 +9954,10 @@ fn play(
         }
         // The player's own: more `run` flags, and after `--` the game's.
         command.args(&l.args);
+        // Before the Launch options lines, which win (victory_env).
+        for (key, value) in run_memory_switches(&p.repo, &exe, l.graphics.memory) {
+            command.env(key, value);
+        }
         victory_env(&mut command, p, l);
         command
     };
@@ -10148,7 +10304,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
         script_switches: l.script_switches,
         agility_in_place: project_exe(p)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
-        native_play: project_exe(p).is_ok_and(|exe| starts_native(&exe, l)),
+        commit_fix: commit_fix_reach(p, l),
         larp: project_exe(p).is_ok_and(|exe| {
             crate::launch_profile::for_program(&exe).is_some_and(|pr| pr.id == "larp")
         }),
