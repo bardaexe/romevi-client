@@ -545,13 +545,9 @@ pub(crate) enum Action {
         repo: String,
         look: String,
     },
-    /// The Mods page: the mod catalog (mod_catalog.rs), asked for again when `refresh`.
-    ModCatalog {
-        #[serde(default)]
-        refresh: bool,
-    },
-    /// The Mods page's Vice Mods VI row (vice_mods.rs): installed or not, the setup offered,
-    /// the larp builds to choose in it. The release list is asked for again when `refresh`.
+    /// The Mods tab (vice_mods.rs): Vice Mods VI installed or not, the setup offered, where the
+    /// player stands with it, and the installed builds with their presets. The release list is
+    /// asked for again when `refresh`.
     ViceMods {
         #[serde(default)]
         refresh: bool,
@@ -561,13 +557,15 @@ pub(crate) enum Action {
     ViceModsInstall,
     /// Opens Vice Mods VI.
     ViceModsOpen,
-    /// Opens a mod of Vice Mods' catalog in the app: `kind` "mod" (its page) or "install" (its
-    /// install dialog, which asks the player), `mod_ref` its `owner/slug`.
-    ViceModsLink {
-        kind: String,
-        mod_ref: String,
+    /// Sends a `vicemods://` link (vicemods_bridge.rs `Link`): detection, a preset, a new preset.
+    ViceModsSend {
+        link: crate::vicemods_bridge::Link,
+    },
+    /// The Vice Mods VI preset `repo` plays with; None plays clean.
+    ViceModsPreset {
+        repo: String,
         #[serde(default)]
-        version: Option<String>,
+        preset: Option<String>,
     },
     ExportSave {
         source: String,
@@ -810,6 +808,10 @@ impl App {
                 let p = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                // A Vice Mods VI preset while signed out: the sign-in step, not a failed start.
+                if self.vicemods_needs_sign_in(&p) {
+                    return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
                 }
                 let launch = self.saved.project_launch.get(&project_key(&p.repo));
                 match PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch) {
@@ -1896,40 +1898,11 @@ impl App {
                 self.reshade_set_look(&repo, &look)?;
                 Value::Null
             }
-            Action::ModCatalog { refresh } => {
-                // The DLLs in VIctory-NVIDIA's mods folder, on or off, to mark what is there.
-                let installed: Vec<String> = crate::mods::folder()
-                    .map(|dir| {
-                        crate::mods::list(&dir)
-                            .into_iter()
-                            .map(|m| m.file)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                // The Builds page's projects: a build in the mod feed is not listed as a mod.
-                let builds: Vec<String> = self.all_projects().into_iter().map(|p| p.repo).collect();
-                let ctx = self.ctx.clone();
-                let mut view = crate::mod_catalog::view(
-                    &workspace().join("mod-catalog"),
-                    refresh,
-                    &installed,
-                    &builds,
-                    move || ctx.request_repaint(),
-                );
-                // Then Vice Mods VI's catalog, the mod loader of larp, Darner and ReVIctory.
-                let ctx = self.ctx.clone();
-                crate::vice_mods::extend_catalog(
-                    &mut view,
-                    &workspace().join("mod-catalog"),
-                    refresh,
-                    &self.vice_mods_builds(),
-                    move || ctx.request_repaint(),
-                );
-                serde_json::to_value(view).map_err(|error| error.to_string())?
-            }
             Action::ViceMods { refresh } => {
                 let ctx = self.ctx.clone();
-                let view = crate::vice_mods::view(refresh, &self.vice_mods_builds(), move || {
+                let status = crate::vicemods_status::cached();
+                let builds = self.vicemods_build_views(status.as_deref());
+                let view = crate::vice_mods::view(refresh, builds, status.as_deref(), move || {
                     ctx.request_repaint()
                 });
                 serde_json::to_value(view).map_err(|error| error.to_string())?
@@ -1946,12 +1919,12 @@ impl App {
                 crate::vice_mods::open_app()?;
                 Value::Null
             }
-            Action::ViceModsLink {
-                kind,
-                mod_ref,
-                version,
-            } => {
-                crate::vice_mods::open_link(&kind, &mod_ref, version.as_deref())?;
+            Action::ViceModsSend { link } => {
+                self.send_vicemods_link(&link)?;
+                Value::Null
+            }
+            Action::ViceModsPreset { repo, preset } => {
+                self.set_vicemods_preset(&repo, preset)?;
                 Value::Null
             }
             Action::ExportSave { source, path } => {
@@ -2437,13 +2410,36 @@ fn known_responsibility(id: &str) -> Option<&'static str> {
 /// Opens an https link in the player's browser. Only plain https links are accepted, and no shell
 /// is involved: the link is passed to Explorer as one argument.
 fn open_link(url: &str) -> Result<(), String> {
-    let plain = url.len() <= 2048
-        && url.starts_with("https://")
-        && !url.chars().any(|c| c.is_control() || c.is_whitespace());
-    if !plain {
+    if !plain_link(url) {
         return Err(msg_str!("Only https links can be opened from the launcher.").into());
     }
     crate::platform::open_url(url)
+}
+
+/// A link the launcher opens: https, at most 2048 characters, no spaces or control characters.
+fn plain_link(url: &str) -> bool {
+    url.len() <= 2048
+        && url.starts_with("https://")
+        && url.len() > "https://".len()
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+#[cfg(test)]
+mod open_link_tests {
+    use super::plain_link;
+
+    #[test]
+    fn only_plain_https_links_open() {
+        assert!(plain_link("https://vicemods6.com/mods/maksim-mods/menyoo"));
+        assert!(plain_link("https://github.com/boykopovar/AnyPS5"));
+        assert!(!plain_link("http://example.com"));
+        assert!(!plain_link("https://"));
+        assert!(!plain_link("https://a b"));
+        assert!(!plain_link("https://a\tb"));
+        assert!(!plain_link("file:///C:/Windows"));
+        assert!(!plain_link("vicemods://play"));
+        assert!(!plain_link(&format!("https://{}", "a".repeat(2048))));
+    }
 }
 
 /// VIctory-NVIDIA loads its mods with LoadLibrary: there is a mods folder on Windows only.

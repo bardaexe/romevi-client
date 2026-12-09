@@ -6,7 +6,7 @@
 use crate::launcher::Saved;
 use std::path::PathBuf;
 
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     crate::brand::roaming_base().join(crate::brand::FOLDER)
 }
 

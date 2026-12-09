@@ -1,5 +1,5 @@
-//! Vice Mods VI (vicemods6.com, github.com/figa-0/vicemods6-app): the mod loader the Mods page
-//! hands mods to. Its `.vmod` packages (`vicemod.json`, schema 3, github.com/figa-0/vm6-mod)
+//! Vice Mods VI (vicemods6.com, github.com/figa-0/vicemods6-app): the mod manager the Mods tab
+//! chooses presets in (vicemods_bridge.rs). Its `.vmod` packages (`vicemod.json`, schema 3, github.com/figa-0/vm6-mod)
 //! are installed, deployed into the game folder and started by that app; the launcher never
 //! deploys or changes them (the app keeps a journal of the files it owns).
 //!
@@ -12,73 +12,36 @@
 //!   (`api.vicemods6.com/v1/app/releases`, with its size and SHA-256), downloaded from Vice Mods'
 //!   own host only, checked, and started once the player agreed in the window. Without an
 //!   answer the window opens the download page instead. Nothing of it is hosted by the launcher.
-//! - Links ([`link`]): `vicemods://mod/{owner}/{slug}` and
-//!   `vicemods://install/{owner}/{slug}[@version]`, built only from parts that pass the app's
-//!   own grammar, so a link the app would refuse is never sent. The app asks the player before
-//!   it installs anything.
-//! - The catalog ([`extend_catalog`]): the app's public catalog (`/v1/mods`, no sign-in), each
-//!   mod's latest version read for the mod loaders it needs, shown on the Mods page with the
-//!   builds that load it. Read in the background, at most every hour, kept on disk for offline.
-//!
-//! Adapted from figa-0/vicemods6-app `app/src-tauri/src/deeplink.rs` and
-//! `app/src-tauri/src/backend/util.rs` (the link grammar), with the owner's permission.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::mod_catalog::{Author, CatalogView, ModCard, RuntimeCard};
-
-/// The website and its download page (the fallback when the release list gives no setup).
-const SITE: &str = "https://vicemods6.com";
+/// The website's download page (the fallback when the release list gives no setup).
 pub(crate) const DOWNLOAD_PAGE: &str = "https://vicemods6.com/download";
-/// The app's public API: its release list and its catalog.
+/// The app's public API: its release list.
 const API: &str = "https://api.vicemods6.com";
 /// The hosts a setup is downloaded from: Vice Mods' own.
 const INSTALLER_HOSTS: &[&str] = &["cdn.vicemods6.com", "dl.vicemods6.com"];
 /// The largest setup taken (0.2.10's is 14 MB).
 const INSTALLER_LIMIT: u64 = 300 * 1024 * 1024;
-/// Where the app's pictures are (the window's img-src allows this path only).
-const MEDIA: &str = "https://api.vicemods6.com/media/";
 /// The product name, which names its folder and its uninstall key.
 const PRODUCT: &str = "Vice Mods VI";
+/// The program the setup installs in the product's folder.
+const PROGRAM: &str = "vm-app.exe";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vice Mods VI";
 const SCHEME_KEY: &str = r"Software\Classes\vicemods\shell\open\command";
-/// The release list and the catalog are asked for again at most this often on their own.
+/// The release list is asked for again at most this often on its own.
 const REFRESH: Duration = Duration::from_secs(3600);
 /// After a request that got no answer, it is asked for again this much later.
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// The largest answer read from the API.
 const ANSWER_LIMIT: u64 = 4_000_000;
-/// The catalog's pages read at most, and its mods kept at most.
-const MAX_PAGES: usize = 10;
-const MAX_MODS: usize = 300;
 
-// --- Links ----------------------------------------------------------------------------------
-
-/// `^[a-z0-9][a-z0-9-]{min-1,max-1}$`, the app's handle and slug grammar.
-fn is_slugish(s: &str, min: usize, max: usize) -> bool {
-    let b = s.as_bytes();
-    (min..=max).contains(&b.len())
-        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
-        && b.iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
-}
-
-/// An owner (a user's or an organisation's handle): 2 to 39 characters.
-pub(crate) fn is_handle(s: &str) -> bool {
-    is_slugish(s, 2, 39)
-}
-
-/// A mod's slug: 2 to 63 characters.
-pub(crate) fn is_slug(s: &str) -> bool {
-    is_slugish(s, 2, 63)
-}
-
-/// A semantic version as the app's links take it (`1.2.3`, `1.2.3-beta.1`, `1.2.3+build`):
+/// A semantic version as the app's release list gives it (`1.2.3`, `1.2.3-beta.1`, `1.2.3+build`):
 /// numbers without leading zeros, dot-separated pre-release and build identifiers.
 fn is_semver(v: &str) -> bool {
     if v.len() > 64 {
@@ -105,28 +68,6 @@ fn is_semver(v: &str) -> bool {
                 .all(|i| ident(i) && (!i.bytes().all(|b| b.is_ascii_digit()) || number(i)))
         })
         && build.is_none_or(|build| build.split('.').all(ident))
-}
-
-/// `owner/slug`, checked against the app's grammar.
-fn reference(r: &str) -> Option<(&str, &str)> {
-    let (owner, slug) = r.split_once('/')?;
-    (is_handle(owner) && is_slug(slug)).then_some((owner, slug))
-}
-
-/// The `vicemods://` link for a mod: `kind` "mod" (its page in the app) or "install" (the app's
-/// install dialog, of `version` or the latest). Err for anything the app would refuse.
-pub(crate) fn link(kind: &str, mod_ref: &str, version: Option<&str>) -> Result<String, String> {
-    let Some((owner, slug)) = reference(mod_ref) else {
-        return Err(msg!("{mod_ref} is not a Vice Mods mod."));
-    };
-    match (kind, version) {
-        ("mod", None) => Ok(format!("vicemods://mod/{owner}/{slug}")),
-        ("install", None) => Ok(format!("vicemods://install/{owner}/{slug}")),
-        ("install", Some(v)) if is_semver(v) => {
-            Ok(format!("vicemods://install/{owner}/{slug}@{v}"))
-        }
-        _ => Err(msg!("{mod_ref} is not a Vice Mods mod.")),
-    }
 }
 
 // --- Detection ------------------------------------------------------------------------------
@@ -209,7 +150,8 @@ pub(crate) fn from_registry(
     let candidates = [
         from_key,
         r.display_icon.as_deref().and_then(icon_program),
-        local_app_data.map(|dir| dir.join(PRODUCT).join(format!("{PRODUCT}.exe"))),
+        // The setup installs `vm-app.exe` (its Cargo binary name) into the product's folder.
+        local_app_data.map(|dir| dir.join(PRODUCT).join(PROGRAM)),
         r.scheme_command.as_deref().and_then(command_program),
     ];
     let program = candidates
@@ -551,25 +493,9 @@ pub(crate) fn open_app() -> Result<(), String> {
     }
 }
 
-/// Opens a mod's page or install dialog in the app (see [`link`]).
-pub(crate) fn open_link(kind: &str, mod_ref: &str, version: Option<&str>) -> Result<(), String> {
-    let link = link(kind, mod_ref, version)?;
-    if !detect().scheme {
-        return Err(msg_str!("Vice Mods VI is not installed on this PC.").into());
-    }
-    crate::platform::open_url(&link)
-}
+// --- The Mods tab --------------------------------------------------------------------------
 
-// --- The Mods page's row --------------------------------------------------------------------
-
-/// A larp build on this PC: the program to choose in the app.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct LarpBuild {
-    pub name: String,
-    pub program: String,
-}
-
-/// The Vice Mods row at the top of the Mods page.
+/// The Mods tab: the app, where the player stands with it, and the installed builds.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct View {
     /// The app runs on this system (Windows).
@@ -580,8 +506,11 @@ pub(crate) struct View {
     pub offer: Option<OfferView>,
     pub install: Install,
     pub download_page: &'static str,
-    /// The larp builds installed here, for "choose this larp.exe in Vice Mods".
-    pub larp: Vec<LarpBuild>,
+    /// Where the player stands with the app (the status file, vicemods_bridge.rs); a build's
+    /// own step (Not linked) is in `builds`.
+    pub state: crate::vicemods_bridge::Step,
+    /// The installed builds, with their presets.
+    pub builds: Vec<crate::vicemods_bridge::BuildView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -590,19 +519,21 @@ pub(crate) struct OfferView {
     pub size: u64,
 }
 
-/// One project of the Builds page, for the loaders' "works with" and the larp builds.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Build {
-    pub name: String,
-    /// `owner/name`.
-    pub repo: String,
-    /// Its program, when installed.
-    pub program: Option<PathBuf>,
-}
-
 /// The row. Asks for the release list in the background (see [`offer`]).
-pub(crate) fn view(refresh: bool, builds: &[Build], changed: impl Fn() + Send + 'static) -> View {
+pub(crate) fn view(
+    refresh: bool,
+    builds: Vec<crate::vicemods_bridge::BuildView>,
+    status: Option<&crate::vicemods_status::Status>,
+    changed: impl Fn() + Send + 'static,
+) -> View {
+    use crate::vicemods_bridge::Step;
     let detected = detect();
+    let state = match (detected.installed, status) {
+        (false, _) => Step::Missing,
+        (true, None) => Step::Unknown,
+        (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
+        _ => Step::Ready,
+    };
     let offer = offer(refresh, detected.installed, changed);
     let install = install_state().lock().unwrap().clone();
     View {
@@ -615,545 +546,15 @@ pub(crate) fn view(refresh: bool, builds: &[Build], changed: impl Fn() + Send + 
         }),
         install,
         download_page: DOWNLOAD_PAGE,
-        larp: builds
-            .iter()
-            .filter_map(|b| {
-                let program = b.program.as_ref()?;
-                LOADERS[0]
-                    .programs
-                    .iter()
-                    .any(|p| stem_is(program, p))
-                    .then(|| LarpBuild {
-                        name: b.name.clone(),
-                        program: program.display().to_string(),
-                    })
-            })
-            .collect(),
-    }
-}
-
-// --- The catalog ----------------------------------------------------------------------------
-
-/// A mod loader in the app's catalog, and the builds it starts.
-struct Loader {
-    /// Its runtime id on the Mods page.
-    id: &'static str,
-    name: &'static str,
-    /// What it provides (`launcher:<capability>`); every one also provides `vm6-native-v1`.
-    capability: &'static str,
-    /// The programs it starts, without `.exe` (its `launch.program.fileNames`).
-    programs: &'static [&'static str],
-    /// A word in the repo's name of a build of it.
-    repo_word: &'static str,
-}
-
-/// The loaders of vm6-mod's `mod-loaders/` the launcher's builds can use.
-const LOADERS: &[Loader] = &[
-    Loader {
-        id: "vicemods-larp",
-        name: "larp",
-        capability: "cnf-larp",
-        programs: &["larp", "larp-nerr"],
-        repo_word: "larp",
-    },
-    Loader {
-        id: "vicemods-darner",
-        name: "Darner",
-        capability: "darner",
-        programs: &["darner"],
-        repo_word: "darner",
-    },
-    Loader {
-        id: "vicemods-revictory",
-        name: "ReVIctory",
-        capability: "revictory",
-        programs: &[],
-        repo_word: "revictory",
-    },
-];
-
-/// What any of the loaders provides.
-const NATIVE: &str = "vm6-native-v1";
-
-fn stem_is(program: &Path, stem: &str) -> bool {
-    program
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case(stem))
-}
-
-fn loads(loader: &Loader, build: &Build) -> bool {
-    let by_program = build
-        .program
-        .as_deref()
-        .is_some_and(|p| loader.programs.iter().any(|stem| stem_is(p, stem)));
-    let name = build
-        .repo
-        .rsplit('/')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    by_program || name.contains(loader.repo_word)
-}
-
-/// One mod of the app's catalog, as kept on disk.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct VmMod {
-    /// `owner/slug`: the package's id, which the links take.
-    pub id: String,
-    /// `owner/slug` of its page on the website.
-    pub page: String,
-    pub name: String,
-    pub summary: String,
-    pub kind: String,
-    pub categories: Vec<String>,
-    pub tags: Vec<String>,
-    pub author: String,
-    pub version: String,
-    pub size: u64,
-    pub thumbnail: Option<String>,
-    /// The loaders' capabilities it needs (`vm6-native-v1`, `cnf-larp`, …).
-    pub loaders: Vec<String>,
-    /// Other mods it needs, `owner/slug`.
-    pub requires: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct Cached {
-    schema: u32,
-    mods: Vec<VmMod>,
-}
-
-#[derive(Deserialize)]
-struct PageWire {
-    #[serde(default)]
-    items: Vec<Value>,
-    #[serde(default, rename = "nextCursor")]
-    next_cursor: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RefWire {
-    owner: String,
-    slug: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ItemWire {
-    #[serde(rename = "ref")]
-    reference: RefWire,
-    #[serde(default)]
-    page: Option<RefWire>,
-    name: String,
-    #[serde(default)]
-    summary: String,
-    #[serde(default)]
-    kind: String,
-    #[serde(default)]
-    categories: Vec<String>,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default)]
-    thumbnail: Option<PictureWire>,
-    #[serde(default)]
-    author: Option<AuthorWire>,
-    #[serde(default)]
-    latest_version: Option<VersionWire>,
-    #[serde(default)]
-    nsfw: bool,
-}
-
-#[derive(Deserialize)]
-struct PictureWire {
-    url: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AuthorWire {
-    #[serde(default)]
-    handle: String,
-    #[serde(default)]
-    display_name: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VersionWire {
-    id: String,
-    #[serde(default)]
-    version: String,
-    #[serde(default)]
-    size_bytes: u64,
-}
-
-#[derive(Deserialize)]
-struct VersionDetailWire {
-    #[serde(default)]
-    dependencies: Vec<DependencyWire>,
-}
-
-#[derive(Deserialize)]
-struct DependencyWire {
-    #[serde(rename = "ref")]
-    reference: String,
-    #[serde(default)]
-    relation: String,
-}
-
-/// One page of the catalog: its mods with their latest version's id, and the next page's cursor.
-type Page = (Vec<(VmMod, String)>, Option<String>);
-
-/// The catalog's mods of one page, with the id of each one's latest version. Loaders and their
-/// support package are left out: the app sets those up itself for the build the player picks.
-pub(crate) fn parse_page(bytes: &[u8]) -> Option<Page> {
-    let page: PageWire = serde_json::from_slice(bytes).ok()?;
-    let mods = page
-        .items
-        .into_iter()
-        .filter_map(|v| serde_json::from_value::<ItemWire>(v).ok())
-        .filter(|i| !i.nsfw && i.kind != "launcher" && !i.tags.iter().any(|t| t == "mod-loader"))
-        .filter(|i| is_handle(&i.reference.owner) && is_slug(&i.reference.slug))
-        .filter(|i| !i.name.trim().is_empty())
-        .filter_map(|i| {
-            let latest = i.latest_version?;
-            let id = format!("{}/{}", i.reference.owner, i.reference.slug);
-            let page = i
-                .page
-                .filter(|p| is_handle(&p.owner) && is_slug(&p.slug))
-                .map_or_else(|| id.clone(), |p| format!("{}/{}", p.owner, p.slug));
-            let author = i
-                .author
-                .map(|a| {
-                    a.display_name
-                        .filter(|n| !n.trim().is_empty())
-                        .unwrap_or(a.handle)
-                })
-                .unwrap_or_default();
-            Some((
-                VmMod {
-                    id,
-                    page,
-                    name: i.name,
-                    summary: i.summary,
-                    kind: i.kind,
-                    categories: i.categories,
-                    tags: i.tags,
-                    author,
-                    version: if is_semver(&latest.version) {
-                        latest.version
-                    } else {
-                        String::new()
-                    },
-                    size: latest.size_bytes,
-                    thumbnail: i.thumbnail.map(|t| t.url).filter(|u| {
-                        u.starts_with(MEDIA) && !u.contains(['"', '\'', '<', '>', ' '])
-                    }),
-                    loaders: Vec::new(),
-                    requires: Vec::new(),
-                },
-                latest.id,
-            ))
-        })
-        .collect();
-    Some((mods, page.next_cursor.filter(|c| !c.is_empty())))
-}
-
-/// A version's needs: the loaders' capabilities (`launcher:<capability>`) and the other mods
-/// it requires (`owner/slug`).
-pub(crate) fn parse_version(bytes: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
-    let detail: VersionDetailWire = serde_json::from_slice(bytes).ok()?;
-    let mut loaders = Vec::new();
-    let mut requires = Vec::new();
-    for d in detail.dependencies {
-        if !d.relation.is_empty() && d.relation != "required" {
-            continue;
-        }
-        if let Some(capability) = d.reference.strip_prefix("launcher:") {
-            loaders.push(capability.to_owned());
-        } else if reference(&d.reference).is_some() {
-            requires.push(d.reference);
-        }
-    }
-    Some((loaders, requires))
-}
-
-/// An id the API takes in a path: letters and digits.
-fn is_id(s: &str) -> bool {
-    (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
-}
-
-/// Reads the whole catalog: its pages, then each mod's latest version. None when the first
-/// page did not come.
-fn fetch_catalog() -> Option<Vec<VmMod>> {
-    let mut found: Vec<(VmMod, String)> = Vec::new();
-    let mut path = "/v1/mods?page=1".to_owned();
-    for _ in 0..MAX_PAGES {
-        let (mods, next) = parse_page(&get(&path)?)?;
-        found.extend(mods);
-        match next {
-            Some(cursor) if found.len() < MAX_MODS => {
-                let cursor: String =
-                    url::form_urlencoded::byte_serialize(cursor.as_bytes()).collect();
-                path = format!("/v1/mods?cursor={cursor}");
-            }
-            _ => break,
-        }
-    }
-    found.truncate(MAX_MODS);
-    Some(
-        found
-            .into_iter()
-            .map(|(mut m, version)| {
-                if let Some((loaders, requires)) = is_id(&version)
-                    .then(|| get(&format!("/v1/versions/{version}")))
-                    .flatten()
-                    .and_then(|bytes| parse_version(&bytes))
-                {
-                    m.loaders = loaders;
-                    m.requires = requires;
-                }
-                m
-            })
-            .collect(),
-    )
-}
-
-#[derive(Default)]
-struct CatalogStore {
-    loaded: bool,
-    mods: Option<Arc<Vec<VmMod>>>,
-    checked: u64,
-    fetching: bool,
-    failed: bool,
-}
-
-fn catalog_store() -> &'static Mutex<CatalogStore> {
-    static STORE: OnceLock<Mutex<CatalogStore>> = OnceLock::new();
-    STORE.get_or_init(Default::default)
-}
-
-const CACHE: &str = "vicemods.json";
-const CACHE_SCHEMA: u32 = 1;
-
-#[derive(Default, Serialize, Deserialize)]
-struct CacheMeta {
-    checked: u64,
-}
-
-/// A card's kind from the mod's first category, in the Mods page's own kinds.
-fn kind_of(m: &VmMod) -> String {
-    let kind = m.categories.iter().find_map(|c| match c.as_str() {
-        "vehicles" => Some("vehicle"),
-        "weapons" => Some("weapon"),
-        "characters" => Some("character"),
-        "visuals" => Some("graphics"),
-        "audio" => Some("audio"),
-        "world" | "environment" => Some("map"),
-        "gameplay" => Some("menu"),
-        "scripts" => Some("framework"),
-        "ui" | "tools" => Some("utility"),
-        _ => None,
-    });
-    kind.unwrap_or("utility").to_owned()
-}
-
-/// The card of one of the app's mods.
-pub(crate) fn card(m: &VmMod) -> ModCard {
-    let runtimes = LOADERS
-        .iter()
-        .filter(|l| m.loaders.iter().any(|c| c == NATIVE || c == l.capability))
-        .map(|l| l.id.to_owned())
-        .collect();
-    ModCard {
-        id: format!("vicemods:{}", m.id),
-        name: m.name.clone(),
-        version: m.version.clone(),
-        summary: m.summary.clone(),
-        authors: (!m.author.is_empty())
-            .then(|| Author {
-                name: m.author.clone(),
-                github: None,
-            })
-            .into_iter()
-            .collect(),
-        license: None,
-        source: Some(format!("{SITE}/mods/{}", m.page)),
-        tags: m.tags.clone(),
-        kind: kind_of(m),
-        language: None,
-        runtimes,
-        requires: m.requires.iter().map(|r| format!("vicemods:{r}")).collect(),
-        delivery: "files",
-        size: m.size,
-        icon: None,
-        translations: Default::default(),
-        installed: false,
-        catalog: "vicemods",
-        grade: None,
-        thumbnail: m.thumbnail.clone(),
-        vicemods: Some(m.id.clone()),
-    }
-}
-
-/// The loaders as the page's runtimes, with the builds of each among `builds`.
-pub(crate) fn runtimes(builds: &[Build]) -> Vec<RuntimeCard> {
-    LOADERS
-        .iter()
-        .map(|l| RuntimeCard {
-            id: l.id.to_owned(),
-            name: l.name.to_owned(),
-            repos: builds
-                .iter()
-                .filter(|b| loads(l, b))
-                .map(|b| b.repo.clone())
-                .collect(),
-        })
-        .collect()
-}
-
-/// Adds the app's catalog to the Mods page: its loaders to the runtimes, its mods after
-/// ViL-mods' and before the feed's. Reads the cached copy from `dir` the first time; asks for a
-/// newer one in the background when it is older than an hour, or at once with `refresh`, and
-/// calls `changed` when it came.
-pub(crate) fn extend_catalog(
-    view: &mut CatalogView,
-    dir: &Path,
-    refresh: bool,
-    builds: &[Build],
-    changed: impl Fn() + Send + 'static,
-) {
-    let mut s = catalog_store().lock().unwrap();
-    if !s.loaded {
-        s.loaded = true;
-        s.mods = std::fs::read(dir.join(CACHE))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Cached>(&b).ok())
-            .filter(|c| c.schema == CACHE_SCHEMA)
-            .map(|c| Arc::new(c.mods));
-        if let Some(meta) = std::fs::read(dir.join("vicemods.meta.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<CacheMeta>(&b).ok())
-        {
-            s.checked = meta.checked;
-        }
-    }
-    let stale = now().saturating_sub(s.checked) >= REFRESH.as_secs();
-    if (stale || refresh) && !s.fetching && !cfg!(test) {
-        s.fetching = true;
-        let dir = dir.to_path_buf();
-        std::thread::spawn(move || {
-            let mods = fetch_catalog();
-            let mut s = catalog_store().lock().unwrap();
-            s.fetching = false;
-            s.failed = mods.is_none();
-            s.checked = checked_at(mods.is_some(), now());
-            let _ = std::fs::create_dir_all(&dir);
-            if let Some(mods) = mods {
-                let cached = Cached {
-                    schema: CACHE_SCHEMA,
-                    mods,
-                };
-                let _ = std::fs::write(
-                    dir.join(CACHE),
-                    serde_json::to_vec(&cached).unwrap_or_default(),
-                );
-                s.mods = Some(Arc::new(cached.mods));
-            }
-            let meta = CacheMeta { checked: s.checked };
-            let _ = std::fs::write(
-                dir.join("vicemods.meta.json"),
-                serde_json::to_vec(&meta).unwrap_or_default(),
-            );
-            drop(s);
-            changed();
-        });
-    }
-    merge(
-        view,
-        s.mods.as_deref().map(Vec::as_slice),
-        s.fetching,
-        s.failed,
+        state,
         builds,
-    );
-}
-
-/// Puts the app's mods (`mods`, None when there is no copy yet) into `view`.
-fn merge(
-    view: &mut CatalogView,
-    mods: Option<&[VmMod]>,
-    fetching: bool,
-    failed: bool,
-    builds: &[Build],
-) {
-    view.runtimes.extend(runtimes(builds));
-    view.fetching |= fetching;
-    if let Some(mods) = mods {
-        let mut cards: Vec<ModCard> = mods.iter().map(card).collect();
-        cards.sort_by_key(|c| c.name.to_lowercase());
-        let at = view
-            .mods
-            .iter()
-            .position(|m| m.catalog == "feed")
-            .unwrap_or(view.mods.len());
-        view.mods.splice(at..at, cards);
-        if view.status != "ready" && !mods.is_empty() {
-            view.status = "ready";
-        }
-    } else if view.status == "offline" && fetching {
-        view.status = "loading";
     }
-    view.failed |= failed && mods.is_none();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn links_follow_the_apps_grammar() {
-        assert_eq!(
-            link("mod", "vicemods/speedometer", None).unwrap(),
-            "vicemods://mod/vicemods/speedometer"
-        );
-        assert_eq!(
-            link("install", "vicemods/speedometer", None).unwrap(),
-            "vicemods://install/vicemods/speedometer"
-        );
-        assert_eq!(
-            link("install", "garage-vi/expanded-vehicle-pack", Some("1.8.0")).unwrap(),
-            "vicemods://install/garage-vi/expanded-vehicle-pack@1.8.0"
-        );
-        assert_eq!(
-            link("install", "ab/cd", Some("1.2.0-beta.1+build.5")).unwrap(),
-            "vicemods://install/ab/cd@1.2.0-beta.1+build.5"
-        );
-        // Every link the app would refuse is refused here.
-        for (kind, r, v) in [
-            ("mod", "Vicemods/speedometer", None),
-            ("mod", "a/speedometer", None),
-            ("mod", "vicemods/-x", None),
-            ("mod", "vicemods/speed_o", None),
-            ("mod", "vicemods/speed/o", None),
-            ("mod", "vicemods", None),
-            ("mod", "vicemods/x?src=web", None),
-            ("mod", "../x/y", None),
-            ("mod", "ab/cd", Some("1.0.0")),
-            ("install", "ab/cd", Some("1.0")),
-            ("install", "ab/cd", Some("01.0.0")),
-            ("install", "ab/cd", Some("1.0.0-01")),
-            ("install", "ab/cd", Some("1.0.0 x")),
-            ("install", "ab/cd", Some("1.0.0&x=1")),
-            ("studio", "ab/cd", None),
-        ] {
-            assert!(link(kind, r, v).is_err(), "{kind} {r} {v:?}");
-        }
-        assert!(link("mod", &format!("ab/{}", "c".repeat(63)), None).is_ok());
-        assert!(link("mod", &format!("ab/{}", "c".repeat(64)), None).is_err());
-        assert!(link("mod", &format!("{}/cd", "a".repeat(40)), None).is_err());
-    }
 
     #[test]
     fn finds_the_app_from_the_registry() {
@@ -1190,9 +591,12 @@ mod tests {
                 ..Default::default()
             };
             assert!(from_registry(&icon, exe, None).installed);
-            // No key at all: the default folder.
-            let found = from_registry(&Registry::default(), exe, Some(&local));
+            // No key at all: the default folder's vm-app.exe.
+            let vm_app =
+                |p: &Path| p == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\vm-app.exe");
+            let found = from_registry(&Registry::default(), vm_app, Some(&local));
             assert!(found.installed && !found.scheme && found.version.is_none());
+            assert!(!from_registry(&Registry::default(), exe, Some(&local)).installed);
         }
         // A key whose program is gone: not installed, and no version shown.
         let gone = from_registry(&key, |_| false, Some(&local));
@@ -1257,185 +661,15 @@ mod tests {
         assert_eq!(setup_name(r"..\..\x"), "Vice-Mods-VI-....x-setup.exe");
     }
 
-    fn page() -> Vec<u8> {
-        serde_json::to_vec(&json!({
-            "items": [
-                { "ref": { "owner": "vicemods", "slug": "cnf-larp" }, "name": "LARP Mod Loader by CNF", "kind": "launcher", "tags": ["mod-loader"], "latestVersion": { "id": "01A", "version": "3.1.1" } },
-                { "ref": { "owner": "vicemods", "slug": "vm6-loader-support" }, "name": "VM6 Loader Support", "kind": "plugin", "tags": ["mod-loader", "native"], "latestVersion": { "id": "01B", "version": "2.2.0" } },
-                { "ref": { "owner": "vicemods", "slug": "speedometer" }, "page": { "owner": "maksim-mods", "slug": "speedometer" },
-                  "name": "Speedometer", "summary": "A round dial.", "kind": "plugin", "categories": ["ui", "vehicles"], "tags": ["hud"],
-                  "thumbnail": { "url": "https://api.vicemods6.com/media/media/01M/01N.png" },
-                  "author": { "handle": "maksim-mods", "displayName": "Mikhail" },
-                  "latestVersion": { "id": "01M94A21M4K28FA2X02M1Q0CCD", "version": "0.1.0", "sizeBytes": 262219 }, "nsfw": false },
-                { "ref": { "owner": "vicemods", "slug": "larp-fpv" }, "name": "LARP FPV", "kind": "plugin", "categories": ["gameplay"],
-                  "thumbnail": { "url": "https://evil.example/x.png" }, "author": { "handle": "pilot", "displayName": null },
-                  "latestVersion": { "id": "01C", "version": "0.1.0" } },
-                { "ref": { "owner": "x", "slug": "bad" }, "name": "Bad owner", "kind": "plugin", "latestVersion": { "id": "01D", "version": "1.0.0" } },
-                { "ref": { "owner": "ab", "slug": "nsfw" }, "name": "Hidden", "kind": "plugin", "nsfw": true, "latestVersion": { "id": "01E", "version": "1.0.0" } },
-                { "ref": { "owner": "ab", "slug": "no-version" }, "name": "No version", "kind": "plugin" },
-                { "unexpected": true }
-            ],
-            "nextCursor": null, "total": 8, "facets": {}
-        }))
-        .unwrap()
-    }
-
     #[test]
-    fn reads_the_catalog_and_its_needs() {
-        let (mods, next) = parse_page(&page()).unwrap();
-        assert_eq!(next, None);
-        let ids: Vec<_> = mods
-            .iter()
-            .map(|(m, v)| (m.id.as_str(), v.as_str()))
-            .collect();
-        assert_eq!(
-            ids,
-            [
-                ("vicemods/speedometer", "01M94A21M4K28FA2X02M1Q0CCD"),
-                ("vicemods/larp-fpv", "01C")
-            ]
-        );
-        let speed = &mods[0].0;
-        assert_eq!(speed.page, "maksim-mods/speedometer");
-        assert_eq!(speed.author, "Mikhail");
-        assert_eq!(speed.size, 262219);
-        assert_eq!(
-            speed.thumbnail.as_deref(),
-            Some("https://api.vicemods6.com/media/media/01M/01N.png")
-        );
-        assert_eq!(mods[1].0.author, "pilot");
-        assert_eq!(mods[1].0.thumbnail, None);
-
-        let version = serde_json::to_vec(&json!({
-            "dependencies": [
-                { "ref": "launcher:vm6-native-v1", "range": "*", "relation": "required" },
-                { "ref": "vicemods/mod-menu", "range": "^0.4.0", "relation": "required" },
-                { "ref": "vicemods/optional-thing", "relation": "optional" },
-                { "ref": "not a ref", "relation": "required" }
-            ]
-        }))
-        .unwrap();
-        let (loaders, requires) = parse_version(&version).unwrap();
-        assert_eq!(loaders, ["vm6-native-v1"]);
-        assert_eq!(requires, ["vicemods/mod-menu"]);
-        assert!(is_id("01M94A21M4K28FA2X02M1Q0CCD"));
-        assert!(!is_id("../me"));
-    }
-
-    fn builds() -> Vec<Build> {
-        vec![
-            Build {
-                name: "CNF".into(),
-                repo: "larpcity/larp".into(),
-                program: Some(PathBuf::from("/w/target/x/release/larp.exe")),
-            },
-            Build {
-                name: "Renamed".into(),
-                repo: "someone/cnf-build".into(),
-                program: Some(PathBuf::from("/w/target/y/larp.exe")),
-            },
-            Build {
-                name: "Darner".into(),
-                repo: "AutumnSoftwares/darner".into(),
-                program: None,
-            },
-            Build {
-                name: "VIctory".into(),
-                repo: "trustno1-coder/VIctory-NVIDIA".into(),
-                program: Some(PathBuf::from("/w/victory.exe")),
-            },
-        ]
-    }
-
-    #[test]
-    fn cards_name_the_builds_whose_loader_loads_them() {
-        let runtimes = runtimes(&builds());
-        assert_eq!(runtimes[0].id, "vicemods-larp");
-        assert_eq!(runtimes[0].repos, ["larpcity/larp", "someone/cnf-build"]);
-        assert_eq!(runtimes[1].repos, ["AutumnSoftwares/darner"]);
-        assert!(runtimes[2].repos.is_empty());
-
-        let native = VmMod {
-            id: "vicemods/speedometer".into(),
-            page: "maksim-mods/speedometer".into(),
-            name: "Speedometer".into(),
-            categories: vec!["ui".into()],
-            loaders: vec!["vm6-native-v1".into()],
-            requires: vec!["vicemods/mod-menu".into()],
-            ..Default::default()
-        };
-        let c = card(&native);
-        assert_eq!(c.id, "vicemods:vicemods/speedometer");
-        assert_eq!(c.catalog, "vicemods");
-        assert_eq!(c.vicemods.as_deref(), Some("vicemods/speedometer"));
-        assert_eq!(
-            c.source.as_deref(),
-            Some("https://vicemods6.com/mods/maksim-mods/speedometer")
-        );
-        assert_eq!(
-            c.runtimes,
-            ["vicemods-larp", "vicemods-darner", "vicemods-revictory"]
-        );
-        assert_eq!(c.requires, ["vicemods:vicemods/mod-menu"]);
-        assert_eq!(c.kind, "utility");
-        let larp_only = VmMod {
-            loaders: vec!["cnf-larp".into()],
-            categories: vec!["vehicles".into()],
-            ..native.clone()
-        };
-        let c = card(&larp_only);
-        assert_eq!(c.runtimes, ["vicemods-larp"]);
-        assert_eq!(c.kind, "vehicle");
-    }
-
-    #[test]
-    fn the_app_s_mods_go_before_the_feed_s() {
-        let feed = |id: &str| ModCard {
-            catalog: "feed",
-            ..card(&VmMod {
-                id: id.into(),
-                ..Default::default()
-            })
-        };
-        let mut view = CatalogView {
-            status: "offline",
-            fetching: false,
-            failed: true,
-            generated: None,
-            repo: "",
-            contribute: "",
-            runtimes: vec![],
-            mods: vec![feed("ab/feed")],
-        };
-        let mods = [
-            VmMod {
-                id: "ab/zeta".into(),
-                name: "Zeta".into(),
-                ..Default::default()
-            },
-            VmMod {
-                id: "ab/alpha".into(),
-                name: "alpha".into(),
-                ..Default::default()
-            },
-        ];
-        merge(&mut view, Some(&mods), false, false, &builds());
-        assert_eq!(view.status, "ready");
-        let ids: Vec<_> = view.mods.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            ["vicemods:ab/alpha", "vicemods:ab/zeta", "vicemods:ab/feed"]
-        );
-        assert_eq!(view.runtimes.len(), 3);
-    }
-
-    #[test]
-    fn the_row_names_the_larp_builds() {
-        let v = view(false, &builds(), || {});
+    fn the_row_says_where_the_player_stands() {
+        use crate::vicemods_bridge::Step;
+        let v = view(false, Vec::new(), None, || {});
         assert_eq!(v.available, cfg!(windows));
         assert!(!v.installed);
         assert_eq!(v.install, Install::Idle);
-        let names: Vec<_> = v.larp.iter().map(|b| b.name.as_str()).collect();
-        assert_eq!(names, ["CNF", "Renamed"]);
+        // Tests never find the app: Missing, whatever the status file says.
+        assert_eq!(v.state, Step::Missing);
+        assert!(v.builds.is_empty());
     }
 }

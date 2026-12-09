@@ -1,0 +1,1011 @@
+//! The launcher's side of the contract with Vice Mods VI and vm6's loaders (schema 1).
+//!
+//! - §1 [`write_list`]: `%APPDATA%\VILauncher\vicemods.json`, the builds installed here, so
+//!   Vice Mods VI finds them without the player picking a program. Rewritten atomically when
+//!   the list changes (a build installed, updated or removed, the game folder or a preset
+//!   changed), and only while Vice Mods VI is installed.
+//! - §2 [`write_profile`]: `launcher-profile.json` beside `larp.exe`, the save and cache folders
+//!   and the player's larp options, so a modded start through Vice Mods VI uses the launcher's
+//!   saves. Written before every modded Play and on install or update.
+//! - §3 [`Link`]: the `vicemods://` links the launcher sends, built only from checked parts.
+//! - §4 [`BuildState`]: what the status file (vicemods_status.rs) says about one build.
+//!
+//! Revision 2: a preset is a Vice Mods VI profile; the launcher keeps only which one each build
+//! plays with (`Saved::vicemods_presets`) and never a mod list of its own.
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::vicemods_status::{Install, Status};
+
+/// The schema written and read.
+const SCHEMA: u32 = 1;
+/// The launcher profile's largest size, as the bootstrap reads it.
+const PROFILE_LIMIT: usize = 64 * 1024;
+/// The larp options a launcher profile carries (§2; vm6's `ENV_KEYS`, uppercase). Left out:
+/// `LARP_PROMPTS` and `LARP_DS_TRIGGERS`, which Vice Mods VI's package options always set.
+pub(crate) const PROFILE_ENV: &[&str] = &[
+    "LARP_FRAME_RATE",
+    "LARP_CONTROLS",
+    "LARP_MOUSE_CAMERA",
+    "LARP_KEYBOARD_DRIVING",
+    "LARP_VEHICLE_AUTO_CENTER",
+    "LARP_DLSS_PRESET",
+    "LARP_FSR_AUTO_EXPOSURE",
+    "LARP_PIPELINE_WAIT_MS",
+    "LARP_STREAM_BUDGET",
+    "LARP_CONSOLE",
+    "LARP_SKIP_INTRO",
+];
+pub(crate) const PROFILE_FILE: &str = "launcher-profile.json";
+
+// --- Runtimes -------------------------------------------------------------------------------
+
+/// The runtime a build is, as the contract names it: `cnf-larp`, `darner`, `revictory` or
+/// `victory`.
+pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
+    let stem = program
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if crate::launch_profile::for_program(program).is_some_and(|p| p.id == "larp")
+        || stem == "larp"
+        || stem == "larp-nerr"
+    {
+        "cnf-larp"
+    } else if stem == "darner" {
+        "darner"
+    } else if repo.to_ascii_lowercase().contains("revictory") {
+        "revictory"
+    } else {
+        "victory"
+    }
+}
+
+/// Whether a Vice Mods VI loader starts this runtime (vm6-mod's `mod-loaders/`).
+pub(crate) fn has_loader(runtime: &str) -> bool {
+    matches!(runtime, "cnf-larp" | "darner" | "revictory")
+}
+
+/// The runtime's name in the window ("Not for Darner").
+pub(crate) fn runtime_name(runtime: &str) -> &'static str {
+    match runtime {
+        "cnf-larp" => "larp",
+        "darner" => "Darner",
+        "revictory" => "ReVIctory",
+        _ => "VIctory",
+    }
+}
+
+// --- §1 vicemods.json -----------------------------------------------------------------------
+
+/// One installed build, as Vice Mods VI reads it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListBuild {
+    pub id: String,
+    pub name: String,
+    pub runtime: &'static str,
+    pub program: String,
+    /// The launcher profile's path beside the program (§2).
+    pub launcher_profile: String,
+    /// The Vice Mods VI profile ("preset") the player chose for this build; None plays clean.
+    pub profile: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct List<'a> {
+    schema: u32,
+    launcher: &'static str,
+    launcher_version: &'static str,
+    updated_at: String,
+    game_root: Option<String>,
+    builds: &'a [ListBuild],
+}
+
+/// The list's text, with `updated_at` the time written.
+pub(crate) fn list_json(
+    builds: &[ListBuild],
+    game_root: Option<&Path>,
+    updated_at: &str,
+) -> String {
+    let list = List {
+        schema: SCHEMA,
+        launcher: "VILauncher",
+        launcher_version: env!("CARGO_PKG_VERSION"),
+        updated_at: updated_at.to_owned(),
+        game_root: game_root
+            .filter(|p| p.is_absolute())
+            .map(|p| p.display().to_string()),
+        builds,
+    };
+    serde_json::to_string_pretty(&list).unwrap_or_default()
+}
+
+/// Writes the list when it differs from the last one written (its time aside).
+pub(crate) fn sync_list(builds: &[ListBuild], game_root: Option<&Path>) {
+    use std::sync::Mutex;
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let body = list_json(builds, game_root, "");
+    let mut last = LAST.lock().unwrap();
+    if *last == body {
+        return;
+    }
+    let text = list_json(builds, game_root, &utc_now());
+    match write_atomic(&list_path(), &text) {
+        Ok(()) => *last = body,
+        Err(error) => eprintln!("Could not write vicemods.json: {error}"),
+    }
+}
+
+/// The list's path: the launcher's settings folder.
+pub(crate) fn list_path() -> PathBuf {
+    crate::settings_store::folder().join("vicemods.json")
+}
+
+/// Writes `text` to `path` as a new file, then renames it over the old one.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&temporary, text)?;
+    std::fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+    })
+}
+
+/// The time as the contract writes it: `2026-12-08T20:00:00Z`.
+pub(crate) fn utc_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    utc(secs)
+}
+
+fn utc(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rest = secs % 86_400;
+    // Howard Hinnant's civil-from-days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
+// --- §2 launcher-profile.json ---------------------------------------------------------------
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LauncherProfile {
+    schema: u32,
+    owner: &'static str,
+    data_dir: String,
+    cache_dir: String,
+    shader_replace_dir: Option<String>,
+    env: std::collections::BTreeMap<String, String>,
+}
+
+/// A value the bootstrap takes: 1 to 64 printable ASCII characters. An empty value is left
+/// out, never written.
+fn plain_value(v: &str) -> bool {
+    (1..=64).contains(&v.len()) && v.bytes().all(|b| (0x20..0x7f).contains(&b))
+}
+
+/// Why modded Play keeps its own saves: a folder the profile would name goes through a
+/// reparse point (the bootstrap refuses the whole file then).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OwnSaves {
+    /// In OneDrive (its folders are cloud reparse points).
+    OneDrive,
+    /// Through a junction, symbolic link or other reparse point.
+    Link,
+}
+
+/// Whether `path` or a folder above it is a reparse point, as `reparse` answers for each
+/// (vm6's bootstrap checks every ancestor). OneDrive is named as such: by its folder's name
+/// or by the folders Windows names in `OneDrive*`.
+pub(crate) fn redirection(
+    path: &Path,
+    onedrive_roots: &[PathBuf],
+    reparse: impl Fn(&Path) -> bool,
+) -> Option<OwnSaves> {
+    let mut found = None;
+    for part in path.ancestors() {
+        let named = part.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            let n = n.to_ascii_lowercase();
+            n == "onedrive" || n.starts_with("onedrive - ")
+        });
+        if named
+            || onedrive_roots
+                .iter()
+                .any(|r| !r.as_os_str().is_empty() && part == r)
+        {
+            return Some(OwnSaves::OneDrive);
+        }
+        if found.is_none() && reparse(part) {
+            found = Some(OwnSaves::Link);
+        }
+    }
+    found
+}
+
+/// [`redirection`] on this PC: the file system's own answer for each folder.
+pub(crate) fn redirection_here(path: &Path) -> Option<OwnSaves> {
+    let roots: Vec<PathBuf> = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .collect();
+    redirection(path, &roots, |part| {
+        std::fs::symlink_metadata(part)
+            .is_ok_and(|m| m.file_type().is_symlink() || crate::platform::is_reparse_point(&m))
+    })
+}
+
+/// A folder's exact long form, as the bootstrap compares it: made when missing, resolved
+/// (no `.`, `..`, 8.3 short names, subst or mapped drive letters) and without `\\?\`.
+pub(crate) fn long_form(folder: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let canonical =
+        std::fs::canonicalize(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    Ok(plain_spelling(&canonical))
+}
+
+/// `\\?\C:\x` as `C:\x`, `\\?\UNC\s\x` as `\\s\x`.
+fn plain_spelling(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// The folder vm6's bootstrap reads the profile from (its `Layout::detect` root): the
+/// nearest of the program's folder and the two above it holding the package's settings
+/// files, else the folder above a `bin` (`bin\larp.exe`, `bin\x64\larp.exe`), else the
+/// program's own folder.
+pub(crate) fn profile_root(program: &Path) -> Option<PathBuf> {
+    let program = std::fs::canonicalize(program).ok()?;
+    let runtime = program.parent()?;
+    let configured = |dir: &Path| {
+        [
+            "options.ini",
+            "game-dir.txt",
+            "BUILD.txt",
+            "series-x.cmd",
+            "bindings.ini",
+            "controls.example.ini",
+        ]
+        .iter()
+        .any(|name| dir.join(name).is_file())
+    };
+    let bin = |dir: &Path| {
+        dir.file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+    };
+    let root = runtime
+        .ancestors()
+        .take(3)
+        .find(|dir| configured(dir))
+        .unwrap_or_else(|| {
+            runtime
+                .ancestors()
+                .take(2)
+                .find(|dir| bin(dir))
+                .and_then(Path::parent)
+                .unwrap_or(runtime)
+        });
+    Some(plain_spelling(root))
+}
+
+/// The launcher profile for a start the launcher would make with `command` (larp's launch
+/// profile, launch_profile.rs): its data and cache folders, its shader replacements' folder,
+/// and the allowlisted larp options it sets. None when the command names no data or cache
+/// folder, or one that is not absolute.
+pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
+    let mut data = None;
+    let mut cache = None;
+    let mut replace = None;
+    let mut env = std::collections::BTreeMap::new();
+    for (key, value) in command.get_envs() {
+        let (Some(key), Some(value)) = (key.to_str(), value.and_then(|v| v.to_str())) else {
+            continue;
+        };
+        match key {
+            "LARP_DATA_DIR" => data = Some(value.to_owned()),
+            "LARP_CACHE_DIR" => cache = Some(value.to_owned()),
+            "LARP_SHADER_REPLACE" => replace = Some(value.to_owned()),
+            _ if PROFILE_ENV.contains(&key) && plain_value(value) => {
+                env.insert(key.to_owned(), value.to_owned());
+            }
+            _ => {}
+        }
+    }
+    let absolute = |p: &String| Path::new(p).is_absolute();
+    let (data, cache) = (data.filter(absolute)?, cache.filter(absolute)?);
+    Some(LauncherProfile {
+        schema: SCHEMA,
+        owner: "VILauncher",
+        data_dir: data,
+        cache_dir: cache,
+        shader_replace_dir: replace.filter(absolute),
+        env,
+    })
+}
+
+/// What [`write_profile`] did.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Written {
+    /// The file, at the bootstrap's root.
+    At(PathBuf),
+    /// Not written: a folder goes through a reparse point, which makes the bootstrap refuse
+    /// the whole file. Modded Play keeps its own saves.
+    Refused(OwnSaves),
+}
+
+/// Writes the launcher profile at the root vm6's bootstrap reads ([`profile_root`]), and
+/// only there. Its folders are made first and written in their exact long form (the
+/// bootstrap refuses a missing folder or another spelling); a shader folder that is not there
+/// is left out rather than refusing the file.
+pub(crate) fn write_profile(program: &Path, profile: &LauncherProfile) -> Result<Written, String> {
+    write_profile_checked(program, profile, redirection_here)
+}
+
+fn write_profile_checked(
+    program: &Path,
+    profile: &LauncherProfile,
+    redirected: impl Fn(&Path) -> Option<OwnSaves>,
+) -> Result<Written, String> {
+    let dir = profile_root(program).ok_or_else(|| "the program is not there".to_owned())?;
+    let mut profile = LauncherProfile {
+        schema: profile.schema,
+        owner: profile.owner,
+        data_dir: long_form(Path::new(&profile.data_dir))?
+            .display()
+            .to_string(),
+        cache_dir: long_form(Path::new(&profile.cache_dir))?
+            .display()
+            .to_string(),
+        shader_replace_dir: profile
+            .shader_replace_dir
+            .as_deref()
+            .map(Path::new)
+            .filter(|p| p.is_dir())
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .map(|p| plain_spelling(&p).display().to_string()),
+        env: profile.env.clone(),
+    };
+    profile.env.retain(|k, v| {
+        PROFILE_ENV.contains(&k.as_str())
+            && k.bytes().all(|b| !b.is_ascii_lowercase())
+            && plain_value(v)
+    });
+    let folders = [
+        Some(&profile.data_dir),
+        Some(&profile.cache_dir),
+        profile.shader_replace_dir.as_ref(),
+    ];
+    if let Some(why) = folders
+        .into_iter()
+        .flatten()
+        .find_map(|f| redirected(Path::new(f)))
+    {
+        return Ok(Written::Refused(why));
+    }
+    let text = serde_json::to_string_pretty(&profile).map_err(|e| e.to_string())?;
+    if text.len() > PROFILE_LIMIT {
+        return Err("the launcher profile is larger than 64 KiB".into());
+    }
+    let path = dir.join(PROFILE_FILE);
+    write_atomic(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Written::At(path))
+}
+
+// --- §3 links -------------------------------------------------------------------------------
+
+/// A profile's or an install's id in Vice Mods VI: 1 to 64 letters, digits, `-` and `_`.
+pub(crate) fn is_id(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// A build's id (§1): `[a-z0-9_.-]{1,64}`.
+pub(crate) fn is_build_id(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+}
+
+fn encode(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+/// A link the window asks the launcher to send.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Link {
+    /// Game installs, with detection (VILauncher's list included).
+    Detect,
+    /// A profile in the app (Edit in Vice Mods VI).
+    Profile { profile: String },
+    /// A new profile for an install.
+    ProfileNew { install: String, name: String },
+}
+
+/// The `vicemods://` text of `link`, or Err for anything the app would refuse.
+pub(crate) fn link_text(link: &Link) -> Result<String, String> {
+    let bad = || msg_str!("Vice Mods VI would not take this link.").to_owned();
+    let id = |s: &str| is_id(s).then(|| s.to_owned()).ok_or_else(bad);
+    Ok(match link {
+        Link::Detect => "vicemods://games/detect?src=vilauncher".to_owned(),
+        Link::Profile { profile } => format!("vicemods://profile/{}?src=vilauncher", id(profile)?),
+        Link::ProfileNew { install, name } => {
+            let name = name.trim();
+            if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+                return Err(bad());
+            }
+            format!(
+                "vicemods://profile/new?install={}&name={}&src=vilauncher",
+                id(install)?,
+                encode(name)
+            )
+        }
+    })
+}
+
+/// The modded Play link (§3): `build` resolved by the app through vicemods.json.
+pub(crate) fn play_link(build: &str, profile: Option<&str>) -> Result<String, String> {
+    if !is_build_id(build) || profile.is_some_and(|p| !is_id(p)) {
+        return Err(msg_str!("Vice Mods VI would not take this link.").to_owned());
+    }
+    let mut link = format!("vicemods://play?mode=modded&build={build}");
+    if let Some(p) = profile {
+        link.push_str(&format!("&profile={p}"));
+    }
+    link.push_str("&src=vilauncher");
+    Ok(link)
+}
+
+/// The link a feature needs in `supports`: an older app takes none of these.
+pub(crate) fn needs(link: &Link) -> &'static str {
+    match link {
+        Link::Detect => "games/detect",
+        Link::Profile { .. } => "profile",
+        Link::ProfileNew { .. } => "profile/new",
+    }
+}
+
+/// Sends a link to the app (its `vicemods://` scheme).
+pub(crate) fn send(text: &str) -> Result<(), String> {
+    if !crate::vice_mods::detect().scheme {
+        return Err(msg_str!("Vice Mods VI is not installed on this PC.").into());
+    }
+    crate::platform::open_url(text)
+}
+
+// --- §4 one build's state -------------------------------------------------------------------
+
+/// Where a build stands with Vice Mods VI: the one next step the window shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Step {
+    /// Vice Mods VI is not installed.
+    Missing,
+    /// Installed, no session (or not a tester yet).
+    SignedOut,
+    /// Signed in; this build is not set up there.
+    NotLinked,
+    /// Signed in, the build is set up.
+    Ready,
+    /// An older app: no status file.
+    Unknown,
+}
+
+pub(crate) fn step(installed: bool, status: Option<&Status>, install: Option<&Install>) -> Step {
+    match (installed, status) {
+        (false, _) => Step::Missing,
+        (true, None) => Step::Unknown,
+        (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
+        (true, Some(_)) if install.is_none() => Step::NotLinked,
+        _ => Step::Ready,
+    }
+}
+
+/// A mod of a preset, for the window.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct PresetMod {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    /// The app's name for it, or its slug.
+    pub name: String,
+    pub version: String,
+    pub on: bool,
+    /// Its loaders include this build's runtime (or the app did not say).
+    pub works: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct PresetView {
+    pub id: String,
+    pub name: String,
+    /// Mods on in it.
+    pub count: usize,
+}
+
+/// Whether a mod's `loaders` load on `runtime`; an empty list (an app that did not say) does.
+pub(crate) fn works_on(loaders: &[String], runtime: &str) -> bool {
+    loaders.is_empty() || loaders.iter().any(|l| l == runtime || l == "vm6-native-v1")
+}
+
+/// The presets of `install`, and the mods of `preset` with whether each loads on `runtime`.
+pub(crate) fn presets_of(
+    install: &Install,
+    preset: Option<&str>,
+    runtime: &str,
+) -> (Vec<PresetView>, Vec<PresetMod>) {
+    let presets = install
+        .profiles
+        .iter()
+        .map(|p| PresetView {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            count: p.mods.iter().filter(|m| m.on).count(),
+        })
+        .collect();
+    let mods = preset
+        .and_then(|id| install.profiles.iter().find(|p| p.id == id))
+        .map(|p| {
+            p.mods
+                .iter()
+                .map(|m| PresetMod {
+                    reference: m.reference.clone(),
+                    name: m
+                        .name
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| {
+                            m.reference
+                                .rsplit('/')
+                                .next()
+                                .unwrap_or_default()
+                                .to_owned()
+                        }),
+                    version: m.version.clone(),
+                    on: m.on,
+                    works: works_on(&m.loaders, runtime),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (presets, mods)
+}
+
+/// Whether Vice Mods VI is installed, asked of the registry at most every few seconds.
+pub(crate) fn app_installed() -> bool {
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static LAST: OnceLock<Mutex<Option<(Instant, bool)>>> = OnceLock::new();
+    let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap();
+    if let Some((at, installed)) = *last {
+        if at.elapsed() < Duration::from_secs(5) {
+            return installed;
+        }
+    }
+    let installed = crate::vice_mods::detect().installed;
+    *last = Some((Instant::now(), installed));
+    installed
+}
+
+/// One installed build on the Mods tab and its Overview's Mods row.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct BuildView {
+    pub repo: String,
+    pub name: String,
+    /// The build's id in vicemods.json.
+    pub id: String,
+    /// Its runtime's name in the window (larp, Darner, …).
+    pub runtime: &'static str,
+    /// A Vice Mods VI loader starts it; otherwise "Mods aren't available for this build yet".
+    pub loader: bool,
+    pub step: Step,
+    /// The app knows presets (its status file lists `profile` in `supports`).
+    pub presets_known: bool,
+    /// The links the app takes (`supports`): each feature is shown only with its own entry.
+    pub supports: Vec<String>,
+    /// The app's install for this build, for "New preset" and "Import".
+    pub install: Option<String>,
+    /// The preset it plays with (None = clean Play), and its name and mods on.
+    pub preset: Option<String>,
+    pub preset_name: Option<String>,
+    pub count: usize,
+    pub presets: Vec<PresetView>,
+    /// The mods of the preset.
+    pub mods: Vec<PresetMod>,
+    /// Modded Play keeps its own saves: the launcher's save or cache folder is somewhere
+    /// vm6's loader refuses (OneDrive, a junction), so no launcher profile is written.
+    pub own_saves: Option<OwnSaves>,
+}
+
+/// A build as the window shows it, from the player's choice (`chosen`) and what the app says.
+/// A chosen preset the app no longer lists reads as None (Play is then clean).
+pub(crate) fn build_view(
+    repo: &str,
+    name: &str,
+    id: &str,
+    program: &Path,
+    chosen: Option<&str>,
+    installed: bool,
+    status: Option<&Status>,
+) -> BuildView {
+    let runtime = runtime_of(repo, program);
+    let install = status.and_then(|s| s.linked(id));
+    let presets_known = status.is_some_and(|s| s.supports("profile"));
+    let preset = chosen
+        .filter(|_| presets_known)
+        .and_then(|c| install?.profiles.iter().find(|p| p.id == c))
+        .map(|p| p.id.clone());
+    let (presets, mods) = install
+        .filter(|_| presets_known)
+        .map(|i| presets_of(i, preset.as_deref(), runtime))
+        .unwrap_or_default();
+    let found = presets.iter().find(|p| Some(&p.id) == preset.as_ref());
+    BuildView {
+        repo: repo.to_owned(),
+        name: name.to_owned(),
+        id: id.to_owned(),
+        runtime: runtime_name(runtime),
+        loader: has_loader(runtime),
+        step: step(installed, status, install),
+        presets_known,
+        supports: status.map(|s| s.supports.clone()).unwrap_or_default(),
+        install: install.map(|i| i.id.clone()).filter(|i| is_id(i)),
+        preset_name: found.map(|p| p.name.clone()),
+        count: found.map_or(0, |p| p.count),
+        preset,
+        presets,
+        mods,
+        own_saves: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vicemods_status::{parse, tests::SAMPLE};
+
+    #[test]
+    fn runtimes_from_the_program_and_the_repo() {
+        assert_eq!(
+            runtime_of("larpcity/larp", Path::new("C:/t/larp.exe")),
+            "cnf-larp"
+        );
+        assert_eq!(
+            runtime_of("x/darner", Path::new("C:/t/Darner.exe")),
+            "darner"
+        );
+        assert_eq!(
+            runtime_of("a/ReVIctory", Path::new("C:/t/victory.exe")),
+            "revictory"
+        );
+        assert_eq!(
+            runtime_of("a/VIctory-Neo", Path::new("C:/t/victory.exe")),
+            "victory"
+        );
+        assert!(has_loader("cnf-larp") && !has_loader("victory"));
+    }
+
+    #[test]
+    fn the_list_has_the_contract_shape() {
+        let builds = [ListBuild {
+            id: "larpcity_larp".into(),
+            name: "larp".into(),
+            runtime: "cnf-larp",
+            program: r"D:\V\target\larpcity_larp\release\larp.exe".into(),
+            launcher_profile: r"D:\V\target\larpcity_larp\release\launcher-profile.json".into(),
+            profile: Some("p1".into()),
+        }];
+        let text = list_json(
+            &builds,
+            Some(Path::new(r"D:\GTA VI")),
+            "2026-12-08T20:00:00Z",
+        );
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["schema"], 1);
+        assert_eq!(v["launcher"], "VILauncher");
+        assert_eq!(v["builds"][0]["id"], "larpcity_larp");
+        assert_eq!(v["builds"][0]["runtime"], "cnf-larp");
+        assert_eq!(v["builds"][0]["profile"], "p1");
+        assert!(v["builds"][0]["launcherProfile"]
+            .as_str()
+            .unwrap()
+            .ends_with("launcher-profile.json"));
+        let none = list_json(&[], Some(Path::new("relative")), "x");
+        assert!(serde_json::from_str::<serde_json::Value>(&none).unwrap()["gameRoot"].is_null());
+    }
+
+    #[test]
+    fn times_are_written_in_utc() {
+        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc(1_796_760_000), "2026-12-08T20:00:00Z");
+        assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn the_profile_takes_only_allowlisted_plain_values() {
+        let (data, cache) = if cfg!(windows) {
+            (r"C:\V\data\x\default", r"C:\V\cache\x")
+        } else {
+            ("/v/data/x/default", "/v/cache/x")
+        };
+        let mut c = Command::new("larp");
+        c.env("LARP_DATA_DIR", data)
+            .env("LARP_CACHE_DIR", cache)
+            .env("LARP_FRAME_RATE", "60")
+            .env("LARP_CONTROLS", "pad")
+            .env("LARP_DLSS_PATH", "C:\\x\\dlss")
+            .env("LARP_SKIP_INTRO", "x".repeat(65))
+            .env("LARP_CONSOLE", "")
+            .env("LARP_PROMPTS", "ps")
+            .env("VICEMODS_PLAY_MODE", "clean");
+        let p = profile_from(&c).expect("a profile");
+        assert_eq!(p.data_dir, data);
+        assert_eq!(p.cache_dir, cache);
+        assert_eq!(p.shader_replace_dir, None);
+        assert_eq!(
+            p.env.keys().collect::<Vec<_>>(),
+            ["LARP_CONTROLS", "LARP_FRAME_RATE"]
+        );
+        let mut relative = Command::new("larp");
+        relative
+            .env("LARP_DATA_DIR", "data")
+            .env("LARP_CACHE_DIR", cache);
+        assert!(profile_from(&relative).is_none());
+    }
+
+    /// A fresh folder for a test, in its long form.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vl-vm-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        plain_spelling(&std::fs::canonicalize(&dir).unwrap())
+    }
+
+    fn program_at(dir: &Path, relative: &str) -> PathBuf {
+        let exe = dir.join(relative);
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, b"MZ").unwrap();
+        exe
+    }
+
+    #[test]
+    fn the_profile_goes_where_the_loader_reads_it() {
+        let dir = scratch("root");
+        // Flat: beside larp.exe.
+        let flat = program_at(&dir, "flat/larp.exe");
+        assert_eq!(profile_root(&flat).unwrap(), dir.join("flat"));
+        // bin\ and bin\x64\: the package root above them.
+        let bin = program_at(&dir, "binpkg/bin/larp.exe");
+        assert_eq!(profile_root(&bin).unwrap(), dir.join("binpkg"));
+        let x64 = program_at(&dir, "x64pkg/bin/x64/larp.exe");
+        assert_eq!(profile_root(&x64).unwrap(), dir.join("x64pkg"));
+        // The package's settings files win, up to two folders above the program.
+        let configured = program_at(&dir, "cfgpkg/runtime/release/larp.exe");
+        std::fs::write(dir.join("cfgpkg/options.ini"), "").unwrap();
+        assert_eq!(profile_root(&configured).unwrap(), dir.join("cfgpkg"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_profile_is_written_once_at_the_root_in_long_form() {
+        let dir = scratch("profile");
+        let exe = program_at(&dir, "pkg/bin/x64/larp.exe");
+        let mut c = Command::new("larp");
+        // A `..` in the folder the launch names: written resolved.
+        c.env("LARP_DATA_DIR", dir.join("pkg").join("..").join("data"))
+            .env("LARP_CACHE_DIR", dir.join("cache"))
+            .env("LARP_SHADER_REPLACE", dir.join("not-there"))
+            .env("LARP_FRAME_RATE", "40")
+            .env("LARP_CONTROLS", "");
+        let p = profile_from(&c).unwrap();
+        let written = write_profile_checked(&exe, &p, |_| None).unwrap();
+        assert_eq!(written, Written::At(dir.join("pkg").join(PROFILE_FILE)));
+        assert!(!dir.join("pkg/bin/x64").join(PROFILE_FILE).exists());
+        assert!(!dir.join("pkg/bin").join(PROFILE_FILE).exists());
+        let v: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("pkg").join(PROFILE_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(v["schema"], 1);
+        assert_eq!(v["owner"], "VILauncher");
+        assert_eq!(v["dataDir"], dir.join("data").display().to_string());
+        assert!(!v["dataDir"].as_str().unwrap().starts_with(r"\?\"));
+        assert_eq!(v["cacheDir"], dir.join("cache").display().to_string());
+        assert!(v["shaderReplaceDir"].is_null());
+        // Only uppercase keys with a value; an empty one is left out.
+        let env = v["env"].as_object().unwrap();
+        assert_eq!(env.keys().collect::<Vec<_>>(), ["LARP_FRAME_RATE"]);
+        assert!(env.values().all(|v| !v.as_str().unwrap().is_empty()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_through_onedrive_or_a_link_is_never_written() {
+        let dir = scratch("refused");
+        let exe = program_at(&dir, "release/larp.exe");
+        let mut c = Command::new("larp");
+        c.env("LARP_DATA_DIR", dir.join("data"))
+            .env("LARP_CACHE_DIR", dir.join("cache"));
+        let p = profile_from(&c).unwrap();
+        let written = write_profile_checked(&exe, &p, |_| Some(OwnSaves::OneDrive)).unwrap();
+        assert_eq!(written, Written::Refused(OwnSaves::OneDrive));
+        assert!(!dir.join("release").join(PROFILE_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_path_check_finds_onedrive_and_reparse_points() {
+        let none = |_: &Path| false;
+        let base = Path::new("/home/p/VILauncher/data/x");
+        assert_eq!(redirection(base, &[], none), None);
+        assert_eq!(
+            redirection(Path::new("/home/p/OneDrive/VILauncher/data"), &[], none),
+            Some(OwnSaves::OneDrive)
+        );
+        assert_eq!(
+            redirection(
+                Path::new("/home/p/OneDrive - Contoso/VILauncher"),
+                &[],
+                none
+            ),
+            Some(OwnSaves::OneDrive)
+        );
+        assert_eq!(
+            redirection(
+                Path::new("/home/p/Docs/VILauncher"),
+                &[PathBuf::from("/home/p/Docs")],
+                none
+            ),
+            Some(OwnSaves::OneDrive)
+        );
+        // A junction anywhere above the folder.
+        let junction = |p: &Path| p == Path::new("/home/p/VILauncher");
+        assert_eq!(redirection(base, &[], junction), Some(OwnSaves::Link));
+        assert_eq!(redirection(base, &[PathBuf::new()], none), None);
+    }
+
+    #[test]
+    fn links_are_built_only_from_checked_parts() {
+        assert_eq!(
+            link_text(&Link::Detect).unwrap(),
+            "vicemods://games/detect?src=vilauncher"
+        );
+        assert_eq!(
+            link_text(&Link::ProfileNew {
+                install: "01M".into(),
+                name: "Driving & fun".into()
+            })
+            .unwrap(),
+            "vicemods://profile/new?install=01M&name=Driving+%26+fun&src=vilauncher"
+        );
+        for bad in [
+            Link::Profile {
+                profile: "../x".into(),
+            },
+            Link::Profile {
+                profile: "a b".into(),
+            },
+            Link::ProfileNew {
+                install: "01M".into(),
+                name: " ".into(),
+            },
+            Link::ProfileNew {
+                install: "01M".into(),
+                name: "x".repeat(65),
+            },
+        ] {
+            assert!(link_text(&bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(
+            play_link("larpcity_larp", Some("p1")).unwrap(),
+            "vicemods://play?mode=modded&build=larpcity_larp&profile=p1&src=vilauncher"
+        );
+        assert!(play_link("Larp/City", None).is_err());
+        assert_eq!(needs(&Link::Detect), "games/detect");
+        assert_eq!(
+            needs(&Link::Profile {
+                profile: "p1".into()
+            }),
+            "profile"
+        );
+        assert_eq!(
+            link_text(&Link::Profile {
+                profile: "p1".into()
+            })
+            .unwrap(),
+            "vicemods://profile/p1?src=vilauncher"
+        );
+    }
+
+    #[test]
+    fn a_build_steps_from_missing_to_ready() {
+        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let install = s.linked("larpcity_larp");
+        assert_eq!(step(false, Some(&s), install), Step::Missing);
+        assert_eq!(step(true, None, None), Step::Unknown);
+        assert_eq!(step(true, Some(&s), None), Step::NotLinked);
+        assert_eq!(step(true, Some(&s), install), Step::Ready);
+        let out = parse(br#"{"schema": 1, "auth": "signedOut", "tester": true}"#).unwrap();
+        assert_eq!(step(true, Some(&out), None), Step::SignedOut);
+        let no_tester = parse(br#"{"schema": 1, "auth": "signedIn"}"#).unwrap();
+        assert_eq!(step(true, Some(&no_tester), None), Step::SignedOut);
+    }
+
+    #[test]
+    fn a_build_shows_its_preset_only_when_the_app_lists_it() {
+        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let exe = Path::new("D:/VILauncher/target/larpcity_larp/release/larp.exe");
+        let view = |chosen, status| {
+            build_view(
+                "larpcity/larp",
+                "larp",
+                "larpcity_larp",
+                exe,
+                chosen,
+                true,
+                status,
+            )
+        };
+        let v = view(Some("p1"), Some(&s));
+        assert_eq!(
+            (v.preset.as_deref(), v.preset_name.as_deref()),
+            (Some("p1"), Some("Driving"))
+        );
+        assert_eq!(
+            (v.count, v.step, v.loader, v.runtime),
+            (1, Step::Ready, true, "larp")
+        );
+        assert_eq!(v.install.as_deref(), Some("01M"));
+        // A preset deleted in the app, or none chosen: clean Play.
+        assert_eq!(view(Some("gone"), Some(&s)).preset, None);
+        assert_eq!(view(None, Some(&s)).preset, None);
+        // An older app (no `profile` in supports, or no status file): no presets at all.
+        let old = parse(br#"{"schema": 1, "auth": "signedIn", "tester": true}"#).unwrap();
+        let v = view(Some("p1"), Some(&old));
+        assert!(!v.presets_known && v.preset.is_none() && v.presets.is_empty());
+        assert_eq!(view(Some("p1"), None).step, Step::Unknown);
+    }
+
+    #[test]
+    fn a_preset_says_which_mods_load_on_the_build() {
+        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let install = s.linked("larpcity_larp").unwrap();
+        let (presets, mods) = presets_of(install, Some("p1"), "cnf-larp");
+        assert_eq!(presets[0].name, "Driving");
+        assert_eq!(presets[0].count, 1);
+        assert!(mods[0].works);
+        let (_, mods) = presets_of(install, Some("p1"), "darner");
+        assert!(!mods[0].works);
+        let (_, none) = presets_of(install, None, "cnf-larp");
+        assert!(none.is_empty());
+    }
+}

@@ -15,6 +15,9 @@
     "core:window:allow-is-maximized",
     "dialog:default",
     "clipboard-manager:allow-write-text",
-    "opener:allow-open-url"
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }]
+    }
   ]
 }

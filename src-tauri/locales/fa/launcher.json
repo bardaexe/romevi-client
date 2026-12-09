@@ -348,7 +348,6 @@
   "Could not rename the slot: {error}": "تغییر نام اسلات ممکن نشد: {error}",
   "This slot is damaged.": "این اسلات آسیب دیده است.",
   "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "این کلیدها نمی‌توانند بازی را ببندند. یک کلید تابعی، یا کلیدی همراه با Ctrl یا Alt انتخاب کنید.",
-  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} یک ماد Vice Mods نیست.",
   "Vice Mods VI runs on Windows only.": "Vice Mods VI فقط روی ویندوز اجرا می‌شود.",
   "The Vice Mods VI setup is not known yet. Open its download page instead.": "نصب‌کننده‌ی Vice Mods VI هنوز مشخص نیست. به‌جای آن صفحه‌ی دانلودش را باز کنید.",
   "Could not download the Vice Mods VI setup: {error}": "دانلود نصب‌کننده‌ی Vice Mods VI ممکن نشد: {error}",
@@ -403,5 +402,11 @@
   "NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.": "درایور NVIDIA به یک برنامهٔ D3D12 فقط ۵۱۲ مگابایت برای شیدرها می‌دهد و larp درست بعد از صفحهٔ بارگذاری آن را پر می‌کند که به از دست رفتن دستگاه گرافیکی می‌انجامد (0x887A0005). PowerShell را با دسترسی مدیر در پوشهٔ بیلد باز کنید و .\\larp.exe nv-profile --mb 2048 را اجرا کنید (--mb 1024 برای کارتی با ۸ تا ۱۰ گیگابایت)، سپس دوباره اجرا کنید. .\\larp.exe nv-profile به‌تنهایی تنظیم را نشان می‌دهد.",
   "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play.": "پوشهٔ بازی {folder} فایل {name} را دارد اما appdata0.rpf را نه، پس بازی در کمتر از یک ثانیه متوقف می‌شد. نام {name} را به appdata0.rpf تغییر دهید و سپس اجرا را بزنید.",
   "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play.": "پوشهٔ بازی {folder} فایل appdata0.rpf را کنار game_scarlett_master.exe ندارد، پس بازی در کمتر از یک ثانیه متوقف می‌شد. پوشه‌ای را انتخاب کنید که برنامهٔ بازی را همراه فایل‌های .rpf آن دارد، یا appdata0.rpf را از نسخهٔ خودتان از بازی کپی کنید، سپس اجرا را بزنید.",
-  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "پوشهٔ بازی {folder} پوشهٔ data\\ttdb را دارد اما data\\ttdb\\graphics\\ttdb_graphics.ttpf را نه، پس بازی هنگام ورود به جهان متوقف می‌شد. آن فایل را از نسخهٔ کامل خودتان از بازی در همان جا کپی کنید و سپس اجرا را بزنید."
+  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "پوشهٔ بازی {folder} پوشهٔ data\\ttdb را دارد اما data\\ttdb\\graphics\\ttdb_graphics.ttpf را نه، پس بازی هنگام ورود به جهان متوقف می‌شد. آن فایل را از نسخهٔ کامل خودتان از بازی در همان جا کپی کنید و سپس اجرا را بزنید.",
+  "Could not reach Vice Mods VI: {error}": "دسترسی به Vice Mods VI ممکن نشد: {error}",
+  "Update Vice Mods VI to use this from the launcher.": "برای استفاده از این از داخل لانچر، Vice Mods VI را به‌روز کنید.",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI بازی را اجرا نکرد. Vice Mods VI را باز کنید تا دلیلش را ببینید و دوباره «بازی» را بزنید.",
+  "Vice Mods VI does not list this preset.": "این پیش‌تنظیم در Vice Mods VI نیست.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI هنوز {build} را راه‌اندازی نکرده است. آن را آنجا راه‌اندازی کنید و دوباره «بازی» را بزنید.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI این پیوند را نمی‌پذیرد."
 }

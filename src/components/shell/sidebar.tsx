@@ -12,7 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
 import { assess, mainGpu, SORTS, sortLabel, withSpec } from "@/lib/compat"
-import { openUrl, platformName } from "@/lib/api"
+import { openLink, platformName } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
@@ -385,6 +385,10 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     // Gone from GitHub, installed from a copy elsewhere.
     if (p.listing.mirror) line = [line, t("shell.row.mirror")].join(" · ")
   }
+  // A build that plays with a Vice Mods VI preset says so instead: "Mods: Driving · 5".
+  const failedJob = job?.stage_kind === "update_failed" || job?.stage_kind === "failed"
+  if (!working && !failedJob && !p.listing.nuked && p.vicemods?.preset_name)
+    line = t("library.mods.subtitle", { preset: p.vicemods.preset_name, count: p.vicemods.count })
   // The outlined tag on the right, for what needs the player's eye.
   if (!working && p.listing.nuked) badge = { label: t("shell.row.badgeDown"), tone: "bad" }
   else if (!working && p.update) badge = { label: t("shell.row.badgeUpdate"), tone: "warn" }
@@ -406,7 +410,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
         }
         // A taken-down project has nothing to install: its page on VIPortLive explains it. An installed copy still plays.
         if (p.listing.nuked && !p.installed) {
-          void openUrl(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
+          openLink(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
           return
         }
         setView("library")

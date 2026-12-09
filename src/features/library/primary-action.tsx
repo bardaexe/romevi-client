@@ -55,13 +55,25 @@ function busy(job: Snapshot["job"]): ActionState {
   return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
 }
 
+const ALWAYS_ALLOW_TOLD = "vilauncher.vicemods-always-allow-told"
+
 export async function startPlay(repo: string) {
   const next = await run<PlayNext>({ type: "play", repo })
   if (!next) return
   const open = useStore.getState().open
   if (next.next === "presets") open({ kind: "presets", repo, choice: next.choice })
   else if (next.next === "saves") open({ kind: "saves", repo })
-  else toast(t("library.action.starting"))
+  else if (next.next === "vicemods_signin") open({ kind: "vicemods_signin", repo })
+  else {
+    toast(t("library.action.starting"))
+    // The first Play with a preset: Vice Mods VI asks before it starts a build from the launcher,
+    // which its own setting can skip. Said once on this PC.
+    const p = useStore.getState().snap?.list.items.find((x) => x.repo === repo)
+    if (p?.vicemods?.preset && !localStorage.getItem(ALWAYS_ALLOW_TOLD)) {
+      localStorage.setItem(ALWAYS_ALLOW_TOLD, "1")
+      toast(t("library.mods.alwaysAllow"), { duration: 12_000 })
+    }
+  }
 }
 
 export function PrimaryAction({ project: p }: { project: Project }) {

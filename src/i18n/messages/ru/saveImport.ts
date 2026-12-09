@@ -33,6 +33,7 @@ export default {
     import: "Перед импортом, {time}",
     restore: "Перед восстановлением, {time}",
     rename: "Перед переименованием, {time}",
+    modded: "Сохранения с модами, {time}",
   },
   transfer: {
     title: "Импорт из другого лаунчера",

@@ -5,11 +5,12 @@ import { ClassPicker, CommunityDetails, CommunityFinePrint, CommunityLevel, Comm
 import { fps } from "@/features/bench/format"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
 import { ProjectUpdateCard } from "./update-notes"
+import { OverviewMods } from "./vicemods"
 import { run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -47,6 +48,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
+        <OverviewMods project={p} />
         <Group title={t("library.details.title")}>
           <Row
             label={t("library.details.source")}
@@ -67,7 +69,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
           {p.kind === "git" && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
-                <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => void openUrl(p.web_url!)}>
+                <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => openLink(p.web_url!)}>
                   <ExternalLink />
                 </Button>
               )}

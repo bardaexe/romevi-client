@@ -348,7 +348,6 @@
   "Could not rename the slot: {error}": "无法重命名存档位：{error}",
   "This slot is damaged.": "此存档位已损坏。",
   "Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.": "这组按键不能用来关闭游戏。请使用功能键，或与 Ctrl 或 Alt 组合的按键。",
-  "{mod_ref} is not a Vice Mods mod.": "{mod_ref} 不是 Vice Mods 的模组。",
   "Vice Mods VI runs on Windows only.": "Vice Mods VI 仅支持 Windows。",
   "The Vice Mods VI setup is not known yet. Open its download page instead.": "尚不清楚 Vice Mods VI 的安装程序。请改为打开它的下载页面。",
   "Could not download the Vice Mods VI setup: {error}": "无法下载 Vice Mods VI 安装程序：{error}",
@@ -403,5 +402,11 @@
   "NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.": "NVIDIA 驱动只给 D3D12 程序 512 MB 用于着色器，而 larp 在加载画面之后立即会把它占满，结果是图形设备丢失（0x887A0005）。请在构建版本的文件夹中以管理员身份打开 PowerShell，运行 .\\larp.exe nv-profile --mb 2048（8 到 10 GB 显存的显卡用 --mb 1024），然后再次游玩。单独运行 .\\larp.exe nv-profile 会显示当前设置。",
   "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play.": "游戏文件夹 {folder} 中有 {name} 但没有 appdata0.rpf，因此游戏会在一秒内停止。请把 {name} 改名为 appdata0.rpf，然后按“游玩”。",
   "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play.": "游戏文件夹 {folder} 中 game_scarlett_master.exe 旁边没有 appdata0.rpf，因此游戏会在一秒内停止。请选择游戏程序与其 .rpf 文件都在其中的文件夹，或从你自己的游戏副本复制 appdata0.rpf，然后按“游玩”。",
-  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "游戏文件夹 {folder} 中有 data\\ttdb，但没有 data\\ttdb\\graphics\\ttdb_graphics.ttpf，因此游戏会在进入世界时停止。请从你自己的完整游戏副本把这个文件复制到同一位置，然后按“游玩”。"
+  "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play.": "游戏文件夹 {folder} 中有 data\\ttdb，但没有 data\\ttdb\\graphics\\ttdb_graphics.ttpf，因此游戏会在进入世界时停止。请从你自己的完整游戏副本把这个文件复制到同一位置，然后按“游玩”。",
+  "Could not reach Vice Mods VI: {error}": "无法连接 Vice Mods VI：{error}",
+  "Update Vice Mods VI to use this from the launcher.": "请更新 Vice Mods VI，才能从启动器使用此功能。",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI 没有启动游戏。请打开 Vice Mods VI 查看原因，然后再次点击“开始游戏”。",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI 中没有此预设。",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI 尚未设置 {build}。请在那里设置，然后再次点击“开始游戏”。",
+  "Vice Mods VI would not take this link.": "Vice Mods VI 不会接受此链接。"
 }

@@ -39,7 +39,7 @@ export async function restoreBackup(repo: string, id: string): Promise<boolean> 
 /** `<unix seconds>-<reason>[-n]`, as saves.rs names a backup. */
 export function nameOfId(id: string): string {
   const [at, reason] = id.split("-")
-  return reason === "import" || reason === "restore" || reason === "rename" ? backupName({ at: Number(at), reason }) : id
+  return reason === "import" || reason === "restore" || reason === "rename" || reason === "modded" ? backupName({ at: Number(at), reason }) : id
 }
 
 /**

@@ -4,9 +4,8 @@ import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
-import { toast } from "sonner"
 import { useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { fps, gpuText } from "@/lib/format"
 import { useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
@@ -62,7 +61,7 @@ export function Hero({ project: p }: { project: Project }) {
           <PrimaryAction project={p} />
           {p.web_url && !screenshot && (
             <Tooltip label={t("library.hero.openRepo")}>
-              <Button variant="secondary" size="icon-lg" aria-label={t("library.hero.openRepo")} onClick={() => openUrl(p.web_url!).catch((error) => toast.error(String(error)))}>
+              <Button variant="secondary" size="icon-lg" aria-label={t("library.hero.openRepo")} onClick={() => openLink(p.web_url!)}>
                 <ExternalLink />
               </Button>
             </Tooltip>

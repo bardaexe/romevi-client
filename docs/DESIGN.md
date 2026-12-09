@@ -20,7 +20,7 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 - Each page opens with a 24 px drag strip (`drag h-6`), then its header.
 - Page columns:
   - Settings: `max-w-[640px] px-12 pb-16`, groups `space-y-10`.
-  - Mods: `mx-auto max-w-[1120px] px-12`, cards in `grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4`.
+  - Mods: `mx-auto max-w-[860px] px-12`, flat groups `space-y-10` as in Settings.
   - Builds details (tabs): `max-w-[1280px] px-10 pb-16`.
 - Page header: `font-display text-section font-semibold text-fg` (20/28), description
   `mt-1 text-secondary text-fg-3`.
@@ -173,7 +173,7 @@ text-body`, `lg` `h-12 rounded-lg`; variants `primary` (accent), `secondary` (`g
   (`shrink-0 gap-2`); `stacked` puts the control under the label. Outside `FlatGroups` the same
   components draw a card: `rounded-lg border border-line bg-fill-1`, rows `min-h-13 px-4 py-3
   text-body`.
-- **Cards** (mods, update notes, session reports, Your PC): `rounded-lg border border-line
+- **Cards** (update notes, session reports, Your PC): `rounded-lg border border-line
   bg-fill-1`, padding 16-20 px, no shadow, no gradient.
 - **Empty and error states**: centred column `max-w-[440px] text-center`; one quiet picture or a
   `size-8 text-fg-4` icon, a `font-display text-section` title, a `text-body text-fg-3` line,
@@ -198,7 +198,7 @@ callouts. If it looks like a generated template, it is wrong.
 The few soft effects that exist are deliberate and stay put: the primary button's accent
 shadow, the brand mark's pink halo (`Brand size="lg"` and the update screen logo), the community
 logo's drop shadow and faint pink bloom, the darkening gradients over the library art (for text
-contrast), and the 3 px accent-to-amber line in the empty Mods picture.
+contrast).
 
 ## Screens
 
@@ -262,36 +262,45 @@ non-zero, else one "clean" line.
 
 ### Mods
 
-`src/features/library/mods-view.tsx`, from the ViL-mods catalog, then the mods of the community
-mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.ts`,
-`?catalog=empty|sample|offline|newer`; `sample` ends with two feed mods).
+A preset manager (`src/features/library/mods-view.tsx`, `vicemods.tsx`). Vice Mods VI installs,
+orders and runs the mods; VILauncher only chooses which of the app's presets (its profiles) each
+installed build plays with, None meaning the launcher's own clean Play. No catalog, no mod cards
+(`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
+`src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`).
 
-- Header with an icon-only refresh button (`size="icon-sm" variant="ghost"`).
-- Below it, the Vice Mods VI row (`src-tauri/src/vice_mods.rs`; mock `?vicemods=missing|installed|downloading|failed`):
-  a flat row with a `border-line` rule below, title `text-body font-semibold`, one `text-secondary text-fg-3`
-  line, and one `size="sm"` button on the right (Install, or Open Vice Mods). Off Windows the line says it runs on
-  Windows only and there is no button. With the app and larp builds here, each build's `larp.exe` in mono with a
-  copy button. Install asks first in a dialog (version, size, where it comes from, the SHA-256 check).
-- Vice Mods VI's mods (`catalog: "vicemods"`) come after ViL-mods' and before the feed's, with "Works with" its
-  loaders (larp, Darner, ReVIctory). With the app installed, the card's actions are Install and Open in Vice Mods
-  (`vicemods://` links); without it, Open page (vicemods6.com).
-- Card: icon 40 px `rounded-md` (or the name's initial on `bg-fill-3`), name `text-body
-  font-semibold`, version mono `text-caption text-fg-4`, authors, a two-line summary
-  `text-secondary text-fg-2`, "Works with" runtime chips, then the meta line and "Open page".
-- A feed card's icon is the author's GitHub picture; with a thumbnail, the card opens with it as a
-  2:1 cover above the icon (`object-contain` on `bg-fill-2`, a `border-line` rule below).
-- A feed card has no "Works with" (the feed doesn't say); its meta line starts with the grade
-  ("Grade A", `font-medium text-fg-2`, tooltip on what the grade means). Builds in the feed are
-  not shown: they are on the Builds page.
-- Empty (no mods from either catalog): the three-card picture (`EmptyShelf`, 176 x 120), title, line, the builds that load
-  mods, and the "Made a mod?" link (the page's only link to GitHub).
-- Offline: `CloudOff` icon, title, line, Retry. An old catalog adds a `text-warn` line.
+- Header: title and one line, then on the right *Find mods* (ghost) and *Open Vice Mods VI*
+  (secondary); both open the app.
+- **Builds**, a flat group as in Settings: one row per installed build, the sidebar's 32 px avatar,
+  the name in `text-lead`, and on the right the preset `Select` (`w-48`: None (no mods) and the
+  presets of the build's game folder), the mod count (`w-16 text-secondary text-fg-3`) and a `›`
+  (`icon-sm` ghost) that opens the preset. A build no Vice Mods VI loader starts is `opacity-50`
+  with "Mods aren't available for this build yet" and no control. A build not set up in the app
+  has *Set up in Vice Mods VI* (`vicemods://games/detect`) instead of the dropdown.
+- **Presets**: name, "5 mods · Used by larp" (or "Not used by a build"), and *Edit in Vice Mods VI*
+  (ghost, `ArrowUpRight`; `vicemods://profile/<id>`). *New preset* (ghost) in the group's header
+  asks for a name (and the game folder when the builds are in several), then sends `profile/new`.
+- The `›` drill-in, read only: Back, the preset's name, one line, *Edit in Vice Mods VI*, then a
+  row per mod: name, version, "Not for {runtime}" when its loaders don't match the build, and
+  On or Off as text on the right. No switches: changes are made in the app.
+- Vice Mods VI missing or signed out: the whole tab is one centred line (`text-body text-fg-2`) and
+  one primary button (*Get Vice Mods VI*, which asks first in a dialog with the version, size and
+  SHA-256 check; or *Open Vice Mods VI*). Off Windows the line says it runs on Windows only, with
+  no button. An older app (no status file, or no `profile` in it): the builds list with "Update
+  Vice Mods VI to choose presets here" under its title and no dropdowns.
+- Elsewhere: the sidebar row's subtitle reads "Mods: Driving · 5" for a build with a preset, and the
+  build's Overview has a **Mods** group with the same dropdown (or the one step while the app
+  isn't ready). Play with a preset while signed out opens a sign-in dialog instead of starting.
 
-![Mods, sample](design/screens/mods-sample-windows.png)
-![Mods, sample, macOS](design/screens/mods-sample-macos.png)
-![Mods, empty](design/screens/mods-empty-windows.png)
-![Mods, offline](design/screens/mods-offline-windows.png)
-![Mods, Vice Mods VI installed](design/screens/mods-vicemods-windows.png)
+![Mods, ready](design/screens/mods-ready-windows.png)
+![Mods, a preset's mods](design/screens/mods-preset-windows.png)
+![Mods, new preset](design/screens/mods-new-preset-windows.png)
+![Mods, Vice Mods VI missing](design/screens/mods-missing-windows.png)
+![Mods, signed out](design/screens/mods-signedout-windows.png)
+![Mods, builds not set up](design/screens/mods-notlinked-windows.png)
+![Mods, an older Vice Mods VI](design/screens/mods-unknown-windows.png)
+![Mods, macOS](design/screens/mods-macos.png)
+![Overview, Mods row](design/screens/builds-mods-row-windows.png)
+![Play with a preset, signed out](design/screens/builds-mods-signin-windows.png)
 
 ### Settings
 
@@ -371,6 +380,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-whats-new` | `/?select=avatarmanz/VIctory-7900XTX` | scroll to details, open What's new |
 | `builds-session-report` | `/?select=Belobug/VIctory-Belobug-AMD` | Activity tab, scroll to Recent sessions |
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
-| `mods-*` | `/?catalog=sample` (or `empty`, `offline`; `&vicemods=installed`) | MODS |
+| `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`) | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
+| `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

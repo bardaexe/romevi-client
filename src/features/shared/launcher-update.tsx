@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { intlLocale, useT } from "@/i18n"
-import { openUrl } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Snapshot } from "@/lib/types"
 
@@ -51,7 +51,7 @@ export function LauncherUpdate() {
           >
             {t("common.later")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("shell.update.notes")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.notes")}</Button>
         </div>
       </Card>
     )
@@ -82,7 +82,7 @@ export function LauncherUpdate() {
         {updateError(u, t) && <p className="mt-1 text-caption text-fg-3">{updateError(u, t)}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("common.retry")}</Button>
-          <Button size="sm" variant="ghost" onClick={() => void openUrl(u.releases)}>{t("shell.update.page")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>
         </div>
       </Card>
     )

@@ -1,0 +1,114 @@
+// Vice Mods VI for the mock launcher (src-tauri/src/vice_mods.rs `vice_mods`, vicemods_bridge.rs).
+// ?vicemods=missing (the default: not installed) · signedout · notlinked (signed in, no build set
+// up there) · ready (signed in, the builds set up, two presets) · unknown (an older app without a
+// status file) · downloading · failed (its setup). With ?vicemods= the mock also installs DexNom,
+// a build no Vice Mods VI loader starts. Belobug and AvatarManz run on larp and share one game
+// folder, so they share its presets.
+
+import type { ViceModsBuild, ViceModsStep, ViceModsView } from "@/lib/types"
+
+let downloadStarted = 0
+
+/** ?vicemods= as the status file would say it. */
+function mockStep(param: string | null): ViceModsStep {
+  switch (param) {
+    case "signedout":
+      return "signed_out"
+    case "notlinked":
+      return "not_linked"
+    case "ready":
+      return "ready"
+    case "unknown":
+      return "unknown"
+    default:
+      return "missing"
+  }
+}
+
+/** The builds a Vice Mods VI loader starts in the mock: on larp. */
+const LARP = new Set(["Belobug/VIctory-Belobug-AMD", "avatarmanz/VIctory-7900XTX"])
+
+/** The presets (Vice Mods VI profiles) of the larp builds' game folder. */
+const PRESET_MODS: Record<string, ViceModsBuild["mods"]> = {
+  p1: [
+    { ref: "vicemods/speedometer", name: "Speedometer", version: "0.1.0", on: true, works: true },
+    { ref: "maksim-mods/menyoo", name: "Menyoo", version: "1.2.0", on: true, works: true },
+    { ref: "garage-vi/expanded-vehicle-pack", name: "Expanded Vehicle Pack", version: "1.8.0", on: true, works: true },
+    { ref: "vicemods/better-traffic", name: "Better Traffic", version: "0.4.1", on: true, works: true },
+    { ref: "vicemods/handling-tweaks", name: "Handling Tweaks", version: "2.0.0", on: true, works: true },
+    { ref: "darner-mods/radio-plus", name: "Radio Plus", version: "0.3.0", on: false, works: false },
+  ],
+  p2: [
+    { ref: "vicemods/speedometer", name: "Speedometer", version: "0.1.0", on: true, works: true },
+    { ref: "vicemods/cinematic-camera", name: "Cinematic Camera", version: "1.0.2", on: true, works: true },
+  ],
+}
+const PRESETS = [
+  { id: "p1", name: "Driving", count: PRESET_MODS.p1.filter((m) => m.on).length },
+  { id: "p2", name: "Story", count: PRESET_MODS.p2.filter((m) => m.on).length },
+]
+const SUPPORTS = ["games/detect", "play", "play?profile", "profile", "profile/new"]
+
+/** Each build's preset, as the player chose it here (`vice_mods_preset`). */
+const chosen = new Map<string, string | null>([["Belobug/VIctory-Belobug-AMD", "p1"]])
+
+export function mockChoosePreset(repo: string, preset: string | null) {
+  chosen.set(repo, preset)
+}
+
+/** With ?vicemods=, the mock installs this build too: one no Vice Mods VI loader starts. */
+export const MOCK_NO_LOADER = "DexNom/VIctory"
+
+/** A build as vicemods_bridge.rs `build_view` gives it. */
+export function mockViceModsBuild(repo: string, name: string, param: string | null, platform: string): ViceModsBuild | null {
+  if (platform !== "windows") return null
+  const loader = LARP.has(repo)
+  const step = mockStep(param)
+  const app: ViceModsStep = step === "ready" && !loader ? "not_linked" : step
+  const linked = loader && (step === "ready" || step === "signed_out")
+  const known = linked
+  const preset = known ? (chosen.get(repo) ?? null) : null
+  const found = PRESETS.find((p) => p.id === preset)
+  return {
+    repo,
+    name,
+    id: repo.replace("/", "_").toLowerCase(),
+    runtime: loader ? "larp" : "VIctory",
+    loader,
+    step: app,
+    presets_known: known,
+    own_saves: null,
+    supports: step === "unknown" || step === "missing" ? [] : SUPPORTS,
+    install: linked ? "01MOCKINSTALL" : null,
+    preset: found ? found.id : null,
+    preset_name: found?.name ?? null,
+    count: found?.count ?? 0,
+    presets: known ? PRESETS : [],
+    mods: found ? PRESET_MODS[found.id] : [],
+  }
+}
+
+/** The Mods tab's view: `param` is ?vicemods= (see the top of this file); `builds` the installed ones. */
+export function mockViceMods(param: string | null, platform: string, install: boolean, builds: { repo: string; name: string }[] = []): ViceModsView {
+  const which = install ? "downloading" : (param ?? "missing")
+  if (install && !downloadStarted) downloadStarted = Date.now()
+  const step = mockStep(param)
+  const installed = step !== "missing"
+  const view: ViceModsView = {
+    available: platform === "windows",
+    installed,
+    version: installed ? "0.2.14" : null,
+    offer: { version: "0.2.14", size: 14_059_896 },
+    install: { state: "idle" },
+    download_page: "https://vicemods6.com/download",
+    state: step === "not_linked" ? "ready" : step,
+    builds: builds.map((b) => mockViceModsBuild(b.repo, b.name, param, platform)).filter((b): b is ViceModsBuild => !!b),
+  }
+  if (!view.available) return { ...view, installed: false, version: null, offer: null, state: "missing", builds: [] }
+  if (which === "failed") return { ...view, install: { state: "failed", error: "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started." } }
+  if (which === "downloading" || downloadStarted) {
+    const got = Math.min(14_059_896, ((Date.now() - (downloadStarted || Date.now() - 3000)) / 6000) * 14_059_896)
+    return { ...view, install: got >= 14_059_896 ? { state: "started" } : { state: "downloading", got, total: 14_059_896 } }
+  }
+  return view
+}

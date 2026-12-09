@@ -112,10 +112,52 @@ const SHOTS = [
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   // A build at work with three projects waiting in the queue (#334); the selected one is queued.
   { name: "builds-queue", platforms: ["windows"], query: "queue=1&select=DexNom/VIctory" },
-  { name: "mods-empty", platforms: ["windows"], query: "catalog=empty", run: `(await store()).setView("mods")`, wait: 2000 },
-  { name: "mods-sample", platforms: ["windows", "macos"], query: "catalog=sample", run: `(await store()).setView("mods")`, wait: 2000 },
-  { name: "mods-offline", platforms: ["windows"], query: "catalog=offline", run: `(await store()).setView("mods")`, wait: 2000 },
-  { name: "mods-vicemods", platforms: ["windows"], query: "catalog=sample&vicemods=installed", run: `(await store()).setView("mods")`, wait: 2000 },
+  // The Mods tab, a preset manager, with Vice Mods VI in each state (?vicemods=, mock-vicemods.ts).
+  // Belobug and AvatarManz are the mock's larp builds; DexNom is one no loader starts. On macOS the
+  // tab only says Vice Mods VI runs on Windows.
+  ...["ready", "missing", "signedout", "notlinked", "unknown"].map((state) => ({
+    name: `mods-${state}`,
+    platforms: ["windows"],
+    query: `vicemods=${state}`,
+    run: `(await store()).setView("mods")`,
+    wait: 1500,
+  })),
+  { name: "mods", platforms: ["macos"], query: "vicemods=ready", run: `(await store()).setView("mods")`, wait: 1500 },
+  // A build's ›: its preset's mods, read only.
+  {
+    name: "mods-preset",
+    platforms: ["windows"],
+    query: "vicemods=ready",
+    run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
+      ;document.querySelector("[aria-label='Show the mods in Driving']")?.click()`,
+    wait: 800,
+  },
+  // New preset: a name, then Vice Mods VI makes it.
+  {
+    name: "mods-new-preset",
+    platforms: ["windows"],
+    query: "vicemods=ready",
+    run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
+      ;[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New preset")?.click()`,
+    wait: 800,
+  },
+  // The build page's Mods row: the preset Play uses (None plays clean).
+  {
+    name: "builds-mods-row",
+    platforms: ["windows"],
+    query: "vicemods=ready&select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setTab("overview"); await new Promise((r) => setTimeout(r, 600)); details()
+      ;[...document.querySelectorAll("#library-details h3")].find((h) => h.textContent === "Mods")?.closest("section")?.scrollIntoView({ block: "center" })`,
+    wait: 800,
+  },
+  // Play with a preset while signed out of Vice Mods VI: the sign-in step.
+  {
+    name: "builds-mods-signin",
+    platforms: ["windows"],
+    query: "vicemods=signedout&select=Belobug/VIctory-Belobug-AMD",
+    run: `await new Promise((r) => setTimeout(r, 600)); [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Play")?.click()`,
+    wait: 1000,
+  },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

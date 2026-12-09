@@ -238,6 +238,9 @@ pub(crate) struct ProjectView {
     launch_profile: Option<&'static str>,
     /// ReShade for a build started through a launch profile, on Windows (reshade.rs).
     reshade: Option<ReshadeView>,
+    /// Vice Mods VI's view of the installed build (vicemods_bridge.rs): its preset for the
+    /// Builds row and the Overview's Mods row. None when not installed or off Windows.
+    vicemods: Option<crate::vicemods_bridge::BuildView>,
     activity: Option<ActivityView>,
     launch: LaunchView,
 }
@@ -711,6 +714,8 @@ impl App {
         let kept = self.kept_missing(&listed);
         listed.extend(kept);
         let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
+        // Vice Mods VI reads the installed builds from the launcher's list (vicemods.json).
+        self.sync_vicemods_list_now_and_then();
         let custom: Vec<ProjectView> = self
             .saved
             .custom
@@ -1072,6 +1077,9 @@ impl App {
                 .and_then(|exe| crate::launch_profile::for_program(&exe))
                 .map(|profile| profile.id),
             reshade: self.reshade_view(p, installed),
+            vicemods: installed
+                .then(|| self.vicemods_build_view(p, crate::vicemods_status::cached().as_deref()))
+                .flatten(),
             activity: state.activity.as_ref().map(|a| ActivityView {
                 updated_ago: localize(&a.updated_ago()),
                 updated_when: localize(&a.ago()),
