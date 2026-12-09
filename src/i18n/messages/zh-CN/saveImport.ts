@@ -33,6 +33,7 @@ export default {
     import: "导入前，{time}",
     restore: "还原前，{time}",
     rename: "重命名前，{time}",
+    modded: "模组存档，{time}",
   },
   transfer: {
     title: "从其他启动器导入",

@@ -142,9 +142,52 @@ export interface ViceModsView {
   offer: { version: string; size: number } | null
   install: { state: "idle" } | { state: "downloading"; got: number; total: number } | { state: "started" } | { state: "failed"; error: string }
   download_page: string
-  /** The larp builds installed here: the larp.exe to choose in Vice Mods. */
-  larp: { name: string; program: string }[]
+  /** Where the player stands with the app, from its status file (src-tauri/src/vicemods_bridge.rs `Step`). "not_linked" is per build, in `builds`. */
+  state: ViceModsStep
+  /** The installed builds, with their presets. */
+  builds: ViceModsBuild[]
 }
+
+/** Missing: not installed. Signed out: no session (or not a tester). Not linked: the build is not set up there. Ready. Unknown: an older app without a status file. */
+export type ViceModsStep = "missing" | "signed_out" | "not_linked" | "ready" | "unknown"
+
+/** One installed build as Vice Mods VI sees it (vicemods_bridge.rs `BuildView`): its preset (a Vice Mods VI profile) and that preset's mods. */
+export interface ViceModsBuild {
+  repo: string
+  name: string
+  /** Its id in vicemods.json. */
+  id: string
+  /** Its runtime's name (larp, Darner, ReVIctory, VIctory). */
+  runtime: string
+  /** A Vice Mods VI loader starts it; otherwise mods aren't available for it yet. */
+  loader: boolean
+  step: ViceModsStep
+  /** The app lists presets (an older one does not). */
+  presets_known: boolean
+  /** The links the app takes (its status file's `supports`): each feature shows only with its own entry ("profile/new", "profile/import", "profile/mod", "install?profile", "play?profile", …). */
+  supports: string[]
+  /** The app's install for this build, for New preset and Import. */
+  install: string | null
+  /** The preset it plays with; null plays clean. */
+  preset: string | null
+  preset_name: string | null
+  /** Mods on in that preset. */
+  count: number
+  presets: { id: string; name: string; count: number }[]
+  mods: { ref: string; version: string; on: boolean; works: boolean }[]
+  /** The mods installed in the app for this build (`owner/slug`). */
+  library: string[]
+}
+
+/** A link to Vice Mods VI (vicemods_bridge.rs `Link`). */
+export type ViceModsLink =
+  | { kind: "detect" }
+  | { kind: "mod"; mod_ref: string }
+  | { kind: "install"; mod_ref: string; version: string | null; profile: string | null }
+  | { kind: "profile"; profile: string }
+  | { kind: "profile_new"; install: string; name: string }
+  | { kind: "profile_mod"; profile: string; mod_ref: string; on: boolean }
+  | { kind: "profile_import"; install: string }
 
 /** A mod in the VISE section (src-tauri/src/vise.rs `ModView`). */
 export interface ViseMod {
@@ -381,6 +424,8 @@ export interface Project {
   launch_profile: string | null
   /** ReShade beside the program of a build with a launch profile, on Windows (src-tauri/src/reshade.rs). */
   reshade: ReshadeView | null
+  /** Vice Mods VI's view of the installed build: its preset, for the row's subtitle and the Overview's Mods row. null off Windows or when not installed. */
+  vicemods: ViceModsBuild | null
   activity: {
     updated_ago: string
     /** Only how long ago ("3 days ago"), for a row already labelled Updated. */
@@ -638,7 +683,8 @@ export interface WgsScan {
 export interface SaveBackup {
   id: string
   at: number
-  reason: "import" | "restore" | "rename"
+  /** modded: the saves Vice Mods VI's larp loader kept in the build's folder, copied before an update or removal. */
+  reason: "import" | "restore" | "rename" | "modded"
   bytes: number
 }
 
@@ -673,7 +719,7 @@ export interface PlayChoice {
   recommended: number | null
 }
 
-export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" }
+export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "vicemods_signin" }
 
 export type SaveChoice = { kind: "continue" } | { kind: "fresh" } | { kind: "copy"; path: string }
 
@@ -1029,6 +1075,8 @@ export type Action =
   | { type: "vice_mods_install" }
   | { type: "vice_mods_open" }
   | { type: "vice_mods_link"; kind: "mod" | "install"; mod_ref: string; version?: string | null }
+  | { type: "vice_mods_send"; link: ViceModsLink }
+  | { type: "vice_mods_preset"; repo: string; preset: string | null }
   | { type: "vise"; repo?: string | null; refresh?: boolean }
   | { type: "vise_install"; repo: string }
   | { type: "vise_set_on"; repo: string; on: boolean }

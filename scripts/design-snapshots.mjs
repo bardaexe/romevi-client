@@ -115,7 +115,47 @@ const SHOTS = [
   { name: "mods-empty", platforms: ["windows"], query: "catalog=empty", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-sample", platforms: ["windows", "macos"], query: "catalog=sample", run: `(await store()).setView("mods")`, wait: 2000 },
   { name: "mods-offline", platforms: ["windows"], query: "catalog=offline", run: `(await store()).setView("mods")`, wait: 2000 },
-  { name: "mods-vicemods", platforms: ["windows"], query: "catalog=sample&vicemods=installed", run: `(await store()).setView("mods")`, wait: 2000 },
+  // Mods per build, with Vice Mods VI in each state (?vicemods=, mock-catalog.ts). Belobug is the mock's larp build.
+  { name: "mods-vm-ready", platforms: ["windows"], query: "catalog=sample&vicemods=ready&select=Belobug/VIctory-Belobug-AMD", run: `(await store()).setView("mods")`, wait: 2000 },
+  {
+    name: "mods-vm-browse",
+    platforms: ["windows"],
+    query: "catalog=sample&vicemods=ready&select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
+      ;[...document.querySelectorAll("[role=radio], button")].find((b) => b.textContent.trim() === "Browse")?.click()`,
+    wait: 1200,
+  },
+  { name: "mods-vm-missing", platforms: ["windows"], query: "catalog=sample&vicemods=missing&select=Belobug/VIctory-Belobug-AMD", run: `(await store()).setView("mods")`, wait: 2000 },
+  { name: "mods-vm-signedout", platforms: ["windows"], query: "catalog=sample&vicemods=signedout&select=Belobug/VIctory-Belobug-AMD", run: `(await store()).setView("mods")`, wait: 2000 },
+  { name: "mods-vm-notlinked", platforms: ["windows"], query: "catalog=sample&vicemods=notlinked&select=Belobug/VIctory-Belobug-AMD", run: `(await store()).setView("mods")`, wait: 2000 },
+  { name: "mods-vm-unknown", platforms: ["windows"], query: "catalog=sample&vicemods=unknown&select=Belobug/VIctory-Belobug-AMD", run: `(await store()).setView("mods")`, wait: 2000 },
+  // Install pressed before Vice Mods VI is there: the one step, then Install {mod}.
+  {
+    name: "mods-vm-before-install",
+    platforms: ["windows"],
+    query: "catalog=sample&vicemods=missing&select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
+      ;[...document.querySelectorAll("[role=radio], button")].find((b) => b.textContent.trim() === "Browse")?.click(); await new Promise((r) => setTimeout(r, 600))
+      ;[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Install")?.click()`,
+    wait: 1000,
+  },
+  // The build page's Mods row: the preset Play uses (None plays clean).
+  {
+    name: "builds-mods-row",
+    platforms: ["windows"],
+    query: "vicemods=ready&select=Belobug/VIctory-Belobug-AMD",
+    run: `(await store()).setTab("overview"); await new Promise((r) => setTimeout(r, 600)); details()
+      ;[...document.querySelectorAll("#library-details h3")].find((h) => h.textContent === "Mods")?.closest("section")?.scrollIntoView({ block: "center" })`,
+    wait: 800,
+  },
+  // Play with a preset while signed out of Vice Mods VI: the sign-in step.
+  {
+    name: "builds-mods-signin",
+    platforms: ["windows"],
+    query: "vicemods=signedout&select=Belobug/VIctory-Belobug-AMD",
+    run: `await new Promise((r) => setTimeout(r, 600)); [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Play")?.click()`,
+    wait: 1000,
+  },
   // The VISE page behind the Mods tab's last row: a newer VISE went in by itself, one mod has an update.
   {
     name: "mods-vise",

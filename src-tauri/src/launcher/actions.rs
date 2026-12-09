@@ -569,6 +569,17 @@ pub(crate) enum Action {
         #[serde(default)]
         version: Option<String>,
     },
+    /// Sends a `vicemods://` link (vicemods_bridge.rs `Link`): detection, a preset, a mod in a
+    /// preset, an install into a preset, a new or imported preset.
+    ViceModsSend {
+        link: crate::vicemods_bridge::Link,
+    },
+    /// The Vice Mods VI preset `repo` plays with; None plays clean.
+    ViceModsPreset {
+        repo: String,
+        #[serde(default)]
+        preset: Option<String>,
+    },
     /// The Mods page's VISE section (vise.rs) for a build (or the selected one); GitHub is
     /// asked again for the newest VISE and the mods' updates when `refresh`.
     Vise {
@@ -855,6 +866,10 @@ impl App {
                 let p = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                // A Vice Mods VI preset while signed out: the sign-in step, not a failed start.
+                if self.vicemods_needs_sign_in(&p) {
+                    return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
                 }
                 let launch = self.saved.project_launch.get(&project_key(&p.repo));
                 match PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch) {
@@ -1986,7 +2001,9 @@ impl App {
             }
             Action::ViceMods { refresh } => {
                 let ctx = self.ctx.clone();
-                let view = crate::vice_mods::view(refresh, &self.vice_mods_builds(), move || {
+                let status = crate::vicemods_status::cached();
+                let builds = self.vicemods_build_views(status.as_deref());
+                let view = crate::vice_mods::view(refresh, builds, status.as_deref(), move || {
                     ctx.request_repaint()
                 });
                 serde_json::to_value(view).map_err(|error| error.to_string())?
@@ -2009,6 +2026,14 @@ impl App {
                 version,
             } => {
                 crate::vice_mods::open_link(&kind, &mod_ref, version.as_deref())?;
+                Value::Null
+            }
+            Action::ViceModsSend { link } => {
+                self.send_vicemods_link(&link)?;
+                Value::Null
+            }
+            Action::ViceModsPreset { repo, preset } => {
+                self.set_vicemods_preset(&repo, preset)?;
                 Value::Null
             }
             Action::Vise { repo, refresh } => serde_json::to_value(self.vise_view(repo, refresh))

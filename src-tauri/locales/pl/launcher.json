@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "{name} nie ma żadnego pluginu, skryptu ani luźnego pliku dla VISE: niczego nie zainstalowano. {text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "{name} jest zrobiony dla ABI {abi} VISE, którego zainstalowany tu VISE nie wczytuje: niczego nie zainstalowano.",
   "{relative} (already there)": "{relative} (już tam był)",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} w pobranym VISE nie zgadza się z SHA256SUMS.txt pakietu: niczego nie zainstalowano."
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} w pobranym VISE nie zgadza się z SHA256SUMS.txt pakietu: niczego nie zainstalowano.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI nie przyjąłby tego linku.",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI nie ma tego zestawu.",
+  "Update Vice Mods VI to use this from the launcher.": "Zaktualizuj Vice Mods VI, aby używać tego z launchera.",
+  "Could not reach Vice Mods VI: {error}": "Nie udało się połączyć z Vice Mods VI: {error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI nie uruchomił gry. Otwórz Vice Mods VI, aby zobaczyć dlaczego, i ponownie naciśnij Graj.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI nie skonfigurował jeszcze {build}. Skonfiguruj go tam i ponownie naciśnij Graj."
 }

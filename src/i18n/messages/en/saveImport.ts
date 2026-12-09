@@ -35,6 +35,7 @@ export default {
     import: "Before import, {time}",
     restore: "Before restore, {time}",
     rename: "Before rename, {time}",
+    modded: "Modded saves, {time}",
   },
   /** Saves from another launcher: larp on its own, Darner, Ignition, a larp fork or a folder (save-transfer.tsx). */
   transfer: {

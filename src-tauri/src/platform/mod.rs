@@ -663,6 +663,33 @@ pub(crate) fn stop_program(pid: u32) {
     }
 }
 
+/// The id of a running process whose program is `exe`: a game another app (Vice Mods VI)
+/// started from a build's folder. None off Windows, where that app does not run.
+pub(crate) fn pid_of_program(exe: &Path) -> Option<u32> {
+    #[cfg(windows)]
+    {
+        windows::pid_of_program(exe)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        None
+    }
+}
+
+/// Whether process `pid` still runs (Windows; elsewhere false, see [`pid_of_program`]).
+pub(crate) fn process_alive(pid: u32) -> bool {
+    #[cfg(windows)]
+    {
+        windows::process_alive(pid)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
 /// Whether another launcher window runs besides this process.
 pub(crate) fn other_launcher_running(me: u32) -> Result<bool, String> {
     #[cfg(windows)]

@@ -73,6 +73,7 @@ mod update_screen;
 mod updater;
 mod versions;
 mod vice_mods;
+mod vicemods_bridge;
 mod vicemods_status;
 mod vise;
 mod vise_mods;

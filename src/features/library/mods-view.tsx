@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type * as React from "react"
-import { ArrowUpRight, Check, CloudOff, Copy, Download, RefreshCw } from "lucide-react"
+import { ArrowUpRight, Check, CloudOff, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
+import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatBytes, formatList, intlLocale, useLocale, useT } from "@/i18n"
-import { act, copyText, openLink } from "@/lib/api"
-import { allProjects, run, useStore } from "@/lib/store"
-import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsView } from "@/lib/types"
+import { act, openLink } from "@/lib/api"
+import { allProjects, useStore } from "@/lib/store"
+import type { CatalogMod, CatalogRuntime, CatalogView, ViceModsBuild, ViceModsStep } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PresetSelect, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
 import { useVise, ViseRow, ViseSection } from "./vise-section"
 
 /** How often the page asks again while the catalog downloads, and for how long. */
@@ -18,15 +21,15 @@ const POLL_TRIES = 25
 
 /** The page's column: centred, as wide as three cards. */
 const COLUMN = "mx-auto w-full max-w-[1120px] px-12"
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4"
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
 
 /**
- * Mods: the Vice Mods VI row (src-tauri/src/vice_mods.rs: the app that installs mods and starts
- * larp, Darner and ReVIctory with them), then the community mod catalog
- * (src-tauri/src/mod_catalog.rs, github.com/dazacode/ViL-mods) with the builds that load each
- * mod, Vice Mods VI's catalog, and the mods of the community mod catalog's feed, with their grade.
- * Only descriptions: a Vice Mods mod is installed by that app (its card opens it there), the
- * others' files are on their authors' pages. The local mods folder is in Settings > Mods.
+ * Mods, per build. Left: the installed builds, each with its preset (a Vice Mods VI profile) or
+ * None. Right: the chosen build's Preset and Edit in Vice Mods VI, then Installed (the preset's
+ * mods, on or off) and Browse (the catalogs, filtered to mods that work with the build). Vice
+ * Mods VI installs and runs the mods (src-tauri/src/vice_mods.rs, vicemods_bridge.rs); while it
+ * isn't ready, one row above names the one next step. Without builds (or off Windows) the page is
+ * the catalogs alone. Last: VISE, the launcher's own script loader, as one drill-in row.
  */
 export function ModsView() {
   const t = useT()
@@ -37,6 +40,8 @@ export function ModsView() {
   const vise = useVise()
   // The VISE page, behind the tab's last row.
   const [viseOpen, setViseOpen] = useState(false)
+  const selectedRepo = useStore((s) => s.snap?.selected ?? null)
+  const [picked, setPicked] = useState<string | null>(null)
 
   const ask = useCallback((refresh: boolean, tries = 0) => {
     clearTimeout(timer.current)
@@ -58,9 +63,13 @@ export function ModsView() {
     }
   }, [ask])
 
+  const builds = vice.view?.builds ?? []
+  // The build shown: the one picked here, else the library's, else the first a loader starts.
+  const build =
+    builds.find((b) => b.repo === picked) ?? builds.find((b) => b.repo === selectedRepo && b.loader) ?? builds.find((b) => b.loader) ?? builds[0] ?? null
   const fetching = view?.fetching ?? true
-  const status = view?.status ?? "loading"
-  const centred = status === "offline" || status === "newer" || (status === "ready" && view!.mods.length === 0)
+  const step: ViceModsStep = build?.loader ? build.step : (vice.view?.state ?? "missing")
+  const showStep = !!vice.view && step !== "ready" && (!build || build.loader)
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6 shrink-0" />
@@ -93,196 +102,236 @@ export function ModsView() {
         </div>
       ) : (
         <>
-      <div className={cn(COLUMN, "pt-6")}>
-        <ViceModsRow vice={vice} />
-      </div>
-
-      <div className={cn(COLUMN, "flex flex-1 flex-col pt-8 pb-12", centred && "items-center justify-center")}>
-        {!view || status === "loading" ? (
-          <CatalogSkeleton />
-        ) : status === "offline" ? (
-          <Centred art={<CloudOff className="mb-4 size-8 text-fg-4" aria-hidden />} title={t("library.mods.offline.title")} body={t("library.mods.offline.body")} alert>
-            <Button className="mt-6" size="sm" onClick={() => ask(true)}>
-              <RefreshCw /> {t("common.retry")}
-            </Button>
-          </Centred>
-        ) : status === "newer" ? (
-          <Centred title={t("library.mods.newer.title")} body={t("library.mods.newer.body")} />
-        ) : view.mods.length === 0 ? (
-          <Empty view={view} />
-        ) : (
-          <>
-            {view.failed && view.generated && <Stale generated={view.generated} />}
-            <ul className={GRID}>
-              {view.mods.map((mod) => (
-                <ModCard key={mod.id} mod={mod} view={view} vice={vice.view} />
-              ))}
-            </ul>
-            <div className="mt-8 flex justify-center">
-              <ContributeLink url={view.contribute} />
+          {showStep && (
+            <div className={cn(COLUMN, "pt-6")}>
+              <StepRow step={step} build={build} vice={vice} />
             </div>
-          </>
-        )}
-      </div>
-
-      {/* Last: VISE, the launcher's own script loader, as one drill-in row. */}
-      <div className={cn(COLUMN, "pb-12")}>
-        <ViseRow vise={vise} onOpen={() => setViseOpen(true)} />
-      </div>
+          )}
+          {builds.length > 0 && build ? (
+            <div className={cn(COLUMN, "flex flex-1 gap-10 pt-8 pb-12")}>
+              <BuildList builds={builds} shown={build.repo} onPick={setPicked} />
+              <div className="min-w-0 flex-1">
+                <BuildPanel key={build.repo} build={build} vice={vice} view={view} ask={ask} />
+              </div>
+            </div>
+          ) : (
+            <div className={cn(COLUMN, "flex flex-1 flex-col pt-8 pb-12")}>
+              <Catalog view={view} ask={ask} build={null} vice={vice} />
+            </div>
+          )}
+          <div className={cn(COLUMN, "pb-12")}>
+            <ViseRow vise={vise} onOpen={() => setViseOpen(true)} />
+          </div>
         </>
       )}
     </div>
   )
 }
 
-/** The Vice Mods VI row's state, asked again while its setup downloads or runs. */
-function useViceMods() {
-  const [view, setView] = useState<ViceModsView | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const live = useRef(true)
-  const ask = useCallback((refresh: boolean, tries = 0) => {
-    clearTimeout(timer.current)
-    act<ViceModsView>({ type: "vice_mods", refresh })
-      .then((v) => {
-        if (!live.current) return
-        setView(v)
-        // While the setup downloads, and for ten minutes after it opened, until the app is there.
-        const waiting = v.install.state === "downloading" || (v.install.state === "started" && !v.installed)
-        if (waiting && tries < 600) timer.current = setTimeout(() => ask(false, tries + 1), v.install.state === "downloading" ? 700 : 2000)
-      })
-      .catch(() => {})
-  }, [])
-  useEffect(() => {
-    live.current = true
-    ask(false)
-    return () => {
-      live.current = false
-      clearTimeout(timer.current)
-    }
-  }, [ask])
-  return { view, ask }
+/** The one next step with Vice Mods VI: one line and one button, a flat row with a rule below. */
+function StepRow({ step, build, vice }: { step: ViceModsStep; build: ViceModsBuild | null; vice: ViceMods }) {
+  const t = useT()
+  const v = vice.view
+  return (
+    <section aria-label={t("library.mods.vice.name")} className="flex min-h-16 items-center justify-between gap-6 border-b border-line pb-5">
+      <div className="min-w-0">
+        <p className="text-body text-fg">{stepLine(t, step, build?.name ?? null, v)}</p>
+        {v?.install.state === "failed" && !v.installed && (
+          <p role="alert" className="mt-1 text-secondary text-bad">
+            {v.install.error}
+          </p>
+        )}
+      </div>
+      <div className="shrink-0">
+        <StepButton step={step} vice={vice} />
+      </div>
+    </section>
+  )
 }
 
-/**
- * Vice Mods VI: the app that installs mods and starts the builds with them. Install it (its
- * setup from its own host, checked, after a question) or open it; with larp builds here, which
- * larp.exe to choose in it. A flat row with a rule below, as Settings' rows are.
- */
-function ViceModsRow({ vice }: { vice: ReturnType<typeof useViceMods> }) {
+/** The installed builds: name, then the preset and its mods on, or None. Builds no loader starts are dimmed. */
+function BuildList({ builds, shown, onPick }: { builds: ViceModsBuild[]; shown: string; onPick(repo: string): void }) {
   const t = useT()
-  const [asking, setAsking] = useState(false)
-  const v = vice.view
-  if (!v) return <div className="h-[72px] border-b border-line" aria-hidden />
-  const busy = v.install.state === "downloading"
-  const line = !v.available
-    ? t("library.mods.vice.windowsOnly")
-    : v.installed
-      ? v.version
-        ? t("library.mods.vice.installed", { version: v.version })
-        : t("library.mods.vice.installedNoVersion")
-      : v.install.state === "downloading"
-        ? t("library.mods.vice.downloading", { percent: Math.floor((v.install.got / Math.max(v.install.total, 1)) * 100) })
-        : v.install.state === "started"
-          ? t("library.mods.vice.started")
-          : t("library.mods.vice.missing")
-  const install = () => {
-    if (v.offer) setAsking(true)
-    else openLink(v.download_page)
-  }
   return (
-    <section aria-labelledby="vice-mods-title" className="border-b border-line pb-5">
-      <div className="flex items-start justify-between gap-6">
-        <div className="min-w-0">
-          <h3 id="vice-mods-title" className="text-body font-semibold text-fg">
-            {t("library.mods.vice.title")}
-          </h3>
-          <p className="mt-0.5 text-secondary text-fg-3">{line}</p>
-          {v.install.state === "failed" && !v.installed && (
-            <p role="alert" className="mt-1 text-secondary text-bad">
-              {v.install.error}
-            </p>
-          )}
-        </div>
-        {v.available && (
-          <div className="flex shrink-0 items-center gap-2">
-            {v.installed ? (
-              <Button size="sm" onClick={() => void run({ type: "vice_mods_open" }).then(() => vice.ask(false))}>
-                {t("library.mods.vice.open")}
-              </Button>
-            ) : (
-              <Button size="sm" disabled={busy} onClick={install}>
-                {busy ? <Spinner className="size-3.5" /> : <Download />} {t("library.mods.vice.install")}
+    <nav aria-label={t("library.mods.vice.builds")} className="w-56 shrink-0">
+      <p className="px-3 pb-2 text-caption text-fg-4">{t("library.mods.vice.builds")}</p>
+      <ul className="space-y-0.5">
+        {builds.map((b) => (
+          <li key={b.repo}>
+            <button
+              type="button"
+              aria-current={b.repo === shown ? "true" : undefined}
+              onClick={() => onPick(b.repo)}
+              className={cn(
+                "block w-full cursor-pointer rounded-md px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+                b.repo === shown ? "bg-fill-2" : "hover:bg-fill-1",
+                !b.loader && "opacity-55",
+              )}
+            >
+              <span className={cn("block truncate text-body", b.repo === shown ? "font-semibold text-fg" : "text-fg-2")}>{b.name}</span>
+              <span className="mt-0.5 block truncate text-caption text-fg-3">
+                {!b.loader ? t("library.mods.vice.noLoader") : b.preset_name ? `${b.preset_name} · ${b.count}` : t("library.mods.vice.none")}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** One build: its Preset and Edit in Vice Mods VI, then Installed and Browse. */
+function BuildPanel({ build: b, vice, view, ask }: { build: ViceModsBuild; vice: ViceMods; view: CatalogView | null; ask(refresh: boolean): void }) {
+  const t = useT()
+  // Until Vice Mods VI is ready the preset has nothing to show: the catalog first.
+  const [tab, setTab] = useState<"installed" | "browse">(b.step === "ready" ? "installed" : "browse")
+  if (!b.loader)
+    return (
+      <div>
+        <h3 className="font-display text-lead font-semibold text-fg">{b.name}</h3>
+        <p className="mt-1 text-secondary text-fg-3">{t("library.mods.vice.noLoaderLong", { runtime: b.runtime })}</p>
+      </div>
+    )
+  const presets = b.step === "ready" && b.presets_known
+  return (
+    <div>
+      <div className={cn("flex flex-wrap items-center justify-between gap-4", presets && "border-b border-line pb-5")}>
+        <h3 className="min-w-0 truncate font-display text-lead font-semibold text-fg">{b.name}</h3>
+        {presets && (
+          <div className="flex items-center gap-3">
+            <span className="text-secondary text-fg-3">{t("library.mods.vice.preset")}</span>
+            <PresetSelect build={b} onChanged={() => vice.ask(false)} />
+            {b.preset && (
+              <Button size="sm" variant="ghost" onClick={() => void sendLink({ kind: "profile", profile: b.preset! })}>
+                {t("library.mods.vice.edit")} <ArrowUpRight />
               </Button>
             )}
           </div>
         )}
       </div>
-      {v.installed && v.larp.length > 0 && (
-        <div className="mt-4">
-          <p className="text-secondary text-fg-2">{t("library.mods.vice.larp")}</p>
-          <ul className="mt-2 space-y-1.5">
-            {v.larp.map((b) => (
-              <LarpProgram key={b.program} name={b.name} program={b.program} />
-            ))}
-          </ul>
-          <p className="mt-2 text-caption text-fg-4">{t("library.mods.vice.larpSaves")}</p>
-        </div>
-      )}
-      {asking && v.offer && (
-        <Dialog
-          open
-          onOpenChange={(o) => !o && setAsking(false)}
-          title={t("library.mods.vice.confirm.title")}
-          description={t("library.mods.vice.confirm.body", { version: v.offer.version, size: formatBytes(v.offer.size) })}
-          footer={
-            <>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setAsking(false)
-                  void run({ type: "vice_mods_install" }).then(() => vice.ask(false))
-                }}
-              >
-                <Download /> {t("library.mods.vice.confirm.install")}
-              </Button>
-              <Button variant="ghost" onClick={() => setAsking(false)}>
-                {t("common.cancel")}
-              </Button>
-            </>
-          }
-        >
-          <p className="text-secondary text-fg-3">{t("library.mods.vice.confirm.note")}</p>
-          <Button size="sm" variant="ghost" className="-ms-3 mt-2 text-fg-3" onClick={() => openLink(v.download_page)}>
-            {t("library.mods.vice.confirm.page")} <ArrowUpRight />
-          </Button>
-        </Dialog>
-      )}
-    </section>
+      <Segmented
+        className="mt-5"
+        size="sm"
+        label={t("library.mods.title")}
+        value={tab}
+        onChange={(v) => setTab(v as "installed" | "browse")}
+        options={[
+          { value: "installed", label: t("library.mods.vice.tabInstalled") },
+          { value: "browse", label: t("library.mods.vice.tabBrowse") },
+        ]}
+      />
+      <div className="mt-5">{tab === "installed" ? <Installed build={b} view={view} vice={vice} onBrowse={() => setTab("browse")} /> : <Catalog view={view} ask={ask} build={b} vice={vice} />}</div>
+    </div>
   )
 }
 
-/** One larp build's program, to choose in Vice Mods, with a copy button. */
-function LarpProgram({ name, program }: { name: string; program: string }) {
+/** A mod's name from the catalogs, else its slug. */
+function modName(view: CatalogView | null, ref: string) {
+  return view?.mods.find((m) => m.vicemods === ref)?.name ?? ref.split("/")[1] ?? ref
+}
+
+/** The preset's mods, one flat row each, on or off; a mod this build's loader can't load says so. */
+function Installed({ build: b, view, vice, onBrowse }: { build: ViceModsBuild; view: CatalogView | null; vice: ViceMods; onBrowse(): void }) {
   const t = useT()
-  const [copied, setCopied] = useState(false)
+  if (b.step !== "ready" || !b.presets_known)
+    return <p className="text-secondary text-fg-3">{b.step === "ready" || b.step === "unknown" ? t("library.mods.vice.installedOld") : t("library.mods.vice.installedWaiting")}</p>
+  if (!b.preset) return <p className="text-secondary text-fg-3">{t("library.mods.vice.installedNone")}</p>
+  if (b.mods.length === 0)
+    return (
+      <p className="text-secondary text-fg-3">
+        {t("library.mods.vice.installedEmpty")}{" "}
+        <button type="button" className="cursor-pointer text-fg-2 underline-offset-2 hover:text-fg hover:underline" onClick={onBrowse}>
+          {t("library.mods.vice.tabBrowse")}
+        </button>
+      </p>
+    )
+  const on = b.mods.filter((m) => m.on && m.works).length
   return (
-    <li className="flex items-center gap-3 text-caption">
-      <span className="w-28 shrink-0 truncate text-fg-3">{name}</span>
-      <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-fg-2" title={program}>
-        {program}
-      </span>
-      <Tooltip label={copied ? t("library.mods.vice.copied") : t("library.mods.vice.copy")}>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="shrink-0"
-          aria-label={t("library.mods.vice.copy")}
-          onClick={() => void copyText(program).then(() => setCopied(true), () => {})}
-        >
-          {copied ? <Check /> : <Copy />}
-        </Button>
-      </Tooltip>
-    </li>
+    <>
+      <ul className="divide-y divide-line border-y border-line">
+        {b.mods.map((m) => {
+          const name = modName(view, m.ref)
+          return (
+            <li key={m.ref} className="flex min-h-14 items-center gap-6 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-baseline gap-2">
+                  <span className="truncate text-body text-fg">{name}</span>
+                  <span className="shrink-0 font-mono text-caption text-fg-4">{m.version}</span>
+                </p>
+                {!m.works && <p className="mt-0.5 text-caption text-fg-3">{t("library.mods.vice.notFor", { runtime: b.runtime })}</p>}
+              </div>
+              <Switch
+                aria-label={t("library.mods.vice.modOn", { name })}
+                disabled={!b.supports.includes("profile/mod")}
+                checked={m.on}
+                onCheckedChange={(checked) => void sendLink({ kind: "profile_mod", profile: b.preset!, mod_ref: m.ref, on: checked }).then(() => vice.ask(false))}
+              />
+            </li>
+          )
+        })}
+      </ul>
+      {on > 1 && <p className="mt-3 text-caption text-fg-4">{t("library.mods.vice.loadOrder")}</p>}
+    </>
+  )
+}
+
+/** Whether a catalog mod works with the build: one of its runtimes lists the build's repo. */
+function worksWith(mod: CatalogMod, view: CatalogView, b: ViceModsBuild) {
+  const repo = b.repo.toLowerCase()
+  return mod.runtimes.some((id) => view.runtimes.find((r) => r.id === id)?.repos.some((x) => x.toLowerCase() === repo))
+}
+
+/** The catalogs as cards; for a build, only the mods that work with it, unless Show all. */
+function Catalog({ view, ask, build, vice }: { view: CatalogView | null; ask(refresh: boolean): void; build: ViceModsBuild | null; vice: ViceMods }) {
+  const t = useT()
+  const [all, setAll] = useState(false)
+  const status = view?.status ?? "loading"
+  if (!view || status === "loading") return <CatalogSkeleton />
+  if (status === "offline")
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <Centred art={<CloudOff className="mb-4 size-8 text-fg-4" aria-hidden />} title={t("library.mods.offline.title")} body={t("library.mods.offline.body")} alert>
+          <Button className="mt-6" size="sm" onClick={() => ask(true)}>
+            <RefreshCw /> {t("common.retry")}
+          </Button>
+        </Centred>
+      </div>
+    )
+  if (status === "newer")
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <Centred title={t("library.mods.newer.title")} body={t("library.mods.newer.body")} />
+      </div>
+    )
+  if (view.mods.length === 0)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <Empty view={view} />
+      </div>
+    )
+  const mods = build && !all ? view.mods.filter((m) => worksWith(m, view, build)) : view.mods
+  return (
+    <>
+      {view.failed && view.generated && <Stale generated={view.generated} />}
+      {build && (
+        <label className="mb-4 flex w-fit cursor-pointer items-center gap-3 text-secondary text-fg-2">
+          <Switch checked={all} onCheckedChange={setAll} />
+          {t("library.mods.vice.showAll")}
+        </label>
+      )}
+      {mods.length === 0 ? (
+        <p className="text-secondary text-fg-3">{t("library.mods.vice.noneFor", { build: build?.name ?? "" })}</p>
+      ) : (
+        <ul className={GRID}>
+          {mods.map((mod) => (
+            <ModCard key={mod.id} mod={mod} view={view} build={build} vice={vice} />
+          ))}
+        </ul>
+      )}
+      <div className="mt-8 flex justify-center">
+        <ContributeLink url={view.contribute} />
+      </div>
+    </>
   )
 }
 
@@ -454,18 +503,29 @@ function useKindLabel() {
   return (kind: string) => labels[kind]?.() ?? kind
 }
 
-function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice: ViceModsView | null }) {
+/**
+ * One mod. Every card has the same frame: a 2:1 picture (or the initial), name and version, the
+ * authors, two lines of summary, one status line, the builds that load it, and one button. A Vice
+ * Mods VI mod: Install (into the build's preset when it has one), or Manage once installed;
+ * clicking the card opens its page on vicemods6.com. Other catalogs' mods: Open page.
+ */
+function ModCard({ mod, view, build, vice }: { mod: CatalogMod; view: CatalogView; build: ViceModsBuild | null; vice: ViceMods }) {
   const t = useT()
   const locale = useLocale()
   const kindLabel = useKindLabel()
-  const installed = useInstalledRepos()
+  const installedRepos = useInstalledRepos()
   const [iconFailed, setIconFailed] = useState(false)
   const [coverFailed, setCoverFailed] = useState(false)
+  const [before, setBefore] = useState(false)
   const own = mod.translations[locale]
   const name = own?.name || mod.name
   const summary = own?.summary || mod.summary
   const runtimes = mod.runtimes.map((id) => view.runtimes.find((r) => r.id === id)).filter((r): r is CatalogRuntime => !!r)
-  const needs = mod.requires.map((id) => view.mods.find((m) => m.id === id)?.name ?? id)
+  const needs = mod.requires.map((id) => view.mods.find((m) => m.id === id)?.name ?? id.split("/").pop() ?? id)
+  const ref = mod.vicemods
+  const installed = ref ? mod.installed || !!build?.library.includes(ref) || !!vice.view?.builds.some((b) => b.library.includes(ref)) : mod.installed
+  const step: ViceModsStep = build?.loader ? build.step : (vice.view?.state ?? "missing")
+  const page = ref ? mod.source : null
   const meta: React.ReactNode[] = [
     mod.grade ? (
       <Tooltip label={t("library.mods.card.gradeHint")}>
@@ -478,11 +538,21 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
     mod.license && mod.license !== "NOASSERTION" ? mod.license : null,
     mod.delivery === "source" ? t("library.mods.card.source") : mod.size > 0 ? <span dir="ltr">{formatBytes(mod.size)}</span> : null,
   ].filter(Boolean)
+  const install = () => {
+    if (!ref) return
+    // Ready (or an older app that says nothing): the app's own install dialog, which asks first.
+    if (step === "ready" || step === "unknown")
+      void sendLink({ kind: "install", mod_ref: ref, version: mod.version || null, profile: build?.supports.includes("install?profile") ? build.preset : null })
+    else setBefore(true)
+  }
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border border-line bg-fill-1 p-4">
-      {/* Every card has the same picture frame: the feed's thumbnail (the repo's social preview
-          or a README picture) filling it, or a plain panel with the mod's initial. */}
+    <li
+      onClick={page ? () => openLink(page) : undefined}
+      className={cn("flex flex-col overflow-hidden rounded-lg border border-line bg-fill-1 p-4", page && "cursor-pointer transition-colors hover:border-line-2")}
+    >
+      {/* The picture frame: the catalog's thumbnail filling it, or a plain panel with the initial. */}
       <div className="-mx-4 -mt-4 mb-4 aspect-[2/1] w-[calc(100%+2rem)] max-w-none overflow-hidden border-b border-line bg-fill-2">
         {mod.thumbnail && !coverFailed ? (
           <img src={mod.thumbnail} alt="" loading="lazy" className="size-full object-cover" onError={() => setCoverFailed(true)} />
@@ -502,7 +572,15 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <h3 className="min-w-0 truncate text-body font-semibold text-fg">{name}</h3>
+            <h3 className="min-w-0 truncate text-body font-semibold text-fg">
+              {page ? (
+                <button type="button" className="cursor-pointer truncate text-start outline-none focus-visible:underline" aria-label={t("library.mods.card.pageLabel", { name })} onClick={(e) => (stop(e), openLink(page))}>
+                  {name}
+                </button>
+              ) : (
+                name
+              )}
+            </h3>
             <span className="shrink-0 font-mono text-caption text-fg-4">{mod.version}</span>
           </div>
           {mod.authors.length > 0 && (
@@ -514,57 +592,95 @@ function ModCard({ mod, view, vice }: { mod: CatalogMod; view: CatalogView; vice
       {/* Two lines of summary and one status line on every card, so cards side by side line up. */}
       <p className="mt-3 line-clamp-2 min-h-[2lh] text-secondary text-fg-2">{summary}</p>
       <p className="mt-2 flex min-h-[1lh] items-center gap-1 truncate text-caption text-fg-3">
-        {mod.installed && (
+        {installed && (
           <span className="flex items-center gap-1 text-ok">
-            <Check className="size-3.5" aria-hidden /> {t("library.mods.card.installed")}
+            <Check className="size-3.5" aria-hidden /> {t(ref ? "library.mods.card.installedVice" : "library.mods.card.installed")}
           </span>
         )}
-        {mod.installed && needs.length > 0 && <span aria-hidden> · </span>}
+        {installed && needs.length > 0 && <span aria-hidden> · </span>}
         {needs.length > 0 && <span className="truncate">{t("library.mods.card.needs", { mods: formatList(needs) })}</span>}
       </p>
 
       {/* The feed does not say which builds load a mod. */}
-      {mod.catalog !== "feed" && <div className="mt-4">
-        <p className="text-caption text-fg-3">{t("library.mods.card.worksWith")}</p>
-        <ul className="mt-2 flex flex-wrap gap-2 text-caption">
-          {runtimes.length === 0 ? (
-            <li className="rounded-sm border border-line px-2 py-0.5 text-fg-4">{t("library.mods.card.noBuild")}</li>
-          ) : (
-            runtimes.map((r) => <RuntimeChip key={r.id} runtime={r} yours={hasRuntime(r, installed)} />)
-          )}
-        </ul>
-      </div>}
+      {mod.catalog !== "feed" && (
+        <div className="mt-4">
+          <p className="text-caption text-fg-3">{t("library.mods.card.worksWith")}</p>
+          <ul className="mt-2 flex flex-wrap gap-2 text-caption">
+            {runtimes.length === 0 ? (
+              <li className="rounded-sm border border-line px-2 py-0.5 text-fg-4">{t("library.mods.card.noBuild")}</li>
+            ) : (
+              runtimes.map((r) => <RuntimeChip key={r.id} runtime={r} yours={hasRuntime(r, installedRepos)} />)
+            )}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
         <p className="min-w-0 text-caption text-fg-3">{meta.map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}</p>
-        {mod.vicemods && vice?.installed ? (
-          // Vice Mods VI is here: the mod opens in it, which asks before it installs anything.
-          <div className="-me-2 flex shrink-0 items-center gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t("library.mods.card.installInViceLabel", { name })}
-              onClick={() => void run({ type: "vice_mods_link", kind: "install", mod_ref: mod.vicemods!, version: mod.version || null })}
-            >
-              {t("library.mods.card.installInVice")}
+        {ref && vice.view?.available ? (
+          installed ? (
+            <Button size="sm" variant="ghost" className="-me-2 shrink-0" aria-label={t("library.mods.card.manageLabel", { name })} onClick={(e) => (stop(e), void sendLink({ kind: "mod", mod_ref: ref }))}>
+              {t("library.mods.card.manage")}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t("library.mods.card.openInViceLabel", { name })}
-              onClick={() => void run({ type: "vice_mods_link", kind: "mod", mod_ref: mod.vicemods! })}
-            >
-              {t("library.mods.card.openInVice")} <ArrowUpRight />
+          ) : (
+            <Button size="sm" className="shrink-0" aria-label={t("library.mods.card.installLabel", { name })} onClick={(e) => (stop(e), install())}>
+              {t("library.mods.card.install")}
             </Button>
-          </div>
+          )
         ) : (
+          !ref &&
           mod.source && (
-            <Button size="sm" variant="ghost" className="-me-2" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => openLink(mod.source!)}>
+            <Button size="sm" variant="ghost" className="-me-2 shrink-0" aria-label={t("library.mods.card.openLabel", { name })} onClick={() => openLink(mod.source!)}>
               {t("library.mods.card.open")} <ArrowUpRight />
             </Button>
           )
         )}
       </div>
+      {before && ref && (
+        <div onClick={stop}>
+          <BeforeInstall name={name} modRef={ref} version={mod.version || null} build={build} onClose={() => setBefore(false)} />
+        </div>
+      )}
     </li>
+  )
+}
+
+/**
+ * Install pressed before Vice Mods VI is ready: the one step that is missing, with its button.
+ * The panel watches the app; once the build is ready its button becomes Install {mod}.
+ */
+function BeforeInstall({ name, modRef, version, build, onClose }: { name: string; modRef: string; version: string | null; build: ViceModsBuild | null; onClose(): void }) {
+  const t = useT()
+  const vice = useViceMods(true)
+  const now = vice.view?.builds.find((b) => b.repo === build?.repo) ?? null
+  const step: ViceModsStep = now?.loader ? now.step : (vice.view?.state ?? "missing")
+  const ready = step === "ready" || step === "unknown"
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("library.mods.card.beforeTitle", { name })}
+      description={ready ? t("library.mods.card.beforeReady") : stepLine(t, step, now?.name ?? build?.name ?? null, vice.view)}
+      footer={
+        <>
+          {ready ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                onClose()
+                void sendLink({ kind: "install", mod_ref: modRef, version, profile: now?.supports.includes("install?profile") ? now.preset : null })
+              }}
+            >
+              {t("library.mods.card.installNamed", { name })}
+            </Button>
+          ) : (
+            <StepButton step={step} vice={vice} size="md" />
+          )}
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+        </>
+      }
+    />
   )
 }

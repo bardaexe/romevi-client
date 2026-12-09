@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "A(z) {name} nem tartalmaz plugint, szkriptet vagy különálló fájlt a VISE-hoz: semmi sem lett telepítve. {text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "A(z) {name} a VISE {abi} ABI-jához készült, amelyet az itt telepített VISE nem tölt be: semmi sem lett telepítve.",
   "{relative} (already there)": "{relative} (már ott volt)",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "A VISE letöltésében lévő {relative} nem egyezik a csomag SHA256SUMS.txt fájljával: semmi sem lett telepítve."
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "A VISE letöltésében lévő {relative} nem egyezik a csomag SHA256SUMS.txt fájljával: semmi sem lett telepítve.",
+  "Vice Mods VI would not take this link.": "A Vice Mods VI nem fogadná el ezt a hivatkozást.",
+  "Vice Mods VI does not list this preset.": "A Vice Mods VI nem ismeri ezt a készletet.",
+  "Update Vice Mods VI to use this from the launcher.": "Frissítsd a Vice Mods VI-t, hogy ezt a launcherből használhasd.",
+  "Could not reach Vice Mods VI: {error}": "Nem sikerült elérni a Vice Mods VI-t: {error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "A Vice Mods VI nem indította el a játékot. Nyisd meg a Vice Mods VI-t, hogy lásd, miért, majd nyomd meg újra a Játék gombot.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "A Vice Mods VI még nem állította be ezt: {build}. Állítsd be ott, majd nyomd meg újra a Játék gombot."
 }

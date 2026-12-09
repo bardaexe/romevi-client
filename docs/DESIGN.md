@@ -216,6 +216,16 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   (`max-w-[460px]`), PLAY button (`h-[54px] w-[220px] rounded-lg`, accent) with a 54 px kebab,
   a status line with a plain dot, then the stats row (figures split by `border-white/20`, 22 px
   either side).
+- A build that plays with a Vice Mods VI preset: its library row's second line is "Mods: Driving · 2" (nothing
+  when None); that is the row's only addition. Its Overview has one *Mods* group, one row: "Preset" and the same
+  `Select` as the Mods tab (None = the launcher's own clean Play; a preset = Play through Vice Mods VI with it).
+  There is no "Play with mods" switch and no second Play button. While the app isn't ready the row holds the
+  step's line and button instead. Play with a preset while signed out opens "Sign in to play with mods" (Open
+  Vice Mods VI, Cancel); the first Play with a preset says once that Vice Mods VI's "Always allow from VILauncher"
+  (Settings › Game installs) skips its question.
+
+![Builds, the Mods row](design/screens/builds-mods-row-windows.png)
+![Builds, sign in to play with mods](design/screens/builds-mods-signin-windows.png)
 - Community link (Fluxer) in the bottom-right corner: `absolute right-[36px] bottom-[36px]
   size-16`, `<LiquidLogo size={64} speed={2.4} finish="gloss" />`
   (`src/components/brand/liquid-logo.tsx`, WebGL; a static SVG lens without WebGL). It pours in
@@ -267,11 +277,29 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 `?catalog=empty|sample|offline|newer`; `sample` ends with two feed mods).
 
 - Header with an icon-only refresh button (`size="icon-sm" variant="ghost"`).
-- Below it, the Vice Mods VI row (`src-tauri/src/vice_mods.rs`; mock `?vicemods=missing|installed|downloading|failed`):
-  a flat row with a `border-line` rule below, title `text-body font-semibold`, one `text-secondary text-fg-3`
-  line, and one `size="sm"` button on the right (Install, or Open Vice Mods). Off Windows the line says it runs on
-  Windows only and there is no button. With the app and larp builds here, each build's `larp.exe` in mono with a
-  copy button. Install asks first in a dialog (version, size, where it comes from, the SHA-256 check).
+- Mods are per build. Vice Mods VI installs and runs them (`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`,
+  `vicemods_status.rs`; mock `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`, where
+  Belobug is the mock's larp build). A preset is one of the app's profiles; the launcher keeps only which one each
+  build plays with (`vicemods_presets` in the settings) and never a mod list of its own.
+- The step row, only while the app isn't ready for the build shown: one `text-body` line and one `size="sm"`
+  button, a `border-line` rule below. Missing: "Mods are installed and run by Vice Mods VI, a free mod manager."
+  *Get Vice Mods VI* (asks first: version, size, the SHA-256 check). Signed out: "Sign in to Vice Mods VI to
+  install mods." *Open Vice Mods VI*. Not linked: "Vice Mods VI hasn't set up {build} yet." *Set up in Vice Mods
+  VI* (`vicemods://games/detect`; the build is already in the launcher's list). Unknown (an older app, no status
+  file): "Mods are installed and run by Vice Mods VI." *Open Vice Mods VI*. Off Windows: "Vice Mods VI runs on
+  Windows only." with no button. No paths, no copy buttons, no notes about saves.
+- Left, the installed builds (`w-56`): name `text-body` and one `text-caption text-fg-3` line, the preset and its
+  mods on ("Driving · 2") or "None"; a build no loader starts is at 55% with "Mods aren't available for this build
+  yet". The picked one is `bg-fill-2`.
+- Right, the build: its name `font-display text-lead`, then (when the app lists presets) "Preset", the `Select`
+  (None (no mods), the presets, New preset… (a name dialog), Import a preset code…; each only when the app's
+  `supports` has it) and a ghost *Edit in Vice Mods VI*. Then a `Segmented` Installed | Browse.
+- Installed: the preset's mods as flat rows (`divide-y divide-line border-y`): name `text-body`, version mono
+  `text-caption text-fg-4`, a `Switch` (`vicemods://profile/<id>/mod/...`), and "Not for {runtime}: …" in
+  `text-caption text-fg-3` when the mod's loaders don't include the build's. "Load order is set in Vice Mods VI."
+  in `text-caption text-fg-4` when two or more are on. Before the app is ready it is one line, and the tab opens on
+  Browse.
+- Browse: the catalogs filtered to mods that work with the build, a *Show all* `Switch` above.
 - Last on the page, VISE as one drill-in row, *Script mods (VISE)* (`src/features/library/vise-section.tsx`,
   `src-tauri/src/vise.rs` and `vise_mods.rs`; mock `?vise=missing|installed|update|managed`): label `text-body`, its
   state in one `text-secondary text-fg-3` line, a `ChevronRight`, `border-y border-line`. On a build Vice Mods VI
@@ -287,8 +315,11 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
   VISE itself happens before Play and the line says "Updated to x". Off Windows the line says VISE support comes
   later, with no button.
 - Vice Mods VI's mods (`catalog: "vicemods"`) come after ViL-mods' and before the feed's, with "Works with" its
-  loaders (larp, Darner, ReVIctory). With the app installed, the card's actions are Install and Open in Vice Mods
-  (`vicemods://` links); without it, Open page (vicemods6.com).
+  loaders (larp, Darner, ReVIctory). The card has one button: *Install* (`size="sm"`), or *Manage* (ghost) with
+  "Installed" in the status line once the app has it. Ready: the app's install link, into the build's preset.
+  Otherwise *Before you install {mod}*: the step's line and button; the dialog watches the app and its button
+  becomes *Install {mod}* once ready. Clicking the card (or its name) opens its vicemods6.com page; there is no
+  separate Open page on these cards. Other catalogs' cards keep one ghost *Open page*.
 - Card: every card has the same frame, so cards side by side line up: a 2:1 picture on top (the thumbnail,
   `object-cover`, or the name's initial on `bg-fill-2`, a `border-line` rule below), icon 40 px `rounded-md` (or the
   initial on `bg-fill-3`), name `text-body font-semibold`, version mono `text-caption text-fg-4`, authors, a summary
@@ -306,7 +337,13 @@ mod catalog's feed (`src-tauri/src/mod_catalog.rs`; mock `src/dev/mock-catalog.t
 ![Mods, sample, macOS](design/screens/mods-sample-macos.png)
 ![Mods, empty](design/screens/mods-empty-windows.png)
 ![Mods, offline](design/screens/mods-offline-windows.png)
-![Mods, Vice Mods VI installed](design/screens/mods-vicemods-windows.png)
+![Mods, Vice Mods VI ready: a build's preset](design/screens/mods-vm-ready-windows.png)
+![Mods, Browse for a build](design/screens/mods-vm-browse-windows.png)
+![Mods, Vice Mods VI missing](design/screens/mods-vm-missing-windows.png)
+![Mods, signed out](design/screens/mods-vm-signedout-windows.png)
+![Mods, build not set up](design/screens/mods-vm-notlinked-windows.png)
+![Mods, older Vice Mods VI](design/screens/mods-vm-unknown-windows.png)
+![Mods, Before you install](design/screens/mods-vm-before-install-windows.png)
 ![Mods, VISE with an update](design/screens/mods-vise-windows.png)
 ![Mods, a build Vice Mods VI manages](design/screens/mods-vise-managed-windows.png)
 

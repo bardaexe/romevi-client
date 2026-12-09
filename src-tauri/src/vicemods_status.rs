@@ -19,11 +19,13 @@ const LIMIT: u64 = 1024 * 1024;
 pub(crate) enum Auth {
     #[serde(rename = "signedIn")]
     SignedIn,
-    #[serde(rename = "signedOut")]
-    SignedOut,
     /// Signed in, offline, within the app's grace period: it still deploys and plays.
     #[serde(rename = "offlineGrace")]
     OfflineGrace,
+    /// Signed out, and any state the app names that this launcher does not know (the app
+    /// writes those as `signedOut` too).
+    #[serde(rename = "signedOut", other)]
+    SignedOut,
 }
 
 /// A mod in an install's library or a profile.
@@ -71,6 +73,10 @@ pub(crate) struct Install {
     /// The launcher's build id (vicemods.json, §1) when the install came from its list.
     #[serde(default)]
     pub vilauncher_build: Option<String>,
+    /// The launcher's builds that play on this install, when several do (each with its own
+    /// profile).
+    #[serde(default)]
+    pub vilauncher_builds: Vec<String>,
     #[serde(default)]
     pub method: Option<Method>,
     #[serde(default)]
@@ -102,12 +108,25 @@ pub(crate) struct Status {
 }
 
 impl Status {
+    /// The app handles `what` (`play`, `games/detect`, `profile`, …).
+    pub(crate) fn supports(&self, what: &str) -> bool {
+        self.supports.iter().any(|s| s == what)
+    }
+
+    /// Signed in (or within the offline grace): mods can be installed and played.
+    pub(crate) fn signed_in(&self) -> bool {
+        matches!(self.auth, Auth::SignedIn | Auth::OfflineGrace)
+    }
+
     /// The install that is this build: the one the app took from the launcher's list
     /// (`vilauncherBuild`), else the one whose program is the build's.
     pub(crate) fn install_for(&self, build: &str, program: Option<&Path>) -> Option<&Install> {
         self.installs
             .iter()
-            .find(|i| i.vilauncher_build.as_deref() == Some(build))
+            .find(|i| {
+                i.vilauncher_build.as_deref() == Some(build)
+                    || i.vilauncher_builds.iter().any(|b| b == build)
+            })
             .or_else(|| {
                 let program = program?;
                 self.installs.iter().find(|i| {
@@ -163,6 +182,31 @@ pub(crate) fn read() -> Option<Status> {
     read_from(&path()?)
 }
 
+/// [`read`], read again only when the file's time or size changed (the window asks often).
+pub(crate) fn cached() -> Option<std::sync::Arc<Status>> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Seen = Option<(Option<std::time::SystemTime>, u64, Option<Arc<Status>>)>;
+    static LAST: OnceLock<Mutex<Seen>> = OnceLock::new();
+    if cfg!(test) {
+        return None;
+    }
+    let path = path()?;
+    let meta = std::fs::metadata(&path).ok();
+    let key = (
+        meta.as_ref().and_then(|m| m.modified().ok()),
+        meta.as_ref().map_or(0, |m| m.len()),
+    );
+    let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap();
+    if let Some((time, len, status)) = last.as_ref() {
+        if (*time, *len) == key {
+            return status.clone();
+        }
+    }
+    let status = meta.and_then(|_| read_from(&path)).map(Arc::new);
+    *last = Some((key.0, key.1, status.clone()));
+    status
+}
+
 pub(crate) fn read_from(path: &Path) -> Option<Status> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;
@@ -182,7 +226,7 @@ pub(crate) mod tests {
       "schema": 1,
       "appVersion": "0.2.14",
       "updatedAt": "2026-12-08T20:00:00Z",
-      "supports": ["games/detect", "play", "profile"],
+      "supports": ["games/detect", "play", "play?profile", "profile", "profile/new", "profile/import", "profile/mod", "install?profile"],
       "auth": "signedIn",
       "tester": true,
       "gameRunning": false,
@@ -234,7 +278,18 @@ pub(crate) mod tests {
         assert!(parse(br#"{"schema": 2, "auth": "signedIn"}"#).is_none());
         assert!(parse(br#"{"schema": 0, "auth": "signedIn"}"#).is_none());
         assert!(parse(br#"{"schema": "1", "auth": "signedIn"}"#).is_none());
-        assert!(parse(br#"{"schema": 1, "auth": "maybe"}"#).is_none());
+        // A state the launcher does not know reads as signed out, as the app writes it.
+        let odd = parse(br#"{"schema": 1, "auth": "maybe"}"#).unwrap();
+        assert_eq!(odd.auth, Auth::SignedOut);
+        // Several of the launcher's builds on one install.
+        let shared = parse(
+            br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "vilauncherBuilds": ["a_larp", "b_cnf"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            shared.install_for("b_cnf", None).map(|i| i.id.as_str()),
+            Some("01M")
+        );
         assert!(parse(br#"{"schema": 1}"#).is_none());
         assert!(parse(b"not json").is_none());
         let old = parse(br#"{"schema": 1, "auth": "offlineGrace"}"#).unwrap();

@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "{name} 中没有适用于 VISE 的插件、脚本或单独文件：未安装任何文件。{text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "{name} 是为 VISE ABI {abi} 制作的，此处安装的 VISE 无法加载它：未安装任何文件。",
   "{relative} (already there)": "{relative}（已存在）",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "VISE 下载内容中的 {relative} 与包中的 SHA256SUMS.txt 不符：未安装任何文件。"
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "VISE 下载内容中的 {relative} 与包中的 SHA256SUMS.txt 不符：未安装任何文件。",
+  "Vice Mods VI would not take this link.": "Vice Mods VI 不会接受此链接。",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI 中没有此预设。",
+  "Update Vice Mods VI to use this from the launcher.": "请更新 Vice Mods VI，才能从启动器使用此功能。",
+  "Could not reach Vice Mods VI: {error}": "无法连接 Vice Mods VI：{error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI 没有启动游戏。请打开 Vice Mods VI 查看原因，然后再次点击“开始游戏”。",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI 尚未设置 {build}。请在那里设置，然后再次点击“开始游戏”。"
 }

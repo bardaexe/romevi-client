@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "{name} içinde VISE için eklenti, betik ya da tek dosya yok: hiçbir şey kurulmadı. {text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "{name}, VISE ABI {abi} için yapılmış ve buradaki VISE bunu yüklemiyor: hiçbir şey kurulmadı.",
   "{relative} (already there)": "{relative} (zaten vardı)",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "VISE indirmesindeki {relative}, paketin SHA256SUMS.txt dosyasıyla eşleşmiyor: hiçbir şey kurulmadı."
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "VISE indirmesindeki {relative}, paketin SHA256SUMS.txt dosyasıyla eşleşmiyor: hiçbir şey kurulmadı.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI bu bağlantıyı kabul etmez.",
+  "Vice Mods VI does not list this preset.": "Vice Mods VI bu ön ayarı listelemiyor.",
+  "Update Vice Mods VI to use this from the launcher.": "Bunu başlatıcıdan kullanmak için Vice Mods VI'ı güncelleyin.",
+  "Could not reach Vice Mods VI: {error}": "Vice Mods VI'a ulaşılamadı: {error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI oyunu başlatmadı. Nedenini görmek için Vice Mods VI'ı açın, sonra yeniden Oyna'ya basın.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI henüz {build} derlemesini kurmadı. Orada kurun, sonra yeniden Oyna'ya basın."
 }

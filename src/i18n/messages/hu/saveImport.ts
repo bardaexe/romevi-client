@@ -33,6 +33,7 @@ export default {
     import: "Importálás előtt, {time}",
     restore: "Visszaállítás előtt, {time}",
     rename: "Átnevezés előtt, {time}",
+    modded: "Modolt mentések, {time}",
   },
   transfer: {
     title: "Importálás másik launcherből",

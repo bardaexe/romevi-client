@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "В {name} нет ни плагина, ни скрипта, ни отдельного файла для VISE: ничего не установлено. {text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "{name} сделан для ABI {abi} VISE, который установленный здесь VISE не загружает: ничего не установлено.",
   "{relative} (already there)": "{relative} (уже был)",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} в загрузке VISE не совпадает с SHA256SUMS.txt пакета: ничего не установлено."
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} в загрузке VISE не совпадает с SHA256SUMS.txt пакета: ничего не установлено.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI не примет эту ссылку.",
+  "Vice Mods VI does not list this preset.": "В Vice Mods VI нет такого набора.",
+  "Update Vice Mods VI to use this from the launcher.": "Обновите Vice Mods VI, чтобы пользоваться этим из лаунчера.",
+  "Could not reach Vice Mods VI: {error}": "Не удалось связаться с Vice Mods VI: {error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI не запустил игру. Откройте Vice Mods VI, чтобы узнать причину, и снова нажмите «Играть».",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI ещё не настроил {build}. Настройте сборку там и снова нажмите «Играть»."
 }

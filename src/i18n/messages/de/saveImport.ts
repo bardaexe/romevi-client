@@ -33,6 +33,7 @@ export default {
     import: "Vor dem Import, {time}",
     restore: "Vor der Wiederherstellung, {time}",
     rename: "Vor dem Umbenennen, {time}",
+    modded: "Mod-Spielstände, {time}",
   },
   transfer: {
     title: "Aus einem anderen Launcher importieren",

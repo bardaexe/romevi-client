@@ -372,7 +372,9 @@ pub fn before_change(
 }
 
 /// What a save backup was made before.
-pub const BACKUP_REASONS: &[&str] = &["import", "restore", "rename"];
+/// `modded`: the saves a mod loader kept in the build's own folder (`<build>\data`), copied
+/// before an update or removal replaces that folder.
+pub const BACKUP_REASONS: &[&str] = &["import", "restore", "rename", "modded"];
 
 /// One save backup: `<root>\<unix seconds>-<reason>[-n]`.
 #[derive(Debug, PartialEq)]
@@ -441,8 +443,19 @@ pub fn backup(
     reason: &str,
     at: Option<u64>,
 ) -> io::Result<Option<String>> {
+    backup_from(root, &active_data(project)?, reason, at)
+}
+
+/// Copies the saves of the data folder `data` (`<data>\7952987A\saves`) into `root`, checked
+/// file by file, as [`backup`] does. `None` when it holds no save.
+pub fn backup_from(
+    root: &Path,
+    data: &Path,
+    reason: &str,
+    at: Option<u64>,
+) -> io::Result<Option<String>> {
     debug_assert!(BACKUP_REASONS.contains(&reason));
-    let source = active_data(project)?.join(SAVE_PATH);
+    let source = data.join(SAVE_PATH);
     if !contains_files(&source) {
         return Ok(None);
     }
@@ -473,6 +486,32 @@ pub fn backup(
         let _ = fs::remove_dir_all(&pending);
     }
     result
+}
+
+#[cfg(test)]
+#[test]
+fn the_saves_a_loader_kept_beside_the_program_are_backed_up() {
+    let dir = std::env::temp_dir().join(format!("vl-modded-saves-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let (data, root) = (dir.join("release").join("data"), dir.join("backups"));
+    assert_eq!(backup_from(&root, &data, "modded", None).unwrap(), None);
+    let slot = data.join(SAVE_PATH).join("user").join("slot~1").join("v1");
+    fs::create_dir_all(&slot).unwrap();
+    fs::write(slot.join("manifest"), b"save").unwrap();
+    let id = backup_from(&root, &data, "modded", None)
+        .unwrap()
+        .expect("a backup");
+    assert!(id.ends_with("-modded"));
+    let listed = backups(&root);
+    assert_eq!((listed.len(), listed[0].reason.as_str()), (1, "modded"));
+    assert!(root
+        .join(&id)
+        .join("user")
+        .join("slot~1")
+        .join("v1")
+        .join("manifest")
+        .is_file());
+    let _ = fs::remove_dir_all(&dir);
 }
 
 fn now_nanos() -> io::Result<u128> {

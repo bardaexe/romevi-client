@@ -385,6 +385,10 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     // Gone from GitHub, installed from a copy elsewhere.
     if (p.listing.mirror) line = [line, t("shell.row.mirror")].join(" · ")
   }
+  // A build that plays with a Vice Mods VI preset says so instead: "Mods: Driving · 5".
+  const failedJob = job?.stage_kind === "update_failed" || job?.stage_kind === "failed"
+  if (!working && !failedJob && !p.listing.nuked && p.vicemods?.preset_name)
+    line = t("library.mods.vice.subtitle", { preset: p.vicemods.preset_name, count: p.vicemods.count })
   // The outlined tag on the right, for what needs the player's eye.
   if (!working && p.listing.nuked) badge = { label: t("shell.row.badgeDown"), tone: "bad" }
   else if (!working && p.update) badge = { label: t("shell.row.badgeUpdate"), tone: "warn" }

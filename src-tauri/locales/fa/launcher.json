@@ -449,5 +449,11 @@
   "{name} has no plugin, script or loose file for VISE: nothing was installed. {text}": "{name} هیچ پلاگین، اسکریپت یا فایل جداگانه‌ای برای VISE ندارد: چیزی نصب نشد. {text}",
   "{name} is made for VISE ABI {abi}, which the VISE installed here does not load: nothing was installed.": "{name} برای ABI {abi} از VISE ساخته شده است، که VISE نصب‌شده در اینجا آن را بارگذاری نمی‌کند: چیزی نصب نشد.",
   "{relative} (already there)": "{relative} (از قبل وجود داشت)",
-  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} در دانلود VISE با SHA256SUMS.txt بسته مطابقت ندارد: چیزی نصب نشد."
+  "{relative} in the VISE download does not match the bundle's SHA256SUMS.txt: nothing was installed.": "{relative} در دانلود VISE با SHA256SUMS.txt بسته مطابقت ندارد: چیزی نصب نشد.",
+  "Vice Mods VI would not take this link.": "Vice Mods VI این پیوند را نمی‌پذیرد.",
+  "Vice Mods VI does not list this preset.": "این پیش‌تنظیم در Vice Mods VI نیست.",
+  "Update Vice Mods VI to use this from the launcher.": "برای استفاده از این از داخل لانچر، Vice Mods VI را به‌روز کنید.",
+  "Could not reach Vice Mods VI: {error}": "دسترسی به Vice Mods VI ممکن نشد: {error}",
+  "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI بازی را اجرا نکرد. Vice Mods VI را باز کنید تا دلیلش را ببینید و دوباره «بازی» را بزنید.",
+  "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI هنوز {build} را راه‌اندازی نکرده است. آن را آنجا راه‌اندازی کنید و دوباره «بازی» را بزنید."
 }

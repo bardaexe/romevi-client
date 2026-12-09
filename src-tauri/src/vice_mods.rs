@@ -45,6 +45,8 @@ const INSTALLER_LIMIT: u64 = 300 * 1024 * 1024;
 const MEDIA: &str = "https://api.vicemods6.com/media/";
 /// The product name, which names its folder and its uninstall key.
 const PRODUCT: &str = "Vice Mods VI";
+/// The program the setup installs in the product's folder.
+const PROGRAM: &str = "vm-app.exe";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vice Mods VI";
 const SCHEME_KEY: &str = r"Software\Classes\vicemods\shell\open\command";
 /// The release list and the catalog are asked for again at most this often on their own.
@@ -209,7 +211,8 @@ pub(crate) fn from_registry(
     let candidates = [
         from_key,
         r.display_icon.as_deref().and_then(icon_program),
-        local_app_data.map(|dir| dir.join(PRODUCT).join(format!("{PRODUCT}.exe"))),
+        // The setup installs `vm-app.exe` (its Cargo binary name) into the product's folder.
+        local_app_data.map(|dir| dir.join(PRODUCT).join(PROGRAM)),
         r.scheme_command.as_deref().and_then(command_program),
     ];
     let program = candidates
@@ -562,13 +565,6 @@ pub(crate) fn open_link(kind: &str, mod_ref: &str, version: Option<&str>) -> Res
 
 // --- The Mods page's row --------------------------------------------------------------------
 
-/// A larp build on this PC: the program to choose in the app.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct LarpBuild {
-    pub name: String,
-    pub program: String,
-}
-
 /// The Vice Mods row at the top of the Mods page.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct View {
@@ -580,8 +576,11 @@ pub(crate) struct View {
     pub offer: Option<OfferView>,
     pub install: Install,
     pub download_page: &'static str,
-    /// The larp builds installed here, for "choose this larp.exe in Vice Mods".
-    pub larp: Vec<LarpBuild>,
+    /// Where the player stands with the app (the status file, vicemods_bridge.rs); a build's
+    /// own step (Not linked) is in `builds`.
+    pub state: crate::vicemods_bridge::Step,
+    /// The installed builds, with their presets.
+    pub builds: Vec<crate::vicemods_bridge::BuildView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -601,8 +600,20 @@ pub(crate) struct Build {
 }
 
 /// The row. Asks for the release list in the background (see [`offer`]).
-pub(crate) fn view(refresh: bool, builds: &[Build], changed: impl Fn() + Send + 'static) -> View {
+pub(crate) fn view(
+    refresh: bool,
+    builds: Vec<crate::vicemods_bridge::BuildView>,
+    status: Option<&crate::vicemods_status::Status>,
+    changed: impl Fn() + Send + 'static,
+) -> View {
+    use crate::vicemods_bridge::Step;
     let detected = detect();
+    let state = match (detected.installed, status) {
+        (false, _) => Step::Missing,
+        (true, None) => Step::Unknown,
+        (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
+        _ => Step::Ready,
+    };
     let offer = offer(refresh, detected.installed, changed);
     let install = install_state().lock().unwrap().clone();
     View {
@@ -615,20 +626,8 @@ pub(crate) fn view(refresh: bool, builds: &[Build], changed: impl Fn() + Send + 
         }),
         install,
         download_page: DOWNLOAD_PAGE,
-        larp: builds
-            .iter()
-            .filter_map(|b| {
-                let program = b.program.as_ref()?;
-                LOADERS[0]
-                    .programs
-                    .iter()
-                    .any(|p| stem_is(program, p))
-                    .then(|| LarpBuild {
-                        name: b.name.clone(),
-                        program: program.display().to_string(),
-                    })
-            })
-            .collect(),
+        state,
+        builds,
     }
 }
 
@@ -1190,9 +1189,12 @@ mod tests {
                 ..Default::default()
             };
             assert!(from_registry(&icon, exe, None).installed);
-            // No key at all: the default folder.
-            let found = from_registry(&Registry::default(), exe, Some(&local));
+            // No key at all: the default folder's vm-app.exe.
+            let vm_app =
+                |p: &Path| p == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\vm-app.exe");
+            let found = from_registry(&Registry::default(), vm_app, Some(&local));
             assert!(found.installed && !found.scheme && found.version.is_none());
+            assert!(!from_registry(&Registry::default(), exe, Some(&local)).installed);
         }
         // A key whose program is gone: not installed, and no version shown.
         let gone = from_registry(&key, |_| false, Some(&local));
@@ -1430,12 +1432,14 @@ mod tests {
     }
 
     #[test]
-    fn the_row_names_the_larp_builds() {
-        let v = view(false, &builds(), || {});
+    fn the_row_says_where_the_player_stands() {
+        use crate::vicemods_bridge::Step;
+        let v = view(false, Vec::new(), None, || {});
         assert_eq!(v.available, cfg!(windows));
         assert!(!v.installed);
         assert_eq!(v.install, Install::Idle);
-        let names: Vec<_> = v.larp.iter().map(|b| b.name.as_str()).collect();
-        assert_eq!(names, ["CNF", "Renamed"]);
+        // Tests never find the app: Missing, whatever the status file says.
+        assert_eq!(v.state, Step::Missing);
+        assert!(v.builds.is_empty());
     }
 }

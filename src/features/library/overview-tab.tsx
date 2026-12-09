@@ -10,6 +10,7 @@ import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, wi
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
 import { ProjectUpdateCard } from "./update-notes"
+import { OverviewMods } from "./vicemods"
 import { run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -47,6 +48,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
+        <OverviewMods project={p} />
         <Group title={t("library.details.title")}>
           <Row
             label={t("library.details.source")}

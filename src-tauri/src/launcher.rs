@@ -31,6 +31,7 @@ mod reshade_actions;
 mod save_import;
 mod start_fixes;
 mod version_pick;
+mod vicemods_actions;
 mod view;
 mod vise_actions;
 
@@ -291,6 +292,10 @@ pub(crate) struct Saved {
     /// PS4 and PS5 pads play as Xbox pads through the launcher's XInput bridge (pad_bridge.rs).
     /// Off by default.
     ps_pads_on: bool,
+    /// The Vice Mods VI profile ("preset") each build plays with, by project key; a build not
+    /// here plays clean. Only the choice: the presets and their mods are Vice Mods VI's own.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    vicemods_presets: std::collections::BTreeMap<String, String>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
     /// Projects (repo) the player said they trust before their first install: the launcher
@@ -940,6 +945,8 @@ struct Launch {
     ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs).
     quit_hotkey: crate::quit_hotkey::Setting,
+    /// The Vice Mods VI preset Play starts the build with, through the app; None plays clean.
+    vicemods_preset: Option<String>,
     args: Vec<String>,
     program_args: Vec<String>,
     /// The project's settings, so a fix can lower them and have them saved.
@@ -3514,6 +3521,9 @@ impl App {
             pipelines: self.saved.warm_pipelines,
             ingame_bar: self.saved.ingame_bar,
             quit_hotkey: self.saved.quit_hotkey,
+            vicemods_preset: matches!(kind, Kind::Play(_))
+                .then(|| self.vicemods_play_preset(&p))
+                .flatten(),
             args,
             program_args: settings
                 .and_then(|settings| settings.args.as_deref())
@@ -3554,9 +3564,17 @@ impl App {
                 .map(|dir| dir.to_string_lossy().into_owned()),
         );
         std::thread::spawn(move || {
+            // An update, a rollback or a removal replaces the build's folder, where Vice Mods VI's
+            // larp loader keeps its saves: they go to the save backups first.
+            if (kind == Kind::Install && updating)
+                || matches!(kind, Kind::Uninstall | Kind::Rollback)
+            {
+                keep_modded_saves(&job, &p);
+            }
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch)
-                    .inspect(|()| follow_reshade(&job, &p)),
+                    .inspect(|()| follow_reshade(&job, &p))
+                    .inspect(|()| restore_launcher_profile(&p)),
                 Kind::Play(choice) => {
                     let r = play(&job, &ctx, &p, &mut launch, choice);
                     finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
@@ -3567,7 +3585,8 @@ impl App {
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
                 Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection)
-                    .inspect(|()| follow_reshade(&job, &p)),
+                    .inspect(|()| follow_reshade(&job, &p))
+                    .inspect(|()| restore_launcher_profile(&p)),
                 // No finish_session: a developer run is not a played session.
                 Kind::DevRun => play(&job, &ctx, &p, &mut launch, &saves::LaunchSave::Continue),
                 Kind::Harness(scenario) => harness_run(&job, &ctx, &p, &mut launch, scenario),
@@ -6180,6 +6199,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         pipelines: false,
         ingame_bar: false,
         quit_hotkey: crate::quit_hotkey::Setting::default(),
+        vicemods_preset: None,
         args: Vec::new(),
         program_args: Vec::new(),
         graphics: GraphicsSettings {
@@ -8376,17 +8396,34 @@ fn free_bytes(dir: &Path) -> Option<u64> {
 /// What freeing space removed and what it left: (removed, skipped with the reason).
 type Freed = (Vec<String>, Vec<(String, String)>);
 
+/// Folders other apps keep beside the game, never removed as "caches": Vice Mods VI's
+/// `vicemods` (with its journal), mod folders, script and plugin folders.
+const NEVER_FREED: &[&str] = &["vicemods", "mods", "scripts", "plugins", "update", "data"];
+
 /// Removes the other projects' cache folders under `root`, best effort: a folder whose
 /// game runs (`running`) is left alone, and one that cannot be removed (in use, access
-/// denied) is skipped and the next one tried. Nothing here stops a program.
+/// denied) is skipped and the next one tried. Nothing here stops a program. When the
+/// cache folder is the game folder or holds it (a setting pointed there), nothing is
+/// removed: its folders are the game's and other apps' (Vice Mods VI's `vicemods`, `mods`).
 fn free_other_caches(
     root: &Path,
+    game: Option<&Path>,
     keep: &str,
     running: &dyn Fn(&str) -> bool,
     remove: &dyn Fn(&Path) -> std::io::Result<()>,
     log: &dyn Fn(String),
 ) -> Freed {
     let (mut removed, mut skipped) = (Vec::new(), Vec::new());
+    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    if let Some(game) = game.filter(|g| !g.as_os_str().is_empty()) {
+        if canonical(game).starts_with(canonical(root)) {
+            log(format!(
+                "Left the shader cache folder {} alone: it is or holds the game folder.",
+                root.display()
+            ));
+            return (removed, skipped);
+        }
+    }
     let Ok(entries) = std::fs::read_dir(root) else {
         return (removed, skipped);
     };
@@ -8395,6 +8432,7 @@ fn free_other_caches(
         .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
         .map(|entry| entry.file_name().to_string_lossy().to_string())
         .filter(|name| !name.eq_ignore_ascii_case(keep) && name != "agility")
+        .filter(|name| !NEVER_FREED.iter().any(|n| name.eq_ignore_ascii_case(n)))
         .collect();
     names.sort();
     for name in names {
@@ -8425,10 +8463,11 @@ fn game_running_from(name: &str) -> bool {
         .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
 }
 
-fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, String> {
     let ws = workspace();
     let (removed, skipped) = free_other_caches(
         &cache_root(),
+        Some(game),
         &slug(&p.repo),
         &game_running_from,
         &|dir| std::fs::remove_dir_all(dir),
@@ -8469,6 +8508,7 @@ fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
     let lines = Mutex::new(Vec::new());
     let (removed, skipped) = free_other_caches(
         &root,
+        None,
         "MINE",
         &|name| name == "playing",
         &|dir| {
@@ -8496,6 +8536,37 @@ fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
     }
     assert!(!root.join("old").exists());
     assert_eq!(lines.lock().unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
+    let root = std::env::temp_dir().join(format!("vilauncher-free-game-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for name in ["vicemods", "mods", "scripts", "old"] {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("journal.json"), b"x").unwrap();
+    }
+    std::fs::write(root.join("menyoo.asi"), b"x").unwrap();
+    let remove = |dir: &Path| std::fs::remove_dir_all(dir);
+    let log = |_line: String| {};
+    // The cache folder set to the game folder, or a folder above it: nothing goes.
+    for game in [root.clone(), root.join("old")] {
+        let (removed, _) = free_other_caches(&root, Some(&game), "x", &|_| false, &remove, &log);
+        assert!(removed.is_empty());
+    }
+    for name in ["vicemods", "mods", "scripts", "old"] {
+        assert!(
+            root.join(name).join("journal.json").is_file(),
+            "{name} must stay"
+        );
+    }
+    // A cache folder beside the game: only build caches go, never mod folders or files.
+    let elsewhere = std::env::temp_dir().join("vilauncher-free-game-elsewhere");
+    let (removed, _) = free_other_caches(&root, Some(&elsewhere), "x", &|_| false, &remove, &log);
+    assert_eq!(removed, ["old"]);
+    assert!(root.join("vicemods").is_dir() && root.join("mods").is_dir());
+    assert!(root.join("scripts").is_dir() && root.join("menyoo.asi").is_file());
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -8724,7 +8795,7 @@ fn apply_finding(
         diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(p),
         diagnose::FIX_IMAGE_CACHE => fix_image_cache(&run_cache(&p.repo, &l.game_dir), job),
         diagnose::FIX_PERMISSIONS => fix_permissions(p, &l.game_dir),
-        diagnose::FIX_DISK => fix_disk(p, job),
+        diagnose::FIX_DISK => fix_disk(p, job, &l.game_dir),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
         diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
         diagnose::FIX_GRAPHICS_DEVICE => fix_graphics(job, p, l, false),
@@ -9846,7 +9917,9 @@ fn play(
             job.lock().unwrap().pid == Some(pid)
         });
     };
-    let result = if profile.is_some() {
+    let result = if let Some(preset) = l.vicemods_preset.as_deref() {
+        play_through_vice_mods(job, p, &exe, &c, preset, spawned)
+    } else if profile.is_some() {
         // Not the F1 watcher: a profile's runtime has its own menu.
         run_with(job, ctx, &mut c, spawned)
     } else if native_start {
@@ -9878,6 +9951,114 @@ fn play(
         report_known_problems(job, p, l, error);
     }
     result
+}
+
+/// Play with a Vice Mods VI preset: the launcher profile beside the program (the save and cache
+/// folders and the player's larp options from `c`, the command a clean Play would run), then
+/// `vicemods://play` with the build and the preset. The app switches to the preset, puts its
+/// mods in place and starts the build through its loader. The launcher then finds the game by
+/// its program and follows it as its own: the in-game bar, the quit keys, Stop, the update lock.
+fn play_through_vice_mods(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    exe: &Path,
+    c: &Command,
+    preset: &str,
+    spawned: impl FnOnce(u32),
+) -> Result<(), String> {
+    use crate::vicemods_bridge as bridge;
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    if let Some(profile) = bridge::profile_from(c) {
+        match bridge::write_profile(exe, &profile) {
+            Ok(path) => {
+                // Kept beside the build's state too, to put back after an update.
+                let _ = std::fs::create_dir_all(project_state(&p.repo));
+                let _ = std::fs::copy(&path, project_state(&p.repo).join(bridge::PROFILE_FILE));
+                say(format!("Wrote the launcher profile {}.", path.display()));
+            }
+            Err(error) => say(format!("Could not write the launcher profile: {error}")),
+        }
+    }
+    let link = bridge::play_link(&vicemods_build_id(&p.repo), Some(preset))?;
+    say(format!(
+        "Asking Vice Mods VI to start the build with preset {preset}: {link}"
+    ));
+    bridge::send(&link).map_err(|error| msg!("Could not reach Vice Mods VI: {error}"))?;
+    // The app may ask the player first (the first time, or to sign in): up to five minutes.
+    let started = Instant::now();
+    let pid = loop {
+        if job.lock().unwrap().stopped {
+            return Err("stopped".into());
+        }
+        if let Some(pid) = crate::platform::pid_of_program(exe) {
+            break pid;
+        }
+        // A build the app has not taken from the launcher's list (by its id) opens its Game
+        // installs instead of the game: that is "not set up there yet", said at once.
+        let waited = started.elapsed();
+        if waited > std::time::Duration::from_secs(8) && waited.as_millis() % 4000 < 500 {
+            let id = vicemods_build_id(&p.repo);
+            let known =
+                crate::vicemods_status::read().is_none_or(|s| s.install_for(&id, None).is_some());
+            if !known {
+                return Err(msg!(
+                    "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.",
+                    build = p.name.clone()
+                ));
+            }
+        }
+        if started.elapsed() > std::time::Duration::from_secs(300) {
+            return Err(msg!(
+                "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again."
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
+    say(format!("Vice Mods VI started the game (process {pid})."));
+    spawned(pid);
+    while crate::platform::process_alive(pid) && !job.lock().unwrap().stopped {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Ok(())
+}
+
+/// Copies the saves Vice Mods VI's larp loader keeps in the build's own folder
+/// (`<program folder>\data`, until the loader takes the launcher profile) into the build's save
+/// backups, where Restore offers them. Nothing for other builds or a folder with no save.
+fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
+    let Ok(exe) = project_exe(p) else {
+        return;
+    };
+    if p.local_exe.is_some() || crate::vicemods_bridge::runtime_of(&p.repo, &exe) != "cnf-larp" {
+        return;
+    }
+    let Some(data) = exe.parent().map(|dir| dir.join("data")) else {
+        return;
+    };
+    let root = save_import::backup_root(&p.repo);
+    let line = match saves::backup_from(&root, &data, "modded", None) {
+        Ok(Some(id)) => format!(
+            "Copied the modded saves in {} to the save backups ({id}).",
+            data.display()
+        ),
+        Ok(None) => return,
+        Err(error) => format!(
+            "Could not copy the modded saves in {}: {error}",
+            data.display()
+        ),
+    };
+    job.lock().unwrap().log.push(line);
+}
+
+/// Puts the build's launcher profile back beside its program after an install or update
+/// replaced the folder (the copy kept at the last modded Play). Nothing when there is none.
+fn restore_launcher_profile(p: &Project) {
+    let kept = project_state(&p.repo).join(crate::vicemods_bridge::PROFILE_FILE);
+    if let (true, Ok(exe)) = (kept.is_file(), project_exe(p)) {
+        if let Some(dir) = exe.parent() {
+            let _ = std::fs::copy(&kept, dir.join(crate::vicemods_bridge::PROFILE_FILE));
+        }
+    }
 }
 
 /// Plays a Windows build on Linux through Proton or Wine (#401): the project's Wine settings
