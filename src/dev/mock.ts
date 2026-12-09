@@ -3,6 +3,7 @@
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).
 // ?platform=macos (or windows, or linux) previews the other system's labels and chrome.
 // ?vicemods=missing · signedout · notlinked · ready · unknown · downloading · failed: Vice Mods VI's state, the Mods tab and the Overview's Mods row (mock-vicemods.ts).
+// ?builds=none: no installed builds (with ?offline, their drive unplugged), as the Mods tab's setup panel shows it.
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
@@ -114,8 +115,8 @@ const state = {
   listTier: 0,
   specRam: null as number | null,
   specVram: null as number | null,
-  // With ?vicemods=, also a build no Vice Mods VI loader starts (mock-vicemods.ts).
-  installed: new Set(mode === "fresh" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
+  // With ?vicemods=, also a build no Vice Mods VI loader starts (mock-vicemods.ts); ?builds=none installs none.
+  installed: new Set(mode === "fresh" || params.get("builds") === "none" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
   // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).

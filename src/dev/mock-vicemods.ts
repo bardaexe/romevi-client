@@ -97,7 +97,8 @@ export function mockViceMods(param: string | null, platform: string, install: bo
   const view: ViceModsView = {
     available: platform === "windows",
     installed,
-    version: installed ? "0.2.14" : null,
+    // An older app (no status file) is 0.2.13, the version before presets.
+    version: !installed ? null : step === "unknown" ? "0.2.13" : "0.2.14",
     offer: { version: "0.2.14", size: 14_059_896 },
     install: { state: "idle" },
     download_page: "https://vicemods6.com/download",

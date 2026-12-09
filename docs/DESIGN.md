@@ -266,10 +266,27 @@ A preset manager (`src/features/library/mods-view.tsx`, `vicemods.tsx`). Vice Mo
 orders and runs the mods; VILauncher only chooses which of the app's presets (its profiles) each
 installed build plays with, None meaning the launcher's own clean Play. No catalog, no mod cards
 (`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
-`src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`).
+`src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`,
+`&builds=none` for no installed builds, `&offline=1` for their drive unplugged).
 
-- Header: title and one line, then on the right *Find mods* (ghost) and *Open Vice Mods VI*
-  (secondary); both open the app.
+- Header: title and one line, then on the right *Open Vice Mods VI* (secondary) once the app is
+  installed. It is never the primary button: that belongs to the setup panel's next step.
+- **Setup panel**, until presets can be chosen (the app missing, signed out, older than
+  `PRESETS_SINCE` in `vicemods.tsx`, no installed build, or no build set up in the app). One quiet
+  card (`rounded-lg border-line bg-fill-1 px-10 pt-9 pb-6`): line art of three linked tiles, a
+  build, a preset (stacked layers) and Play, stroke only in `fg-4`/`fg-3` with the tile of the
+  step at hand in `fg-2`; the title "Play your builds with mods" (`text-lead` semibold) and one
+  sentence (`text-fg-3`); then a numbered list, flat rows between `divide-line` lines, one line
+  each. The steps come from the state: Vice Mods VI installed (with its version, or *Get Vice Mods
+  VI*), signed in (only when the status file says), "Vice Mods VI 0.2.14 or newer" with the
+  installed version for an older app (*Update Vice Mods VI* opens the app, which updates itself),
+  a build installed (*Go to Builds*; "Connect D: to see your installed builds" with no button when
+  the install folder's drive is unplugged), set up in Vice Mods VI (*Set up in Vice Mods VI*,
+  `vicemods://games/detect`), and a preset picked. Done steps have a check and `text-fg-3`, later
+  ones `text-fg-4`; only the next step has its button, the page's one primary button. No badges.
+- Empty sections are hidden: with no installed build the tab is the header and the panel. Under
+  the panel the builds list shows (without controls) once the app is installed and signed in, or
+  is older; the Presets group shows only when presets can be chosen.
 - **Builds**, a flat group as in Settings: one row per installed build, the sidebar's 32 px avatar,
   the name in `text-lead`, and on the right the preset `Select` (`w-48`: None (no mods) and the
   presets of the build's game folder), the mod count (`w-16 text-secondary text-fg-3`) and a `›`
@@ -282,11 +299,9 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 - The `›` drill-in, read only: Back, the preset's name, one line, *Edit in Vice Mods VI*, then a
   row per mod: name, version, "Not for {runtime}" when its loaders don't match the build, and
   On or Off as text on the right. No switches: changes are made in the app.
-- Vice Mods VI missing or signed out: the whole tab is one centred line (`text-body text-fg-2`) and
-  one primary button (*Get Vice Mods VI*, which asks first in a dialog with the version, size and
-  SHA-256 check; or *Open Vice Mods VI*). Off Windows the line says it runs on Windows only, with
-  no button. An older app (no status file, or no `profile` in it): the builds list with "Update
-  Vice Mods VI to choose presets here" under its title and no dropdowns.
+- *Get Vice Mods VI* asks first in a dialog with the version, size and SHA-256 check. Off Windows
+  the tab is one centred line (`text-body text-fg-2`) saying the app runs on Windows only, with no
+  panel and no button.
 - Elsewhere: the sidebar row's subtitle reads "Mods: Driving · 5" for a build with a preset, and the
   build's Overview has a **Mods** group with the same dropdown (or the one step while the app
   isn't ready). Play with a preset while signed out opens a sign-in dialog instead of starting.
@@ -298,6 +313,9 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ![Mods, signed out](design/screens/mods-signedout-windows.png)
 ![Mods, builds not set up](design/screens/mods-notlinked-windows.png)
 ![Mods, an older Vice Mods VI](design/screens/mods-unknown-windows.png)
+![Mods, an older Vice Mods VI and no installed build](design/screens/mods-nobuilds-windows.png)
+![Mods, the builds' drive unplugged](design/screens/mods-offline-windows.png)
+![Mods, Vice Mods VI missing and no installed build](design/screens/mods-missing-nobuilds-windows.png)
 ![Mods, macOS](design/screens/mods-macos.png)
 ![Overview, Mods row](design/screens/builds-mods-row-windows.png)
 ![Play with a preset, signed out](design/screens/builds-mods-signin-windows.png)
@@ -380,7 +398,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-whats-new` | `/?select=avatarmanz/VIctory-7900XTX` | scroll to details, open What's new |
 | `builds-session-report` | `/?select=Belobug/VIctory-Belobug-AMD` | Activity tab, scroll to Recent sessions |
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
-| `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`) | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
+| `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

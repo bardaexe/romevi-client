@@ -122,6 +122,12 @@ const SHOTS = [
     run: `(await store()).setView("mods")`,
     wait: 1500,
   })),
+  // The setup panel with no installed builds: an older app, then with the install drive unplugged.
+  ...[
+    ["nobuilds", "vicemods=unknown&builds=none"],
+    ["offline", "vicemods=unknown&builds=none&offline=1"],
+    ["missing-nobuilds", "vicemods=missing&builds=none"],
+  ].map(([name, query]) => ({ name: `mods-${name}`, platforms: ["windows"], query, run: `(await store()).setView("mods")`, wait: 1500 })),
   { name: "mods", platforms: ["macos"], query: "vicemods=ready", run: `(await store()).setView("mods")`, wait: 1500 },
   // A build's ›: its preset's mods, read only.
   {

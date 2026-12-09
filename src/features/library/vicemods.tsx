@@ -18,6 +18,9 @@ import type { Project, ViceModsBuild, ViceModsLink, ViceModsStep, ViceModsView }
 
 type T = ReturnType<typeof useT>
 
+/** The first Vice Mods VI that lists presets in its status file (`profile` in `supports`). */
+export const PRESETS_SINCE = "0.2.14"
+
 export const sendLink = (link: ViceModsLink) => run({ type: "vice_mods_send", link })
 export const openApp = () => run({ type: "vice_mods_open" })
 
