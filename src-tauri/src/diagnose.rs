@@ -1268,6 +1268,9 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
         LogContext {
             agility_in_place: check.installed && agility_ready(check.exe, check.repo_dir),
             commit_fix: check.commit_fix,
+            // Only the device advice reads it here: the shader heap one also needs `nvidia`.
+            larp: crate::launch_profile::for_program(check.exe)
+                .is_some_and(|profile| profile.id == "larp"),
             ..LogContext::default()
         },
     );
@@ -1432,17 +1435,20 @@ pub(crate) struct LogContext {
     /// refusal then does not come from a missing runtime, and copying the files again
     /// cannot help (#344).
     pub(crate) agility_in_place: bool,
-    /// What the commit fix ([`FIX_COMMIT_MEMORY`]) reaches on this start: each runtime is told
-    /// only what it gets (#378, #387, #444).
+    /// Which runtime ran and how it was started: what the commit fix ([`FIX_COMMIT_MEMORY`]) and
+    /// the device fix ([`FIX_GRAPHICS_DEVICE`]) reach on it, so each runtime is told only what
+    /// it gets (#378, #387, #444, #448).
     pub(crate) commit_fix: CommitFix,
-    /// The start went through larp's launch profile (launch_profile.rs).
+    /// The start went through larp's launch profile (launch_profile.rs). Also set by
+    /// [`preflight`], from the program's name.
     pub(crate) larp: bool,
     /// The PC has an NVIDIA graphics card.
     pub(crate) nvidia: bool,
 }
 
 /// What Fix and verify's commit fix ([`FIX_COMMIT_MEMORY`]: Series S and the memory saver)
-/// changes for the build that ran, so the advice names only what it does (#444).
+/// changes for the build that ran, so the advice names only what it does (#444). The device
+/// advice reads it too (#448), with [`LogContext::larp`] for larp among [`CommitFix::SeriesS`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum CommitFix {
     /// Started with `run` and the memory saver's switches (VIctory-LITE's code reads them):
@@ -1797,21 +1803,62 @@ fn from_log_ids_in<S: AsRef<str>>(
         }));
     }
     if device_removed {
-        found.push((LOG_DEVICE_REMOVED, Finding {
-            title: "The graphics driver stopped responding.".to_string(),
-            detail: "Fix and verify lowers the render scale and turns on the memory fixes; the driver page is opened for an update.".to_string(),
-            fix: Some(FIX_GRAPHICS_DEVICE),
-            heavy: false,
-            data: None,
-            advice: None,
-        }));
+        // What Fix and verify's device fix ([`FIX_GRAPHICS_DEVICE`]: Series S, a lower render
+        // scale and the 8 GB card fix) reaches on the build that ran, so each is told only that
+        // (#448: larp was told about the render scale and the memory fixes, which it never reads).
+        let (detail, fix) = match context.commit_fix {
+            CommitFix::Run => (
+                msg_str!("Fix and verify turns on Series S and the 8 GB graphics card fix (smaller textures, grey in place of missing ones) and lowers the render scale a step. With Keep the game's own settings on, the render scale is left to the game."),
+                Some(FIX_GRAPHICS_DEVICE),
+            ),
+            // `victory play` is given `--series-s` and the switches as `--set`, never the render
+            // scale (native_nvidia_command).
+            CommitFix::VictoryNvidia => (
+                msg_str!("Fix and verify turns on Series S and the 8 GB graphics card fix (smaller textures, grey in place of missing ones). The launcher's render scale does not reach VIctory-NVIDIA started through its own play."),
+                Some(FIX_GRAPHICS_DEVICE),
+            ),
+            // Darner reads no render scale, texture drop or null colour switch under either name
+            // (JustNowaa/JustCity, `DARNER_` names in its crates).
+            CommitFix::Darner => (
+                msg_str!("Fix and verify turns on Series S, which asks the card for less memory; a console saved in Darner's F1 menu still wins over it. Darner reads neither the launcher's render scale nor the 8 GB graphics card fix."),
+                Some(FIX_GRAPHICS_DEVICE),
+            ),
+            // larp's guide for 0x887A0005: "AMD / Low VRAM: Use series-s.cmd, lower
+            // stream_budget, delete Larp\cache" (larpcity/larp,
+            // docs/troubleshooting-and-crashes.md, section 1). Its profile passes only `LARP_`
+            // switches and the console, never the render scale or the texture switches.
+            CommitFix::SeriesS if context.larp => (
+                msg_str!("Fix and verify turns on Series S and, on a card with 10 GB of video memory or less, larp's Lower stream budget, as larp's troubleshooting guide gives for this error. The launcher's render scale and 8 GB graphics card fix do not reach larp."),
+                Some(FIX_GRAPHICS_DEVICE),
+            ),
+            // ReVIctory's render scale is the Series X upscaler's (ReTerryDavis/ReVIctory,
+            // crates/victory-loader/src/resolution.rs), and Vesper reads only `VESPER_` switches.
+            CommitFix::SeriesS => (
+                msg_str!("Fix and verify turns on Series S, which asks the card for less memory. This build reads neither the launcher's render scale nor the 8 GB graphics card fix."),
+                Some(FIX_GRAPHICS_DEVICE),
+            ),
+            CommitFix::Nothing => (
+                msg_str!("No launcher setting reaches this program, so Fix and verify has nothing to change here. Install the newest video driver, then Play again."),
+                None,
+            ),
+        };
         found.push((
             LOG_DEVICE_REMOVED,
             Finding {
-                title: "The video driver may be behind.".to_string(),
-                detail:
-                    "The maker's driver page is opened; install what it offers, then Play again."
-                        .to_string(),
+                title: msg_str!("The graphics driver stopped responding.").to_string(),
+                detail: detail.to_string(),
+                fix,
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ));
+        // Heavy: left out of the quick fixes before Play, so only Fix and verify opens it.
+        found.push((
+            LOG_DEVICE_REMOVED,
+            Finding {
+                title: msg_str!("The video driver may be behind.").to_string(),
+                detail: msg_str!("Fix and verify opens the maker's driver page; install what it offers, then Play again.").to_string(),
                 fix: Some(FIX_DRIVER_PAGE),
                 heavy: true,
                 data: None,
@@ -2988,6 +3035,80 @@ mod tests {
             .expect("the water target finding");
         assert!(finding.detail.contains("High performance"));
         assert!(finding.detail.contains("Series S"));
+    }
+
+    #[test]
+    fn the_device_finding_says_what_each_runtime_gets() {
+        // #448: larp was told Fix and verify lowers the render scale and turns on the memory
+        // fixes, which its launch profile never passes.
+        let lines = ["ERROR: larp.exe ended with exit code: 0x887a0005"];
+        let device = |commit_fix, larp| {
+            from_log_ids_in(
+                &lines,
+                LogContext {
+                    commit_fix,
+                    larp,
+                    ..LogContext::default()
+                },
+            )
+            .into_iter()
+            .find(|(id, f)| *id == LOG_DEVICE_REMOVED && f.fix != Some(FIX_DRIVER_PAGE))
+            .expect("the device finding")
+            .1
+        };
+        for (reach, larp) in [
+            (CommitFix::Run, false),
+            (CommitFix::VictoryNvidia, false),
+            (CommitFix::Darner, false),
+            (CommitFix::SeriesS, true),
+            (CommitFix::SeriesS, false),
+            (CommitFix::Nothing, false),
+        ] {
+            let found = device(reach, larp);
+            assert!(!found.detail.contains("memory fixes"), "{reach:?}");
+            assert!(!found.detail.contains("driver page"), "{reach:?}");
+            assert_eq!(
+                found.detail.contains("lowers the render scale"),
+                reach == CommitFix::Run,
+                "{reach:?}: {}",
+                found.detail
+            );
+            assert_eq!(
+                found.detail.contains("turns on Series S"),
+                reach != CommitFix::Nothing,
+                "{reach:?}: {}",
+                found.detail
+            );
+            assert_eq!(
+                found.fix,
+                (reach != CommitFix::Nothing).then_some(FIX_GRAPHICS_DEVICE),
+                "{reach:?}"
+            );
+        }
+        let larp = device(CommitFix::SeriesS, true);
+        assert!(
+            larp.detail.contains("Lower stream budget"),
+            "{}",
+            larp.detail
+        );
+        assert!(larp.detail.contains("do not reach larp"));
+        assert!(!device(CommitFix::SeriesS, false)
+            .detail
+            .contains("stream budget"));
+        assert!(device(CommitFix::VictoryNvidia, false)
+            .detail
+            .contains("8 GB graphics card fix"));
+        assert!(device(CommitFix::Darner, false)
+            .detail
+            .contains("F1 menu still wins"));
+        // The driver page is Fix and verify's, never Play's: it is heavy, and says so.
+        let driver = from_log_ids_in(&lines, LogContext::default())
+            .into_iter()
+            .find(|(_, f)| f.fix == Some(FIX_DRIVER_PAGE))
+            .unwrap()
+            .1;
+        assert!(driver.heavy);
+        assert!(driver.detail.starts_with("Fix and verify opens"));
     }
 
     #[test]

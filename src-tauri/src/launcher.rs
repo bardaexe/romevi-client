@@ -8610,6 +8610,60 @@ fn fix_graphics(
     ))
 }
 
+/// The graphics device was lost: [`fix_graphics`]'s lighter step, and on larp with a card of
+/// 10 GB of video memory or less (`vram_gb` under 11, the launcher's 2500 MB step), larp's
+/// Lower stream budget too. larp's guide for 0x887A0005: "AMD / Low VRAM: Use series-s.cmd,
+/// lower stream_budget, delete Larp\cache" (larpcity/larp, docs/troubleshooting-and-crashes.md,
+/// section 1); its profile takes neither the render scale nor the texture switches (#448).
+fn fix_graphics_device(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &mut Launch,
+    larp: bool,
+) -> Result<String, String> {
+    let done = fix_graphics(job, p, l, false)?;
+    if !larp_stream_budget_helps(larp, l.vram_gb) || l.graphics.runtime.stream_budget {
+        return Ok(done);
+    }
+    let mut g = l.graphics;
+    g.runtime.stream_budget = true;
+    l.graphics = g;
+    job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
+    Ok(format!(
+        "{done} larp's Lower stream budget on; saved for the next Play."
+    ))
+}
+
+/// Whether the device fix turns on larp's Lower stream budget: larp, and a card known to have
+/// less than 11 GB of video memory.
+fn larp_stream_budget_helps(larp: bool, vram_gb: Option<f64>) -> bool {
+    larp && vram_gb.is_some_and(|gb| gb > 0.0 && gb < 11.0)
+}
+
+#[test]
+fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
+    assert!(larp_stream_budget_helps(true, Some(8.0)));
+    assert!(larp_stream_budget_helps(true, Some(6.0)));
+    assert!(!larp_stream_budget_helps(true, Some(12.0)));
+    assert!(!larp_stream_budget_helps(true, None));
+    assert!(!larp_stream_budget_helps(false, Some(8.0)));
+    let job = Arc::new(Mutex::new(Job::default()));
+    let mut launch = test_launch(std::env::temp_dir());
+    launch.vram_gb = Some(8.0);
+    launch.graphics.runtime.stream_budget = false;
+    let done = fix_graphics_device(&job, &test_project(), &mut launch, true).unwrap();
+    assert!(done.contains("stream budget"), "{done}");
+    assert!(launch.graphics.runtime.stream_budget && launch.graphics.series_s);
+    let (_, saved) = job.lock().unwrap().adjusted_graphics.clone().unwrap();
+    assert!(saved.runtime.stream_budget);
+    // Another build: the stream budget is larp's alone.
+    let mut other = test_launch(std::env::temp_dir());
+    other.vram_gb = Some(8.0);
+    other.graphics.runtime.stream_budget = false;
+    fix_graphics_device(&job, &test_project(), &mut other, false).unwrap();
+    assert!(!other.graphics.runtime.stream_budget);
+}
+
 /// Windows' commit (RAM and page file) ran out: Series S and the memory saver, which ask
 /// Windows for less. The render scale, output and texture fix stay: they are for the card's
 /// memory, which had room. The page file is the player's to change (the finding says how).
@@ -8721,7 +8775,10 @@ fn apply_finding(
         diagnose::FIX_DISK => fix_disk(p, job, &l.game_dir),
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
         diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
-        diagnose::FIX_GRAPHICS_DEVICE => fix_graphics(job, p, l, false),
+        diagnose::FIX_GRAPHICS_DEVICE => {
+            let larp = crate::launch_profile::for_program(exe).is_some_and(|pr| pr.id == "larp");
+            fix_graphics_device(job, p, l, larp)
+        }
         diagnose::FIX_DRIVER_PAGE => open_driver_page(l.gpu_vendor),
         diagnose::FIX_REPO_SWITCH => fix_repo_switch(job, p, l, finding.data.as_deref()),
         diagnose::FIX_QUARANTINE => fix_quarantine(exe),
@@ -10315,16 +10372,64 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
             .any(|(vendor, _)| *vendor == Some("nvidia")),
     };
     for finding in diagnose::from_log_in(&lines, context) {
-        let action = if finding.fix.is_some() {
-            " It is repaired automatically before the next Play."
-        } else {
-            ""
-        };
-        j.log.push(format!(
-            "Found in the game's output: {} {}{action}",
-            finding.title, finding.detail
-        ));
+        j.log.push(found_in_output_line(&finding));
     }
+}
+
+/// The log's line for a known problem found after the game stopped. Only a quick fix is
+/// "repaired automatically before the next Play": a heavy one (the driver page) is left out of
+/// the fixes Play runs, so only Fix and verify does it (#448).
+fn found_in_output_line(finding: &diagnose::Finding) -> String {
+    let action = match (finding.fix, finding.heavy) {
+        (Some(_), false) => " It is repaired automatically before the next Play.",
+        (Some(_), true) => " Fix and verify does this; Play does not.",
+        (None, _) => "",
+    };
+    format!(
+        "Found in the game's output: {} {}{action}",
+        finding.title, finding.detail
+    )
+}
+
+#[test]
+fn only_a_quick_fix_is_repaired_before_the_next_play() {
+    // #448: larp's lost device; telemetry said "fixes none", and the driver page, a heavy fix
+    // that Play never runs, was said to be repaired automatically.
+    let lines = [
+        r#"ERROR: "<private>\target\larpcity_larp\release\larp.exe" ended with exit code: 0x887a0005"#,
+    ];
+    let context = diagnose::LogContext {
+        commit_fix: diagnose::CommitFix::SeriesS,
+        larp: true,
+        ..diagnose::LogContext::default()
+    };
+    let said: Vec<String> = diagnose::from_log_in(&lines, context)
+        .iter()
+        .map(found_in_output_line)
+        .collect();
+    let driver = said
+        .iter()
+        .find(|line| line.contains("driver may be behind"))
+        .expect("the driver page");
+    assert!(!driver.contains("repaired automatically"), "{driver}");
+    assert!(driver.contains("Fix and verify"), "{driver}");
+    let device = said
+        .iter()
+        .find(|line| line.contains("stopped responding"))
+        .expect("the device");
+    assert!(device.contains("repaired automatically"), "{device}");
+    assert!(!device.contains("lowers the render scale"), "{device}");
+    // A program started bare: nothing reaches it, so nothing is repaired.
+    let bare = diagnose::LogContext {
+        commit_fix: diagnose::CommitFix::Nothing,
+        ..diagnose::LogContext::default()
+    };
+    let device = diagnose::from_log_in(&lines, bare)
+        .iter()
+        .map(found_in_output_line)
+        .find(|line| line.contains("stopped responding"))
+        .unwrap();
+    assert!(!device.contains("repaired automatically"), "{device}");
 }
 
 /// The output read for known problems after the game stopped: the lines that named one
