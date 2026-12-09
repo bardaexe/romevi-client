@@ -95,6 +95,8 @@ pub(crate) struct Check<'a> {
     pub gpu: Option<&'a str>,
     /// What the PC is, for advice conditions. None when it is not known (no advice).
     pub hardware: Option<&'a crate::known_problems::Hardware>,
+    /// What the commit fix reaches on this build's start, for the advice read from `last_log`.
+    pub commit_fix: CommitFix,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -1265,6 +1267,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
         check.last_log,
         LogContext {
             agility_in_place: check.installed && agility_ready(check.exe, check.repo_dir),
+            commit_fix: check.commit_fix,
             ..LogContext::default()
         },
     );
@@ -1429,14 +1432,37 @@ pub(crate) struct LogContext {
     /// refusal then does not come from a missing runtime, and copying the files again
     /// cannot help (#344).
     pub(crate) agility_in_place: bool,
-    /// The start went through the build's own `victory play` (VIctory-NVIDIA), where the
-    /// memory saver lowers the shader workers from up to eight to two. Other builds (Darner,
-    /// #378) log the same memory lines but are not told about that build.
-    pub(crate) native_play: bool,
+    /// What the commit fix ([`FIX_COMMIT_MEMORY`]) reaches on this start: each runtime is told
+    /// only what it gets (#378, #387, #444).
+    pub(crate) commit_fix: CommitFix,
     /// The start went through larp's launch profile (launch_profile.rs).
     pub(crate) larp: bool,
     /// The PC has an NVIDIA graphics card.
     pub(crate) nvidia: bool,
+}
+
+/// What Fix and verify's commit fix ([`FIX_COMMIT_MEMORY`]: Series S and the memory saver)
+/// changes for the build that ran, so the advice names only what it does (#444).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CommitFix {
+    /// Started with `run` and the memory saver's switches (VIctory-LITE's code reads them):
+    /// Series S and those switches. Also what is said when the start is not known.
+    #[default]
+    Run,
+    /// VIctory-NVIDIA through its own `victory play`: Series S, and two pipeline workers
+    /// (`VICTORY_PIPELINE_WORKERS=2`) instead of up to eight.
+    VictoryNvidia,
+    /// Darner (`darner.exe`): Series S, and `VICTORY_PIPELINE_WORKERS=2`, which Darner reads as
+    /// `DARNER_PIPELINE_WORKERS` (JustNowaa/JustCity `crates/darner-core/src/renamed.rs`) in
+    /// place of three quarters of the processor's threads
+    /// (`crates/darner-gpu/src/pipeline/make.rs`, `worker_count_for`). A console saved in its
+    /// F1 menu still wins over Series S.
+    Darner,
+    /// Series S only: larp's launch profile passes only `LARP_` switches, and ReVIctory or a
+    /// wrapper started with `run --game-dir` read none of the memory saver's.
+    SeriesS,
+    /// Nothing: a standalone program started bare takes neither the console nor the switches.
+    Nothing,
 }
 
 /// What a line says when the graphics device went away (removed, reset or hung).
@@ -1798,19 +1824,23 @@ fn from_log_ids_in<S: AsRef<str>>(
             (
                 LOG_COMMIT_MEMORY,
                 msg_str!("Windows ran short of memory for the game (RAM and page file)."),
-                if context.native_play {
-                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory.")
-                } else {
-                    msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory.")
+                match context.commit_fix {
+                    CommitFix::VictoryNvidia => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory."),
+                    CommitFix::Darner => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on Darner prepares two shaders at a time instead of as many as three quarters of the processor's threads. It leaves the render scale and output as they are: those are for the card's memory. A console saved in Darner's F1 menu still wins over Series S."),
+                    CommitFix::SeriesS => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S, which asks Windows for less memory; the memory saver does not reach this build. It leaves the render scale and output as they are: those are for the card's memory."),
+                    CommitFix::Nothing => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. No launcher setting changes how this build uses memory, so Fix and verify has nothing to repair here."),
+                    CommitFix::Run => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory."),
                 },
-                FIX_COMMIT_MEMORY,
+                // Nothing to repair: the advice is the page file and other programs, and the
+                // log does not say "It is repaired automatically before the next Play".
+                (context.commit_fix != CommitFix::Nothing).then_some(FIX_COMMIT_MEMORY),
             )
         } else {
             (
                 LOG_OUT_OF_MEMORY,
                 "The game ran out of memory.",
                 "Fix and verify lowers the render scale, turns on the texture fix and the memory saver, and lowers an output above 1080p to 1080p.",
-                FIX_GRAPHICS_MEMORY,
+                Some(FIX_GRAPHICS_MEMORY),
             )
         };
         found.push((
@@ -1818,7 +1848,7 @@ fn from_log_ids_in<S: AsRef<str>>(
             Finding {
                 title: title.to_string(),
                 detail: detail.to_string(),
-                fix: Some(fix),
+                fix,
                 heavy: false,
                 data: None,
                 advice: None,
@@ -2071,6 +2101,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         let findings = preflight(&check);
         assert_eq!(findings.len(), 1);
@@ -2328,6 +2359,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         let found = preflight(&check);
         let build = found
@@ -2366,6 +2398,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         let found = preflight(&check);
         let guide = found
@@ -2407,6 +2440,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         let quiet = preflight(&base);
         assert_eq!(
@@ -2459,6 +2493,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         assert!(preflight(&check)
             .iter()
@@ -2643,7 +2678,7 @@ mod tests {
         assert!(!other.detail.contains("VIctory"), "{}", other.detail);
         assert!(other.detail.contains("ask Windows for less memory"));
         let native = commit(LogContext {
-            native_play: true,
+            commit_fix: CommitFix::VictoryNvidia,
             ..LogContext::default()
         });
         assert!(
@@ -2654,6 +2689,73 @@ mod tests {
             native.detail
         );
         assert_eq!(native.fix, Some(FIX_COMMIT_MEMORY));
+    }
+
+    #[test]
+    fn the_commit_memory_finding_says_what_each_runtime_gets() {
+        // #444: JustCity (Darner) was told about VIctory-NVIDIA's "up to eight" workers.
+        let lines = vec![
+            r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
+            r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
+        ];
+        let commit = |commit_fix| {
+            from_log_ids_in(
+                &lines,
+                LogContext {
+                    commit_fix,
+                    ..LogContext::default()
+                },
+            )
+            .into_iter()
+            .find(|(id, _)| *id == LOG_COMMIT_MEMORY)
+            .expect("the commit finding")
+            .1
+        };
+        let page_file = "let Windows manage the page file size";
+        for reach in [
+            CommitFix::Run,
+            CommitFix::VictoryNvidia,
+            CommitFix::Darner,
+            CommitFix::SeriesS,
+            CommitFix::Nothing,
+        ] {
+            let found = commit(reach);
+            assert!(
+                found.detail.contains(page_file),
+                "{reach:?}: {}",
+                found.detail
+            );
+            assert!(found.detail.contains("Close other programs"), "{reach:?}");
+            assert_eq!(
+                found.detail.contains("VIctory-NVIDIA"),
+                reach == CommitFix::VictoryNvidia,
+                "{reach:?}: {}",
+                found.detail
+            );
+            assert_eq!(
+                found.detail.contains("Darner"),
+                reach == CommitFix::Darner,
+                "{reach:?}: {}",
+                found.detail
+            );
+        }
+        let darner = commit(CommitFix::Darner);
+        assert!(darner.detail.contains("two shaders at a time"));
+        assert!(!darner.detail.contains("up to eight"), "{}", darner.detail);
+        assert!(darner.detail.contains("F1 menu still wins over Series S"));
+        assert_eq!(darner.fix, Some(FIX_COMMIT_MEMORY));
+        // larp, ReVIctory: Series S only, never the memory saver's effect.
+        let series_s = commit(CommitFix::SeriesS);
+        assert!(series_s
+            .detail
+            .contains("the memory saver does not reach this build"));
+        assert!(!series_s.detail.contains("two shaders"));
+        assert_eq!(series_s.fix, Some(FIX_COMMIT_MEMORY));
+        // Nothing reaches the build: no fix, so nothing is "repaired automatically".
+        let nothing = commit(CommitFix::Nothing);
+        assert_eq!(nothing.fix, None);
+        assert!(!nothing.detail.contains("turns on"), "{}", nothing.detail);
+        assert!(nothing.title.contains("page file"));
     }
 
     #[test]
@@ -3080,6 +3182,7 @@ mod tests {
             free_bytes: None,
             gpu: None,
             hardware: None,
+            commit_fix: CommitFix::default(),
         };
         let found = preflight(&check);
         // The files pass, so the only Agility finding is the one from the log, and the
@@ -3122,6 +3225,7 @@ mod tests {
                 free_bytes: None,
                 gpu: Some("nvidia"),
                 hardware: None,
+                commit_fix: CommitFix::default(),
             };
             preflight(&check)
         };
