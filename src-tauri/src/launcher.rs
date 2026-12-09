@@ -9970,11 +9970,22 @@ fn play_through_vice_mods(
     let say = |line: String| job.lock().unwrap().log.push(line);
     if let Some(profile) = bridge::profile_from(c) {
         match bridge::write_profile(exe, &profile) {
-            Ok(path) => {
+            Ok(bridge::Written::At(path)) => {
                 // Kept beside the build's state too, to put back after an update.
                 let _ = std::fs::create_dir_all(project_state(&p.repo));
                 let _ = std::fs::copy(&path, project_state(&p.repo).join(bridge::PROFILE_FILE));
                 say(format!("Wrote the launcher profile {}.", path.display()));
+            }
+            Ok(bridge::Written::Refused(why)) => {
+                // vm6's loader refuses a profile whose folders go through a reparse point.
+                let _ = std::fs::remove_file(project_state(&p.repo).join(bridge::PROFILE_FILE));
+                say(format!(
+                    "No launcher profile: the launcher's save or cache folder is {}, which vm6's loader does not accept. Modded play keeps its own saves.",
+                    match why {
+                        bridge::OwnSaves::OneDrive => "in OneDrive",
+                        bridge::OwnSaves::Link => "behind a junction or link",
+                    }
+                ));
             }
             Err(error) => say(format!("Could not write the launcher profile: {error}")),
         }
@@ -9998,8 +10009,7 @@ fn play_through_vice_mods(
         let waited = started.elapsed();
         if waited > std::time::Duration::from_secs(8) && waited.as_millis() % 4000 < 500 {
             let id = vicemods_build_id(&p.repo);
-            let known =
-                crate::vicemods_status::read().is_none_or(|s| s.install_for(&id, None).is_some());
+            let known = crate::vicemods_status::read().is_none_or(|s| s.linked(&id).is_some());
             if !known {
                 return Err(msg!(
                     "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.",
@@ -10055,7 +10065,7 @@ fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
 fn restore_launcher_profile(p: &Project) {
     let kept = project_state(&p.repo).join(crate::vicemods_bridge::PROFILE_FILE);
     if let (true, Ok(exe)) = (kept.is_file(), project_exe(p)) {
-        if let Some(dir) = exe.parent() {
+        if let Some(dir) = crate::vicemods_bridge::profile_root(&exe) {
             let _ = std::fs::copy(&kept, dir.join(crate::vicemods_bridge::PROFILE_FILE));
         }
     }

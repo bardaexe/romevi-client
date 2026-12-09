@@ -105,6 +105,8 @@ export default {
       "signInTitle": "Modlarla oynamak için giriş yapın",
       "signInBody": "{build}, {preset} ön ayarıyla oynanır. Vice Mods VI'a giriş yapın, sonra yeniden Oyna'ya basın.",
       "alwaysAllow": "Vice Mods VI, VILauncher'dan bir derleme başlatmadan önce sorar. Bunu atlamak için Vice Mods VI › Ayarlar › Oyun kurulumları'nda VILauncher'dan her zaman izin ver seçeneğini açın.",
+      "ownSavesOneDrive": "Modlu oyun kendi kayıtlarını tutar, çünkü VILauncher klasörü OneDrive'da.",
+      "ownSavesLink": "Modlu oyun kendi kayıtlarını tutar, çünkü VILauncher klasörü bir klasör bağlantısından geçiyor.",
       "open": "Vice Mods VI'ı aç",
       "confirm": {
         "title": "Vice Mods VI kurulsun mu?",

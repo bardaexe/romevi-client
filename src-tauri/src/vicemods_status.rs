@@ -70,11 +70,12 @@ pub(crate) struct Install {
     pub root: Option<String>,
     #[serde(default)]
     pub program: Option<String>,
-    /// The launcher's build id (vicemods.json, §1) when the install came from its list.
+    /// The launcher's build the install starts now (the last played). Not whether a build is
+    /// set up: that is [`Self::vilauncher_builds`].
     #[serde(default)]
     pub vilauncher_build: Option<String>,
-    /// The launcher's builds that play on this install, when several do (each with its own
-    /// profile).
+    /// Every launcher build the player confirmed on this install (vicemods.json, §1, §4);
+    /// `play?build=` switches the install to one of them.
     #[serde(default)]
     pub vilauncher_builds: Vec<String>,
     #[serde(default)]
@@ -118,23 +119,25 @@ impl Status {
         matches!(self.auth, Auth::SignedIn | Auth::OfflineGrace)
     }
 
-    /// The install that is this build: the one the app took from the launcher's list
-    /// (`vilauncherBuild`), else the one whose program is the build's.
-    pub(crate) fn install_for(&self, build: &str, program: Option<&Path>) -> Option<&Install> {
+    /// The install that holds this build, confirmed from the launcher's list
+    /// (`vilauncherBuilds`): the build is set up there ("Ready", else "Not linked").
+    pub(crate) fn linked(&self, build: &str) -> Option<&Install> {
         self.installs
             .iter()
-            .find(|i| {
-                i.vilauncher_build.as_deref() == Some(build)
-                    || i.vilauncher_builds.iter().any(|b| b == build)
+            .find(|i| i.vilauncher_builds.iter().any(|b| b == build))
+    }
+
+    /// The install that runs this build's program: [`Self::linked`], else one the player
+    /// pointed at the program in the app (its VISE then is the app's).
+    pub(crate) fn install_for(&self, build: &str, program: Option<&Path>) -> Option<&Install> {
+        self.linked(build).or_else(|| {
+            let program = program?;
+            self.installs.iter().find(|i| {
+                i.program
+                    .as_deref()
+                    .is_some_and(|p| same_path(Path::new(p), program))
             })
-            .or_else(|| {
-                let program = program?;
-                self.installs.iter().find(|i| {
-                    i.program
-                        .as_deref()
-                        .is_some_and(|p| same_path(Path::new(p), program))
-                })
-            })
+        })
     }
 }
 
@@ -237,6 +240,7 @@ pub(crate) mod tests {
           "root": "D:\\GTA VI",
           "program": "D:\\VILauncher\\target\\larpcity_larp\\release\\larp.exe",
           "vilauncherBuild": "larpcity_larp",
+          "vilauncherBuilds": ["larpcity_larp"],
           "method": { "id": "cnf-larp", "version": "3.1.4" },
           "modsOn": 3,
           "mods": [{ "ref": "maksim-mods/menyoo", "version": "1.2.0", "on": true, "loaders": ["cnf-larp"] }],
@@ -281,15 +285,15 @@ pub(crate) mod tests {
         // A state the launcher does not know reads as signed out, as the app writes it.
         let odd = parse(br#"{"schema": 1, "auth": "maybe"}"#).unwrap();
         assert_eq!(odd.auth, Auth::SignedOut);
-        // Several of the launcher's builds on one install.
+        // Several of the launcher's builds on one install: every confirmed one is linked;
+        // the one it starts now is not the test.
         let shared = parse(
-            br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "vilauncherBuilds": ["a_larp", "b_cnf"]}]}"#,
+            br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "vilauncherBuild": "c_other", "vilauncherBuilds": ["a_larp", "b_cnf"]}]}"#,
         )
         .unwrap();
-        assert_eq!(
-            shared.install_for("b_cnf", None).map(|i| i.id.as_str()),
-            Some("01M")
-        );
+        assert_eq!(shared.linked("b_cnf").map(|i| i.id.as_str()), Some("01M"));
+        assert_eq!(shared.linked("a_larp").map(|i| i.id.as_str()), Some("01M"));
+        assert!(shared.linked("c_other").is_none());
         assert!(parse(br#"{"schema": 1}"#).is_none());
         assert!(parse(b"not json").is_none());
         let old = parse(br#"{"schema": 1, "auth": "offlineGrace"}"#).unwrap();

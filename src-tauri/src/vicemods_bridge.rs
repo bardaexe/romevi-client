@@ -23,15 +23,14 @@ use crate::vicemods_status::{Install, Status};
 const SCHEMA: u32 = 1;
 /// The launcher profile's largest size, as the bootstrap reads it.
 const PROFILE_LIMIT: usize = 64 * 1024;
-/// The larp options a launcher profile may carry (§2); the bootstrap ignores any other.
+/// The larp options a launcher profile carries (§2; vm6's `ENV_KEYS`, uppercase). Left out:
+/// `LARP_PROMPTS` and `LARP_DS_TRIGGERS`, which Vice Mods VI's package options always set.
 pub(crate) const PROFILE_ENV: &[&str] = &[
     "LARP_FRAME_RATE",
     "LARP_CONTROLS",
-    "LARP_PROMPTS",
     "LARP_MOUSE_CAMERA",
     "LARP_KEYBOARD_DRIVING",
     "LARP_VEHICLE_AUTO_CENTER",
-    "LARP_DS_TRIGGERS",
     "LARP_DLSS_PRESET",
     "LARP_FSR_AUTO_EXPOSURE",
     "LARP_PIPELINE_WAIT_MS",
@@ -201,9 +200,121 @@ pub(crate) struct LauncherProfile {
     env: std::collections::BTreeMap<String, String>,
 }
 
-/// A value the bootstrap takes: at most 64 printable ASCII characters.
+/// A value the bootstrap takes: 1 to 64 printable ASCII characters. An empty value is left
+/// out, never written.
 fn plain_value(v: &str) -> bool {
-    v.len() <= 64 && v.bytes().all(|b| (0x20..0x7f).contains(&b))
+    (1..=64).contains(&v.len()) && v.bytes().all(|b| (0x20..0x7f).contains(&b))
+}
+
+/// Why modded Play keeps its own saves: a folder the profile would name goes through a
+/// reparse point (the bootstrap refuses the whole file then).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OwnSaves {
+    /// In OneDrive (its folders are cloud reparse points).
+    OneDrive,
+    /// Through a junction, symbolic link or other reparse point.
+    Link,
+}
+
+/// Whether `path` or a folder above it is a reparse point, as `reparse` answers for each
+/// (vm6's bootstrap checks every ancestor). OneDrive is named as such: by its folder's name
+/// or by the folders Windows names in `OneDrive*`.
+pub(crate) fn redirection(
+    path: &Path,
+    onedrive_roots: &[PathBuf],
+    reparse: impl Fn(&Path) -> bool,
+) -> Option<OwnSaves> {
+    let mut found = None;
+    for part in path.ancestors() {
+        let named = part.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            let n = n.to_ascii_lowercase();
+            n == "onedrive" || n.starts_with("onedrive - ")
+        });
+        if named
+            || onedrive_roots
+                .iter()
+                .any(|r| !r.as_os_str().is_empty() && part == r)
+        {
+            return Some(OwnSaves::OneDrive);
+        }
+        if found.is_none() && reparse(part) {
+            found = Some(OwnSaves::Link);
+        }
+    }
+    found
+}
+
+/// [`redirection`] on this PC: the file system's own answer for each folder.
+pub(crate) fn redirection_here(path: &Path) -> Option<OwnSaves> {
+    let roots: Vec<PathBuf> = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .collect();
+    redirection(path, &roots, |part| {
+        std::fs::symlink_metadata(part)
+            .is_ok_and(|m| m.file_type().is_symlink() || crate::platform::is_reparse_point(&m))
+    })
+}
+
+/// A folder's exact long form, as the bootstrap compares it: made when missing, resolved
+/// (no `.`, `..`, 8.3 short names, subst or mapped drive letters) and without `\\?\`.
+pub(crate) fn long_form(folder: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let canonical =
+        std::fs::canonicalize(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    Ok(plain_spelling(&canonical))
+}
+
+/// `\\?\C:\x` as `C:\x`, `\\?\UNC\s\x` as `\\s\x`.
+fn plain_spelling(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// The folder vm6's bootstrap reads the profile from (its `Layout::detect` root): the
+/// nearest of the program's folder and the two above it holding the package's settings
+/// files, else the folder above a `bin` (`bin\larp.exe`, `bin\x64\larp.exe`), else the
+/// program's own folder.
+pub(crate) fn profile_root(program: &Path) -> Option<PathBuf> {
+    let program = std::fs::canonicalize(program).ok()?;
+    let runtime = program.parent()?;
+    let configured = |dir: &Path| {
+        [
+            "options.ini",
+            "game-dir.txt",
+            "BUILD.txt",
+            "series-x.cmd",
+            "bindings.ini",
+            "controls.example.ini",
+        ]
+        .iter()
+        .any(|name| dir.join(name).is_file())
+    };
+    let bin = |dir: &Path| {
+        dir.file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+    };
+    let root = runtime
+        .ancestors()
+        .take(3)
+        .find(|dir| configured(dir))
+        .unwrap_or_else(|| {
+            runtime
+                .ancestors()
+                .take(2)
+                .find(|dir| bin(dir))
+                .and_then(Path::parent)
+                .unwrap_or(runtime)
+        });
+    Some(plain_spelling(root))
 }
 
 /// The launcher profile for a start the launcher would make with `command` (larp's launch
@@ -241,22 +352,72 @@ pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
     })
 }
 
-/// Writes the launcher profile beside `program`, its folders made first (the bootstrap
-/// refuses folders that do not exist). Returns the file written.
-pub(crate) fn write_profile(program: &Path, profile: &LauncherProfile) -> Result<PathBuf, String> {
-    let dir = program
-        .parent()
-        .ok_or_else(|| "the program has no folder".to_owned())?;
-    for folder in [&profile.data_dir, &profile.cache_dir] {
-        std::fs::create_dir_all(folder).map_err(|e| format!("{folder}: {e}"))?;
+/// What [`write_profile`] did.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Written {
+    /// The file, at the bootstrap's root.
+    At(PathBuf),
+    /// Not written: a folder goes through a reparse point, which makes the bootstrap refuse
+    /// the whole file. Modded Play keeps its own saves.
+    Refused(OwnSaves),
+}
+
+/// Writes the launcher profile at the root vm6's bootstrap reads ([`profile_root`]), and
+/// only there. Its folders are made first and written in their exact long form (the
+/// bootstrap refuses a missing folder or another spelling); a shader folder that is not there
+/// is left out rather than refusing the file.
+pub(crate) fn write_profile(program: &Path, profile: &LauncherProfile) -> Result<Written, String> {
+    write_profile_checked(program, profile, redirection_here)
+}
+
+fn write_profile_checked(
+    program: &Path,
+    profile: &LauncherProfile,
+    redirected: impl Fn(&Path) -> Option<OwnSaves>,
+) -> Result<Written, String> {
+    let dir = profile_root(program).ok_or_else(|| "the program is not there".to_owned())?;
+    let mut profile = LauncherProfile {
+        schema: profile.schema,
+        owner: profile.owner,
+        data_dir: long_form(Path::new(&profile.data_dir))?
+            .display()
+            .to_string(),
+        cache_dir: long_form(Path::new(&profile.cache_dir))?
+            .display()
+            .to_string(),
+        shader_replace_dir: profile
+            .shader_replace_dir
+            .as_deref()
+            .map(Path::new)
+            .filter(|p| p.is_dir())
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .map(|p| plain_spelling(&p).display().to_string()),
+        env: profile.env.clone(),
+    };
+    profile.env.retain(|k, v| {
+        PROFILE_ENV.contains(&k.as_str())
+            && k.bytes().all(|b| !b.is_ascii_lowercase())
+            && plain_value(v)
+    });
+    let folders = [
+        Some(&profile.data_dir),
+        Some(&profile.cache_dir),
+        profile.shader_replace_dir.as_ref(),
+    ];
+    if let Some(why) = folders
+        .into_iter()
+        .flatten()
+        .find_map(|f| redirected(Path::new(f)))
+    {
+        return Ok(Written::Refused(why));
     }
-    let text = serde_json::to_string_pretty(profile).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&profile).map_err(|e| e.to_string())?;
     if text.len() > PROFILE_LIMIT {
         return Err("the launcher profile is larger than 64 KiB".into());
     }
     let path = dir.join(PROFILE_FILE);
     write_atomic(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path)
+    Ok(Written::At(path))
 }
 
 // --- §3 links -------------------------------------------------------------------------------
@@ -524,6 +685,9 @@ pub(crate) struct BuildView {
     pub mods: Vec<PresetMod>,
     /// The mods installed in the app for this build (`owner/slug`), for the cards' Installed.
     pub library: Vec<String>,
+    /// Modded Play keeps its own saves: the launcher's save or cache folder is somewhere
+    /// vm6's loader refuses (OneDrive, a junction), so no launcher profile is written.
+    pub own_saves: Option<OwnSaves>,
 }
 
 /// A build as the window shows it, from the player's choice (`chosen`) and what the app says.
@@ -538,7 +702,7 @@ pub(crate) fn build_view(
     status: Option<&Status>,
 ) -> BuildView {
     let runtime = runtime_of(repo, program);
-    let install = status.and_then(|s| s.install_for(id, Some(program)));
+    let install = status.and_then(|s| s.linked(id));
     let presets_known = status.is_some_and(|s| s.supports("profile"));
     let preset = chosen
         .filter(|_| presets_known)
@@ -567,6 +731,7 @@ pub(crate) fn build_view(
         library: install
             .map(|i| i.mods.iter().map(|m| m.reference.clone()).collect())
             .unwrap_or_default(),
+        own_saves: None,
     }
 }
 
@@ -578,19 +743,19 @@ mod tests {
     #[test]
     fn runtimes_from_the_program_and_the_repo() {
         assert_eq!(
-            runtime_of("larpcity/larp", Path::new(r"C:\t\larp.exe")),
+            runtime_of("larpcity/larp", Path::new("C:/t/larp.exe")),
             "cnf-larp"
         );
         assert_eq!(
-            runtime_of("x/darner", Path::new(r"C:\t\Darner.exe")),
+            runtime_of("x/darner", Path::new("C:/t/Darner.exe")),
             "darner"
         );
         assert_eq!(
-            runtime_of("a/ReVIctory", Path::new(r"C:\t\victory.exe")),
+            runtime_of("a/ReVIctory", Path::new("C:/t/victory.exe")),
             "revictory"
         );
         assert_eq!(
-            runtime_of("a/VIctory-Neo", Path::new(r"C:\t\victory.exe")),
+            runtime_of("a/VIctory-Neo", Path::new("C:/t/victory.exe")),
             "victory"
         );
         assert!(has_loader("cnf-larp") && !has_loader("victory"));
@@ -646,6 +811,8 @@ mod tests {
             .env("LARP_CONTROLS", "pad")
             .env("LARP_DLSS_PATH", "C:\\x\\dlss")
             .env("LARP_SKIP_INTRO", "x".repeat(65))
+            .env("LARP_CONSOLE", "")
+            .env("LARP_PROMPTS", "ps")
             .env("VICEMODS_PLAY_MODE", "clean");
         let p = profile_from(&c).expect("a profile");
         assert_eq!(p.data_dir, data);
@@ -662,26 +829,115 @@ mod tests {
         assert!(profile_from(&relative).is_none());
     }
 
-    #[test]
-    fn the_profile_is_written_beside_the_program() {
-        let dir = std::env::temp_dir().join(format!("vl-vm-profile-{}", std::process::id()));
+    /// A fresh folder for a test, in its long form.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vl-vm-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("release")).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        plain_spelling(&std::fs::canonicalize(&dir).unwrap())
+    }
+
+    fn program_at(dir: &Path, relative: &str) -> PathBuf {
+        let exe = dir.join(relative);
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, b"MZ").unwrap();
+        exe
+    }
+
+    #[test]
+    fn the_profile_goes_where_the_loader_reads_it() {
+        let dir = scratch("root");
+        // Flat: beside larp.exe.
+        let flat = program_at(&dir, "flat/larp.exe");
+        assert_eq!(profile_root(&flat).unwrap(), dir.join("flat"));
+        // bin\ and bin\x64\: the package root above them.
+        let bin = program_at(&dir, "binpkg/bin/larp.exe");
+        assert_eq!(profile_root(&bin).unwrap(), dir.join("binpkg"));
+        let x64 = program_at(&dir, "x64pkg/bin/x64/larp.exe");
+        assert_eq!(profile_root(&x64).unwrap(), dir.join("x64pkg"));
+        // The package's settings files win, up to two folders above the program.
+        let configured = program_at(&dir, "cfgpkg/runtime/release/larp.exe");
+        std::fs::write(dir.join("cfgpkg/options.ini"), "").unwrap();
+        assert_eq!(profile_root(&configured).unwrap(), dir.join("cfgpkg"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_profile_is_written_once_at_the_root_in_long_form() {
+        let dir = scratch("profile");
+        let exe = program_at(&dir, "pkg/bin/x64/larp.exe");
         let mut c = Command::new("larp");
-        c.env("LARP_DATA_DIR", dir.join("data"))
+        // A `..` in the folder the launch names: written resolved.
+        c.env("LARP_DATA_DIR", dir.join("pkg").join("..").join("data"))
             .env("LARP_CACHE_DIR", dir.join("cache"))
-            .env("LARP_FRAME_RATE", "40");
+            .env("LARP_SHADER_REPLACE", dir.join("not-there"))
+            .env("LARP_FRAME_RATE", "40")
+            .env("LARP_CONTROLS", "");
         let p = profile_from(&c).unwrap();
-        let written = write_profile(&dir.join("release").join("larp.exe"), &p).unwrap();
-        assert_eq!(written, dir.join("release").join(PROFILE_FILE));
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&written).unwrap()).unwrap();
+        let written = write_profile_checked(&exe, &p, |_| None).unwrap();
+        assert_eq!(written, Written::At(dir.join("pkg").join(PROFILE_FILE)));
+        assert!(!dir.join("pkg/bin/x64").join(PROFILE_FILE).exists());
+        assert!(!dir.join("pkg/bin").join(PROFILE_FILE).exists());
+        let v: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("pkg").join(PROFILE_FILE)).unwrap(),
+        )
+        .unwrap();
         assert_eq!(v["schema"], 1);
         assert_eq!(v["owner"], "VILauncher");
-        assert_eq!(v["env"]["LARP_FRAME_RATE"], "40");
+        assert_eq!(v["dataDir"], dir.join("data").display().to_string());
+        assert!(!v["dataDir"].as_str().unwrap().starts_with(r"\?\"));
+        assert_eq!(v["cacheDir"], dir.join("cache").display().to_string());
         assert!(v["shaderReplaceDir"].is_null());
-        assert!(dir.join("data").is_dir() && dir.join("cache").is_dir());
+        // Only uppercase keys with a value; an empty one is left out.
+        let env = v["env"].as_object().unwrap();
+        assert_eq!(env.keys().collect::<Vec<_>>(), ["LARP_FRAME_RATE"]);
+        assert!(env.values().all(|v| !v.as_str().unwrap().is_empty()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_through_onedrive_or_a_link_is_never_written() {
+        let dir = scratch("refused");
+        let exe = program_at(&dir, "release/larp.exe");
+        let mut c = Command::new("larp");
+        c.env("LARP_DATA_DIR", dir.join("data"))
+            .env("LARP_CACHE_DIR", dir.join("cache"));
+        let p = profile_from(&c).unwrap();
+        let written = write_profile_checked(&exe, &p, |_| Some(OwnSaves::OneDrive)).unwrap();
+        assert_eq!(written, Written::Refused(OwnSaves::OneDrive));
+        assert!(!dir.join("release").join(PROFILE_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_path_check_finds_onedrive_and_reparse_points() {
+        let none = |_: &Path| false;
+        let base = Path::new("/home/p/VILauncher/data/x");
+        assert_eq!(redirection(base, &[], none), None);
+        assert_eq!(
+            redirection(Path::new("/home/p/OneDrive/VILauncher/data"), &[], none),
+            Some(OwnSaves::OneDrive)
+        );
+        assert_eq!(
+            redirection(
+                Path::new("/home/p/OneDrive - Contoso/VILauncher"),
+                &[],
+                none
+            ),
+            Some(OwnSaves::OneDrive)
+        );
+        assert_eq!(
+            redirection(
+                Path::new("/home/p/Docs/VILauncher"),
+                &[PathBuf::from("/home/p/Docs")],
+                none
+            ),
+            Some(OwnSaves::OneDrive)
+        );
+        // A junction anywhere above the folder.
+        let junction = |p: &Path| p == Path::new("/home/p/VILauncher");
+        assert_eq!(redirection(base, &[], junction), Some(OwnSaves::Link));
+        assert_eq!(redirection(base, &[PathBuf::new()], none), None);
     }
 
     #[test]
@@ -794,7 +1050,7 @@ mod tests {
     #[test]
     fn a_build_shows_its_preset_only_when_the_app_lists_it() {
         let s = parse(SAMPLE.as_bytes()).unwrap();
-        let exe = Path::new(r"D:\VILauncher\target\larpcity_larp\release\larp.exe");
+        let exe = Path::new("D:/VILauncher/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status| {
             build_view(
                 "larpcity/larp",

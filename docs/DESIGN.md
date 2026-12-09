@@ -222,7 +222,8 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   There is no "Play with mods" switch and no second Play button. While the app isn't ready the row holds the
   step's line and button instead. Play with a preset while signed out opens "Sign in to play with mods" (Open
   Vice Mods VI, Cancel); the first Play with a preset says once that Vice Mods VI's "Always allow from VILauncher"
-  (Settings › Game installs) skips its question.
+  (Settings › Game installs) skips its question. When the launcher's save or cache folder is in OneDrive or
+  behind a folder link (vm6's loader refuses those), the row's hint says once that modded play keeps its own saves.
 
 ![Builds, the Mods row](design/screens/builds-mods-row-windows.png)
 ![Builds, sign in to play with mods](design/screens/builds-mods-signin-windows.png)

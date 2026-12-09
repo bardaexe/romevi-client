@@ -105,6 +105,8 @@ export default {
       signInTitle: "Jelentkezz be a modokkal való játékhoz",
       signInBody: "A(z) {build} a(z) {preset} készlettel indul. Jelentkezz be a Vice Mods VI-ba, majd nyomd meg újra a Játék gombot.",
       alwaysAllow: "A Vice Mods VI rákérdez, mielőtt elindít egy buildet a VILauncherből. Ennek kihagyásához kapcsold be a Mindig engedélyezés a VILauncherből opciót: Vice Mods VI › Beállítások › Játéktelepítések.",
+      ownSavesOneDrive: "A modolt játék saját mentéseket használ, mert a VILauncher mappája a OneDrive-ban van.",
+      ownSavesLink: "A modolt játék saját mentéseket használ, mert a VILauncher mappája mappahivatkozáson keresztül érhető el.",
       open: "Vice Mods VI megnyitása",
       confirm: {
         title: "Telepíted a Vice Mods VI-t?",

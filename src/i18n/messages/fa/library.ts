@@ -110,6 +110,8 @@ export default {
       signInTitle: "برای بازی با ماد وارد شوید",
       signInBody: "{build} با پیش‌تنظیم {preset} اجرا می‌شود. وارد Vice Mods VI شوید و دوباره «بازی» را بزنید.",
       alwaysAllow: "Vice Mods VI پیش از اجرای بیلد از VILauncher سؤال می‌کند. برای رد کردن آن، گزینه‌ی «همیشه از VILauncher اجازه بده» را در Vice Mods VI › تنظیمات › نصب‌های بازی روشن کنید.",
+      ownSavesOneDrive: "بازی با مود ذخیره‌های جداگانه‌ی خودش را نگه می‌دارد، چون پوشه‌ی VILauncher در OneDrive است.",
+      ownSavesLink: "بازی با مود ذخیره‌های جداگانه‌ی خودش را نگه می‌دارد، چون پوشه‌ی VILauncher از یک پیوند پوشه می‌گذرد.",
       open: "باز کردن Vice Mods VI",
       confirm: {
         title: "Vice Mods VI نصب شود؟",

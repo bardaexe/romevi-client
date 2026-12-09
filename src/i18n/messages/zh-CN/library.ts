@@ -105,6 +105,8 @@ export default {
       signInTitle: "登录后即可带模组游玩",
       signInBody: "{build} 使用“{preset}”预设运行。请登录 Vice Mods VI，然后再次点击“开始游戏”。",
       alwaysAllow: "Vice Mods VI 在启动来自 VILauncher 的版本前会先询问。若要跳过，请在 Vice Mods VI › 设置 › 游戏安装中开启“始终允许来自 VILauncher”。",
+      ownSavesOneDrive: "带模组游玩会使用单独的存档，因为 VILauncher 的文件夹位于 OneDrive 中。",
+      ownSavesLink: "带模组游玩会使用单独的存档，因为 VILauncher 的文件夹经过了文件夹链接。",
       open: "打开 Vice Mods VI",
       confirm: {
         title: "安装 Vice Mods VI？",

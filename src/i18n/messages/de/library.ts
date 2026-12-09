@@ -105,6 +105,8 @@ export default {
       "signInTitle": "Melde dich an, um mit Mods zu spielen",
       "signInBody": "{build} startet mit dem Preset {preset}. Melde dich bei Vice Mods VI an und drücke dann erneut auf Spielen.",
       "alwaysAllow": "Vice Mods VI fragt nach, bevor es einen Build aus VILauncher startet. Um das zu überspringen, schalte in Vice Mods VI › Einstellungen › Spielinstallationen „Immer von VILauncher erlauben“ ein.",
+      "ownSavesOneDrive": "Modded-Spiele behalten eigene Spielstände, weil der VILauncher-Ordner in OneDrive liegt.",
+      "ownSavesLink": "Modded-Spiele behalten eigene Spielstände, weil der VILauncher-Ordner über eine Ordnerverknüpfung erreicht wird.",
       "open": "Vice Mods VI öffnen",
       "confirm": {
         "title": "Vice Mods VI installieren?",

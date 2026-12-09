@@ -17,7 +17,7 @@ impl App {
             return None;
         }
         let exe = project_exe(p).ok()?;
-        Some(bridge::build_view(
+        let mut view = bridge::build_view(
             &p.repo,
             &p.name,
             &vicemods_build_id(&p.repo),
@@ -28,7 +28,15 @@ impl App {
                 .map(String::as_str),
             bridge::app_installed(),
             status,
-        ))
+        );
+        // Modded Play shares the launcher's saves only when vm6's loader accepts its folders.
+        if bridge::runtime_of(&p.repo, &exe) == "cnf-larp" {
+            let game = Path::new(&self.saved.game_dir);
+            view.own_saves = [project_data(&p.repo), run_cache(&p.repo, game)]
+                .iter()
+                .find_map(|f| bridge::redirection_here(f));
+        }
+        Some(view)
     }
 
     pub(super) fn vicemods_build_views(&self, status: Option<&Status>) -> Vec<BuildView> {
@@ -135,8 +143,7 @@ impl App {
                     runtime: bridge::runtime_of(&p.repo, &exe),
                     name: p.name.clone(),
                     program: exe.display().to_string(),
-                    launcher_profile: exe
-                        .parent()?
+                    launcher_profile: bridge::profile_root(&exe)?
                         .join(bridge::PROFILE_FILE)
                         .display()
                         .to_string(),

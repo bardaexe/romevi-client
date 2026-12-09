@@ -108,6 +108,8 @@ export default {
       signInTitle: "Sign in to play with mods",
       signInBody: "{build} plays with the {preset} preset. Sign in to Vice Mods VI, then press Play again.",
       alwaysAllow: "Vice Mods VI asks before it starts a build from VILauncher. To skip that, turn on Always allow from VILauncher in Vice Mods VI › Settings › Game installs.",
+      ownSavesOneDrive: "Modded play keeps its own saves because VILauncher's folder is in OneDrive.",
+      ownSavesLink: "Modded play keeps its own saves because VILauncher's folder goes through a folder link.",
       open: "Open Vice Mods VI",
       confirm: {
         title: "Install Vice Mods VI?",

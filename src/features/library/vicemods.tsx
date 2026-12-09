@@ -232,11 +232,18 @@ function OverviewModsRow({ build: b }: { build: ViceModsBuild }) {
   const vice = useViceMods(!ready)
   return (
     <Group title={t("library.mods.vice.row")}>
-      <Row label={t("library.mods.vice.preset")} hint={ready ? undefined : stepLine(t, b.step, b.name, vice.view)}>
+      <Row label={t("library.mods.vice.preset")} hint={ready ? ownSaves(t, b) : stepLine(t, b.step, b.name, vice.view)}>
         {ready ? <PresetSelect build={b} /> : <StepButton step={b.step} vice={vice} />}
       </Row>
     </Group>
   )
+}
+
+/** Said once on the build's Mods row when modded Play can't share the launcher's saves. */
+function ownSaves(t: T, b: ViceModsBuild): string | undefined {
+  if (b.own_saves === "one_drive") return t("library.mods.vice.ownSavesOneDrive")
+  if (b.own_saves === "link") return t("library.mods.vice.ownSavesLink")
+  return undefined
 }
 
 /** Play with a preset while signed out of Vice Mods VI: the sign-in step instead of a failed start. */

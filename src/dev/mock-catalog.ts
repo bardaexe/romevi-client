@@ -244,6 +244,7 @@ export function mockViceModsBuild(repo: string, name: string, param: string | nu
     loader,
     step: loader && step === "ready" ? "ready" : step === "ready" ? "not_linked" : step,
     presets_known: known,
+    own_saves: null,
     supports: step === "unknown" || step === "missing" ? [] : ["games/detect", "play", "play?profile", "profile", "profile/new", "profile/import", "profile/mod", "install?profile"],
     install: linked ? "01MOCKINSTALL" : null,
     preset: found ? found.id : null,

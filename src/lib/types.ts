@@ -166,6 +166,8 @@ export interface ViceModsBuild {
   presets_known: boolean
   /** The links the app takes (its status file's `supports`): each feature shows only with its own entry ("profile/new", "profile/import", "profile/mod", "install?profile", "play?profile", …). */
   supports: string[]
+  /** Modded Play keeps its own saves: the launcher's save or cache folder is in OneDrive or behind a folder link, which vm6's loader refuses. */
+  own_saves: "one_drive" | "link" | null
   /** The app's install for this build, for New preset and Import. */
   install: string | null
   /** The preset it plays with; null plays clean. */

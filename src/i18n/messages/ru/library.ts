@@ -110,6 +110,8 @@ export default {
       signInTitle: "Войдите, чтобы играть с модами",
       signInBody: "{build} запускается с набором {preset}. Войдите в Vice Mods VI и снова нажмите «Играть».",
       alwaysAllow: "Vice Mods VI спрашивает разрешение, прежде чем запустить сборку из VILauncher. Чтобы не спрашивал, включите «Всегда разрешать из VILauncher» в Vice Mods VI › Настройки › Установки игры.",
+      ownSavesOneDrive: "Игра с модами хранит отдельные сохранения, потому что папка VILauncher находится в OneDrive.",
+      ownSavesLink: "Игра с модами хранит отдельные сохранения, потому что путь к папке VILauncher идёт через ссылку на папку.",
       open: "Открыть Vice Mods VI",
       confirm: {
         title: "Установить Vice Mods VI?",

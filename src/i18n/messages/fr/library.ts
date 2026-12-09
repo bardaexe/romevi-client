@@ -111,6 +111,8 @@ export default {
       signInTitle: "Connectez-vous pour jouer avec des mods",
       signInBody: "{build} se lance avec le préréglage {preset}. Connectez-vous à Vice Mods VI, puis appuyez de nouveau sur Jouer.",
       alwaysAllow: "Vice Mods VI demande avant de lancer une build depuis VILauncher. Pour passer cette étape, activez Toujours autoriser depuis VILauncher dans Vice Mods VI › Paramètres › Installations du jeu.",
+      ownSavesOneDrive: "Le jeu avec mods garde ses propres sauvegardes, car le dossier de VILauncher est dans OneDrive.",
+      ownSavesLink: "Le jeu avec mods garde ses propres sauvegardes, car le dossier de VILauncher passe par un lien de dossier.",
       open: "Ouvrir Vice Mods VI",
       confirm: {
         title: "Installer Vice Mods VI ?",
