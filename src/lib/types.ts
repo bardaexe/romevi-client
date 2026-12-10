@@ -105,7 +105,7 @@ export interface ViceModsView {
   builds: ViceModsBuild[]
 }
 
-/** Missing: not installed. Signed out: no session (or not a tester). Not linked: the build is not set up there. Ready. Unknown: an older app without a status file. */
+/** Missing: not installed. Signed out: no session. Not linked: the build is not set up there. Ready. Unknown: an older app without a status file. */
 export type ViceModsStep = "missing" | "signed_out" | "not_linked" | "ready" | "unknown"
 
 /** A mod of a preset (vicemods_bridge.rs `PresetMod`). */

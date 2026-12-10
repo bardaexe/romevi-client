@@ -511,7 +511,8 @@ pub(crate) fn send(text: &str) -> Result<(), String> {
 pub(crate) enum Step {
     /// Vice Mods VI is not installed.
     Missing,
-    /// Installed, no session (or not a tester yet).
+    /// Installed, no session. The closed-alpha `tester` role is not asked for: the catalog is
+    /// public, and the app deploys and plays for any signed-in account.
     SignedOut,
     /// Signed in; this build is not set up there.
     NotLinked,
@@ -525,7 +526,7 @@ pub(crate) fn step(installed: bool, status: Option<&Status>, install: Option<&In
     match (installed, status) {
         (false, _) => Step::Missing,
         (true, None) => Step::Unknown,
-        (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
+        (true, Some(s)) if !s.signed_in() => Step::SignedOut,
         (true, Some(_)) if install.is_none() => Step::NotLinked,
         _ => Step::Ready,
     }
@@ -956,8 +957,9 @@ mod tests {
         assert_eq!(step(true, Some(&s), install), Step::Ready);
         let out = parse(br#"{"schema": 1, "auth": "signedOut", "tester": true}"#).unwrap();
         assert_eq!(step(true, Some(&out), None), Step::SignedOut);
-        let no_tester = parse(br#"{"schema": 1, "auth": "signedIn"}"#).unwrap();
-        assert_eq!(step(true, Some(&no_tester), None), Step::SignedOut);
+        // Signed in without the closed-alpha tester role: signed in all the same.
+        let no_tester = parse(br#"{"schema": 1, "auth": "signedIn", "tester": false}"#).unwrap();
+        assert_eq!(step(true, Some(&no_tester), None), Step::NotLinked);
     }
 
     #[test]
