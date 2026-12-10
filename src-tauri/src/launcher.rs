@@ -5037,6 +5037,11 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if shader_compiler_missing(log) {
         return Some(msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again."));
     }
+    // macOS: the C compiler found no SDK, so a crate's C code (cc-rs) stopped at its first
+    // system header (#450: blake3, "'assert.h' file not found").
+    if cfg!(target_os = "macos") && c_headers_missing(log) {
+        return Some(msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again."));
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
@@ -5103,6 +5108,37 @@ const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not b
 /// Rust version, a missing standard library, a feature the installed Rust does not offer):
 /// not the project's code.
 const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
+
+/// Whether clang stopped at a C standard header it could not find ("fatal error: 'assert.h'
+/// file not found"): no SDK reached the compiler (#450).
+fn c_headers_missing(log: &[String]) -> bool {
+    const HEADERS: [&str; 10] = [
+        "assert.h", "stdio.h", "stdlib.h", "string.h", "stddef.h", "stdint.h", "stdarg.h",
+        "limits.h", "errno.h", "unistd.h",
+    ];
+    log.iter().any(|line| {
+        line.contains("file not found")
+            && HEADERS
+                .iter()
+                .any(|header| line.contains(&format!("fatal error: '{header}' file not found")))
+    })
+}
+
+#[test]
+fn a_missing_c_standard_header_is_found() {
+    let log = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+    assert!(c_headers_missing(&log(
+        "  cargo:warning=c/blake3_impl.h:4:10: fatal error: 'assert.h' file not found
+  cargo:warning=1 error generated."
+    )));
+    // A project's own missing header is the project's.
+    assert!(!c_headers_missing(&log(
+        "src/x.c:1:10: fatal error: 'blake3.h' file not found"
+    )));
+    assert!(!c_headers_missing(&log(
+        "error[E0425]: cannot find value `x`"
+    )));
+}
 
 /// Whether a failed build's log shows a mistake in the project's own code: a Rust compile
 /// error (`error[E0425]`, #361), the linker's unresolved symbols (LNK2019 / LNK1120, #374: a
@@ -8640,28 +8676,62 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, S
         &|dir| std::fs::remove_dir_all(dir),
         &|line| job.lock().unwrap().log.push(line),
     );
-    let kept = if skipped.is_empty() {
+    disk_fix_outcome(removed.len(), skipped.len(), free_bytes(&ws))
+}
+
+/// What Fix and verify says after freeing space: `removed` caches went,
+/// `skipped` were in use, and the install drive has `after` bytes free. It is
+/// joined after the problem's title ("The install drive is nearly full."), so
+/// each answer is a sentence of its own (#423).
+fn disk_fix_outcome(removed: usize, skipped: usize, after: Option<u64>) -> Result<String, String> {
+    let kept = if skipped == 0 {
         String::new()
     } else {
-        format!(" {} in use were left alone.", skipped.len())
+        format!(" {skipped} in use were left alone.")
     };
-    let Some(after) = free_bytes(&ws) else {
-        return Ok(format!(
-            "Removed {} old shader cache(s).{kept}",
-            removed.len()
-        ));
+    let did = if removed == 0 {
+        "There was no other project's shader cache to remove".to_string()
+    } else {
+        format!("Removed {removed} old shader cache(s)")
+    };
+    let Some(after) = after else {
+        return Ok(format!("{did}.{kept}"));
     };
     let gb = after as f64 / 1024.0 / 1024.0 / 1024.0;
     if after < 6 * 1024 * 1024 * 1024u64 {
         return Err(format!(
-            "removed {} old shader cache(s), but the install drive still has only {gb:.1} GB free.{kept} Free space on it, then run Fix and verify again.",
-            removed.len()
+            "{did}, and the install drive still has only {gb:.1} GB free.{kept} The launcher needs 6 GB there: free space on it, then run Fix and verify again."
         ));
     }
     Ok(format!(
-        "Removed {} old shader cache(s); the install drive now has {gb:.1} GB free.{kept}",
-        removed.len()
+        "{did}; the install drive now has {gb:.1} GB free.{kept}"
     ))
+}
+
+#[test]
+fn the_disk_fix_answer_reads_as_its_own_sentence() {
+    const GB: u64 = 1024 * 1024 * 1024;
+    let error = disk_fix_outcome(0, 0, Some(3 * GB)).unwrap_err();
+    assert!(
+        error.starts_with("There was no other project's shader cache to remove, and"),
+        "{error}"
+    );
+    assert!(error.contains("only 3.0 GB free."), "{error}");
+    let error = disk_fix_outcome(2, 1, Some(GB)).unwrap_err();
+    assert!(
+        error.starts_with("Removed 2 old shader cache(s), and"),
+        "{error}"
+    );
+    assert!(error.contains(" 1 in use were left alone."), "{error}");
+    let done = disk_fix_outcome(3, 0, Some(20 * GB)).unwrap();
+    assert_eq!(
+        done,
+        "Removed 3 old shader cache(s); the install drive now has 20.0 GB free."
+    );
+    assert_eq!(
+        disk_fix_outcome(1, 0, None).unwrap(),
+        "Removed 1 old shader cache(s)."
+    );
 }
 
 #[test]
@@ -10101,10 +10171,16 @@ fn play(
                     .push(format!("Could not record the launch: {error}"));
             }
         });
-        {
+        let stopped = {
             let mut j = job.lock().unwrap();
             j.stoppable = false;
             j.pid = None;
+            j.stopped
+        };
+        // A program that runs on its own (an archive's LocalBuild.exe, #449) is read for known
+        // problems too: its exit code may be the only sign, as for a lost graphics device.
+        if let (Err(error), false) = (&result, stopped) {
+            report_known_problems(job, p, l, error);
         }
         return result;
     }

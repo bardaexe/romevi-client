@@ -180,6 +180,7 @@ pub fn detect() -> Tools {
     // developer environment again instead of the one from before (#61, #208).
     if found.as_ref().is_some_and(|before| before.clt != t.clt) {
         platform::forget_msvc_env();
+        platform::forget_build_env();
     }
     *found = Some(t.clone());
     t
@@ -229,6 +230,10 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     value = platform::with_tool_dirs(value);
     if let Some(value) = value {
         c.env("PATH", value);
+    }
+    // macOS: the SDK for C code a crate builds (#450).
+    for (key, value) in platform::build_env() {
+        c.env(key, value);
     }
     if let Some(home) = cargo_home_override() {
         c.env("CARGO_HOME", home);
