@@ -63,6 +63,7 @@ export default {
     notMeasured: "Pas encore mesuré",
     verified: "Vérifié",
     mirror: "Miroir",
+    otherSystem: "Pour {system}",
   },
   bulk: {
     updateAll: "Tout mettre à jour ({count})",

@@ -63,6 +63,7 @@ export default {
     notMeasured: "尚未测量",
     verified: "已验证",
     mirror: "镜像",
+    otherSystem: "适用于 {system}",
   },
   bulk: {
     updateAll: "全部更新（{count}）",

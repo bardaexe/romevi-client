@@ -43,7 +43,7 @@ export default {
     name: "名稱",
     fps: "影格率",
     stars: "星數",
-    commits: "近期提交",
+    commits: "近期動態",
   },
   compat: {
     gpu: "顯示卡",

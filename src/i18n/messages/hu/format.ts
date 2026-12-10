@@ -42,7 +42,7 @@ export default {
     name: "Név",
     fps: "Képkockasebesség",
     stars: "Csillagok",
-    commits: "Legutóbbi commitok",
+    commits: "Legutóbbi aktivitás",
   },
   compat: {
     gpu: "Videokártya",

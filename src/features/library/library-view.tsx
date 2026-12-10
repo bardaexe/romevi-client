@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 import { leadSentence } from "./hero"
 import { actionState, startPlay } from "./primary-action"
 import { ProjectTabs } from "./project-tabs"
+import { buildSystem, otherSystem, ScoreDelta, shortGpu, systemName } from "./activity-feed"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { askUpdate } from "./update-button"
 
@@ -273,6 +274,13 @@ function Identity({ project: p }: { project: Project }) {
   const alias = useAlias()(p)
   const screenshot = useStore((s) => s.screenshot)
   const lead = screenshot ? null : leadSentence(p.summary)
+  const platform = useStore((s) => s.snap?.brand.platform)
+  const mine = buildSystem(platform)
+  const a = p.listing.activity
+  // Who made it, as actiVIty names them (no names in screenshots), and the system it is made for
+  // when it isn't the player's: said plainly, nothing is blocked.
+  const author = screenshot ? null : a?.author?.trim() || null
+  const other = otherSystem(a, platform)
   return (
     <div className="mt-[24px]">
       <div className="flex items-center gap-[14px]">
@@ -284,6 +292,17 @@ function Identity({ project: p }: { project: Project }) {
           </Tooltip>
         )}
       </div>
+      {(author || other) && (
+        <p className="mt-[8px] flex flex-wrap items-center gap-x-[10px] text-[14px] leading-5 text-white/60 [text-shadow:0_1px_8px_rgb(20_10_35/0.6)]">
+          {author && <span dir="auto">{t("library.activitySite.by", { author })}</span>}
+          {author && other && <span aria-hidden className="text-white/30">·</span>}
+          {other && mine && (
+            <Tooltip label={t("library.activitySite.madeForTip", { system: systemName(other), yours: systemName(mine) })}>
+              <span tabIndex={0} className="cursor-default rounded-xs font-semibold text-white/90 outline-none">{t("library.activitySite.madeFor", { system: systemName(other) })}</span>
+            </Tooltip>
+          )}
+        </p>
+      )}
       {lead && (
         <p
           className="mt-[14px] max-w-[460px] text-[15px] leading-[22px] text-pretty text-white/80 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_10px_rgb(20_10_35/0.7)]"
@@ -300,28 +319,99 @@ function Identity({ project: p }: { project: Project }) {
 /** What the tracker measured, as a row of figures: only what is known. */
 function Stats({ project: p }: { project: Project }) {
   const t = useT()
+  const screenshot = useStore((s) => s.screenshot)
   const f = fps(p)
-  const stats: { value: string; label: string; tip?: string }[] = []
-  if (p.playtime) stats.push({ value: p.playtime, label: t("library.hero.playtime") })
-  if (p.personal_fps != null) stats.push({ value: `${p.personal_fps.toFixed(1)} fps`, label: t("library.hero.personalFps") })
-  if (f != null) stats.push({ value: `${f} fps`, label: t("library.hero.average") })
+  const a = p.listing.activity
+  // actiVIty's numbers link back to the build's page there (its terms); not in screenshots.
+  const url = !screenshot && a ? p.listing.url : null
+  const open = url ? () => openLink(url) : undefined
+  const stats: { id: string; value: React.ReactNode; label: string; tip?: React.ReactNode; onClick?: () => void }[] = []
+  if (p.playtime) stats.push({ id: "playtime", value: p.playtime, label: t("library.hero.playtime") })
+  if (p.personal_fps != null) stats.push({ id: "personal", value: `${p.personal_fps.toFixed(1)} fps`, label: t("library.hero.personalFps") })
+  if (f != null) {
+    // Where the figure was measured, when actiVIty says: the card, and whether it was its reference PC.
+    const gpu = a?.bench_gpu?.trim() || null
+    const card = gpu && shortGpu(gpu)
+    const where = a?.reference_rig
+      ? gpu
+        ? t("library.activitySite.measuredRef", { gpu })
+        : t("library.activitySite.referencePcOnly")
+      : gpu && t("library.activitySite.measuredWith", { gpu })
+    stats.push({
+      id: "fps",
+      value: `${f} fps`,
+      label: card
+        ? t(a?.reference_rig ? "library.activitySite.fpsOnRef" : "library.activitySite.fpsOn", { gpu: card })
+        : a?.reference_rig
+          ? t("library.activitySite.fpsRef")
+          : t("library.hero.average"),
+      tip: statTip([where, open && t("library.activitySite.open")]),
+      onClick: where ? open : undefined,
+    })
+  }
   if (p.render != null && (p.render > 0 || f != null))
-    stats.push({ value: `${Math.round(p.render * 100)}%`, label: t("library.hero.accuracy"), tip: t("library.hero.accuracyTip") })
-  if (p.gpu.length) stats.push({ value: gpuText(p.gpu), label: t("library.hero.madeFor") })
+    stats.push({ id: "accuracy", value: `${Math.round(p.render * 100)}%`, label: t("library.hero.accuracy"), tip: t("library.hero.accuracyTip") })
+  if (a?.score != null)
+    stats.push({
+      id: "score",
+      value: (
+        <span className="inline-flex items-baseline gap-[8px]">
+          <span>
+            {Math.round(a.score)}
+            <span className="text-[14px] font-medium text-white/55">/100</span>
+          </span>
+          <ScoreDelta delta={a.score_delta} className="text-[12.5px] font-medium tracking-normal text-white/60" />
+        </span>
+      ),
+      label: t("library.activitySite.scoreStat"),
+      tip: statTip([a.status, open && t("library.activitySite.open")]),
+      onClick: open,
+    })
+  if (p.gpu.length) stats.push({ id: "gpu", value: gpuText(p.gpu), label: t("library.hero.madeFor") })
   if (!stats.length) return null
+  // Every figure has its divider before it, pulled out past the clipped edge: when the row wraps,
+  // each line starts without one.
   return (
-    <dl className="mt-[28px] flex flex-wrap items-stretch gap-y-3 [text-shadow:0_1px_10px_rgb(20_10_35/0.6)]">
-      {stats.map((s, i) => {
-        const body = (
-          <div className={cn("flex flex-col-reverse", i > 0 && "border-s border-white/20 ps-[22px]", i < stats.length - 1 && "pe-[22px]", s.tip && "cursor-help rounded-xs")} tabIndex={s.tip ? 0 : undefined}>
-            <dt className="mt-[2px] text-[12.5px] leading-4 text-white/60">{s.label}</dt>
-            <dd className="font-display text-[20px] leading-[24px] font-semibold tracking-[-0.01em] text-white tabular-nums"><span dir="ltr">{s.value}</span></dd>
-          </div>
-        )
-        return s.tip ? <Tooltip key={s.label} label={s.tip}>{body}</Tooltip> : <div key={s.label} className="contents">{body}</div>
-      })}
-    </dl>
+    <div className="mt-[28px] overflow-x-clip">
+      <dl className="-ms-[23px] flex flex-wrap items-stretch gap-y-3 [text-shadow:0_1px_10px_rgb(20_10_35/0.6)]">
+        {stats.map((s, i) => {
+          const hasTip = !!s.tip
+          const value = <span dir="ltr">{s.value}</span>
+          const body = (
+            <div
+              className={cn(
+                "group relative flex flex-col-reverse border-s border-white/20 ps-[22px]",
+                i < stats.length - 1 && "pe-[22px]",
+                hasTip && !s.onClick && "cursor-help rounded-xs",
+              )}
+              tabIndex={hasTip && !s.onClick ? 0 : undefined}
+            >
+              <dt className={cn("mt-[2px] max-w-[280px] truncate text-[12.5px] leading-4 text-white/60", s.onClick && "transition-colors duration-150 group-hover:text-white/85")}>{s.label}</dt>
+              <dd className="font-display text-[20px] leading-[24px] font-semibold tracking-[-0.01em] text-white tabular-nums">
+                {s.onClick ? (
+                  <Tooltip label={s.tip}>
+                    {/* The whole figure is the link: the button's ::after covers its label too. */}
+                    <button type="button" onClick={s.onClick} className="cursor-pointer rounded-xs outline-none after:absolute after:inset-0 after:content-[''] focus-visible:shadow-[0_0_0_2px_var(--color-focus)]">
+                      {value}
+                    </button>
+                  </Tooltip>
+                ) : (
+                  value
+                )}
+              </dd>
+            </div>
+          )
+          return hasTip && !s.onClick ? <Tooltip key={s.id} label={s.tip}>{body}</Tooltip> : <div key={s.id} className="contents">{body}</div>
+        })}
+      </dl>
+    </div>
   )
+}
+
+/** A stat's tooltip, a line or two of plain text; undefined when there is nothing to say. */
+function statTip(lines: (string | null | undefined | false)[]): React.ReactNode | undefined {
+  const shown = lines.filter((l): l is string => !!l)
+  return shown.length ? shown.map((l, i) => <span key={i} className="block">{l}</span>) : undefined
 }
 
 type Tone = "amber" | "green" | "pink" | "red" | "grey"

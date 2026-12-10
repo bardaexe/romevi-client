@@ -65,7 +65,8 @@ export default {
     "byLink": "Per Link hinzugefügt",
     "notMeasured": "Noch nicht gemessen",
     "verified": "Verifiziert",
-    "mirror": "Spiegel"
+    "mirror": "Spiegel",
+    "otherSystem": "Für {system}"
   },
   "bulk": {
     "updateAll": "Alle aktualisieren ({count})",

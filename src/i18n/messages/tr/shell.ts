@@ -65,7 +65,8 @@ export default {
     "byLink": "Bağlantıyla eklendi",
     "notMeasured": "Henüz ölçülmedi",
     "verified": "Doğrulandı",
-    "mirror": "Yansı"
+    "mirror": "Yansı",
+    "otherSystem": "{system} için"
   },
   "bulk": {
     "updateAll": "Tümünü güncelle ({count})",

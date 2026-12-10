@@ -51,7 +51,7 @@ export default {
     "name": "Name",
     "fps": "Bildrate",
     "stars": "Sterne",
-    "commits": "Neueste Commits"
+    "commits": "Neueste Aktivität"
   },
   "compat": {
     "gpu": "Grafikkarte",

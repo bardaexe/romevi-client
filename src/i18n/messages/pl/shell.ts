@@ -69,6 +69,7 @@ export default {
     notMeasured: "Jeszcze nie zmierzono",
     verified: "Zweryfikowany",
     mirror: "Kopia lustrzana",
+    otherSystem: "Dla systemu {system}",
   },
   job: {
     log: "Dziennik kompilacji",

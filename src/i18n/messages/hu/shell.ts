@@ -63,6 +63,7 @@ export default {
     notMeasured: "Még nincs mérési adat",
     verified: "Ellenőrizve",
     mirror: "Tükör",
+    otherSystem: "{system} rendszerre",
   },
   bulk: {
     updateAll: "Összes frissítése ({count})",

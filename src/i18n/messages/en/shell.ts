@@ -65,6 +65,8 @@ export default {
     verified: "Verified",
     /** After the fps: the project is installed from a copy of its repo on another site. */
     mirror: "Mirror",
+    /** After the fps: the build is for another system than this one ("For Windows"). */
+    otherSystem: "For {system}",
   },
   /** Several projects at once: the selection, its queue and "Update all". */
   bulk: {

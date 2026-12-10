@@ -42,7 +42,7 @@ export default {
     "name": "نام",
     "fps": "نرخ فریم",
     "stars": "ستاره‌ها",
-    "commits": "کامیت‌های اخیر"
+    "commits": "فعالیت اخیر"
   },
   "compat": {
     "gpu": "کارت گرافیک",

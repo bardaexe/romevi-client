@@ -5,7 +5,7 @@ The release notes for each tag are taken from the section for that version.
 ## Unreleased
 
 ### Changed
-- **The library comes from actiVIty:** the project list is actiVIty's ranked list of builds (activity.wtf): its order, frame rate, graphics cards, verified mark, stars and recent activity. VIPortLive's feed is laid over it for takedowns, mirrors, branches, picture accuracy and notes, and a project VIPortLive marks taken down stays listed as before. Each build's Details has a link to its page on actiVIty. actiVIty needs a key (`VILAUNCHER_ACTIVITY_KEY`); without one, or while actiVIty is down, the list comes from VIPortLive, then PortWatch, as before.
+- **The library comes from actiVIty:** the project list is actiVIty's ranked list of builds (activity.wtf): its order, frame rate, graphics cards, verified mark, stars and recent activity. VIPortLive's feed is laid over it for takedowns, mirrors, branches, picture accuracy and notes, and a project VIPortLive marks taken down stays listed as before. Each build's page shows actiVIty's score (with its change, status, confidence and how much is measured), the card its frame rate was measured on, who made it, and its newest releases, commits, tags and forks, each opening on GitHub; actiVIty's numbers open the build's page there. A build made for another system says so on its page and in the list ("For Linux"), and the *Recent commits* order is now *Recent activity*. actiVIty needs a key (`VILAUNCHER_ACTIVITY_KEY`); without one, or while actiVIty is down, the list comes from VIPortLive, then PortWatch, as before.
 
 ## 2.4.0
 

@@ -59,6 +59,9 @@ pub(crate) struct Listing {
     /// The build's page on actiVIty, when actiVIty lists it.
     #[serde(default)]
     pub url: Option<String>,
+    /// What actiVIty says about the build beyond the play data, when it lists it.
+    #[serde(default)]
+    pub activity: Option<crate::activity_api::BuildInfo>,
     pub nuked: Option<String>,
     /// A copy of the repository on another git host (the list's `mirror`), as a clone link.
     /// While the GitHub repo is gone, installs and updates come from it and the project is not
@@ -2511,7 +2514,7 @@ fn hidden(words: &[&[u8]]) -> Vec<String> {
 }
 
 /// Text from other sites without the game's name: "the game" in its place.
-fn clean_text(s: &str) -> String {
+pub(crate) fn clean_text(s: &str) -> String {
     let mut out = s.to_string();
     for pat in hidden(NAMES) {
         let pat = pat.as_str();
@@ -2935,7 +2938,7 @@ fn parse_activity(body: &serde_json::Value) -> Result<Vec<Project>, String> {
                         .filter(|url| url.starts_with("https://"))
                         .map(str::to_owned),
                     stars: b["repo"]["stars"].as_u64(),
-                    commits7d: b["repo"]["eventsLast7d"].as_u64(),
+                    activity: Some(crate::activity_api::BuildInfo::read(b)),
                     ..Listing::default()
                 },
                 custom: false,
@@ -2971,7 +2974,7 @@ fn merge_activity(builds: Vec<Project>, overlay: Vec<Project>) -> Vec<Project> {
             p.listing.mirror = o.listing.mirror;
             p.listing.tier = o.listing.tier;
             p.listing.stars = p.listing.stars.or(o.listing.stars);
-            p.listing.commits7d = p.listing.commits7d.or(o.listing.commits7d);
+            p.listing.commits7d = o.listing.commits7d;
             p.branch = o.branch;
             p.render = o.render;
             p.fps = p.fps.or(o.fps);
@@ -3072,6 +3075,7 @@ fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, Stri
                 listing: Listing {
                     id: e["id"].as_str().map(str::to_string),
                     url: None,
+                    activity: None,
                     // `nuked` is an object (a note on the takedown) when the project was taken down.
                     nuked,
                     mirror,
@@ -6167,7 +6171,19 @@ fn activity_builds_are_read_in_rank_order() {
     assert_eq!(list[0].fps, None);
     assert_eq!(list[1].fps, Some(20.5));
     assert_eq!(list[0].listing.stars, Some(42));
-    assert_eq!(list[0].listing.commits7d, Some(3));
+    let info = list[0].listing.activity.as_ref().unwrap();
+    assert_eq!(info.id, "a");
+    assert_eq!(info.events_7d, Some(3));
+    assert_eq!(
+        list[1]
+            .listing
+            .activity
+            .as_ref()
+            .unwrap()
+            .bench_gpu
+            .as_deref(),
+        None
+    );
     assert_eq!(
         list[0].listing.url.as_deref(),
         Some("https://activity.wtf/builds/a")

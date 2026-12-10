@@ -46,7 +46,7 @@ export default {
     name: "Name",
     fps: "Frame rate",
     stars: "Stars",
-    commits: "Recent commits",
+    commits: "Recent activity",
   },
   /** How a build suits the player's PC (src/lib/compat.ts). {amount} is a size such as "8 GB". */
   compat: {

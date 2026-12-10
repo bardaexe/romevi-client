@@ -74,7 +74,7 @@ export function withSpec(
 
 /**
  * The list's orders, by their index (`list_sort`). 0 keeps the order the launcher was given
- * (VIPortLive's), the rest sort by it. Their names: `sortLabel`.
+ * (actiVIty's ranking), the rest sort by it. Their names: `sortLabel`.
  */
 export const SORTS = ["listing", "name", "fps", "stars", "commits", "personalFps"] as const
 
@@ -90,7 +90,8 @@ export function sortProjects(list: Project[], sort: number): Project[] {
     1: (p) => p.name.toLowerCase(),
     2: (p) => p.fps,
     3: (p) => p.listing.stars,
-    4: (p) => p.listing.commits7d,
+    // actiVIty's repository events (commits, releases, tags, forks), else the list's commit count.
+    4: (p) => p.listing.activity?.events_7d ?? p.listing.commits7d,
     5: (p) => p.personal_fps,
   }
   const k = key[sort]

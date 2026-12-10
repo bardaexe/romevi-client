@@ -8,6 +8,7 @@ import { useT } from "@/i18n"
 import { openLink } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
+import { ActivityFeedSection, ActivityGroup } from "./activity-feed"
 import { leadSentence } from "./hero"
 import { ProjectUpdateCard } from "./update-notes"
 import { OverviewMods } from "./vicemods"
@@ -45,9 +46,11 @@ export function OverviewTab({ project: p }: { project: Project }) {
         )}
         {!screenshot && p.blockers.length > 0 && <List title={t("library.overview.issues")} items={p.blockers} mark={<span className="size-1.5 rounded-full bg-fg-4" />} />}
         {!screenshot && p.advice.length > 0 && <AdviceList project={p} disabled={!!busy} />}
+        <ActivityFeedSection project={p} />
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
+        <ActivityGroup project={p} />
         <OverviewMods project={p} />
         <Group title={t("library.details.title")}>
           <Row

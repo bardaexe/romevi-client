@@ -51,7 +51,7 @@ export default {
     "name": "Ad",
     "fps": "Kare hızı",
     "stars": "Yıldızlar",
-    "commits": "Son commit’ler"
+    "commits": "Son etkinlik"
   },
   "compat": {
     "gpu": "Ekran kartı",

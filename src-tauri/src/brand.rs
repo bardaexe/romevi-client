@@ -24,6 +24,8 @@ pub const RELEASE_ASSET: &str = "VILauncher.AppImage";
 /// the launcher has a key for it (`activity_key`). Without a key, or while actiVIty is down, the
 /// library comes from `PROJECT_SOURCES` as before.
 pub const ACTIVITY_BUILDS: &str = "https://activity.wtf/api/v1/builds";
+/// A build's newest repository events (`?build=<id>`), read when its page opens.
+pub const ACTIVITY_FEED: &str = "https://activity.wtf/api/v1/activity";
 pub const ACTIVITY_NAME: &str = "actiVIty";
 
 /// The actiVIty API key. It is never in the source: it is read from `VILAUNCHER_ACTIVITY_KEY`
