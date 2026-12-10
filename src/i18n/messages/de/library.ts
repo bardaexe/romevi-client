@@ -93,16 +93,16 @@ export default {
     },
   },
   "listError": {
-    "source": "viportlive.com · Projektliste",
+    "source": "activity.wtf · Projektliste",
     "title": "Die Projektliste wurde nicht geladen",
-    "body": "VILauncher lädt die Liste der Community-Builds von viportlive.com. Prüfe deine Verbindung und versuche es erneut."
+    "body": "VILauncher lädt die Liste der Community-Builds von activity.wtf. Prüfe deine Verbindung und versuche es erneut."
   },
   "loading": "Bibliothek wird geladen",
   "hero": {
     "details": "Details",
     "community": "Zur Community",
     "communityHint": "Tritt unserer Community auf Fluxer bei",
-    "verifiedBy": "Von VIPortLive verifiziert",
+    "verifiedBy": "Von actiVIty verifiziert",
     "playtime": "Spielzeit",
     "personalFps": "Eigene FPS",
     "resetPersonalFps": "Eigene FPS zurücksetzen",
@@ -244,7 +244,8 @@ export default {
     "title": "Details",
     "source": "Quelle",
     "sourceZip": "Importierte ZIP-Datei",
-    "sourceLibrary": "VIPortLive-Bibliothek",
+    "sourceLibrary": "actiVIty-Bibliothek",
+    "openActivity": "Auf actiVIty öffnen",
     "repository": "Repository",
     "installed": "Installiert",
     "installedYes": "Ja",
@@ -488,5 +489,62 @@ export default {
     },
     "fixExplain": "„Reparieren und überprüfen“ prüft alle bekannten Probleme, behebt sie soweit möglich und kontrolliert jedes Ergebnis. Empfehlungen für Umgebungsvariablen stammen aus den Hinweisen des Projekts. Dabei kann das Programm neu kompiliert, ein fehlendes Werkzeug installiert oder eine Einstellung auf einen niedrigeren Wert gesetzt werden. Darüber hinaus werden Darstellung und Bildrate nicht optimiert.",
     "empty": "Hier erscheinen die Logs von Installationen, Builds und Spielstarts."
-  }
+  },
+  "activitySite": {
+    "title": "actiVIty",
+    "open": "Auf actiVIty öffnen",
+    "by": "von {author}",
+    "madeFor": "Für {system} gemacht",
+    "madeForTip": "Dieser Build ist für {system} gemacht. Unter {yours} läuft er vielleicht nicht.",
+    "scoreStat": "actiVIty-Wertung",
+    "fpsOn": "Durchschnitt mit {gpu}",
+
+    "fpsOnRef": "Durchschnitt mit {gpu}, Referenz-PC",
+    "fpsRef": "Durchschnitt auf dem Referenz-PC von actiVIty",
+    "measuredWith": "Gemessen mit {gpu}",
+    "measuredRef": "Gemessen auf dem Referenz-PC von actiVIty, mit {gpu}",
+    "referencePcOnly": "Gemessen auf dem Referenz-PC von actiVIty",
+    "referencePcName": "Referenz-PC von actiVIty",
+    "referencePc": "Referenz-PC von actiVIty ({gpu})",
+    "updated": "Aktualisiert {time}",
+    "score": "Wertung",
+    "notScored": "Noch nicht bewertet",
+    "notScoredHint": "actiVIty hat noch nicht genug davon gemessen",
+    "up": {
+      "one": "Um {count} Punkt gestiegen",
+      "other": "Um {count} Punkte gestiegen",
+    },
+    "down": {
+      "one": "Um {count} Punkt gesunken",
+      "other": "Um {count} Punkte gesunken",
+    },
+    "confidence": {
+      "high": "Hohe Verlässlichkeit",
+      "medium": "Mittlere Verlässlichkeit",
+      "low": "Geringe Verlässlichkeit",
+      "named": "Verlässlichkeit: {value}",
+    },
+    "coverage": "{percent} gemessen",
+    "measuredOn": "Bildrate gemessen mit",
+    "system": "Gemacht für",
+    "systemOther": "{system}. Du nutzt {yours}, daher läuft er hier vielleicht nicht.",
+    "systems": {
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux",
+    },
+    "feed": {
+      "title": "Neueste Aktivität",
+      "all": "Alle Aktivitäten auf actiVIty",
+      "empty": "Keine neue Aktivität.",
+      "about": "{time} (geschätzt)",
+      "estimated": "Geschätzte Zeit",
+      "kind": {
+        "commit": "Commit",
+        "release": "Release",
+        "tag": "Tag",
+        "fork": "Fork",
+      },
+    },
+  },
 } satisfies Translation<typeof en>

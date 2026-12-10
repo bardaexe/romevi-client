@@ -74,6 +74,7 @@ export default {
     notMeasured: "Ещё не измерено",
     verified: "Проверено",
     mirror: "Зеркало",
+    otherSystem: "Для {system}",
   },
   bulk: {
     updateAll: "Обновить все ({count})",

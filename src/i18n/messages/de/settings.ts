@@ -444,7 +444,7 @@ export default {
   "about": {
     "title": "Über VILauncher",
     "by": "{name} vom {team}",
-    "credits": "Die Bibliothek stammt von VIPortLive und basiert auf dem Tracker von PortWatch. Die Projekte stammen von ihren jeweiligen Autoren und basieren auf VIctory von Marvisak und den Mitwirkenden.",
+    "credits": "Die Bibliothek stammt von actiVIty, zurückgezogene Projekte und die Bildgenauigkeit von VIPortLive, das auf dem Tracker von PortWatch basiert. Die Projekte stammen von ihren jeweiligen Autoren und basieren auf VIctory von Marvisak und den Mitwirkenden.",
     "basedOn": "Basiert auf Mandyhub von Zettrox",
     "license": "Freie Software unter der GNU General Public License v3 oder neuer. Neugestaltung des Originals von ellion369; Spielstandauswahl, Checkpoints, Voreinstellungen und Nachverfolgung von Builds von TheGameOnAddict.",
     "source": "Quellcode",

@@ -96,9 +96,9 @@ export default {
   },
   /** The list didn't load (library-view.tsx). */
   listError: {
-    source: "viportlive.com · project list",
+    source: "activity.wtf · project list",
     title: "The project list didn't arrive",
-    body: "VILauncher reads the list of community builds from viportlive.com. Check your connection, then try again.",
+    body: "VILauncher reads the list of community builds from activity.wtf. Check your connection, then try again.",
   },
   loading: "Loading the library",
   hero: {
@@ -106,7 +106,7 @@ export default {
     community: "Join the community",
     /** Shown beside the community orb on hover or focus. */
     communityHint: "Join our community on Fluxer",
-    verifiedBy: "Verified by VIPortLive",
+    verifiedBy: "Verified by actiVIty",
     playtime: "Playtime",
     personalFps: "Personal FPS",
     resetPersonalFps: "Reset personal FPS",
@@ -250,7 +250,8 @@ export default {
     title: "Details",
     source: "Source",
     sourceZip: "Imported ZIP",
-    sourceLibrary: "VIPortLive library",
+    sourceLibrary: "actiVIty library",
+    openActivity: "Open on actiVIty",
     installedFrom: "Installed from",
     release: "GitHub release ({file}): its source can't be built here",
     repoFiles: "Files in the repository ({file})",
@@ -498,5 +499,63 @@ export default {
     fixExplain:
       "Fix and verify checks every known problem, fixes the ones it can and checks each result. It reads the project's own notes for the switches it recommends, and can rebuild the program, install missing tools or lower settings; rendering and frame rate are not tuned beyond that.",
     empty: "The log of installs, builds and games shows here.",
+  },
+  /** What actiVIty (activity.wtf) says about the build: hero and Overview (activity-feed.tsx, library-view.tsx). */
+  activitySite: {
+    title: "actiVIty",
+    open: "Open on actiVIty",
+    by: "by {author}",
+    madeFor: "Made for {system}",
+    madeForTip: "This build is made for {system}. It may not run on {yours}.",
+    scoreStat: "actiVIty score",
+    fpsOn: "Average on {gpu}",
+
+    fpsOnRef: "Average on {gpu}, reference PC",
+    fpsRef: "Average on actiVIty's reference PC",
+    measuredWith: "Measured with {gpu}",
+    measuredRef: "Measured on actiVIty's reference PC, with {gpu}",
+    referencePcOnly: "Measured on actiVIty's reference PC",
+    referencePcName: "actiVIty's reference PC",
+    referencePc: "actiVIty's reference PC ({gpu})",
+    updated: "Updated {time}",
+    score: "Score",
+    notScored: "Not scored yet",
+    notScoredHint: "actiVIty hasn't measured enough of it yet",
+    up: {
+      one: "Up {count} point",
+      other: "Up {count} points",
+    },
+    down: {
+      one: "Down {count} point",
+      other: "Down {count} points",
+    },
+    confidence: {
+      high: "High confidence",
+      medium: "Medium confidence",
+      low: "Low confidence",
+      named: "Confidence: {value}",
+    },
+    coverage: "{percent} measured",
+    measuredOn: "Frame rate measured on",
+    system: "Made for",
+    systemOther: "{system}. You're on {yours}, so it may not run here.",
+    systems: {
+      windows: "Windows",
+      macos: "macOS",
+      linux: "Linux",
+    },
+    feed: {
+      title: "Recent activity",
+      all: "All activity on actiVIty",
+      empty: "No recent activity.",
+      about: "about {time}",
+      estimated: "Estimated time",
+      kind: {
+        commit: "Commit",
+        release: "Release",
+        tag: "Tag",
+        fork: "Fork",
+      },
+    },
   },
 } as const

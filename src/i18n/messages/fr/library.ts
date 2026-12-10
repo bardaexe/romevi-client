@@ -3,9 +3,9 @@ import type { Translation } from "../../types"
 
 export default {
   listError: {
-    source: "viportlive.com · liste des projets",
+    source: "activity.wtf · liste des projets",
     title: "La liste des projets n’est pas arrivée",
-    body: "VILauncher lit la liste des builds de la communauté sur viportlive.com. Vérifiez votre connexion, puis réessayez.",
+    body: "VILauncher lit la liste des builds de la communauté sur activity.wtf. Vérifiez votre connexion, puis réessayez.",
   },
   loading: "Chargement de la bibliothèque",
   identity: {
@@ -102,7 +102,7 @@ export default {
     details: "Détails",
     community: "Rejoindre la communauté",
     communityHint: "Rejoindre notre communauté sur Fluxer",
-    verifiedBy: "Vérifié par VIPortLive",
+    verifiedBy: "Vérifié par actiVIty",
     playtime: "Temps de jeu",
     personalFps: "FPS personnel",
     resetPersonalFps: "Réinitialiser le FPS personnel",
@@ -242,7 +242,8 @@ export default {
     title: "Détails",
     source: "Source",
     sourceZip: "ZIP importé",
-    sourceLibrary: "Bibliothèque VIPortLive",
+    sourceLibrary: "Bibliothèque actiVIty",
+    openActivity: "Ouvrir sur actiVIty",
     installedFrom: "Installé depuis",
     release: "Version publiée sur GitHub ({file}) : sa source ne peut pas être compilée ici",
     repoFiles: "Fichiers du dépôt ({file})",
@@ -487,5 +488,62 @@ export default {
     fixExplain:
       "Corriger et vérifier contrôle chaque problème connu, corrige ceux qu’il peut et vérifie chaque résultat. Il lit les notes propres au projet pour les commutateurs qu’il recommande, et peut recompiler le programme, installer les outils manquants ou baisser des réglages ; le rendu et la fréquence d’images ne sont pas optimisés au-delà.",
     empty: "Le journal des installations, des builds et des parties s’affiche ici.",
+  },
+  activitySite: {
+    title: "actiVIty",
+    open: "Ouvrir sur actiVIty",
+    by: "par {author}",
+    madeFor: "Conçu pour {system}",
+    madeForTip: "Ce build est conçu pour {system}. Il risque de ne pas fonctionner sous {yours}.",
+    scoreStat: "Score actiVIty",
+    fpsOn: "Moyenne avec {gpu}",
+
+    fpsOnRef: "Moyenne avec {gpu}, PC de référence",
+    fpsRef: "Moyenne sur le PC de référence d’actiVIty",
+    measuredWith: "Mesuré avec {gpu}",
+    measuredRef: "Mesuré sur le PC de référence d’actiVIty, avec {gpu}",
+    referencePcOnly: "Mesuré sur le PC de référence d’actiVIty",
+    referencePcName: "PC de référence d’actiVIty",
+    referencePc: "PC de référence d’actiVIty ({gpu})",
+    updated: "Mis à jour {time}",
+    score: "Score",
+    notScored: "Pas encore noté",
+    notScoredHint: "actiVIty n’a pas encore assez de mesures",
+    up: {
+      one: "En hausse de {count} point",
+      other: "En hausse de {count} points",
+    },
+    down: {
+      one: "En baisse de {count} point",
+      other: "En baisse de {count} points",
+    },
+    confidence: {
+      high: "Fiabilité élevée",
+      medium: "Fiabilité moyenne",
+      low: "Fiabilité faible",
+      named: "Fiabilité : {value}",
+    },
+    coverage: "{percent} mesuré",
+    measuredOn: "Images/s mesurées avec",
+    system: "Conçu pour",
+    systemOther: "{system}. Vous êtes sous {yours} : il risque de ne pas fonctionner ici.",
+    systems: {
+      windows: "Windows",
+      macos: "macOS",
+      linux: "Linux",
+    },
+    feed: {
+      title: "Activité récente",
+      all: "Toute l’activité sur actiVIty",
+      empty: "Aucune activité récente.",
+      about: "{time} (environ)",
+      estimated: "Heure estimée",
+      kind: {
+        commit: "Commit",
+        release: "Version",
+        tag: "Tag",
+        fork: "Fork",
+      },
+    },
   },
 } satisfies Translation<typeof en>

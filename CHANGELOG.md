@@ -7,6 +7,9 @@ The release notes for each tag are taken from the section for that version.
 ### New
 - **Support the maker:** Settings › About has a link to buymeacoffee.com/vie4ever203. VILauncher is made for free by a struggling college student, and one dollar is enough. From the third start, a quiet notice says the same at most once every 30 days, never while the game runs; *Don't show again* turns it off.
 
+### Changed
+- **The library comes from actiVIty:** the project list is actiVIty's ranked list of builds (activity.wtf): its order, frame rate, graphics cards, verified mark, stars and recent activity. VIPortLive's feed is laid over it for takedowns, mirrors, branches, picture accuracy and notes, and a project VIPortLive marks taken down stays listed as before. Each build's page shows actiVIty's score (with its change, status, confidence and how much is measured), the card its frame rate was measured on, who made it, and its newest releases, commits, tags and forks, each opening on GitHub; actiVIty's numbers open the build's page there. A build made for another system says so on its page and in the list ("For Linux"), and the *Recent commits* order is now *Recent activity*. actiVIty needs a key (`VILAUNCHER_ACTIVITY_KEY`); without one, or while actiVIty is down, the list comes from VIPortLive, then PortWatch, as before.
+
 ### Fixed
 - **Update Vice Mods VI did nothing:** on the Mods tab, the update step only opened the app, and the launcher never looked up a newer setup while the app was installed. *Update Vice Mods VI* now downloads the newest setup from Vice Mods' host, checks it against the SHA-256 Vice Mods publishes and starts it over the installed app; the step shows the download and ticks itself once the new version is installed. When no newer setup is known, the step opens the app instead.
 

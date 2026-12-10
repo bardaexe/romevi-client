@@ -429,7 +429,7 @@ export default {
   "about": {
     "title": "درباره",
     "by": "{name} ساختهٔ {team}",
-    "credits": "کتابخانه از VIPortLive می‌آید و بر ردیاب PortWatch ساخته شده است. پروژه‌ها کار نویسندگانشان هستند و با VIctory ساخته شده‌اند؛ VIctory را Marvisak و مشارکت‌کنندگانش ساخته‌اند.",
+    "credits": "کتابخانه از actiVIty می‌آید و پروژه‌های حذف‌شده و دقت تصویر از VIPortLive، که بر ردیاب PortWatch ساخته شده است. پروژه‌ها کار نویسندگانشان هستند و با VIctory ساخته شده‌اند؛ VIctory را Marvisak و مشارکت‌کنندگانش ساخته‌اند.",
     "basedOn": "بر پایهٔ Mandyhub ساختهٔ Zettrox",
     "license": "نرم‌افزار آزاد تحت GNU General Public License v3 یا جدیدتر. بازطراحی نسخهٔ اصلی توسط ellion369؛ انتخاب‌گر سیو، چک‌پوینت‌ها، پیش‌تنظیم‌ها و پیگیری بیلد توسط TheGameOnAddict.",
     "source": "کد منبع",

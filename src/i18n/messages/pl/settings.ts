@@ -426,7 +426,7 @@ export default {
   about: {
     title: "O programie",
     by: "{name} — {team}",
-    credits: "Biblioteka pochodzi z VIPortLive i opiera się na trackerze PortWatch. Projekty to dzieło ich autorów, oparte na VIctory autorstwa Marvisaka i współtwórców.",
+    credits: "Biblioteka pochodzi z actiVIty, a usunięte projekty i wierność obrazu z VIPortLive, opartego na trackerze PortWatch. Projekty to dzieło ich autorów, oparte na VIctory autorstwa Marvisaka i współtwórców.",
     basedOn: "Na podstawie Mandyhub autorstwa Zettroksa",
     license:
       "Wolne oprogramowanie na licencji GNU General Public License v3 lub nowszej. Nowy wygląd oryginału: ellion369; wybór zapisów, punkty przywracania, presety i śledzenie kompilacji: TheGameOnAddict.",

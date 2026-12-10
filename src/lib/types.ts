@@ -294,6 +294,10 @@ export interface Project {
   advice: AdviceItem[]
   listing: {
     id: string | null
+    /** Its page on actiVIty, when actiVIty lists it: link to it wherever its numbers show. */
+    url: string | null
+    /** What actiVIty says about it (src-tauri/src/activity_api.rs `BuildInfo`); null when actiVIty doesn't list it. */
+    activity: ActivityInfo | null
     /** Why VIPortLive took it down, when it did. */
     nuked: string | null
     /** A copy of the repo on another git host: installs and updates come from it while GitHub no longer has the repo. */
@@ -1112,4 +1116,51 @@ export interface ReshadeView {
   error: string | null
   /** ReShade's list of effect packages (with which are installed here). */
   package_list: ReshadePackage[]
+}
+
+/** What actiVIty says about a build (src-tauri/src/activity_api.rs `BuildInfo`). */
+export interface ActivityInfo {
+  /** actiVIty's id for the build, for its feed (`buildActivityFeed`). */
+  id: string
+  author: string | null
+  rank: number | null
+  /** 0 to 100; null is "not enough measured data yet", never zero. */
+  score: number | null
+  score_delta: number | null
+  confidence: "high" | "medium" | "low" | string | null
+  /** How much of the score is measured, 0 to 1. */
+  coverage: number | null
+  /** actiVIty's own word for how far it is, such as "Playable" (shown as actiVIty writes it). */
+  status: string | null
+  /** The system it is for, as actiVIty writes it: compare with `snapshot.brand.platform`. */
+  os: string | null
+  /** The card the frame rate was measured on. */
+  bench_gpu: string | null
+  /** Measured on actiVIty's reference PC. */
+  reference_rig: boolean
+  /** Repository events (commits, releases, tags, forks) in the last 7 days. */
+  events_7d: number | null
+  /** UTC, RFC 3339. */
+  last_event_at: string | null
+  updated_at: string | null
+}
+
+/** One repository event of a build on actiVIty. */
+export interface ActivityEvent {
+  kind: "commit" | "release" | "tag" | "fork" | string
+  title: string
+  actor: string | null
+  /** UTC, RFC 3339. */
+  created_at: string
+  time_is_estimate: boolean
+  /** The commit or release on GitHub. */
+  source_url: string | null
+  /** The event's page on actiVIty. */
+  url: string | null
+}
+
+/** A build's newest events (at most 10) and its activity page on actiVIty. */
+export interface ActivityFeed {
+  events: ActivityEvent[]
+  url: string | null
 }

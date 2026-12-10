@@ -99,9 +99,9 @@ export default {
   },
   /** The list didn't load (library-view.tsx). */
   listError: {
-    source: "viportlive.com · فهرست پروژه‌ها",
+    source: "activity.wtf · فهرست پروژه‌ها",
     title: "فهرست پروژه‌ها نرسید",
-    body: "VILauncher فهرست بیلد‌های انجمن را از viportlive.com می‌خواند. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+    body: "VILauncher فهرست بیلد‌های انجمن را از activity.wtf می‌خواند. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
   },
   loading: "در حال بارگذاری کتابخانه",
   hero: {
@@ -109,7 +109,7 @@ export default {
     community: "پیوستن به انجمن",
     /** Shown beside the community orb on hover or focus. */
     communityHint: "در Fluxer به انجمن ما بپیوندید",
-    verifiedBy: "تأییدشده توسط VIPortLive",
+    verifiedBy: "تأییدشده توسط actiVIty",
     playtime: "مدت بازی",
     personalFps: "نرخ فریم شخصی",
     resetPersonalFps: "بازنشانی نرخ فریم شخصی",
@@ -253,7 +253,8 @@ export default {
     title: "جزئیات",
     source: "منبع",
     sourceZip: "ZIP درون‌ریزی‌شده",
-    sourceLibrary: "کتابخانهٔ VIPortLive",
+    sourceLibrary: "کتابخانهٔ actiVIty",
+    openActivity: "باز کردن در actiVIty",
     installedFrom: "نصب از",
     release: "انتشار GitHub ({file}): کد منبع آن اینجا ساخته نمی‌شود",
     repoFiles: "فایل‌های مخزن ({file})",
@@ -501,5 +502,62 @@ export default {
     fixExplain:
       "تعمیر و بررسی همهٔ مشکل‌های شناخته‌شده را بررسی می‌کند، هر کدام را که بتواند رفع می‌کند و نتیجهٔ هر یک را می‌سنجد. سوییچ‌های پیشنهادی را از یادداشت‌های خود پروژه می‌خواند و می‌تواند برنامه را دوباره بسازد، ابزار‌های ناموجود را نصب کند یا تنظیمات را پایین بیاورد؛ رندر و نرخ فریم بیش از این تنظیم نمی‌شوند.",
     empty: "لاگ نصب‌ها، بیلد‌ها و بازی‌ها اینجا نمایش داده می‌شود.",
+  },
+  activitySite: {
+    title: "actiVIty",
+    open: "باز کردن در actiVIty",
+    by: "از {author}",
+    madeFor: "ساخته‌شده برای {system}",
+    madeForTip: "این بیلد برای {system} ساخته شده است. ممکن است روی {yours} اجرا نشود.",
+    scoreStat: "امتیاز actiVIty",
+    fpsOn: "میانگین با {gpu}",
+
+    fpsOnRef: "میانگین با {gpu}، کامپیوتر مرجع",
+    fpsRef: "میانگین روی کامپیوتر مرجع actiVIty",
+    measuredWith: "اندازه‌گیری‌شده با {gpu}",
+    measuredRef: "اندازه‌گیری‌شده روی کامپیوتر مرجع actiVIty، با {gpu}",
+    referencePcOnly: "اندازه‌گیری‌شده روی کامپیوتر مرجع actiVIty",
+    referencePcName: "کامپیوتر مرجع actiVIty",
+    referencePc: "کامپیوتر مرجع actiVIty ({gpu})",
+    updated: "به‌روزشده {time}",
+    score: "امتیاز",
+    notScored: "هنوز امتیازی ندارد",
+    notScoredHint: "actiVIty هنوز به اندازهٔ کافی آن را اندازه نگرفته است",
+    up: {
+      one: "{count} امتیاز بالاتر",
+      other: "{count} امتیاز بالاتر",
+    },
+    down: {
+      one: "{count} امتیاز پایین‌تر",
+      other: "{count} امتیاز پایین‌تر",
+    },
+    confidence: {
+      high: "اطمینان بالا",
+      medium: "اطمینان متوسط",
+      low: "اطمینان پایین",
+      named: "اطمینان: {value}",
+    },
+    coverage: "{percent} اندازه‌گیری‌شده",
+    measuredOn: "نرخ فریم اندازه‌گیری‌شده با",
+    system: "ساخته‌شده برای",
+    systemOther: "{system}. شما از {yours} استفاده می‌کنید، پس ممکن است اینجا اجرا نشود.",
+    systems: {
+      windows: "Windows",
+      macos: "macOS",
+      linux: "Linux",
+    },
+    feed: {
+      title: "فعالیت اخیر",
+      all: "همهٔ فعالیت‌ها در actiVIty",
+      empty: "فعالیت تازه‌ای نیست.",
+      about: "حدود {time}",
+      estimated: "زمان تخمینی",
+      kind: {
+        commit: "کامیت",
+        release: "انتشار",
+        tag: "برچسب",
+        fork: "فورک",
+      },
+    },
   },
 } satisfies Translation<typeof en>

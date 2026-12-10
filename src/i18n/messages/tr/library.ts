@@ -93,16 +93,16 @@ export default {
     },
   },
   "listError": {
-    "source": "viportlive.com · proje listesi",
+    "source": "activity.wtf · proje listesi",
     "title": "Proje listesi gelmedi",
-    "body": "VILauncher, topluluk derlemelerinin listesini viportlive.com’dan okur. Bağlantını kontrol et, sonra tekrar dene."
+    "body": "VILauncher, topluluk derlemelerinin listesini activity.wtf’ten okur. Bağlantını kontrol et, sonra tekrar dene."
   },
   "loading": "Kütüphane yükleniyor",
   "hero": {
     "details": "Ayrıntılar",
     "community": "Topluluğa katıl",
     "communityHint": "Fluxer’daki topluluğumuza katıl",
-    "verifiedBy": "VIPortLive tarafından doğrulandı",
+    "verifiedBy": "actiVIty tarafından doğrulandı",
     "playtime": "Oynama süresi",
     "personalFps": "Kişisel FPS",
     "resetPersonalFps": "Kişisel FPS’yi sıfırla",
@@ -244,7 +244,8 @@ export default {
     "title": "Ayrıntılar",
     "source": "Kaynak",
     "sourceZip": "İçe aktarılmış ZIP",
-    "sourceLibrary": "VIPortLive kütüphanesi",
+    "sourceLibrary": "actiVIty kütüphanesi",
+    "openActivity": "actiVIty’de aç",
     "installedFrom": "Yükleme kaynağı",
     "release": "GitHub sürümü ({file}): kaynak kodu burada derlenemez",
     "repoFiles": "Depodaki dosyalar ({file})",
@@ -488,5 +489,62 @@ export default {
     },
     "fixExplain": "Onar ve doğrula, bilinen her sorunu denetler, onarabildiklerini onarır ve her sonucu kontrol eder. Önerdiği anahtarlar için projenin kendi notlarını okur; programı yeniden derleyebilir, eksik araçları yükleyebilir veya ayarları düşürebilir. Görüntü işleme ve kare hızı bunun ötesinde ayarlanmaz.",
     "empty": "Yükleme, derleme ve oyunların günlüğü burada görünür."
-  }
+  },
+  "activitySite": {
+    "title": "actiVIty",
+    "open": "actiVIty’de aç",
+    "by": "{author} tarafından",
+    "madeFor": "{system} için yapıldı",
+    "madeForTip": "Bu build {system} için yapıldı. {yours} üzerinde çalışmayabilir.",
+    "scoreStat": "actiVIty puanı",
+    "fpsOn": "{gpu} ile ortalama",
+
+    "fpsOnRef": "{gpu} ile ortalama, referans bilgisayar",
+    "fpsRef": "actiVIty’nin referans bilgisayarında ortalama",
+    "measuredWith": "{gpu} ile ölçüldü",
+    "measuredRef": "actiVIty’nin referans bilgisayarında, {gpu} ile ölçüldü",
+    "referencePcOnly": "actiVIty’nin referans bilgisayarında ölçüldü",
+    "referencePcName": "actiVIty’nin referans bilgisayarı",
+    "referencePc": "actiVIty’nin referans bilgisayarı ({gpu})",
+    "updated": "Güncellendi: {time}",
+    "score": "Puan",
+    "notScored": "Henüz puanlanmadı",
+    "notScoredHint": "actiVIty henüz yeterince ölçüm yapmadı",
+    "up": {
+      "one": "{count} puan arttı",
+      "other": "{count} puan arttı",
+    },
+    "down": {
+      "one": "{count} puan düştü",
+      "other": "{count} puan düştü",
+    },
+    "confidence": {
+      "high": "Yüksek güvenilirlik",
+      "medium": "Orta güvenilirlik",
+      "low": "Düşük güvenilirlik",
+      "named": "Güvenilirlik: {value}",
+    },
+    "coverage": "{percent} ölçüldü",
+    "measuredOn": "Kare hızının ölçüldüğü kart",
+    "system": "Yapıldığı sistem",
+    "systemOther": "{system}. Sen {yours} kullanıyorsun, bu yüzden burada çalışmayabilir.",
+    "systems": {
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux",
+    },
+    "feed": {
+      "title": "Son etkinlikler",
+      "all": "actiVIty’deki tüm etkinlikler",
+      "empty": "Yakın zamanda etkinlik yok.",
+      "about": "yaklaşık {time}",
+      "estimated": "Tahmini zaman",
+      "kind": {
+        "commit": "Commit",
+        "release": "Sürüm",
+        "tag": "Etiket",
+        "fork": "Fork",
+      },
+    },
+  },
 } satisfies Translation<typeof en>

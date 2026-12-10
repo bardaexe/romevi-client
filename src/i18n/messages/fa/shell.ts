@@ -67,7 +67,8 @@ export default {
     "byLink": "افزوده‌شده با پیوند",
     "notMeasured": "هنوز اندازه‌گیری نشده",
     "verified": "تأییدشده",
-    "mirror": "آینه"
+    "mirror": "آینه",
+    "otherSystem": "برای {system}"
   },
   "bulk": {
     "updateAll": "به‌روزرسانی همه ({count})",

@@ -426,7 +426,7 @@ export default {
   about: {
     title: "О программе",
     by: "{name} от {team}",
-    credits: "Библиотека поступает из VIPortLive на базе трекера PortWatch. Проекты созданы их авторами на основе VIctory от Marvisak и участников сообщества.",
+    credits: "Библиотека поступает из actiVIty, а удалённые проекты и точность картинки — из VIPortLive на базе трекера PortWatch. Проекты созданы их авторами на основе VIctory от Marvisak и участников сообщества.",
     basedOn: "На основе Mandyhub от Zettrox",
     license:
       "Свободное ПО под лицензией GNU General Public License v3 или более поздней. Редизайн оригинала — ellion369; выбор сохранений, контрольные точки, пресеты и отслеживание сборок — TheGameOnAddict.",

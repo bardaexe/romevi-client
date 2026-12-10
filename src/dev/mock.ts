@@ -14,7 +14,7 @@ import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
-import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -265,6 +265,24 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     advice: [],
     listing: {
       id: `mock-${index}`,
+      url: `https://activity.wtf/builds/mock-${index}`,
+      activity: index === 4 ? null : {
+        id: `mock-${index}`,
+        author: ["skuza-oss", "marvisak", "figa-0", "ellion369"][index % 4],
+        rank: index + 1,
+        // One build without a score: not enough measured data yet.
+        score: index === 3 ? null : Math.max(20, 86 - index * 9),
+        score_delta: index === 0 ? 3 : index === 1 ? -2 : null,
+        confidence: (["high", "medium", "low"] as const)[index % 3],
+        coverage: index === 3 ? 0.2 : 0.9 - index * 0.1,
+        status: index < 2 ? "Playable" : index === 2 ? "Boots" : "In progress",
+        os: index === 5 ? "linux" : "windows",
+        bench_gpu: index === 3 ? null : index % 2 ? "AMD Radeon RX 7800 XT 16 GB" : "NVIDIA RTX 5050 Laptop 8 GB",
+        reference_rig: index === 0,
+        events_7d: index * 3 + 1,
+        last_event_at: new Date(Date.now() - (index + 1) * 3_600_000 * 7).toISOString(),
+        updated_at: new Date(Date.now() - 600_000).toISOString(),
+      },
       nuked: index === 2 ? "Taken down (mock)." : null,
       mirror: null,
       tier: index % 2 ? "tracked" : "watchlist",
@@ -1138,6 +1156,7 @@ export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
   projectVersions: async (repo: string): Promise<ProjectVersions> => mockVersions(repo),
+  buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
@@ -1333,4 +1352,21 @@ function mockAgentAnswer(id: string, approved: boolean, note: string | null) {
       agentDone(false)
     }, 700),
   )
+}
+
+/** A build's newest events on actiVIty; "mock-2" has none. */
+function mockActivityFeed(id: string): ActivityFeed {
+  if (id === "mock-2") return { events: [], url: `https://activity.wtf/activity?build=${id}` }
+  const hour = 3_600_000
+  const at = (hours: number) => new Date(Date.now() - hours * hour).toISOString()
+  return {
+    url: `https://activity.wtf/activity?build=${id}`,
+    events: [
+      { kind: "release", title: "v0.4.1", actor: "skuza-oss", created_at: at(2), time_is_estimate: false, source_url: "https://github.com/example/build/releases/tag/v0.4.1", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "commit", title: "Fix the stutter when the map streams in", actor: "skuza-oss", created_at: at(5), time_is_estimate: false, source_url: "https://github.com/example/build/commit/abc1234", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "tag", title: "nightly-1208", actor: null, created_at: at(26), time_is_estimate: true, source_url: null, url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "fork", title: "someone/build", actor: "someone", created_at: at(70), time_is_estimate: false, source_url: "https://github.com/someone/build", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "commit", title: "Read the controller layout from the settings file", actor: "marvisak", created_at: at(140), time_is_estimate: false, source_url: "https://github.com/example/build/commit/def5678", url: `https://activity.wtf/activity?build=${id}` },
+    ],
+  }
 }

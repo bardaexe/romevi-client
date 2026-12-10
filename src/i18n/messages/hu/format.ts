@@ -38,11 +38,11 @@ export default {
   },
   sort: {
     personalFps: "Saját FPS",
-    listing: "A VIPortLive sorrendje",
+    listing: "Az actiVIty sorrendje",
     name: "Név",
     fps: "Képkockasebesség",
     stars: "Csillagok",
-    commits: "Legutóbbi commitok",
+    commits: "Legutóbbi aktivitás",
   },
   compat: {
     gpu: "Videokártya",
