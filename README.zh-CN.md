@@ -64,7 +64,8 @@ VILauncher 分叉自 Zettrox 的 [Mandyhub](https://github.com/TheGameOnAddict/m
 
 - **Windows**：`VILauncher.exe`（便携版）或安装程序。
 - **macOS**：`.dmg`（通用版：Apple 芯片和 Intel）。把 VILauncher 拖到“应用程序”。Gatekeeper 和如何检查下载文件：[docs/MACOS.md](docs/MACOS.md)（英文）。
-- **Linux**：AppImage 或 `.deb`。
+- **Linux**：AppImage、`.deb` 或 `.rpm`（Fedora）。
+- **包管理器**：Scoop（Windows）、Homebrew（macOS），见 [docs/PACKAGES.md](docs/PACKAGES.md)。
 
 在 Windows 和 macOS 上，启动器会在启动时检查自身更新，验证下载文件的 SHA-256 摘要后替换自身（Windows 上是便携版 exe，macOS 上是整个 app）。在 Linux 上，请从 Releases 更新。
 

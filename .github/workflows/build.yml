@@ -221,10 +221,10 @@ jobs:
         run: cargo test --locked
 
       # AppImage tooling runs without FUSE on CI runners when extracted first.
-      - name: Build the AppImage and .deb
+      - name: Build the AppImage, .deb and .rpm
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: pnpm tauri build --bundles appimage,deb
+        run: pnpm tauri build --bundles appimage,deb,rpm
 
       # Tauri bundles WebKitGTK, but its helper processes look for libraries only in their
       # own folder. The launcher takes the AppImage out of LD_LIBRARY_PATH at start, so the
@@ -289,7 +289,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Print the SHA-256 digests
-        run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb
+        run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm
 
       - name: Upload the Linux packages
         uses: actions/upload-artifact@v4
@@ -298,6 +298,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
 
   build-macos:
@@ -474,7 +475,7 @@ jobs:
           {
             asset release/exe/VILauncher.exe
             asset release/macos/VILauncher-macos.app.tar.gz
-            for file in release/installer/*.exe release/macos/*.dmg release/linux/**/*.AppImage release/linux/**/*.deb; do
+            for file in release/installer/*.exe release/macos/*.dmg release/linux/**/*.AppImage release/linux/**/*.deb release/linux/**/*.rpm; do
               asset "$file"
             done
           } | jq -s --arg tag "$tag" --arg version "${tag#v}" --arg notes "$base/tag/$tag" \
@@ -495,6 +496,63 @@ jobs:
             release/installer/*.exe
             release/linux/**/*.AppImage
             release/linux/**/*.deb
+            release/linux/**/*.rpm
             release/macos/*.dmg
             release/macos/VILauncher-macos.app.tar.gz
             release/latest.json
+
+  # Scoop (bucket/) and Homebrew (Casks/) install from the release just published; their files
+  # name its version and SHA-256 digests. Written from the release's latest.json and committed
+  # to main, so `scoop update` and `brew upgrade` see the new version. winget is only updated
+  # when its secret is set. The AUR's `vilauncher` is kept by its own maintainer (docs/PACKAGES.md).
+  packages:
+    name: Update the package managers
+    needs: [release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Write the Scoop and Homebrew files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP"
+          node scripts/package-manifests.mjs "$RUNNER_TEMP/latest.json"
+
+      - name: Commit them to main
+        run: |
+          git add bucket/vilauncher.json Casks/vilauncher.rb
+          if git diff --cached --quiet; then
+            echo 'The package files already name this release.'
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Package managers: VILauncher ${GITHUB_REF_NAME#v} [skip ci]"
+          git push origin HEAD:main
+
+      # Needs the first version of dazacode.VILauncher already in microsoft/winget-pkgs and a
+      # classic GitHub token with public_repo in the WINGET_TOKEN secret; it opens the PR there.
+      - name: Check for the winget token
+        id: winget
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo 'No WINGET_TOKEN secret is set: winget is not updated.'
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit the new version to winget
+        if: steps.winget.outputs.enabled == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: dazacode.VILauncher
+          installers-regex: '_x64-setup\.exe$'
+          release-tag: ${{ github.ref_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
