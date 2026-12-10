@@ -8396,28 +8396,62 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, S
         &|dir| std::fs::remove_dir_all(dir),
         &|line| job.lock().unwrap().log.push(line),
     );
-    let kept = if skipped.is_empty() {
+    disk_fix_outcome(removed.len(), skipped.len(), free_bytes(&ws))
+}
+
+/// What Fix and verify says after freeing space: `removed` caches went,
+/// `skipped` were in use, and the install drive has `after` bytes free. It is
+/// joined after the problem's title ("The install drive is nearly full."), so
+/// each answer is a sentence of its own (#423).
+fn disk_fix_outcome(removed: usize, skipped: usize, after: Option<u64>) -> Result<String, String> {
+    let kept = if skipped == 0 {
         String::new()
     } else {
-        format!(" {} in use were left alone.", skipped.len())
+        format!(" {skipped} in use were left alone.")
     };
-    let Some(after) = free_bytes(&ws) else {
-        return Ok(format!(
-            "Removed {} old shader cache(s).{kept}",
-            removed.len()
-        ));
+    let did = if removed == 0 {
+        "There was no other project's shader cache to remove".to_string()
+    } else {
+        format!("Removed {removed} old shader cache(s)")
+    };
+    let Some(after) = after else {
+        return Ok(format!("{did}.{kept}"));
     };
     let gb = after as f64 / 1024.0 / 1024.0 / 1024.0;
     if after < 6 * 1024 * 1024 * 1024u64 {
         return Err(format!(
-            "removed {} old shader cache(s), but the install drive still has only {gb:.1} GB free.{kept} Free space on it, then run Fix and verify again.",
-            removed.len()
+            "{did}, and the install drive still has only {gb:.1} GB free.{kept} The launcher needs 6 GB there: free space on it, then run Fix and verify again."
         ));
     }
     Ok(format!(
-        "Removed {} old shader cache(s); the install drive now has {gb:.1} GB free.{kept}",
-        removed.len()
+        "{did}; the install drive now has {gb:.1} GB free.{kept}"
     ))
+}
+
+#[test]
+fn the_disk_fix_answer_reads_as_its_own_sentence() {
+    const GB: u64 = 1024 * 1024 * 1024;
+    let error = disk_fix_outcome(0, 0, Some(3 * GB)).unwrap_err();
+    assert!(
+        error.starts_with("There was no other project's shader cache to remove, and"),
+        "{error}"
+    );
+    assert!(error.contains("only 3.0 GB free."), "{error}");
+    let error = disk_fix_outcome(2, 1, Some(GB)).unwrap_err();
+    assert!(
+        error.starts_with("Removed 2 old shader cache(s), and"),
+        "{error}"
+    );
+    assert!(error.contains(" 1 in use were left alone."), "{error}");
+    let done = disk_fix_outcome(3, 0, Some(20 * GB)).unwrap();
+    assert_eq!(
+        done,
+        "Removed 3 old shader cache(s); the install drive now has 20.0 GB free."
+    );
+    assert_eq!(
+        disk_fix_outcome(1, 0, None).unwrap(),
+        "Removed 1 old shader cache(s)."
+    );
 }
 
 #[test]
