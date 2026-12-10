@@ -42,11 +42,11 @@ export default {
   /** Kolejność listy projektów (SORTS w src/lib/compat.ts). */
   sort: {
     personalFps: "Twój FPS",
-    listing: "Kolejność VIPortLive",
+    listing: "Kolejność actiVIty",
     name: "Nazwa",
     fps: "Liczba klatek",
     stars: "Gwiazdki",
-    commits: "Ostatnie commity",
+    commits: "Ostatnia aktywność",
   },
   /** Jak kompilacja pasuje do PC gracza (src/lib/compat.ts). {amount} to rozmiar, np. „8 GB”. */
   compat: {

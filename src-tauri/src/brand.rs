@@ -8,6 +8,9 @@ pub const TEAM: &str = msg_str!("VIPortLive team");
 /// The site the launcher belongs to.
 pub const SITE: &str = "https://viportlive.com";
 pub const SITE_LABEL: &str = "viportlive.com";
+/// Where players can support the launcher's maker: Settings › About and a rare, quiet notice.
+pub const SUPPORT: &str = "https://buymeacoffee.com/vie4ever203";
+pub const SUPPORT_LABEL: &str = "buymeacoffee.com";
 /// The launcher's own code and releases on GitHub (`owner/name`).
 pub const REPOSITORY: &str = "dazacode/vilauncher";
 pub const SOURCE_URL: &str = "https://github.com/dazacode/vilauncher";
@@ -20,9 +23,28 @@ pub const RELEASE_ASSET: &str = "VILauncher-macos.app.tar.gz";
 #[cfg(all(unix, not(target_os = "macos")))]
 pub const RELEASE_ASSET: &str = "VILauncher.AppImage";
 
-/// Where the list of projects comes from, tried in order: VIPortLive's
-/// launcher feed (PortWatch's tracker with VIPortLive's corrections and
-/// hidden entries applied), then PortWatch's own file if VIPortLive is down.
+/// The ranked list of community builds the library shows: actiVIty's (activity.wtf), read when
+/// the launcher has a key for it (`activity_key`). Without a key, or while actiVIty is down, the
+/// library comes from `PROJECT_SOURCES` as before.
+pub const ACTIVITY_BUILDS: &str = "https://activity.wtf/api/v1/builds";
+/// A build's newest repository events (`?build=<id>`), read when its page opens.
+pub const ACTIVITY_FEED: &str = "https://activity.wtf/api/v1/activity";
+pub const ACTIVITY_NAME: &str = "actiVIty";
+
+/// The actiVIty API key. It is never in the source: it is read from `VILAUNCHER_ACTIVITY_KEY`
+/// when the launcher runs, else when it was built (a CI secret). None while neither is set.
+pub fn activity_key() -> Option<String> {
+    std::env::var("VILAUNCHER_ACTIVITY_KEY")
+        .ok()
+        .or_else(|| option_env!("VILAUNCHER_ACTIVITY_KEY").map(str::to_owned))
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty())
+}
+
+/// What is known about takedowns, mirrors, branches and picture accuracy, tried in order:
+/// VIPortLive's launcher feed (PortWatch's tracker with VIPortLive's corrections and hidden
+/// entries applied), then PortWatch's own file if VIPortLive is down. It is laid over
+/// actiVIty's list, and is the whole list while actiVIty can't be read.
 pub const PROJECT_SOURCES: &[(&str, &str)] = &[
     ("VIPortLive", "https://viportlive.com/api/launcher"),
     ("PortWatch", "https://portwatch-vi.xyz/data/tracker.json"),

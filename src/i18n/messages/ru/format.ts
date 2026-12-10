@@ -42,11 +42,11 @@ export default {
   /** Варианты сортировки списка проектов (SORTS в src/lib/compat.ts). */
   sort: {
     personalFps: "Личный FPS",
-    listing: "Порядок VIPortLive",
+    listing: "Порядок actiVIty",
     name: "Название",
     fps: "Частота кадров",
     stars: "Звёзды",
-    commits: "Недавние коммиты",
+    commits: "Недавняя активность",
   },
   /** Насколько сборка подходит к ПК игрока (src/lib/compat.ts). {amount} — объём, например "8 GB". */
   compat: {

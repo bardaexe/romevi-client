@@ -348,6 +348,11 @@ type RowProps = {
 }
 
 /** Drawn again only when its own project, job or selection changes (memo), not for every snapshot. */
+/** A system's name as actiVIty writes it ("windows"), the way it's spelled. */
+function systemName(os: string): string {
+  return ({ windows: "Windows", macos: "macOS", linux: "Linux" } as Record<string, string>)[os] ?? os
+}
+
 const Row = memo(function Row({ project: p, selected, job, system, site, collapsed, tabbable, onFocus }: RowProps) {
   const t = useT()
   const alias = useAlias()(p)
@@ -356,6 +361,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
   // Right click on one of several picked rows: the menu is the selection's.
   const ofSelection = useStore((s) => picked && s.picked.length > 1)
   const togglePick = useStore((s) => s.togglePick)
+  const platform = useStore((s) => s.snap?.brand.platform)
   const working = !!job?.running
   let line: React.ReactNode
   let tone = "text-fg-3"
@@ -384,6 +390,9 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     line = parts.join(" · ") || t("shell.row.notMeasured")
     // Gone from GitHub, installed from a copy elsewhere.
     if (p.listing.mirror) line = [line, t("shell.row.mirror")].join(" · ")
+    // Made for another system than this one, as actiVIty says: "For Windows".
+    const os = p.listing.activity?.os
+    if (os && os !== platform) line = [line, t("shell.row.otherSystem", { system: systemName(os) })].join(" · ")
   }
   // A build that plays with a Vice Mods VI preset says so instead: "Mods: Driving · 5".
   const failedJob = job?.stage_kind === "update_failed" || job?.stage_kind === "failed"

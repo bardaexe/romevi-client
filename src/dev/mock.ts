@@ -14,7 +14,7 @@ import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
-import type { Action, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, SwitchGuide, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -265,6 +265,24 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     advice: [],
     listing: {
       id: `mock-${index}`,
+      url: `https://activity.wtf/builds/mock-${index}`,
+      activity: index === 4 ? null : {
+        id: `mock-${index}`,
+        author: ["skuza-oss", "marvisak", "figa-0", "ellion369"][index % 4],
+        rank: index + 1,
+        // One build without a score: not enough measured data yet.
+        score: index === 3 ? null : Math.max(20, 86 - index * 9),
+        score_delta: index === 0 ? 3 : index === 1 ? -2 : null,
+        confidence: (["high", "medium", "low"] as const)[index % 3],
+        coverage: index === 3 ? 0.2 : 0.9 - index * 0.1,
+        status: index < 2 ? "Playable" : index === 2 ? "Boots" : "In progress",
+        os: index === 5 ? "linux" : "windows",
+        bench_gpu: index === 3 ? null : index % 2 ? "AMD Radeon RX 7800 XT 16 GB" : "NVIDIA RTX 5050 Laptop 8 GB",
+        reference_rig: index === 0,
+        events_7d: index * 3 + 1,
+        last_event_at: new Date(Date.now() - (index + 1) * 3_600_000 * 7).toISOString(),
+        updated_at: new Date(Date.now() - 600_000).toISOString(),
+      },
       nuked: index === 2 ? "Taken down (mock)." : null,
       mirror: null,
       tier: index % 2 ? "tracked" : "watchlist",
@@ -283,6 +301,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     installed,
     checking: false,
     built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(s.repo)?.built ?? "a1b2c3d4e5f6") : null,
+    build_identity: installed && !state.picked.has(s.repo) ? BUILD_NOW : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && state.picked.has(s.repo) ? state.picked.get(s.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
@@ -324,7 +343,7 @@ function snapshot(): Snapshot {
     version: "0.1.0",
     locale,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
+    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", support: "https://buymeacoffee.com/vie4ever203", support_label: "buymeacoffee.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,
@@ -831,6 +850,8 @@ async function act(a: Action): Promise<unknown> {
       return mockSavePicture(a.slot)
     case "save_backups":
       return mockSaveBackups()
+    case "switch_guide":
+      return mockSwitchGuide()
     case "save_restore":
       return mockSaveRestore(a.id, a.at)
     case "set_default_graphics":
@@ -1138,6 +1159,7 @@ export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
   projectVersions: async (repo: string): Promise<ProjectVersions> => mockVersions(repo),
+  buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   snapshot: async () => snapshot(),
   act,
@@ -1333,4 +1355,36 @@ function mockAgentAnswer(id: string, approved: boolean, note: string | null) {
       agentDone(false)
     }, 700),
   )
+}
+
+/** A build's newest events on actiVIty; "mock-2" has none. */
+function mockActivityFeed(id: string): ActivityFeed {
+  if (id === "mock-2") return { events: [], url: `https://activity.wtf/activity?build=${id}` }
+  const hour = 3_600_000
+  const at = (hours: number) => new Date(Date.now() - hours * hour).toISOString()
+  return {
+    url: `https://activity.wtf/activity?build=${id}`,
+    events: [
+      { kind: "release", title: "v0.4.1", actor: "skuza-oss", created_at: at(2), time_is_estimate: false, source_url: "https://github.com/example/build/releases/tag/v0.4.1", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "commit", title: "Fix the stutter when the map streams in", actor: "skuza-oss", created_at: at(5), time_is_estimate: false, source_url: "https://github.com/example/build/commit/abc1234", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "tag", title: "nightly-1208", actor: null, created_at: at(26), time_is_estimate: true, source_url: null, url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "fork", title: "someone/build", actor: "someone", created_at: at(70), time_is_estimate: false, source_url: "https://github.com/someone/build", url: `https://activity.wtf/activity?build=${id}` },
+      { kind: "commit", title: "Read the controller layout from the settings file", actor: "marvisak", created_at: at(140), time_is_estimate: false, source_url: "https://github.com/example/build/commit/def5678", url: `https://activity.wtf/activity?build=${id}` },
+    ],
+  }
+}
+
+/** A short version of KLBF Lab's docs/klbf/launch-options.json, as switch_guide.rs gives it. */
+function mockSwitchGuide(): SwitchGuide {
+  const s = (name: string, category: string, risk: string, values: string, def: string, summary: string, expect = "") => ({ name, category, risk, values, default: def, summary, expect })
+  return {
+    switches: [
+      s("KLBF_8GB_SAFE", "Memory", "experimental", "0|1", "0", "Stops texture uploads earlier so an 8 GB graphics card does not run out of memory.", "Texture uploads stop at 65% of the card's memory budget instead of 90%."),
+      s("KLBF_FPS_CAP", "Performance", "safe", "fps (1..1000)", "unset", "Caps the frame rate at that many frames per second.", "Smoother frame pacing and less heat."),
+      s("KLBF_DSTORAGE_CACHE_MB", "Performance", "experimental", "MB (0 = off)", "1536", "Keeps decoded game data in memory and reuses it."),
+      s("VICTORY_TEXTURE_MIP_DROP", "Memory", "experimental", "0..3", "0", "Leaves the top 1-3 detail levels out of big texture copies."),
+      s("VICTORY_D3D12_DRED", "Debug", "debug only", "0|light|full", "0", "Records what the card was doing when it stopped answering."),
+    ],
+    suggested: (state.specVram ?? 8) <= 8.5 ? [{ name: "KLBF_8GB_SAFE", value: "1" }, { name: "VICTORY_TEXTURE_MIP_DROP", value: "1" }] : [],
+  }
 }

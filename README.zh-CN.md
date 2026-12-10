@@ -16,7 +16,7 @@
 
 > 这是英文版 [README.md](README.md) 的翻译。如果内容有出入或尚未更新，以英文版为准。标有（英文）的链接只有英文版。
 
-一款社区游戏项目的启动器，支持 Windows、macOS 和 Linux。它会列出 [VIPortLive](https://viportlive.com) 上的项目，用 Git 和 Cargo 下载并构建，再用**你自己的游戏文件**启动。
+一款社区游戏项目的启动器，支持 Windows、macOS 和 Linux。它会列出 [actiVIty](https://activity.wtf) 上的项目，用 Git 和 Cargo 下载并构建，再用**你自己的游戏文件**启动。
 
 ![VILauncher 项目库：项目列表，以及显示在 GTA VI 美术图上的所选构建版本和它的“开始游戏”按钮](assets/screenshots/library.png)
 
@@ -64,7 +64,8 @@ VILauncher 分叉自 Zettrox 的 [Mandyhub](https://github.com/TheGameOnAddict/m
 
 - **Windows**：`VILauncher.exe`（便携版）或安装程序。
 - **macOS**：`.dmg`（通用版：Apple 芯片和 Intel）。把 VILauncher 拖到“应用程序”。Gatekeeper 和如何检查下载文件：[docs/MACOS.md](docs/MACOS.md)（英文）。
-- **Linux**：AppImage 或 `.deb`。
+- **Linux**：AppImage、`.deb` 或 `.rpm`（Fedora）。
+- **包管理器**：Scoop（Windows）、Homebrew（macOS），见 [docs/PACKAGES.md](docs/PACKAGES.md)。
 
 在 Windows 和 macOS 上，启动器会在启动时检查自身更新，验证下载文件的 SHA-256 摘要后替换自身（Windows 上是便携版 exe，macOS 上是整个 app）。在 Linux 上，请从 Releases 更新。
 
@@ -89,7 +90,7 @@ chmod +x VILauncher_*_amd64.AppImage
 
 ## 功能
 
-- **项目库**：来自 VIPortLive 的项目、你自己的 Git 仓库，以及预构建的 ZIP。每个项目都会显示报告的帧率、制作时针对的显卡，以及是否已验证。VIPortLive 已下架的项目默认隐藏；你可以选择显示，此时它会打开 VIPortLive 上的页面。
+- **项目库**：来自 actiVIty 的项目、你自己的 Git 仓库，以及预构建的 ZIP。每个项目都会显示报告的帧率、制作时针对的显卡，以及是否已验证。VIPortLive 已下架的项目默认隐藏；你可以选择显示，此时它会打开 VIPortLive 上的页面。
 - **适配警告**：启动器会读取你的显卡、内存和处理器，并与每个构建版本作者报告的数据比较。不匹配的构建版本会显示警告；这是作者实际看到的用量，不是最低要求。你可以在“高级：按电脑配置”中自行设置内存和显存。没有“推荐”列表：这些项目还太新，无法根据报告排名。
 - **筛选和排序**：按名称、帧率、星标数或最近的提交排序；按等级和显卡筛选。
 - **工具配置**：查找 Git、Rust 以及 Rust 链接时需要的构建工具，并安装缺少的工具：Windows 上用 winget（C++ 构建工具），macOS 上用 Apple 的安装程序和 rustup（Xcode Command Line Tools）。系统会先征求你的许可。
@@ -187,7 +188,7 @@ node scripts/ci.mjs --json                     # 同时写入 .ci/last-run.json
 | `src-tauri/src/platform/` | Windows、macOS 和 Linux 之间的差异 |
 | `scripts/` | CI 检查（`ci.mjs`）和代理工具（`vilauncher-agent.mjs`） |
 
-项目列表来自 `https://viportlive.com/api/launcher`。如果无法访问，则改用 PortWatch 的 `tracker.json`。
+项目列表来自 actiVIty（`https://activity.wtf/api/v1/builds`），并叠加 VIPortLive 的数据（`https://viportlive.com/api/launcher`），用于下架信息、镜像、分支和画面准确度。actiVIty 需要密钥，在启动器运行或构建时从 `VILAUNCHER_ACTIVITY_KEY` 读取。没有密钥或 actiVIty 无法访问时，改用 VIPortLive 的列表，再不行则用 PortWatch 的 `tracker.json`。
 
 ## 法律声明
 

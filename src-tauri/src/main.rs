@@ -9,6 +9,7 @@
 // First, so its `msg!` and `msg_str!` are there for every module below.
 #[macro_use]
 mod i18n;
+mod activity_api;
 mod addons;
 mod agent_runner;
 mod backgrounds;
@@ -64,6 +65,7 @@ mod shader_cache;
 mod splash;
 mod storage;
 mod streamline;
+mod switch_guide;
 mod system;
 mod telemetry;
 mod tools;
@@ -208,6 +210,15 @@ async fn project_update_notes(
         .map_err(|_| "unavailable".to_string())?
 }
 
+/// A listed build's newest repository events on actiVIty (activity_api.rs), read when its page opens.
+#[tauri::command]
+async fn build_activity_feed(id: String) -> Result<activity_api::Feed, String> {
+    tauri::async_runtime::spawn_blocking(move || activity_api::feed(&id))
+        .await
+        .map_err(|_| "unavailable".to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
 /// The Changes tab's versions of a project (versions.rs), read when the player asks.
 #[tauri::command]
 async fn project_versions(
@@ -319,6 +330,7 @@ fn main() {
             agent_events,
             project_update_notes,
             project_versions,
+            build_activity_feed,
             probe_link,
             window_look,
             ingame_bar_info,

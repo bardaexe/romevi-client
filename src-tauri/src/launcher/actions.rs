@@ -500,6 +500,11 @@ pub(crate) enum Action {
     SaveBackups {
         repo: String,
     },
+    /// The build's own list of launch switches and those suggested for this PC
+    /// (switch_guide.rs), or null when the build has none.
+    SwitchGuide {
+        repo: String,
+    },
     SaveRestore {
         repo: String,
         id: String,
@@ -1854,6 +1859,19 @@ impl App {
             Action::SaveBackups { repo } => {
                 let p = self.project(&repo)?;
                 save_import::backups(&p.repo)
+            }
+            Action::SwitchGuide { repo } => {
+                let p = self.project(&repo)?;
+                let vram_gb = self.saved.spec_vram_gb.or_else(|| {
+                    self.system
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .and_then(|system| crate::system::main_gpu(&system.gpus))
+                        .and_then(|gpu| gpu.vram_gb)
+                });
+                let roots = [repo_dir(&p.repo), target_dir(&p.repo)];
+                json!(crate::switch_guide::for_build(&roots, vram_gb))
             }
             Action::SaveRestore { repo, id, at } => {
                 let p = self.project(&repo)?;

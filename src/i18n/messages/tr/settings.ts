@@ -444,12 +444,14 @@ export default {
   "about": {
     "title": "Hakkında",
     "by": "{name}, {team} tarafından",
-    "credits": "Kütüphane, PortWatch’ın takipçisi üzerine kurulu VIPortLive’dan gelir. Projeler yazarlarının eseridir ve Marvisak ile katkıda bulunanların geliştirdiği VIctory üzerine kuruludur.",
+    "credits": "Kütüphane actiVIty’den gelir; kaldırılan projeler ve görüntü doğruluğu, PortWatch’ın takipçisi üzerine kurulu VIPortLive’dan gelir. Projeler yazarlarının eseridir ve Marvisak ile katkıda bulunanların geliştirdiği VIctory üzerine kuruludur.",
     "basedOn": "Zettrox’un Mandyhub’ı temel alınmıştır",
     "license": "GNU General Public License v3 ya da sonraki sürümleri altında özgür yazılım. Orijinalin yeniden tasarımı ellion369’a; kayıt seçici, geri yükleme noktaları, ön ayarlar ve derleme takibi TheGameOnAddict’e aittir.",
     "source": "Kaynak kodu",
     "legal": "Yasal bildirim",
-    "legalHint": "Oyunun kendi kopyasını sen sağlarsın; yüklediğin, derlediğin ve çalıştırdığın şeylerden sen sorumlusun. VILauncher yalnızca projeleri yönetir."
+    "legalHint": "Oyunun kendi kopyasını sen sağlarsın; yüklediğin, derlediğin ve çalıştırdığın şeylerden sen sorumlusun. VILauncher yalnızca projeleri yönetir.",
+    "support": "VILauncher’ı destekle",
+    "supportHint": "Üniversitede okuyorum, param kısıtlı ve VILauncher’ı boş zamanımda ücretsiz geliştiriyorum. İşine yarıyorsa bir dolar bile yeter."
   },
   "disk": {
     "title": "Disk alanı",

@@ -51,6 +51,12 @@ export default {
     vram: "Video memory (GB)",
   },
   /** The second line of a project's row in the sidebar. */
+  /** The rare notice that the launcher's maker can be supported (features/shared/support-prompt.tsx). */
+  support: {
+    title: "Enjoying VILauncher?",
+    open: "Buy me a coffee",
+    never: "Don't show again",
+  },
   row: {
     mayNotRun: "May not run well on this PC",
     badgeDown: "DOWN",
@@ -65,6 +71,8 @@ export default {
     verified: "Verified",
     /** After the fps: the project is installed from a copy of its repo on another site. */
     mirror: "Mirror",
+    /** After the fps: the build is for another system than this one ("For Windows"). */
+    otherSystem: "For {system}",
   },
   /** Several projects at once: the selection, its queue and "Update all". */
   bulk: {

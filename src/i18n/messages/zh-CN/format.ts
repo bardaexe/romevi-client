@@ -39,11 +39,11 @@ export default {
   },
   sort: {
     personalFps: "个人平均帧率",
-    listing: "VIPortLive 顺序",
+    listing: "actiVIty 顺序",
     name: "名称",
     fps: "帧率",
     stars: "星标数",
-    commits: "近期提交",
+    commits: "近期动态",
   },
   compat: {
     gpu: "显卡",

@@ -428,12 +428,14 @@ export default {
   about: {
     title: "關於",
     by: "{name}，由 {team}製作",
-    credits: "專案庫來自 VIPortLive，以 PortWatch 的追蹤資料為基礎。各專案是作者的作品，建立在 Marvisak 與其貢獻者的 VIctory 之上。",
+    credits: "專案庫來自 actiVIty，下架資訊與畫面準確度來自 VIPortLive，以 PortWatch 的追蹤資料為基礎。各專案是作者的作品，建立在 Marvisak 與其貢獻者的 VIctory 之上。",
     basedOn: "以 Zettrox 的 Mandyhub 為基礎",
     license: "以 GNU 通用公共授權條款第 3 版或更新版本釋出的自由軟體。原版由 ellion369 重新設計；存檔選擇器、檢查點、預設組合和建置追蹤由 TheGameOnAddict 製作。",
     source: "原始碼",
     legal: "法律聲明",
     legalHint: "遊戲需由你自行提供，你也要為自己安裝、建置和執行的內容負責。VILauncher 只負責管理專案。",
+    support: "支持 VILauncher",
+    supportHint: "我是一名手頭拮据的大學生，利用課餘時間免費開發 VILauncher。如果它對你有幫助，一美元就夠了。",
   },
   disk: {
     title: "磁碟空間",

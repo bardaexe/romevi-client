@@ -14,7 +14,7 @@
   <a href="https://github.com/dazacode/vilauncher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dazacode/vilauncher?color=ff4fa8&cacheSeconds=300"></a>
 </p>
 
-A launcher for community game projects, for Windows, macOS and Linux. It lists projects from [VIPortLive](https://viportlive.com), downloads and builds them with Git and Cargo, and starts them with **your own copy of the game files**.
+A launcher for community game projects, for Windows, macOS and Linux. It lists projects from [actiVIty](https://activity.wtf), downloads and builds them with Git and Cargo, and starts them with **your own copy of the game files**.
 
 ![VILauncher library: the project list, and the selected build over the GTA VI art with its Play button](assets/screenshots/library.png)
 
@@ -67,9 +67,21 @@ Get these from [Releases](https://github.com/dazacode/vilauncher/releases/latest
 
 - **Windows:** `VILauncher.exe` (portable) or the installer.
 - **macOS:** the `.dmg` (universal: Apple silicon and Intel). Drag VILauncher to Applications. Gatekeeper and checking the download: [docs/MACOS.md](docs/MACOS.md).
-- **Linux:** the AppImage or the `.deb`.
+- **Linux:** the AppImage, the `.deb` (Debian, Ubuntu, Mint) or the `.rpm` (Fedora).
 
-On Windows and macOS the launcher checks for its own updates at start and replaces itself (the portable exe, or the whole app on macOS) after verifying the download's SHA-256 digest. On Linux, update from Releases.
+Or install it with a package manager:
+
+| System | Command |
+| --- | --- |
+| Windows (Scoop) | `scoop bucket add vilauncher https://github.com/dazacode/vilauncher` then `scoop install vilauncher/vilauncher` |
+| macOS (Homebrew) | `brew tap dazacode/vilauncher https://github.com/dazacode/vilauncher` then `brew install --cask dazacode/vilauncher/vilauncher` |
+| Debian, Ubuntu | `sudo apt install ./VILauncher_<version>_amd64.deb` |
+| Fedora | `sudo dnf install ./VILauncher-<version>-1.x86_64.rpm` |
+| Arch Linux (AUR) | `yay -S vilauncher` (kept by Felitendo, builds from source) |
+
+How each one is kept up to date: [docs/PACKAGES.md](docs/PACKAGES.md).
+
+On Windows and macOS the launcher checks for its own updates at start and replaces itself (the portable exe, or the whole app on macOS) after verifying the download's SHA-256 digest. On Linux, update from Releases or with the package manager you installed it with.
 
 Prebuilt builds in the list are Windows programs. On macOS and Linux you can install them, but running one needs a compatibility runner; Rust projects build and run natively.
 
@@ -79,7 +91,7 @@ A signed release verifies with `Get-AuthenticodeSignature` (signer: VIPortLive t
 
 ### Linux
 
-The launcher runs natively on Linux. Use the **AppImage** (`VILauncher_<version>_amd64.AppImage`) or the **.deb** from the same release page:
+The launcher runs natively on Linux. Use the **AppImage** (`VILauncher_<version>_amd64.AppImage`), the **.deb** or the **.rpm** from the same release page:
 
 ```sh
 chmod +x VILauncher_*_amd64.AppImage
@@ -92,7 +104,7 @@ chmod +x VILauncher_*_amd64.AppImage
 
 ## Features
 
-- **Library.** Projects from VIPortLive, your own Git repos, and prebuilt ZIPs. Each shows its reported frame rate, the graphics cards it was made for, and whether it is verified. Projects VIPortLive has taken down are hidden by default; you can show them, and they open VIPortLive's page. A copy you already installed stays listed and can still be played; its repo is not checked for updates.
+- **Library.** Projects from actiVIty, your own Git repos, and prebuilt ZIPs. Each shows its reported frame rate, the graphics cards it was made for, and whether it is verified. Projects VIPortLive has taken down are hidden by default; you can show them, and they open VIPortLive's page. A copy you already installed stays listed and can still be played; its repo is not checked for updates.
 - **Fit warnings.** The launcher reads your graphics card, memory and processor, and compares them with what each build's author reported. A build that doesn't fit shows a warning; this is usage the author saw, not a minimum. You can set your own RAM and video memory under *Advanced: by PC spec*. There is no "recommended" list: these projects are too new for their reports to rank them.
 - **Filter and sort.** Sort by name, frame rate, stars or recent commits; filter by tier and graphics card.
 - **Tool setup.** Finds Git, Rust and the build tools Rust links with, and installs missing ones: with winget on Windows (the C++ build tools), with Apple's installer and rustup on macOS (Xcode Command Line Tools). The system asks for permission.
@@ -192,13 +204,17 @@ Problems with a *project* (its game, its code, its results) belong to that proje
 | `src-tauri/src/platform/` | What differs between Windows, macOS and Linux |
 | `scripts/` | CI checks (`ci.mjs`) and the agent tool (`vilauncher-agent.mjs`) |
 
-The project list comes from `https://viportlive.com/api/launcher`. If that is unavailable, PortWatch's `tracker.json` is used.
+The project list comes from actiVIty (`https://activity.wtf/api/v1/builds`), with VIPortLive's feed (`https://viportlive.com/api/launcher`) laid over it for takedowns, mirrors, branches and picture accuracy. actiVIty needs a key, read from `VILAUNCHER_ACTIVITY_KEY` when the launcher runs or when it was built. Without a key, or while actiVIty is unavailable, VIPortLive's feed is the list, then PortWatch's `tracker.json`.
 
 ## Legal notice
 
 VILauncher is a project manager. It does not include, download or distribute any game, game build or game files. You must provide your own copy of any game a project needs. You are responsible for what you install, build and run, and for having the right to use the files you supply. The software comes with no warranty, and VILauncher is not affiliated with any game publisher or developer.
 
 The full text is in [LEGAL.md](LEGAL.md). The app shows it on first start and asks you to agree before the library opens.
+
+## Support
+
+I'm a struggling college student and I make VILauncher for free in my spare time. If it helps you, one dollar is enough: [buymeacoffee.com/vie4ever203](https://buymeacoffee.com/vie4ever203).
 
 ## Credits
 
