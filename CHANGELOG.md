@@ -4,8 +4,11 @@ The release notes for each tag are taken from the section for that version.
 
 ## Unreleased
 
+### New
+- **Support the maker:** Settings › About has a link to buymeacoffee.com/vie4ever203. VILauncher is made for free by a struggling college student, and one dollar is enough. From the third start, a quiet notice says the same at most once every 30 days, never while the game runs; *Don't show again* turns it off.
+
 ### Fixed
-- **Update Vice Mods VI did nothing:** on the Mods tab, the update step only opened the app, and the launcher never looked up a newer setup while the app was installed. *Update Vice Mods VI* now downloads the newest setup from Vice Mods' host, checks it against the SHA-256 Vice Mods publishes and starts it over the installed app; the step shows the download and ticks itself once the new version is installed. Without a known setup it opens the download page.
+- **Update Vice Mods VI did nothing:** on the Mods tab, the update step only opened the app, and the launcher never looked up a newer setup while the app was installed. *Update Vice Mods VI* now downloads the newest setup from Vice Mods' host, checks it against the SHA-256 Vice Mods publishes and starts it over the installed app; the step shows the download and ticks itself once the new version is installed. When no newer setup is known, the step opens the app instead.
 
 ## 2.4.0
 

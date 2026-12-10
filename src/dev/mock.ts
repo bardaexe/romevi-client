@@ -324,7 +324,7 @@ function snapshot(): Snapshot {
     version: "0.1.0",
     locale,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
+    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", support: "https://buymeacoffee.com/vie4ever203", support_label: "buymeacoffee.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,

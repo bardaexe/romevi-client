@@ -50,6 +50,11 @@ export default {
     ram: "系统内存（GB）",
     vram: "显存（GB）",
   },
+  support: {
+    title: "喜欢 VILauncher 吗？",
+    open: "请我喝杯咖啡",
+    never: "不再显示",
+  },
   row: {
     mayNotRun: "在这台电脑上可能无法流畅运行",
     badgeDown: "已下架",

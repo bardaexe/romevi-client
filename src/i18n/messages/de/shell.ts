@@ -53,6 +53,11 @@ export default {
     "ram": "Arbeitsspeicher (GB)",
     "vram": "Grafikspeicher (GB)"
   },
+  "support": {
+    "title": "Gefällt dir VILauncher?",
+    "open": "Spendier mir einen Kaffee",
+    "never": "Nicht mehr anzeigen"
+  },
   "row": {
     "mayNotRun": "Läuft auf diesem PC möglicherweise nicht gut",
     "badgeDown": "ZURÜCKGEZOGEN",

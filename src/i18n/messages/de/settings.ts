@@ -449,7 +449,9 @@ export default {
     "license": "Freie Software unter der GNU General Public License v3 oder neuer. Neugestaltung des Originals von ellion369; Spielstandauswahl, Checkpoints, Voreinstellungen und Nachverfolgung von Builds von TheGameOnAddict.",
     "source": "Quellcode",
     "legal": "Rechtliche Hinweise",
-    "legalHint": "Du stellst deine eigene Spielkopie bereit und bist dafür verantwortlich, was du installierst, kompilierst und ausführst. VILauncher verwaltet lediglich die Projekte."
+    "legalHint": "Du stellst deine eigene Spielkopie bereit und bist dafür verantwortlich, was du installierst, kompilierst und ausführst. VILauncher verwaltet lediglich die Projekte.",
+    "support": "VILauncher unterstützen",
+    "supportHint": "Ich studiere, habe wenig Geld und entwickle VILauncher kostenlos in meiner Freizeit. Wenn er dir hilft, reicht schon ein Dollar."
   },
   "disk": {
     "title": "Speicherbelegung",

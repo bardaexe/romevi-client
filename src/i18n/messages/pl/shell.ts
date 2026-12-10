@@ -56,6 +56,11 @@ export default {
     vram: "Pamięć wideo (GB)",
   },
   /** Druga linia wiersza projektu na pasku bocznym. */
+  support: {
+    title: "Podoba ci się VILauncher?",
+    open: "Postaw mi kawę",
+    never: "Nie pokazuj więcej",
+  },
   row: {
     mayNotRun: "Może nie działać dobrze na tym PC",
     badgeDown: "USUNIĘTY",
