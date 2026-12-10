@@ -50,6 +50,11 @@ export default {
     ram: "Memória do sistema (GB)",
     vram: "Memória de vídeo (GB)",
   },
+  support: {
+    title: "Curtindo o VILauncher?",
+    open: "Me pague um café",
+    never: "Não mostrar de novo",
+  },
   row: {
     mayNotRun: "Pode não rodar bem neste PC",
     badgeDown: "RETIRADO",

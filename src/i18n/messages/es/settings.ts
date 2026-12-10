@@ -435,6 +435,8 @@ export default {
     source: "Código fuente",
     legal: "Aviso legal",
     legalHint: "Tú proporcionas tu propia copia del juego y eres responsable de lo que instalas, compilas y ejecutas. VILauncher solo gestiona los proyectos.",
+    support: "Apoyar VILauncher",
+    supportHint: "Estudio en la universidad, ando justo de dinero y hago VILauncher gratis en mi tiempo libre. Si te es útil, con un dólar basta.",
   },
   disk: {
     title: "Espacio en disco",

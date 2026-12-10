@@ -435,6 +435,8 @@ export default {
     source: "Forráskód",
     legal: "Jogi tájékoztató",
     legalHint: "A saját játékpéldányodat neked kell biztosítanod. Te felelsz azért, amit telepítesz, lefordítasz és futtatsz. A VILauncher a projekteket kezeli.",
+    support: "A VILauncher támogatása",
+    supportHint: "Egyetemista vagyok, szűkösen élek, és a VILaunchert ingyen, a szabadidőmben készítem. Ha hasznos neked, már egy dollár is elég.",
   },
   disk: {
     title: "Lemezterület",

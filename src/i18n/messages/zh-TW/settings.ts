@@ -434,6 +434,8 @@ export default {
     source: "原始碼",
     legal: "法律聲明",
     legalHint: "遊戲需由你自行提供，你也要為自己安裝、建置和執行的內容負責。VILauncher 只負責管理專案。",
+    support: "支持 VILauncher",
+    supportHint: "我是一名手頭拮据的大學生，利用課餘時間免費開發 VILauncher。如果它對你有幫助，一美元就夠了。",
   },
   disk: {
     title: "磁碟空間",

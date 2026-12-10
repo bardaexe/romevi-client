@@ -50,6 +50,11 @@ export default {
     ram: "系統記憶體（GB）",
     vram: "顯示記憶體（GB）",
   },
+  support: {
+    title: "喜歡 VILauncher 嗎？",
+    open: "請我喝杯咖啡",
+    never: "不再顯示",
+  },
   row: {
     mayNotRun: "在這台電腦上可能無法順暢執行",
     badgeDown: "已下架",

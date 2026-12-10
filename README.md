@@ -200,6 +200,10 @@ VILauncher is a project manager. It does not include, download or distribute any
 
 The full text is in [LEGAL.md](LEGAL.md). The app shows it on first start and asks you to agree before the library opens.
 
+## Support
+
+I'm a struggling college student and I make VILauncher for free in my spare time. If it helps you, one dollar is enough: [buymeacoffee.com/vie4ever203](https://buymeacoffee.com/vie4ever203).
+
 ## Credits
 
 - Forked from [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox, and the Mandyhub contributors

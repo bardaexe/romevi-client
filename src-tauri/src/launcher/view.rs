@@ -43,6 +43,9 @@ struct BrandView {
     team: String,
     site: &'static str,
     site_label: &'static str,
+    /// Where players can support the launcher's maker.
+    support: &'static str,
+    support_label: &'static str,
     source: &'static str,
     /// "windows", "macos" or the system's own name: the UI follows it for
     /// labels, shortcuts and window chrome.
@@ -737,6 +740,8 @@ impl App {
                 team: localize(brand::TEAM),
                 site: brand::SITE,
                 site_label: brand::SITE_LABEL,
+                support: brand::SUPPORT,
+                support_label: brand::SUPPORT_LABEL,
                 source: brand::SOURCE_URL,
                 platform: std::env::consts::OS,
                 discord: crate::discord::available(),

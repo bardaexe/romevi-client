@@ -50,6 +50,11 @@ export default {
     ram: "Rendszermemória (GB)",
     vram: "Videomemória (GB)",
   },
+  support: {
+    title: "Tetszik a VILauncher?",
+    open: "Hívj meg egy kávéra",
+    never: "Ne mutasd többé",
+  },
   row: {
     mayNotRun: "Lehet, hogy nem fut jól ezen a gépen",
     badgeDown: "LEVÉVE",

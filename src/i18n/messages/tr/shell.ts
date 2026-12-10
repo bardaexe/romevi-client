@@ -53,6 +53,11 @@ export default {
     "ram": "Sistem belleği (GB)",
     "vram": "Video belleği (GB)"
   },
+  "support": {
+    "title": "VILauncher’ı beğendin mi?",
+    "open": "Bana bir kahve ısmarla",
+    "never": "Bir daha gösterme"
+  },
   "row": {
     "mayNotRun": "Bu bilgisayarda iyi çalışmayabilir",
     "badgeDown": "KALDIRILDI",

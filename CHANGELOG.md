@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### New
+- **Support the maker:** Settings › About has a link to buymeacoffee.com/vie4ever203. VILauncher is made for free by a struggling college student, and one dollar is enough. From the third start, a quiet notice says the same at most once every 30 days, never while the game runs; *Don't show again* turns it off.
+
 ## 2.4.0
 
 Hello, this is v2.4.0. Mods are now managed in Vice Mods VI, with a preset for each build, larp builds get their own game settings, controls presets and optional ReShade, saves can come over from another launcher and slots can be renamed, Alt+F4 closes the game the gentle way, and Discord can show what you play. Several features are adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), and the mod loader is figa-0's vm6.

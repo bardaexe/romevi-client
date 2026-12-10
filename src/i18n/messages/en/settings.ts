@@ -433,6 +433,8 @@ export default {
     source: "Source code",
     legal: "Legal notice",
     legalHint: "You provide your own copy of the game, and you are responsible for what you install, build and run. VILauncher only manages the projects.",
+    support: "Support VILauncher",
+    supportHint: "I'm a struggling college student and I make VILauncher for free in my spare time. If it helps you, one dollar is enough.",
   },
   disk: {
     title: "Disk space",

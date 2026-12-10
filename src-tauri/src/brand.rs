@@ -8,6 +8,9 @@ pub const TEAM: &str = msg_str!("VIPortLive team");
 /// The site the launcher belongs to.
 pub const SITE: &str = "https://viportlive.com";
 pub const SITE_LABEL: &str = "viportlive.com";
+/// Where players can support the launcher's maker: Settings › About and a rare, quiet notice.
+pub const SUPPORT: &str = "https://buymeacoffee.com/vie4ever203";
+pub const SUPPORT_LABEL: &str = "buymeacoffee.com";
 /// The launcher's own code and releases on GitHub (`owner/name`).
 pub const REPOSITORY: &str = "dazacode/vilauncher";
 pub const SOURCE_URL: &str = "https://github.com/dazacode/vilauncher";

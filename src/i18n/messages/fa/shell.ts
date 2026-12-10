@@ -50,6 +50,11 @@ export default {
     "ram": "حافظهٔ رم (GB)",
     "vram": "حافظهٔ گرافیکی (GB)"
   },
+  "support": {
+    "title": "از VILauncher راضی هستی؟",
+    "open": "یک قهوه مهمانم کن",
+    "never": "دیگر نشان نده"
+  },
   "row": {
     "mayNotRun": "ممکن است روی این کامپیوتر خوب اجرا نشود",
     "badgeDown": "حذف",
