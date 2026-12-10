@@ -79,6 +79,8 @@ export default {
       install: "Установить Vice Mods VI",
       signedIn: "Вход в Vice Mods VI выполнен",
       signIn: "Войти в Vice Mods VI",
+      update: "Обновить Vice Mods VI",
+      have: "Установлена {version}",
       built: "Сборка установлена",
       build: "Установить сборку",
       connect: "Подключите {drive}, чтобы увидеть установленные сборки",

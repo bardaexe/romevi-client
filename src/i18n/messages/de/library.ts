@@ -74,6 +74,8 @@ export default {
       install: "Vice Mods VI installieren",
       signedIn: "Bei Vice Mods VI angemeldet",
       signIn: "Bei Vice Mods VI anmelden",
+      update: "Vice Mods VI aktualisieren",
+      have: "{version} installiert",
       built: "Ein Build installiert",
       build: "Einen Build installieren",
       connect: "Schließe {drive} an, um deine installierten Builds zu sehen",

@@ -74,6 +74,8 @@ export default {
       install: "Vice Mods VI telepítése",
       signedIn: "Bejelentkezve a Vice Mods VI-ba",
       signIn: "Bejelentkezés a Vice Mods VI-ba",
+      update: "Vice Mods VI frissítése",
+      have: "{version} telepítve",
       built: "Egy build telepítve",
       build: "Build telepítése",
       connect: "Csatlakoztasd a(z) {drive} meghajtót a telepített buildek megtekintéséhez",

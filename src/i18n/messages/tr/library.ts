@@ -74,6 +74,8 @@ export default {
       install: "Vice Mods VI'ı kur",
       signedIn: "Vice Mods VI'da oturum açıldı",
       signIn: "Vice Mods VI'da oturum açın",
+      update: "Vice Mods VI'ı güncelleyin",
+      have: "{version} kurulu",
       built: "Bir derleme kurulu",
       build: "Bir derleme kurun",
       connect: "Kurulu derlemelerinizi görmek için {drive} sürücüsünü bağlayın",

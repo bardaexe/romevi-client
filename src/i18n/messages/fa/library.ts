@@ -79,6 +79,8 @@ export default {
       install: "نصب Vice Mods VI",
       signedIn: "وارد Vice Mods VI شده‌اید",
       signIn: "ورود به Vice Mods VI",
+      update: "به‌روزرسانی Vice Mods VI",
+      have: "نسخهٔ {version} نصب است",
       built: "یک بیلد نصب شده است",
       build: "نصب یک بیلد",
       connect: "{drive} را وصل کنید تا بیلدهای نصب‌شده را ببینید",

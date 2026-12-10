@@ -74,6 +74,8 @@ export default {
       install: "安装 Vice Mods VI",
       signedIn: "已登录 Vice Mods VI",
       signIn: "登录 Vice Mods VI",
+      update: "更新 Vice Mods VI",
+      have: "已安装 {version}",
       built: "已安装一个版本",
       build: "安装一个版本",
       connect: "连接 {drive} 以查看已安装的版本",

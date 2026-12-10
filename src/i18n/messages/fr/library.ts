@@ -80,6 +80,8 @@ export default {
       install: "Installer Vice Mods VI",
       signedIn: "Connecté à Vice Mods VI",
       signIn: "Se connecter à Vice Mods VI",
+      update: "Mettre à jour Vice Mods VI",
+      have: "{version} installée",
       built: "Une build installée",
       build: "Installer une build",
       connect: "Branchez {drive} pour voir vos builds installées",
