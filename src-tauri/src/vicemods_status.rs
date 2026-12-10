@@ -1,6 +1,6 @@
 //! Vice Mods VI's status file (contract schema 1, §4): what the app says about itself, read and
 //! never written here. `%LOCALAPPDATA%\ViceMods\integration\status.json` (the app's data folder,
-//! or `VICEMODS_DATA_DIR`), rewritten by the app on sign-in or out, a deploy, install-list
+//! or `VICEMODS_DATA_DIR`, followed to where the app moved it: [`data_dir`]), rewritten by the app on sign-in or out, a deploy, install-list
 //! changes, a game start or stop, and at its start.
 //!
 //! An older app writes no file: [`read`] gives None, and the window shows the plain behaviour
@@ -132,17 +132,44 @@ impl Status {
 }
 
 /// The app's data folder: `VICEMODS_DATA_DIR` when set to an absolute folder, else
-/// `%LOCALAPPDATA%\ViceMods`. None off Windows.
+/// `%LOCALAPPDATA%\ViceMods`, then wherever the app moved it ([`follow_moves`]). None off
+/// Windows.
 pub(crate) fn data_dir() -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;
     }
-    if let Some(dir) = std::env::var_os("VICEMODS_DATA_DIR").map(PathBuf::from) {
-        if dir.is_absolute() {
-            return Some(dir);
+    let start = std::env::var_os("VICEMODS_DATA_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("ViceMods"))
+        })?;
+    Some(follow_moves(start))
+}
+
+/// Follows the `dataDir` pointer the app's "Move data folder" leaves in `config.json`, the way
+/// the app itself does (vicemods6-app `config.rs`, `resolve_data_dir`): at most four hops, only
+/// to an absolute folder that exists, never back to the same one. A missing or unreadable
+/// `config.json` ends the walk where it is.
+fn follow_moves(start: PathBuf) -> PathBuf {
+    #[derive(Deserialize)]
+    struct Config {
+        #[serde(rename = "dataDir")]
+        data_dir: Option<String>,
+    }
+    let pointer = |dir: &Path| -> Option<PathBuf> {
+        let text = std::fs::read_to_string(dir.join("config.json")).ok()?;
+        let config: Config = serde_json::from_str(&text).ok()?;
+        config.data_dir.map(PathBuf::from)
+    };
+    let mut dir = start;
+    for _ in 0..4 {
+        match pointer(&dir) {
+            Some(next) if next.is_absolute() && next != dir && next.is_dir() => dir = next,
+            _ => break,
         }
     }
-    std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("ViceMods"))
+    dir
 }
 
 /// The status file's path.
@@ -167,7 +194,13 @@ pub(crate) fn read() -> Option<Status> {
 /// [`read`], read again only when the file's time or size changed (the window asks often).
 pub(crate) fn cached() -> Option<std::sync::Arc<Status>> {
     use std::sync::{Arc, Mutex, OnceLock};
-    type Seen = Option<(Option<std::time::SystemTime>, u64, Option<Arc<Status>>)>;
+    // Keyed by the path too: after the app moves its data folder, the file is another one.
+    type Seen = Option<(
+        PathBuf,
+        Option<std::time::SystemTime>,
+        u64,
+        Option<Arc<Status>>,
+    )>;
     static LAST: OnceLock<Mutex<Seen>> = OnceLock::new();
     if cfg!(test) {
         return None;
@@ -179,13 +212,13 @@ pub(crate) fn cached() -> Option<std::sync::Arc<Status>> {
         meta.as_ref().map_or(0, |m| m.len()),
     );
     let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap();
-    if let Some((time, len, status)) = last.as_ref() {
-        if (*time, *len) == key {
+    if let Some((seen, time, len, status)) = last.as_ref() {
+        if *seen == path && (*time, *len) == key {
             return status.clone();
         }
     }
     let status = meta.and_then(|_| read_from(&path)).map(Arc::new);
-    *last = Some((key.0, key.1, status.clone()));
+    *last = Some((path, key.0, key.1, status.clone()));
     status
 }
 
@@ -266,6 +299,45 @@ pub(crate) mod tests {
         assert!(
             old.auth == Auth::OfflineGrace && old.installs.is_empty() && old.supports.is_empty()
         );
+    }
+
+    #[test]
+    fn follows_a_moved_data_folder() {
+        let root = std::env::temp_dir().join(format!("vl-vm-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (first, moved, again) = (
+            root.join("ViceMods"),
+            root.join("Moved"),
+            root.join("Again"),
+        );
+        for dir in [&first, &moved, &again] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let point = |from: &Path, to: serde_json::Value| {
+            let config = serde_json::json!({ "dataDir": to, "apiUrl": "http://localhost:8787" });
+            std::fs::write(from.join("config.json"), config.to_string()).unwrap();
+        };
+        // No config.json, or one without `dataDir`: the folder itself.
+        assert_eq!(follow_moves(first.clone()), first);
+        std::fs::write(first.join("config.json"), "{}").unwrap();
+        assert_eq!(follow_moves(first.clone()), first);
+        // Moved, then moved again: followed to the last one.
+        point(&first, moved.to_string_lossy().into());
+        assert_eq!(follow_moves(first.clone()), moved);
+        point(&moved, again.to_string_lossy().into());
+        assert_eq!(follow_moves(first.clone()), again);
+        // A pointer to a folder that is gone, a relative one, or a loop: the walk stops.
+        point(&again, root.join("gone").to_string_lossy().into());
+        assert_eq!(follow_moves(first.clone()), again);
+        point(&again, "relative".into());
+        assert_eq!(follow_moves(first.clone()), again);
+        point(&again, first.to_string_lossy().into());
+        let looped = follow_moves(first.clone());
+        assert!([&first, &moved, &again].contains(&&looped));
+        // A config.json that is not JSON ends the walk there.
+        std::fs::write(moved.join("config.json"), "not json").unwrap();
+        assert_eq!(follow_moves(first.clone()), moved);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
