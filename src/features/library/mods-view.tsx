@@ -1,12 +1,14 @@
 import { useState } from "react"
 import type * as React from "react"
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatList, useT } from "@/i18n"
-import { allProjects, useAlias, useStore } from "@/lib/store"
+import { openLink } from "@/lib/api"
+import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { ViceModsBuild, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, PRESETS_SINCE, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
@@ -156,15 +158,22 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       label = t(s.done ? "library.mods.setup.signedIn" : "library.mods.setup.signIn")
       button = <StepButton step="signed_out" vice={vice} variant="primary" />
       break
-    case "update":
+    case "update": {
       label = t("library.mods.setup.needs", { min: PRESETS_SINCE })
-      aside = v.version && t("library.mods.setup.have", { version: v.version })
+      const busy = v.install.state === "downloading"
+      // Downloading, or its setup open: say so; else the version this PC has.
+      aside = busy || v.install.state === "started" ? stepLine(t, "missing", v) : v.version && t("library.mods.setup.have", { version: v.version })
+      // The same checked setup as Get Vice Mods VI installs over the older app. Without a known
+      // setup (the release list didn't answer), its download page.
+      const update = () =>
+        v.offer ? void run({ type: "vice_mods_install" }).then(() => vice.ask(false)) : openLink(v.download_page)
       button = (
-        <Button size="sm" variant="primary" onClick={() => void openApp().then(() => vice.ask(false))}>
-          {t("library.mods.setup.update")}
+        <Button size="sm" variant="primary" disabled={busy} onClick={update}>
+          {busy ? <Spinner className="size-3.5" /> : <Download />} {t("library.mods.setup.update")}
         </Button>
       )
       break
+    }
     case "build":
       if (!s.done && unplugged) label = t("library.mods.setup.connect", { drive: unplugged })
       else {
@@ -184,7 +193,7 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       label = t("library.mods.setup.pick")
       break
   }
-  const failed = s.id === "app" && next && v.install.state === "failed" ? v.install.error : null
+  const failed = (s.id === "app" || s.id === "update") && next && v.install.state === "failed" ? v.install.error : null
   return (
     <li className="flex min-h-14 items-center gap-4 py-3">
       <span

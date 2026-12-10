@@ -348,11 +348,12 @@ fn get(path: &str) -> Option<Vec<u8>> {
 }
 
 /// The offer known now; asks for the release list in the background when it is older than an
-/// hour (or with `refresh`) and the app is not installed. Windows only.
-fn offer(refresh: bool, installed: bool, changed: impl Fn() + Send + 'static) -> Option<Offer> {
+/// hour (or with `refresh`). Also while the app is installed: an older app is updated with the
+/// same setup (Update Vice Mods VI on the Mods tab). Windows only.
+fn offer(refresh: bool, changed: impl Fn() + Send + 'static) -> Option<Offer> {
     let mut s = offer_store().lock().unwrap();
     let stale = now().saturating_sub(s.checked) >= REFRESH.as_secs();
-    if (stale || refresh) && !installed && !s.fetching && cfg!(windows) && !cfg!(test) {
+    if (stale || refresh) && !s.fetching && cfg!(windows) && !cfg!(test) {
         s.fetching = true;
         std::thread::spawn(move || {
             let offer = get("/v1/app/releases").and_then(|bytes| parse_releases(&bytes));
@@ -534,7 +535,7 @@ pub(crate) fn view(
         (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
         _ => Step::Ready,
     };
-    let offer = offer(refresh, detected.installed, changed);
+    let offer = offer(refresh, changed);
     let install = install_state().lock().unwrap().clone();
     View {
         available: cfg!(windows),
