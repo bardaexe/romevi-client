@@ -9891,10 +9891,16 @@ fn play(
                     .push(format!("Could not record the launch: {error}"));
             }
         });
-        {
+        let stopped = {
             let mut j = job.lock().unwrap();
             j.stoppable = false;
             j.pid = None;
+            j.stopped
+        };
+        // A program that runs on its own (an archive's LocalBuild.exe, #449) is read for known
+        // problems too: its exit code may be the only sign, as for a lost graphics device.
+        if let (Err(error), false) = (&result, stopped) {
+            report_known_problems(job, p, l, error);
         }
         return result;
     }
