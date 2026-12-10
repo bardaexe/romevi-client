@@ -50,6 +50,11 @@ export default {
     ram: "Mémoire système (GB)",
     vram: "Mémoire vidéo (GB)",
   },
+  support: {
+    title: "VILauncher vous plaît ?",
+    open: "Offrez-moi un café",
+    never: "Ne plus afficher",
+  },
   row: {
     mayNotRun: "Risque de mal tourner sur ce PC",
     badgeDown: "RETIRÉ",
@@ -63,6 +68,7 @@ export default {
     notMeasured: "Pas encore mesuré",
     verified: "Vérifié",
     mirror: "Miroir",
+    otherSystem: "Pour {system}",
   },
   bulk: {
     updateAll: "Tout mettre à jour ({count})",

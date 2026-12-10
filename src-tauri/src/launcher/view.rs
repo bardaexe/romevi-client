@@ -43,6 +43,9 @@ struct BrandView {
     team: String,
     site: &'static str,
     site_label: &'static str,
+    /// Where players can support the launcher's maker.
+    support: &'static str,
+    support_label: &'static str,
     source: &'static str,
     /// "windows", "macos" or the system's own name: the UI follows it for
     /// labels, shortcuts and window chrome.
@@ -220,6 +223,8 @@ pub(crate) struct ProjectView {
     installed: bool,
     checking: bool,
     built: Option<String>,
+    /// Identity recorded for the installed build, when local FPS can be compared.
+    build_identity: Option<String>,
     /// A newer version online than the one installed (its commit), unless put off.
     update: Option<String>,
     /// The build before the last update, when one can be restored: its commit (empty if not recorded).
@@ -737,6 +742,8 @@ impl App {
                 team: localize(brand::TEAM),
                 site: brand::SITE,
                 site_label: brand::SITE_LABEL,
+                support: brand::SUPPORT,
+                support_label: brand::SUPPORT_LABEL,
                 source: brand::SOURCE_URL,
                 platform: std::env::consts::OS,
                 discord: crate::discord::available(),
@@ -987,6 +994,10 @@ impl App {
             || p.archive_exe.is_some()
             || rust_install(&p.repo).is_some_and(|i| i.executable.is_some());
         let key = project_key(&p.repo);
+        let sessions = self.saved.play_stats.sessions(&key);
+        let build_identity = (installed && sessions.iter().any(|run| run.fps.is_some()))
+            .then(|| super::build_identity(p))
+            .flatten();
         let stats = self
             .saved
             .play_stats
@@ -1039,7 +1050,7 @@ impl App {
             fps: p.fps,
             personal_fps: stats.as_ref().and_then(|stats| stats.average_fps),
             playtime: stats.map(|stats| stats.playtime),
-            sessions: self.saved.play_stats.sessions(&key),
+            sessions,
             build_job: self
                 .builds
                 .get(&p.repo)
@@ -1065,6 +1076,7 @@ impl App {
             installed,
             checking: state.checking,
             built: state.built.clone(),
+            build_identity,
             update: self.update_for(p),
             previous_build: previous::previous_commit(&previous_dir(&p.repo)),
             release: crate::release::read(&target_dir(&p.repo)),

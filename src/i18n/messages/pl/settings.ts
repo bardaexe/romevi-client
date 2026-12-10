@@ -426,13 +426,15 @@ export default {
   about: {
     title: "O programie",
     by: "{name} — {team}",
-    credits: "Biblioteka pochodzi z VIPortLive i opiera się na trackerze PortWatch. Projekty to dzieło ich autorów, oparte na VIctory autorstwa Marvisaka i współtwórców.",
+    credits: "Biblioteka pochodzi z actiVIty, a usunięte projekty i wierność obrazu z VIPortLive, opartego na trackerze PortWatch. Projekty to dzieło ich autorów, oparte na VIctory autorstwa Marvisaka i współtwórców.",
     basedOn: "Na podstawie Mandyhub autorstwa Zettroksa",
     license:
       "Wolne oprogramowanie na licencji GNU General Public License v3 lub nowszej. Nowy wygląd oryginału: ellion369; wybór zapisów, punkty przywracania, presety i śledzenie kompilacji: TheGameOnAddict.",
     source: "Kod źródłowy",
     legal: "Informacja prawna",
     legalHint: "Dostarczasz własną kopię gry i odpowiadasz za to, co instalujesz, kompilujesz i uruchamiasz. VILauncher tylko zarządza projektami.",
+    support: "Wesprzyj VILauncher",
+    supportHint: "Studiuję, ledwo wiążę koniec z końcem i tworzę VILauncher za darmo w wolnym czasie. Jeśli ci się przydaje, wystarczy nawet jeden dolar.",
   },
   disk: {
     title: "Miejsce na dysku",

@@ -47,11 +47,11 @@ export default {
   },
   "sort": {
     "personalFps": "Kişisel FPS",
-    "listing": "VIPortLive sırası",
+    "listing": "actiVIty sırası",
     "name": "Ad",
     "fps": "Kare hızı",
     "stars": "Yıldızlar",
-    "commits": "Son commit’ler"
+    "commits": "Son etkinlik"
   },
   "compat": {
     "gpu": "Ekran kartı",

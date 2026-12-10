@@ -8,6 +8,7 @@ import { WindowControls } from "@/components/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ShareDialog } from "@/features/bench/share-dialog"
 import { useSharePrompt } from "@/features/bench/share-prompt"
+import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
 import { Dialogs } from "@/features/dialogs/dialogs"
 import { isRtl, useLocale, useT } from "@/i18n"
@@ -25,6 +26,7 @@ export function App() {
   const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const view = useStore((s) => s.view)
   useSharePrompt()
+  useSupportPrompt()
   useAutoplay()
   useEffect(() => {
     let off: (() => void) | undefined

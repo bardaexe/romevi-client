@@ -428,13 +428,15 @@ export default {
   about: {
     title: "Sobre",
     by: "{name}, pela {team}",
-    credits: "A biblioteca vem do VIPortLive, feita sobre o rastreador do PortWatch. Os projetos são trabalho de seus autores, feitos sobre o VIctory, de Marvisak e seus colaboradores.",
+    credits: "A biblioteca vem do actiVIty, com remoções e fidelidade de imagem do VIPortLive, feito sobre o rastreador do PortWatch. Os projetos são trabalho de seus autores, feitos sobre o VIctory, de Marvisak e seus colaboradores.",
     basedOn: "Baseado no Mandyhub, de Zettrox",
     license:
       "Software livre sob a Licença Pública Geral GNU v3 ou posterior. Redesign do original por ellion369; seletor de saves, checkpoints, predefinições e acompanhamento de compilações por TheGameOnAddict.",
     source: "Código-fonte",
     legal: "Aviso legal",
     legalHint: "Você fornece sua própria cópia do jogo e é responsável pelo que instala, compila e executa. O VILauncher apenas gerencia os projetos.",
+    support: "Apoie o VILauncher",
+    supportHint: "Faço faculdade, estou com pouco dinheiro e faço o VILauncher de graça no meu tempo livre. Se ele te ajuda, um dólar já basta.",
   },
   disk: {
     title: "Espaço em disco",

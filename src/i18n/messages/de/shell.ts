@@ -53,6 +53,11 @@ export default {
     "ram": "Arbeitsspeicher (GB)",
     "vram": "Grafikspeicher (GB)"
   },
+  "support": {
+    "title": "Gefällt dir VILauncher?",
+    "open": "Spendier mir einen Kaffee",
+    "never": "Nicht mehr anzeigen"
+  },
   "row": {
     "mayNotRun": "Läuft auf diesem PC möglicherweise nicht gut",
     "badgeDown": "ZURÜCKGEZOGEN",
@@ -65,7 +70,8 @@ export default {
     "byLink": "Per Link hinzugefügt",
     "notMeasured": "Noch nicht gemessen",
     "verified": "Verifiziert",
-    "mirror": "Spiegel"
+    "mirror": "Spiegel",
+    "otherSystem": "Für {system}"
   },
   "bulk": {
     "updateAll": "Alle aktualisieren ({count})",

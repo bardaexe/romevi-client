@@ -50,6 +50,11 @@ export default {
     "ram": "حافظهٔ رم (GB)",
     "vram": "حافظهٔ گرافیکی (GB)"
   },
+  "support": {
+    "title": "از VILauncher راضی هستی؟",
+    "open": "یک قهوه مهمانم کن",
+    "never": "دیگر نشان نده"
+  },
   "row": {
     "mayNotRun": "ممکن است روی این کامپیوتر خوب اجرا نشود",
     "badgeDown": "حذف",
@@ -62,7 +67,8 @@ export default {
     "byLink": "افزوده‌شده با پیوند",
     "notMeasured": "هنوز اندازه‌گیری نشده",
     "verified": "تأییدشده",
-    "mirror": "آینه"
+    "mirror": "آینه",
+    "otherSystem": "برای {system}"
   },
   "bulk": {
     "updateAll": "به‌روزرسانی همه ({count})",

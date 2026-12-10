@@ -294,6 +294,10 @@ export interface Project {
   advice: AdviceItem[]
   listing: {
     id: string | null
+    /** Its page on actiVIty, when actiVIty lists it: link to it wherever its numbers show. */
+    url: string | null
+    /** What actiVIty says about it (src-tauri/src/activity_api.rs `BuildInfo`); null when actiVIty doesn't list it. */
+    activity: ActivityInfo | null
     /** Why VIPortLive took it down, when it did. */
     nuked: string | null
     /** A copy of the repo on another git host: installs and updates come from it while GitHub no longer has the repo. */
@@ -314,6 +318,8 @@ export interface Project {
   installed: boolean
   checking: boolean
   built: string | null
+  /** Identity of the build currently installed, when local FPS data exists. */
+  build_identity?: string | null
   update: string | null
   /** The build before the last update, when it can be restored: its commit ("" if not recorded). */
   previous_build: string | null
@@ -392,7 +398,7 @@ export interface Snapshot {
   /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
   locale: string
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
+  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -620,6 +626,24 @@ export interface SaveSlot {
   display: string
   modified: number | null
   bytes: number
+}
+
+/** A switch as the build's own list describes it (switch_guide.rs; KLBF Lab's launch-options.json). */
+export interface GuideSwitch {
+  name: string
+  values: string
+  default: string
+  category: string
+  summary: string
+  expect: string
+  /** "safe", "experimental" or "debug only" in KLBF Lab's list. */
+  risk: string
+}
+
+export interface SwitchGuide {
+  switches: GuideSwitch[]
+  /** Switches suggested for this PC (8 GB cards), with the value to add. */
+  suggested: { name: string; value: string }[]
 }
 
 export interface PlayChoice {
@@ -969,6 +993,7 @@ export type Action =
   | { type: "save_rename"; repo: string; slot: string; name: string; at?: number }
   | { type: "save_picture"; repo: string; slot: string }
   | { type: "save_backups"; repo: string }
+  | { type: "switch_guide"; repo: string }
   | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }
   | { type: "delete_save"; path: string }
@@ -1112,4 +1137,51 @@ export interface ReshadeView {
   error: string | null
   /** ReShade's list of effect packages (with which are installed here). */
   package_list: ReshadePackage[]
+}
+
+/** What actiVIty says about a build (src-tauri/src/activity_api.rs `BuildInfo`). */
+export interface ActivityInfo {
+  /** actiVIty's id for the build, for its feed (`buildActivityFeed`). */
+  id: string
+  author: string | null
+  rank: number | null
+  /** 0 to 100; null is "not enough measured data yet", never zero. */
+  score: number | null
+  score_delta: number | null
+  confidence: "high" | "medium" | "low" | string | null
+  /** How much of the score is measured, 0 to 1. */
+  coverage: number | null
+  /** actiVIty's own word for how far it is, such as "Playable" (shown as actiVIty writes it). */
+  status: string | null
+  /** The system it is for, as actiVIty writes it: compare with `snapshot.brand.platform`. */
+  os: string | null
+  /** The card the frame rate was measured on. */
+  bench_gpu: string | null
+  /** Measured on actiVIty's reference PC. */
+  reference_rig: boolean
+  /** Repository events (commits, releases, tags, forks) in the last 7 days. */
+  events_7d: number | null
+  /** UTC, RFC 3339. */
+  last_event_at: string | null
+  updated_at: string | null
+}
+
+/** One repository event of a build on actiVIty. */
+export interface ActivityEvent {
+  kind: "commit" | "release" | "tag" | "fork" | string
+  title: string
+  actor: string | null
+  /** UTC, RFC 3339. */
+  created_at: string
+  time_is_estimate: boolean
+  /** The commit or release on GitHub. */
+  source_url: string | null
+  /** The event's page on actiVIty. */
+  url: string | null
+}
+
+/** A build's newest events (at most 10) and its activity page on actiVIty. */
+export interface ActivityFeed {
+  events: ActivityEvent[]
+  url: string | null
 }

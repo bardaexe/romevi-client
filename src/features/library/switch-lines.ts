@@ -1,0 +1,22 @@
+import type { GuideSwitch } from "@/lib/types"
+
+/** The names set in a switches text, one `NAME=value` per line. */
+export function switchNames(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.split("=")[0]?.trim() ?? "")
+    .filter((name) => name.length > 0)
+}
+
+/** The line added for a switch: the other side of an on/off one, its default when that is a plain value, else no value. */
+export function lineFor(s: Pick<GuideSwitch, "name" | "values" | "default">): string {
+  if (s.values.trim() === "0|1") return `${s.name}=${s.default.trim() === "1" ? "0" : "1"}`
+  const plain = /^[A-Za-z0-9._-]{1,20}$/.test(s.default.trim()) && s.default.trim() !== "unset"
+  return `${s.name}=${plain ? s.default.trim() : ""}`
+}
+
+/** Appends a line to a switches text, on a line of its own. */
+export function withLine(text: string, line: string): string {
+  const trimmed = text.replace(/\s+$/, "")
+  return trimmed ? `${trimmed}\n${line}` : line
+}

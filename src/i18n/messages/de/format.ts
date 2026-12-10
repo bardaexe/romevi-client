@@ -47,11 +47,11 @@ export default {
   },
   "sort": {
     "personalFps": "Eigene FPS",
-    "listing": "VIPortLive-Reihenfolge",
+    "listing": "actiVIty-Reihenfolge",
     "name": "Name",
     "fps": "Bildrate",
     "stars": "Sterne",
-    "commits": "Neueste Commits"
+    "commits": "Neueste Aktivität"
   },
   "compat": {
     "gpu": "Grafikkarte",

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { setLocale } from "@/i18n"
-import { assess, matchesCard, mainGpu, ratio, sortProjects, withSpec } from "./compat"
+import { assess, gpuFocus, hardwareFitScore, matchesCard, mainGpu, ratio, sortProjects, withSpec } from "./compat"
 import type { Project, SystemInfo } from "./types"
 
 // The texts follow the language; pin English so the checks read plainly.
@@ -38,7 +38,7 @@ function project(over: Partial<Project> = {}): Project {
     branch: null,
     branch_chosen: false,
     advice: [],
-    listing: { id: null, nuked: null, mirror: null, tier: null, stars: null, commits7d: null },
+    listing: { id: null, url: null, activity: null, nuked: null, mirror: null, tier: null, stars: null, commits7d: null },
     reported: { ram_gb: null, vram_gb: null, commit_gb: null },
     commit_short: null,
     custom: false,
@@ -77,6 +77,52 @@ describe("matchesCard", () => {
 
   it("is false when the project was made for another vendor", () => {
     expect(matchesCard(project({ gpu: ["AMD"] }), system())).toBe(false)
+  })
+})
+
+describe("catalog hardware focus", () => {
+  it("uses an explicit AMD target even when Vesper's GPU field is empty", () => {
+    const vesper = project({ gpu: [], summary: "Tuned for AMD RDNA 4. NVIDIA gets about 3 FPS." })
+    expect(gpuFocus(vesper)).toEqual(["AMD"])
+    expect(assess(vesper, system()).gpu.level).toBe("concern")
+  })
+
+  it("supports explicit multi-vendor targets and ignores incidental mentions", () => {
+    expect(gpuFocus(project({ gpu: [], summary: "Built for AMD and NVIDIA GPUs." }))).toEqual(["AMD", "NVIDIA"])
+    expect(gpuFocus(project({ gpu: [], summary: "One test on an AMD card." }))).toEqual([])
+    expect(gpuFocus(project({ gpu: [], summary: "Tuned for AMD Ryzen processors." }))).toEqual([])
+    expect(gpuFocus(project({ gpu: ["NVIDIA"], summary: "Tuned for AMD." }))).toEqual(["NVIDIA"])
+  })
+})
+
+describe("hardwareFitScore", () => {
+  it("uses an unknown score when there is no hardware evidence", () => {
+    expect(hardwareFitScore(assess(project({ gpu: [] }), null))).toBeNull()
+  })
+
+  it("gives a GPU-target match partial credit when other requirements are unknown", () => {
+    expect(hardwareFitScore(assess(project(), system()))).toBe(75)
+  })
+
+  it("caps a target mismatch even when memory fits", () => {
+    const result = assess(project({
+      gpu: [], summary: "Tuned for AMD RDNA 4.",
+      reported: { vram_gb: 8, ram_gb: 16, commit_gb: null },
+    }), system())
+    expect(hardwareFitScore(result)).toBe(20)
+  })
+
+  it("caps known graphics feature and memory concerns", () => {
+    const result = assess(project(), system())
+    const concern = { ...result.gpu, level: "concern" as const }
+    expect(hardwareFitScore({ ...result, features: concern })).toBe(10)
+    expect(hardwareFitScore({ ...result, vram: concern })).toBe(60)
+  })
+
+  it("reaches 100 only with a match on all five checks", () => {
+    const result = assess(project(), system())
+    const good = { ...result.gpu, level: "good" as const }
+    expect(hardwareFitScore({ ...result, features: good, vram: good, ram: good, commit: good })).toBe(100)
   })
 })
 

@@ -271,15 +271,17 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 
 - Header: title and one line, then on the right *Open Vice Mods VI* (secondary) once the app is
   installed. It is never the primary button: that belongs to the setup panel's next step.
-- **Setup panel**, until presets can be chosen (the app missing, signed out, older than
-  `PRESETS_SINCE` in `vicemods.tsx`, no installed build, or no build set up in the app). One quiet
+- **Setup panel**, until presets can be chosen (the app missing, signed out, an older app whose
+  status file lists no `profile` in `supports`, no installed build, or no build set up in the app;
+  never judged by version number). One quiet
   card (`rounded-lg border-line bg-fill-1 px-10 pt-9 pb-6`): line art of three linked tiles, a
   build, a preset (stacked layers) and Play, stroke only in `fg-4`/`fg-3` with the tile of the
   step at hand in `fg-2`; the title "Play your builds with mods" (`text-lead` semibold) and one
   sentence (`text-fg-3`); then a numbered list, flat rows between `divide-line` lines, one line
   each. The steps come from the state: Vice Mods VI installed (with its version, or *Get Vice Mods
-  VI*), signed in (only when the status file says), "Vice Mods VI 0.2.14 or newer" with the
-  installed version for an older app (*Update Vice Mods VI* opens the app, which updates itself),
+  VI*), signed in (only when the status file says), "Choosing presets here needs a newer Vice
+  Mods VI" for an older app, with "Until it's out, pick your mods in Vice Mods VI." under it
+  (*Open Vice Mods VI*; no version is named, as the release with presets isn't out yet),
   a build installed (*Go to Builds*; "Connect D: to see your installed builds" with no button when
   the install folder's drive is unplugged), set up in Vice Mods VI (*Set up in Vice Mods VI*,
   `vicemods://games/detect`), and a preset picked. Done steps have a check and `text-fg-3`, later

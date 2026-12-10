@@ -56,6 +56,11 @@ export default {
     vram: "Видеопамять (ГБ)",
   },
   /** Вторая строка элемента проекта в боковой панели. */
+  support: {
+    title: "Нравится VILauncher?",
+    open: "Угостите меня кофе",
+    never: "Больше не показывать",
+  },
   row: {
     mayNotRun: "Может плохо работать на этом ПК",
     badgeDown: "СНЯТ",
@@ -69,6 +74,7 @@ export default {
     notMeasured: "Ещё не измерено",
     verified: "Проверено",
     mirror: "Зеркало",
+    otherSystem: "Для {system}",
   },
   bulk: {
     updateAll: "Обновить все ({count})",

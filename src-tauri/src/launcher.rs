@@ -50,11 +50,18 @@ const REQUIRED: &[&str] = &[
     "textures.rpf",
 ];
 
-/// What VIPortLive's list says about a project beyond the play data: its id (its page is
-/// viportlive.com/projects/<id>), whether it was taken down (and why), its tier and activity.
+/// What the lists say about a project beyond the play data: its VIPortLive id (its page is
+/// viportlive.com/projects/<id>), whether it was taken down (and why), its tier and activity,
+/// and its page on actiVIty.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Listing {
     pub id: Option<String>,
+    /// The build's page on actiVIty, when actiVIty lists it.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// What actiVIty says about the build beyond the play data, when it lists it.
+    #[serde(default)]
+    pub activity: Option<crate::activity_api::BuildInfo>,
     pub nuked: Option<String>,
     /// A copy of the repository on another git host (the list's `mirror`), as a clone link.
     /// While the GitHub repo is gone, installs and updates come from it and the project is not
@@ -2000,7 +2007,7 @@ fn mark_taken_down(projects: &mut [Project], gone: &std::collections::BTreeSet<S
 }
 
 /// The note on a kept install the list no longer carries. Settings only; the window shows its own wording.
-const REMOVED_NOTE: &str = "Removed from VIPortLive. The installed copy is kept.";
+const REMOVED_NOTE: &str = "Removed from the project list. The installed copy is kept.";
 
 /// The installs to keep, given the list: each installed project the list has, as it has it now;
 /// and each earlier kept project the list no longer has, while it is still installed (marked removed).
@@ -2507,7 +2514,7 @@ fn hidden(words: &[&[u8]]) -> Vec<String> {
 }
 
 /// Text from other sites without the game's name: "the game" in its place.
-fn clean_text(s: &str) -> String {
+pub(crate) fn clean_text(s: &str) -> String {
     let mut out = s.to_string();
     for pat in hidden(NAMES) {
         let pat = pat.as_str();
@@ -2833,17 +2840,157 @@ fn list_projects_on_other_sites_get_a_clone_link() {
     assert!(feed_repo("not a repo").is_none());
 }
 
-/// The public projects, best first: from VIPortLive, else from PortWatch.
+/// The public projects, best first: actiVIty's ranked list with VIPortLive's takedowns laid
+/// over it; without actiVIty, VIPortLive's list, else PortWatch's.
 fn fetch_projects() -> Result<Vec<Project>, String> {
-    let mut errors = Vec::new();
-    for (name, url) in brand::PROJECT_SOURCES {
-        match fetch_list(name, url) {
-            Ok(list) => return Ok(list),
-            Err(e) => errors.push(e),
+    let key = brand::activity_key();
+    let (activity, overlay) = std::thread::scope(|scope| {
+        let activity = key
+            .as_deref()
+            .map(|key| scope.spawn(move || fetch_activity(key)));
+        let mut errors = Vec::new();
+        let mut overlay = None;
+        for (name, url) in brand::PROJECT_SOURCES {
+            match fetch_list(name, url) {
+                Ok(list) => {
+                    overlay = Some(list);
+                    break;
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        let activity = activity.map(|handle| {
+            handle.join().unwrap_or_else(|_| {
+                let (name, error) = (brand::ACTIVITY_NAME, "the request stopped");
+                Err(msg!("{name} could not be reached: {error}."))
+            })
+        });
+        (activity, overlay.ok_or(errors))
+    });
+    match (activity, overlay) {
+        (Some(Ok(builds)), overlay) => Ok(merge_activity(builds, overlay.unwrap_or_default())),
+        (_, Ok(list)) => Ok(list),
+        (activity, Err(mut errors)) => {
+            if let Some(Err(e)) = activity {
+                errors.insert(0, e);
+            }
+            // One per line, so the window can show each in the player's language.
+            Err(errors.join("\n"))
         }
     }
-    // One per line, so the window can show each in the player's language.
-    Err(errors.join("\n"))
+}
+
+/// actiVIty's active builds, in its order. The key goes in a header, never in the link, so
+/// no error message can carry it.
+fn fetch_activity(key: &str) -> Result<Vec<Project>, String> {
+    let name = brand::ACTIVITY_NAME;
+    let body: serde_json::Value = ureq::get(brand::ACTIVITY_BUILDS)
+        .set("User-Agent", brand::USER_AGENT)
+        .set("X-API-Key", key)
+        .timeout(std::time::Duration::from_secs(20))
+        .call()
+        .map_err(|error| {
+            let error = match error {
+                ureq::Error::Status(code, _) => format!("HTTP {code}"),
+                other => other.kind().to_string(),
+            };
+            msg!("{name} could not be reached: {error}.")
+        })?
+        .into_json()
+        .map_err(|error| msg!("{name} sent something unreadable: {error}."))?;
+    parse_activity(&body)
+}
+
+/// The builds in actiVIty's `/builds` answer: a list, or an object holding it under `builds`.
+/// Retired builds and builds without a repository are left out.
+fn parse_activity(body: &serde_json::Value) -> Result<Vec<Project>, String> {
+    let name = brand::ACTIVITY_NAME;
+    let builds = body
+        .as_array()
+        .or_else(|| body["builds"].as_array())
+        .or_else(|| body["items"].as_array())
+        .or_else(|| body["data"].as_array())
+        .ok_or_else(|| msg!("{name}'s list has no projects."))?;
+    let mut ranked: Vec<(u64, usize, Project)> = builds
+        .iter()
+        .enumerate()
+        .filter_map(|(at, b)| {
+            if !b["retiredAt"].is_null() {
+                return None;
+            }
+            let repo = feed_repo(b["repo"]["url"].as_str()?)?;
+            if names_the_game(&repo) || names_the_game(b["name"].as_str().unwrap_or("")) {
+                return None;
+            }
+            let project = Project {
+                name: clean_text(b["name"].as_str().unwrap_or(&repo)),
+                branch: None,
+                gpu: texts(&b["vendors"]),
+                fps: b["benchmark"]["avgFps"].as_f64(),
+                render: None,
+                verified: b["verified"].as_bool() == Some(true),
+                summary: clean_text(b["summary"].as_str().unwrap_or("")),
+                highlights: Vec::new(),
+                blockers: Vec::new(),
+                listing: Listing {
+                    url: b["url"]
+                        .as_str()
+                        .filter(|url| url.starts_with("https://"))
+                        .map(str::to_owned),
+                    stars: b["repo"]["stars"].as_u64(),
+                    activity: Some(crate::activity_api::BuildInfo::read(b)),
+                    ..Listing::default()
+                },
+                custom: false,
+                local_exe: None,
+                archive_exe: None,
+                download: None,
+                repo,
+            };
+            Some((b["rank"].as_u64().unwrap_or(u64::MAX), at, project))
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, at, _)| (*rank, *at));
+    Ok(ranked.into_iter().map(|(_, _, p)| p).collect())
+}
+
+/// actiVIty's list with what VIPortLive (or PortWatch) knows laid over each build: its
+/// takedown, mirror, branch, tier, picture accuracy and notes. Projects the overlay marks
+/// taken down that actiVIty doesn't list are added at the end, so installed copies stay
+/// listed and "Show taken-down projects" still has them.
+fn merge_activity(builds: Vec<Project>, overlay: Vec<Project>) -> Vec<Project> {
+    let mut overlay: std::collections::BTreeMap<String, Project> = overlay
+        .into_iter()
+        .map(|p| (project_key(&p.repo), p))
+        .collect();
+    let mut out: Vec<Project> = builds
+        .into_iter()
+        .map(|mut p| {
+            let Some(o) = overlay.remove(&project_key(&p.repo)) else {
+                return p;
+            };
+            p.listing.id = o.listing.id;
+            p.listing.nuked = o.listing.nuked;
+            p.listing.mirror = o.listing.mirror;
+            p.listing.tier = o.listing.tier;
+            p.listing.stars = p.listing.stars.or(o.listing.stars);
+            p.listing.commits7d = o.listing.commits7d;
+            p.branch = o.branch;
+            p.render = o.render;
+            p.fps = p.fps.or(o.fps);
+            if p.gpu.is_empty() {
+                p.gpu = o.gpu;
+            }
+            if p.summary.is_empty() {
+                p.summary = o.summary;
+            }
+            p.highlights = o.highlights;
+            p.blockers = o.blockers;
+            p
+        })
+        .collect();
+    out.extend(overlay.into_values().filter(|p| p.listing.nuked.is_some()));
+    out
 }
 
 /// A list of strings from the tracker, without the game's name and blanks.
@@ -2927,6 +3074,8 @@ fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, Stri
                 blockers: texts(&e["blockers"]),
                 listing: Listing {
                     id: e["id"].as_str().map(str::to_string),
+                    url: None,
+                    activity: None,
                     // `nuked` is an object (a note on the takedown) when the project was taken down.
                     nuked,
                     mirror,
@@ -5995,6 +6144,101 @@ fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
     // Uninstalled: nothing is kept any more.
     let gone = keep_installed(&dropped, &[], |_| false);
     assert!(gone.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn activity_builds_are_read_in_rank_order() {
+    let body = serde_json::json!({ "builds": [
+        { "id": "b", "name": "Second", "rank": 2, "verified": false, "vendors": ["amd"],
+          "summary": "Runs.", "benchmark": { "avgFps": 20.5 },
+          "repo": { "url": "https://github.com/owner/second", "stars": 3, "eventsLast7d": 1 },
+          "retiredAt": null, "url": "https://activity.wtf/builds/b" },
+        { "id": "a", "name": "First", "rank": 1, "verified": true, "vendors": ["nvidia"],
+          "summary": "", "benchmark": null,
+          "repo": { "url": "https://github.com/owner/first", "stars": 42, "eventsLast7d": 3 },
+          "retiredAt": null, "url": "https://activity.wtf/builds/a" },
+        { "id": "old", "name": "Old", "rank": 3,
+          "repo": { "url": "https://github.com/owner/old" },
+          "retiredAt": "2026-12-01T00:00:00Z", "url": "https://activity.wtf/builds/old" },
+        { "id": "norepo", "name": "No repo", "rank": 4, "repo": null, "retiredAt": null }
+    ], "url": "https://activity.wtf/" });
+    let list = parse_activity(&body).unwrap();
+    let repos: Vec<&str> = list.iter().map(|p| p.repo.as_str()).collect();
+    assert_eq!(repos, ["owner/first", "owner/second"]);
+    assert!(list[0].verified);
+    assert_eq!(list[0].gpu, ["nvidia"]);
+    assert_eq!(list[0].fps, None);
+    assert_eq!(list[1].fps, Some(20.5));
+    assert_eq!(list[0].listing.stars, Some(42));
+    let info = list[0].listing.activity.as_ref().unwrap();
+    assert_eq!(info.id, "a");
+    assert_eq!(info.events_7d, Some(3));
+    assert_eq!(
+        list[1]
+            .listing
+            .activity
+            .as_ref()
+            .unwrap()
+            .bench_gpu
+            .as_deref(),
+        None
+    );
+    assert_eq!(
+        list[0].listing.url.as_deref(),
+        Some("https://activity.wtf/builds/a")
+    );
+    // A bare list is read too.
+    let bare = serde_json::Value::Array(body["builds"].as_array().unwrap().clone());
+    assert_eq!(parse_activity(&bare).unwrap().len(), 2);
+    assert!(parse_activity(&serde_json::json!({ "error": "Missing key." })).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn takedowns_from_viportlive_are_laid_over_activity() {
+    let activity = vec![
+        Project {
+            repo: "Owner/Ranked".into(),
+            verified: true,
+            fps: Some(30.0),
+            ..test_project()
+        },
+        Project {
+            repo: "owner/plain".into(),
+            ..test_project()
+        },
+    ];
+    let mut ranked = Project {
+        repo: "owner/ranked".into(),
+        branch: Some("dev".into()),
+        render: Some(7.0),
+        ..test_project()
+    };
+    ranked.listing.id = Some("ranked".into());
+    ranked.listing.mirror = Some("https://codeberg.org/owner/ranked".into());
+    let mut gone = Project {
+        repo: "owner/gone".into(),
+        ..test_project()
+    };
+    gone.listing.nuked = Some("Disabled by a DMCA notice.".into());
+    let unlisted = Project {
+        repo: "owner/unlisted".into(),
+        ..test_project()
+    };
+    let list = merge_activity(activity, vec![unlisted, gone, ranked]);
+    let repos: Vec<&str> = list.iter().map(|p| p.repo.as_str()).collect();
+    assert_eq!(repos, ["Owner/Ranked", "owner/plain", "owner/gone"]);
+    assert_eq!(list[0].branch.as_deref(), Some("dev"));
+    assert_eq!(list[0].render, Some(7.0));
+    assert_eq!(list[0].fps, Some(30.0));
+    assert_eq!(list[0].listing.id.as_deref(), Some("ranked"));
+    assert!(list[0].listing.mirror.is_some());
+    assert!(list[1].listing.nuked.is_none());
+    assert_eq!(
+        list[2].listing.nuked.as_deref(),
+        Some("Disabled by a DMCA notice.")
+    );
 }
 
 #[cfg(test)]

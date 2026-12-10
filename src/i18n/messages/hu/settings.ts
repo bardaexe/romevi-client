@@ -428,13 +428,15 @@ export default {
   about: {
     title: "Névjegy",
     by: "{name} · Készítő: {team}",
-    credits: "A könyvtárat a VIPortLive állítja össze a PortWatch projektkövetője alapján. A projekteket saját szerzőik készítik a Marvisak és közreműködői által fejlesztett VIctory alapjain.",
+    credits: "A könyvtár az actiVIty listája; a levett projekteket és a képhűséget a VIPortLive adja a PortWatch projektkövetője alapján. A projekteket saját szerzőik készítik a Marvisak és közreműködői által fejlesztett VIctory alapjain.",
     basedOn: "A Zettrox által készített Mandyhub alapján",
     license:
       "Szabad szoftver a GNU General Public License 3. vagy későbbi verziója alatt. Az eredeti felületet ellion369 tervezte át. A mentésválasztót, az ellenőrzőpontokat, a beállításprofilokat és a verziókövetést TheGameOnAddict készítette.",
     source: "Forráskód",
     legal: "Jogi tájékoztató",
     legalHint: "A saját játékpéldányodat neked kell biztosítanod. Te felelsz azért, amit telepítesz, lefordítasz és futtatsz. A VILauncher a projekteket kezeli.",
+    support: "A VILauncher támogatása",
+    supportHint: "Egyetemista vagyok, szűkösen élek, és a VILaunchert ingyen, a szabadidőmben készítem. Ha hasznos neked, már egy dollár is elég.",
   },
   disk: {
     title: "Lemezterület",

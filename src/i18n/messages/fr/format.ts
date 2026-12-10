@@ -39,11 +39,11 @@ export default {
   },
   sort: {
     personalFps: "FPS personnel",
-    listing: "Ordre VIPortLive",
+    listing: "Ordre actiVIty",
     name: "Nom",
     fps: "Fréquence d’images",
     stars: "Étoiles",
-    commits: "Commits récents",
+    commits: "Activité récente",
   },
   compat: {
     gpu: "Carte graphique",
