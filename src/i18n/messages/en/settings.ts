@@ -426,7 +426,7 @@ export default {
   about: {
     title: "About",
     by: "{name} by the {team}",
-    credits: "The library comes from VIPortLive, built on PortWatch's tracker. The projects are their authors' work, built on VIctory by Marvisak and its contributors.",
+    credits: "The library comes from actiVIty, with takedowns and picture accuracy from VIPortLive, built on PortWatch's tracker. The projects are their authors' work, built on VIctory by Marvisak and its contributors.",
     basedOn: "Based on Mandyhub by Zettrox",
     license:
       "Free software under the GNU General Public License v3 or later. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",

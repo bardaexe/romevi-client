@@ -42,7 +42,7 @@ export default {
   /** Kolejność listy projektów (SORTS w src/lib/compat.ts). */
   sort: {
     personalFps: "Twój FPS",
-    listing: "Kolejność VIPortLive",
+    listing: "Kolejność actiVIty",
     name: "Nazwa",
     fps: "Liczba klatek",
     stars: "Gwiazdki",

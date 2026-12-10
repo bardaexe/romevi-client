@@ -53,7 +53,13 @@ export function OverviewTab({ project: p }: { project: Project }) {
           <Row
             label={t("library.details.source")}
             hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
-          />
+          >
+            {p.listing.url && !screenshot && (
+              <Button size="icon-sm" variant="ghost" aria-label={t("library.details.openActivity")} onClick={() => openLink(p.listing.url!)}>
+                <ExternalLink />
+              </Button>
+            )}
+          </Row>
           {p.release && (
             <Row
               label={t("library.details.installedFrom")}

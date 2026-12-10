@@ -96,9 +96,9 @@ export default {
   },
   /** The list didn't load (library-view.tsx). */
   listError: {
-    source: "viportlive.com · project list",
+    source: "activity.wtf · project list",
     title: "The project list didn't arrive",
-    body: "VILauncher reads the list of community builds from viportlive.com. Check your connection, then try again.",
+    body: "VILauncher reads the list of community builds from activity.wtf. Check your connection, then try again.",
   },
   loading: "Loading the library",
   hero: {
@@ -106,7 +106,7 @@ export default {
     community: "Join the community",
     /** Shown beside the community orb on hover or focus. */
     communityHint: "Join our community on Fluxer",
-    verifiedBy: "Verified by VIPortLive",
+    verifiedBy: "Verified by actiVIty",
     playtime: "Playtime",
     personalFps: "Personal FPS",
     resetPersonalFps: "Reset personal FPS",
@@ -250,7 +250,8 @@ export default {
     title: "Details",
     source: "Source",
     sourceZip: "Imported ZIP",
-    sourceLibrary: "VIPortLive library",
+    sourceLibrary: "actiVIty library",
+    openActivity: "Open on actiVIty",
     installedFrom: "Installed from",
     release: "GitHub release ({file}): its source can't be built here",
     repoFiles: "Files in the repository ({file})",

@@ -385,7 +385,7 @@ export default {
   about: {
     title: "À propos",
     by: "{name} par {team}",
-    credits: "La bibliothèque vient de VIPortLive, bâtie sur le tracker de PortWatch. Les projets sont l’œuvre de leurs auteurs, bâtis sur VIctory de Marvisak et de ses contributeurs.",
+    credits: "La bibliothèque vient d’actiVIty, avec les retraits et la fidélité de l’image de VIPortLive, bâti sur le tracker de PortWatch. Les projets sont l’œuvre de leurs auteurs, bâtis sur VIctory de Marvisak et de ses contributeurs.",
     basedOn: "Basé sur Mandyhub de Zettrox",
     license:
       "Logiciel libre sous licence publique générale GNU v3 ou ultérieure. Refonte de l’original par ellion369 ; sélecteur de sauvegardes, points de contrôle, préréglages et suivi des builds par TheGameOnAddict.",

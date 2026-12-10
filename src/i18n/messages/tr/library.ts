@@ -93,16 +93,16 @@ export default {
     },
   },
   "listError": {
-    "source": "viportlive.com · proje listesi",
+    "source": "activity.wtf · proje listesi",
     "title": "Proje listesi gelmedi",
-    "body": "VILauncher, topluluk derlemelerinin listesini viportlive.com’dan okur. Bağlantını kontrol et, sonra tekrar dene."
+    "body": "VILauncher, topluluk derlemelerinin listesini activity.wtf’ten okur. Bağlantını kontrol et, sonra tekrar dene."
   },
   "loading": "Kütüphane yükleniyor",
   "hero": {
     "details": "Ayrıntılar",
     "community": "Topluluğa katıl",
     "communityHint": "Fluxer’daki topluluğumuza katıl",
-    "verifiedBy": "VIPortLive tarafından doğrulandı",
+    "verifiedBy": "actiVIty tarafından doğrulandı",
     "playtime": "Oynama süresi",
     "personalFps": "Kişisel FPS",
     "resetPersonalFps": "Kişisel FPS’yi sıfırla",
@@ -244,7 +244,8 @@ export default {
     "title": "Ayrıntılar",
     "source": "Kaynak",
     "sourceZip": "İçe aktarılmış ZIP",
-    "sourceLibrary": "VIPortLive kütüphanesi",
+    "sourceLibrary": "actiVIty kütüphanesi",
+    "openActivity": "actiVIty’de aç",
     "installedFrom": "Yükleme kaynağı",
     "release": "GitHub sürümü ({file}): kaynak kodu burada derlenemez",
     "repoFiles": "Depodaki dosyalar ({file})",

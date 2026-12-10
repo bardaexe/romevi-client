@@ -42,7 +42,7 @@ export default {
   /** The project list's orders (SORTS in src/lib/compat.ts). */
   sort: {
     personalFps: "Personal FPS",
-    listing: "VIPortLive order",
+    listing: "actiVIty order",
     name: "Name",
     fps: "Frame rate",
     stars: "Stars",

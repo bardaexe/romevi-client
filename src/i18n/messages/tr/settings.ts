@@ -444,7 +444,7 @@ export default {
   "about": {
     "title": "Hakkında",
     "by": "{name}, {team} tarafından",
-    "credits": "Kütüphane, PortWatch’ın takipçisi üzerine kurulu VIPortLive’dan gelir. Projeler yazarlarının eseridir ve Marvisak ile katkıda bulunanların geliştirdiği VIctory üzerine kuruludur.",
+    "credits": "Kütüphane actiVIty’den gelir; kaldırılan projeler ve görüntü doğruluğu, PortWatch’ın takipçisi üzerine kurulu VIPortLive’dan gelir. Projeler yazarlarının eseridir ve Marvisak ile katkıda bulunanların geliştirdiği VIctory üzerine kuruludur.",
     "basedOn": "Zettrox’un Mandyhub’ı temel alınmıştır",
     "license": "GNU General Public License v3 ya da sonraki sürümleri altında özgür yazılım. Orijinalin yeniden tasarımı ellion369’a; kayıt seçici, geri yükleme noktaları, ön ayarlar ve derleme takibi TheGameOnAddict’e aittir.",
     "source": "Kaynak kodu",

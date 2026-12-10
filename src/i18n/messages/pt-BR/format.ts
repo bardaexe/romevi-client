@@ -38,7 +38,7 @@ export default {
   },
   sort: {
     personalFps: "FPS pessoal",
-    listing: "Ordem do VIPortLive",
+    listing: "Ordem do actiVIty",
     name: "Nome",
     fps: "Taxa de quadros",
     stars: "Estrelas",

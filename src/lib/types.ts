@@ -294,6 +294,8 @@ export interface Project {
   advice: AdviceItem[]
   listing: {
     id: string | null
+    /** Its page on actiVIty, when actiVIty lists it: link to it wherever its numbers show. */
+    url: string | null
     /** Why VIPortLive took it down, when it did. */
     nuked: string | null
     /** A copy of the repo on another git host: installs and updates come from it while GitHub no longer has the repo. */

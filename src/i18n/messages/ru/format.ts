@@ -42,7 +42,7 @@ export default {
   /** Варианты сортировки списка проектов (SORTS в src/lib/compat.ts). */
   sort: {
     personalFps: "Личный FPS",
-    listing: "Порядок VIPortLive",
+    listing: "Порядок actiVIty",
     name: "Название",
     fps: "Частота кадров",
     stars: "Звёзды",

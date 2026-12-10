@@ -47,7 +47,7 @@ export default {
   },
   "sort": {
     "personalFps": "Eigene FPS",
-    "listing": "VIPortLive-Reihenfolge",
+    "listing": "actiVIty-Reihenfolge",
     "name": "Name",
     "fps": "Bildrate",
     "stars": "Sterne",

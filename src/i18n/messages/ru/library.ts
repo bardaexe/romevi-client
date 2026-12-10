@@ -2,9 +2,9 @@
 export default {
   /** Список не загрузился (library-view.tsx). */
   listError: {
-    source: "viportlive.com · список проектов",
+    source: "activity.wtf · список проектов",
     title: "Список проектов не загрузился",
-    body: "VILauncher получает список сборок сообщества с viportlive.com. Проверьте подключение и попробуйте снова.",
+    body: "VILauncher получает список сборок сообщества с activity.wtf. Проверьте подключение и попробуйте снова.",
   },
   loading: "Загрузка библиотеки",
   identity: {
@@ -101,7 +101,7 @@ export default {
     details: "Подробнее",
     community: "Присоединяйтесь к сообществу",
     communityHint: "Присоединяйтесь к нашему сообществу в Fluxer",
-    verifiedBy: "Проверено VIPortLive",
+    verifiedBy: "Проверено actiVIty",
     playtime: "Время в игре",
     personalFps: "Личный FPS",
     resetPersonalFps: "Сбросить личный FPS",
@@ -245,7 +245,8 @@ export default {
     title: "Подробности",
     source: "Источник",
     sourceZip: "Импортированный ZIP",
-    sourceLibrary: "Библиотека VIPortLive",
+    sourceLibrary: "Библиотека actiVIty",
+    openActivity: "Открыть на actiVIty",
     installedFrom: "Установлено из",
     release: "Релиз на GitHub ({file}): его исходный код здесь собрать нельзя",
     repoFiles: "Файлы в репозитории ({file})",

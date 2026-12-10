@@ -99,9 +99,9 @@ export default {
   },
   /** The list didn't load (library-view.tsx). */
   listError: {
-    source: "viportlive.com · فهرست پروژه‌ها",
+    source: "activity.wtf · فهرست پروژه‌ها",
     title: "فهرست پروژه‌ها نرسید",
-    body: "VILauncher فهرست بیلد‌های انجمن را از viportlive.com می‌خواند. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+    body: "VILauncher فهرست بیلد‌های انجمن را از activity.wtf می‌خواند. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
   },
   loading: "در حال بارگذاری کتابخانه",
   hero: {
@@ -109,7 +109,7 @@ export default {
     community: "پیوستن به انجمن",
     /** Shown beside the community orb on hover or focus. */
     communityHint: "در Fluxer به انجمن ما بپیوندید",
-    verifiedBy: "تأییدشده توسط VIPortLive",
+    verifiedBy: "تأییدشده توسط actiVIty",
     playtime: "مدت بازی",
     personalFps: "نرخ فریم شخصی",
     resetPersonalFps: "بازنشانی نرخ فریم شخصی",
@@ -253,7 +253,8 @@ export default {
     title: "جزئیات",
     source: "منبع",
     sourceZip: "ZIP درون‌ریزی‌شده",
-    sourceLibrary: "کتابخانهٔ VIPortLive",
+    sourceLibrary: "کتابخانهٔ actiVIty",
+    openActivity: "باز کردن در actiVIty",
     installedFrom: "نصب از",
     release: "انتشار GitHub ({file}): کد منبع آن اینجا ساخته نمی‌شود",
     repoFiles: "فایل‌های مخزن ({file})",

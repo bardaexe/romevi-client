@@ -2,6 +2,11 @@
 
 The release notes for each tag are taken from the section for that version.
 
+## Unreleased
+
+### Changed
+- **The library comes from actiVIty:** the project list is actiVIty's ranked list of builds (activity.wtf): its order, frame rate, graphics cards, verified mark, stars and recent activity. VIPortLive's feed is laid over it for takedowns, mirrors, branches, picture accuracy and notes, and a project VIPortLive marks taken down stays listed as before. Each build's Details has a link to its page on actiVIty. actiVIty needs a key (`VILAUNCHER_ACTIVITY_KEY`); without one, or while actiVIty is down, the list comes from VIPortLive, then PortWatch, as before.
+
 ## 2.4.0
 
 Hello, this is v2.4.0. Mods are now managed in Vice Mods VI, with a preset for each build, larp builds get their own game settings, controls presets and optional ReShade, saves can come over from another launcher and slots can be renamed, Alt+F4 closes the game the gentle way, and Discord can show what you play. Several features are adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), and the mod loader is figa-0's vm6.

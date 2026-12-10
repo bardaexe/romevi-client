@@ -93,16 +93,16 @@ export default {
     },
   },
   "listError": {
-    "source": "viportlive.com · Projektliste",
+    "source": "activity.wtf · Projektliste",
     "title": "Die Projektliste wurde nicht geladen",
-    "body": "VILauncher lädt die Liste der Community-Builds von viportlive.com. Prüfe deine Verbindung und versuche es erneut."
+    "body": "VILauncher lädt die Liste der Community-Builds von activity.wtf. Prüfe deine Verbindung und versuche es erneut."
   },
   "loading": "Bibliothek wird geladen",
   "hero": {
     "details": "Details",
     "community": "Zur Community",
     "communityHint": "Tritt unserer Community auf Fluxer bei",
-    "verifiedBy": "Von VIPortLive verifiziert",
+    "verifiedBy": "Von actiVIty verifiziert",
     "playtime": "Spielzeit",
     "personalFps": "Eigene FPS",
     "resetPersonalFps": "Eigene FPS zurücksetzen",
@@ -244,7 +244,8 @@ export default {
     "title": "Details",
     "source": "Quelle",
     "sourceZip": "Importierte ZIP-Datei",
-    "sourceLibrary": "VIPortLive-Bibliothek",
+    "sourceLibrary": "actiVIty-Bibliothek",
+    "openActivity": "Auf actiVIty öffnen",
     "repository": "Repository",
     "installed": "Installiert",
     "installedYes": "Ja",

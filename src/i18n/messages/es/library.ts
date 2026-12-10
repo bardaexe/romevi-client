@@ -3,9 +3,9 @@ import type { Translation } from "../../types"
 
 export default {
   listError: {
-    source: "viportlive.com · lista de proyectos",
+    source: "activity.wtf · lista de proyectos",
     title: "No llegó la lista de proyectos",
-    body: "VILauncher lee la lista de compilaciones de la comunidad desde viportlive.com. Comprueba tu conexión y vuelve a intentarlo.",
+    body: "VILauncher lee la lista de compilaciones de la comunidad desde activity.wtf. Comprueba tu conexión y vuelve a intentarlo.",
   },
   loading: "Cargando la biblioteca",
   identity: {
@@ -102,7 +102,7 @@ export default {
     details: "Detalles",
     community: "Únete a la comunidad",
     communityHint: "Únete a nuestra comunidad en Fluxer",
-    verifiedBy: "Verificado por VIPortLive",
+    verifiedBy: "Verificado por actiVIty",
     playtime: "Tiempo de juego",
     personalFps: "FPS personales",
     resetPersonalFps: "Restablecer FPS personales",
@@ -242,7 +242,8 @@ export default {
     title: "Detalles",
     source: "Fuente",
     sourceZip: "ZIP importado",
-    sourceLibrary: "Biblioteca VIPortLive",
+    sourceLibrary: "Biblioteca actiVIty",
+    openActivity: "Abrir en actiVIty",
     installedFrom: "Instalado desde",
     release: "Versión publicada en GitHub ({file}): su código fuente no se puede compilar aquí",
     repoFiles: "Archivos del repositorio ({file})",

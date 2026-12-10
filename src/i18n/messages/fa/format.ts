@@ -38,7 +38,7 @@ export default {
   },
   "sort": {
     "personalFps": "فریم شخصی",
-    "listing": "ترتیب VIPortLive",
+    "listing": "ترتیب actiVIty",
     "name": "نام",
     "fps": "نرخ فریم",
     "stars": "ستاره‌ها",

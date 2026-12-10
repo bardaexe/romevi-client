@@ -428,7 +428,7 @@ export default {
   about: {
     title: "关于",
     by: "{name}，由 {team}制作",
-    credits: "项目库来自 VIPortLive，基于 PortWatch 的追踪数据。各项目是作者的作品，基于 Marvisak 及其贡献者开发的 VIctory。",
+    credits: "项目库来自 actiVIty，下架信息和画面准确度来自 VIPortLive，基于 PortWatch 的追踪数据。各项目是作者的作品，基于 Marvisak 及其贡献者开发的 VIctory。",
     basedOn: "基于 Zettrox 的 Mandyhub",
     license: "基于 GNU 通用公共许可证第 3 版或更高版本发布的自由软件。原版由 ellion369 重新设计；存档选择器、检查点、预设和构建跟踪由 TheGameOnAddict 制作。",
     source: "源代码",

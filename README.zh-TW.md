@@ -16,7 +16,7 @@
 
 > 這是英文版 [README.md](README.md) 的翻譯。若內容有出入或尚未更新，以英文版為準。標示（英文）的連結只有英文版。
 
-一款社群遊戲專案的啟動器，支援 Windows、macOS 和 Linux。它會列出 [VIPortLive](https://viportlive.com) 上的專案，用 Git 和 Cargo 下載並建置，再以**你自己的遊戲檔案**啟動。
+一款社群遊戲專案的啟動器，支援 Windows、macOS 和 Linux。它會列出 [actiVIty](https://activity.wtf) 上的專案，用 Git 和 Cargo 下載並建置，再以**你自己的遊戲檔案**啟動。
 
 ![VILauncher 專案庫：專案清單，以及顯示在 GTA VI 美術圖上的所選建置版本和它的「開始遊戲」按鈕](assets/screenshots/library.png)
 
@@ -89,7 +89,7 @@ chmod +x VILauncher_*_amd64.AppImage
 
 ## 功能
 
-- **專案庫**：來自 VIPortLive 的專案、你自己的 Git 儲存庫，以及預先建置的 ZIP。每個專案都會顯示回報的影格率、製作時針對的顯示卡，以及是否已驗證。VIPortLive 已下架的專案預設會隱藏；你可以選擇顯示，此時它會開啟 VIPortLive 上的頁面。
+- **專案庫**：來自 actiVIty 的專案、你自己的 Git 儲存庫，以及預先建置的 ZIP。每個專案都會顯示回報的影格率、製作時針對的顯示卡，以及是否已驗證。VIPortLive 已下架的專案預設會隱藏；你可以選擇顯示，此時它會開啟 VIPortLive 上的頁面。
 - **相容性警告**：啟動器會讀取你的顯示卡、記憶體和處理器，並和每個建置版本作者回報的數據比較。不相配的建置版本會顯示警告；這是作者實際觀察到的用量，不是最低需求。你可以在「進階：依電腦規格」中自行設定記憶體和顯示記憶體。沒有「推薦」清單：這些專案還太新，無法依回報排名。
 - **篩選與排序**：依名稱、影格率、星數或最近的提交排序；依等級和顯示卡篩選。
 - **工具設定**：尋找 Git、Rust 以及 Rust 連結時需要的建置工具，並安裝缺少的工具：Windows 上用 winget（C++ 建置工具），macOS 上用 Apple 的安裝程式和 rustup（Xcode Command Line Tools）。系統會先徵求你的許可。
@@ -187,7 +187,7 @@ node scripts/ci.mjs --json                     # 也寫入 .ci/last-run.json
 | `src-tauri/src/platform/` | Windows、macOS 和 Linux 之間的差異 |
 | `scripts/` | CI 檢查（`ci.mjs`）和代理工具（`vilauncher-agent.mjs`） |
 
-專案清單來自 `https://viportlive.com/api/launcher`。若無法使用，則改用 PortWatch 的 `tracker.json`。
+專案清單來自 actiVIty（`https://activity.wtf/api/v1/builds`），並疊加 VIPortLive 的資料（`https://viportlive.com/api/launcher`），用於下架資訊、鏡像、分支與畫面準確度。actiVIty 需要金鑰，在啟動器執行或建置時從 `VILAUNCHER_ACTIVITY_KEY` 讀取。沒有金鑰或 actiVIty 無法使用時，改用 VIPortLive 的清單，再不行則用 PortWatch 的 `tracker.json`。
 
 ## 法律聲明
 

@@ -265,6 +265,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     advice: [],
     listing: {
       id: `mock-${index}`,
+      url: `https://activity.wtf/builds/mock-${index}`,
       nuked: index === 2 ? "Taken down (mock)." : null,
       mirror: null,
       tier: index % 2 ? "tracked" : "watchlist",

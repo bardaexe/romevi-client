@@ -39,7 +39,7 @@ export default {
   },
   sort: {
     personalFps: "個人平均幀率",
-    listing: "VIPortLive 順序",
+    listing: "actiVIty 順序",
     name: "名稱",
     fps: "影格率",
     stars: "星數",
