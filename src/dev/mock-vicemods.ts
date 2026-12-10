@@ -97,7 +97,7 @@ export function mockViceMods(param: string | null, platform: string, install: bo
   const view: ViceModsView = {
     available: platform === "windows",
     installed,
-    // An older app (no status file) is 0.2.13, the version before presets.
+    // An older app: no status file, so no `profile` in `supports`. The tab knows it by that, never by its number.
     version: !installed ? null : step === "unknown" ? "0.2.13" : "0.2.14",
     offer: { version: "0.2.14", size: 14_059_896 },
     install: { state: "idle" },

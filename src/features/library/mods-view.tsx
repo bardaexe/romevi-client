@@ -9,7 +9,7 @@ import { formatList, useT } from "@/i18n"
 import { allProjects, useAlias, useStore } from "@/lib/store"
 import type { ViceModsBuild, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, PRESETS_SINCE, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
+import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
 
 /** The page's column, as wide as the Settings page's. */
 const COLUMN = "mx-auto w-full max-w-[860px] px-12"
@@ -145,6 +145,7 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
   const unplugged = useStore((st) => st.snap?.offline.find((f) => f.what === "install")?.drive)
   let label = ""
   let aside: string | null = null
+  let note: string | null = null
   let button: React.ReactNode = null
   switch (s.id) {
     case "app":
@@ -157,13 +158,9 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       button = <StepButton step="signed_out" vice={vice} variant="primary" />
       break
     case "update":
-      label = t("library.mods.setup.needs", { min: PRESETS_SINCE })
-      aside = v.version && t("library.mods.setup.have", { version: v.version })
-      button = (
-        <Button size="sm" variant="primary" onClick={() => void openApp().then(() => vice.ask(false))}>
-          {t("library.mods.setup.update")}
-        </Button>
-      )
+      label = t("library.mods.newer")
+      note = t("library.mods.newerNote")
+      button = <StepButton step="unknown" vice={vice} variant="primary" />
       break
     case "build":
       if (!s.done && unplugged) label = t("library.mods.setup.connect", { drive: unplugged })
@@ -198,12 +195,13 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-3">
-          <span className={cn("truncate text-body", s.done ? "text-fg-3" : next ? "text-fg" : "text-fg-4")}>
+          <span className={cn("text-body", !note && "truncate", s.done ? "text-fg-3" : next ? "text-fg" : "text-fg-4")}>
             <span className="sr-only">{s.done ? t("library.mods.setup.done") : ""}</span>
             {label}
           </span>
           {aside && <span className={cn("shrink-0 text-secondary tabular-nums", next ? "text-fg-3" : "text-fg-4")}>{aside}</span>}
         </div>
+        {note && <p className={cn("mt-0.5 text-secondary", next ? "text-fg-3" : "text-fg-4")}>{note}</p>}
         {failed && (
           <p role="alert" className="mt-1 text-secondary text-bad">
             {failed}
