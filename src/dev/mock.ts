@@ -14,7 +14,7 @@ import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
 import type { LarpSettingsView } from "@/lib/types"
-import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, SwitchGuide, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
 const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] = [
@@ -849,6 +849,8 @@ async function act(a: Action): Promise<unknown> {
       return mockSavePicture(a.slot)
     case "save_backups":
       return mockSaveBackups()
+    case "switch_guide":
+      return mockSwitchGuide()
     case "save_restore":
       return mockSaveRestore(a.id, a.at)
     case "set_default_graphics":
@@ -1368,5 +1370,20 @@ function mockActivityFeed(id: string): ActivityFeed {
       { kind: "fork", title: "someone/build", actor: "someone", created_at: at(70), time_is_estimate: false, source_url: "https://github.com/someone/build", url: `https://activity.wtf/activity?build=${id}` },
       { kind: "commit", title: "Read the controller layout from the settings file", actor: "marvisak", created_at: at(140), time_is_estimate: false, source_url: "https://github.com/example/build/commit/def5678", url: `https://activity.wtf/activity?build=${id}` },
     ],
+  }
+}
+
+/** A short version of KLBF Lab's docs/klbf/launch-options.json, as switch_guide.rs gives it. */
+function mockSwitchGuide(): SwitchGuide {
+  const s = (name: string, category: string, risk: string, values: string, def: string, summary: string, expect = "") => ({ name, category, risk, values, default: def, summary, expect })
+  return {
+    switches: [
+      s("KLBF_8GB_SAFE", "Memory", "experimental", "0|1", "0", "Stops texture uploads earlier so an 8 GB graphics card does not run out of memory.", "Texture uploads stop at 65% of the card's memory budget instead of 90%."),
+      s("KLBF_FPS_CAP", "Performance", "safe", "fps (1..1000)", "unset", "Caps the frame rate at that many frames per second.", "Smoother frame pacing and less heat."),
+      s("KLBF_DSTORAGE_CACHE_MB", "Performance", "experimental", "MB (0 = off)", "1536", "Keeps decoded game data in memory and reuses it."),
+      s("VICTORY_TEXTURE_MIP_DROP", "Memory", "experimental", "0..3", "0", "Leaves the top 1-3 detail levels out of big texture copies."),
+      s("VICTORY_D3D12_DRED", "Debug", "debug only", "0|light|full", "0", "Records what the card was doing when it stopped answering."),
+    ],
+    suggested: (state.specVram ?? 8) <= 8.5 ? [{ name: "KLBF_8GB_SAFE", value: "1" }, { name: "VICTORY_TEXTURE_MIP_DROP", value: "1" }] : [],
   }
 }

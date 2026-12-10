@@ -626,6 +626,24 @@ export interface SaveSlot {
   bytes: number
 }
 
+/** A switch as the build's own list describes it (switch_guide.rs; KLBF Lab's launch-options.json). */
+export interface GuideSwitch {
+  name: string
+  values: string
+  default: string
+  category: string
+  summary: string
+  expect: string
+  /** "safe", "experimental" or "debug only" in KLBF Lab's list. */
+  risk: string
+}
+
+export interface SwitchGuide {
+  switches: GuideSwitch[]
+  /** Switches suggested for this PC (8 GB cards), with the value to add. */
+  suggested: { name: string; value: string }[]
+}
+
 export interface PlayChoice {
   options: { title: string; detail: string }[]
   recommended: number | null
@@ -973,6 +991,7 @@ export type Action =
   | { type: "save_rename"; repo: string; slot: string; name: string; at?: number }
   | { type: "save_picture"; repo: string; slot: string }
   | { type: "save_backups"; repo: string }
+  | { type: "switch_guide"; repo: string }
   | { type: "save_restore"; repo: string; id: string; at?: number }
   | { type: "export_save"; source: string; path: string }
   | { type: "delete_save"; path: string }

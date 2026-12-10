@@ -65,6 +65,7 @@ mod shader_cache;
 mod splash;
 mod storage;
 mod streamline;
+mod switch_guide;
 mod system;
 mod telemetry;
 mod tools;
