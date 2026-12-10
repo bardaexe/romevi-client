@@ -39,6 +39,25 @@ export interface Assessment {
   features: Check | null
 }
 
+/** A hardware-fit index based on GPU target, feature support and memory headroom. */
+export function hardwareFitScore(fit: Assessment): number | null {
+  const signals = [
+    { level: fit.gpu.level, weight: 50 },
+    { level: fit.features?.level ?? "unknown", weight: 20 },
+    { level: fit.vram.level, weight: 15 },
+    { level: fit.ram.level, weight: 10 },
+    { level: fit.commit.level, weight: 5 },
+  ] as const
+  if (signals.every(({ level }) => level === "unknown")) return null
+
+  // A GPU target alone gives a partial score. Ratings use five-point bands.
+  const credit: Record<Level, number> = { good: 1, close: 0.65, concern: 0.2, unknown: 0.5 }
+  const points = signals.reduce((total, { level, weight }) => total + credit[level] * weight, 0)
+  const belowMemory = [fit.vram, fit.ram, fit.commit].some(({ level }) => level === "concern")
+  const ceiling = fit.features?.level === "concern" ? 10 : fit.gpu.level === "concern" ? 20 : belowMemory ? 60 : 100
+  return Math.min(ceiling, Math.round(points / 5) * 5)
+}
+
 type Gpu = SystemInfo["gpus"][number]
 
 /**
@@ -50,11 +69,23 @@ export function mainGpu(system: SystemInfo | null): Gpu | null {
   return system?.gpus[0] ?? null
 }
 
+/** Uses structured targets first, then an explicit target in the catalog summary. */
+export function gpuFocus(p: Pick<Project, "gpu" | "summary">): string[] {
+  if (p.gpu.length) return p.gpu
+  const target = p.summary.match(/\b(?:tuned for|built for|designed for|optimized for|optimised for|focused on|targets?)\s+(AMD|NVIDIA|Intel)(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?\b/i)
+  if (!target) return []
+  const suffix = p.summary.slice((target.index ?? 0) + target[0].length)
+  if (/^\s+(?:Ryzen|Threadripper|Xeon|Core|CPUs?|processors?)\b/i.test(suffix)) return []
+  const vendors = new Map([["amd", "AMD"], ["nvidia", "NVIDIA"], ["intel", "Intel"]])
+  return [...new Set(target.slice(1).filter(Boolean).map((vendor) => vendors.get(vendor.toLowerCase())!))]
+}
+
 /** Whether `p` was made for the player's card: null when either is unknown. */
 export function matchesCard(p: Project, system: SystemInfo | null): boolean | null {
   const gpu = mainGpu(system)
-  if (!gpu || p.gpu.length === 0 || (gpu.vendor !== "NVIDIA" && gpu.vendor !== "AMD")) return null
-  return p.gpu.some((g) => g.toLowerCase() === gpu.vendor.toLowerCase())
+  const focus = gpuFocus(p)
+  if (!gpu || focus.length === 0 || (gpu.vendor !== "NVIDIA" && gpu.vendor !== "AMD")) return null
+  return focus.some((g) => g.toLowerCase() === gpu.vendor.toLowerCase())
 }
 
 /**
@@ -115,7 +146,8 @@ const gb = (n: number) => `${formatNumber(n, Number.isInteger(n) ? undefined : {
 export function assess(p: Project, system: SystemInfo | null): Assessment {
   const gpu = mainGpu(system)
   const match = matchesCard(p, system)
-  const cards = formatList(p.gpu)
+  const focus = gpuFocus(p)
+  const cards = formatList(focus)
   const gpuCheck: Check = {
     label: t("format.compat.gpu"),
     value: gpu?.name ? gpu.name.replace(/^(NVIDIA|AMD|Intel\(R\)) /, "") : null,
@@ -125,7 +157,7 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
         ? t("format.compat.madeForYours", { vendor: gpu!.vendor })
         : match === false
           ? t("format.compat.madeFor", { cards })
-          : p.gpu.length === 0
+          : focus.length === 0
             ? t("format.compat.noCards")
             : t("format.compat.madeFor", { cards }),
   }

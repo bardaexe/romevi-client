@@ -11,10 +11,11 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { copyText, openLink, pickFolder } from "@/lib/api"
 import { useBackdrop } from "@/lib/backdrops"
-import { fps, gpuText, hideHome, shortCommit, shortStage } from "@/lib/format"
+import { fps, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { BuildBadges } from "./build-badges"
 import { leadSentence } from "./hero"
 import { actionState, startPlay } from "./primary-action"
 import { ProjectTabs } from "./project-tabs"
@@ -367,7 +368,6 @@ function Stats({ project: p }: { project: Project }) {
       tip: statTip([a.status, open && t("library.activitySite.open")]),
       onClick: open,
     })
-  if (p.gpu.length) stats.push({ id: "gpu", value: gpuText(p.gpu), label: t("library.hero.madeFor") })
   if (!stats.length) return null
   // Every figure has its divider before it, pulled out past the clipped edge: when the row wraps,
   // each line starts without one.
@@ -547,6 +547,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       </p>
 
       <Stats project={p} />
+      <BuildBadges project={p} />
       <DownloadsLine project={p} />
     </>
   )

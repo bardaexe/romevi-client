@@ -98,6 +98,19 @@ export default {
     "body": "VILauncher, topluluk derlemelerinin listesini activity.wtf’ten okur. Bağlantını kontrol et, sonra tekrar dene."
   },
   "loading": "Kütüphane yükleniyor",
+  badges: {
+    fit: "PC uyumu",
+    match: "Uyumlu",
+    mismatch: "GPU eşleşmiyor",
+    limits: "Sınırları kontrol et",
+    focus: "GPU odağı",
+    confidence: "FPS güveni",
+    scoreGuide: "Donanım tahmini hedef GPU, gerekli grafik özellikleri, VRAM, RAM ve ayrılabilir bellek payına dayanır. Eksik bilgi nötr kabul edilir.",
+    evidenceNone: "Burada FPS ölçümü yok.",
+    evidenceCatalog: "Katalogda bildirilen FPS. Test donanımı ve ayarları sizinkinden farklı olabilir.",
+    evidenceLocal: "Bu PC’de ölçülen FPS. Karşılaştırmadan önce sürümü ve ayarları kontrol edin.",
+    evidenceRepeat: "Aynı sürüm, ayarlar ve sürücüyle, kare üretimi kapalıyken bu PC’de tekrarlanan ölçümler.",
+  },
   "hero": {
     "details": "Ayrıntılar",
     "community": "Topluluğa katıl",
