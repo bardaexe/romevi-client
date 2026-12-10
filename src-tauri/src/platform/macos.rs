@@ -340,6 +340,56 @@ pub(super) fn build_tools_installed() -> bool {
         .unwrap_or(false)
 }
 
+/// The SDK found by [`build_env`], once looked for (None inside: none was found).
+static SDK_ROOT: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+
+/// `SDKROOT` for a build, from `xcrun --sdk macosx --show-sdk-path`, unless the player set
+/// one. Only an SDK that has the C headers counts (#450).
+pub(super) fn build_env() -> Vec<(String, String)> {
+    if std::env::var_os("SDKROOT").is_some_and(|value| !value.is_empty()) {
+        return Vec::new();
+    }
+    let mut cached = SDK_ROOT.lock().unwrap_or_else(|e| e.into_inner());
+    cached
+        .get_or_insert_with(sdk_path)
+        .iter()
+        .map(|path| ("SDKROOT".to_owned(), path.clone()))
+        .collect()
+}
+
+/// Forgets the SDK [`build_env`] found, so the next build looks again.
+pub(super) fn forget_build_env() {
+    *SDK_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// The macOS SDK's folder when the Command Line Tools (or Xcode) are installed and it holds
+/// the C headers. `xcrun` is asked only when `xcode-select` has a folder, as without the
+/// tools it would offer to install them.
+fn sdk_path() -> Option<String> {
+    let selected = Command::new("/usr/bin/xcode-select")
+        .arg("-p")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    if !PathBuf::from(String::from_utf8_lossy(&selected.stdout).trim()).is_dir() {
+        return None;
+    }
+    let output = Command::new("/usr/bin/xcrun")
+        .args(["--sdk", "macosx", "--show-sdk-path"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Path::new(&path)
+        .join("usr/include/assert.h")
+        .is_file()
+        .then_some(path)
+}
+
 /// Whether the quarantine flag is still on `path`.
 pub(super) fn is_quarantined(path: &Path) -> bool {
     Command::new("/usr/bin/xattr")

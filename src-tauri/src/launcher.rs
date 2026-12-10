@@ -4888,6 +4888,11 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if shader_compiler_missing(log) {
         return Some(msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again."));
     }
+    // macOS: the C compiler found no SDK, so a crate's C code (cc-rs) stopped at its first
+    // system header (#450: blake3, "'assert.h' file not found").
+    if cfg!(target_os = "macos") && c_headers_missing(log) {
+        return Some(msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again."));
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
@@ -4954,6 +4959,37 @@ const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not b
 /// Rust version, a missing standard library, a feature the installed Rust does not offer):
 /// not the project's code.
 const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
+
+/// Whether clang stopped at a C standard header it could not find ("fatal error: 'assert.h'
+/// file not found"): no SDK reached the compiler (#450).
+fn c_headers_missing(log: &[String]) -> bool {
+    const HEADERS: [&str; 10] = [
+        "assert.h", "stdio.h", "stdlib.h", "string.h", "stddef.h", "stdint.h", "stdarg.h",
+        "limits.h", "errno.h", "unistd.h",
+    ];
+    log.iter().any(|line| {
+        line.contains("file not found")
+            && HEADERS
+                .iter()
+                .any(|header| line.contains(&format!("fatal error: '{header}' file not found")))
+    })
+}
+
+#[test]
+fn a_missing_c_standard_header_is_found() {
+    let log = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+    assert!(c_headers_missing(&log(
+        "  cargo:warning=c/blake3_impl.h:4:10: fatal error: 'assert.h' file not found
+  cargo:warning=1 error generated."
+    )));
+    // A project's own missing header is the project's.
+    assert!(!c_headers_missing(&log(
+        "src/x.c:1:10: fatal error: 'blake3.h' file not found"
+    )));
+    assert!(!c_headers_missing(&log(
+        "error[E0425]: cannot find value `x`"
+    )));
+}
 
 /// Whether a failed build's log shows a mistake in the project's own code: a Rust compile
 /// error (`error[E0425]`, #361), the linker's unresolved symbols (LNK2019 / LNK1120, #374: a

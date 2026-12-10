@@ -965,6 +965,29 @@ pub(crate) fn forget_msvc_env() {
     windows::forget_msvc_env();
 }
 
+/// Variables a build's C compiler needs that the launcher's `PATH` can leave out (macOS:
+/// `SDKROOT`, the SDK `xcrun` names). Programs found before `/usr/bin` (the Command Line
+/// Tools' own `cc`, Homebrew's) do not ask `xcrun` for the SDK, so a crate's C code
+/// (cc-rs) failed with "'assert.h' file not found" (#450). Empty when `SDKROOT` is set
+/// already, when no SDK is found, and on other systems.
+pub(crate) fn build_env() -> Vec<(String, String)> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::build_env()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Vec::new()
+    }
+}
+
+/// Makes [`build_env`] look for the SDK again: the build tools changed while the launcher
+/// runs. Nothing elsewhere.
+pub(crate) fn forget_build_env() {
+    #[cfg(target_os = "macos")]
+    macos::forget_build_env();
+}
+
 /// The Visual Studio Installer and its command line (for [`run_setup`]) that add the C++
 /// tools and the Windows SDK to a Visual Studio install already on this PC (Windows). None
 /// elsewhere, and on Windows when no Visual Studio install is there.
