@@ -116,7 +116,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "vilauncher-storage-{name}-{}-{nanos}",
+            "leonidamp-storage-{name}-{}-{nanos}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();

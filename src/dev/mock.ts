@@ -367,18 +367,18 @@ function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: "VIPortLive team", site: "https://viportlive.com", site_label: "viportlive.com", support: "https://buymeacoffee.com/vie4ever203", support_label: "buymeacoffee.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
+    brand: { name: "LeonidaMP", team: "LeonidaMP team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,
     settings: {
       proxy_url: state.proxyUrl,
       game_dir: state.gameDir,
-      workspace: "C:\\Users\\you\\AppData\\Local\\VILauncher",
+      workspace: "C:\\Users\\you\\AppData\\Local\\LeonidaMP",
       install_dir_custom: false,
-      cache_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\cache",
+      cache_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\cache",
       cache_dir_custom: false,
-      saves_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\data",
+      saves_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\data",
       saves_shared: false,
       warm_before_play: state.warm,
       play_on_open: state.playOnOpen,
@@ -401,16 +401,16 @@ function snapshot(): Snapshot {
       spec_vram_gb: state.specVram ?? null,
       backgrounds_dir:
         platform === "macos"
-          ? "/Users/you/Library/Application Support/VILauncher/backgrounds"
-          : "C:\\Users\\you\\AppData\\Local\\VILauncher\\backgrounds",
+          ? "/Users/you/Library/Application Support/LeonidaMP/backgrounds"
+          : "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\backgrounds",
       skip_update_warning: state.skipUpdateWarning,
       save_protection: state.saveProtection,
       agent_access: state.agentAccess,
       developer: {
         ...state.developer,
         on: state.developer.on || state.agentAccess,
-        logs_dir: "C:\\Users\\you\\AppData\\Local\\VILauncher\\logs",
-        kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\VILauncher\\agent" : null,
+        logs_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\logs",
+        kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\agent" : null,
         tools: MOCK_DEV_TOOLS.map((tool) => ({
           ...tool,
           found: tool.found || state.devInstalls[tool.id] === "done",
@@ -463,7 +463,7 @@ function snapshot(): Snapshot {
     // ?offline previews an unplugged external drive holding the install and game folders.
     offline: new URLSearchParams(location.search).has("offline")
       ? [
-          { what: "install", path: "D:\\VILauncher", drive: "D:" },
+          { what: "install", path: "D:\\LeonidaMP", drive: "D:" },
           { what: "game", path: "D:\\Games\\VI", drive: "D:" },
         ]
       : [],
@@ -496,7 +496,7 @@ function snapshot(): Snapshot {
             ? "GitHub is limiting requests from your network right now. Try again in 37 min, or download the update from the releases page."
             : "The download did not match GitHub’s size and SHA-256 checksum.",
       restart_error: null,
-      releases: "https://github.com/dazacode/vilauncher/releases",
+      releases: "https://github.com/bardaexe/vilauncher/releases",
       self_update: true,
       got: update.got,
       total: update.state === "downloading" && update.got === 0 ? 0 : update.state === "available" ? 0 : UPDATE_BYTES,
@@ -703,11 +703,11 @@ async function act(a: Action): Promise<unknown> {
       return {
         title: `${a.repo}: mock report`,
         text: "## What happened\n\n## Log (mock)\n",
-        launcher_url: "https://github.com/dazacode/vilauncher/issues/new",
+        launcher_url: "https://github.com/bardaexe/vilauncher/issues/new",
         build_url: a.repo.split("/").length === 2 ? `https://github.com/${a.repo}/issues/new` : null,
       }
     case "diagnostic_summary":
-      return "VILauncher diagnostic summary\nLauncher: VILauncher (mock)\nProject: "
+      return "LeonidaMP diagnostic summary\nLauncher: LeonidaMP (mock)\nProject: "
         + `${a.repo}\nProject folder: ${a.repo.replace("/", "_")}\nCommit: not recorded\n`
         + "Switches:\n  none set\nGraphics:\n  not found\nMemory: not found\n"
         + "OS build: not recorded\nLog: no log yet\n"
@@ -721,7 +721,7 @@ async function act(a: Action): Promise<unknown> {
       return mockShare(a.repo, session, a.log && logReady, logReady)
     }
     case "bench_save_log":
-      return platform === "macos" ? "/Users/you/Library/Application Support/VILauncher/logs/share/session.log" : "C:\Users\you\AppData\Local\VILauncher\logs\share\session.log"
+      return platform === "macos" ? "/Users/you/Library/Application Support/LeonidaMP/logs/share/session.log" : "C:\Users\you\AppData\Local\LeonidaMP\logs\share\session.log"
     case "bench_community": {
       const index = SAMPLE.findIndex((s) => s.repo === a.repo)
       return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
@@ -845,9 +845,9 @@ async function act(a: Action): Promise<unknown> {
       state.job = { repo: a.repo, stage: "Setting the NVIDIA shader heap" }
       state.log = [
         "== Setting the NVIDIA shader heap",
-        "Setting the NVIDIA driver's shader heap for C:\\Users\\player\\AppData\\Local\\VILauncher\\target\\larp\\release\\larp.exe to 2048 MB (larp.exe nv-profile --mb 2048), through Windows' administrator prompt.",
+        "Setting the NVIDIA driver's shader heap for C:\\Users\\player\\AppData\\Local\\LeonidaMP\\target\\larp\\release\\larp.exe to 2048 MB (larp.exe nv-profile --mb 2048), through Windows' administrator prompt.",
         "nv-profile: shader heap for larp.exe is 2048 MiB (profile \"Larp (shader heap)\")",
-        "The NVIDIA shader heap for C:\\Users\\player\\AppData\\Local\\VILauncher\\target\\larp\\release\\larp.exe is set to 2048 MB.",
+        "The NVIDIA shader heap for C:\\Users\\player\\AppData\\Local\\LeonidaMP\\target\\larp\\release\\larp.exe is set to 2048 MB.",
       ]
       setTimeout(() => {
         state.job = { repo: a.repo, stage: "NVIDIA shader heap set" }
@@ -859,7 +859,7 @@ async function act(a: Action): Promise<unknown> {
       state.log = [
         "== Clearing the shader cache",
         "Fix and verify: The player asked to clear the shader cache. Deletes what is inside the project's cache folder and checks that it is empty; the next Play fills it again.",
-        "Cleared 182.4 MB from C:\\Users\\player\\AppData\\Local\\VILauncher\\cache\\victory and checked it is empty; the next Play fills it again.",
+        "Cleared 182.4 MB from C:\\Users\\player\\AppData\\Local\\LeonidaMP\\cache\\victory and checked it is empty; the next Play fills it again.",
         "Fixed and checked: Cleared 182.4 MB from the cache folder and checked it is empty.",
       ]
       setTimeout(() => {
@@ -929,7 +929,7 @@ async function act(a: Action): Promise<unknown> {
           id: "memory-stack",
           name: "Memory stack",
           summary: "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.",
-          warning: "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.",
+          warning: "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.",
           source: "https://github.com/skornuta/victory-memory-stack",
           source_url: "https://github.com/skornuta/victory-memory-stack/tree/85c86c17f7dd129350a815be92432293e9c6b409",
           guide_url: "https://github.com/skornuta/victory-memory-stack/blob/85c86c17f7dd129350a815be92432293e9c6b409/AGENTS.md",
@@ -1043,7 +1043,7 @@ async function act(a: Action): Promise<unknown> {
       mockAgentAnswer(a.id, a.approved, null)
       break
     case "install_agent_skill":
-      return "~/.claude/skills/vilauncher"
+      return "~/.claude/skills/leonidamp"
     case "open_dev_tool_page":
     case "dev_run":
       break
@@ -1377,10 +1377,10 @@ function mockAgentRun(repo: string) {
   Object.assign(r, { repo, running: true, events: [], pending: [] })
   const steps: (() => void)[] = [
     () => agentPush({ kind: "text", text: "I'll start with the launcher's status and the last job's log." }),
-    () => agentPush({ kind: "tool", name: "vilauncher.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
-    () => agentPush({ kind: "tool", name: "vilauncher.log", args: JSON.stringify({ repo }) }, { kind: "result", text: "error[E0425]: cannot find value `fps_cap` in this scope\n  --> src/render.rs:212:9", error: false }),
+    () => agentPush({ kind: "tool", name: "leonidamp.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
+    () => agentPush({ kind: "tool", name: "leonidamp.log", args: JSON.stringify({ repo }) }, { kind: "result", text: "error[E0425]: cannot find value `fps_cap` in this scope\n  --> src/render.rs:212:9", error: false }),
     () => agentPush({ kind: "text", text: "The build fails on a renamed field. A one-line change in src/render.rs fixes it." }),
-    () => agentPush({ kind: "tool", name: "Edit", args: JSON.stringify({ file_path: "src/render.rs" }) }, { kind: "tool", name: "vilauncher.patch_export", args: JSON.stringify({ repo, out: "fix-fps-cap.patch" }) }),
+    () => agentPush({ kind: "tool", name: "Edit", args: JSON.stringify({ file_path: "src/render.rs" }) }, { kind: "tool", name: "leonidamp.patch_export", args: JSON.stringify({ repo, out: "fix-fps-cap.patch" }) }),
     () => {
       const id = "mock-1"
       agentPush({

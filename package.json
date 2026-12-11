@@ -1,5 +1,5 @@
 {
-  "name": "vilauncher",
+  "name": "leonidamp",
   "private": true,
   "version": "2.5.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs",
     "test:ui": "vitest run",
     "ci:check": "node scripts/ci.mjs",
-    "agent": "node scripts/vilauncher-agent.mjs",
+    "agent": "node scripts/leonidamp-agent.mjs",
     "design:shots": "node scripts/design-snapshots.mjs"
   },
   "dependencies": {

@@ -21,7 +21,7 @@ pub fn delete_save(workspace: &Path, shared: Option<&Path>, source: &Path) -> io
         None => source.strip_prefix(&workspace).map_err(|_| {
             io::Error::new(
                 ErrorKind::InvalidInput,
-                msg_str!("The save is outside VILauncher’s workspace."),
+                msg_str!("The save is outside LeonidaMP’s workspace."),
             )
         })?,
     };
@@ -35,7 +35,7 @@ pub fn delete_save(workspace: &Path, shared: Option<&Path>, source: &Path) -> io
     if !(save_folder || checkpoint) || !source.is_dir() {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
-            msg_str!("This is not a VILauncher save folder."),
+            msg_str!("This is not a LeonidaMP save folder."),
         ));
     }
     let deleted = workspace.join("deleted-saves");
@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn backup_and_restore_keep_every_save() -> io::Result<()> {
         let root = std::env::temp_dir().join(format!(
-            "vilauncher-save-backups-{}-{}",
+            "leonidamp-save-backups-{}-{}",
             std::process::id(),
             now_nanos()?
         ));
@@ -672,7 +672,7 @@ mod tests {
     fn a_copied_save_takes_its_storage_along() -> io::Result<()> {
         // #413: larp reads a save only with the `storage` folder beside it.
         let root = std::env::temp_dir().join(format!(
-            "vilauncher-save-storage-{}-{}",
+            "leonidamp-save-storage-{}-{}",
             std::process::id(),
             now_nanos()?
         ));
@@ -725,7 +725,7 @@ mod tests {
     #[test]
     fn backup_preserves_active_profile_and_uses_shared_source() -> io::Result<()> {
         let root = std::env::temp_dir().join(format!(
-            "vilauncher-backup-{}-{}",
+            "leonidamp-backup-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -761,7 +761,7 @@ mod tests {
     #[test]
     fn deleting_a_checkpoint_preserves_its_contents_and_rejects_other_folders() -> io::Result<()> {
         let root =
-            std::env::temp_dir().join(format!("vilauncher-deleted-saves-{}", std::process::id()));
+            std::env::temp_dir().join(format!("leonidamp-deleted-saves-{}", std::process::id()));
         fs::create_dir(&root)?;
         let result = (|| {
             let checkpoint = root.join("checkpoints/Checkpoint - Example");
@@ -780,7 +780,7 @@ mod tests {
     #[test]
     fn deleting_a_shared_save_keeps_it_in_the_workspace() -> io::Result<()> {
         let root =
-            std::env::temp_dir().join(format!("vilauncher-shared-saves-{}", std::process::id()));
+            std::env::temp_dir().join(format!("leonidamp-shared-saves-{}", std::process::id()));
         let workspace = root.join("workspace");
         let shared = root.join("shared");
         fs::create_dir_all(&workspace)?;
@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn fresh_and_copied_profiles_preserve_original_and_checkpoint() -> io::Result<()> {
-        let root = std::env::temp_dir().join(format!("vilauncher-saves-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("leonidamp-saves-{}", std::process::id()));
         fs::create_dir(&root)?;
         let result = (|| {
             let project = root.join("project");

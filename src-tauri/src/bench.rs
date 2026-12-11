@@ -1,4 +1,4 @@
-//! The community benchmark (docs/COMMUNITY-BENCHMARK.md): one play session as a
+//! The community benchmark: one play session as a
 //! "bench-v1" payload the player can share as a GitHub issue, and the published
 //! aggregate of everyone's shared sessions, matched to this PC.
 //!
@@ -17,10 +17,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The benchmark's own repo: its issue form takes the payload, its Action keeps it.
-pub(crate) const BENCH_REPO: &str = "dazacode/vilauncher-bench";
+pub(crate) const BENCH_REPO: &str = "bardaexe/vilauncher-bench";
 /// The published aggregate, served by GitHub Pages (not raw.githubusercontent.com,
 /// whose anonymous limits are low).
-pub(crate) const AGGREGATE_URL: &str = "https://dazacode.github.io/vilauncher-bench/aggregate.json";
+pub(crate) const AGGREGATE_URL: &str = "https://bardaexe.github.io/vilauncher-bench/aggregate.json";
 /// The payload's schema version.
 pub(crate) const VERSION: u32 = 1;
 /// The aggregate is asked for again at most this often.

@@ -55,9 +55,9 @@ interface State {
   custom: CustomTheme[]
 }
 
-const KEY = "vilauncher.themes"
-const OLD_KEY = "vilauncher.theme"
-const PAWS_KEY = "vilauncher.paws"
+const KEY = "leonidamp.themes"
+const OLD_KEY = "leonidamp.theme"
+const PAWS_KEY = "leonidamp.paws"
 
 // --- Colour ------------------------------------------------------------------------------------
 

@@ -132,7 +132,7 @@
       },
       "settings": {
         "neverAsk": "Oturum paylaşmayı hiç sorma",
-        "neverAskHint": "Bir oturum bittiğinde VILauncher paylaşıp paylaşmayacağını sorabilir. Paylaşmak her zaman bir oturum raporunda senin tıklamandır; hiçbir şey kendiliğinden gönderilmez."
+        "neverAskHint": "Bir oturum bittiğinde LeonidaMP paylaşıp paylaşmayacağını sorabilir. Paylaşmak her zaman bir oturum raporunda senin tıklamandır; hiçbir şey kendiliğinden gönderilmez."
       },
       "community": {
         "title": "Seninkine benzer kartı olan oyuncular",
@@ -229,10 +229,10 @@
     "dialogs": {
       "found": {
         "tab": "Bu bilgisayarda",
-        "hint": "Zaten sahip olduğunuz derlemelerin olduğu bir klasör seçin, örneğin İndirilenler. VILauncher listesindeki projelerin derlemelerini iki klasör derinliğe kadar arar ve onları bulundukları yerde kullanır: hiçbir şey kopyalanmaz veya taşınmaz.",
+        "hint": "Zaten sahip olduğunuz derlemelerin olduğu bir klasör seçin, örneğin İndirilenler. LeonidaMP listesindeki projelerin derlemelerini iki klasör derinliğe kadar arar ve onları bulundukları yerde kullanır: hiçbir şey kopyalanmaz veya taşınmaz.",
         "scanning": "Derlemeler aranıyor…",
         "none": "Bu klasörde listedeki projelerin derlemesi yok.",
-        "inPlace": "İşaretli derlemeler bulundukları yerde kullanılır. Daha sonra birini kaldırırsanız yalnızca VILauncher'dan kalkar; klasör kalır.",
+        "inPlace": "İşaretli derlemeler bulundukları yerde kullanılır. Daha sonra birini kaldırırsanız yalnızca LeonidaMP'dan kalkar; klasör kalır.",
         "checkout": "Git checkout, henüz derlenmedi",
         "checkoutBuilt": "Derlemesiyle birlikte Git checkout",
         "program": "Program klasörü",
@@ -263,7 +263,7 @@
         "pickZip": "Derleme ZIP’i içe aktar",
         "hosts": "Bir Git deposu (GitHub, GitLab, Codeberg, Gitea veya kendi sunucun) ya da herkese açık bir indirme: bir ZIP, bir program veya kurulum dosyası, bir GitHub sürümü, Google Drive, Dropbox veya bir indirme manifesti.",
         "zipHint": "Bir Windows programı ve dosyalarını içeren bir ZIP. VIctory derlemeleri (victory.exe) senin oyun dosyalarınla başlar; diğer her şey kendi başına başlar.",
-        "trust": "VILauncher bu kodu senin bilgisayarında derler ve çalıştırır. Yalnızca güvendiğin kişilerin projelerini ekle: kötü amaçlı yazılım içeren sahte depolar var.",
+        "trust": "LeonidaMP bu kodu senin bilgisayarında derler ve çalıştırır. Yalnızca güvendiğin kişilerin projelerini ekle: kötü amaçlı yazılım içeren sahte depolar var.",
         "checking": "Bağlantı denetleniyor…",
         "download": "İndir ve ekle",
         "downloading": "İndiriliyor: {name}",
@@ -319,7 +319,7 @@
         "remove": "Listeden çıkar: {name}",
         "back": "Geri",
         "trust": {
-          "body": "Bunlardan bazıları hiç yüklenmedi. Yüklemek, her birinin kaynak kodunu indirir, derler ve hesabının izinleriyle bilgisayarında çalıştırır. VILauncher hiçbir projeyi incelemez veya ona kefil olmaz.",
+          "body": "Bunlardan bazıları hiç yüklenmedi. Yüklemek, her birinin kaynak kodunu indirir, derler ve hesabının izinleriyle bilgisayarında çalıştırır. LeonidaMP hiçbir projeyi incelemez veya ona kefil olmaz.",
           "accept": "Bu projelerin yazarlarına güveniyorum ve kodlarını derleyip çalıştırmak istiyorum."
         }
       },
@@ -336,15 +336,15 @@
         "titlePlay": "Oynamaya hazırlan",
         "titleInstall": "Yüklemeye hazırlan",
         "ready": "Her şey hazır.",
-        "needed": "Önce birkaç şey gerekiyor. VILauncher bunların çoğunu senin için kurabilir.",
+        "needed": "Önce birkaç şey gerekiyor. LeonidaMP bunların çoğunu senin için kurabilir.",
         "notNow": "Şimdi değil",
         "tools": {
           "title": "Derleme araçları",
           "checking": "Git, Rust ve C++ derleme araçları denetleniyor…",
           "ready": "Git, Rust ve C++ derleme araçları hazır.",
           "missing": "Eksik: {tools}. winget ile yüklenir; Windows izin ister.",
-          "missingMac": "Eksik: {tools}. VILauncher, Xcode Command Line Tools ve Rust’ı (rustup) yükler.",
-          "missingLinux": "Eksik: {tools}. VILauncher Rust’ı rustup ile kurar; Git ve bir C derleyicisi sistemin paket yöneticisinden gelir.",
+          "missingMac": "Eksik: {tools}. LeonidaMP, Xcode Command Line Tools ve Rust’ı (rustup) yükler.",
+          "missingLinux": "Eksik: {tools}. LeonidaMP Rust’ı rustup ile kurar; Git ve bir C derleyicisi sistemin paket yöneticisinden gelir.",
           "installing": "Yükleniyor"
         },
         "files": {
@@ -358,7 +358,7 @@
       },
       "presets": {
         "title": "Nasıl başlasın?",
-        "description": "Bir kez seç: VILauncher bu proje için hatırlar.",
+        "description": "Bir kez seç: LeonidaMP bu proje için hatırlar.",
         "current": "Geçerli ayarlar",
         "currentDetail": "Bu projenin argümanlarını ve anahtarlarını koru."
       },
@@ -388,7 +388,7 @@
         "checkpointExample": "ör. Intro bitti",
         "checkpointRule": "Harf, rakam, boşluk, kısa çizgi ve alt çizgi; en fazla 60.",
         "saveCheckpoint": "Geri yükleme noktasını kaydet",
-        "confirmDelete": "“{name}” silinsin mi? Dosyalar VILauncher’ın silinen kayıtlar klasörüne taşınır.",
+        "confirmDelete": "“{name}” silinsin mi? Dosyalar LeonidaMP’ın silinen kayıtlar klasörüne taşınır.",
         "deleteSave": "Kaydı sil",
         "keep": "Sakla",
         "deleted": "deleted-saves klasörüne taşındı",
@@ -402,13 +402,13 @@
       },
       "trust": {
         "title": "Bu projeye güveniyor musun?",
-        "body": "Yüklemek, bu projenin kaynak kodunu şuradan indirir: {source}. Ardından derler ve hesabının izinleriyle bilgisayarında çalıştırır. VILauncher hiçbir projeyi incelemez veya ona kefil olmaz.",
+        "body": "Yüklemek, bu projenin kaynak kodunu şuradan indirir: {source}. Ardından derler ve hesabının izinleriyle bilgisayarında çalıştırır. LeonidaMP hiçbir projeyi incelemez veya ona kefil olmaz.",
         "openSource": "Kaynak kodunu oku",
         "before": "Yüklemeden önce",
         "points": {
           "check": "Kastettiğin proje olduğundan emin ol: yazarı ve bağlantıyı duyurulduğu yerle karşılaştır.",
           "changes": "Yazar kodu istediği zaman değiştirebilir ve her güncelleme bu değişiklikleri getirir. Bugün güvendiğin bir proje yarın değişebilir.",
-          "fixes": "Yorumlarda veya issue’larda “düzeltme” diye paylaşılan bir programı ya da ZIP’i asla çalıştırma. VILauncher kaynaktan derler ve buna hiç ihtiyaç duymaz.",
+          "fixes": "Yorumlarda veya issue’larda “düzeltme” diye paylaşılan bir programı ya da ZIP’i asla çalıştırma. LeonidaMP kaynaktan derler ve buna hiç ihtiyaç duymaz.",
           "unsure": "Emin değilsen kodu oku veya yüklemeden önce başkalarının bildirmesini bekle."
         },
         "accept": "Bu projenin yazarına güveniyorum ve kodunu derleyip çalıştırmak istiyorum."
@@ -730,18 +730,18 @@
     "legal": {
       "notice": {
         "title": "Başlamadan önce",
-        "intro": "VILauncher bir proje yöneticisidir. Topluluk projelerini tek bir yerde toplar; onları indirir, derler ve başlatır, böylece bunları elle yapmak zorunda kalmazsın. Tek yaptığı budur.",
+        "intro": "LeonidaMP bir proje yöneticisidir. Topluluk projelerini tek bir yerde toplar; onları indirir, derler ve başlatır, böylece bunları elle yapmak zorunda kalmazsın. Tek yaptığı budur.",
         "points": {
-          "game": "<b>Oyunu sen sağlamalısın.</b> VILauncher hiçbir oyunu, oyun derlemesini, oyunun çalıştırılabilir dosyasını, oyun dosyalarını veya telif hakkıyla korunan başka bir oyun içeriğini içermez, indirmez, barındırmaz ve dağıtmaz. Yalnızca sahibi olduğun ve kendi bilgisayarındaki bir klasörden kendin sağladığın bir oyun kopyasıyla çalışır. Böyle bir kopya olmadan o oyunu gerektiren hiçbir projeyi çalıştıramaz.",
-          "responsibility": "<b>Olacaklardan sen sorumlusun.</b> Yönettiği projeler, başka kişilerin yaptığı üçüncü taraf yazılımlardır. VILauncher bunların kaynak kodunu yazarlarının yayımladığı yerden alır, derler ve senin isteğinle bilgisayarında çalıştırır. Hiçbir projeyi incelemez, onaylamaz veya garanti etmez. Neyi ekleyeceğine, yükleyeceğine, derleyeceğine ve çalıştıracağına yalnızca sen karar verirsin; bunun ve bilgisayarın, verilerin, hesapların ve başkalarının hakları dahil tüm sonuçlarının sorumluluğu yalnızca sana aittir. Buna, sağladığın oyun dosyalarını kullanma hakkına sahip olmak ve sana uygulanan yasalara, lisanslara ve koşullara uymak da dahildir.",
-          "code": "<b>Kod çalıştırma.</b> Bir projeyi derlemek, onun derleme betiklerini çalıştırır ve kodunu derler. Bir projeyi çalıştırmak, onun programını çalıştırır. İkisi de erişebildiğin dosyaları okuyabilir ve değiştirebilir, ağı ve donanımını kullanabilir. VILauncher bu uyarıları ilk depo veya ZIP içe aktarımından önce, bir güncellemeden önce ve bir yapay zekâ ajanının işlem yapmasına izin verilmeden önce gösterir. Bir uyarıyı kabul etmek senin kararın ve senin sorumluluğundur.",
-          "warranty": "<b>Garanti yok.</b> VILauncher özgür bir yazılımdır ve GNU General Public License sürüm 3’ün 15. ve 16. bölümlerinde belirtildiği gibi, açık veya örtük hiçbir garanti olmaksızın “olduğu gibi” sunulur. Yazarları ve katkıda bulunanlar, kullanımından veya yönettiği herhangi bir projenin kullanımından doğan hiçbir zarar veya kayıptan sorumlu değildir.",
-          "affiliation": "<b>Bağlantı yok.</b> VILauncher ve VIPortLive ekibi; Rockstar Games, Take-Two Interactive veya bu topluluk projelerinin hedeflediği oyunun yayıncısı dahil başka herhangi bir oyun yayıncısı ya da geliştiricisiyle bağlantılı değildir, onlar tarafından desteklenmez ve onlarla ilişkili değildir. Oyun adları, isimler ve markalar sahiplerine aittir. Proje adları ve açıklamaları yazarlarına aittir.",
-          "licence": "<b>Lisans ve fork’lar.</b> VILauncher, GNU General Public License sürüm 3 veya sonrası altında lisanslanmıştır (bkz. LICENSE). Bu lisans altında onu fork’layabilir, değiştirebilir ve yeniden dağıtabilirsin. Dağıttığın her sürüm GPL altında kalmalı, kaynak kodunu içermeli, telif hakkı ve lisans bildirimlerini korumalı, yazarları anmalı ve neyi değiştirdiğini belirtmelidir. Mandyhub’ın bir fork’udur ve Mandyhub’ın telif hakkı ile emeği geçenler bilgisi korunur.",
-          "takedowns": "<b>Kaldırmalar.</b> Bir proje kaldırıldığında VIPortLive onu işaretler ve VILauncher onu varsayılan olarak gizler. Oyuncu onu gösterebilir, ancak o zaman VIPortLive sayfası açılır ve proje başlatıcıdan yüklenemez veya güncellenemez. Oyuncunun önceden yüklediği bir kopya bilgisayarında kalır: listede görünmeye devam eder ve oynanabilir; başlatıcı artık deposunda güncelleme denetlemez ve oradan bir şey indirmez. VILauncher hiçbir projenin kodunu barındırmaz; bu yüzden kaldırma talepleri kodun bulunduğu barındırıcıya, liste için ise VIPortLive’a gönderilmelidir.",
-          "data": "<b>Verilerin.</b> Ayarlar, kayıtlar ve projeler bilgisayarında, README’de listelenen klasörlerde saklanır. VILauncher hiçbir yere kişisel veri göndermez. Sorun raporu düğmesi metni bilgisayarında oluşturur ve senin için bir GitHub issue sayfası açar; göndermeye sen karar verirsin ve önce okuyabilirsin. İsimler ve klasörlerin, sen görmeden önce raporlardan çıkarılır."
+          "game": "<b>Oyunu sen sağlamalısın.</b> LeonidaMP hiçbir oyunu, oyun derlemesini, oyunun çalıştırılabilir dosyasını, oyun dosyalarını veya telif hakkıyla korunan başka bir oyun içeriğini içermez, indirmez, barındırmaz ve dağıtmaz. Yalnızca sahibi olduğun ve kendi bilgisayarındaki bir klasörden kendin sağladığın bir oyun kopyasıyla çalışır. Böyle bir kopya olmadan o oyunu gerektiren hiçbir projeyi çalıştıramaz.",
+          "responsibility": "<b>Olacaklardan sen sorumlusun.</b> Yönettiği projeler, başka kişilerin yaptığı üçüncü taraf yazılımlardır. LeonidaMP bunların kaynak kodunu yazarlarının yayımladığı yerden alır, derler ve senin isteğinle bilgisayarında çalıştırır. Hiçbir projeyi incelemez, onaylamaz veya garanti etmez. Neyi ekleyeceğine, yükleyeceğine, derleyeceğine ve çalıştıracağına yalnızca sen karar verirsin; bunun ve bilgisayarın, verilerin, hesapların ve başkalarının hakları dahil tüm sonuçlarının sorumluluğu yalnızca sana aittir. Buna, sağladığın oyun dosyalarını kullanma hakkına sahip olmak ve sana uygulanan yasalara, lisanslara ve koşullara uymak da dahildir.",
+          "code": "<b>Kod çalıştırma.</b> Bir projeyi derlemek, onun derleme betiklerini çalıştırır ve kodunu derler. Bir projeyi çalıştırmak, onun programını çalıştırır. İkisi de erişebildiğin dosyaları okuyabilir ve değiştirebilir, ağı ve donanımını kullanabilir. LeonidaMP bu uyarıları ilk depo veya ZIP içe aktarımından önce, bir güncellemeden önce ve bir yapay zekâ ajanının işlem yapmasına izin verilmeden önce gösterir. Bir uyarıyı kabul etmek senin kararın ve senin sorumluluğundur.",
+          "warranty": "<b>Garanti yok.</b> LeonidaMP özgür bir yazılımdır ve GNU General Public License sürüm 3’ün 15. ve 16. bölümlerinde belirtildiği gibi, açık veya örtük hiçbir garanti olmaksızın “olduğu gibi” sunulur. Yazarları ve katkıda bulunanlar, kullanımından veya yönettiği herhangi bir projenin kullanımından doğan hiçbir zarar veya kayıptan sorumlu değildir.",
+          "affiliation": "<b>Bağlantı yok.</b> LeonidaMP ve VIPortLive ekibi; Rockstar Games, Take-Two Interactive veya bu topluluk projelerinin hedeflediği oyunun yayıncısı dahil başka herhangi bir oyun yayıncısı ya da geliştiricisiyle bağlantılı değildir, onlar tarafından desteklenmez ve onlarla ilişkili değildir. Oyun adları, isimler ve markalar sahiplerine aittir. Proje adları ve açıklamaları yazarlarına aittir.",
+          "licence": "<b>Lisans ve fork’lar.</b> LeonidaMP, GNU General Public License sürüm 3 veya sonrası altında lisanslanmıştır (bkz. LICENSE). Bu lisans altında onu fork’layabilir, değiştirebilir ve yeniden dağıtabilirsin. Dağıttığın her sürüm GPL altında kalmalı, kaynak kodunu içermeli, telif hakkı ve lisans bildirimlerini korumalı, yazarları anmalı ve neyi değiştirdiğini belirtmelidir. Mandyhub’ın bir fork’udur ve Mandyhub’ın telif hakkı ile emeği geçenler bilgisi korunur.",
+          "takedowns": "<b>Kaldırmalar.</b> Bir proje kaldırıldığında VIPortLive onu işaretler ve LeonidaMP onu varsayılan olarak gizler. Oyuncu onu gösterebilir, ancak o zaman VIPortLive sayfası açılır ve proje başlatıcıdan yüklenemez veya güncellenemez. Oyuncunun önceden yüklediği bir kopya bilgisayarında kalır: listede görünmeye devam eder ve oynanabilir; başlatıcı artık deposunda güncelleme denetlemez ve oradan bir şey indirmez. LeonidaMP hiçbir projenin kodunu barındırmaz; bu yüzden kaldırma talepleri kodun bulunduğu barındırıcıya, liste için ise VIPortLive’a gönderilmelidir.",
+          "data": "<b>Verilerin.</b> Ayarlar, kayıtlar ve projeler bilgisayarında, README’de listelenen klasörlerde saklanır. LeonidaMP hiçbir yere kişisel veri göndermez. Sorun raporu düğmesi metni bilgisayarında oluşturur ve senin için bir GitHub issue sayfası açar; göndermeye sen karar verirsin ve önce okuyabilirsin. İsimler ve klasörlerin, sen görmeden önce raporlardan çıkarılır."
         },
-        "closing": "VILauncher’ı kullanarak bu bildirimi okuduğunu ve kabul ettiğini onaylarsın.",
+        "closing": "LeonidaMP’ı kullanarak bu bildirimi okuduğunu ve kabul ettiğini onaylarsın.",
         "translationNote": "Bu çeviri yalnızca kolaylık sağlamak içindir. İngilizce bildirimden farklı olduğu durumlarda İngilizce bildirim geçerlidir.",
         "agree": "Anladım ve kabul ediyorum",
         "quit": "Çık"
@@ -751,12 +751,12 @@
         "accept": "Anladım ve bunun bilgisayarımda yapacaklarının sorumluluğunu alıyorum.",
         "importRepo": {
           "title": "Bu projeyi içe aktarmadan önce",
-          "body": "Bir depoyu içe aktarmak, onun kodunu indirir ve bu bilgisayarda çalıştırır. Derleme betikleri ve derlediği programlar erişebildiğin dosyaları okuyabilir ve değiştirebilir, ağı ve ekran kartını kullanabilir. VILauncher deponun oyun dosyalarını ve doğrulanmış proje listesini denetler, ancak bilinmeyen kodu güvenli hâle getiremez. Yalnızca güvendiğin depoları içe aktar ve yapabiliyorsan kodu oku.",
+          "body": "Bir depoyu içe aktarmak, onun kodunu indirir ve bu bilgisayarda çalıştırır. Derleme betikleri ve derlediği programlar erişebildiğin dosyaları okuyabilir ve değiştirebilir, ağı ve ekran kartını kullanabilir. LeonidaMP deponun oyun dosyalarını ve doğrulanmış proje listesini denetler, ancak bilinmeyen kodu güvenli hâle getiremez. Yalnızca güvendiğin depoları içe aktar ve yapabiliyorsan kodu oku.",
           "risks": {
             "build": "Derleme betiklerini çalıştırır ve kodu derler.",
             "download": "Daha fazla kod ve araç indirebilir.",
             "write": "Kullanıcı hesabının yazabildiği klasörlere yazabilir.",
-            "saves": "VILauncher’ın tuttuğu kayıtlar ayrıdır ve içe aktarma onlara dokunmaz, ancak projenin kendi kodu dokunabilir."
+            "saves": "LeonidaMP’ın tuttuğu kayıtlar ayrıdır ve içe aktarma onlara dokunmaz, ancak projenin kendi kodu dokunabilir."
           }
         },
         "agentAccess": {
@@ -876,9 +876,9 @@
         "subtitle": "Modlar: {preset} · {count}",
         "signInTitle": "Modlarla oynamak için giriş yapın",
         "signInBody": "{build}, {preset} ön ayarıyla oynanır. Vice Mods VI'a giriş yapın, sonra yeniden Oyna'ya basın.",
-        "alwaysAllow": "Vice Mods VI, VILauncher'dan bir derleme başlatmadan önce sorar. Bunu atlamak için Vice Mods VI › Ayarlar › Oyun kurulumları'nda VILauncher'dan her zaman izin ver seçeneğini açın.",
-        "ownSavesOneDrive": "Modlu oyun kendi kayıtlarını tutar, çünkü VILauncher klasörü OneDrive'da.",
-        "ownSavesLink": "Modlu oyun kendi kayıtlarını tutar, çünkü VILauncher klasörü bir klasör bağlantısından geçiyor.",
+        "alwaysAllow": "Vice Mods VI, LeonidaMP'dan bir derleme başlatmadan önce sorar. Bunu atlamak için Vice Mods VI › Ayarlar › Oyun kurulumları'nda LeonidaMP'dan her zaman izin ver seçeneğini açın.",
+        "ownSavesOneDrive": "Modlu oyun kendi kayıtlarını tutar, çünkü LeonidaMP klasörü OneDrive'da.",
+        "ownSavesLink": "Modlu oyun kendi kayıtlarını tutar, çünkü LeonidaMP klasörü bir klasör bağlantısından geçiyor.",
         "setup": {
           "title": "Derlemelerinizi modlarla oynayın",
           "body": "Vice Mods VI'da modları seçin, ön ayar olarak kaydedin ve her derlemenin hangi ön ayarla oynadığını burada seçin.",
@@ -899,8 +899,8 @@
         },
         "confirm": {
           "title": "Vice Mods VI kurulsun mu?",
-          "body": "VILauncher, Vice Mods VI {version} kurulum dosyasını ({size}) vicemods6.com'dan indirir, Vice Mods'un yayımladığı SHA-256 sağlama toplamıyla denetler ve sonra başlatır.",
-          "note": "Vice Mods VI'yı Vice Mods yapar, VILauncher değil. Kurulum dosyası imzalı değildir, bu yüzden Windows çalıştırmadan önce uyarabilir.",
+          "body": "LeonidaMP, Vice Mods VI {version} kurulum dosyasını ({size}) vicemods6.com'dan indirir, Vice Mods'un yayımladığı SHA-256 sağlama toplamıyla denetler ve sonra başlatır.",
+          "note": "Vice Mods VI'yı Vice Mods yapar, LeonidaMP değil. Kurulum dosyası imzalı değildir, bu yüzden Windows çalıştırmadan önce uyarabilir.",
           "install": "İndir ve kur",
           "page": "Bunun yerine indirme sayfasını aç"
         }
@@ -908,7 +908,7 @@
       "listError": {
         "source": "activity.wtf · proje listesi",
         "title": "Proje listesi gelmedi",
-        "body": "VILauncher, topluluk derlemelerinin listesini activity.wtf’ten okur. Bağlantını kontrol et, sonra tekrar dene."
+        "body": "LeonidaMP, topluluk derlemelerinin listesini activity.wtf’ten okur. Bağlantını kontrol et, sonra tekrar dene."
       },
       "loading": "Kütüphane yükleniyor",
       "badges": {
@@ -995,7 +995,7 @@
       "fix": "Onar ve doğrula",
       "updateDialog": {
         "title": "Bu proje güncellensin mi?",
-        "description": "Güncelleme bu derlemenin yerine geçer. Önceki derleme saklanır, böylece onu bir kez geri yükleyebilirsin; ancak projenin kaynak kodu değiştirilir. Proje klasöründeki commit edilmemiş değişiklikler, güncellemeden önce VILauncher’ın patches klasörüne yama dosyası olarak kaydedilir. Derleme birkaç dakika sürer. Kayıtlarına dokunulmaz.",
+        "description": "Güncelleme bu derlemenin yerine geçer. Önceki derleme saklanır, böylece onu bir kez geri yükleyebilirsin; ancak projenin kaynak kodu değiştirilir. Proje klasöründeki commit edilmemiş değişiklikler, güncellemeden önce LeonidaMP’ın patches klasörüne yama dosyası olarak kaydedilir. Derleme birkaç dakika sürer. Kayıtlarına dokunulmaz.",
         "dontShow": "Bunu bir daha gösterme"
       },
       "tabs": {
@@ -1050,7 +1050,7 @@
           "error": "Değişiklikler yüklenemedi. 15 dakika sonra tekrar dene."
         },
         "versionHidden": "Sürüm gizli",
-        "linkWarning": "Bu depoyu bağlantıyla ekledin. VILauncher onun kodunu bilgisayarında indirir, derler ve çalıştırır; bu yüzden yalnızca güvendiğin kişilerin depolarını tut.",
+        "linkWarning": "Bu depoyu bağlantıyla ekledin. LeonidaMP onun kodunu bilgisayarında indirir, derler ve çalıştırır; bu yüzden yalnızca güvendiğin kişilerin depolarını tut.",
         "about": "Hakkında",
         "descriptionHidden": "Proje açıklaması gizli.",
         "aboutZip": "Bir ZIP dosyasından içe aktardığın hazır derleme.",
@@ -1267,7 +1267,7 @@
         "fits": "Bu derleme için yapıldı: geçmişinde {base} var.",
         "notFit": "Bu derleme için yapılmadı: yamalar {base} temel alınarak hazırlanmış, bu da derlemenin geçmişinde yok; bu yüzden uygulanamazlar. <link>Nasıl uyarlanır</link>",
         "notFitNoGuide": "Bu derleme için yapılmadı: yamalar {base} temel alınarak hazırlanmış, bu da derlemenin geçmişinde yok; bu yüzden uygulanamazlar.",
-        "on": "Açık: proje vilauncher/{id} dalında.",
+        "on": "Açık: proje leonidamp/{id} dalında.",
         "switches": "Ayarladığı anahtarlar",
         "viewSource": "Kaynağı gör",
         "confirmTitle": "Açılsın mı: {name}?",
@@ -1451,7 +1451,7 @@
       },
       "pick": "Bir Xbox kayıt klasörü seç",
       "title": "Bir Xbox kayıt klasöründen içe aktar",
-      "description": "Bu derlemenin kaydına kopyalanacak yuvaları seç. VILauncher yalnızca seçtiğin klasörü okur. Hiçbir şey indirmez ve hiçbir şeyin şifresini çözmez.",
+      "description": "Bu derlemenin kaydına kopyalanacak yuvaları seç. LeonidaMP yalnızca seçtiğin klasörü okur. Hiçbir şey indirmez ve hiçbir şeyin şifresini çözmez.",
       "reading": "Klasör okunuyor",
       "empty": "Bu klasörde içe aktarılabilecek yuva yok.",
       "slots": "Yuvalar",
@@ -1469,7 +1469,7 @@
         "one": "{count} yuvayı içe aktar",
         "other": "{count} yuvayı içe aktar"
       },
-      "confirm": "VILauncher önce bu derlemenin şu anki kaydını “{backup}” yedeği olarak saklar. Onu istediğin zaman Yedekler’den geri getirebilirsin.",
+      "confirm": "LeonidaMP önce bu derlemenin şu anki kaydını “{backup}” yedeği olarak saklar. Onu istediğin zaman Yedekler’den geri getirebilirsin.",
       "confirmNone": "Bu derlemenin henüz kaydı yok, yani yedeklenecek bir şey yok.",
       "replacing": {
         "one": "Aynı adlı {count} yuvanın yerine yenisi gelecek.",
@@ -1490,7 +1490,7 @@
       },
       "transfer": {
         "title": "Başka bir başlatıcıdan içe aktar",
-        "description": "Başka bir başlatıcının kayıtlarını bu derlemenin kaydına kopyalar. VILauncher o başlatıcının klasörünü yalnızca okur, asla değiştirmez.",
+        "description": "Başka bir başlatıcının kayıtlarını bu derlemenin kaydına kopyalar. LeonidaMP o başlatıcının klasörünü yalnızca okur, asla değiştirmez.",
         "sources": "Kaydı olan başlatıcılar",
         "kinds": {
           "larp": "larp",
@@ -1525,7 +1525,7 @@
       "slotList": {
         "open": "Yuvalar",
         "title": "Bu kayıttaki yuvalar",
-        "description": "Oyunun listelediği kayıtlar. Yeniden adlandırma yalnızca oyunun gösterdiği adı değiştirir. VILauncher önce bu derlemenin kaydını yedekler.",
+        "description": "Oyunun listelediği kayıtlar. Yeniden adlandırma yalnızca oyunun gösterdiği adı değiştirir. LeonidaMP önce bu derlemenin kaydını yedekler.",
         "empty": "Henüz yuva yok. Oyun kaydettiğinde burada görünürler.",
         "rename": "Yeniden adlandır",
         "name": "Yuva adı",
@@ -1538,7 +1538,7 @@
       "backups": {
         "title": "Kayıt yedekleri",
         "description": "Bu derlemenin kaydının, bir içe aktarma ya da geri yükleme onun yerine geçmeden önce alınan kopyaları.",
-        "empty": "Henüz yedek yok. VILauncher, bu derlemenin kaydının yerine bir şey geçmeden önce bir yedek alır.",
+        "empty": "Henüz yedek yok. LeonidaMP, bu derlemenin kaydının yerine bir şey geçmeden önce bir yedek alır.",
         "confirm": "“{name}” bu derlemenin kaydı olarak geri getirilsin mi? Şu anki kaydın önce yedek olarak saklanır.",
         "restored": "Yedek geri yüklendi"
       }
@@ -1570,7 +1570,7 @@
         "showShots": "{count} ekran görüntüsünü göster",
         "hideShots": "Ekran görüntülerini gizle",
         "shuffle": "Her açılışta karıştır",
-        "shuffleHint": "VILauncher her başladığında bunlardan birini rastgele seçer.",
+        "shuffleHint": "LeonidaMP her başladığında bunlardan birini rastgele seçer.",
         "shuffleLabel": "Kütüphane arka planını her açılışta karıştır",
         "title": "Görünüm",
         "description": "Varsayılan koyu temadır. Kendine ait en fazla üç görünüm oluştur ve bir kodla paylaş. Görünümlerin bu bilgisayarda saklanır.",
@@ -1608,7 +1608,7 @@
         "importHint": "Birinin sana gönderdiği paylaşım kodunu yapıştır.",
         "importButton": "İçe aktar",
         "imported": "Eklendi: “{name}”.",
-        "importBad": "Bu bir VILauncher görünüm kodu değil.",
+        "importBad": "Bu bir LeonidaMP görünüm kodu değil.",
         "importFull": "Zaten kendine ait üç görünümün var. Önce birini sil."
       },
       "language": {
@@ -1626,7 +1626,7 @@
       },
       "gameFiles": {
         "title": "Oyun dosyaları",
-        "description": "Kendi oyun kopyandaki game_scarlett_master.exe dosyasını içeren klasör. VILauncher hiçbir zaman oyun dosyası indirmez.",
+        "description": "Kendi oyun kopyandaki game_scarlett_master.exe dosyasını içeren klasör. LeonidaMP hiçbir zaman oyun dosyası indirmez.",
         "folder": "Klasör",
         "placeholder": "Klasörün yolunu yapıştır",
         "label": "Oyun klasörü",
@@ -1782,20 +1782,20 @@
           "kit": "Ajan kiti",
           "kitHint": "Ajan aracı, MCP sunucusu, komut satırı ve kılavuz, güncel tutulur.",
           "connect": "Bir ajan bağla",
-          "connectHint": "VILauncher'ın araçlarını ajana ekleyen komutu kopyalar. Bir terminalde çalıştır.",
+          "connectHint": "LeonidaMP'ın araçlarını ajana ekleyen komutu kopyalar. Bir terminalde çalıştır.",
           "copyClaude": "Claude Code",
           "copyCodex": "Codex",
           "copyJson": "MCP JSON",
           "copied": "Kopyalandı",
           "skill": "Claude Code becerisi",
-          "skillHint": "Claude Code'a başlatıcının araçlarını, güvenlik kurallarını ve derlemelerde nasıl hata ayıklanacağını öğretir. Yükle, onu ana klasöründeki .claude/skills/vilauncher klasörüne kopyalar ve yalnızca o klasörü değiştirir.",
+          "skillHint": "Claude Code'a başlatıcının araçlarını, güvenlik kurallarını ve derlemelerde nasıl hata ayıklanacağını öğretir. Yükle, onu ana klasöründeki .claude/skills/leonidamp klasörüne kopyalar ve yalnızca o klasörü değiştirir.",
           "installSkill": "Beceriyi yükle",
           "skillInstalled": "Beceri {path} konumuna yüklendi. Claude Code onu bir sonraki oturumundan itibaren kullanır."
         },
         "runner": {
           "title": "Ajan çalıştırıcı",
           "on": "Buradan bir ajan çalıştır",
-          "onHint": "Bir projedeki sorunu anlat; bir ajan VILauncher'ın araçlarıyla projenin klonunda onun üzerinde çalışır. Bir şeyi değiştiren her adım burada onaylamanı bekler.",
+          "onHint": "Bir projedeki sorunu anlat; bir ajan LeonidaMP'ın araçlarıyla projenin klonunda onun üzerinde çalışır. Bir şeyi değiştiren her adım burada onaylamanı bekler.",
           "needsAccess": "Önce Yapay zekâ ajanları bölümünde Yapay zekâ ajanlarının derlemeleri değiştirmesine izin ver'i aç.",
           "agent": "Ajan",
           "agentHint": "Bu bilgisayarda yüklü komut satırı ajanları. Ajan kendi hesabını ve oturumunu kullanır.",
@@ -1860,7 +1860,7 @@
           "error": "Hata",
           "row": "{scenario}, {when}",
           "folder": "Kararlar klasörü",
-          "folderHint": "Her çalıştırmanın kararı JSON olarak, proje başına en yeni 50 tane. Kendi senaryoların başlatıcının klasöründeki bir harness klasörüne ya da bir projedeki .vilauncher/harness.json dosyasına gider.",
+          "folderHint": "Her çalıştırmanın kararı JSON olarak, proje başına en yeni 50 tane. Kendi senaryoların başlatıcının klasöründeki bir harness klasörüne ya da bir projedeki .leonidamp/harness.json dosyasına gider.",
           "skipped": "Atlandı: {problem}",
           "scenarios": {
             "boot": "60 saniye sonra hâlâ çalışıyor, çökme yok.",
@@ -1991,14 +1991,14 @@
         "license": "GNU General Public License v3 ya da sonraki sürümleri altında özgür yazılım. Orijinalin yeniden tasarımı ellion369’a; kayıt seçici, geri yükleme noktaları, ön ayarlar ve derleme takibi TheGameOnAddict’e aittir.",
         "source": "Kaynak kodu",
         "legal": "Yasal bildirim",
-        "legalHint": "Oyunun kendi kopyasını sen sağlarsın; yüklediğin, derlediğin ve çalıştırdığın şeylerden sen sorumlusun. VILauncher yalnızca projeleri yönetir.",
-        "support": "VILauncher’ı destekle",
-        "supportHint": "Üniversitede okuyorum, param kısıtlı ve VILauncher’ı boş zamanımda ücretsiz geliştiriyorum. İşine yarıyorsa bir dolar bile yeter."
+        "legalHint": "Oyunun kendi kopyasını sen sağlarsın; yüklediğin, derlediğin ve çalıştırdığın şeylerden sen sorumlusun. LeonidaMP yalnızca projeleri yönetir.",
+        "support": "LeonidaMP’ı destekle",
+        "supportHint": "Üniversitede okuyorum, param kısıtlı ve LeonidaMP’ı boş zamanımda ücretsiz geliştiriyorum. İşine yarıyorsa bir dolar bile yeter."
       },
       "disk": {
         "title": "Disk alanı",
-        "description": "VILauncher’ın bu bilgisayarda tuttukları, en büyükten başlayarak. Yüklemediğin projeler yer kaplamaz ve listelenmez. Kayıtlar her zaman saklanır. Bir shader önbelleğini temizlemek, yeniden oluşturulurken bir sonraki Oyna’yı yavaşlatır.",
-        "total": "VILauncher’ın kullandığı alan: {size}",
+        "description": "LeonidaMP’ın bu bilgisayarda tuttukları, en büyükten başlayarak. Yüklemediğin projeler yer kaplamaz ve listelenmez. Kayıtlar her zaman saklanır. Bir shader önbelleğini temizlemek, yeniden oluşturulurken bir sonraki Oyna’yı yavaşlatır.",
+        "total": "LeonidaMP’ın kullandığı alan: {size}",
         "measuring": "Ölçülüyor…",
         "free": "Sürücüde boş alan: {free}.",
         "freeable": "Önceki derlemeleri ve shader önbelleklerini temizleyerek {size} boşaltabilirsin.",
@@ -2069,7 +2069,7 @@
         "vram": "Video belleği (GB)"
       },
       "support": {
-        "title": "VILauncher’ı beğendin mi?",
+        "title": "LeonidaMP’ı beğendin mi?",
         "open": "Bana bir kahve ısmarla",
         "never": "Bir daha gösterme"
       },
@@ -2138,7 +2138,7 @@
         "restore": "Önceki boyut"
       },
       "update": {
-        "out": "VILauncher {tag} çıktı",
+        "out": "LeonidaMP {tag} çıktı",
         "outHint": "Şimdi güncelle ya da daha sonra kenar çubuğundan güncelle.",
         "notes": "Sürüm notları",
         "downloading": "İndiriliyor: {tag}",
@@ -2212,7 +2212,7 @@
     "VIPortLive team": "VIPortLive ekibi",
     "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Sistemin paket yöneticisiyle Git’i ve bir C derleyicisini yükle, ardından tekrar Onar ve doğrula’ya bas: Debian ve Ubuntu’da `sudo apt install git build-essential curl`, Fedora’da `sudo dnf install git gcc curl`, Arch’ta `sudo pacman -S git base-devel curl`.",
     "No project was chosen.": "Hiçbir proje seçilmedi.",
-    "It is not installed by VILauncher.": "VILauncher tarafından yüklenmedi.",
+    "It is not installed by LeonidaMP.": "LeonidaMP tarafından yüklenmedi.",
     "There is no update for it.": "Bunun için güncelleme yok.",
     "It has no shaders to warm up.": "Hazırlanacak shader yok.",
     "It is already installed.": "Zaten yüklü.",
@@ -2376,7 +2376,7 @@
     "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off.": "Proje şu anda {branch} dalında değil, bu yüzden eklenti açık kalıyor. Kapatmak için projeyi yeniden {branch} dalına geçir.",
     "There is no add-on {id}.": "{id} adlı eklenti yok.",
     "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Bu projeyi güncellemeden önce şunları kapat: {addons}. Güncelleme kodunu sıfırlar ve eklentinin yamaları kaybolur.",
-    "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Bunu açmak, bellek yığınının yamalarını bu projenin vilauncher/memory-stack dalına commit eder ve projeyi o dala geçirir. Yalnızca proje yığının temeline (e94251a) yakınsa uygulanır. Daha fazla ilerlemiş fork’lar yamaları almaz: başlatıcı bunu söyler ve hiçbir şeyi değiştirmez. Açtıktan sonraki ilk çalıştırma shader’ları yeniden oluşturur (dakikalarca eksik çizimler). Kapatmak projeyi kendi dalına geri döndürür.",
+    "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Bunu açmak, bellek yığınının yamalarını bu projenin leonidamp/memory-stack dalına commit eder ve projeyi o dala geçirir. Yalnızca proje yığının temeline (e94251a) yakınsa uygulanır. Daha fazla ilerlemiş fork’lar yamaları almaz: başlatıcı bunu söyler ve hiçbir şeyi değiştirmez. Açtıktan sonraki ilk çalıştırma shader’ları yeniden oluşturur (dakikalarca eksik çizimler). Kapatmak projeyi kendi dalına geri döndürür.",
     "{source} has no commit {commit}: {error}": "{source} içinde {commit} commit’i yok: {error}",
     "{warning} Confirm to turn it on.": "{warning} Açmak için onayla.",
     "Choose a CrossOver bottle in Settings.": "Ayarlar’da bir CrossOver şişesi seç.",
@@ -2538,7 +2538,7 @@
     "Choose a folder, not a link or a file.": "Bağlantı ya da dosya değil, bir klasör seç.",
     "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Bu klasörde Xbox kaydı bulunamadı. containers.index dosyasını içeren klasörü seç.",
     "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Bu klasörde birden fazla Xbox profilinin kayıtları var. Klasörlerinden birini seç.",
-    "This Xbox save folder uses a format VILauncher can't read.": "Bu Xbox kayıt klasörü VILauncher’ın okuyamadığı bir biçimde.",
+    "This Xbox save folder uses a format LeonidaMP can't read.": "Bu Xbox kayıt klasörü LeonidaMP’ın okuyamadığı bir biçimde.",
     "The Xbox save folder changed while it was being read.": "Xbox kayıt klasörü okunurken değişti.",
     "The save backups folder is redirected.": "Kayıt yedekleri klasörü yönlendirilmiş.",
     "This save backup is missing.": "Bu kayıt yedeği bulunamadı.",
@@ -2644,8 +2644,8 @@
     "Updating the build found on this PC": "Bu bilgisayarda bulunan derleme güncelleniyor",
     "Its latest release has no download for this PC, so the build found on this PC was not updated.": "En son sürümünde bu bilgisayar için bir indirme yok, bu yüzden bu bilgisayarda bulunan derleme güncellenmedi.",
     "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "En son sürümü bir ZIP değil, bu yüzden bu bilgisayarda bulunan derlemenin üzerine açılamaz. Bunun yerine sürüm sayfasından indirin.",
-    "The save is outside VILauncher’s workspace.": "Kayıt, VILauncher çalışma alanının dışında.",
-    "This is not a VILauncher save folder.": "Bu bir VILauncher kayıt klasörü değil.",
+    "The save is outside LeonidaMP’s workspace.": "Kayıt, LeonidaMP çalışma alanının dışında.",
+    "This is not a LeonidaMP save folder.": "Bu bir LeonidaMP kayıt klasörü değil.",
     "The deleted saves folder is redirected.": "Silinen kayıtlar klasörü başka bir yere yönlendirilmiş.",
     "Unsupported entry in save folder": "Kayıt klasöründe desteklenmeyen öğe",
     "The selected save is empty or missing": "Seçilen kayıt boş ya da eksik",
@@ -2687,7 +2687,7 @@
     "The download did not match GitHub’s size and SHA-256 checksum.": "İndirilen dosya, GitHub’ın bildirdiği boyut ve SHA-256 sağlama toplamıyla eşleşmedi.",
     "Could not open the downloaded update: {error}": "İndirilen güncelleme açılamadı: {error}",
     "The downloaded update changed on disk. Check for updates and download it again.": "İndirilen güncelleme diskte değişmiş. Güncellemeleri denetle ve yeniden indir.",
-    "Could not stage the update beside VILauncher: {error}": "Güncelleme VILauncher’ın yanına hazırlanamadı: {error}",
+    "Could not stage the update beside LeonidaMP: {error}": "Güncelleme LeonidaMP’ın yanına hazırlanamadı: {error}",
     "Could not save the staged update: {error}": "Hazırlanan güncelleme kaydedilemedi: {error}",
     "Could not remove the previous update backup: {error}": "Önceki güncelleme yedeği kaldırılamadı: {error}",
     "Could not move the running launcher aside: {error}": "Çalışan başlatıcı kenara taşınamadı: {error}",

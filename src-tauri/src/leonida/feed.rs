@@ -119,7 +119,7 @@ impl Product {
     fn file_name(self, version: &str) -> String {
         match self {
             Product::Build(channel) => format!("leonida-{}-{version}.zip", channel.id()),
-            Product::Launcher => format!("StateOfLeonida-{version}.exe"),
+            Product::Launcher => format!("LeonidaMP-{version}.exe"),
         }
     }
 
@@ -667,7 +667,7 @@ mod tests {
         let pair = keys();
         let payload = serde_json::json!({
             "schema": 2, "product": "launcher", "version": "3.0.1", "serial": 3,
-            "file": "StateOfLeonida-3.0.1.exe", "size": 5, "digest": format!("sha256:{}", "00".repeat(32)),
+            "file": "LeonidaMP-3.0.1.exe", "size": 5, "digest": format!("sha256:{}", "00".repeat(32)),
             "expires": NOW + 1
         });
         let release = verify(
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(release.channel, None);
         assert_eq!(
             release.url,
-            "https://updates.example.com/leonida/Launcher/StateOfLeonida-3.0.1.exe"
+            "https://updates.example.com/leonida/Launcher/LeonidaMP-3.0.1.exe"
         );
     }
 

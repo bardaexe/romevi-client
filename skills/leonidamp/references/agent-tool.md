@@ -1,8 +1,8 @@
 # The agent tool
 
 ```sh
-node <kit>/vilauncher-agent.mjs <command> [arguments] [--json]
-node scripts/vilauncher-agent.mjs <command> ...   # from a VILauncher source checkout (or pnpm agent)
+node <kit>/leonidamp-agent.mjs <command> [arguments] [--json]
+node scripts/leonidamp-agent.mjs <command> ...   # from a LeonidaMP source checkout (or pnpm agent)
 ```
 
 Node.js 22 or later, no dependencies. From the kit it finds the launcher's program in

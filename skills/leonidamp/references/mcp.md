@@ -1,6 +1,6 @@
 # The MCP server
 
-`<kit>/vilauncher-mcp.mjs` is an MCP server over stdio (newline-delimited JSON-RPC). Each tool
+`<kit>/leonidamp-mcp.mjs` is an MCP server over stdio (newline-delimited JSON-RPC). Each tool
 runs one agent-tool command with `--json`, under the agent tool's rules.
 
 ## Tools
@@ -36,8 +36,8 @@ Settings › Developer › AI agents › Connect an agent copies these with the 
 
 | Client | How |
 | --- | --- |
-| Claude Code | `claude mcp add --transport stdio vilauncher -- node <kit>/vilauncher-mcp.mjs` |
-| Codex CLI | `codex mcp add vilauncher -- node <kit>/vilauncher-mcp.mjs` |
+| Claude Code | `claude mcp add --transport stdio leonidamp -- node <kit>/leonidamp-mcp.mjs` |
+| Codex CLI | `codex mcp add leonidamp -- node <kit>/leonidamp-mcp.mjs` |
 | Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` |
 | Gemini CLI | `.gemini/settings.json` (project) or `~/.gemini/settings.json` |
 
@@ -46,7 +46,7 @@ JSON for Cursor, Gemini and other clients:
 ```json
 {
   "mcpServers": {
-    "vilauncher": { "command": "node", "args": ["<kit>/vilauncher-mcp.mjs"] }
+    "leonidamp": { "command": "node", "args": ["<kit>/leonidamp-mcp.mjs"] }
   }
 }
 ```
@@ -55,6 +55,6 @@ In JSON on Windows, write the path with `/` or `\\`.
 
 ## When the server is missing
 
-If no `vilauncher` tools are in your list, the player has not registered it. Offer the
+If no `leonidamp` tools are in your list, the player has not registered it. Offer the
 command above, or fall back to the CLI and then the agent tool. If the kit folder does not
 exist, Developer mode is off: ask the player to turn it on (Settings › Developer).

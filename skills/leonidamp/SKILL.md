@@ -1,11 +1,11 @@
 ---
-name: vilauncher
-description: Work with VILauncher, the launcher for community VIctory-based game builds, and the projects it installs. Use when the user mentions VILauncher, a launcher project or build (install, update, play, Fix and verify, Run in console), a VIctory or VIctory-NVIDIA fork such as blackbebecomp, a build that fails, crashes, runs slowly or will not start on Windows, macOS or Linux, its logs or crash dumps, patching a project in repos/<slug>, or working on the VILauncher source itself.
+name: leonidamp
+description: Work with LeonidaMP, the launcher for community VIctory-based game builds, and the projects it installs. Use when the user mentions LeonidaMP, a launcher project or build (install, update, play, Fix and verify, Run in console), a VIctory or VIctory-NVIDIA fork such as blackbebecomp, a build that fails, crashes, runs slowly or will not start on Windows, macOS or Linux, its logs or crash dumps, patching a project in repos/<slug>, or working on the LeonidaMP source itself.
 ---
 
-# VILauncher
+# LeonidaMP
 
-VILauncher installs, builds, updates and plays community projects built on VIctory. Each
+LeonidaMP installs, builds, updates and plays community projects built on VIctory. Each
 project is a Git clone in `<workspace>/repos/<slug>` that the launcher builds with Cargo.
 Developer mode (Settings › Developer) adds logs, diagnostics builds, Run in console, an agent
 kit and this skill.
@@ -17,21 +17,21 @@ responsibility, so they decide.
 
 Use the first one that is available:
 
-1. **MCP server `vilauncher`** (tools such as `status`, `log`, `game_logs`, `patch_export`,
+1. **MCP server `leonidamp`** (tools such as `status`, `log`, `game_logs`, `patch_export`,
    `patch_apply`, `fix`, `test`, `deps`, `dev_run`, `run_log`). If its tools are in your tool
    list, use them. See `references/mcp.md`.
-2. **The launcher's CLI**: `VILauncher cli <command> [--json]`, or `vilauncher <command>` from
+2. **The launcher's CLI**: `LeonidaMP cli <command> [--json]`, or `leonidamp <command>` from
    the agent kit's shim. Covers install, update, play, fix, dev-run and settings. See
    `references/cli.md`.
-3. **The agent tool**: `node <kit>/vilauncher-agent.mjs <command> [--json]` (from a source
-   checkout: `node scripts/vilauncher-agent.mjs`). Has what the CLI lacks: patch export and
+3. **The agent tool**: `node <kit>/leonidamp-agent.mjs <command> [--json]` (from a source
+   checkout: `node scripts/leonidamp-agent.mjs`). Has what the CLI lacks: patch export and
    apply, game logs, reports, project tests, console run logs. See `references/agent-tool.md`.
 
-`<kit>` is `<workspace>/agent/`. The workspace is `%LOCALAPPDATA%\VILauncher` on Windows,
-`~/Library/Application Support/VILauncher` on macOS, `~/.local/share/VILauncher` on Linux,
+`<kit>` is `<workspace>/agent/`. The workspace is `%LOCALAPPDATA%\LeonidaMP` on Windows,
+`~/Library/Application Support/LeonidaMP` on macOS, `~/.local/share/LeonidaMP` on Linux,
 unless the player moved it (`status` shows where it is).
 
-When `VILAUNCHER_APPROVALS` is set (the launcher's agent runner started you), the changing
+When `LEONIDAMP_APPROVALS` is set (the launcher's agent runner started you), the changing
 tools wait for the player to approve them in the launcher's window. See
 `references/agent-runner.md`.
 
@@ -67,7 +67,7 @@ Cargo inside `repos/<slug>` with the launcher's own target folder. Use the tools
 2. **Reproduce.** Ask the player what happened. Prefer Run in console (`dev_run`) over Play:
    it keeps the whole output and saves the exact command as a script. For more output, ask
    the player to turn on Diagnostics builds and Verbose builds, or run
-   `vilauncher set diagnostics_builds true`, then update.
+   `leonidamp set diagnostics_builds true`, then update.
 3. **Read logs.** In this order: the job log (`log`), the console run (`run_log`), the game's
    logs (`game_logs`: VIctory's `play-*.log` and `crashes.log`), then the PC (`deps`).
    Quote the lines that matter; do not dump whole logs on the player.
@@ -83,7 +83,7 @@ Cargo inside `repos/<slug>` with the launcher's own target folder. Use the tools
    compare the logs with step 3. See `references/harness.md`.
 8. **Report upstream.** `report <repo> --out <file>` writes a scrubbed Markdown report. Read
    it, then help the player open an issue or pull request on the *project's* repository.
-   Launcher bugs go to VILauncher.
+   Launcher bugs go to LeonidaMP.
 
 Details and variations: `references/workflows.md`.
 
@@ -109,7 +109,7 @@ known problems (3-6 fps open world, video memory over budget, ray tracing losing
 a 20-minute shader warm, a leftover windowless process) and how to add it to the launcher are
 in `references/projects.md`.
 
-## Working on VILauncher itself
+## Working on LeonidaMP itself
 
 If the task is the launcher's own source (Tauri 2, Rust, React), read the repository's
 `CLAUDE.md` first and `references/launcher-internals.md`: the layout, `scripts/ci.mjs`, the
@@ -119,7 +119,7 @@ three systems, and the translation rules (every UI string in all ten languages).
 
 | File | Read it for |
 | --- | --- |
-| `references/cli.md` | `VILauncher cli` commands, flags and exit codes |
+| `references/cli.md` | `LeonidaMP cli` commands, flags and exit codes |
 | `references/agent-tool.md` | The agent tool's commands and safety rules |
 | `references/mcp.md` | The MCP server's tools and how to register it per client |
 | `references/workflows.md` | Step-by-step flows: crash, build failure, slow game, patch, report |
@@ -130,4 +130,4 @@ three systems, and the translation rules (every UI string in all ten languages).
 | `references/agent-runner.md` | Running inside the launcher's agent runner, and its approvals |
 
 The full guide is `DEVELOPER.md` in the agent kit (and `docs/DEVELOPER.md` in the
-VILauncher repository).
+LeonidaMP repository).

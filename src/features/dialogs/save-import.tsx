@@ -44,7 +44,7 @@ export function nameOfId(id: string): string {
 
 /**
  * The slots of an Xbox save folder the player chose, to copy into this build's save. The
- * confirm step names the backup VILauncher makes first; the toast after offers Restore.
+ * confirm step names the backup LeonidaMP makes first; the toast after offers Restore.
  */
 export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClose }: { repo: string; folder: string; hasSave: boolean; eyebrow?: string; onBack(): void; onClose(): void }) {
   const t = useT()

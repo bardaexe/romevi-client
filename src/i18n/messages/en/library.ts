@@ -81,9 +81,9 @@ export default {
     subtitle: "Mods: {preset} · {count}",
     signInTitle: "Sign in to play with mods",
     signInBody: "{build} plays with the {preset} preset. Sign in to Vice Mods VI, then press Play again.",
-    alwaysAllow: "Vice Mods VI asks before it starts a build from VILauncher. To skip that, turn on Always allow from VILauncher in Vice Mods VI › Settings › Game installs.",
-    ownSavesOneDrive: "Modded play keeps its own saves because VILauncher's folder is in OneDrive.",
-    ownSavesLink: "Modded play keeps its own saves because VILauncher's folder goes through a folder link.",
+    alwaysAllow: "Vice Mods VI asks before it starts a build from LeonidaMP. To skip that, turn on Always allow from LeonidaMP in Vice Mods VI › Settings › Game installs.",
+    ownSavesOneDrive: "Modded play keeps its own saves because LeonidaMP's folder is in OneDrive.",
+    ownSavesLink: "Modded play keeps its own saves because LeonidaMP's folder goes through a folder link.",
     setup: {
       title: "Play your builds with mods",
       body: "Pick mods in Vice Mods VI, save them as a preset, and choose the preset each build plays here.",
@@ -104,8 +104,8 @@ export default {
     },
     confirm: {
       title: "Install Vice Mods VI?",
-      body: "VILauncher downloads the Vice Mods VI {version} setup ({size}) from vicemods6.com, checks it against the SHA-256 checksum Vice Mods publishes, then starts it.",
-      note: "Vice Mods VI is made by Vice Mods, not by VILauncher. Its setup isn't signed, so Windows may warn you before it runs.",
+      body: "LeonidaMP downloads the Vice Mods VI {version} setup ({size}) from vicemods6.com, checks it against the SHA-256 checksum Vice Mods publishes, then starts it.",
+      note: "Vice Mods VI is made by Vice Mods, not by LeonidaMP. Its setup isn't signed, so Windows may warn you before it runs.",
       install: "Download and install",
       page: "Open the download page instead",
     },
@@ -114,7 +114,7 @@ export default {
   listError: {
     source: "activity.wtf · project list",
     title: "The project list didn't arrive",
-    body: "VILauncher reads the list of community builds from activity.wtf. Check your connection, then try again.",
+    body: "LeonidaMP reads the list of community builds from activity.wtf. Check your connection, then try again.",
   },
   loading: "Loading the library",
   badges: {
@@ -207,7 +207,7 @@ export default {
   updateDialog: {
     title: "Update this project?",
     description:
-      "Updating replaces this build. The previous build is kept, so you can restore it once, but the project's source is replaced. Uncommitted changes in the project folder are saved as a patch file in VILauncher's patches folder before the update. The build takes several minutes. Your saves are not touched.",
+      "Updating replaces this build. The previous build is kept, so you can restore it once, but the project's source is replaced. Uncommitted changes in the project folder are saved as a patch file in LeonidaMP's patches folder before the update. The build takes several minutes. Your saves are not touched.",
     dontShow: "Don't show this again",
   },
   tabs: {
@@ -259,7 +259,7 @@ export default {
       "error": "Could not load changes. Try again in 15 minutes."
     },
     versionHidden: "Version hidden",
-    linkWarning: "You added this repo by link. VILauncher downloads, builds and runs its code on your PC, so keep only repos from people you trust.",
+    linkWarning: "You added this repo by link. LeonidaMP downloads, builds and runs its code on your PC, so keep only repos from people you trust.",
     about: "About",
     descriptionHidden: "Project description hidden.",
     aboutZip: "A prebuilt build you imported from a ZIP.",
@@ -480,7 +480,7 @@ export default {
     fits: "Made for this build: its history has {base}.",
     notFit: "Not made for this build: the patches are cut against {base}, which isn't in this build's history, so they won't apply. <link>How to port them</link>",
     notFitNoGuide: "Not made for this build: the patches are cut against {base}, which isn't in this build's history, so they won't apply.",
-    on: "On: the project is on its vilauncher/{id} branch.",
+    on: "On: the project is on its leonidamp/{id} branch.",
     switches: "Switches it sets",
     viewSource: "View source",
     confirmTitle: "Turn on {name}?",

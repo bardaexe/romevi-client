@@ -1,6 +1,6 @@
 # Developer guide
 
-This guide is for people who build, test and debug the projects VILauncher installs, and for
+This guide is for people who build, test and debug the projects LeonidaMP installs, and for
 the AI agents that help them. It covers Developer mode, the tools that come with it (the
 command line, the agent tool, the MCP server and the Claude Code skill), the workflow from a
 bug to a fix sent upstream, and how to debug a build on Windows, macOS and Linux.
@@ -18,7 +18,7 @@ run.
 - [Run in console](#run-in-console)
 - [Test harness](#test-harness)
 - [Runtime dependencies](#runtime-dependencies)
-- [The command line (`VILauncher cli`)](#the-command-line-vilauncher-cli)
+- [The command line (`LeonidaMP cli`)](#the-command-line-leonidamp-cli)
 - [The agent tool](#the-agent-tool)
 - [The MCP server](#the-mcp-server)
 - [The Claude Code skill](#the-claude-code-skill)
@@ -30,14 +30,14 @@ run.
 
 ## Folders
 
-The *workspace* is where VILauncher keeps projects. The player can move it in Settings; by
+The *workspace* is where LeonidaMP keeps projects. The player can move it in Settings; by
 default it is:
 
 | System | Workspace | Settings file |
 | --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\VILauncher` | `%APPDATA%\VILauncher\settings.json` |
-| macOS | `~/Library/Application Support/VILauncher` | `settings.json` in the same folder |
-| Linux | `~/.local/share/VILauncher` (or `$XDG_DATA_HOME/VILauncher`) | `settings.json` in the same folder |
+| Windows | `%LOCALAPPDATA%\LeonidaMP` | `%APPDATA%\LeonidaMP\settings.json` |
+| macOS | `~/Library/Application Support/LeonidaMP` | `settings.json` in the same folder |
+| Linux | `~/.local/share/LeonidaMP` (or `$XDG_DATA_HOME/LeonidaMP`) | `settings.json` in the same folder |
 
 Inside the workspace:
 
@@ -92,9 +92,9 @@ mode on.
 | Setting | What it does |
 | --- | --- |
 | Let AI agents change builds (`agent_access`) | Agents can always read. With this on, and with a confirmation on each call, they can also apply patches, run Fix and verify, run a project's tests and start a console run. It has its own warning. |
-| Agent kit | The folder `<workspace>/agent/`: `vilauncher-agent.mjs`, `vilauncher-mcp.mjs`, this guide, `kit.json` (the launcher's program and version) and `skill/vilauncher/` (the Claude Code skill). Rewritten when the launcher changes. |
+| Agent kit | The folder `<workspace>/agent/`: `leonidamp-agent.mjs`, `leonidamp-mcp.mjs`, this guide, `kit.json` (the launcher's program and version) and `skill/leonidamp/` (the Claude Code skill). Rewritten when the launcher changes. |
 | Connect an agent | Copies the command that registers the MCP server with Claude Code or Codex, or the JSON for other clients. See [The MCP server](#the-mcp-server). |
-| Claude Code skill | **Install skill** copies `agent/skill/vilauncher/` to `~/.claude/skills/vilauncher/`. See [The Claude Code skill](#the-claude-code-skill). |
+| Claude Code skill | **Install skill** copies `agent/skill/leonidamp/` to `~/.claude/skills/leonidamp/`. See [The Claude Code skill](#the-claude-code-skill). |
 
 ### Agent runner
 
@@ -128,16 +128,16 @@ too.
 ## The workflow
 
 1. **Find** the project and its state.
-   `vilauncher status`, then `vilauncher project <repo>` (or the agent tool's `status`).
+   `leonidamp status`, then `leonidamp project <repo>` (or the agent tool's `status`).
    Note the installed commit, the build profile and whether the clone has local changes.
 2. **Reproduce.** Play it, or better, **Run in console** from the project's menu (or
-   `vilauncher dev-run <repo>`): the same command Play uses, with the whole output kept.
+   `leonidamp dev-run <repo>`): the same command Play uses, with the whole output kept.
    Turn on Diagnostics builds and Verbose builds first for more output, then Update.
 3. **Read the logs.**
-   - The job: `vilauncher logs <repo> --tail 400` or `agent log <repo>`.
+   - The job: `leonidamp logs <repo> --tail 400` or `agent log <repo>`.
    - A console run: `agent run-log <repo>`.
    - The game: `agent game-logs <repo>` (VIctory's `play-*.log` and the project's `crashes.log`).
-   - The PC: `vilauncher deps <repo>`.
+   - The PC: `leonidamp deps <repo>`.
 4. **Patch on a branch** in `repos/<slug>`:
    `git -C repos/<slug> switch -c fix/<short-name>`, make the change, build and test it the
    way the project's CI does (for VIctory forks: `cargo clippy --workspace -- -D warnings`
@@ -145,15 +145,15 @@ too.
 5. **Export and apply.** `agent patch-export <repo> --out <file>` writes the change against
    the built commit to a new file. **Show the patch to the player.** Then
    `agent patch-apply <repo> <file> --yes` applies it to the working tree (no commit).
-6. **Fix.** `vilauncher fix <repo>` (or `agent fix <repo> --yes`) runs Fix and verify, which
+6. **Fix.** `leonidamp fix <repo>` (or `agent fix <repo> --yes`) runs Fix and verify, which
    rebuilds and checks the build. Close the launcher window first.
-7. **Test.** `vilauncher harness <repo> --scenario smoke` (or `agent harness <repo> --yes`)
+7. **Test.** `leonidamp harness <repo> --scenario smoke` (or `agent harness <repo> --yes`)
    runs the build headless and gives a verdict: pass, fail or error. Or Play or Run in console
    again, and read the logs again. Compare with step 3. See [Test harness](#test-harness).
 8. **Report upstream.** `agent report <repo> --out <file>` writes a Markdown report (build,
    local changes, last job log, game and crash logs), scrubbed. Read it, then open an issue
    or a pull request on the project's own repository. Problems with a project belong to its
-   authors; problems with VILauncher belong to VILauncher.
+   authors; problems with LeonidaMP belong to LeonidaMP.
 
 ## Run in console
 
@@ -192,13 +192,13 @@ On macOS and Linux, things to look for in the log:
   or MoltenVK.
 - **macOS native.** A crash leaves an `.ips` report in `~/Library/Logs/DiagnosticReports/`.
   `dyld: Library not loaded` means a missing library: run `otool -L` on the program (or
-  `vilauncher deps <repo>`).
+  `leonidamp deps <repo>`).
 - **Linux.** `error while loading shared libraries` names the missing library: run `ldd` on
-  the program, or `vilauncher deps <repo>`. `VK_ERROR_INCOMPATIBLE_DRIVER` or
+  the program, or `leonidamp deps <repo>`. `VK_ERROR_INCOMPATIBLE_DRIVER` or
   `vkCreateInstance failed` means no working Vulkan driver (see below). The launcher runs
   native Linux builds only; it does not start Windows programs through Wine or Proton.
 
-Agents: `vilauncher dev-run <repo>` or `agent dev-run <repo> --yes` start a run (agent access
+Agents: `leonidamp dev-run <repo>` or `agent dev-run <repo> --yes` start a run (agent access
 on, launcher closed, waits until the program exits); `agent runs <repo>` lists runs;
 `agent run-log <repo> [--entry <name>] [--tail <n>]` prints one with its command.
 
@@ -232,7 +232,7 @@ On a VIctory build every scenario also fails on these lines: `panicked at`, `0x8
 (device hung), `ERROR.*device lost` and `host GPU device removed`. A `crashes.log` that grew
 during the run (`<data>/<title id>/crashes.log`, the only file read there) fails it too.
 
-Your own scenarios go in the project's clone as `.vilauncher/harness.json`, or in
+Your own scenarios go in the project's clone as `.leonidamp/harness.json`, or in
 `<workspace>/harness/*.json` for every project. A later one with the same name replaces an
 earlier one (built-in, then the clone's, then the workspace's, files by name). A file holds one
 scenario, a list, or `{"scenarios": [...]}`. The launcher has no TOML parser, so they are JSON:
@@ -292,7 +292,7 @@ project:
 | From | Run | List scenarios | Verdicts |
 | --- | --- | --- | --- |
 | The window | Settings › Developer › Test harness: project, scenario, Run | The scenario picker | The last five, each opens its JSON |
-| CLI | `vilauncher harness <repo> [--scenario X] [--minutes N]` | `vilauncher harness-list <repo>` | `vilauncher harness-results <repo> [--last N]` |
+| CLI | `leonidamp harness <repo> [--scenario X] [--minutes N]` | `leonidamp harness-list <repo>` | `leonidamp harness-results <repo> [--last N]` |
 | Agent tool | `agent harness <repo> --yes [--scenario X] [--minutes N]` | `agent harness-list <repo>` | `agent harness-results <repo> [--last N]` |
 | MCP | `harness_run` (`confirm: true`) | `harness_list` | `harness_results` |
 
@@ -303,7 +303,7 @@ file and the last 200 log lines. MCP's `harness_run` returns a fail verdict as a
 
 ## Runtime dependencies
 
-Settings › Developer › Runtime › **Check**, `vilauncher deps [<repo>]` or `agent deps [<repo>]`.
+Settings › Developer › Runtime › **Check**, `leonidamp deps [<repo>]` or `agent deps [<repo>]`.
 Each part is *found*, *missing* (required) or *not installed* (optional). Given a project, it
 also lists the libraries the build's program links (`otool -L` on macOS, `ldd` on Linux) and
 which cannot be found. Nothing is installed by the check.
@@ -341,15 +341,15 @@ More on macOS (Gatekeeper, signing, the runner) is in [MACOS.md](MACOS.md).
 | WebKitGTK 4.1 | Yes, for the launcher | `libwebkit2gtk-4.1-0` (Debian, Ubuntu), `webkit2gtk4.1` (Fedora), `webkit2gtk-4.1` (Arch). Bundled in the AppImage. |
 | Wine | No | Not used by the launcher on Linux. |
 
-## The command line (`VILauncher cli`)
+## The command line (`LeonidaMP cli`)
 
 The launcher's own program has a command line. Run it as:
 
 ```sh
-VILauncher cli <command> [args] [--json]
+LeonidaMP cli <command> [args] [--json]
 ```
 
-or as `vilauncher <command>` through the shim in the agent kit. `--json` prints one JSON
+or as `leonidamp <command>` through the shim in the agent kit. `--json` prints one JSON
 object for programs to read; without it the output is for people. `<repo>` is `owner/name`
 or the project's Git URL.
 
@@ -379,13 +379,13 @@ running. Otherwise they refuse and change nothing.
 
 Exit codes: `0` ok, `1` refused, `2` usage error, `3` failure.
 
-The older flags still work: `VILauncher --fix <repo>`, `--dev-run <repo>`,
+The older flags still work: `LeonidaMP --fix <repo>`, `--dev-run <repo>`,
 `--runtime-deps [<repo>]` and `--dump-snapshot`.
 
 ## The agent tool
 
-`node <kit>/vilauncher-agent.mjs <command> [arguments] [--json]` (from a source checkout,
-`node scripts/vilauncher-agent.mjs` or `pnpm agent`). Plain Node.js (22 or later), no
+`node <kit>/leonidamp-agent.mjs <command> [arguments] [--json]` (from a source checkout,
+`node scripts/leonidamp-agent.mjs` or `pnpm agent`). Plain Node.js (22 or later), no
 dependencies. Run from the kit, it finds the launcher's program in `kit.json`; from a source
 checkout, in `src-tauri/target`.
 
@@ -419,7 +419,7 @@ Exit codes are the same as the CLI's. Errors go to stderr.
 
 ## The MCP server
 
-`<kit>/vilauncher-mcp.mjs` puts the agent tool in front of any MCP client over stdio. Each
+`<kit>/leonidamp-mcp.mjs` puts the agent tool in front of any MCP client over stdio. Each
 tool runs one agent-tool command with `--json`, under the same rules. The changing tools
 (`fix`, `patch_apply`, `test`, `dev_run`) also need `confirm: true`, which the client shows to
 the player before the call runs.
@@ -432,8 +432,8 @@ Register it (Settings › Developer › Connect an agent copies these with your 
 
 | Client | How |
 | --- | --- |
-| Claude Code | `claude mcp add --transport stdio vilauncher -- node <kit>/vilauncher-mcp.mjs` |
-| Codex CLI | `codex mcp add vilauncher -- node <kit>/vilauncher-mcp.mjs` |
+| Claude Code | `claude mcp add --transport stdio leonidamp -- node <kit>/leonidamp-mcp.mjs` |
+| Codex CLI | `codex mcp add leonidamp -- node <kit>/leonidamp-mcp.mjs` |
 | Cursor | `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json` |
 | Gemini CLI | `.gemini/settings.json` in the project, or `~/.gemini/settings.json` |
 | Others (opencode and similar) | Their MCP configuration, with the same command |
@@ -443,7 +443,7 @@ The JSON for Cursor and Gemini:
 ```json
 {
   "mcpServers": {
-    "vilauncher": { "command": "node", "args": ["<kit>/vilauncher-mcp.mjs"] }
+    "leonidamp": { "command": "node", "args": ["<kit>/leonidamp-mcp.mjs"] }
   }
 }
 ```
@@ -457,10 +457,10 @@ The skill tells Claude Code when and how to use the tools above: which tool to r
 and details per system and per project in its `references/` folder.
 
 Install it with Settings › Developer › AI agents › **Install skill**, which copies
-`<workspace>/agent/skill/vilauncher/` to `~/.claude/skills/vilauncher/` (on Windows,
-`%USERPROFILE%\.claude\skills\vilauncher\`). It replaces only that folder. Or copy the folder
-yourself. Claude Code picks it up in its next session. Its source is `skills/vilauncher/` in
-the VILauncher repository.
+`<workspace>/agent/skill/leonidamp/` to `~/.claude/skills/leonidamp/` (on Windows,
+`%USERPROFILE%\.claude\skills\leonidamp\`). It replaces only that folder. Or copy the folder
+yourself. Claude Code picks it up in its next session. Its source is `skills/leonidamp/` in
+the LeonidaMP repository.
 
 ## Agent runner
 
@@ -482,12 +482,12 @@ each approval request with **Approve** and **Deny**.
 
 | Agent | Command (the prompt goes in on standard input, never on the command line) |
 | --- | --- |
-| Claude Code | `claude -p --output-format stream-json --verbose --mcp-config <run>/mcp.json --strict-mcp-config --append-system-prompt-file <run>/system-prompt.md --permission-mode acceptEdits --allowedTools mcp__vilauncher__*,Read,Glob,Grep,Edit,Write,Bash(git status/diff/log/show/branch/switch)` |
-| Codex CLI | `codex exec --json -C <clone> -s workspace-write -c approval_policy="never" -c mcp_servers.vilauncher.command="node" -c mcp_servers.vilauncher.args=[...] -c mcp_servers.vilauncher.env={VILAUNCHER_APPROVALS=...} -c mcp_servers.vilauncher.tool_timeout_sec=3600 -` |
-| Gemini CLI | `gemini -p ... --output-format stream-json --approval-mode auto_edit --allowed-mcp-server-names vilauncher`, with `GEMINI_CLI_SYSTEM_SETTINGS_PATH` pointing at a settings file that adds the MCP server |
+| Claude Code | `claude -p --output-format stream-json --verbose --mcp-config <run>/mcp.json --strict-mcp-config --append-system-prompt-file <run>/system-prompt.md --permission-mode acceptEdits --allowedTools mcp__leonidamp__*,Read,Glob,Grep,Edit,Write,Bash(git status/diff/log/show/branch/switch)` |
+| Codex CLI | `codex exec --json -C <clone> -s workspace-write -c approval_policy="never" -c mcp_servers.leonidamp.command="node" -c mcp_servers.leonidamp.args=[...] -c mcp_servers.leonidamp.env={LEONIDAMP_APPROVALS=...} -c mcp_servers.leonidamp.tool_timeout_sec=3600 -` |
+| Gemini CLI | `gemini -p ... --output-format stream-json --approval-mode auto_edit --allowed-mcp-server-names leonidamp`, with `GEMINI_CLI_SYSTEM_SETTINGS_PATH` pointing at a settings file that adds the MCP server |
 
 - The working folder is the project's clone, `<workspace>/repos/<slug>`.
-- The MCP server is the agent kit's `vilauncher-mcp.mjs`, with `VILAUNCHER_APPROVALS` set to
+- The MCP server is the agent kit's `leonidamp-mcp.mjs`, with `LEONIDAMP_APPROVALS` set to
   `<workspace>/agent/approvals/<run>`.
 - The prompt names the project, its clone, a folder for patch files (in the system's temporary
   folder, outside the workspace, as `patch_export` requires), how approvals work, the safety
@@ -499,7 +499,7 @@ each approval request with **Approve** and **Deny**.
 
 ### Approvals
 
-With `VILAUNCHER_APPROVALS` set, the MCP server runs no changing tool (`patch_apply`, `fix`,
+With `LEONIDAMP_APPROVALS` set, the MCP server runs no changing tool (`patch_apply`, `fix`,
 `test`, `dev_run`) on the agent's word alone, whatever `confirm` says:
 
 1. It writes `<dir>/<id>.request.json`, `{tool, args, summary, detail}`, beside it first and then
@@ -656,4 +656,4 @@ library, or a build whose source is not public. Two optional tools help.
 - **Ghidra** ([ghidra-sre.org](https://ghidra-sre.org)) is a reverse-engineering suite
   (disassembler, decompiler, scripting). Use it directly, or as REA's backend.
 
-Only analyse programs you are allowed to analyse. VILauncher does not bundle either tool.
+Only analyse programs you are allowed to analyse. LeonidaMP does not bundle either tool.

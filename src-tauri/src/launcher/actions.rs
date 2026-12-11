@@ -198,7 +198,7 @@ pub(crate) enum Action {
         id: String,
     },
     /// Settings › Developer › AI agents: copies the agent kit's Claude Code skill to
-    /// `~/.claude/skills/vilauncher` (dev_kit.rs). Only in Developer mode. Returns the folder.
+    /// `~/.claude/skills/leonidamp` (dev_kit.rs). Only in Developer mode. Returns the folder.
     InstallAgentSkill,
     /// Settings › Developer › Agent runner (agent_runner.rs): its switch, and which agent runs.
     SetAgentRunner {

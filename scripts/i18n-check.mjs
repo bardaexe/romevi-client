@@ -5,7 +5,7 @@
 //
 // 1. Messages: English (src/i18n/messages/en/<namespace>.ts) is the only built-in
 //    language and must be complete: plural forms with "one" and "other", no empty
-//    message. The English legal notice must match LEGAL.md word for word.
+//    message.
 //    Language packs (languages/*.json, src-tauri/src/language_pack.rs) may leave
 //    messages out (they show in English), but each message they have keeps its
 //    English {placeholders} and <tags>; a message English no longer has is a
@@ -136,25 +136,13 @@ for (const locale of locales.filter((l) => l !== SOURCE)) {
   }
 }
 
-// The English legal notice is LEGAL.md's, word for word: the window must not drift from it.
-{
-  const legal = (await readFile(join(ROOT, "LEGAL.md"), "utf8")).replace(/\s+/g, " ")
-  const notice = (await load(SOURCE, "legal"))?.notice
-  const texts = notice ? [notice.intro, ...Object.values(notice.points ?? {}), notice.closing] : []
-  if (notice && texts.some((t) => typeof t !== "string")) errors.push("en/legal.notice: intro, points and closing must be messages")
-  for (const text of texts.filter((t) => typeof t === "string")) {
-    const plain = text.replace(/<\/?[a-zA-Z][\w-]*>/g, "").replace(/\s+/g, " ").trim()
-    if (!legal.includes(plain)) errors.push(`en/legal.notice: not word for word in LEGAL.md: ${JSON.stringify(plain.slice(0, 70))}`)
-  }
-}
-
 // --- 2. Code -----------------------------------------------------------------
 
 const { parseAst } = await import("vite")
 
 // Names, units and other words that are the same in every language.
 const KEEP = new Set(
-  "vilauncher viportlive victory portwatch mandyhub zettrox github gitlab nvidia amd intel apple microsoft windows winget git rust cargo fps ram vram gpu gpus cpu zip url readme sha json png jpg exe ps1 msvc d3d12 agility sdk nuget xbox scarlett radeon geforce rtx tauri ellion369 thegameonaddict marvisak victory_name".split(
+  "leonidamp viportlive victory portwatch mandyhub zettrox github gitlab nvidia amd intel apple microsoft windows winget git rust cargo fps ram vram gpu gpus cpu zip url readme sha json png jpg exe ps1 msvc d3d12 agility sdk nuget xbox scarlett radeon geforce rtx tauri ellion369 thegameonaddict marvisak victory_name".split(
     " ",
   ),
 )

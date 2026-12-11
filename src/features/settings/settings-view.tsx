@@ -278,9 +278,11 @@ export function SettingsView() {
     developer: () => <DeveloperGroups />,
     about: () => (
       <Group>
-        <Row label={t("settings.about.support")} hint={t("settings.about.supportHint")}>
-          <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.support)}><ExternalLink /> {snap.brand.support_label}</Button>
-        </Row>
+        {snap.brand.support && (
+          <Row label={t("settings.about.support")} hint={t("settings.about.supportHint")}>
+            <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.support)}><ExternalLink /> {snap.brand.support_label}</Button>
+          </Row>
+        )}
         <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
           <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
         </Row>
@@ -330,7 +332,7 @@ function LanguageRow() {
   )
 }
 
-/** What VILauncher takes on disk, largest first, and the parts that are safe to clear.
+/** What LeonidaMP takes on disk, largest first, and the parts that are safe to clear.
  *  Projects with nothing on disk are left out. Saves are counted but never offered. */
 function DiskSpace() {
   const t = useT()

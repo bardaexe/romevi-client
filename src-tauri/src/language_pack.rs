@@ -342,7 +342,7 @@ mod tests {
             parse(&serde_json::to_vec(&value).unwrap()).is_err()
         };
         assert!(parse(&pack(json!({}))).is_ok());
-        assert!(bad(&|v| v["format"] = json!("vilauncher")));
+        assert!(bad(&|v| v["format"] = json!("leonidamp")));
         assert!(bad(&|v| v["version"] = json!(2)));
         assert!(bad(&|v| v["tag"] = json!("en")));
         assert!(bad(&|v| v["tag"] = json!("en-GB")));

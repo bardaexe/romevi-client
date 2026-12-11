@@ -7,8 +7,7 @@ import { inTauri } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 
 /**
- * The notice's numbered points, in order: LEGAL.md's notice (also in the README and the
- * installer), in the player's language from the `legal.notice` messages. The English one governs.
+ * The notice's numbered points, in order: the notice in legal.ts, in the player's language from the `legal.notice` messages. The English one governs.
  */
 const POINTS = ["game", "responsibility", "code", "warranty", "affiliation", "licence", "takedowns", "data"] as const
 

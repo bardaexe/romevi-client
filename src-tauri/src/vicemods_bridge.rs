@@ -1,6 +1,6 @@
 //! The launcher's side of the contract with Vice Mods VI and vm6's loaders (schema 1).
 //!
-//! - §1 [`write_list`]: `%APPDATA%\VILauncher\vicemods.json`, the builds installed here, so
+//! - §1 [`write_list`]: `%APPDATA%\LeonidaMP\vicemods.json`, the builds installed here, so
 //!   Vice Mods VI finds them without the player picking a program. Rewritten atomically when
 //!   the list changes (a build installed, updated or removed, the game folder or a preset
 //!   changed), and only while Vice Mods VI is installed.
@@ -118,7 +118,7 @@ pub(crate) fn list_json(
 ) -> String {
     let list = List {
         schema: SCHEMA,
-        launcher: "VILauncher",
+        launcher: "LeonidaMP",
         launcher_version: env!("CARGO_PKG_VERSION"),
         updated_at: updated_at.to_owned(),
         game_root: game_root
@@ -348,7 +348,7 @@ pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
     let (data, cache) = (data.filter(absolute)?, cache.filter(absolute)?);
     Some(LauncherProfile {
         schema: SCHEMA,
-        owner: "VILauncher",
+        owner: "LeonidaMP",
         data_dir: data,
         cache_dir: cache,
         shader_replace_dir: replace.filter(absolute),
@@ -448,7 +448,7 @@ fn encode(s: &str) -> String {
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Link {
-    /// Game installs, with detection (VILauncher's list included).
+    /// Game installs, with detection (LeonidaMP's list included).
     Detect,
     /// A profile in the app (Edit in Vice Mods VI).
     Profile { profile: String },
@@ -461,15 +461,15 @@ pub(crate) fn link_text(link: &Link) -> Result<String, String> {
     let bad = || msg_str!("Vice Mods VI would not take this link.").to_owned();
     let id = |s: &str| is_id(s).then(|| s.to_owned()).ok_or_else(bad);
     Ok(match link {
-        Link::Detect => "vicemods://games/detect?src=vilauncher".to_owned(),
-        Link::Profile { profile } => format!("vicemods://profile/{}?src=vilauncher", id(profile)?),
+        Link::Detect => "vicemods://games/detect?src=leonidamp".to_owned(),
+        Link::Profile { profile } => format!("vicemods://profile/{}?src=leonidamp", id(profile)?),
         Link::ProfileNew { install, name } => {
             let name = name.trim();
             if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
                 return Err(bad());
             }
             format!(
-                "vicemods://profile/new?install={}&name={}&src=vilauncher",
+                "vicemods://profile/new?install={}&name={}&src=leonidamp",
                 id(install)?,
                 encode(name)
             )
@@ -486,7 +486,7 @@ pub(crate) fn play_link(build: &str, profile: Option<&str>) -> Result<String, St
     if let Some(p) = profile {
         link.push_str(&format!("&profile={p}"));
     }
-    link.push_str("&src=vilauncher");
+    link.push_str("&src=leonidamp");
     Ok(link)
 }
 
@@ -696,7 +696,7 @@ fn problem(
         let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
         norm(a) == norm(&b.to_string_lossy())
     };
-    if install.vilauncher_build.as_deref() == Some(id) {
+    if install.leonidamp_build.as_deref() == Some(id) {
         if let Some(old) = install.program.as_deref().filter(|p| !p.is_empty()) {
             if !same(old, program) && !exists(Path::new(old)) {
                 return Some(Problem::Moved);
@@ -868,7 +868,7 @@ mod tests {
         );
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(v["schema"], 1);
-        assert_eq!(v["launcher"], "VILauncher");
+        assert_eq!(v["launcher"], "LeonidaMP");
         assert_eq!(v["builds"][0]["id"], "larpcity_larp");
         assert_eq!(v["builds"][0]["runtime"], "cnf-larp");
         assert_eq!(v["builds"][0]["profile"], "p1");
@@ -973,7 +973,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(v["schema"], 1);
-        assert_eq!(v["owner"], "VILauncher");
+        assert_eq!(v["owner"], "LeonidaMP");
         assert_eq!(v["dataDir"], dir.join("data").display().to_string());
         assert!(!v["dataDir"].as_str().unwrap().starts_with(r"\?\"));
         assert_eq!(v["cacheDir"], dir.join("cache").display().to_string());
@@ -1002,30 +1002,26 @@ mod tests {
     #[test]
     fn the_path_check_finds_onedrive_and_reparse_points() {
         let none = |_: &Path| false;
-        let base = Path::new("/home/p/VILauncher/data/x");
+        let base = Path::new("/home/p/LeonidaMP/data/x");
         assert_eq!(redirection(base, &[], none), None);
         assert_eq!(
-            redirection(Path::new("/home/p/OneDrive/VILauncher/data"), &[], none),
+            redirection(Path::new("/home/p/OneDrive/LeonidaMP/data"), &[], none),
+            Some(OwnSaves::OneDrive)
+        );
+        assert_eq!(
+            redirection(Path::new("/home/p/OneDrive - Contoso/LeonidaMP"), &[], none),
             Some(OwnSaves::OneDrive)
         );
         assert_eq!(
             redirection(
-                Path::new("/home/p/OneDrive - Contoso/VILauncher"),
-                &[],
-                none
-            ),
-            Some(OwnSaves::OneDrive)
-        );
-        assert_eq!(
-            redirection(
-                Path::new("/home/p/Docs/VILauncher"),
+                Path::new("/home/p/Docs/LeonidaMP"),
                 &[PathBuf::from("/home/p/Docs")],
                 none
             ),
             Some(OwnSaves::OneDrive)
         );
         // A junction anywhere above the folder.
-        let junction = |p: &Path| p == Path::new("/home/p/VILauncher");
+        let junction = |p: &Path| p == Path::new("/home/p/LeonidaMP");
         assert_eq!(redirection(base, &[], junction), Some(OwnSaves::Link));
         assert_eq!(redirection(base, &[PathBuf::new()], none), None);
     }
@@ -1034,7 +1030,7 @@ mod tests {
     fn links_are_built_only_from_checked_parts() {
         assert_eq!(
             link_text(&Link::Detect).unwrap(),
-            "vicemods://games/detect?src=vilauncher"
+            "vicemods://games/detect?src=leonidamp"
         );
         assert_eq!(
             link_text(&Link::ProfileNew {
@@ -1042,7 +1038,7 @@ mod tests {
                 name: "Driving & fun".into()
             })
             .unwrap(),
-            "vicemods://profile/new?install=01M&name=Driving+%26+fun&src=vilauncher"
+            "vicemods://profile/new?install=01M&name=Driving+%26+fun&src=leonidamp"
         );
         for bad in [
             Link::Profile {
@@ -1064,7 +1060,7 @@ mod tests {
         }
         assert_eq!(
             play_link("larpcity_larp", Some("p1")).unwrap(),
-            "vicemods://play?mode=modded&build=larpcity_larp&profile=p1&src=vilauncher"
+            "vicemods://play?mode=modded&build=larpcity_larp&profile=p1&src=leonidamp"
         );
         assert!(play_link("Larp/City", None).is_err());
         assert_eq!(needs(&Link::Detect), "games/detect");
@@ -1079,7 +1075,7 @@ mod tests {
                 profile: "p1".into()
             })
             .unwrap(),
-            "vicemods://profile/p1?src=vilauncher"
+            "vicemods://profile/p1?src=leonidamp"
         );
     }
 
@@ -1131,7 +1127,7 @@ mod tests {
     #[test]
     fn a_set_up_build_says_what_in_vice_mods_is_in_the_way() {
         let s = parse(SAMPLE.as_bytes()).unwrap();
-        let exe = Path::new("D:/VILauncher/target/larpcity_larp/release/larp.exe");
+        let exe = Path::new("D:/LeonidaMP/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status: &Status, exists: &dyn Fn(&Path) -> bool| {
             build_view_with(
                 "larpcity/larp",
@@ -1172,7 +1168,7 @@ mod tests {
         // The same program written another way is not a move.
         let mut spelled = s.clone();
         spelled.installs[0].program =
-            Some("d:/vilauncher/target/larpcity_larp/release/LARP.exe".into());
+            Some("d:/leonidamp/target/larpcity_larp/release/LARP.exe".into());
         let none_but_game = |p: &Path| p.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(view(Some("p1"), &spelled, &none_but_game), None);
         // Not set up, or signed out: the step says it, not a problem.
@@ -1183,7 +1179,7 @@ mod tests {
     #[test]
     fn a_build_shows_its_preset_only_when_the_app_lists_it() {
         let s = parse(SAMPLE.as_bytes()).unwrap();
-        let exe = Path::new("D:/VILauncher/target/larpcity_larp/release/larp.exe");
+        let exe = Path::new("D:/LeonidaMP/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status| {
             build_view(
                 "larpcity/larp",

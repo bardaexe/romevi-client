@@ -3,7 +3,7 @@
 //! A manifest names a source repository at a pinned commit, an optional patch series
 //! (`git am`) that the project's code needs, the `VICTORY_*` switches to turn on, and
 //! launch arguments. Nothing is on by default. Turning an add-on on puts its patches on
-//! a `vilauncher/<id>` branch of the project; turning it off goes back to the branch the
+//! a `leonidamp/<id>` branch of the project; turning it off goes back to the branch the
 //! project was on. Manifests ship with the launcher, or the player can drop more into
 //! the manifests folder.
 
@@ -364,7 +364,7 @@ fn patch_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-/// Turns the add-on's patches on in `repo`, on a `vilauncher/<id>` branch. When they do not
+/// Turns the add-on's patches on in `repo`, on a `leonidamp/<id>` branch. When they do not
 /// apply, nothing is left changed and the error says where the port is described.
 /// An add-on with no patches only records where the project was.
 pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, String> {
@@ -382,7 +382,7 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
         });
     };
     let files = patch_files(&source.join(&patches.dir))?;
-    let branch = format!("vilauncher/{}", addon.id);
+    let branch = format!("leonidamp/{}", addon.id);
     if git(
         repo,
         &[
@@ -416,9 +416,9 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
     let mut c = tools::git();
     c.current_dir(repo).args([
         "-c",
-        "user.name=VILauncher",
+        "user.name=LeonidaMP",
         "-c",
-        "user.email=vilauncher@localhost",
+        "user.email=leonidamp@localhost",
         "am",
         "--3way",
         "--quiet",
@@ -610,10 +610,10 @@ mod tests {
 
         let applied = apply(&project, &addon, &source_cache).unwrap();
         assert_eq!(applied.original, "main");
-        assert_eq!(applied.branch, "vilauncher/test-addon");
+        assert_eq!(applied.branch, "leonidamp/test-addon");
         assert_eq!(
             run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
-            "vilauncher/test-addon"
+            "leonidamp/test-addon"
         );
         // Git on Windows may write CRLF line endings; compare the text, not the bytes.
         let text = |path: PathBuf| std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
@@ -700,7 +700,7 @@ two
 
         // Turning it on again reuses the branch: the player's commit is still there.
         let again = apply(&project, &addon, &source_cache).unwrap();
-        assert_eq!(again.branch, "vilauncher/test-addon");
+        assert_eq!(again.branch, "leonidamp/test-addon");
         assert!(project.join("mine.txt").is_file());
         assert_eq!(
             run_git(&project, &["log", "-1", "--format=%s"]),
@@ -789,7 +789,7 @@ two
             run_git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]),
             "main"
         );
-        assert!(run_git(&project, &["branch", "--list", "vilauncher/*"]).is_empty());
+        assert!(run_git(&project, &["branch", "--list", "leonidamp/*"]).is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,7 +1,7 @@
 //! PS4 and PS5 pads as Xbox pads, for every project, with no Steam Input or DS4Windows.
 //!
 //! The launcher carries an `xinput1_4.dll` of its own (built from `pad-bridge/`, inside
-//! VILauncher.exe). Windows looks for a program's DLLs in the program's own folder first,
+//! LeonidaMP.exe). Windows looks for a program's DLLs in the program's own folder first,
 //! so with this file beside a project's program the game's XInput calls come here: Xbox
 //! pads go on to the system's XInput, and DualShock 4, DualSense and DualSense Edge pads,
 //! read from HID over USB or Bluetooth, fill the free slots with their sticks, triggers and
@@ -22,7 +22,7 @@ const DLL: &[u8] = include_bytes!(env!("PAD_BRIDGE_DLL"));
 /// The name Windows looks for beside the program.
 pub const FILE: &str = "xinput1_4.dll";
 /// Inside the bridge (pad-bridge/src/lib.rs): a file without it is not the launcher's.
-const MARKER: &[u8] = b"VILAUNCHER-PAD-BRIDGE/";
+const MARKER: &[u8] = b"LEONIDAMP-PAD-BRIDGE/";
 /// In the workspace: the folders the bridge was put in, one per line.
 const LIST: &str = "pad-bridge-folders.txt";
 /// IMAGE_FILE_MACHINE_AMD64: the only programs the bridge can load into.
@@ -109,7 +109,7 @@ fn prepare_with(program: &Path, workspace: &Path, on: bool, dll: &[u8]) -> Optio
         return None;
     }
     // Written beside it first, so a program never finds half a DLL.
-    let partial = dir.join(format!("{FILE}.vilauncher-new"));
+    let partial = dir.join(format!("{FILE}.leonidamp-new"));
     let written = std::fs::write(&partial, dll).and_then(|_| std::fs::rename(&partial, &path));
     Some(match written {
         Ok(()) => {
@@ -188,7 +188,7 @@ mod tests {
     /// A workspace with one project's program in it, built for `machine`.
     fn workspace(name: &str, machine: u16) -> (PathBuf, PathBuf) {
         let root = std::env::temp_dir().join(format!(
-            "vilauncher-pad-bridge-{name}-{}",
+            "leonidamp-pad-bridge-{name}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&root);
@@ -208,7 +208,7 @@ mod tests {
         head
     }
 
-    const BRIDGE: &[u8] = b"MZ...VILAUNCHER-PAD-BRIDGE/1...";
+    const BRIDGE: &[u8] = b"MZ...LEONIDAMP-PAD-BRIDGE/1...";
 
     #[test]
     fn reads_the_machine_from_the_pe_header() {
@@ -228,10 +228,10 @@ mod tests {
         // The same file: nothing to say.
         assert_eq!(prepare_with(&program, &root, true, BRIDGE), None);
         // An older bridge is replaced.
-        let newer = b"MZ...VILAUNCHER-PAD-BRIDGE/2...";
+        let newer = b"MZ...LEONIDAMP-PAD-BRIDGE/2...";
         assert!(prepare_with(&program, &root, true, newer).is_some());
         assert_eq!(std::fs::read(dir.join(FILE)).unwrap(), newer);
-        assert!(!dir.join(format!("{FILE}.vilauncher-new")).exists());
+        assert!(!dir.join(format!("{FILE}.leonidamp-new")).exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 

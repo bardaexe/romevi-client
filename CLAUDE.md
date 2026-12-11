@@ -1,4 +1,4 @@
-# VILauncher: notes for agents
+# LeonidaMP: notes for agents
 
 ## Checking a build
 
@@ -35,19 +35,19 @@ English is the only built-in language (docs/I18N.md). Every other language is a 
 
 The full guide is `docs/DEVELOPER.md`: Developer mode, the workflow, Run in console, runtime deps per OS, the debugging toolbox and the safety rules. Three tools work on the launcher's projects; use the first one available:
 
-- The MCP server `scripts/vilauncher-mcp.mjs` (copied to `<workspace>/agent/` in Developer mode; register it with `claude mcp add --transport stdio vilauncher -- node <kit>/vilauncher-mcp.mjs`).
-- The launcher's CLI: `VILauncher cli <command> [--json]` (`help`, `status`, `project <repo>`, `logs <repo>`, `deps`; changing: `install`, `update`, `play`, `fix`, `dev-run`, `set`, which need Developer mode, agent access and no launcher window).
+- The MCP server `scripts/leonidamp-mcp.mjs` (copied to `<workspace>/agent/` in Developer mode; register it with `claude mcp add --transport stdio leonidamp -- node <kit>/leonidamp-mcp.mjs`).
+- The launcher's CLI: `LeonidaMP cli <command> [--json]` (`help`, `status`, `project <repo>`, `logs <repo>`, `deps`; changing: `install`, `update`, `play`, `fix`, `dev-run`, `set`, which need Developer mode, agent access and no launcher window).
 - The agent tool below.
 
-The Claude Code skill is `skills/vilauncher/` (SKILL.md plus `references/`); the agent kit ships it and Settings › Developer › Install skill copies it to `~/.claude/skills/vilauncher`. Keep the skill, `docs/DEVELOPER.md` and the tools in step.
+The Claude Code skill is `skills/leonidamp/` (SKILL.md plus `references/`); the agent kit ships it and Settings › Developer › Install skill copies it to `~/.claude/skills/leonidamp`. Keep the skill, `docs/DEVELOPER.md` and the tools in step.
 
-`node scripts/vilauncher-agent.mjs <command> [--json]` (or `pnpm agent`) is the agent tool. Run `help` for the list.
+`node scripts/leonidamp-agent.mjs <command> [--json]` (or `pnpm agent`) is the agent tool. Run `help` for the list.
 
 - Read-only, always allowed: `status` (folders, agent access, tools, disk, projects, builds), `projects`, `log <repo>`, `patch-status <repo>`, `patch-export <repo> --out <file>` (writes only the new file, never overwrites).
-- Changing: `fix <repo> --yes` (runs the launcher's Fix and verify) and `patch-apply <repo> <file> --yes` (git apply to the working tree, never commits). Both need the player's **AI agent access** setting on (`agent_access: true` in the launcher's `settings.json`: `%APPDATA%\VILauncher` on Windows, `~/Library/Application Support/VILauncher` on macOS, `~/.local/share/VILauncher` on Linux; missing means off). Without it they exit 1 and change nothing.
+- Changing: `fix <repo> --yes` (runs the launcher's Fix and verify) and `patch-apply <repo> <file> --yes` (git apply to the working tree, never commits). Both need the player's **AI agent access** setting on (`agent_access: true` in the launcher's `settings.json`: `%APPDATA%\LeonidaMP` on Windows, `~/Library/Application Support/LeonidaMP` on macOS, `~/.local/share/LeonidaMP` on Linux; missing means off). Without it they exit 1 and change nothing.
 - Flow: `status` -> `log <repo>` -> make the change on a branch in `repos\<slug>` -> `patch-export <repo> --out <file>` -> `patch-apply <repo> <file> --yes` -> `fix <repo> --yes` -> `status` again.
 - Exit codes: 0 ok, 1 refused, 2 usage error, 3 failure. Errors go to stderr.
 - Changes run on the player's PC and are their responsibility. Show the patch to the player before `fix`.
-- `fix` refuses while the launcher runs (ask the player to close it). It runs the launcher's `--fix <repo>` command from `src-tauri/target/release/VILauncher` (`VILauncher.exe` on Windows) if that exists, else the debug build. The launcher's `--fix` refuses too (exit 1) unless `agent_access` is true and no other VILauncher window runs. Build it with `cargo build --release` in `src-tauri`.
+- `fix` refuses while the launcher runs (ask the player to close it). It runs the launcher's `--fix <repo>` command from `src-tauri/target/release/LeonidaMP` (`LeonidaMP.exe` on Windows) if that exists, else the debug build. The launcher's `--fix` refuses too (exit 1) unless `agent_access` is true and no other LeonidaMP window runs. Build it with `cargo build --release` in `src-tauri`.
 - The tool never reads or writes `data\` (the saves). It prints no secrets, env values or home-folder paths.
 - When a job (Install, Update, Play, Fix and verify) ends, the launcher writes its output to `<workspace>\logs\<slug>.log` (header line with the time and stage, then the last 2000 lines, overwritten by each job, scrubbed of the player's name and folders). `log <repo>` prints that file, or says none exists yet. Never `data\`.

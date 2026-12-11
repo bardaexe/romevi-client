@@ -30,7 +30,7 @@ export function JobCard() {
   }, [job?.running])
   const show = !!job && !!job.stage && dismissed !== key && job.stage_kind !== "playing"
   const project = job?.repo ? projects.find((p) => p.repo === job.repo) : undefined
-  const title = project ? alias(project).name : "VILauncher"
+  const title = project ? alias(project).name : "LeonidaMP"
   return (
     <AnimatePresence initial={false}>
       {show && job && (

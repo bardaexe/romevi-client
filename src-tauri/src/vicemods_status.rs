@@ -74,13 +74,13 @@ pub(crate) struct Install {
     #[serde(default)]
     pub program: Option<String>,
     /// The launcher's build the install starts now (the last played). Not whether a build is
-    /// set up: that is [`Self::vilauncher_builds`].
+    /// set up: that is [`Self::leonidamp_builds`].
     #[serde(default)]
-    pub vilauncher_build: Option<String>,
+    pub leonidamp_build: Option<String>,
     /// Every launcher build the player confirmed on this install (vicemods.json, §1, §4);
     /// `play?build=` switches the install to one of them.
     #[serde(default)]
-    pub vilauncher_builds: Vec<String>,
+    pub leonidamp_builds: Vec<String>,
     #[serde(default)]
     pub method: Option<Method>,
     #[serde(default)]
@@ -138,11 +138,11 @@ impl Status {
     }
 
     /// The install that holds this build, confirmed from the launcher's list
-    /// (`vilauncherBuilds`): the build is set up there ("Ready", else "Not linked").
+    /// (`leonidampBuilds`): the build is set up there ("Ready", else "Not linked").
     pub(crate) fn linked(&self, build: &str) -> Option<&Install> {
         self.installs
             .iter()
-            .find(|i| i.vilauncher_builds.iter().any(|b| b == build))
+            .find(|i| i.leonidamp_builds.iter().any(|b| b == build))
     }
 }
 
@@ -265,9 +265,9 @@ pub(crate) mod tests {
         {
           "id": "01M",
           "root": "D:\\GTA VI",
-          "program": "D:\\VILauncher\\target\\larpcity_larp\\release\\larp.exe",
-          "vilauncherBuild": "larpcity_larp",
-          "vilauncherBuilds": ["larpcity_larp"],
+          "program": "D:\\LeonidaMP\\target\\larpcity_larp\\release\\larp.exe",
+          "leonidampBuild": "larpcity_larp",
+          "leonidampBuilds": ["larpcity_larp"],
           "method": { "id": "cnf-larp", "version": "3.1.4" },
           "modsOn": 3,
           "mods": [{ "ref": "maksim-mods/menyoo", "version": "1.2.0", "on": true, "loaders": ["cnf-larp"] }],
@@ -302,7 +302,7 @@ pub(crate) mod tests {
         // Several of the launcher's builds on one install: every confirmed one is linked;
         // the one it starts now is not the test.
         let shared = parse(
-            br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "vilauncherBuild": "c_other", "vilauncherBuilds": ["a_larp", "b_cnf"]}]}"#,
+            br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "leonidampBuild": "c_other", "leonidampBuilds": ["a_larp", "b_cnf"]}]}"#,
         )
         .unwrap();
         assert_eq!(shared.linked("b_cnf").map(|i| i.id.as_str()), Some("01M"));

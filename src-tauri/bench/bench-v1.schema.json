@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dazacode.github.io/vilauncher-bench/bench-v1.schema.json",
-  "title": "VILauncher community benchmark submission, bench-v1",
+  "$id": "https://bardaexe.github.io/vilauncher-bench/bench-v1.schema.json",
+  "title": "LeonidaMP community benchmark submission, bench-v1",
   "description": "One measured play session. Every key is required; a key whose value is unknown is sent as null where the type allows it. No other keys are allowed. Cross-field rules that JSON Schema cannot express (lows order, average within the bands, bands sum, reading count, reading window, memory within totals, telemetry counts, runner only on macOS) are listed in README.md and enforced by lib/validate.mjs.",
   "type": "object",
   "additionalProperties": false,

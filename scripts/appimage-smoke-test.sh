@@ -35,9 +35,9 @@ if [ "${1:-}" = "--inside" ]; then
   for helper in WebKitWebProcess WebKitNetworkProcess; do
     if pgrep -f "$helper" >/dev/null; then echo "ok: $helper runs"; else echo "FAIL: $helper is not running"; failed=1; fi
   done
-  window="$(xwininfo -root -tree | awk '/"VILauncher"/ && / [0-9]+x[0-9]+\+/ { print $1; exit }')"
+  window="$(xwininfo -root -tree | awk '/"LeonidaMP"/ && / [0-9]+x[0-9]+\+/ { print $1; exit }')"
   if [ -z "$window" ]; then
-    echo "FAIL: no VILauncher window"; failed=1
+    echo "FAIL: no LeonidaMP window"; failed=1
   else
     magick=convert; command -v magick >/dev/null && magick=magick
     xwd -silent -id "$window" >/tmp/window.xwd

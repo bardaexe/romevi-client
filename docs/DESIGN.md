@@ -263,7 +263,7 @@ non-zero, else one "clean" line.
 ### Mods
 
 A preset manager (`src/features/library/mods-view.tsx`, `vicemods.tsx`). Vice Mods VI installs,
-orders and runs the mods; VILauncher only chooses which of the app's presets (its profiles) each
+orders and runs the mods; LeonidaMP only chooses which of the app's presets (its profiles) each
 installed build plays with, None meaning the launcher's own clean Play. No catalog, no mod cards
 (`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
 `src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`,

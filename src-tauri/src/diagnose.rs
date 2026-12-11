@@ -883,7 +883,7 @@ pub(crate) fn writable(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let probe = dir.join(format!(".vilauncher-write-{}", std::process::id()));
+    let probe = dir.join(format!(".leonidamp-write-{}", std::process::id()));
     let wrote = std::fs::write(&probe, b"probe").is_ok()
         && std::fs::read(&probe).is_ok_and(|bytes| bytes == b"probe");
     let _ = std::fs::remove_file(&probe);
@@ -1639,7 +1639,7 @@ fn from_log_ids_in<S: AsRef<str>>(
     if has(&["starts only from its own launcher"]) {
         found.push((LOG_OWN_LAUNCHER, Finding {
             title: "This build starts only from its own launcher.".to_string(),
-            detail: "Its author made it refuse other launchers, so VILauncher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
+            detail: "Its author made it refuse other launchers, so LeonidaMP can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
             fix: None,
             heavy: false,
             data: None,
@@ -2024,7 +2024,7 @@ mod tests {
 
     fn temp(name: &str) -> PathBuf {
         let root =
-            std::env::temp_dir().join(format!("vilauncher-diagnose-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("leonidamp-diagnose-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
@@ -2272,7 +2272,7 @@ mod tests {
              \x20   [string]$To = ''\n\
              )\n\
              # The SHA-256 of the copies tested: D3D12Core.dll 1.614.1.0 first, since launchers take the first hash after\n\
-             # that name as the DLL's (VILauncher's \"Fix and verify\" took the package's and then refused every package).\n\
+             # that name as the DLL's (LeonidaMP's \"Fix and verify\" took the package's and then refused every package).\n\
              $core = '8A23D826B25B4329522FF451CB52B7F2B34D7F2913CFEB878371CE8BD765FE2D'\n\
              # The package it comes in, Microsoft.Direct3D.D3D12 1.614.1.\n\
              $package = '9880AA91602DD51DD6CF7911A2BCA7A2323513B15338573CDE014B3356EEAFF2'\n\
@@ -2596,7 +2596,7 @@ mod tests {
             .any(|e| e
                 .file_name()
                 .to_string_lossy()
-                .starts_with(".vilauncher-write")));
+                .starts_with(".leonidamp-write")));
         std::fs::remove_dir_all(root).unwrap();
     }
 

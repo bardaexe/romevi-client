@@ -65,15 +65,15 @@ mod tests {
 
     #[test]
     fn only_a_start_without_arguments_plays() {
-        assert!(plain_start(args(&["VILauncher.exe"])));
-        assert!(plain_start(args(&["VILauncher", "-psn_0_12345"])));
-        assert!(!plain_start(args(&["VILauncher.exe", "--updated"])));
-        assert!(!plain_start(args(&["VILauncher.exe", "--fix", "a/b"])));
-        assert!(!plain_start(args(&["VILauncher.exe", "--dump-snapshot"])));
+        assert!(plain_start(args(&["LeonidaMP.exe"])));
+        assert!(plain_start(args(&["LeonidaMP", "-psn_0_12345"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "--updated"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "--fix", "a/b"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "--dump-snapshot"])));
         // Developer mode's entry points (cli.rs) never start a game either.
-        assert!(!plain_start(args(&["VILauncher.exe", "cli", "status"])));
-        assert!(!plain_start(args(&["VILauncher.exe", "--dev-run", "a/b"])));
-        assert!(!plain_start(args(&["VILauncher.exe", "--runtime-deps"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "cli", "status"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "--dev-run", "a/b"])));
+        assert!(!plain_start(args(&["LeonidaMP.exe", "--runtime-deps"])));
     }
 
     #[test]

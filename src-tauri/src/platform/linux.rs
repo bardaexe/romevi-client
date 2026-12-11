@@ -99,15 +99,15 @@ pub(super) fn stop_program(pid: u32) {
     });
 }
 
-/// Whether a VILauncher other than `me` runs, by the processes' names.
+/// Whether a LeonidaMP other than `me` runs, by the processes' names.
 pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
     let pids = other_pids(me).map_err(|_| {
-        "could not check whether VILauncher is running (/proc unreadable), so Fix was not started"
+        "could not check whether LeonidaMP is running (/proc unreadable), so Fix was not started"
             .to_string()
     })?;
     Ok(pids.into_iter().any(|pid| {
         std::fs::read_to_string(format!("/proc/{pid}/comm"))
-            .is_ok_and(|name| name.trim() == "VILauncher")
+            .is_ok_and(|name| name.trim() == "LeonidaMP")
     }))
 }
 

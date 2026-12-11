@@ -947,7 +947,7 @@ mod tests {
         // A larp folder with no saves isn't listed.
         fs::create_dir_all(roaming.join("larp-empty/data").join(TITLE).join("saves")).unwrap();
         // Our own workspace, even when LARP_DATA_DIR points into it.
-        let ws = t.0.join("VILauncher");
+        let ws = t.0.join("LeonidaMP");
         put_slot(
             &ws.join("data/build").join(TITLE),
             "u",

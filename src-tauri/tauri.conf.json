@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VILauncher",
+  "productName": "LeonidaMP",
   "version": "2.5.0",
-  "identifier": "com.viportlive.vilauncher",
+  "identifier": "gg.leonidamp.launcher",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "VILauncher",
+        "title": "LeonidaMP",
         "width": 1360,
         "height": 860,
         "minWidth": 1024,
@@ -29,10 +29,8 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$LOCALDATA/VILauncher/backgrounds/**",
-          "$LOCALDATA/Mandyhub/backgrounds/**",
-          "$LOCALDATA/VI Launcher/backgrounds/**",
-          "$DATA/VILauncher/backgrounds/**"
+          "$LOCALDATA/LeonidaMP/backgrounds/**",
+          "$DATA/LeonidaMP/backgrounds/**"
         ]
       }
     }
@@ -49,9 +47,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "publisher": "VIPortLive team",
-    "copyright": "GPL-3.0-or-later. Based on Mandyhub by Zettrox.",
-    "shortDescription": "A community launcher for VIctory-based projects",
+    "publisher": "LeonidaMP team",
+    "copyright": "GPL-3.0-or-later. Based on VILauncher by the VIPortLive team and Mandyhub by Zettrox.",
+    "shortDescription": "The LeonidaMP launcher",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
@@ -60,7 +58,6 @@
         "cmd": "node",
         "args": ["../scripts/sign-windows.mjs", "%1"]
       }
-    },
-    "licenseFile": "../LEGAL.md"
+    }
   }
 }

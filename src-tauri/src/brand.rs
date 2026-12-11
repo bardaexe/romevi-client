@@ -1,12 +1,12 @@
 //! Who the launcher is and where it talks to: one place for the names, links and folders.
 //!
-//! State of Leonida's launcher is a fork of VILauncher by the VIPortLive team, itself a fork of
-//! Mandyhub by Zettrox (GPL-3.0-or-later). The credits stay in Settings › About and LEGAL.md.
+//! LeonidaMP is a fork of VILauncher by the VIPortLive team, itself a fork of
+//! Mandyhub by Zettrox (GPL-3.0-or-later). The credits stay in Settings › About.
 
 /// The launcher's name, in the title bar, the folders and the updater.
-pub const NAME: &str = "State of Leonida";
+pub const NAME: &str = "LeonidaMP";
 /// Who makes it.
-pub const TEAM: &str = msg_str!("State of Leonida team");
+pub const TEAM: &str = msg_str!("LeonidaMP team");
 /// The community the launcher belongs to: the old launcher's Community link.
 pub const SITE: &str = "https://fluxer.gg/MuJHg9H3";
 pub const SITE_LABEL: &str = "Community";
@@ -18,17 +18,17 @@ pub const SUPPORT_LABEL: &str = "";
 #[allow(dead_code)] // Settings › About, in the rebrand step.
 pub const UPSTREAM: &str = "VILauncher by the VIPortLive team, based on Mandyhub by Zettrox";
 /// The launcher's own code. Private: players who get the launcher are offered its source on
-/// request, as GPL-3.0-or-later asks (LEGAL.md).
+/// request, as GPL-3.0-or-later asks.
 pub const REPOSITORY: &str = "bardaexe/vilauncher";
 pub const SOURCE_URL: &str = "https://github.com/bardaexe/vilauncher";
 /// The release download the updater looks for, for this system. The macOS
 /// bundle is a `.app.tar.gz` of a universal binary; Windows ships a portable exe.
 #[cfg(windows)]
-pub const RELEASE_ASSET: &str = "StateOfLeonida.exe";
+pub const RELEASE_ASSET: &str = "LeonidaMP.exe";
 #[cfg(target_os = "macos")]
-pub const RELEASE_ASSET: &str = "StateOfLeonida-macos.app.tar.gz";
+pub const RELEASE_ASSET: &str = "LeonidaMP-macos.app.tar.gz";
 #[cfg(all(unix, not(target_os = "macos")))]
-pub const RELEASE_ASSET: &str = "StateOfLeonida.AppImage";
+pub const RELEASE_ASSET: &str = "LeonidaMP.AppImage";
 
 /// The operator's update host: `<FEED_BASE>/Channels/<channel>/latest.json` for each build
 /// channel and `<FEED_BASE>/Launcher/latest.json` for the launcher (leonida/feed.rs). Set it to
@@ -62,12 +62,12 @@ pub const ACTIVITY_BUILDS: &str = "https://activity.wtf/api/v1/builds";
 pub const ACTIVITY_FEED: &str = "https://activity.wtf/api/v1/activity";
 pub const ACTIVITY_NAME: &str = "actiVIty";
 
-/// The actiVIty API key. It is never in the source: it is read from `VILAUNCHER_ACTIVITY_KEY`
+/// The actiVIty API key. It is never in the source: it is read from `LEONIDAMP_ACTIVITY_KEY`
 /// when the launcher runs, else when it was built (a CI secret). None while neither is set.
 pub fn activity_key() -> Option<String> {
-    std::env::var("VILAUNCHER_ACTIVITY_KEY")
+    std::env::var("LEONIDAMP_ACTIVITY_KEY")
         .ok()
-        .or_else(|| option_env!("VILAUNCHER_ACTIVITY_KEY").map(str::to_owned))
+        .or_else(|| option_env!("LEONIDAMP_ACTIVITY_KEY").map(str::to_owned))
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
 }
@@ -90,10 +90,10 @@ pub const DISCORD_APP_ID: &str = "";
 /// The folder under the system's data folder: projects, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.
-pub const FOLDER: &str = "StateOfLeonida";
+pub const FOLDER: &str = "LeonidaMP";
 /// The launcher's earlier names: settings are carried over from these and
-/// already installed projects are found there (see `migrate_old_folders`). None: State of
-/// Leonida's launcher starts fresh, and the old Electron launcher's game folder is read by
+/// already installed projects are found there (see `migrate_old_folders`). None: LeonidaMP
+/// starts fresh, and the old Electron launcher's game folder is read by
 /// leonida/ instead.
 pub const LEGACY_FOLDERS: &[&str] = &[];
 
@@ -143,7 +143,7 @@ fn data_base() -> std::path::PathBuf {
 }
 
 /// What the launcher calls itself to web servers.
-pub const USER_AGENT: &str = concat!("StateOfLeonida/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("LeonidaMP/", env!("CARGO_PKG_VERSION"));
 
 #[cfg(test)]
 mod tests {
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn the_release_asset_matches_the_system() {
         if cfg!(windows) {
-            assert_eq!(RELEASE_ASSET, "StateOfLeonida.exe");
+            assert_eq!(RELEASE_ASSET, "LeonidaMP.exe");
         }
         if cfg!(target_os = "macos") {
             assert!(RELEASE_ASSET.ends_with(".app.tar.gz"));

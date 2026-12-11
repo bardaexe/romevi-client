@@ -50,7 +50,7 @@ function ReportBar({ project }: { project: Project }) {
           disabled={busy}
           onClick={() => void report((r) => r.launcher_url)}
         >
-          {t("library.report.to", { name: "VILauncher" })}
+          {t("library.report.to", { name: "LeonidaMP" })}
         </Button>
         {project.repo.split("/").length === 2 && !project.repo.includes("://") && (
           <Button
@@ -183,7 +183,7 @@ export function ActivityTab({ project }: { project: Project }) {
             disabled={!lines.length}
             onClick={async () => {
               // i18n-ignore: the file's default name
-              const path = await saveFile(t("library.activity.exportTitle"), "vilauncher.log", [{ name: t("library.activity.exportFilter"), extensions: ["log", "txt"] }])
+              const path = await saveFile(t("library.activity.exportTitle"), "leonidamp.log", [{ name: t("library.activity.exportFilter"), extensions: ["log", "txt"] }])
               if (path) void run({ type: "export_log", path, repo: project.repo }, t("library.activity.exported"))
             }}
           >

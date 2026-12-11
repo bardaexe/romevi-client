@@ -10,7 +10,7 @@
 //! `SHA256SUMS.txt`, and unpacks it over the folder ([`extract_over`]): nothing is deleted;
 //! the player's saves and caches (`data`, `cache`, `crashes`) and settings (`*.ini`, `*.cfg`)
 //! that are already there stay as they are; other files of the release replace the folder's,
-//! and a `*.json` replaced is copied first to `.vilauncher-backup-<date>` beside the folder.
+//! and a `*.json` replaced is copied first to `.leonidamp-backup-<date>` beside the folder.
 
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -171,7 +171,7 @@ pub(crate) struct Placed {
     pub backed_up: Vec<String>,
 }
 
-/// `folder/../.vilauncher-backup-<stamp>/<folder's name>`: where replaced files are copied.
+/// `folder/../.leonidamp-backup-<stamp>/<folder's name>`: where replaced files are copied.
 pub(crate) fn backup_dir(folder: &Path, stamp: &str) -> PathBuf {
     let name = folder.file_name().map_or_else(
         || "build".into(),
@@ -180,7 +180,7 @@ pub(crate) fn backup_dir(folder: &Path, stamp: &str) -> PathBuf {
     folder
         .parent()
         .unwrap_or(folder)
-        .join(format!(".vilauncher-backup-{stamp}"))
+        .join(format!(".leonidamp-backup-{stamp}"))
         .join(name)
 }
 
@@ -311,7 +311,7 @@ pub(crate) fn extract_over(
         }
         // Through a side file, so a stop half-way never leaves a cut-off program.
         let mut side = to.clone().into_os_string();
-        side.push(".vilauncher-new");
+        side.push(".leonidamp-new");
         let side = PathBuf::from(side);
         let written = (|| {
             let mut out = std::fs::File::create(&side)?;
@@ -472,7 +472,7 @@ mod tests {
         assert!(std::fs::read_dir(&folder)
             .unwrap()
             .flatten()
-            .all(|e| !e.file_name().to_string_lossy().ends_with(".vilauncher-new")));
+            .all(|e| !e.file_name().to_string_lossy().ends_with(".leonidamp-new")));
 
         // A ZIP without the build's program changes nothing.
         let other = root.join("other.zip");

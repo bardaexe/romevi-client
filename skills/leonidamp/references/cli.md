@@ -1,14 +1,14 @@
-# VILauncher CLI
+# LeonidaMP CLI
 
 ```sh
-VILauncher cli <command> [args] [--json]
-vilauncher <command> [args] [--json]      # the agent kit's shim
+LeonidaMP cli <command> [args] [--json]
+leonidamp <command> [args] [--json]      # the agent kit's shim
 ```
 
-`VILauncher` is the launcher's own program (`VILauncher.exe` on Windows; inside
-`VILauncher.app/Contents/MacOS/` on macOS; the AppImage or `/usr/bin/vilauncher` on Linux).
+`LeonidaMP` is the launcher's own program (`LeonidaMP.exe` on Windows; inside
+`LeonidaMP.app/Contents/MacOS/` on macOS; the AppImage or `/usr/bin/leonidamp` on Linux).
 `kit.json` in the agent kit names the program the player runs. From a source checkout it is
-`src-tauri/target/release/VILauncher` (or `target/debug`).
+`src-tauri/target/release/LeonidaMP` (or `target/debug`).
 
 `<repo>` is `owner/name` or the project's Git URL. `--json` prints one JSON object.
 
@@ -56,5 +56,5 @@ can take a long time and use many GB).
 
 ## Older flags
 
-Still supported: `VILauncher --fix <repo>`, `--dev-run <repo>`, `--runtime-deps [<repo>]`,
+Still supported: `LeonidaMP --fix <repo>`, `--dev-run <repo>`, `--runtime-deps [<repo>]`,
 `--dump-snapshot`. Prefer `cli`.

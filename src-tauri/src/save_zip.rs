@@ -203,7 +203,7 @@ fn write_tree(
 #[cfg(test)]
 #[test]
 fn exports_and_imports_a_save_without_overwriting_checkpoints() -> io::Result<()> {
-    let root = std::env::temp_dir().join(format!("vilauncher-zip-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("leonidamp-zip-{}", std::process::id()));
     fs::create_dir(&root)?;
     let result = (|| {
         let source = root.join("source");

@@ -1,4 +1,4 @@
-//! VILauncher by the VIPortLive team: a community launcher for VIctory-based
+//! LeonidaMP by the VIPortLive team: a community launcher for VIctory-based
 //! projects that run an Xbox Series game on PC. Forked from Mandyhub by
 //! Zettrox. This is the window: a Tauri shell around the web UI in ../src,
 //! with the launcher (src/launcher.rs) behind three commands.
@@ -342,7 +342,7 @@ fn main() {
             ingame_bar_do
         ])
         .build(tauri::generate_context!())
-        .expect("VILauncher could not start")
+        .expect("LeonidaMP could not start")
         .run(|_, event| {
             // A git still working for a job would go on alone and could leave its lock files.
             if let tauri::RunEvent::Exit = event {

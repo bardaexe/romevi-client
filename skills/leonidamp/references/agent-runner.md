@@ -4,12 +4,12 @@ Settings › Developer › Agent runner runs an agent from inside the launcher. 
 installed agent (Claude Code, Codex CLI or Gemini CLI), a project and describes the problem; the
 launcher starts the agent without a terminal and shows what it does.
 
-If you were started this way, the first part of your prompt says so ("VILauncher agent runner").
+If you were started this way, the first part of your prompt says so ("LeonidaMP agent runner").
 
 ## What you get
 
 - Your working folder is the project's clone, `<workspace>/repos/<slug>`.
-- The `vilauncher` MCP server is connected (the agent kit's `vilauncher-mcp.mjs`). Use it for
+- The `leonidamp` MCP server is connected (the agent kit's `leonidamp-mcp.mjs`). Use it for
   everything that touches the launcher or the build.
 - A folder for patch files outside the workspace, named in the prompt. `patch_export` and
   `report` write there.
@@ -20,7 +20,7 @@ If you were started this way, the first part of your prompt says so ("VILauncher
 
 ## Approvals
 
-The launcher sets `VILAUNCHER_APPROVALS` for the MCP server. Then every changing tool
+The launcher sets `LEONIDAMP_APPROVALS` for the MCP server. Then every changing tool
 (`patch_apply`, `fix`, `test`, `dev_run`) waits for the player instead of running:
 
 1. The server writes `<dir>/<id>.request.json`: `{tool, args, summary, detail}`. `detail` is the

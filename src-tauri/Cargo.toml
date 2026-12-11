@@ -1,16 +1,15 @@
 [package]
-name = "vilauncher"
+name = "leonidamp"
 version = "2.5.0"
 edition = "2021"
 rust-version = "1.82"
-description = "VILauncher by the VIPortLive team: a community launcher for VIctory-based projects. Pick a project from VIPortLive or a custom link, check the game files, build and play. Forked from Mandyhub."
+description = "LeonidaMP: the launcher for the LeonidaMP multiplayer mod. Forked from VILauncher by the VIPortLive team, itself forked from Mandyhub."
 license = "GPL-3.0-or-later"
-repository = "https://github.com/dazacode/vilauncher"
-homepage = "https://viportlive.com"
-authors = ["VIPortLive team", "Zettrox and the Mandyhub contributors"]
+repository = "https://github.com/bardaexe/vilauncher"
+authors = ["LeonidaMP team", "VIPortLive team", "Zettrox and the Mandyhub contributors"]
 
 [[bin]]
-name = "VILauncher"
+name = "LeonidaMP"
 path = "src/main.rs"
 
 [build-dependencies]

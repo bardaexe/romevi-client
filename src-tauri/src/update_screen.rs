@@ -1,5 +1,5 @@
 //! The update screen: a small, borderless dark window that takes the launcher's
-//! place while VILauncher downloads its own update and restarts into it, as the
+//! place while LeonidaMP downloads its own update and restarts into it, as the
 //! big game launchers do. The page is the launcher's own (`src/features/updater`),
 //! told apart by this window's label. "Not now", or closing it any other way,
 //! brings the launcher back; a download goes on there.

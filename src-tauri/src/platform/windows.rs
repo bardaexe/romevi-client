@@ -158,11 +158,11 @@ pub(super) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                "$p = Start-Process -FilePath $env:VILAUNCHER_SETUP -ArgumentList $env:VILAUNCHER_SETUP_ARGS -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                "$p = Start-Process -FilePath $env:LEONIDAMP_SETUP -ArgumentList $env:LEONIDAMP_SETUP_ARGS -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
             ]);
             shell
-                .env("VILAUNCHER_SETUP", program)
-                .env("VILAUNCHER_SETUP_ARGS", arguments);
+                .env("LEONIDAMP_SETUP", program)
+                .env("LEONIDAMP_SETUP_ARGS", arguments);
             hide_window(&mut shell);
             shell
                 .status()
@@ -335,17 +335,17 @@ pub(super) fn stop_program(pid: u32) {
     });
 }
 
-/// Whether a VILauncher other than `me` runs, from tasklist's CSV output.
+/// Whether a LeonidaMP other than `me` runs, from tasklist's CSV output.
 pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
     let mut command = Command::new("tasklist");
-    command.args(["/FI", "IMAGENAME eq VILauncher.exe", "/FO", "CSV", "/NH"]);
+    command.args(["/FI", "IMAGENAME eq LeonidaMP.exe", "/FO", "CSV", "/NH"]);
     hide_window(&mut command);
     let output = command.output().map_err(|_| {
-        "could not check whether VILauncher is running (tasklist failed), so Fix was not started"
+        "could not check whether LeonidaMP is running (tasklist failed), so Fix was not started"
             .to_string()
     })?;
     if !output.status.success() {
-        return Err("could not check whether VILauncher is running (tasklist failed), so Fix was not started".into());
+        return Err("could not check whether LeonidaMP is running (tasklist failed), so Fix was not started".into());
     }
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(text

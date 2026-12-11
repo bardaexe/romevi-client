@@ -735,7 +735,7 @@ mod tests {
     #[test]
     fn a_release_whose_programs_are_not_named_like_it_starts_the_one_its_script_or_name_says() {
         let root =
-            std::env::temp_dir().join(format!("vilauncher-build-zip-named-{}", std::process::id()));
+            std::env::temp_dir().join(format!("leonidamp-build-zip-named-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
         let options = zip::write::SimpleFileOptions::default();
@@ -826,8 +826,7 @@ mod tests {
 
     #[test]
     fn imports_nested_victory_with_support_files_and_rejects_traversal() {
-        let root =
-            std::env::temp_dir().join(format!("vilauncher-build-zip-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("leonidamp-build-zip-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let archive = root.join("build.zip");
         let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());
@@ -943,7 +942,7 @@ mod tests {
     #[test]
     fn a_zip_with_windows_slashes_unpacks_into_its_folders() {
         let root = std::env::temp_dir().join(format!(
-            "vilauncher-build-zip-slashes-{}",
+            "leonidamp-build-zip-slashes-{}",
             std::process::id()
         ));
         fs::create_dir_all(&root).unwrap();

@@ -1,9 +1,9 @@
 //! Developer mode's agent runner (Settings › Developer › Agent runner). The player picks an agent
 //! on the PATH (Claude Code, Codex CLI or Gemini CLI) and describes a problem with a project; the
-//! launcher runs that agent without a terminal, in the project's clone, with VILauncher's MCP
-//! server (the agent kit's `vilauncher-mcp.mjs`) connected, and shows what it does.
+//! launcher runs that agent without a terminal, in the project's clone, with LeonidaMP's MCP
+//! server (the agent kit's `leonidamp-mcp.mjs`) connected, and shows what it does.
 //!
-//! Every changing tool waits for the player: the MCP server gets `VILAUNCHER_APPROVALS`, a folder
+//! Every changing tool waits for the player: the MCP server gets `LEONIDAMP_APPROVALS`, a folder
 //! of this run, and writes `<id>.request.json` there instead of running; the launcher shows the
 //! request with Approve and Deny and writes `<id>.response.json`. One run at a time, on its own
 //! threads. The agent's output is parsed into a few kinds of events, the newest [`KEEP`] kept in
@@ -338,13 +338,13 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
     let id = run_id();
     let approvals = kit.join("approvals").join(&id);
     // Outside the workspace: the agent tool writes patches only there (never beside the saves).
-    let scratch = std::env::temp_dir().join(format!("vilauncher-agent-{id}"));
+    let scratch = std::env::temp_dir().join(format!("leonidamp-agent-{id}"));
     let patches = scratch.join("patches");
     for dir in [&approvals, &patches] {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let paths = Paths {
-        mcp: kit.join("vilauncher-mcp.mjs"),
+        mcp: kit.join("leonidamp-mcp.mjs"),
         approvals: approvals.clone(),
         scratch: scratch.clone(),
         clone: s.clone.clone(),
@@ -368,7 +368,7 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
     command
         .args(&plan.args)
         .current_dir(&s.clone)
-        .env("VILAUNCHER_APPROVALS", &approvals)
+        .env("LEONIDAMP_APPROVALS", &approvals)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -400,7 +400,7 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
         ctx: s.ctx.clone(),
     };
     run.record(&json!({
-        "type": "vilauncher.start",
+        "type": "leonidamp.start",
         "agent": agent.id,
         "repo": s.repo,
         "prompt": crate::report::scrub(prompt, &s.private),
@@ -450,7 +450,7 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
             }
             let stopped = r.stopped;
             r.add(Event::Done { code, stopped });
-            r.record(&json!({ "type": "vilauncher.done", "code": code, "stopped": stopped }));
+            r.record(&json!({ "type": "leonidamp.done", "code": code, "stopped": stopped }));
             r.transcript = None;
             let _ = std::fs::remove_dir_all(&r.approvals);
         });
@@ -487,7 +487,7 @@ pub(crate) fn answer(id: &str, approved: bool) -> Result<(), String> {
         approved,
         note,
     });
-    run.record(&json!({ "type": "vilauncher.answer", "id": id, "approved": approved }));
+    run.record(&json!({ "type": "leonidamp.answer", "id": id, "approved": approved }));
     Ok(())
 }
 
@@ -565,13 +565,13 @@ fn watch_approvals(id: &str) {
                 }
                 r.seen.insert(request.clone());
                 let line = serde_json::to_value(&event).unwrap_or_default();
-                r.record(&json!({ "type": "vilauncher.request", "request": line }));
+                r.record(&json!({ "type": "leonidamp.request", "request": line }));
                 r.flush_partial();
                 r.add(event);
                 let auto = AUTO_APPROVE.load(Ordering::Relaxed)
                     && write_response(&dir, request, true, Some(AUTO_NOTE)).is_ok();
                 if auto {
-                    r.record(&json!({ "type": "vilauncher.answer", "id": request, "approved": true, "note": AUTO_NOTE }));
+                    r.record(&json!({ "type": "leonidamp.answer", "id": request, "approved": true, "note": AUTO_NOTE }));
                     r.add(Event::Answer {
                         id: request.clone(),
                         approved: true,
@@ -615,7 +615,7 @@ fn read_stdout(id: &str, agent: &'static str, stdout: impl Read) {
             })],
         };
         let record = parsed.unwrap_or_else(
-            || json!({ "type": "vilauncher.stdout", "line": crate::report::scrub(&line, &private) }),
+            || json!({ "type": "leonidamp.stdout", "line": crate::report::scrub(&line, &private) }),
         );
         with_run(id, |r| {
             r.record(&record);
@@ -630,7 +630,7 @@ fn read_stderr(id: &str, stderr: impl Read) {
     for line in lines(stderr) {
         with_run(id, |r| {
             let line = crate::report::scrub(&line, &r.private);
-            r.record(&json!({ "type": "vilauncher.stderr", "line": line }));
+            r.record(&json!({ "type": "leonidamp.stderr", "line": line }));
             if r.stderr_tail.len() == 15 {
                 r.stderr_tail.pop_front();
             }
@@ -703,7 +703,7 @@ fn error(t: &str) -> Step {
     })
 }
 
-/// An MCP tool's name the same way for every agent: `vilauncher.status`.
+/// An MCP tool's name the same way for every agent: `leonidamp.status`.
 fn tool_name(name: &str) -> String {
     match name
         .strip_prefix("mcp__")
@@ -898,13 +898,13 @@ fn mcp_server(paths: &Paths) -> Value {
     json!({
         "command": "node",
         "args": [paths.mcp.display().to_string()],
-        "env": { "VILAUNCHER_APPROVALS": paths.approvals.display().to_string() },
+        "env": { "LEONIDAMP_APPROVALS": paths.approvals.display().to_string() },
     })
 }
 
-/// The tools Claude Code may use without asking: VILauncher's, reading and editing files in the
+/// The tools Claude Code may use without asking: LeonidaMP's, reading and editing files in the
 /// clone, and Git commands that only look or make a branch. Anything else is refused in `-p`.
-const CLAUDE_TOOLS: &str = "mcp__vilauncher__*,Read,Glob,Grep,Edit,Write,Bash(git status),Bash(git status *),Bash(git diff),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git branch),Bash(git switch *)";
+const CLAUDE_TOOLS: &str = "mcp__leonidamp__*,Read,Glob,Grep,Edit,Write,Bash(git status),Bash(git status *),Bash(git diff),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git branch),Bash(git switch *)";
 
 fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Plan {
     let path = |p: &Path| p.display().to_string();
@@ -938,7 +938,7 @@ fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Plan {
                 files: vec![
                     (
                         config,
-                        json!({ "mcpServers": { "vilauncher": mcp_server(paths) } }).to_string(),
+                        json!({ "mcpServers": { "leonidamp": mcp_server(paths) } }).to_string(),
                     ),
                     (system_file, system.to_string()),
                 ],
@@ -961,16 +961,16 @@ fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Plan {
                     "-c".into(),
                     "approval_policy=\"never\"".into(),
                     "-c".into(),
-                    "mcp_servers.vilauncher.command=\"node\"".into(),
+                    "mcp_servers.leonidamp.command=\"node\"".into(),
                     "-c".into(),
-                    format!("mcp_servers.vilauncher.args=[{}]", quoted(&paths.mcp)),
+                    format!("mcp_servers.leonidamp.args=[{}]", quoted(&paths.mcp)),
                     "-c".into(),
                     format!(
-                        "mcp_servers.vilauncher.env={{VILAUNCHER_APPROVALS={}}}",
+                        "mcp_servers.leonidamp.env={{LEONIDAMP_APPROVALS={}}}",
                         quoted(&paths.approvals)
                     ),
                     "-c".into(),
-                    format!("mcp_servers.vilauncher.tool_timeout_sec={TOOL_TIMEOUT_SECS}"),
+                    format!("mcp_servers.leonidamp.tool_timeout_sec={TOOL_TIMEOUT_SECS}"),
                     "-".into(),
                 ],
                 env: Vec::new(),
@@ -993,14 +993,14 @@ fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Plan {
                     "--approval-mode",
                     "auto_edit",
                     "--allowed-mcp-server-names",
-                    "vilauncher",
+                    "leonidamp",
                 ]
                 .map(str::to_string)
                 .to_vec(),
                 env: vec![("GEMINI_CLI_SYSTEM_SETTINGS_PATH".into(), path(&settings))],
                 files: vec![(
                     settings,
-                    json!({ "mcpServers": { "vilauncher": server } }).to_string(),
+                    json!({ "mcpServers": { "leonidamp": server } }).to_string(),
                 )],
                 stdin: request,
             }
@@ -1012,22 +1012,22 @@ fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Plan {
 /// work, the rules, and the skill (its text when Claude Code does not have it installed).
 fn system_prompt(repo: &str, clone: &Path, patches: &Path, agent: &str) -> String {
     let skill = if agent == "claude" && crate::dev_kit::skill_installed() {
-        "The `vilauncher` skill is installed: follow it.".to_string()
+        "The `leonidamp` skill is installed: follow it.".to_string()
     } else {
         format!(
-            "The `vilauncher` skill follows. Follow it.\n\n{}",
+            "The `leonidamp` skill follows. Follow it.\n\n{}",
             crate::dev_kit::skill_text()
         )
     };
     format!(
-        "# VILauncher agent runner\n\n\
-You were started by the player from VILauncher's window, which shows them everything you do. \
+        "# LeonidaMP agent runner\n\n\
+You were started by the player from LeonidaMP's window, which shows them everything you do. \
 Nobody can answer questions while you run: do the work, then end with a short summary for the \
 player (what you found, what you changed, what is left for them).\n\n\
 - Project: `{repo}` (pass it as `repo` to the tools).\n\
 - Its Git clone, your working folder: `{clone}`.\n\
 - Write patch files (patch_export and report's `out`) in `{patches}`.\n\n\
-Use the `vilauncher` MCP tools for everything that touches the launcher or the build: status, \
+Use the `leonidamp` MCP tools for everything that touches the launcher or the build: status, \
 patch_status, log, game_logs, deps, run_log, patch_export, report, and the changing ones \
 patch_apply, fix, test and dev_run. The changing tools wait while the player approves or denies \
 them in the launcher's window (they see the patch, or the clone's changes, first); you do not \
@@ -1100,7 +1100,7 @@ mod tests {
     #[test]
     fn claude_lines_become_events() {
         let v = line(
-            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Looking at the log."},{"type":"tool_use","id":"t1","name":"mcp__vilauncher__log","input":{"repo":"a/b"}}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Looking at the log."},{"type":"tool_use","id":"t1","name":"mcp__leonidamp__log","input":{"repo":"a/b"}}]}}"#,
         );
         assert_eq!(
             events(parse("claude", &v)),
@@ -1109,7 +1109,7 @@ mod tests {
                     text: "Looking at the log.".into()
                 },
                 Event::Tool {
-                    name: "vilauncher.log".into(),
+                    name: "leonidamp.log".into(),
                     args: r#"{"repo":"a/b"}"#.into()
                 },
             ]
@@ -1139,17 +1139,17 @@ mod tests {
     #[test]
     fn codex_lines_become_events() {
         let v = line(
-            r#"{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"vilauncher","tool":"status","arguments":{},"status":"in_progress"}}"#,
+            r#"{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"leonidamp","tool":"status","arguments":{},"status":"in_progress"}}"#,
         );
         assert_eq!(
             events(parse("codex", &v)),
             vec![Event::Tool {
-                name: "vilauncher.status".into(),
+                name: "leonidamp.status".into(),
                 args: "{}".into()
             }]
         );
         let v = line(
-            r#"{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"vilauncher","tool":"status","status":"completed","error":null,"result":{"content":[{"type":"text","text":"ok"}]}}}"#,
+            r#"{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"leonidamp","tool":"status","status":"completed","error":null,"result":{"content":[{"type":"text","text":"ok"}]}}}"#,
         );
         assert_eq!(
             events(parse("codex", &v)),
@@ -1323,7 +1323,7 @@ mod tests {
     #[test]
     fn each_agent_gets_the_mcp_server_and_the_prompt_on_stdin() {
         let paths = Paths {
-            mcp: PathBuf::from("/kit/vilauncher-mcp.mjs"),
+            mcp: PathBuf::from("/kit/leonidamp-mcp.mjs"),
             approvals: PathBuf::from("/kit/approvals/r1"),
             scratch: PathBuf::from("/tmp/run"),
             clone: PathBuf::from("/ws/repos/a_b"),
@@ -1338,11 +1338,11 @@ mod tests {
         assert!(claude
             .args
             .iter()
-            .any(|a| a.starts_with("mcp__vilauncher__*")));
+            .any(|a| a.starts_with("mcp__leonidamp__*")));
         assert_eq!(claude.stdin, "it crashes");
         let config: Value = serde_json::from_str(&claude.files[0].1).unwrap();
         assert_eq!(
-            config["mcpServers"]["vilauncher"]["env"]["VILAUNCHER_APPROVALS"],
+            config["mcpServers"]["leonidamp"]["env"]["LEONIDAMP_APPROVALS"],
             paths.approvals.display().to_string()
         );
         assert_eq!(claude.files[1].1, "SYSTEM");
@@ -1353,7 +1353,7 @@ mod tests {
         assert!(codex
             .args
             .iter()
-            .any(|a| a.starts_with("mcp_servers.vilauncher.env={VILAUNCHER_APPROVALS=")));
+            .any(|a| a.starts_with("mcp_servers.leonidamp.env={LEONIDAMP_APPROVALS=")));
         assert!(codex.stdin.starts_with("SYSTEM") && codex.stdin.contains("it crashes"));
 
         let gemini = plan("gemini", &paths, "SYSTEM", "it crashes");
@@ -1363,7 +1363,7 @@ mod tests {
             .any(|w| w == ["--output-format", "stream-json"]));
         assert_eq!(gemini.env[0].0, "GEMINI_CLI_SYSTEM_SETTINGS_PATH");
         let settings: Value = serde_json::from_str(&gemini.files[0].1).unwrap();
-        assert_eq!(settings["mcpServers"]["vilauncher"]["trust"], true);
+        assert_eq!(settings["mcpServers"]["leonidamp"]["trust"], true);
     }
 
     #[test]
@@ -1376,7 +1376,7 @@ mod tests {
         );
         assert!(text.contains("`owner/game`"));
         assert!(text.contains("/ws/repos/owner_game"));
-        assert!(text.contains("name: vilauncher"));
+        assert!(text.contains("name: leonidamp"));
     }
 
     #[test]

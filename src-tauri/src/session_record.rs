@@ -3,7 +3,7 @@
 //! launcher's settings, never in the saves) and shown in the window (`SessionRecord` in
 //! src/lib/types.ts).
 //!
-//! The field names are the community benchmark's ("bench-v1", docs/COMMUNITY-BENCHMARK.md), so a
+//! The field names are the community benchmark's ("bench-v1"), so a
 //! record maps onto a submission one to one. The payload-only keys (`v`, `lv`, the hashed project
 //! key `p`, `log`) are bench.rs's. `tel` and `diag` are filled from the renderer's own lines
 //! (telemetry.rs); `None` there, and in every other optional field, means "not known".

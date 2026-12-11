@@ -472,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_scan_finds_checkouts_by_remote_and_releases_by_name_with_a_program() {
-        let root = std::env::temp_dir().join(format!("vilauncher-find-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("leonidamp-find-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let exe = crate::platform::exe_name;
         let file = |rel: &str, text: &str| {

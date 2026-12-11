@@ -296,7 +296,7 @@ fn parse_index(bytes: &[u8]) -> io::Result<Vec<IndexEntry>> {
     let version = r.u32().ok_or_else(damaged)?;
     if version != INDEX_VERSION {
         return Err(invalid(msg_str!(
-            "This Xbox save folder uses a format VILauncher can't read."
+            "This Xbox save folder uses a format LeonidaMP can't read."
         )));
     }
     (|| {
@@ -622,7 +622,7 @@ pub(crate) mod tests {
     impl Fixture {
         pub(crate) fn new(tag: &str) -> Fixture {
             let root = std::env::temp_dir().join(format!(
-                "vilauncher-wgs-{tag}-{}-{}",
+                "leonidamp-wgs-{tag}-{}-{}",
                 std::process::id(),
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)

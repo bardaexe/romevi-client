@@ -137,7 +137,7 @@ impl App {
         self.sync_vicemods_list();
     }
 
-    /// Rewrites `%APPDATA%\VILauncher\vicemods.json` when the builds, their programs, their
+    /// Rewrites `%APPDATA%\LeonidaMP\vicemods.json` when the builds, their programs, their
     /// presets or the game folder changed, and only while Vice Mods VI is installed.
     pub(crate) fn sync_vicemods_list(&self) {
         if !cfg!(windows) || cfg!(test) || !bridge::app_installed() {

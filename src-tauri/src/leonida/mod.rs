@@ -1,4 +1,4 @@
-//! State of Leonida: what makes this launcher Leonida's own rather than a community library.
+//! LeonidaMP: what makes this launcher Leonida's own rather than a community library.
 //!
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 

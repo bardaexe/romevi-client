@@ -13,7 +13,7 @@ edit `settings.json` yourself. A run also needs agent access on and the launcher
 | Tool | Run | Scenarios | Verdicts |
 | --- | --- | --- | --- |
 | MCP | `harness_run {repo, scenario?, minutes?, confirm: true}` | `harness_list {repo}` | `harness_results {repo, last?}` |
-| CLI | `vilauncher harness <repo> [--scenario X] [--minutes N] --json` | `vilauncher harness-list <repo> --json` | `vilauncher harness-results <repo> [--last N] --json` |
+| CLI | `leonidamp harness <repo> [--scenario X] [--minutes N] --json` | `leonidamp harness-list <repo> --json` | `leonidamp harness-results <repo> [--last N] --json` |
 | Agent tool | `agent harness <repo> --yes [--scenario X] [--minutes N] --json` | `agent harness-list <repo> --json` | `agent harness-results <repo> [--last N] --json` |
 
 A run waits until the program ends (60 s for `boot`, up to 5 min for `smoke`, 10 min or
@@ -31,7 +31,7 @@ A run waits until the program ends (60 s for `boot`, up to 5 min for `smoke`, 10
 VIctory builds also fail on `panicked at`, `0x887A0006`, `ERROR.*device lost` and
 `host GPU device removed`, and on a `crashes.log` that grew during the run.
 
-Custom scenarios: the project's `.vilauncher/harness.json`, or `<workspace>/harness/*.json`.
+Custom scenarios: the project's `.leonidamp/harness.json`, or `<workspace>/harness/*.json`.
 JSON (not TOML): one scenario, a list, or `{"scenarios": [...]}`, with `name`, `timeout_s`,
 `min_alive_s`, `pass_markers`, `fail_markers` (regexes on output lines), `env` (`VICTORY_*` and
 `KLBF_*` only) and `args`. A same-named one replaces a built-in. `harness-list` shows skipped

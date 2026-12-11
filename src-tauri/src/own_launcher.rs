@@ -1,5 +1,5 @@
 //! A project's own launcher: the app some projects ship beside their game program (Vesper's
-//! `VesperLauncher.exe`, XSEmu's `XSEmuLauncher`) for what VILauncher does not offer, such as
+//! `VesperLauncher.exe`, XSEmu's `XSEmuLauncher`) for what LeonidaMP does not offer, such as
 //! the project's performance overlay, a cutscene skip or more graphics settings. It is found
 //! in the installed files, or else in the project's latest GitHub release, and is fetched only
 //! when the player asks to open it.

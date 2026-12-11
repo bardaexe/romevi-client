@@ -3,10 +3,10 @@ export default {
   /** Add a build › On this PC (found-builds.tsx). */
   found: {
     tab: "On this PC",
-    hint: "Choose a folder with builds you already have, such as Downloads. VILauncher looks two folders deep for builds of the projects in its list and uses them where they are: nothing is copied or moved.",
+    hint: "Choose a folder with builds you already have, such as Downloads. LeonidaMP looks two folders deep for builds of the projects in its list and uses them where they are: nothing is copied or moved.",
     scanning: "Looking for builds…",
     none: "No builds of the projects in the list are in this folder.",
-    inPlace: "Ticked builds are used where they are. Removing one later removes it from VILauncher only; the folder stays.",
+    inPlace: "Ticked builds are used where they are. Removing one later removes it from LeonidaMP only; the folder stays.",
     checkout: "Git checkout, not built yet",
     checkoutBuilt: "Git checkout with its build",
     program: "Program folder",
@@ -33,7 +33,7 @@ export default {
     pickZip: "Import a build ZIP",
     hosts: "A Git repo (GitHub, GitLab, Codeberg, Gitea or your own server), or a public download: a ZIP, a program or a setup, a GitHub release, Google Drive, Dropbox or a download manifest.",
     zipHint: "A ZIP with a Windows program and its files. Builds of VIctory (victory.exe) start with your game files; anything else starts on its own.",
-    trust: "VILauncher builds and runs this code on your PC. Add only projects from people you trust: fake repos with malware exist.",
+    trust: "LeonidaMP builds and runs this code on your PC. Add only projects from people you trust: fake repos with malware exist.",
     checking: "Checking the link…",
     download: "Download and add",
     downloading: "Downloading {name}",
@@ -90,7 +90,7 @@ export default {
     remove: "Take {name} off the list",
     back: "Back",
     trust: {
-      body: "Some of these were never installed. Installing downloads each one's source code, builds it and runs it on your PC with your account's permissions. VILauncher does not review or vouch for any project.",
+      body: "Some of these were never installed. Installing downloads each one's source code, builds it and runs it on your PC with your account's permissions. LeonidaMP does not review or vouch for any project.",
       accept: "I trust the authors of these projects, and I want to build and run their code.",
     },
   },
@@ -107,15 +107,15 @@ export default {
     titlePlay: "Get ready to play",
     titleInstall: "Get ready to install",
     ready: "Everything is in place.",
-    needed: "A few things are needed first. VILauncher can set most of them up for you.",
+    needed: "A few things are needed first. LeonidaMP can set most of them up for you.",
     notNow: "Not now",
     tools: {
       title: "Build tools",
       checking: "Checking for Git, Rust and the C++ build tools…",
       ready: "Git, Rust and the C++ build tools are ready.",
       missing: "Missing {tools}. Installed with winget; Windows asks for permission.",
-      missingMac: "Missing {tools}. VILauncher installs the Xcode Command Line Tools and Rust (rustup).",
-      missingLinux: "Missing {tools}. VILauncher sets up Rust with rustup; Git and a C compiler come from the system's package manager.",
+      missingMac: "Missing {tools}. LeonidaMP installs the Xcode Command Line Tools and Rust (rustup).",
+      missingLinux: "Missing {tools}. LeonidaMP sets up Rust with rustup; Git and a C compiler come from the system's package manager.",
       installing: "Installing",
     },
     files: {
@@ -130,7 +130,7 @@ export default {
   },
   presets: {
     title: "How should it start?",
-    description: "Choose once: VILauncher remembers it for this project.",
+    description: "Choose once: LeonidaMP remembers it for this project.",
     current: "Current settings",
     currentDetail: "Keep this project's arguments and switches.",
   },
@@ -162,7 +162,7 @@ export default {
     checkpointExample: "e.g. Intro complete",
     checkpointRule: "Letters, numbers, spaces, hyphens and underscores, up to 60.",
     saveCheckpoint: "Save checkpoint",
-    confirmDelete: "Delete “{name}”? The files move to VILauncher's deleted-saves folder.",
+    confirmDelete: "Delete “{name}”? The files move to LeonidaMP's deleted-saves folder.",
     deleteSave: "Delete save",
     keep: "Keep it",
     deleted: "Moved to deleted-saves",
@@ -179,13 +179,13 @@ export default {
   /** Before a project's first install: does the player trust it (trust-dialog.tsx). */
   trust: {
     title: "Do you trust this project?",
-    body: "Installing downloads this project's source code from {source}, builds it and runs it on your PC with your account's permissions. VILauncher does not review or vouch for any project.",
+    body: "Installing downloads this project's source code from {source}, builds it and runs it on your PC with your account's permissions. LeonidaMP does not review or vouch for any project.",
     openSource: "Read its source",
     before: "Before you install",
     points: {
       check: "Make sure this is the project you meant: compare the author and the link with where it was announced.",
       changes: "The author can change the code at any time, and each update brings those changes in. A project you trust today can change tomorrow.",
-      fixes: "Never run a program or ZIP posted in comments or issues as a “fix”. VILauncher builds from source and never needs one.",
+      fixes: "Never run a program or ZIP posted in comments or issues as a “fix”. LeonidaMP builds from source and never needs one.",
       unsure: "If you are unsure, read the code or wait for others to report on it before installing.",
     },
     accept: "I trust this project's author, and I want to build and run their code.",

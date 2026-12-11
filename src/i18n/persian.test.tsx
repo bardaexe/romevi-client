@@ -47,7 +47,7 @@ it("isolates fixed Latin runs for right-to-left output only", () => {
   expect(t("library.graphics.renderScale", { percent: 50 })).toContain("\u206850%\u2069")
   expect(t("library.launch.switchesHint")).toContain("\u2068VICTORY_NAME=value\u2069")
   const html = renderToStaticMarkup(<Trans k="legal.notice.points.game" tags={{ b: (s) => <strong>{s}</strong> }} />)
-  expect(html).toContain("\u2068VILauncher\u2069")
+  expect(html).toContain("\u2068LeonidaMP\u2069")
   setLocale("en")
   const english = "Series S at half scale, memory saver on: for 8 GB cards or 16 GB of RAM"
   expect(t("format.mode.fast.detail")).toBe(english)

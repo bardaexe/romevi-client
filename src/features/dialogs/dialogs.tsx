@@ -594,7 +594,7 @@ function SaveRowActions({ option, folder, slots, onFolder, onFavorite, onSlots, 
               <MenuItem
                 onSelect={async () => {
                   // i18n-ignore: the suggested file name stays as it is
-                  const path = await saveFile(t("dialogs.saves.exportTitle"), "VILauncher Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
+                  const path = await saveFile(t("dialogs.saves.exportTitle"), "LeonidaMP Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
                   if (path) void run({ type: "export_save", source: exportable, path }, t("dialogs.saves.exported"))
                 }}
               >

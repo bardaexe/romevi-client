@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// VILauncher MCP server. Puts the agent tool (vilauncher-agent.mjs, beside this file) in front of any
+// LeonidaMP MCP server. Puts the agent tool (leonidamp-agent.mjs, beside this file) in front of any
 // MCP client (Claude Code, Codex, Cursor, Gemini CLI, opencode) over stdio. Plain Node ESM, no
 // dependencies: newline-delimited JSON-RPC 2.0, the MCP stdio transport.
 //
 // Register it (Settings > Developer copies these with the right path):
-//   claude mcp add --transport stdio vilauncher -- node <kit>/vilauncher-mcp.mjs
-//   codex mcp add vilauncher -- node <kit>/vilauncher-mcp.mjs
-//   .cursor/mcp.json / .gemini/settings.json: {"mcpServers":{"vilauncher":{"command":"node","args":["<kit>/vilauncher-mcp.mjs"]}}}
+//   claude mcp add --transport stdio leonidamp -- node <kit>/leonidamp-mcp.mjs
+//   codex mcp add leonidamp -- node <kit>/leonidamp-mcp.mjs
+//   .cursor/mcp.json / .gemini/settings.json: {"mcpServers":{"leonidamp":{"command":"node","args":["<kit>/leonidamp-mcp.mjs"]}}}
 //
 // Every tool runs one agent-tool command with --json; the tool's own rules apply unchanged (agent
 // access, redaction, no shell). The changing tools (fix, patch_apply, test) also need
 // `confirm: true`, which becomes --yes: the client shows the player the call before it runs.
 // stdout carries only the protocol; anything else goes to stderr.
 //
-// The launcher's agent runner (Settings > Developer > Agent runner) sets VILAUNCHER_APPROVALS to
+// The launcher's agent runner (Settings > Developer > Agent runner) sets LEONIDAMP_APPROVALS to
 // a folder. Then a changing tool never runs on the agent's word alone, confirm or not: it writes
 // <folder>/<id>.request.json ({tool, args, summary, detail}), waits up to 10 minutes for the
 // launcher to write <id>.response.json ({approved, note}) after the player chose Approve or Deny
@@ -27,13 +27,13 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const AGENT = join(HERE, "vilauncher-agent.mjs");
+const AGENT = join(HERE, "leonidamp-agent.mjs");
 const PROTOCOL = "2025-06-18";
-const SERVER = { name: "vilauncher", version: "1.0.0" };
+const SERVER = { name: "leonidamp", version: "1.0.0" };
 // The agent runner's approval folder, or "" outside the runner.
-const APPROVALS = process.env.VILAUNCHER_APPROVALS ?? "";
+const APPROVALS = process.env.LEONIDAMP_APPROVALS ?? "";
 // How long a request waits for the player. Only a shorter wait can be asked for (tests).
-const APPROVAL_WAIT_MS = Math.min(Number(process.env.VILAUNCHER_APPROVAL_WAIT_MS) || 600_000, 600_000);
+const APPROVAL_WAIT_MS = Math.min(Number(process.env.LEONIDAMP_APPROVAL_WAIT_MS) || 600_000, 600_000);
 // How much of a patch (or the clone's status) a request shows the player.
 const DETAIL_MAX = 24_000;
 
@@ -171,7 +171,7 @@ const TOOLS = [
   },
   {
     name: "harness_list",
-    description: "The test harness scenarios a project can run (built-in boot, smoke and soak, the project's .vilauncher/harness.json, and the workspace's harness/*.json), with their timeouts and markers. Needs the test harness on.",
+    description: "The test harness scenarios a project can run (built-in boot, smoke and soak, the project's .leonidamp/harness.json, and the workspace's harness/*.json), with their timeouts and markers. Needs the test harness on.",
     properties: { repo },
     required: ["repo"],
     argv: (a) => ["harness-list", a.repo],
@@ -343,7 +343,7 @@ async function handle(message) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER,
         instructions:
-          "VILauncher's developer tools. Flow: status -> deps -> log/game_logs/run_log -> change code on a branch in repos/<slug> -> patch_export -> show the player -> patch_apply (confirm) -> fix (confirm) -> test (confirm) -> harness_run (confirm) to check the build runs -> report for the project's issue tracker. Changes run on the player's PC and are their responsibility.",
+          "LeonidaMP's developer tools. Flow: status -> deps -> log/game_logs/run_log -> change code on a branch in repos/<slug> -> patch_export -> show the player -> patch_apply (confirm) -> fix (confirm) -> test (confirm) -> harness_run (confirm) to check the build runs -> report for the project's issue tracker. Changes run on the player's PC and are their responsibility.",
       });
     case "notifications/initialized":
     case "notifications/cancelled":

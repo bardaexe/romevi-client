@@ -53,7 +53,7 @@ export default {
   /** The second line of a project's row in the sidebar. */
   /** The rare notice that the launcher's maker can be supported (features/shared/support-prompt.tsx). */
   support: {
-    title: "Enjoying VILauncher?",
+    title: "Enjoying LeonidaMP?",
     open: "Buy me a coffee",
     never: "Don't show again",
   },
@@ -124,9 +124,9 @@ export default {
     maximise: "Maximise",
     restore: "Restore",
   },
-  /** A new release of VILauncher itself. */
+  /** A new release of LeonidaMP itself. */
   update: {
-    out: "VILauncher {tag} is out",
+    out: "LeonidaMP {tag} is out",
     outHint: "Update now, or later from the sidebar.",
     notes: "Notes",
     downloading: "Downloading {tag}",

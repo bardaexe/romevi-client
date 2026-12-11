@@ -91,7 +91,7 @@ export function mockShare(repo: string, s: SessionRecord, log: boolean, logReady
   }
   const compact = JSON.stringify(payload)
   const title = `Benchmark: ${payload.p} ${s.b?.split(":")[1]?.slice(0, 7) ?? ""}`
-  const url = new URL("https://github.com/dazacode/vilauncher-bench/issues/new")
+  const url = new URL("https://github.com/bardaexe/vilauncher-bench/issues/new")
   url.searchParams.set("template", "bench.yml")
   url.searchParams.set("title", title)
   url.searchParams.set("payload", compact)

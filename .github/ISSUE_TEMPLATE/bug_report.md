@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: VILauncher itself is not working as described
+about: LeonidaMP itself is not working as described
 labels: bug
 ---
 
@@ -12,7 +12,7 @@ labels: bug
 2.
 
 **Environment**
-- VILauncher version (Settings → About):
+- LeonidaMP version (Settings → About):
 - Windows version:
 - CPU / GPU / RAM:
 

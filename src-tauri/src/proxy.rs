@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn downloads_go_through_the_proxy() {
         use std::io::{Read, Write};
-        const OWN: &str = "VILAUNCHER_TEST_PROXY_PROCESS";
+        const OWN: &str = "LEONIDAMP_TEST_PROXY_PROCESS";
         if std::env::var_os(OWN).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .env(OWN, "1")

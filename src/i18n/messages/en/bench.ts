@@ -126,7 +126,7 @@ export default {
   /** Settings › Privacy (never-ask-row.tsx). */
   settings: {
     neverAsk: "Never ask to share sessions",
-    neverAskHint: "When a session ends, VILauncher can ask whether to share it. Sharing is always your click on a session's report; nothing is sent by itself.",
+    neverAskHint: "When a session ends, LeonidaMP can ask whether to share it. Sharing is always your click on a session's report; nothing is sent by itself.",
   },
   /** "Players with a card like yours" on the Overview tab (community-panel.tsx). */
   community: {

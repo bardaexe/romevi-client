@@ -4,7 +4,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const FIXTURE_ROOT: &str = "VILAUNCHER_TEST_PARALLEL_INSTALL_ROOT";
+const FIXTURE_ROOT: &str = "LEONIDAMP_TEST_PARALLEL_INSTALL_ROOT";
 const TEST_NAME: &str =
     "launcher::parallel_install_tests::two_installs_and_an_update_build_one_at_a_time";
 
@@ -20,7 +20,7 @@ pub(super) fn in_own_process(variable: &str, test: &str) -> Option<PathBuf> {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = temp.join(format!("vilauncher-fixture-{}-{stamp}", std::process::id()));
+    let root = temp.join(format!("leonidamp-fixture-{}-{stamp}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let result = Command::new(std::env::current_exe().unwrap())
         .env(variable, &root)

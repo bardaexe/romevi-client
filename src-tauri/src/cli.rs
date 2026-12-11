@@ -1,8 +1,8 @@
-//! The launcher's command line: `VILauncher cli <command> [args] [--json]`, without a window.
+//! The launcher's command line: `LeonidaMP cli <command> [args] [--json]`, without a window.
 //! The read-only commands always run; the changing ones (jobs and `set`) need Developer mode,
-//! AI agent access and no other VILauncher window, the same rule `--fix` always had.
+//! AI agent access and no other LeonidaMP window, the same rule `--fix` always had.
 //!
-//! The old flags stay as aliases (scripts/vilauncher-agent.mjs runs them): `--fix <repo>`,
+//! The old flags stay as aliases (scripts/leonidamp-agent.mjs runs them): `--fix <repo>`,
 //! `--dev-run <repo>`, `--runtime-deps [<repo>]` and `--dump-snapshot`.
 //!
 //! Exit codes: 0 ok, 1 refused, 2 usage, 3 failure. Errors go to stderr. Everything printed
@@ -127,7 +127,7 @@ pub(crate) enum ParseError {
 }
 
 const HELP: &str = "\
-Usage: VILauncher cli <command> [arguments] [--json]
+Usage: LeonidaMP cli <command> [arguments] [--json]
 
 Read-only, always allowed:
   help                          this list
@@ -143,7 +143,7 @@ Read-only, always allowed:
   harness-results <repo> [--last N]
                                 the newest test harness verdicts (harness on)
 
-Changing (Developer mode and AI agent access on, no VILauncher window running):
+Changing (Developer mode and AI agent access on, no LeonidaMP window running):
   install <repo>                install a project
   update <repo>                 update an installed project
   play <repo>                   play, continuing the build's saves
@@ -218,7 +218,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
             Ok(())
         } else {
             Err(ParseError::Usage(format!(
-                "{name} takes {} argument(s). Run: VILauncher cli help",
+                "{name} takes {} argument(s). Run: LeonidaMP cli help",
                 allowed
                     .iter()
                     .map(|n| n.to_string())
@@ -333,7 +333,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
         }
         other => {
             return usage(format!(
-                "unknown command \"{other}\". Run: VILauncher cli help"
+                "unknown command \"{other}\". Run: LeonidaMP cli help"
             ))
         }
     };
@@ -375,19 +375,19 @@ pub(crate) fn from_process_args(args: &[String]) -> Option<Result<Parsed, ParseE
 }
 
 /// Whether a changing command may run, from settings.json as read and whether another
-/// VILauncher runs: Developer mode on, AI agent access on, and no window.
+/// LeonidaMP runs: Developer mode on, AI agent access on, and no window.
 pub(crate) fn change_allowed(settings: &Value, other_running: bool) -> Result<(), String> {
     let on = |key: &str| settings.get(key) == Some(&Value::Bool(true));
     // Agent access from before Developer mode existed counts as Developer mode (Saved::developer).
     if !on("developer_mode") && !on("agent_access") {
-        return Err("Developer mode is off. Ask the player to turn on Developer mode and 'AI agent access' in VILauncher Settings. Nothing was changed.".into());
+        return Err("Developer mode is off. Ask the player to turn on Developer mode and 'AI agent access' in LeonidaMP Settings. Nothing was changed.".into());
     }
     if !on("agent_access") {
-        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in VILauncher Settings. Nothing was changed.".into());
+        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in LeonidaMP Settings. Nothing was changed.".into());
     }
     if other_running {
         return Err(
-            "VILauncher is running. Close it first: it may hold the files, and it would overwrite the settings."
+            "LeonidaMP is running. Close it first: it may hold the files, and it would overwrite the settings."
                 .into(),
         );
     }
@@ -444,20 +444,20 @@ pub(crate) fn play_next(answer: &Value) -> PlayNext {
     }
 }
 
-/// Command shims for the agent kit: `vilauncher` runs the launcher's `cli` with its arguments.
+/// Command shims for the agent kit: `leonidamp` runs the launcher's `cli` with its arguments.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn shims(exe: &Path) -> Vec<(&'static str, String)> {
     let exe = exe.display().to_string();
     if cfg!(windows) {
         // A batch file waits for the (GUI-subsystem) launcher and passes its exit code on.
         vec![(
-            "vilauncher.cmd",
+            "leonidamp.cmd",
             format!("@echo off\r\n\"{exe}\" cli %*\r\nexit /b %ERRORLEVEL%\r\n"),
         )]
     } else {
         let quoted = format!("'{}'", exe.replace('\'', r"'\''"));
         vec![(
-            "vilauncher",
+            "leonidamp",
             format!("#!/bin/sh\nexec {quoted} cli \"$@\"\n"),
         )]
     }
@@ -592,7 +592,7 @@ fn run(parsed: Parsed) -> i32 {
     if parsed.cmd.harness() && !on(&settings_json(), "harness_on") {
         return fail(
             REFUSED,
-            "The test harness is off. Ask the player to turn on Settings > Developer > Test harness in VILauncher. Nothing was run.",
+            "The test harness is off. Ask the player to turn on Settings > Developer > Test harness in LeonidaMP. Nothing was run.",
             json,
         );
     }
@@ -622,7 +622,7 @@ fn run(parsed: Parsed) -> i32 {
             out(
                 json,
                 json!({ "ok": true, "version": version }),
-                vec![format!("VILauncher {version}")],
+                vec![format!("LeonidaMP {version}")],
                 &[],
             );
             OK
@@ -687,10 +687,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                 "installed": installed,
             });
             let lines = vec![
-                format!(
-                    "VILauncher {}",
-                    data["version"].as_str().unwrap_or_default()
-                ),
+                format!("LeonidaMP {}", data["version"].as_str().unwrap_or_default()),
                 format!(
                     "Developer mode:  {}",
                     yes_no(data["developer_mode"] == true)
@@ -992,7 +989,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
     if snap["notice_accepted"] != true {
         return fail(
             REFUSED,
-            "The legal notice was not accepted yet. Open VILauncher once and accept it.",
+            "The legal notice was not accepted yet. Open LeonidaMP once and accept it.",
             json,
         );
     }
@@ -1104,7 +1101,7 @@ fn run_harness(
     if snap["notice_accepted"] != true {
         return fail(
             REFUSED,
-            "The legal notice was not accepted yet. Open VILauncher once and accept it.",
+            "The legal notice was not accepted yet. Open LeonidaMP once and accept it.",
             json,
         );
     }
@@ -1315,7 +1312,7 @@ mod tests {
 
     #[test]
     fn old_flags_are_aliases() {
-        let run = |line: &str| from_process_args(&args(&format!("VILauncher {line}")));
+        let run = |line: &str| from_process_args(&args(&format!("LeonidaMP {line}")));
         assert!(run("").is_none());
         assert_eq!(
             run("--fix a/b").unwrap().unwrap().cmd,
@@ -1386,17 +1383,17 @@ mod tests {
 
     #[test]
     fn shims_run_cli() {
-        let shims = shims(Path::new("/opt/VI Launcher/VILauncher"));
+        let shims = shims(Path::new("/opt/LeonidaMP/LeonidaMP"));
         assert_eq!(shims.len(), 1);
         let (name, text) = &shims[0];
         assert!(text.contains(" cli "));
         if cfg!(windows) {
-            assert_eq!(*name, "vilauncher.cmd");
+            assert_eq!(*name, "leonidamp.cmd");
             assert!(text.contains("%*"));
         } else {
-            assert_eq!(*name, "vilauncher");
+            assert_eq!(*name, "leonidamp");
             assert!(text.starts_with("#!/bin/sh\n"));
-            assert!(text.contains("'/opt/VI Launcher/VILauncher' cli \"$@\""));
+            assert!(text.contains("'/opt/LeonidaMP/LeonidaMP' cli \"$@\""));
         }
     }
 }

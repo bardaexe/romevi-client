@@ -132,7 +132,7 @@
       },
       "settings": {
         "neverAsk": "Ne jamais proposer de partager les sessions",
-        "neverAskHint": "À la fin d’une session, VILauncher peut vous demander si vous voulez la partager. Le partage passe toujours par votre clic sur le rapport d’une session ; rien n’est envoyé tout seul."
+        "neverAskHint": "À la fin d’une session, LeonidaMP peut vous demander si vous voulez la partager. Le partage passe toujours par votre clic sur le rapport d’une session ; rien n’est envoyé tout seul."
       },
       "community": {
         "title": "Joueurs avec une carte comme la vôtre",
@@ -229,10 +229,10 @@
     "dialogs": {
       "found": {
         "tab": "Sur ce PC",
-        "hint": "Choisissez un dossier contenant des builds que vous avez déjà, comme Téléchargements. VILauncher cherche sur deux niveaux de dossiers des builds des projets de sa liste et les utilise là où elles sont : rien n'est copié ni déplacé.",
+        "hint": "Choisissez un dossier contenant des builds que vous avez déjà, comme Téléchargements. LeonidaMP cherche sur deux niveaux de dossiers des builds des projets de sa liste et les utilise là où elles sont : rien n'est copié ni déplacé.",
         "scanning": "Recherche de builds…",
         "none": "Ce dossier ne contient aucune build des projets de la liste.",
-        "inPlace": "Les builds cochées sont utilisées là où elles sont. En retirer une plus tard la retire seulement de VILauncher ; le dossier reste.",
+        "inPlace": "Les builds cochées sont utilisées là où elles sont. En retirer une plus tard la retire seulement de LeonidaMP ; le dossier reste.",
         "checkout": "Checkout Git, pas encore compilé",
         "checkoutBuilt": "Checkout Git avec sa build",
         "program": "Dossier de programme",
@@ -263,7 +263,7 @@
         "pickZip": "Importer un ZIP de build",
         "hosts": "Un dépôt Git (GitHub, GitLab, Codeberg, Gitea ou votre propre serveur), ou un téléchargement public : un ZIP, un programme ou un installateur, une release GitHub, Google Drive, Dropbox ou un manifeste de téléchargement.",
         "zipHint": "Un ZIP contenant un programme Windows et ses fichiers. Les builds de VIctory (victory.exe) démarrent avec vos fichiers de jeu ; tout le reste démarre seul.",
-        "trust": "VILauncher compile et exécute ce code sur votre PC. N’ajoutez que des projets de personnes de confiance : il existe de faux dépôts qui contiennent des malwares.",
+        "trust": "LeonidaMP compile et exécute ce code sur votre PC. N’ajoutez que des projets de personnes de confiance : il existe de faux dépôts qui contiennent des malwares.",
         "checking": "Examen du lien…",
         "download": "Télécharger et ajouter",
         "downloading": "Téléchargement de {name}",
@@ -319,7 +319,7 @@
         "remove": "Retirer {name} de la liste",
         "back": "Retour",
         "trust": {
-          "body": "Certains n’ont jamais été installés. L’installation télécharge le code source de chacun, le compile et l’exécute sur votre PC avec les droits de votre compte. VILauncher n’examine ni ne garantit aucun projet.",
+          "body": "Certains n’ont jamais été installés. L’installation télécharge le code source de chacun, le compile et l’exécute sur votre PC avec les droits de votre compte. LeonidaMP n’examine ni ne garantit aucun projet.",
           "accept": "Je fais confiance aux auteurs de ces projets et je veux compiler et exécuter leur code."
         }
       },
@@ -336,15 +336,15 @@
         "titlePlay": "Préparez-vous à jouer",
         "titleInstall": "Préparez-vous à installer",
         "ready": "Tout est en place.",
-        "needed": "Quelques éléments sont d’abord nécessaires. VILauncher peut installer la plupart d’entre eux pour vous.",
+        "needed": "Quelques éléments sont d’abord nécessaires. LeonidaMP peut installer la plupart d’entre eux pour vous.",
         "notNow": "Pas maintenant",
         "tools": {
           "title": "Outils de compilation",
           "checking": "Recherche de Git, de Rust et des outils de compilation C++…",
           "ready": "Git, Rust et les outils de compilation C++ sont prêts.",
           "missing": "Il manque {tools}. Installation avec winget ; Windows demande l’autorisation.",
-          "missingMac": "Il manque {tools}. VILauncher installe les Xcode Command Line Tools et Rust (rustup).",
-          "missingLinux": "Il manque {tools}. VILauncher configure Rust avec rustup ; Git et un compilateur C viennent du gestionnaire de paquets du système.",
+          "missingMac": "Il manque {tools}. LeonidaMP installe les Xcode Command Line Tools et Rust (rustup).",
+          "missingLinux": "Il manque {tools}. LeonidaMP configure Rust avec rustup ; Git et un compilateur C viennent du gestionnaire de paquets du système.",
           "installing": "Installation"
         },
         "files": {
@@ -358,7 +358,7 @@
       },
       "presets": {
         "title": "Comment le démarrer ?",
-        "description": "Choisissez une fois : VILauncher s’en souvient pour ce projet.",
+        "description": "Choisissez une fois : LeonidaMP s’en souvient pour ce projet.",
         "current": "Paramètres actuels",
         "currentDetail": "Conserver les arguments et les commutateurs de ce projet."
       },
@@ -388,7 +388,7 @@
         "checkpointExample": "ex. : Intro terminee",
         "checkpointRule": "Lettres, chiffres, espaces, traits d’union et tirets bas, 60 caractères au maximum.",
         "saveCheckpoint": "Enregistrer le point de contrôle",
-        "confirmDelete": "Supprimer « {name} » ? Les fichiers sont déplacés dans le dossier des sauvegardes supprimées de VILauncher.",
+        "confirmDelete": "Supprimer « {name} » ? Les fichiers sont déplacés dans le dossier des sauvegardes supprimées de LeonidaMP.",
         "deleteSave": "Supprimer la sauvegarde",
         "keep": "La garder",
         "deleted": "Déplacée dans les sauvegardes supprimées",
@@ -402,13 +402,13 @@
       },
       "trust": {
         "title": "Faites-vous confiance à ce projet ?",
-        "body": "L'installation télécharge le code source de ce projet depuis {source}, le compile et l'exécute sur votre PC avec les droits de votre compte. VILauncher n'examine ni ne garantit aucun projet.",
+        "body": "L'installation télécharge le code source de ce projet depuis {source}, le compile et l'exécute sur votre PC avec les droits de votre compte. LeonidaMP n'examine ni ne garantit aucun projet.",
         "openSource": "Lire son code source",
         "before": "Avant d'installer",
         "points": {
           "check": "Vérifiez que c'est bien le projet voulu : comparez l'auteur et le lien avec l'endroit où il a été annoncé.",
           "changes": "L'auteur peut modifier le code à tout moment, et chaque mise à jour apporte ces changements. Un projet fiable aujourd'hui peut changer demain.",
-          "fixes": "N'exécutez jamais un programme ou un ZIP publié dans des commentaires ou des issues comme « correctif ». VILauncher compile depuis le code source et n'en a jamais besoin.",
+          "fixes": "N'exécutez jamais un programme ou un ZIP publié dans des commentaires ou des issues comme « correctif ». LeonidaMP compile depuis le code source et n'en a jamais besoin.",
           "unsure": "En cas de doute, lisez le code ou attendez les retours d'autres joueurs avant d'installer."
         },
         "accept": "Je fais confiance à l'auteur de ce projet et je veux compiler et exécuter son code."
@@ -730,18 +730,18 @@
     "legal": {
       "notice": {
         "title": "Avant de commencer",
-        "intro": "VILauncher est un gestionnaire de projets. Il réunit des projets de la communauté en un seul endroit, puis les télécharge, les compile et les démarre, pour que vous n’ayez pas à le faire à la main. C’est tout ce qu’il fait.",
+        "intro": "LeonidaMP est un gestionnaire de projets. Il réunit des projets de la communauté en un seul endroit, puis les télécharge, les compile et les démarre, pour que vous n’ayez pas à le faire à la main. C’est tout ce qu’il fait.",
         "points": {
-          "game": "<b>Vous devez fournir le jeu.</b> VILauncher n’inclut, ne télécharge, n’héberge ni ne distribue aucun jeu, aucun build de jeu, aucun exécutable de jeu, aucun fichier de jeu ni aucun autre contenu de jeu protégé par le droit d’auteur. Il fonctionne uniquement avec une copie d’un jeu que vous possédez et que vous fournissez vous-même, depuis un dossier de votre propre PC. Sans elle, il ne peut exécuter aucun projet qui a besoin de ce jeu.",
-          "responsibility": "<b>Vous êtes responsable de ce qui se passe.</b> Les projets qu’il gère sont des logiciels tiers créés par d’autres personnes. VILauncher récupère leur code source là où leurs auteurs le publient, le compile et l’exécute sur votre PC à votre demande. Il n’examine, ne certifie ni ne garantit aucun projet. Vous seul décidez de ce que vous ajoutez, installez, compilez et exécutez, et vous en êtes seul responsable, ainsi que de toutes les conséquences, y compris pour votre PC, vos données, vos comptes et les droits d’autrui. Cela comprend le droit d’utiliser les fichiers de jeu que vous fournissez, et le respect des lois, licences et conditions qui s’appliquent à vous.",
-          "code": "<b>Exécution de code.</b> Compiler un projet exécute ses scripts de build et compile son code. Lancer un projet exécute son programme. Les deux peuvent lire et modifier les fichiers auxquels vous avez accès, utiliser le réseau et utiliser votre matériel. VILauncher affiche ces avertissements avant le premier import de dépôt ou de ZIP, avant une mise à jour, et avant qu’un agent IA puisse agir. Accepter un avertissement est votre décision et votre responsabilité.",
-          "warranty": "<b>Aucune garantie.</b> VILauncher est un logiciel libre, fourni « tel quel », sans garantie d’aucune sorte, expresse ou implicite, comme le prévoient les sections 15 et 16 de la licence publique générale GNU version 3. Ses auteurs et contributeurs ne sont pas responsables des dommages ou pertes résultant de son utilisation, ou de l’utilisation de tout projet qu’il gère.",
-          "affiliation": "<b>Aucune affiliation.</b> VILauncher et l’équipe de VIPortLive ne sont ni affiliés, ni soutenus par, ni liés à Rockstar Games, Take-Two Interactive ou tout autre éditeur ou développeur de jeux, y compris l’éditeur du jeu visé par ces projets de la communauté. Les titres, noms et marques de jeux appartiennent à leurs propriétaires. Les noms et descriptions des projets appartiennent à leurs auteurs.",
-          "licence": "<b>Licence et forks.</b> VILauncher est placé sous la licence publique générale GNU version 3 ou ultérieure (voir LICENSE). Vous pouvez le forker, le modifier et le redistribuer selon cette licence. Toute version que vous distribuez doit rester sous GPL, inclure son code source, conserver les mentions de droit d’auteur et de licence, créditer les auteurs et indiquer ce que vous avez modifié. C’est un fork de Mandyhub, et le droit d’auteur et les crédits de Mandyhub sont conservés.",
-          "takedowns": "<b>Retraits.</b> Lorsqu’un projet est retiré, VIPortLive le signale et VILauncher le masque par défaut. Le joueur peut l’afficher, mais il ouvre alors la page de VIPortLive et ne peut plus être installé ni mis à jour depuis le lanceur. Une copie que le joueur a déjà installée reste sur son PC : elle reste listée et peut toujours être jouée, et le lanceur ne vérifie plus les mises à jour de son dépôt ni n’y récupère quoi que ce soit. VILauncher n’héberge le code d’aucun projet ; les demandes de retrait doivent donc être adressées à l’hébergeur où se trouve le code, et à VIPortLive pour la liste.",
-          "data": "<b>Vos données.</b> Les paramètres, sauvegardes et projets sont stockés sur votre PC, dans les dossiers indiqués dans le README. VILauncher n’envoie aucune donnée personnelle où que ce soit. Son bouton de rapport de problème construit un texte sur votre PC et ouvre pour vous une page de ticket GitHub ; vous choisissez de l’envoyer ou non, et vous pouvez le relire d’abord. Les noms et vos dossiers sont retirés des rapports avant que vous ne les voyiez."
+          "game": "<b>Vous devez fournir le jeu.</b> LeonidaMP n’inclut, ne télécharge, n’héberge ni ne distribue aucun jeu, aucun build de jeu, aucun exécutable de jeu, aucun fichier de jeu ni aucun autre contenu de jeu protégé par le droit d’auteur. Il fonctionne uniquement avec une copie d’un jeu que vous possédez et que vous fournissez vous-même, depuis un dossier de votre propre PC. Sans elle, il ne peut exécuter aucun projet qui a besoin de ce jeu.",
+          "responsibility": "<b>Vous êtes responsable de ce qui se passe.</b> Les projets qu’il gère sont des logiciels tiers créés par d’autres personnes. LeonidaMP récupère leur code source là où leurs auteurs le publient, le compile et l’exécute sur votre PC à votre demande. Il n’examine, ne certifie ni ne garantit aucun projet. Vous seul décidez de ce que vous ajoutez, installez, compilez et exécutez, et vous en êtes seul responsable, ainsi que de toutes les conséquences, y compris pour votre PC, vos données, vos comptes et les droits d’autrui. Cela comprend le droit d’utiliser les fichiers de jeu que vous fournissez, et le respect des lois, licences et conditions qui s’appliquent à vous.",
+          "code": "<b>Exécution de code.</b> Compiler un projet exécute ses scripts de build et compile son code. Lancer un projet exécute son programme. Les deux peuvent lire et modifier les fichiers auxquels vous avez accès, utiliser le réseau et utiliser votre matériel. LeonidaMP affiche ces avertissements avant le premier import de dépôt ou de ZIP, avant une mise à jour, et avant qu’un agent IA puisse agir. Accepter un avertissement est votre décision et votre responsabilité.",
+          "warranty": "<b>Aucune garantie.</b> LeonidaMP est un logiciel libre, fourni « tel quel », sans garantie d’aucune sorte, expresse ou implicite, comme le prévoient les sections 15 et 16 de la licence publique générale GNU version 3. Ses auteurs et contributeurs ne sont pas responsables des dommages ou pertes résultant de son utilisation, ou de l’utilisation de tout projet qu’il gère.",
+          "affiliation": "<b>Aucune affiliation.</b> LeonidaMP et l’équipe de VIPortLive ne sont ni affiliés, ni soutenus par, ni liés à Rockstar Games, Take-Two Interactive ou tout autre éditeur ou développeur de jeux, y compris l’éditeur du jeu visé par ces projets de la communauté. Les titres, noms et marques de jeux appartiennent à leurs propriétaires. Les noms et descriptions des projets appartiennent à leurs auteurs.",
+          "licence": "<b>Licence et forks.</b> LeonidaMP est placé sous la licence publique générale GNU version 3 ou ultérieure (voir LICENSE). Vous pouvez le forker, le modifier et le redistribuer selon cette licence. Toute version que vous distribuez doit rester sous GPL, inclure son code source, conserver les mentions de droit d’auteur et de licence, créditer les auteurs et indiquer ce que vous avez modifié. C’est un fork de Mandyhub, et le droit d’auteur et les crédits de Mandyhub sont conservés.",
+          "takedowns": "<b>Retraits.</b> Lorsqu’un projet est retiré, VIPortLive le signale et LeonidaMP le masque par défaut. Le joueur peut l’afficher, mais il ouvre alors la page de VIPortLive et ne peut plus être installé ni mis à jour depuis le lanceur. Une copie que le joueur a déjà installée reste sur son PC : elle reste listée et peut toujours être jouée, et le lanceur ne vérifie plus les mises à jour de son dépôt ni n’y récupère quoi que ce soit. LeonidaMP n’héberge le code d’aucun projet ; les demandes de retrait doivent donc être adressées à l’hébergeur où se trouve le code, et à VIPortLive pour la liste.",
+          "data": "<b>Vos données.</b> Les paramètres, sauvegardes et projets sont stockés sur votre PC, dans les dossiers indiqués dans le README. LeonidaMP n’envoie aucune donnée personnelle où que ce soit. Son bouton de rapport de problème construit un texte sur votre PC et ouvre pour vous une page de ticket GitHub ; vous choisissez de l’envoyer ou non, et vous pouvez le relire d’abord. Les noms et vos dossiers sont retirés des rapports avant que vous ne les voyiez."
         },
-        "closing": "En utilisant VILauncher, vous confirmez avoir lu cet avis et en accepter les termes.",
+        "closing": "En utilisant LeonidaMP, vous confirmez avoir lu cet avis et en accepter les termes.",
         "translationNote": "Cette traduction est fournie à titre indicatif uniquement. En cas de différence avec l’avis en anglais, c’est l’avis en anglais qui s’applique.",
         "agree": "J’ai compris et j’accepte",
         "quit": "Quitter"
@@ -751,12 +751,12 @@
         "accept": "J’ai compris, et j’assume la responsabilité de ce que cela fait sur mon PC.",
         "importRepo": {
           "title": "Avant d’importer ce projet",
-          "body": "Importer un dépôt télécharge son code et l’exécute sur ce PC. Ses scripts de build et les programmes qu’il compile peuvent lire et modifier les fichiers auxquels vous avez accès, utiliser le réseau et utiliser votre carte graphique. VILauncher vérifie les fichiers de jeu du dépôt et la liste des projets vérifiés, mais ne peut pas rendre un code inconnu sûr. N’importez que des dépôts de confiance, et lisez le code si vous le pouvez.",
+          "body": "Importer un dépôt télécharge son code et l’exécute sur ce PC. Ses scripts de build et les programmes qu’il compile peuvent lire et modifier les fichiers auxquels vous avez accès, utiliser le réseau et utiliser votre carte graphique. LeonidaMP vérifie les fichiers de jeu du dépôt et la liste des projets vérifiés, mais ne peut pas rendre un code inconnu sûr. N’importez que des dépôts de confiance, et lisez le code si vous le pouvez.",
           "risks": {
             "build": "Il exécute des scripts de build et compile le code.",
             "download": "Il peut télécharger davantage de code et d’outils.",
             "write": "Il peut écrire dans les dossiers où votre compte utilisateur peut écrire.",
-            "saves": "Les sauvegardes que VILauncher conserve sont séparées et un import n’y touche pas, mais le code du projet lui-même pourrait le faire."
+            "saves": "Les sauvegardes que LeonidaMP conserve sont séparées et un import n’y touche pas, mais le code du projet lui-même pourrait le faire."
           }
         },
         "agentAccess": {
@@ -799,7 +799,7 @@
       "listError": {
         "source": "activity.wtf · liste des projets",
         "title": "La liste des projets n’est pas arrivée",
-        "body": "VILauncher lit la liste des builds de la communauté sur activity.wtf. Vérifiez votre connexion, puis réessayez."
+        "body": "LeonidaMP lit la liste des builds de la communauté sur activity.wtf. Vérifiez votre connexion, puis réessayez."
       },
       "loading": "Chargement de la bibliothèque",
       "identity": {
@@ -882,9 +882,9 @@
         "subtitle": "Mods : {preset} · {count}",
         "signInTitle": "Connectez-vous pour jouer avec des mods",
         "signInBody": "{build} se lance avec le préréglage {preset}. Connectez-vous à Vice Mods VI, puis appuyez de nouveau sur Jouer.",
-        "alwaysAllow": "Vice Mods VI demande avant de lancer une build depuis VILauncher. Pour passer cette étape, activez Toujours autoriser depuis VILauncher dans Vice Mods VI › Paramètres › Installations du jeu.",
-        "ownSavesOneDrive": "Le jeu avec mods garde ses propres sauvegardes, car le dossier de VILauncher est dans OneDrive.",
-        "ownSavesLink": "Le jeu avec mods garde ses propres sauvegardes, car le dossier de VILauncher passe par un lien de dossier.",
+        "alwaysAllow": "Vice Mods VI demande avant de lancer une build depuis LeonidaMP. Pour passer cette étape, activez Toujours autoriser depuis LeonidaMP dans Vice Mods VI › Paramètres › Installations du jeu.",
+        "ownSavesOneDrive": "Le jeu avec mods garde ses propres sauvegardes, car le dossier de LeonidaMP est dans OneDrive.",
+        "ownSavesLink": "Le jeu avec mods garde ses propres sauvegardes, car le dossier de LeonidaMP passe par un lien de dossier.",
         "setup": {
           "title": "Jouez à vos builds avec des mods",
           "body": "Choisissez des mods dans Vice Mods VI, enregistrez-les comme préréglage, puis choisissez ici le préréglage de chaque build.",
@@ -905,8 +905,8 @@
         },
         "confirm": {
           "title": "Installer Vice Mods VI ?",
-          "body": "VILauncher télécharge le programme d'installation de Vice Mods VI {version} ({size}) depuis vicemods6.com, le vérifie avec la somme SHA-256 publiée par Vice Mods, puis le lance.",
-          "note": "Vice Mods VI est fait par Vice Mods, pas par VILauncher. Son programme d'installation n'est pas signé : Windows peut vous avertir avant de le lancer.",
+          "body": "LeonidaMP télécharge le programme d'installation de Vice Mods VI {version} ({size}) depuis vicemods6.com, le vérifie avec la somme SHA-256 publiée par Vice Mods, puis le lance.",
+          "note": "Vice Mods VI est fait par Vice Mods, pas par LeonidaMP. Son programme d'installation n'est pas signé : Windows peut vous avertir avant de le lancer.",
           "install": "Télécharger et installer",
           "page": "Ouvrir plutôt la page de téléchargement"
         }
@@ -995,7 +995,7 @@
       "fix": "Corriger et vérifier",
       "updateDialog": {
         "title": "Mettre à jour ce projet ?",
-        "description": "La mise à jour remplace ce build. Le build précédent est conservé, vous pourrez donc le restaurer une fois, mais le code source du projet est remplacé. Les modifications non commitées du dossier du projet sont enregistrées sous forme de fichier de correctif dans le dossier des correctifs de VILauncher avant la mise à jour. Le build prend plusieurs minutes. Vos sauvegardes ne sont pas touchées.",
+        "description": "La mise à jour remplace ce build. Le build précédent est conservé, vous pourrez donc le restaurer une fois, mais le code source du projet est remplacé. Les modifications non commitées du dossier du projet sont enregistrées sous forme de fichier de correctif dans le dossier des correctifs de LeonidaMP avant la mise à jour. Le build prend plusieurs minutes. Vos sauvegardes ne sont pas touchées.",
         "dontShow": "Ne plus afficher ce message"
       },
       "tabs": {
@@ -1050,7 +1050,7 @@
           "error": "Échec du chargement. Réessayez dans 15 minutes."
         },
         "versionHidden": "Version masquée",
-        "linkWarning": "Vous avez ajouté ce dépôt par lien. VILauncher télécharge, compile et exécute son code sur votre PC ; ne gardez donc que des dépôts de personnes de confiance.",
+        "linkWarning": "Vous avez ajouté ce dépôt par lien. LeonidaMP télécharge, compile et exécute son code sur votre PC ; ne gardez donc que des dépôts de personnes de confiance.",
         "about": "À propos",
         "descriptionHidden": "Description du projet masquée.",
         "aboutZip": "Un build précompilé que vous avez importé depuis un ZIP.",
@@ -1267,7 +1267,7 @@
         "fits": "Prévu pour cette version : son historique contient {base}.",
         "notFit": "Non prévu pour cette version : les correctifs sont basés sur {base}, qui ne figure pas dans l’historique de cette version, donc ils ne s’appliqueront pas. <link>Comment les adapter</link>",
         "notFitNoGuide": "Non prévu pour cette version : les correctifs sont basés sur {base}, qui ne figure pas dans l’historique de cette version, donc ils ne s’appliqueront pas.",
-        "on": "Activé : le projet est sur sa branche vilauncher/{id}.",
+        "on": "Activé : le projet est sur sa branche leonidamp/{id}.",
         "switches": "Commutateurs qu’il définit",
         "viewSource": "Voir la source",
         "confirmTitle": "Activer {name} ?",
@@ -1451,7 +1451,7 @@
       },
       "pick": "Choisir un dossier de sauvegarde Xbox",
       "title": "Importer depuis un dossier de sauvegarde Xbox",
-      "description": "Choisissez les emplacements à copier dans la sauvegarde de ce build. VILauncher lit seulement le dossier choisi. Il ne télécharge et ne déchiffre jamais rien.",
+      "description": "Choisissez les emplacements à copier dans la sauvegarde de ce build. LeonidaMP lit seulement le dossier choisi. Il ne télécharge et ne déchiffre jamais rien.",
       "reading": "Lecture du dossier",
       "empty": "Ce dossier n’a aucun emplacement importable.",
       "slots": "Emplacements",
@@ -1469,7 +1469,7 @@
         "one": "Importer {count} emplacement",
         "other": "Importer {count} emplacements"
       },
-      "confirm": "D’abord, VILauncher garde la sauvegarde actuelle de ce build comme copie de secours « {backup} ». Vous pourrez la remettre à tout moment depuis Copies de secours.",
+      "confirm": "D’abord, LeonidaMP garde la sauvegarde actuelle de ce build comme copie de secours « {backup} ». Vous pourrez la remettre à tout moment depuis Copies de secours.",
       "confirmNone": "Ce build n’a pas encore de sauvegarde, il n’y a donc rien à mettre de côté.",
       "replacing": {
         "one": "{count} emplacement du même nom sera remplacé.",
@@ -1490,7 +1490,7 @@
       },
       "transfer": {
         "title": "Importer depuis un autre launcher",
-        "description": "Copie les sauvegardes d'un autre launcher dans la sauvegarde de ce build. VILauncher lit seulement le dossier de ce launcher et ne le modifie jamais.",
+        "description": "Copie les sauvegardes d'un autre launcher dans la sauvegarde de ce build. LeonidaMP lit seulement le dossier de ce launcher et ne le modifie jamais.",
         "sources": "Launchers avec des sauvegardes",
         "kinds": {
           "larp": "larp",
@@ -1525,7 +1525,7 @@
       "slotList": {
         "open": "Emplacements",
         "title": "Emplacements de cette sauvegarde",
-        "description": "Les sauvegardes que le jeu affiche. En renommer une change seulement le nom affiché par le jeu. VILauncher sauvegarde d'abord la sauvegarde de ce build.",
+        "description": "Les sauvegardes que le jeu affiche. En renommer une change seulement le nom affiché par le jeu. LeonidaMP sauvegarde d'abord la sauvegarde de ce build.",
         "empty": "Aucun emplacement pour l'instant. Ils apparaissent ici dès que le jeu a sauvegardé.",
         "rename": "Renommer",
         "name": "Nom de l'emplacement",
@@ -1538,7 +1538,7 @@
       "backups": {
         "title": "Copies de secours",
         "description": "Copies de la sauvegarde de ce build, gardées avant qu’un import ou une restauration ne la remplace.",
-        "empty": "Aucune copie de secours pour l’instant. VILauncher en fait une avant que quoi que ce soit ne remplace la sauvegarde de ce build.",
+        "empty": "Aucune copie de secours pour l’instant. LeonidaMP en fait une avant que quoi que ce soit ne remplace la sauvegarde de ce build.",
         "confirm": "Remettre « {name} » comme sauvegarde de ce build ? Votre sauvegarde actuelle est d’abord gardée comme copie de secours.",
         "restored": "Copie de secours restaurée"
       }
@@ -1570,7 +1570,7 @@
         "showShots": "Afficher {count} captures",
         "hideShots": "Masquer les captures",
         "shuffle": "Changer à chaque lancement",
-        "shuffleHint": "En choisit une au hasard à chaque démarrage de VILauncher.",
+        "shuffleHint": "En choisit une au hasard à chaque démarrage de LeonidaMP.",
         "shuffleLabel": "Changer le fond de la bibliothèque à chaque lancement",
         "title": "Apparence",
         "description": "Sombre est l'apparence par défaut. Créez jusqu'à trois apparences à vous et partagez-les avec un code. Vos apparences sont gardées sur ce PC.",
@@ -1608,7 +1608,7 @@
         "importHint": "Collez un code de partage qu'on vous a envoyé.",
         "importButton": "Importer",
         "imported": "« {name} » ajoutée.",
-        "importBad": "Ce n'est pas un code d'apparence VILauncher.",
+        "importBad": "Ce n'est pas un code d'apparence LeonidaMP.",
         "importFull": "Vous avez déjà trois apparences à vous. Supprimez-en une d'abord."
       },
       "language": {
@@ -1626,7 +1626,7 @@
       },
       "gameFiles": {
         "title": "Fichiers de jeu",
-        "description": "Le dossier contenant game_scarlett_master.exe, issu de votre propre copie du jeu. VILauncher ne télécharge jamais de fichiers de jeu.",
+        "description": "Le dossier contenant game_scarlett_master.exe, issu de votre propre copie du jeu. LeonidaMP ne télécharge jamais de fichiers de jeu.",
         "folder": "Dossier",
         "placeholder": "Collez le chemin du dossier",
         "label": "Dossier du jeu",
@@ -1739,20 +1739,20 @@
           "kit": "Kit d’agent",
           "kitHint": "L’outil d’agent, le serveur MCP, la CLI et le guide, tenus à jour.",
           "connect": "Connecter un agent",
-          "connectHint": "Copie la commande qui ajoute les outils de VILauncher à l’agent. Exécutez-la dans un terminal.",
+          "connectHint": "Copie la commande qui ajoute les outils de LeonidaMP à l’agent. Exécutez-la dans un terminal.",
           "copyClaude": "Claude Code",
           "copyCodex": "Codex",
           "copyJson": "JSON MCP",
           "copied": "Copié",
           "skill": "Skill Claude Code",
-          "skillHint": "Apprend à Claude Code les outils du lanceur, ses règles de sécurité et comment déboguer les builds. Installer le copie dans le dossier .claude/skills/vilauncher de votre dossier personnel et ne remplace que ce dossier.",
+          "skillHint": "Apprend à Claude Code les outils du lanceur, ses règles de sécurité et comment déboguer les builds. Installer le copie dans le dossier .claude/skills/leonidamp de votre dossier personnel et ne remplace que ce dossier.",
           "installSkill": "Installer le skill",
           "skillInstalled": "Skill installé dans {path}. Claude Code l’utilisera dès sa prochaine session."
         },
         "runner": {
           "title": "Lanceur d’agent",
           "on": "Lancer un agent d’ici",
-          "onHint": "Décrivez un problème avec un projet, et un agent s’en occupe dans le clone du projet, avec les outils de VILauncher. Chaque étape qui modifie quelque chose attend ici votre approbation.",
+          "onHint": "Décrivez un problème avec un projet, et un agent s’en occupe dans le clone du projet, avec les outils de LeonidaMP. Chaque étape qui modifie quelque chose attend ici votre approbation.",
           "needsAccess": "Activez d’abord Laisser les agents IA modifier les builds dans Agents IA.",
           "agent": "Agent",
           "agentHint": "Les agents en ligne de commande installés sur ce PC. L’agent utilise son propre compte et sa propre connexion.",
@@ -1817,7 +1817,7 @@
           "error": "Erreur",
           "row": "{scenario}, {when}",
           "folder": "Dossier des verdicts",
-          "folderHint": "Le verdict de chaque exécution en JSON, les 50 plus récents par projet. Vos propres scénarios vont dans un dossier harness dans le dossier du lanceur, ou dans .vilauncher/harness.json dans un projet.",
+          "folderHint": "Le verdict de chaque exécution en JSON, les 50 plus récents par projet. Vos propres scénarios vont dans un dossier harness dans le dossier du lanceur, ou dans .leonidamp/harness.json dans un projet.",
           "skipped": "Ignoré : {problem}",
           "scenarios": {
             "boot": "Toujours en cours après 60 secondes, sans plantage.",
@@ -1948,14 +1948,14 @@
         "license": "Logiciel libre sous licence publique générale GNU v3 ou ultérieure. Refonte de l’original par ellion369 ; sélecteur de sauvegardes, points de contrôle, préréglages et suivi des builds par TheGameOnAddict.",
         "source": "Code source",
         "legal": "Avis juridique",
-        "legalHint": "Vous fournissez votre propre copie du jeu, et vous êtes responsable de ce que vous installez, compilez et exécutez. VILauncher ne fait que gérer les projets.",
-        "support": "Soutenir VILauncher",
-        "supportHint": "Je fais des études, j’ai peu de moyens et je développe VILauncher gratuitement sur mon temps libre. S’il vous est utile, un dollar suffit."
+        "legalHint": "Vous fournissez votre propre copie du jeu, et vous êtes responsable de ce que vous installez, compilez et exécutez. LeonidaMP ne fait que gérer les projets.",
+        "support": "Soutenir LeonidaMP",
+        "supportHint": "Je fais des études, j’ai peu de moyens et je développe LeonidaMP gratuitement sur mon temps libre. S’il vous est utile, un dollar suffit."
       },
       "disk": {
         "title": "Espace disque",
-        "description": "Ce que VILauncher garde sur ce PC, du plus gros au plus petit. Les projets non installés ne prennent pas de place et ne sont pas listés. Les sauvegardes sont toujours conservées. Vider un cache de shaders rend le prochain lancement lent le temps qu'il se reconstruise.",
-        "total": "VILauncher utilise {size}",
+        "description": "Ce que LeonidaMP garde sur ce PC, du plus gros au plus petit. Les projets non installés ne prennent pas de place et ne sont pas listés. Les sauvegardes sont toujours conservées. Vider un cache de shaders rend le prochain lancement lent le temps qu'il se reconstruise.",
+        "total": "LeonidaMP utilise {size}",
         "measuring": "Mesure en cours…",
         "free": "{free} libres sur le disque.",
         "freeable": "Vous pouvez libérer {size} en supprimant les builds précédents et les caches de shaders.",
@@ -2069,7 +2069,7 @@
         "vram": "Mémoire vidéo (GB)"
       },
       "support": {
-        "title": "VILauncher vous plaît ?",
+        "title": "LeonidaMP vous plaît ?",
         "open": "Offrez-moi un café",
         "never": "Ne plus afficher"
       },
@@ -2138,7 +2138,7 @@
         "restore": "Restaurer"
       },
       "update": {
-        "out": "VILauncher {tag} est disponible",
+        "out": "LeonidaMP {tag} est disponible",
         "outHint": "Mettez à jour maintenant, ou plus tard depuis la barre latérale.",
         "notes": "Notes",
         "downloading": "Téléchargement de {tag}",
@@ -2212,7 +2212,7 @@
     "VIPortLive team": "l’équipe VIPortLive",
     "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Installez Git et un compilateur C avec le gestionnaire de paquets du système, puis appuyez de nouveau sur Corriger et vérifier : sur Debian et Ubuntu `sudo apt install git build-essential curl`, sur Fedora `sudo dnf install git gcc curl`, sur Arch `sudo pacman -S git base-devel curl`.",
     "No project was chosen.": "Aucun projet n’a été choisi.",
-    "It is not installed by VILauncher.": "Il n’a pas été installé par VILauncher.",
+    "It is not installed by LeonidaMP.": "Il n’a pas été installé par LeonidaMP.",
     "There is no update for it.": "Il n’a pas de mise à jour.",
     "It has no shaders to warm up.": "Il n’a pas de shaders à préparer.",
     "It is already installed.": "Il est déjà installé.",
@@ -2410,7 +2410,7 @@
     "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off.": "Le projet n’est pas sur {branch} actuellement, donc le module complémentaire reste activé. Repassez le projet sur {branch} pour le désactiver.",
     "There is no add-on {id}.": "Il n’existe aucun module complémentaire {id}.",
     "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Désactivez {addons} avant de mettre à jour ce projet : une mise à jour réinitialise son code, et les correctifs du module complémentaire seraient perdus.",
-    "Turning this on commits the memory stack's patches to a vilauncher/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Activer cette option enregistre les correctifs de l’optimisation mémoire en commits sur une branche vilauncher/memory-stack de ce projet, puis fait basculer le projet sur cette branche. Ils ne s’appliquent que si le projet est proche de la base de l’optimisation (e94251a). Les forks plus éloignés ne reçoivent pas les correctifs : le lanceur le signale et ne modifie rien. Le premier lancement après l’activation recompile les shaders (quelques minutes sans certains rendus). La désactivation revient à la branche propre au projet.",
+    "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Activer cette option enregistre les correctifs de l’optimisation mémoire en commits sur une branche leonidamp/memory-stack de ce projet, puis fait basculer le projet sur cette branche. Ils ne s’appliquent que si le projet est proche de la base de l’optimisation (e94251a). Les forks plus éloignés ne reçoivent pas les correctifs : le lanceur le signale et ne modifie rien. Le premier lancement après l’activation recompile les shaders (quelques minutes sans certains rendus). La désactivation revient à la branche propre au projet.",
     "{source} has no commit {commit}: {error}": "{source} n’a pas de commit {commit} : {error}",
     "{warning} Confirm to turn it on.": "{warning} Confirmez pour l’activer.",
     "Choose a CrossOver bottle in Settings.": "Choisissez une bouteille CrossOver dans les réglages.",
@@ -2538,7 +2538,7 @@
     "Choose a folder, not a link or a file.": "Choisissez un dossier, pas un lien ni un fichier.",
     "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Aucune sauvegarde Xbox trouvée dans ce dossier. Choisissez le dossier qui contient containers.index.",
     "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ce dossier contient les sauvegardes de plusieurs profils Xbox. Choisissez l’un de leurs dossiers.",
-    "This Xbox save folder uses a format VILauncher can't read.": "Ce dossier de sauvegarde Xbox utilise un format que VILauncher ne sait pas lire.",
+    "This Xbox save folder uses a format LeonidaMP can't read.": "Ce dossier de sauvegarde Xbox utilise un format que LeonidaMP ne sait pas lire.",
     "The Xbox save folder changed while it was being read.": "Le dossier de sauvegarde Xbox a changé pendant sa lecture.",
     "The save backups folder is redirected.": "Le dossier des copies de secours est redirigé.",
     "This save backup is missing.": "Cette copie de secours est introuvable.",
@@ -2644,8 +2644,8 @@
     "Updating the build found on this PC": "Mise à jour de la build trouvée sur ce PC",
     "Its latest release has no download for this PC, so the build found on this PC was not updated.": "Sa dernière version publiée n'a pas de téléchargement pour ce PC, donc la build trouvée sur ce PC n'a pas été mise à jour.",
     "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "Sa dernière version publiée n'est pas un ZIP, elle ne peut donc pas être décompressée sur la build trouvée sur ce PC. Téléchargez-la depuis la page de la version.",
-    "The save is outside VILauncher’s workspace.": "La sauvegarde est en dehors de l’espace de travail de VILauncher.",
-    "This is not a VILauncher save folder.": "Ce n’est pas un dossier de sauvegarde de VILauncher.",
+    "The save is outside LeonidaMP’s workspace.": "La sauvegarde est en dehors de l’espace de travail de LeonidaMP.",
+    "This is not a LeonidaMP save folder.": "Ce n’est pas un dossier de sauvegarde de LeonidaMP.",
     "The deleted saves folder is redirected.": "Le dossier des sauvegardes supprimées est redirigé.",
     "Unsupported entry in save folder": "Élément non pris en charge dans le dossier de sauvegarde",
     "The selected save is empty or missing": "La sauvegarde sélectionnée est vide ou introuvable",
@@ -2687,7 +2687,7 @@
     "The download did not match GitHub’s size and SHA-256 checksum.": "Le téléchargement ne correspond pas à la taille et à la somme de contrôle SHA-256 de GitHub.",
     "Could not open the downloaded update: {error}": "Impossible d’ouvrir la mise à jour téléchargée : {error}",
     "The downloaded update changed on disk. Check for updates and download it again.": "La mise à jour téléchargée a changé sur le disque. Recherchez les mises à jour et téléchargez-la de nouveau.",
-    "Could not stage the update beside VILauncher: {error}": "Impossible de préparer la mise à jour à côté de VILauncher : {error}",
+    "Could not stage the update beside LeonidaMP: {error}": "Impossible de préparer la mise à jour à côté de LeonidaMP : {error}",
     "Could not save the staged update: {error}": "Impossible d’enregistrer la mise à jour préparée : {error}",
     "Could not remove the previous update backup: {error}": "Impossible de supprimer la sauvegarde de la mise à jour précédente : {error}",
     "Could not move the running launcher aside: {error}": "Impossible de mettre de côté le lanceur en cours d’exécution : {error}",
