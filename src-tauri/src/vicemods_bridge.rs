@@ -551,6 +551,8 @@ pub(crate) struct PresetView {
     pub name: String,
     /// Mods on in it.
     pub count: usize,
+    /// All its mods, on and off, for the Mods tab's preset page (read only).
+    pub mods: Vec<PresetMod>,
 }
 
 /// Whether a mod's `loaders` load on `runtime`; an empty list (an app that did not say) does.
@@ -564,6 +566,28 @@ pub(crate) fn presets_of(
     preset: Option<&str>,
     runtime: &str,
 ) -> (Vec<PresetView>, Vec<PresetMod>) {
+    let mods_of = |p: &crate::vicemods_status::Profile| -> Vec<PresetMod> {
+        p.mods
+            .iter()
+            .map(|m| PresetMod {
+                reference: m.reference.clone(),
+                name: m
+                    .name
+                    .clone()
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or_else(|| {
+                        m.reference
+                            .rsplit('/')
+                            .next()
+                            .unwrap_or_default()
+                            .to_owned()
+                    }),
+                version: m.version.clone(),
+                on: m.on,
+                works: works_on(&m.loaders, runtime),
+            })
+            .collect()
+    };
     let presets = install
         .profiles
         .iter()
@@ -571,32 +595,12 @@ pub(crate) fn presets_of(
             id: p.id.clone(),
             name: p.name.clone(),
             count: p.mods.iter().filter(|m| m.on).count(),
+            mods: mods_of(p),
         })
         .collect();
     let mods = preset
         .and_then(|id| install.profiles.iter().find(|p| p.id == id))
-        .map(|p| {
-            p.mods
-                .iter()
-                .map(|m| PresetMod {
-                    reference: m.reference.clone(),
-                    name: m
-                        .name
-                        .clone()
-                        .filter(|n| !n.trim().is_empty())
-                        .unwrap_or_else(|| {
-                            m.reference
-                                .rsplit('/')
-                                .next()
-                                .unwrap_or_default()
-                                .to_owned()
-                        }),
-                    version: m.version.clone(),
-                    on: m.on,
-                    works: works_on(&m.loaders, runtime),
-                })
-                .collect()
-        })
+        .map(mods_of)
         .unwrap_or_default();
     (presets, mods)
 }
@@ -615,6 +619,32 @@ pub(crate) fn app_installed() -> bool {
     let installed = crate::vice_mods::detect().installed;
     *last = Some((Instant::now(), installed));
     installed
+}
+
+/// The folder *Open mods folder* opens for a build set up in Vice Mods VI: the mod loader's module
+/// folder or the mods folder when the app says them, else its game folder. Files added there by
+/// hand load with every preset; the app never deletes them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ModsFolder {
+    pub path: String,
+    /// `loader`, `mods` or `game`: the window names the button after it.
+    pub kind: &'static str,
+}
+
+fn mods_folder(install: &Install) -> Option<ModsFolder> {
+    let some = |s: &Option<String>| s.clone().filter(|p| !p.trim().is_empty());
+    let f = &install.folders;
+    some(&f.launcher)
+        .map(|path| ModsFolder {
+            path,
+            kind: "loader",
+        })
+        .or_else(|| some(&f.mods).map(|path| ModsFolder { path, kind: "mods" }))
+        .or_else(|| {
+            some(&f.game)
+                .or_else(|| some(&install.root))
+                .map(|path| ModsFolder { path, kind: "game" })
+        })
 }
 
 /// Something in Vice Mods VI that stops a set-up build playing with its preset. The window says
@@ -705,6 +735,8 @@ pub(crate) struct BuildView {
     pub own_saves: Option<OwnSaves>,
     /// What in Vice Mods VI is in the way of playing it with its preset, if anything.
     pub problem: Option<Problem>,
+    /// The folder to add mods by hand (*Open mods folder*), for a build set up there.
+    pub folder: Option<ModsFolder>,
 }
 
 /// A build as the window shows it, from the player's choice (`chosen`) and what the app says.
@@ -777,6 +809,9 @@ fn build_view_with(
         mods,
         own_saves: None,
         problem,
+        folder: install
+            .filter(|_| step == Step::Ready && has_loader(runtime))
+            .and_then(mods_folder),
     }
 }
 
@@ -1051,6 +1086,36 @@ mod tests {
         // Signed in without the closed-alpha tester role: signed in all the same.
         let no_tester = parse(br#"{"schema": 1, "auth": "signedIn", "tester": false}"#).unwrap();
         assert_eq!(step(true, Some(&no_tester), None), Step::NotLinked);
+    }
+
+    #[test]
+    fn the_mods_folder_is_the_loaders_then_mods_then_the_game_folder() {
+        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let mut i = s.installs[0].clone();
+        // An app that names no folders: the game folder it has.
+        assert_eq!(
+            mods_folder(&i),
+            Some(ModsFolder {
+                path: "D:\\GTA VI".into(),
+                kind: "game"
+            })
+        );
+        i.folders.mods = Some("D:\\GTA VI\\mods".into());
+        assert_eq!(mods_folder(&i).map(|f| f.kind), Some("mods"));
+        i.folders.launcher = Some("D:\\larp\\plugins".into());
+        assert_eq!(
+            mods_folder(&i),
+            Some(ModsFolder {
+                path: "D:\\larp\\plugins".into(),
+                kind: "loader"
+            })
+        );
+        // Blank entries don't count; nothing at all gives no button.
+        i.folders.launcher = Some(" ".into());
+        assert_eq!(mods_folder(&i).map(|f| f.kind), Some("mods"));
+        i.folders.mods = None;
+        i.root = None;
+        assert_eq!(mods_folder(&i), None);
     }
 
     #[test]

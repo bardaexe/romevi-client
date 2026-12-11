@@ -89,6 +89,20 @@ pub(crate) struct Install {
     pub mods: Vec<ModEntry>,
     #[serde(default)]
     pub profiles: Vec<Profile>,
+    /// The folders the app deploys into, when it says (an app that doesn't: only `root`).
+    #[serde(default)]
+    pub folders: Folders,
+}
+
+/// An install's deploy folders: `game:`, `mods:` and the mod loader's module folder (`launcher:`).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub(crate) struct Folders {
+    #[serde(default)]
+    pub game: Option<String>,
+    #[serde(default)]
+    pub mods: Option<String>,
+    #[serde(default)]
+    pub launcher: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

@@ -70,6 +70,19 @@ impl App {
     }
 
     /// Plays `repo` with `preset` (None: clean). Only a preset the app lists for the build.
+    /// The folder *Open mods folder* opens for `repo`, from what Vice Mods VI says now (never a
+    /// path the window sends).
+    pub(super) fn vicemods_folder(&self, repo: &str) -> Result<PathBuf, String> {
+        let p = self.project(repo)?;
+        let status = crate::vicemods_status::cached();
+        let folder = self
+            .vicemods_build_view(&p, status.as_deref())
+            .and_then(|v| v.folder)
+            .map(|f| PathBuf::from(f.path))
+            .filter(|path| path.is_dir());
+        folder.ok_or_else(|| msg_str!("Vice Mods VI's folder for this build isn't there.").into())
+    }
+
     pub(super) fn set_vicemods_preset(
         &mut self,
         repo: &str,
