@@ -12,7 +12,12 @@ impl App {
     /// source, a download link, a taken-down project).
     pub(crate) fn versions_source(&self, repo: &str) -> Option<versions::Source> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
-        if !p.is_git() || p.is_source_archive() || is_download(&p) || p.listing.nuked.is_some() {
+        if !p.is_git()
+            || p.is_channel()
+            || p.is_source_archive()
+            || is_download(&p)
+            || p.listing.nuked.is_some()
+        {
             return None;
         }
         let from_release = release::read(&target_dir(repo))

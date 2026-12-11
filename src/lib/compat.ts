@@ -103,38 +103,6 @@ export function withSpec(
   return { ...base, gpus, ram_gb: spec.spec_ram_gb ?? base.ram_gb }
 }
 
-/**
- * The list's orders, by their index (`list_sort`). 0 keeps the order the launcher was given
- * (actiVIty's ranking), the rest sort by it. Their names: `sortLabel`.
- */
-export const SORTS = ["listing", "name", "fps", "stars", "commits", "personalFps"] as const
-
-export type SortId = (typeof SORTS)[number]
-
-/** An order's name in the current language ("Frame rate"). */
-export const sortLabel = (id: SortId) => t(`format.sort.${id}`)
-
-/** A stable sort of a project list by the chosen order; unknown values sort last. */
-export function sortProjects(list: Project[], sort: number): Project[] {
-  if (sort === 0) return list
-  const key: Record<number, (p: Project) => number | string | null> = {
-    1: (p) => p.name.toLowerCase(),
-    2: (p) => p.fps,
-    3: (p) => p.listing.stars,
-    // actiVIty's repository events (commits, releases, tags, forks), else the list's commit count.
-    4: (p) => p.listing.activity?.events_7d ?? p.listing.commits7d,
-    5: (p) => p.personal_fps,
-  }
-  const k = key[sort]
-  return [...list].sort((a, b) => {
-    const x = k(a)
-    const y = k(b)
-    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1
-    if (typeof x === "string" && typeof y === "string") return x.localeCompare(y)
-    return (y as number) - (x as number)
-  })
-}
-
 /** yes at 95% of what the author used, close at 80%, else no (the same marks as the GTA VI check). */
 export function ratio(have: number, used: number): Level {
   return have >= used * 0.95 ? "good" : have >= used * 0.8 ? "close" : "concern"

@@ -48,6 +48,8 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
             ..Saved::default()
         },
     );
+    // The library lists only what its list holds (the channels): the test projects go there.
+    *app.projects.lock().unwrap() = Some(Ok(projects.to_vec()));
     for project in &projects {
         let state = repo_state(project);
         app.repos

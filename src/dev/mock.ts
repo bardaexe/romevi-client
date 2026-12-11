@@ -33,7 +33,15 @@ const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] 
   { id: "left_trigger", label: "Left trigger", default_key: 0x5a }, { id: "right_trigger", label: "Right trigger", default_key: 0x43 },
 ]
 
-const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [{"name":"Kelvaroq","repo":"stellarr-studio/kelvaroq","gpu":["NVIDIA"],"fps":10,"render":0.25,"verified":false,"summary":"Kelvaroq is a public Rust runtime built on VIctory and victory-fork. It adds rendering patches and measured submission improvements, and runs the game through the prologue and first mission."},{"name":"Belobug","repo":"Belobug/VIctory-Belobug-AMD","gpu":["AMD"],"fps":22,"render":0.8,"verified":true,"summary":"Belobug's VIctory fork runs on AMD Radeon and is now very playable: about 22 fps on average with no crashes, using about 30 GB of RAM and 12 GB of video memory. Its lit open world plays through missions, with story progress rated 80%, level with CGBJ, and its picture is rated just below DexNom's. Its README hasn't caught up yet: it still reports 5-7 fps."},{"name":"DexNom","repo":"DexNom/VIctory","gpu":["AMD"],"fps":3,"render":0.85,"verified":true,"summary":"DexNom Runtime, a fork of VIctory for AMD Radeon, tested on a Radeon RX 7900 XTX. It builds on ZSlayerHQ's victory-world-runtime with its own fixes for shaders, texture streaming and GPU memory. PortWatch has seen it running with ray-traced lighting working, the first AMD build on our board to get it. Its picture is the best-rated on our board, though lighting and materials still have problems, and it plays through missions at about 3-4 fps (about 1 fps with ray tracing on), rarely crashing."},{"name":"Uilian","repo":"uiliannn/VItoriaBr","gpu":["NVIDIA"],"fps":4,"render":0.2,"verified":false,"summary":"Uilian's VItoriaBr, built on hyphennn's victory-fork with his own NVIDIA work and streamed live on YouTube. On stream it reaches Jason's first mission, \"Gone Fishing\", with poor rendering, up to 4 fps and few crashes."},{"name":"AvatarManz","repo":"avatarmanz/VIctory-7900XTX","gpu":["AMD"],"fps":16,"render":0.7,"verified":true,"summary":"AvatarManz's fork of VIctory, tuned for speed on an AMD Radeon RX 7900 XTX. It brings victory-fork's, DexNom's and Belobug's work together on VIctory and adds its own speed-ups: the game's draw calls translated on eight threads of its own, frames prepared on a separate thread, and textures uploaded on their own queue. PortWatch has verified it: the game runs at about 16 fps on average in game, with sound, as far into the story as the leading builds. Its README measures 13-22 fps indoors and on the first boat mission, and a 41-minute session without a crash."},{"name":"hyphennn","repo":"fxceless/victory-fork","gpu":["NVIDIA"],"fps":3,"render":0.7,"verified":false,"summary":"hyphennn's fork of VIctory (formerly victory-gta6), with his own rendering and speed fixes. On his Rumble streams the prologue plays with ray-traced lighting, detailed textures and hair at about 3 fps; the README still lists shadows as black. Self-reported."},{"name":"VIctory","repo":"Marvisak/VIctory","gpu":["AMD"],"fps":1,"render":0,"verified":false,"summary":"Marvis's Rust layer runs the game natively. The owner reports controlled gameplay is now reachable, though the build remains unstable; the README still says it is not playable and reports about 1 fps in the world."},{"name":"xbox-emulator","repo":"omonkeyz/xbox-emulator","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Rust runtime that runs dumped Xbox Series builds as normal Windows processes, continuing the TomBox project. It reports Trackmania races driving at about 60 fps and Terraria reaching its world, plus Fortnite's lobby. Self-reported."},{"name":"XCL","repo":"xcl-dev/xcl","gpu":["AMD","NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Wine-style layer running game code natively. On its main branch the game gets past its menus into the world for several testers, but the screen stays on a loading spinner and a GPU watchdog ends the run. Unverified."},{"name":"ScarlettX","repo":"Freminet/ScarlettX","gpu":[],"fps":0,"render":0,"verified":false,"summary":"Clean-room high-level emulator of the Scarlett OS and GDK runtime. It reports two retail Xbox Series games, Concept Destruction and Unicorn Overlord, playable on Windows."},{"name":"TuxBox","repo":"brcly/TuxBox","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Native-first layer for unpacked Xbox Series games, tested mostly on Linux through Proton. the game reported its own state as \"Game Running\" in the story intro before crashing after about ten minutes, but no picture past the player-selection prompt is shown. Self-reported."},{"name":"OpenScarlett","repo":"californiaAlmonds/OpenScarlett","gpu":["NVIDIA","Intel"],"fps":0,"render":0,"verified":false,"summary":"MIT-licensed C++20 translation layer targeting D3D12 and Vulkan. It now claims 17 boot stops cleared on a retail title it doesn't name, with no run record or frame shown, so no the game milestone yet."},{"name":"scarlett-layer","repo":"jadeowaowa/scarlett-layer","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"Loader plus injected hook DLL that redirects console-only calls to Windows shims, with its own d3d12_xs wrapper and shader lifter. It reports Terraria's GDK build rendering its menus with audio; no gameplay yet."},{"name":"Xbox2Windows","repo":"R0Y00/Xbox2Windows","gpu":["NVIDIA","AMD","Intel"],"fps":0,"render":0,"verified":false,"summary":"Static recompilation research turning Xbox Series code and shaders into Windows C++ and DXIL, with over 50 contributors. Footage the project shared shows the game's menus, unstable. Its README now reports a modified diagnostic exe playing the intro and setup text; the original exe and the menus remain unverified."},{"name":"SandBar","repo":"SandBar-developer/VIctory-SandBar","gpu":["NVIDIA"],"fps":0,"render":0,"verified":false,"summary":"SandBar puts the game's memory in the card's own memory through Resizable BAR, using Direct3D 12 GPU upload heaps: Windows 11 24H2 or newer, with Resizable BAR on. Self-reported."}]
+// LeonidaMP's channels, as the launcher lists them (src-tauri/src/leonida/channels.rs). Dev only in
+// Developer mode; ?developer=1 gives the mock account the developer role.
+const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [
+  { name: "Release", repo: "leonida://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },
+  { name: "Beta", repo: "leonida://beta", gpu: [], fps: null, render: null, verified: false, summary: "The next release, early. Version 0.1.16-beta.2" },
+  { name: "Alpha", repo: "leonida://alpha", gpu: [], fps: null, render: null, verified: false, summary: "New work for testers. Expect problems. Not published yet" },
+  { name: "Dev", repo: "leonida://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Version 0.2.0-dev.41" },
+]
+const DEVELOPER_ROLE = new URLSearchParams(location.search).get("developer") === "1"
 
 const params = new URLSearchParams(location.search)
 // ?update=available offers a launcher update; ?update=fail makes its download fail halfway;
@@ -368,7 +376,7 @@ function snapshot(): Snapshot {
     languages: PACK_INFO,
     notice_accepted: state.notice,
     brand: { name: "LeonidaMP", team: "LeonidaMP team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1" },
-    list: { status: "ready", error: null, items: SAMPLE.map(project) },
+    list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "leonida://dev" || state.developer.on || state.agentAccess).map(project) },
     custom: [],
     selected: state.selected,
     settings: {
@@ -409,6 +417,7 @@ function snapshot(): Snapshot {
       developer: {
         ...state.developer,
         on: state.developer.on || state.agentAccess,
+        allowed: DEVELOPER_ROLE,
         logs_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\logs",
         kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\agent" : null,
         tools: MOCK_DEV_TOOLS.map((tool) => ({
@@ -1007,11 +1016,13 @@ async function act(a: Action): Promise<unknown> {
       state.saveProtection = a.enabled
       break
     case "set_agent_access":
+      if (a.enabled && !DEVELOPER_ROLE) throw new Error("Developer mode needs a LeonidaMP account with the developer role.")
       state.agentAccess = a.enabled
       if (a.enabled) state.developer.on = true
       break
     case "set_developer":
       if (a.developer_mode !== undefined) {
+        if (a.developer_mode && !DEVELOPER_ROLE) throw new Error("Developer mode needs a LeonidaMP account with the developer role.")
         state.developer.on = a.developer_mode
         if (!a.developer_mode) state.agentAccess = false
       }

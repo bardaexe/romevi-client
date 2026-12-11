@@ -78,6 +78,8 @@ pub(crate) struct ControllerKeysView {
 pub(crate) struct DeveloperView {
     /// Developer mode is on (agent access from before it existed counts).
     on: bool,
+    /// The account has the developer role, so Developer mode may be turned on.
+    allowed: bool,
     keep_log_history: bool,
     verbose_builds: bool,
     diagnostics_builds: bool,
@@ -668,6 +670,7 @@ impl App {
         let workspace = workspace();
         DeveloperView {
             on,
+            allowed: crate::leonida::channels::developer_role(),
             keep_log_history: self.saved.keep_log_history,
             verbose_builds: self.saved.verbose_builds,
             diagnostics_builds: self.saved.diagnostics_builds,

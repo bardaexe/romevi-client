@@ -8,14 +8,16 @@ const ITEMS = [
   { view: "settings", key: "shell.nav.settings" },
 ] as const satisfies readonly { view: View; key: string }[]
 
-/** BUILDS · MODS · SETTINGS, top right over every page; the current one is underlined in VIPortLive pink. */
+/** BUILDS · MODS · SETTINGS (MODS in Developer mode only), top right over every page; the current one is underlined in VIPortLive pink. */
 export function TopNav({ onArt }: { onArt: boolean }) {
   const t = useT()
   const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
+  // Mods is a developer page.
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
   return (
     <nav aria-label={t("shell.nav.label")} className="flex items-center gap-[42px]">
-      {ITEMS.map((item) => {
+      {ITEMS.filter((item) => developer || item.view !== "mods").map((item) => {
         const current = view === item.view
         return (
           <button

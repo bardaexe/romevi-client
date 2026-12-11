@@ -111,6 +111,12 @@ impl Project {
         self.local_exe.is_none() && self.archive_exe.is_none()
     }
 
+    /// One of LeonidaMP's channels (`leonida://<channel>`): installed from its signed feed,
+    /// never cloned or asked about with Git.
+    fn is_channel(&self) -> bool {
+        crate::leonida::channels::of(&self.repo).is_some()
+    }
+
     /// A source tree imported from a ZIP: built in its folder, with no git remote.
     fn is_source_archive(&self) -> bool {
         self.repo.starts_with("archive://") && self.is_git()
@@ -320,7 +326,7 @@ pub(crate) struct Saved {
 impl Saved {
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
-        self.developer_mode || self.agent_access
+        crate::leonida::channels::developer_role() && (self.developer_mode || self.agent_access)
     }
 
     /// After agent access or Developer mode changed: auto-approve stays on only while both are
@@ -2000,30 +2006,17 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
-        remote: if p.is_source_archive() || p.listing.nuked.is_some() || is_download(p) {
+        remote: if p.is_channel()
+            || p.is_source_archive()
+            || p.listing.nuked.is_some()
+            || is_download(p)
+        {
             None
         } else {
             remote_head(p)
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
         own_launcher: None,
-    }
-}
-
-/// The note on a project whose download found its repository taken down. Settings only; the window shows its own wording.
-const TAKEN_DOWN_NOTE: &str = "Its repository was taken down after a DMCA notice.";
-
-/// Marks the projects whose repository a download found taken down (`gone`, by key),
-/// unless the list already says why they are down.
-fn mark_taken_down(projects: &mut [Project], gone: &std::collections::BTreeSet<String>) {
-    for p in projects {
-        // A project with a mirror is downloaded from it, whatever GitHub answered.
-        if p.listing.nuked.is_none()
-            && p.listing.mirror.is_none()
-            && gone.contains(&project_key(&p.repo))
-        {
-            p.listing.nuked = Some(TAKEN_DOWN_NOTE.into());
-        }
     }
 }
 
@@ -2528,12 +2521,6 @@ const NAMES: &[&[u8]] = &[
     &[61, 46, 59, 108],
     &[61, 46, 59, 122, 108],
 ];
-const KEYS: &[&[u8]] = &[
-    &[61, 46, 59, 108],
-    &[61, 46, 59, 44, 51],
-    &[61, 40, 59, 52, 62, 46, 50, 63, 60, 46, 59, 47, 46, 53],
-];
-const FIELD: &[u8] = &[61, 46, 59];
 
 fn hidden(words: &[&[u8]]) -> Vec<String> {
     words
@@ -2556,12 +2543,6 @@ pub(crate) fn clean_text(s: &str) -> String {
     }
     out.replace(" PC port of the game", " PC port")
         .replace("the game PC", "the game on PC")
-}
-
-/// Whether a repo's own name carries the game's name (not shown).
-fn names_the_game(s: &str) -> bool {
-    let l = s.to_lowercase().replace(['-', '_', ' ', '.'], "");
-    hidden(KEYS).iter().any(|k| l.contains(k.as_str()))
 }
 
 /// A repo link the player pasted: the project id, and the branch the link pointed at.
@@ -2834,297 +2815,54 @@ fn parse_repo(link: &str) -> Option<String> {
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
-/// A project id from the list: GitHub's `owner/name` as it is, or a clone link for a
-/// project on another site, which the list writes as `codeberg.org/owner/name`.
-fn feed_repo(raw: &str) -> Option<String> {
-    let raw = raw.trim();
-    if raw.contains("://") || raw.split('/').next()?.contains('.') {
-        return parse_git_link(raw).map(|link| link.repo);
-    }
-    parse_repo(raw)?;
-    Some(raw.to_owned())
-}
-
-#[cfg(test)]
-#[test]
-fn list_projects_on_other_sites_get_a_clone_link() {
-    assert_eq!(
-        feed_repo("codeberg.org/fheiofhoehio/whipcream").as_deref(),
-        Some("https://codeberg.org/fheiofhoehio/whipcream")
-    );
-    assert_eq!(
-        feed_repo("https://gitlab.com/group/project").as_deref(),
-        Some("https://gitlab.com/group/project")
-    );
-    assert_eq!(
-        feed_repo("github.com/Owner/Project").as_deref(),
-        Some("Owner/Project")
-    );
-    assert_eq!(feed_repo("Owner/Project").as_deref(), Some("Owner/Project"));
-    let p = Project {
-        repo: feed_repo("codeberg.org/o/p").unwrap(),
-        ..test_project()
-    };
-    assert_eq!(p.clone_url(), "https://codeberg.org/o/p");
-    assert!(feed_repo("not a repo").is_none());
-}
-
-/// The public projects, best first: actiVIty's ranked list with VIPortLive's takedowns laid
-/// over it; without actiVIty, VIPortLive's list, else PortWatch's.
-fn fetch_projects() -> Result<Vec<Project>, String> {
-    let key = brand::activity_key();
-    let (activity, overlay) = std::thread::scope(|scope| {
-        let activity = key
-            .as_deref()
-            .map(|key| scope.spawn(move || fetch_activity(key)));
-        let mut errors = Vec::new();
-        let mut overlay = None;
-        for (name, url) in brand::PROJECT_SOURCES {
-            match fetch_list(name, url) {
-                Ok(list) => {
-                    overlay = Some(list);
-                    break;
-                }
-                Err(e) => errors.push(e),
-            }
-        }
-        let activity = activity.map(|handle| {
-            handle.join().unwrap_or_else(|_| {
-                let (name, error) = (brand::ACTIVITY_NAME, "the request stopped");
-                Err(msg!("{name} could not be reached: {error}."))
+/// The library: LeonidaMP's channels in order, each with what its feed offers now. Dev only in
+/// Developer mode (`leonida::channels`).
+fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
+    use crate::leonida::channels;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let listed = channels::listed(developer);
+    let lines: Vec<String> = std::thread::scope(|scope| {
+        let asked: Vec<_> = listed
+            .iter()
+            .map(|&channel| scope.spawn(move || channels::status(channel, now)))
+            .collect();
+        asked
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| "the request stopped".to_owned())
             })
-        });
-        (activity, overlay.ok_or(errors))
+            .collect()
     });
-    match (activity, overlay) {
-        (Some(Ok(builds)), overlay) => Ok(merge_activity(builds, overlay.unwrap_or_default())),
-        (_, Ok(list)) => Ok(list),
-        (activity, Err(mut errors)) => {
-            if let Some(Err(e)) = activity {
-                errors.insert(0, e);
-            }
-            // One per line, so the window can show each in the player's language.
-            Err(errors.join("\n"))
-        }
+    Ok(listed
+        .into_iter()
+        .zip(lines)
+        .map(|(channel, line)| channel_project(channel, line))
+        .collect())
+}
+
+fn channel_project(channel: crate::leonida::feed::Channel, line: String) -> Project {
+    use crate::leonida::channels;
+    Project {
+        listing: Listing::default(),
+        name: channels::name(channel).to_owned(),
+        repo: channels::repo(channel),
+        branch: None,
+        gpu: Vec::new(),
+        fps: None,
+        render: None,
+        verified: false,
+        summary: format!("{} {line}", channels::purpose(channel)),
+        custom: false,
+        local_exe: None,
+        archive_exe: None,
+        download: None,
+        highlights: Vec::new(),
+        blockers: Vec::new(),
     }
-}
-
-/// actiVIty's active builds, in its order. The key goes in a header, never in the link, so
-/// no error message can carry it.
-fn fetch_activity(key: &str) -> Result<Vec<Project>, String> {
-    let name = brand::ACTIVITY_NAME;
-    let body: serde_json::Value = ureq::get(brand::ACTIVITY_BUILDS)
-        .set("User-Agent", brand::USER_AGENT)
-        .set("X-API-Key", key)
-        .timeout(std::time::Duration::from_secs(20))
-        .call()
-        .map_err(|error| {
-            let error = match error {
-                ureq::Error::Status(code, _) => format!("HTTP {code}"),
-                other => other.kind().to_string(),
-            };
-            msg!("{name} could not be reached: {error}.")
-        })?
-        .into_json()
-        .map_err(|error| msg!("{name} sent something unreadable: {error}."))?;
-    parse_activity(&body)
-}
-
-/// The builds in actiVIty's `/builds` answer: a list, or an object holding it under `builds`.
-/// Retired builds and builds without a repository are left out.
-fn parse_activity(body: &serde_json::Value) -> Result<Vec<Project>, String> {
-    let name = brand::ACTIVITY_NAME;
-    let builds = body
-        .as_array()
-        .or_else(|| body["builds"].as_array())
-        .or_else(|| body["items"].as_array())
-        .or_else(|| body["data"].as_array())
-        .ok_or_else(|| msg!("{name}'s list has no projects."))?;
-    let mut ranked: Vec<(u64, usize, Project)> = builds
-        .iter()
-        .enumerate()
-        .filter_map(|(at, b)| {
-            if !b["retiredAt"].is_null() {
-                return None;
-            }
-            let repo = feed_repo(b["repo"]["url"].as_str()?)?;
-            if names_the_game(&repo) || names_the_game(b["name"].as_str().unwrap_or("")) {
-                return None;
-            }
-            let project = Project {
-                name: clean_text(b["name"].as_str().unwrap_or(&repo)),
-                branch: None,
-                gpu: texts(&b["vendors"]),
-                fps: b["benchmark"]["avgFps"].as_f64(),
-                render: None,
-                verified: b["verified"].as_bool() == Some(true),
-                summary: clean_text(b["summary"].as_str().unwrap_or("")),
-                highlights: Vec::new(),
-                blockers: Vec::new(),
-                listing: Listing {
-                    url: b["url"]
-                        .as_str()
-                        .filter(|url| url.starts_with("https://"))
-                        .map(str::to_owned),
-                    stars: b["repo"]["stars"].as_u64(),
-                    activity: Some(crate::activity_api::BuildInfo::read(b)),
-                    ..Listing::default()
-                },
-                custom: false,
-                local_exe: None,
-                archive_exe: None,
-                download: None,
-                repo,
-            };
-            Some((b["rank"].as_u64().unwrap_or(u64::MAX), at, project))
-        })
-        .collect();
-    ranked.sort_by_key(|(rank, at, _)| (*rank, *at));
-    Ok(ranked.into_iter().map(|(_, _, p)| p).collect())
-}
-
-/// actiVIty's list with what VIPortLive (or PortWatch) knows laid over each build: its
-/// takedown, mirror, branch, tier, picture accuracy and notes. Projects the overlay marks
-/// taken down that actiVIty doesn't list are added at the end, so installed copies stay
-/// listed and "Show taken-down projects" still has them.
-fn merge_activity(builds: Vec<Project>, overlay: Vec<Project>) -> Vec<Project> {
-    let mut overlay: std::collections::BTreeMap<String, Project> = overlay
-        .into_iter()
-        .map(|p| (project_key(&p.repo), p))
-        .collect();
-    let mut out: Vec<Project> = builds
-        .into_iter()
-        .map(|mut p| {
-            let Some(o) = overlay.remove(&project_key(&p.repo)) else {
-                return p;
-            };
-            p.listing.id = o.listing.id;
-            p.listing.nuked = o.listing.nuked;
-            p.listing.mirror = o.listing.mirror;
-            p.listing.tier = o.listing.tier;
-            p.listing.stars = p.listing.stars.or(o.listing.stars);
-            p.listing.commits7d = o.listing.commits7d;
-            p.branch = o.branch;
-            p.render = o.render;
-            p.fps = p.fps.or(o.fps);
-            if p.gpu.is_empty() {
-                p.gpu = o.gpu;
-            }
-            if p.summary.is_empty() {
-                p.summary = o.summary;
-            }
-            p.highlights = o.highlights;
-            p.blockers = o.blockers;
-            p
-        })
-        .collect();
-    out.extend(overlay.into_values().filter(|p| p.listing.nuked.is_some()));
-    out
-}
-
-/// A list of strings from the tracker, without the game's name and blanks.
-fn texts(v: &serde_json::Value) -> Vec<String> {
-    v.as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|x| x.as_str())
-                .map(|s| clean_text(s.trim()))
-                .filter(|s| !s.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// One source's list. VIPortLive's feed has the same shape as PortWatch's tracker.
-fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
-    let body: serde_json::Value = ureq::get(url)
-        .set("User-Agent", brand::USER_AGENT)
-        .timeout(std::time::Duration::from_secs(20))
-        .call()
-        .map_err(|error| msg!("{name} could not be reached: {error}."))?
-        .into_json()
-        .map_err(|error| msg!("{name} sent something unreadable: {error}."))?;
-    parse_list(name, &body)
-}
-
-/// The note on a project the list says is gone from GitHub (`stats.missing`) without saying why.
-/// Settings only; the window shows its own wording.
-const MISSING_NOTE: &str = "Its repository is no longer on GitHub.";
-
-/// The projects in one source's list. A project whose repository is gone (taken down, or
-/// `stats.missing`) stays in it, marked down: its installed copy still plays, and "Show
-/// taken-down projects" lists it. Every taken-down entry is also `missing`, so leaving those
-/// out hid installed builds and left the switch nothing to show.
-fn parse_list(name: &str, body: &serde_json::Value) -> Result<Vec<Project>, String> {
-    let efforts = body["efforts"]
-        .as_array()
-        .ok_or_else(|| msg!("{name}'s list has no projects."))?;
-    // PortWatch keeps each project's scores under a field named after the game.
-    let field = hidden(&[FIELD]).remove(0);
-    let mut out: Vec<Project> = efforts
-        .iter()
-        .filter_map(|e| {
-            let repo = feed_repo(e["repo"].as_str()?)?;
-            if names_the_game(&repo) || names_the_game(e["name"].as_str().unwrap_or("")) {
-                return None;
-            }
-            let missing = e["stats"]["missing"].as_bool() == Some(true);
-            // A copy on another git host, while the GitHub repo is gone: installed and updated
-            // from there, so the project is not marked down.
-            let mirror = e["mirror"]
-                .as_str()
-                .and_then(feed_repo)
-                .filter(|link| link.contains("://"));
-            let nuked = e["nuked"]
-                .as_object()
-                .map(|_| clean_text(e["nuked"]["note"].as_str().unwrap_or("Taken down")))
-                .or_else(|| missing.then(|| MISSING_NOTE.to_owned()))
-                .filter(|_| mirror.is_none());
-            if nuked.is_none() && e["stats"]["archived"].as_bool() == Some(true) {
-                return None;
-            }
-            Some(Project {
-                name: clean_text(e["name"].as_str().unwrap_or(&repo)),
-                branch: e["branch"].as_str().map(str::to_string),
-                gpu: e["gpu"]
-                    .as_array()
-                    .map(|g| {
-                        g.iter()
-                            .filter_map(|x| x.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                fps: e[field.as_str()]["fps"].as_f64(),
-                render: e[field.as_str()]["render"].as_f64(),
-                verified: e["verification"].as_str() == Some("portwatch"),
-                summary: clean_text(e["summary"].as_str().unwrap_or("")),
-                highlights: texts(&e["highlights"]),
-                blockers: texts(&e["blockers"]),
-                listing: Listing {
-                    id: e["id"].as_str().map(str::to_string),
-                    url: None,
-                    activity: None,
-                    // `nuked` is an object (a note on the takedown) when the project was taken down.
-                    nuked,
-                    mirror,
-                    tier: e["tier"].as_str().map(str::to_string),
-                    stars: e["stats"]["stars"].as_u64(),
-                    commits7d: e["stats"]["commits7d"].as_u64(),
-                },
-                custom: false,
-                local_exe: None,
-                archive_exe: None,
-                download: None,
-                repo,
-            })
-        })
-        .collect();
-    let score = |p: &Project| {
-        p.render.unwrap_or(0.0) * 10.0 + p.fps.unwrap_or(0.0) + if p.verified { 5.0 } else { 0.0 }
-    };
-    out.sort_by(|a, b| score(b).total_cmp(&score(a)));
-    Ok(out)
 }
 
 /// Runs a spawned program without a console window opening (Windows).
@@ -3343,8 +3081,9 @@ impl App {
         *self.projects.lock().unwrap() = None;
         self.kept_synced = false;
         let (slot, ctx) = (self.projects.clone(), ctx.clone());
+        let developer = self.saved.developer();
         std::thread::spawn(move || {
-            let r = fetch_projects();
+            let r = fetch_projects(developer);
             *slot.lock().unwrap() = Some(r);
             ctx.request_repaint();
         });
@@ -3399,10 +3138,8 @@ impl App {
             Some(Ok(list)) => list,
             _ => &[],
         };
-        let mut v: Vec<Project> = self.saved.custom.clone();
-        v.extend(list.iter().cloned());
-        v.extend(self.kept_missing(list));
-        mark_taken_down(&mut v, &self.taken_down);
+        // Only LeonidaMP's channels: no repos added by link, ZIPs or builds found on the PC.
+        let mut v: Vec<Project> = list.to_vec();
         self.use_found_programs(&mut v);
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
@@ -3978,6 +3715,12 @@ fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
+    if p.is_channel() {
+        return Err(msg_str!(
+            "Installing a channel is not ready yet: it comes with LeonidaMP's update server."
+        )
+        .into());
+    }
     // A version picked in the Changes tab is for this install only (versions.rs).
     let _picked = crate::versions::hold(&p.repo);
     // A build found on this PC is updated where it is, from its release.
@@ -6057,15 +5800,6 @@ fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained
     }
 }
 
-#[test]
-fn a_taken_down_download_marks_its_project_down() {
-    let mut projects = vec![listed_project("Owner/Gone"), listed_project("owner/fine")];
-    let gone = std::iter::once(project_key("owner/gone")).collect();
-    mark_taken_down(&mut projects, &gone);
-    assert_eq!(projects[0].listing.nuked.as_deref(), Some(TAKEN_DOWN_NOTE));
-    assert!(projects[1].listing.nuked.is_none());
-}
-
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
 /// Swaps the installed build with the previous one (the one before the last update).
 fn rollback(
@@ -6358,49 +6092,6 @@ fn listed_project(repo: &str) -> Project {
 }
 
 #[test]
-fn a_taken_down_or_missing_project_stays_in_the_list_marked_down() {
-    // As VIPortLive lists them on 2026-12-01: a taken-down repo is also `missing`.
-    let body = serde_json::json!({ "efforts": [
-        { "repo": "owner/live", "name": "Live", "stats": { "missing": false } },
-        { "repo": "owner/nuked", "name": "Nuked",
-          "nuked": { "at": "2026-12-01", "note": "Disabled by a DMCA notice.", "show": true },
-          "stats": { "missing": true, "archived": false } },
-        { "repo": "owner/missing", "name": "Missing", "stats": { "missing": true } },
-        { "repo": "owner/archived", "name": "Archived", "stats": { "archived": true } },
-        { "repo": "owner/mirrored", "name": "Mirrored",
-          "stats": { "missing": true, "missingStatus": 451 },
-          "mirror": "git.example.org/github/owner--mirrored", "nuked": null },
-    ]});
-    let list = parse_list("VIPortLive", &body).unwrap();
-    let note = |repo: &str| {
-        list.iter()
-            .find(|p| p.repo == repo)
-            .map(|p| p.listing.nuked.clone())
-    };
-    assert_eq!(note("owner/live"), Some(None));
-    assert_eq!(
-        note("owner/nuked"),
-        Some(Some("Disabled by a DMCA notice.".into()))
-    );
-    assert_eq!(note("owner/missing"), Some(Some(MISSING_NOTE.into())));
-    // An archived repo still downloads, but the list leaves it out as before.
-    assert_eq!(note("owner/archived"), None);
-    // Gone from GitHub but mirrored: listed as available, cloned and linked from the mirror.
-    assert_eq!(note("owner/mirrored"), Some(None));
-    let mirrored = list.iter().find(|p| p.repo == "owner/mirrored").unwrap();
-    let link = "https://git.example.org/github/owner--mirrored";
-    assert_eq!(mirrored.listing.mirror.as_deref(), Some(link));
-    assert_eq!(mirrored.clone_url(), link);
-    assert_eq!(mirrored.web_url(), link);
-    assert!(mirrored.off_github());
-    // A download that found the GitHub repo gone does not mark a mirrored project down.
-    let mut projects = vec![mirrored.clone()];
-    let gone = [project_key("owner/mirrored")].into_iter().collect();
-    mark_taken_down(&mut projects, &gone);
-    assert!(projects[0].listing.nuked.is_none());
-}
-
-#[test]
 fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
     let installed = |repo: &str| repo != "owner/uninstalled";
     let list = [
@@ -6424,101 +6115,6 @@ fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
     // Uninstalled: nothing is kept any more.
     let gone = keep_installed(&dropped, &[], |_| false);
     assert!(gone.is_empty());
-}
-
-#[cfg(test)]
-#[test]
-fn activity_builds_are_read_in_rank_order() {
-    let body = serde_json::json!({ "builds": [
-        { "id": "b", "name": "Second", "rank": 2, "verified": false, "vendors": ["amd"],
-          "summary": "Runs.", "benchmark": { "avgFps": 20.5 },
-          "repo": { "url": "https://github.com/owner/second", "stars": 3, "eventsLast7d": 1 },
-          "retiredAt": null, "url": "https://activity.wtf/builds/b" },
-        { "id": "a", "name": "First", "rank": 1, "verified": true, "vendors": ["nvidia"],
-          "summary": "", "benchmark": null,
-          "repo": { "url": "https://github.com/owner/first", "stars": 42, "eventsLast7d": 3 },
-          "retiredAt": null, "url": "https://activity.wtf/builds/a" },
-        { "id": "old", "name": "Old", "rank": 3,
-          "repo": { "url": "https://github.com/owner/old" },
-          "retiredAt": "2026-12-01T00:00:00Z", "url": "https://activity.wtf/builds/old" },
-        { "id": "norepo", "name": "No repo", "rank": 4, "repo": null, "retiredAt": null }
-    ], "url": "https://activity.wtf/" });
-    let list = parse_activity(&body).unwrap();
-    let repos: Vec<&str> = list.iter().map(|p| p.repo.as_str()).collect();
-    assert_eq!(repos, ["owner/first", "owner/second"]);
-    assert!(list[0].verified);
-    assert_eq!(list[0].gpu, ["nvidia"]);
-    assert_eq!(list[0].fps, None);
-    assert_eq!(list[1].fps, Some(20.5));
-    assert_eq!(list[0].listing.stars, Some(42));
-    let info = list[0].listing.activity.as_ref().unwrap();
-    assert_eq!(info.id, "a");
-    assert_eq!(info.events_7d, Some(3));
-    assert_eq!(
-        list[1]
-            .listing
-            .activity
-            .as_ref()
-            .unwrap()
-            .bench_gpu
-            .as_deref(),
-        None
-    );
-    assert_eq!(
-        list[0].listing.url.as_deref(),
-        Some("https://activity.wtf/builds/a")
-    );
-    // A bare list is read too.
-    let bare = serde_json::Value::Array(body["builds"].as_array().unwrap().clone());
-    assert_eq!(parse_activity(&bare).unwrap().len(), 2);
-    assert!(parse_activity(&serde_json::json!({ "error": "Missing key." })).is_err());
-}
-
-#[cfg(test)]
-#[test]
-fn takedowns_from_viportlive_are_laid_over_activity() {
-    let activity = vec![
-        Project {
-            repo: "Owner/Ranked".into(),
-            verified: true,
-            fps: Some(30.0),
-            ..test_project()
-        },
-        Project {
-            repo: "owner/plain".into(),
-            ..test_project()
-        },
-    ];
-    let mut ranked = Project {
-        repo: "owner/ranked".into(),
-        branch: Some("dev".into()),
-        render: Some(7.0),
-        ..test_project()
-    };
-    ranked.listing.id = Some("ranked".into());
-    ranked.listing.mirror = Some("https://codeberg.org/owner/ranked".into());
-    let mut gone = Project {
-        repo: "owner/gone".into(),
-        ..test_project()
-    };
-    gone.listing.nuked = Some("Disabled by a DMCA notice.".into());
-    let unlisted = Project {
-        repo: "owner/unlisted".into(),
-        ..test_project()
-    };
-    let list = merge_activity(activity, vec![unlisted, gone, ranked]);
-    let repos: Vec<&str> = list.iter().map(|p| p.repo.as_str()).collect();
-    assert_eq!(repos, ["Owner/Ranked", "owner/plain", "owner/gone"]);
-    assert_eq!(list[0].branch.as_deref(), Some("dev"));
-    assert_eq!(list[0].render, Some(7.0));
-    assert_eq!(list[0].fps, Some(30.0));
-    assert_eq!(list[0].listing.id.as_deref(), Some("ranked"));
-    assert!(list[0].listing.mirror.is_some());
-    assert!(list[1].listing.nuked.is_none());
-    assert_eq!(
-        list[2].listing.nuked.as_deref(),
-        Some("Disabled by a DMCA notice.")
-    );
 }
 
 #[cfg(test)]

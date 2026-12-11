@@ -1,22 +1,18 @@
-import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal } from "lucide-react"
+import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { Popover } from "radix-ui"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { ContextMenuOn, MenuItem, MenuSeparator } from "@/components/ui/menu"
-import { Segmented } from "@/components/ui/segmented"
-import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
-import { assess, mainGpu, SORTS, sortLabel, withSpec } from "@/lib/compat"
+import { assess, withSpec } from "@/lib/compat"
 import { openLink, platformName } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
-import type { Project, Snapshot, SystemInfo } from "@/lib/types"
+import type { Project, SystemInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProjectMenuItems } from "@/features/library/project-menu"
 import { SettingsNav } from "@/features/settings/sections"
@@ -25,7 +21,7 @@ import { BulkCard, PickBar, SelectionMenuItems, UpdateAll } from "./bulk"
 import { pickable } from "./bulk-targets"
 import { JobCard } from "./job-card"
 import { sidebarGroups } from "./sidebar-groups"
-import { Bone, SidebarSkeleton } from "./skeleton"
+import { SidebarSkeleton } from "./skeleton"
 import { problemLine } from "@/features/library/vicemods"
 
 const ROW = "[data-row]"
@@ -42,9 +38,6 @@ export function Sidebar() {
     ),
   )
   const job = useJob()
-  const search = useStore((s) => s.search)
-  const setSearch = useStore((s) => s.setSearch)
-  const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   const collapsed = useStore((s) => s.collapsed)
   // On Settings the same sidebar holds the settings sections instead of the projects, always
@@ -78,14 +71,11 @@ export function Sidebar() {
       el.removeEventListener("transitionend", updateFade)
     }
   }, [updateFade])
-  const searchRef = useRef<HTMLInputElement>(null)
   // The row that takes Tab into the list (roving tabindex): the last one focused, else the selection.
   const [cursor, setCursor] = useState<string | null>(null)
 
-  const query = screenshot || collapsed ? "" : search.trim().toLowerCase()
-  const filter = snap?.settings.gpu_filter ?? 0
   const loading = !snap || snap.list.status === "loading"
-  const sections = useMemo(() => (snap ? sidebarGroups(snap, query, filter) : []), [snap?.list, snap?.custom, snap?.settings, query, filter])
+  const sections = useMemo(() => (snap ? sidebarGroups(snap) : []), [snap?.list])
   const order = sections.flatMap((s) => s.rows.map((p) => p.repo))
   const active = cursor && order.includes(cursor) ? cursor : snap?.selected && order.includes(snap.selected) ? snap.selected : order[0]
   // Worked out once for the whole list; unchanged parts of a snapshot keep their objects, so this holds between snapshots.
@@ -99,31 +89,12 @@ export function Sidebar() {
     if (i < 0) return
     let next: number
     if (e.key === "ArrowDown") next = Math.min(i + 1, all.length - 1)
-    else if (e.key === "ArrowUp") {
-      if (i === 0 && searchRef.current) {
-        e.preventDefault()
-        searchRef.current.focus()
-        return
-      }
-      next = Math.max(i - 1, 0)
-    } else if (e.key === "Home") next = 0
+    else if (e.key === "ArrowUp") next = Math.max(i - 1, 0)
+    else if (e.key === "Home") next = 0
     else if (e.key === "End") next = all.length - 1
     else return
     e.preventDefault()
     all[next]?.focus()
-  }
-  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") {
-      const target = listRef.current?.querySelector<HTMLElement>(`${ROW}[tabindex="0"]`) ?? rows()[0]
-      if (target) {
-        e.preventDefault()
-        target.focus()
-      }
-    } else if (e.key === "Escape" && search) {
-      e.preventDefault()
-      e.stopPropagation()
-      setSearch("")
-    }
   }
 
   return (
@@ -159,49 +130,6 @@ export function Sidebar() {
           settingsPage && "pointer-events-none opacity-0",
         )}
       >
-      {!collapsed && (
-        // Search and its filter as one row, the same height: no title between the brand and the list.
-        // One field: the search, with the list's filter at its end.
-        <div className="shrink-0 animate-[fade-in_250ms_ease-out] pt-[24px] pe-[20px] ps-(--edge)">
-          <div className="flex h-9 items-center rounded-md bg-fill-2 pe-1 transition-colors focus-within:bg-fill-3 focus-within:ring-2 focus-within:ring-accent/30 hover:bg-fill-3">
-          <label className="relative block h-full min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-fg-4" />
-            <input
-              ref={searchRef}
-              value={screenshot ? "" : search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={onSearchKey}
-              placeholder={t("shell.search")}
-              aria-label={t("shell.search")}
-              aria-controls="sidebar-projects"
-              spellCheck={false}
-              className="h-full w-full bg-transparent pe-2 ps-9 text-secondary text-fg placeholder:text-fg-4 focus-visible:outline-none"
-            />
-          </label>
-          {snap ? <FilterMenu settings={snap.settings} system={snap.system} /> : <Bone className="size-7 shrink-0 rounded-[5px]" />}
-          </div>
-        </div>
-      )}
-      {collapsed && (
-        // Folded, search keeps its place as a button: it opens the sidebar with the cursor in the box.
-        // The folded rail is one grid, 52 px a step: the logo's centre, search's, then every row's.
-        <div dir="ltr" className="flex h-[60px] shrink-0 animate-[fade-in_200ms_ease-out] items-start pt-[16px] pl-[calc(var(--edge)-6px)]">
-          <Tooltip label={t("shell.search")} side="right">
-            <button
-              type="button"
-              aria-label={t("shell.search")}
-              onClick={() => {
-                setCollapsed(false)
-                setTimeout(() => searchRef.current?.focus(), 0)
-              }}
-              className="grid size-[44px] cursor-pointer place-items-center rounded-[14px] text-fg-3 transition-colors hover:bg-fill-1 hover:text-fg focus-visible:bg-fill-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
-            >
-              <Search className="size-[20px]" strokeWidth={1.75} />
-            </button>
-          </Tooltip>
-        </div>
-      )}
-
       <div
         ref={listRef}
         id="sidebar-projects"
@@ -222,7 +150,7 @@ export function Sidebar() {
             <Button size="sm" className="mt-2" onClick={() => void run({ type: "refresh_projects" })}>{t("common.retry")}</Button>
           </div>
         )}
-        {snap && !query && !collapsed && <UpdateAll />}
+        {snap && !collapsed && <UpdateAll />}
         {snap &&
           sections.map((s, i) => (
             <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed} first={i === 0}>
@@ -242,16 +170,6 @@ export function Sidebar() {
               ))}
             </Section>
           ))}
-        {snap?.list.status === "ready" && order.length === 0 && !collapsed && (
-          <div className="px-[20px] pt-6">
-            <p className="text-secondary text-fg-2">{query ? t("shell.list.noMatch", { query: search.trim() }) : t("shell.list.noneForCard")}</p>
-            {query ? (
-              <Button variant="ghost" size="sm" className="mt-2 -ms-3" onClick={() => setSearch("")}>{t("shell.list.clearSearch")}</Button>
-            ) : filter !== 0 ? (
-              <Button variant="ghost" size="sm" className="mt-2 -ms-3" onClick={() => void run({ type: "set_gpu_filter", value: 0 })}>{t("shell.list.showAllCards")}</Button>
-            ) : null}
-          </div>
-        )}
       </div>
 
       <div className="shrink-0 pt-[22px] pe-[14px] pb-[22px] ps-(--edge)">
@@ -276,11 +194,6 @@ export function Sidebar() {
               {collapsed ? <PanelLeftOpen className="size-[24px]" strokeWidth={1.5} /> : <PanelLeftClose className="size-[24px]" strokeWidth={1.5} />}
             </button>
           </Tooltip>
-          {!collapsed && !screenshot && (
-            <Button variant="ghost" size="sm" className="min-w-0 flex-1 animate-[fade-in_250ms_ease-out] justify-start gap-2 px-2 text-fg-2 hover:text-fg" onClick={() => open({ kind: "import" })}>
-              <Plus className="size-4!" /> <span className="truncate">{t("shell.list.import")}</span>
-            </Button>
-          )}
         </div>
       </div>
       </div>
@@ -512,176 +425,6 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     </ContextMenuOn>
   )
 })
-
-/** Filter, sort and the list's options, in one menu. Every choice is kept in the launcher's settings. */
-const FilterMenu = memo(function FilterMenu({ settings, system }: { settings: Snapshot["settings"]; system: Snapshot["system"] }) {
-  const t = useT()
-  const s = settings
-  const [open, setOpen] = useState(false)
-  const [advanced, setAdvanced] = useState(false)
-  const changed = [s.gpu_filter !== 0, s.show_nuked, s.list_sort !== 0, s.list_tier !== 0, s.spec_ram_gb != null || s.spec_vram_gb != null].filter(Boolean).length
-  const setList = (next: { show_nuked?: boolean; sort?: number; tier?: number }) =>
-    void run({
-      type: "set_list_options",
-      show_nuked: next.show_nuked ?? s.show_nuked,
-      sort: next.sort ?? s.list_sort,
-      tier: next.tier ?? s.list_tier,
-    })
-  const tiers = [
-    { value: "0", label: t("shell.filter.tiers.all") },
-    { value: "1", label: t("shell.filter.tiers.tracked") },
-    { value: "2", label: t("shell.filter.tiers.watchlist") },
-  ] as const
-  const cards = [
-    { value: "0", label: t("shell.filter.allCards") },
-    { value: "1", label: "NVIDIA" },
-    { value: "2", label: "AMD" },
-  ] as const
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          aria-label={changed ? t("shell.filter.buttonOn", { count: changed }) : t("shell.filter.button")}
-          title={t("shell.filter.button")}
-          className={cn(
-            "relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-[5px] text-fg-3 transition-colors hover:bg-fill-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
-            (open || changed > 0) && "text-fg",
-            open && "bg-fill-3",
-          )}
-        >
-          <SlidersHorizontal className="size-4" />
-          {/* A filter is on: a small dot, the count is in the label. */}
-          {changed > 0 && <span aria-hidden className="absolute top-[5px] right-[5px] size-[6px] rounded-full bg-accent" />}
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={6}
-          collisionPadding={12}
-          className="z-50 max-h-[min(640px,80vh)] w-[248px] space-y-4 overflow-y-auto rounded-xl border border-line-2 bg-raised p-3.5 text-body text-fg shadow-[0_12px_36px_rgb(0_0_0/0.5)] outline-none"
-        >
-          <label className="flex items-center justify-between gap-3">
-            <span>{t("shell.filter.showTakenDown")}</span>
-            <Switch checked={s.show_nuked} onCheckedChange={(v) => setList({ show_nuked: v })} aria-label={t("shell.filter.showTakenDown")} />
-          </label>
-          <div className="space-y-1.5">
-            <span className="text-caption font-semibold text-fg-2">{t("shell.filter.sort")}</span>
-            <Select
-              label={t("shell.filter.sort")}
-              value={String(s.list_sort)}
-              options={SORTS.map((id, i) => ({ value: String(i), label: sortLabel(id) }))}
-              onChange={(v) => setList({ sort: Number(v) })}
-              className="w-full"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <span className="text-caption font-semibold text-fg-2">{t("shell.filter.tier")}</span>
-            <Segmented
-              label={t("shell.filter.tier")}
-              size="sm"
-              className="flex w-full"
-              value={String(s.list_tier) as "0" | "1" | "2"}
-              options={tiers}
-              onChange={(v) => setList({ tier: Number(v) })}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <span className="text-caption font-semibold text-fg-2">{t("shell.filter.cards")}</span>
-            <Segmented
-              label={t("shell.filter.cards")}
-              size="sm"
-              className="flex w-full"
-              value={String(s.gpu_filter) as "0" | "1" | "2"}
-              options={cards}
-              onChange={(v) => void run({ type: "set_gpu_filter", value: Number(v) })}
-            />
-          </div>
-          <div className="space-y-2 border-t border-line pt-3">
-            <button
-              type="button"
-              aria-expanded={advanced}
-              onClick={() => setAdvanced(!advanced)}
-              className="flex w-full items-center justify-between text-caption font-semibold text-fg-2 hover:text-fg"
-            >
-              {t("shell.filter.advanced")}
-              <span aria-hidden>{advanced ? "−" : "+"}</span>
-            </button>
-            {advanced && <SpecFields settings={settings} system={system} />}
-          </div>
-          {changed > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full"
-              onClick={() => {
-                void run({ type: "set_list_options", show_nuked: false, sort: 0, tier: 0 })
-                void run({ type: "set_gpu_filter", value: 0 })
-                void run({ type: "set_spec", ram_gb: null, vram_gb: null })
-              }}
-            >
-              {t("shell.filter.reset")}
-            </Button>
-          )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  )
-})
-
-/** The player's RAM and video memory, for judging builds by hand. Empty: what the launcher found. */
-function SpecFields({ settings, system }: { settings: Snapshot["settings"]; system: Snapshot["system"] }) {
-  const t = useT()
-  const s = settings
-  const ram = system?.ram_gb ?? null
-  const vram = mainGpu(system)?.vram_gb ?? null
-  const save = (ram_gb: number | null, vram_gb: number | null) => void run({ type: "set_spec", ram_gb, vram_gb })
-  return (
-    <div className="space-y-2">
-      <p className="text-caption text-fg-3">{t("shell.filter.specHint")}</p>
-      <SpecInput label={t("shell.filter.ram")} value={s.spec_ram_gb} detected={ram} onCommit={(v) => save(v, s.spec_vram_gb)} />
-      <SpecInput label={t("shell.filter.vram")} value={s.spec_vram_gb} detected={vram} onCommit={(v) => save(s.spec_ram_gb, v)} />
-    </div>
-  )
-}
-
-function SpecInput({
-  label,
-  value,
-  detected,
-  onCommit,
-}: {
-  label: string
-  value: number | null
-  detected: number | null
-  onCommit(value: number | null): void
-}) {
-  const t = useT()
-  const [text, setText] = useState(value == null ? "" : String(value))
-  useEffect(() => setText(value == null ? "" : String(value)), [value])
-  const commit = () => {
-    const n = Number(text.replace(",", "."))
-    onCommit(text.trim() !== "" && n > 0 ? n : null)
-  }
-  return (
-    <label className="flex items-center justify-between gap-3">
-      <span>{label}</span>
-      <input
-        inputMode="decimal"
-        value={text}
-        placeholder={detected != null ? String(detected) : t("common.unknown")}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit()
-        }}
-        aria-label={label}
-        className="h-8 w-24 rounded-md border border-line bg-fill-1 px-2 text-right text-secondary text-fg placeholder:text-fg-3 focus-visible:border-accent/60 focus-visible:outline-none"
-      />
-    </label>
-  )
-}
 
 /** A project name that shows itself whole in a tooltip when the row cuts it short. */
 function Name({ text, className }: { text: string; className?: string }) {

@@ -77,9 +77,11 @@ export function DeveloperGroups() {
   return (
     <>
       <Group description={t("settings.developer.intro")}>
-        <Row label={t("settings.developer.mode")} hint={t("settings.developer.modeHint")}>
+        <Row label={t("settings.developer.mode")} hint={dev.allowed || dev.on ? t("settings.developer.modeHint") : t("settings.developer.modeLocked")}>
           <Switch
             checked={dev.on}
+            // Locked without the developer role; still turns off if it is somehow on.
+            disabled={!dev.allowed && !dev.on}
             onCheckedChange={(v) => (v ? ask("dev-mode") : void run({ type: "set_developer", developer_mode: false }))}
             aria-label={t("settings.developer.mode")}
           />

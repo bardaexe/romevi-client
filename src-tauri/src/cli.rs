@@ -378,6 +378,12 @@ pub(crate) fn from_process_args(args: &[String]) -> Option<Result<Parsed, ParseE
 /// LeonidaMP runs: Developer mode on, AI agent access on, and no window.
 pub(crate) fn change_allowed(settings: &Value, other_running: bool) -> Result<(), String> {
     let on = |key: &str| settings.get(key) == Some(&Value::Bool(true));
+    if !crate::leonida::channels::developer_role() {
+        return Err(format!(
+            "{} Nothing was changed.",
+            crate::leonida::channels::NEEDS_ROLE
+        ));
+    }
     // Agent access from before Developer mode existed counts as Developer mode (Saved::developer).
     if !on("developer_mode") && !on("agent_access") {
         return Err("Developer mode is off. Ask the player to turn on Developer mode and 'AI agent access' in LeonidaMP Settings. Nothing was changed.".into());

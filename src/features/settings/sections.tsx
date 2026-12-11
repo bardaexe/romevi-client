@@ -22,6 +22,8 @@ export function useSettingsSections(): SectionInfo[] {
   const t = useT()
   const screenshot = useStore((s) => s.screenshot)
   const mods = useStore((s) => !!s.snap?.settings.mods)
+  // Mods and Network are developer pages; Developer stays, to show what it needs.
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
   // Screenshot mode hides the sections with paths and folders, as it hid their groups before.
   const all: (SectionInfo & { private?: boolean; hidden?: boolean })[] = [
     { id: "general", label: t("settings.nav.general") },
@@ -33,8 +35,8 @@ export function useSettingsSections(): SectionInfo[] {
     { id: "launch", label: t("settings.shaders.title"), description: t("settings.shaders.description"), private: true },
     { id: "controller", label: t("settings.nav.controller") },
     // VIctory-NVIDIA's mods folder and controls: a Windows folder, so none elsewhere.
-    { id: "mods", label: t("settings.nav.mods"), hidden: !mods },
-    { id: "network", label: t("settings.network.title"), description: t("settings.network.description"), private: true },
+    { id: "mods", label: t("settings.nav.mods"), hidden: !mods || !developer },
+    { id: "network", label: t("settings.network.title"), description: t("settings.network.description"), private: true, hidden: !developer },
     { id: "storage", label: t("settings.storage.title"), private: true },
     { id: "developer", label: t("settings.developer.title") },
     { id: "about", label: t("settings.about.title") },

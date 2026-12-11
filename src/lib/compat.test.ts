@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { setLocale } from "@/i18n"
-import { assess, gpuFocus, hardwareFitScore, matchesCard, mainGpu, ratio, sortProjects, withSpec } from "./compat"
+import { assess, gpuFocus, hardwareFitScore, matchesCard, mainGpu, ratio, withSpec } from "./compat"
 import type { Project, SystemInfo } from "./types"
 
 // The texts follow the language; pin English so the checks read plainly.
@@ -154,32 +154,6 @@ describe("withSpec", () => {
     const out = withSpec(null, { spec_ram_gb: 8, spec_vram_gb: null })
     expect(out?.ram_gb).toBe(8)
     expect(out?.gpus).toEqual([])
-  })
-})
-
-describe("sortProjects", () => {
-  const list = [
-    project({ name: "beta", fps: 30 }),
-    project({ name: "Alpha", fps: null }),
-    project({ name: "gamma", fps: 90 }),
-  ]
-
-  it("keeps the listing order for sort 0", () => {
-    expect(sortProjects(list, 0)).toBe(list)
-  })
-
-  it("sorts by name, ignoring case", () => {
-    expect(sortProjects(list, 1).map((p) => p.name)).toEqual(["Alpha", "beta", "gamma"])
-  })
-
-  it("sorts by frame rate, highest first, with unknown values last", () => {
-    expect(sortProjects(list, 2).map((p) => p.name)).toEqual(["gamma", "beta", "Alpha"])
-  })
-
-  it("does not change the list it was given", () => {
-    const copy = [...list]
-    sortProjects(list, 2)
-    expect(list).toEqual(copy)
   })
 })
 

@@ -218,7 +218,7 @@ export default {
   },
   developer: {
     title: "Developer",
-    intro: "For people who build, test and debug projects, and the AI agents that help them. Not needed to play.",
+    intro: "For the LeonidaMP team: the Dev build, mods, network settings, build tools and the AI agents that help. Not needed to play.",
     nav: {
       allOff: "All off",
       agentsOn: "Agents can change builds when you confirm",
@@ -233,6 +233,8 @@ export default {
     },
     mode: "Developer mode",
     modeHint: "Off by default. Turning it off also turns off agent access.",
+    /** Shown instead of modeHint while the account has no developer role (the switch is locked). */
+    modeLocked: "Needs a LeonidaMP account with the developer role.",
     logs: {
       title: "Logs and builds",
       history: "Keep every job's log",

@@ -972,6 +972,9 @@ impl App {
             Action::SetAgentAccess { enabled } => {
                 // Agents live in Developer mode: letting them in turns it on.
                 if enabled {
+                    if !crate::leonida::channels::developer_role() {
+                        return Err(crate::leonida::channels::NEEDS_ROLE.into());
+                    }
                     self.saved.developer_mode = true;
                 }
                 self.saved.agent_access = enabled;
@@ -1158,7 +1161,15 @@ impl App {
                 diagnostics_builds,
             } => {
                 if let Some(on) = developer_mode {
+                    if on && !crate::leonida::channels::developer_role() {
+                        return Err(crate::leonida::channels::NEEDS_ROLE.into());
+                    }
+                    // The Dev channel comes and goes with it.
+                    let listed = self.saved.developer();
                     self.saved.developer_mode = on;
+                    if self.saved.developer() != listed {
+                        self.refresh_projects(&ctx);
+                    }
                     if !on {
                         self.saved.agent_access = false;
                         self.saved.agent_gates_changed();

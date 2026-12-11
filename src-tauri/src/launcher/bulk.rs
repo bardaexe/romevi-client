@@ -413,6 +413,8 @@ mod tests {
                 ..test_project()
             })
             .collect();
+        // The library lists only what its list holds (the channels): the test projects go there.
+        *app.projects.lock().unwrap() = Some(Ok(app.saved.custom.clone()));
         app
     }
 

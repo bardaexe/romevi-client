@@ -1,5 +1,5 @@
 //! actiVIty (activity.wtf): what its API says about a build beyond the list, and a build's
-//! recent repository activity. The list itself is read in launcher.rs (`fetch_activity`).
+//! recent repository activity.
 //! The key goes in a header, never in a link, so no error message or log carries it.
 
 use serde::{Deserialize, Serialize};
@@ -44,28 +44,6 @@ fn text(v: &serde_json::Value) -> Option<String> {
     v.as_str()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
-}
-
-impl BuildInfo {
-    /// One build of actiVIty's `/builds` answer.
-    pub(crate) fn read(b: &serde_json::Value) -> Self {
-        Self {
-            id: text(&b["id"]).unwrap_or_default(),
-            author: text(&b["author"]),
-            rank: b["rank"].as_u64(),
-            score: b["score"].as_f64(),
-            score_delta: b["scoreDelta"].as_f64(),
-            confidence: text(&b["confidence"]).map(|c| c.to_ascii_lowercase()),
-            coverage: b["coverage"].as_f64(),
-            status: text(&b["status"]),
-            os: text(&b["os"]).map(|os| os.to_ascii_lowercase()),
-            bench_gpu: text(&b["benchmark"]["gpu"]),
-            reference_rig: b["benchmark"]["referenceRig"].as_bool() == Some(true),
-            events_7d: b["repo"]["eventsLast7d"].as_u64(),
-            last_event_at: text(&b["repo"]["lastEventAt"]),
-            updated_at: text(&b["updatedAt"]),
-        }
-    }
 }
 
 /// One repository event of a build: a commit, release, tag or fork.
@@ -181,40 +159,6 @@ pub(crate) fn feed(id: &str) -> Result<Feed, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn build_info_reads_the_documented_fields() {
-        let b = serde_json::json!({
-            "id": "vodka", "name": "vodka", "author": "skuza-oss",
-            "rank": 1, "score": 84, "scoreDelta": null,
-            "confidence": "High", "coverage": 0.9,
-            "status": "Playable", "verified": true,
-            "vendors": ["nvidia"], "os": "windows", "summary": "...",
-            "benchmark": { "gpu": "NVIDIA RTX 5050 Laptop 8 GB", "avgFps": 28.2, "referenceRig": false },
-            "repo": { "url": "https://github.com/a/b", "stars": 42, "lastEventAt": "2026-12-08T01:00:00Z", "eventsLast7d": 3 },
-            "updatedAt": "2026-12-08T01:10:00Z", "retiredAt": null,
-            "url": "https://activity.wtf/builds/vodka"
-        });
-        let info = BuildInfo::read(&b);
-        assert_eq!(info.id, "vodka");
-        assert_eq!(info.author.as_deref(), Some("skuza-oss"));
-        assert_eq!(info.score, Some(84.0));
-        assert_eq!(info.score_delta, None);
-        assert_eq!(info.confidence.as_deref(), Some("high"));
-        assert_eq!(info.status.as_deref(), Some("Playable"));
-        assert_eq!(info.os.as_deref(), Some("windows"));
-        assert_eq!(
-            info.bench_gpu.as_deref(),
-            Some("NVIDIA RTX 5050 Laptop 8 GB")
-        );
-        assert!(!info.reference_rig);
-        assert_eq!(info.events_7d, Some(3));
-        // No score is "not enough data", not zero.
-        assert_eq!(
-            BuildInfo::read(&serde_json::json!({ "score": null })).score,
-            None
-        );
-    }
 
     #[test]
     fn feed_reads_events_and_drops_unplain_links() {

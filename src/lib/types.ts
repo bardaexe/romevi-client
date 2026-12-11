@@ -857,6 +857,8 @@ export interface AgentEventsView {
 /** Settings › Developer (src-tauri/src/launcher/view.rs DeveloperView). */
 export interface DeveloperView {
   on: boolean
+  /** The account has the developer role: Developer mode may be turned on. */
+  allowed: boolean
   keep_log_history: boolean
   verbose_builds: boolean
   diagnostics_builds: boolean

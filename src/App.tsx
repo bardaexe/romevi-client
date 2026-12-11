@@ -24,7 +24,10 @@ export function App() {
   // Only whether a snapshot came and the platform: the window's frame is not drawn again for every snapshot.
   const ready = useStore((s) => s.snap !== null)
   const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
-  const view = useStore((s) => s.view)
+  // Mods is a developer page: without Developer mode it shows the library instead.
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
+  const chosen = useStore((s) => s.view)
+  const view = chosen === "mods" && !developer ? "library" : chosen
   useSharePrompt()
   useSupportPrompt()
   useAutoplay()

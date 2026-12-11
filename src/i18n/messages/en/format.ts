@@ -39,15 +39,6 @@ export default {
     calm: "Calm",
     paws: "Paws",
   },
-  /** The project list's orders (SORTS in src/lib/compat.ts). */
-  sort: {
-    personalFps: "Personal FPS",
-    listing: "actiVIty order",
-    name: "Name",
-    fps: "Frame rate",
-    stars: "Stars",
-    commits: "Recent activity",
-  },
   /** How a build suits the player's PC (src/lib/compat.ts). {amount} is a size such as "8 GB". */
   compat: {
     gpu: "Graphics card",

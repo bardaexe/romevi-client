@@ -24,6 +24,18 @@ Each channel is a signed package with its own runtime and framework, published o
 LeonidaMP update host. The launcher checks the signature, the channel and the version before
 it installs anything, and never installs an older package over a newer one.
 
+The library lists only these channels, in this order: no filters, sorting or search. Each
+entry shows what its feed offers now (its version, or that nothing is published yet).
+Installing a channel comes with the update server; until then Install says so.
+
+## Developer mode
+
+Settings → Developer. It shows the Dev channel, the Mods page, Settings → Mods and Network,
+and the build tools under Game and tools; without it they are hidden. Turning it on needs a
+LeonidaMP account with the developer role. Account sign-in isn't in this launcher yet, so for
+now it stays locked for everyone. The real protection for Dev builds is on the server: their
+feed and downloads need a member's download token.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit, with WebView2 (it ships with Windows; the installer fetches it if
