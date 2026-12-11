@@ -532,7 +532,8 @@ pub(crate) fn view(
     let state = match (detected.installed, status) {
         (false, _) => Step::Missing,
         (true, None) => Step::Unknown,
-        (true, Some(s)) if !s.signed_in() || !s.tester => Step::SignedOut,
+        // Signed in is enough; the tester role no longer matters (see `vicemods_bridge::Step`).
+        (true, Some(s)) if !s.signed_in() => Step::SignedOut,
         _ => Step::Ready,
     };
     let offer = offer(refresh, changed);

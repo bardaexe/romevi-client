@@ -103,6 +103,7 @@ pub(crate) struct Status {
     #[serde(default)]
     pub supports: Vec<String>,
     pub auth: Auth,
+    /// The closed-alpha `tester` role. Read, but no longer a condition for anything.
     #[serde(default)]
     pub tester: bool,
     #[serde(default)]
