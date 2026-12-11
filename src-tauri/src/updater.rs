@@ -12,38 +12,34 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::brand::{RELEASE_ASSET as ASSET, REPOSITORY};
+use crate::brand::RELEASE_ASSET as ASSET;
 
-pub const RELEASES: &str = "https://github.com/bardaexe/romevi-client/releases";
-/// The small file each release carries beside its downloads (`.github/workflows/build.yml`):
-/// its tag, and each download's name, size and SHA-256. The update check reads it from
-/// `github.com/<repo>/releases/latest/download/`, which is not GitHub's API and does not count
-/// against the API's 60 requests an hour per network; the API is asked only when the latest
-/// release has no such file (releases made before it).
-const MANIFEST: &str = "latest.json";
+/// The portal's Downloads page, where every system's launcher is published (Linux updates there).
+pub const RELEASES: &str = "https://portal.romevi.net/downloads";
+/// The system the portal files a launcher under: `windows`, `macos` or `linux`.
+const PLATFORM: &str = std::env::consts::OS;
 /// Whether this system's launcher updates itself: romevi.exe on Windows, the `.app` on
 /// macOS. Linux (AppImage or .deb) is told of a new release the same way, and its Update opens
 /// the release's page instead of downloading.
 pub const SELF_UPDATE: bool = cfg!(any(windows, target_os = "macos"));
-/// The largest manifest or API answer read.
+/// The largest answer from the portal read.
 const MAX_ANSWER: u64 = 1024 * 1024;
 /// The largest download accepted: the portable exe on Windows, the app bundle's tarball on
-/// macOS. Only a guard against a nonsense size, since GitHub's size and SHA-256 are checked
+/// macOS. Only a guard against a nonsense size, since the portal's size and SHA-256 are checked
 /// after: 2.0's exe (87 MB, with the GTA VI art) went past the old 64 MB bound and every
 /// Windows launcher refused it (#223), so it leaves room for years of growth.
 const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
-#[derive(Clone, Deserialize)]
+/// The newest launcher on the portal's release channel for this system.
+#[derive(Clone)]
 pub struct Release {
+    /// Its version, as the window shows it.
     pub tag_name: String,
-    assets: Vec<Asset>,
-}
-
-#[derive(Clone, Deserialize)]
-struct Asset {
-    name: String,
+    /// The portal's id for it, which gives its download link.
+    id: String,
     size: u64,
-    digest: Option<String>,
+    /// 64 hex digits.
+    sha256: String,
 }
 
 // Linux never downloads an update (see `SELF_UPDATE`), so it never reads the checks.
@@ -64,7 +60,7 @@ pub enum State {
     Downloading,
     Downloaded(DownloadedUpdate),
     Failed(String),
-    /// GitHub limits requests from this network until this time (Unix seconds).
+    /// The portal asks this network to wait until this time (Unix seconds).
     Limited(u64),
 }
 
@@ -187,76 +183,35 @@ fn version(tag: &str) -> Option<[u32; 3]> {
 }
 
 fn check_release() -> Result<State, String> {
-    let release = match manifest_release()? {
-        Lookup::Found(release) => release,
-        Lookup::Limited(until) => return Ok(State::Limited(until)),
-        Lookup::Missing => match api_release()? {
-            Lookup::Found(release) => release,
-            Lookup::Limited(until) => return Ok(State::Limited(until)),
-            Lookup::Missing => return Ok(State::Current),
-        },
+    let url = format!("{}/api/v1/downloads", crate::brand::portal_url());
+    let bytes = match get(&url)? {
+        Fetched::Bytes(bytes) => bytes,
+        Fetched::Limited(until) => return Ok(State::Limited(until)),
+    };
+    let Some(release) = pick_release(&bytes, PLATFORM)? else {
+        return Ok(State::Current);
     };
     let available = version(&release.tag_name)
         .ok_or(msg_str!("The release tag is not a supported version."))?;
     let current =
         version(env!("CARGO_PKG_VERSION")).ok_or(msg_str!("The installed version is invalid."))?;
-    // A release without this system's download is not offered (a macOS build may follow later).
-    // Linux updates from the release's page (see [`SELF_UPDATE`]), so any newer release is.
-    if available > current && (!SELF_UPDATE || pick_asset(&release, ASSET).is_ok()) {
+    if available > current {
         Ok(State::Available(release))
     } else {
         Ok(State::Current)
     }
 }
 
-/// What a source says of the latest release.
-enum Lookup {
-    Found(Release),
-    /// No release, or (for the manifest) none it can describe: the next source is asked.
-    Missing,
-    /// GitHub limits requests from this network until this time (Unix seconds).
+/// What the portal answered.
+enum Fetched {
+    Bytes(Vec<u8>),
+    /// Too many requests from this network: wait until this time (Unix seconds).
     Limited(u64),
 }
 
-#[derive(Deserialize)]
-struct Manifest {
-    tag_name: String,
-    assets: Vec<ManifestAsset>,
-}
-
-#[derive(Deserialize)]
-struct ManifestAsset {
-    name: String,
-    size: u64,
-    sha256: String,
-}
-
-/// The release a `latest.json` describes; `None` when it is not one.
-fn parse_manifest(bytes: &[u8]) -> Option<Release> {
-    let manifest: Manifest = serde_json::from_slice(bytes).ok()?;
-    version(&manifest.tag_name)?;
-    Some(Release {
-        tag_name: manifest.tag_name,
-        assets: manifest
-            .assets
-            .into_iter()
-            .map(|asset| {
-                let hex = asset.sha256.len() == 64
-                    && asset.sha256.bytes().all(|byte| byte.is_ascii_hexdigit());
-                Asset {
-                    name: asset.name,
-                    size: asset.size,
-                    digest: hex.then(|| format!("sha256:{}", asset.sha256)),
-                }
-            })
-            .collect(),
-    })
-}
-
-/// The latest release's `latest.json`, from github.com (not the API: see [`MANIFEST`]).
-fn manifest_release() -> Result<Lookup, String> {
-    let url = format!("{RELEASES}/latest/download/{MANIFEST}");
-    match agent().get(&url).call() {
+/// A GET to the portal (or the storage link it gave), read up to [`MAX_ANSWER`].
+fn get(url: &str) -> Result<Fetched, String> {
+    match agent().get(url).call() {
         Ok(response) => {
             let mut bytes = Vec::new();
             response
@@ -264,88 +219,109 @@ fn manifest_release() -> Result<Lookup, String> {
                 .take(MAX_ANSWER)
                 .read_to_end(&mut bytes)
                 .map_err(|error| error.to_string())?;
-            // A manifest this version cannot read is left to the API.
-            Ok(parse_manifest(&bytes).map_or(Lookup::Missing, Lookup::Found))
+            Ok(Fetched::Bytes(bytes))
         }
-        Err(ureq::Error::Status(status, response)) => {
-            let header = |name: &str| response.header(name).map(str::to_owned);
-            Ok(
-                match crate::github::limit_of(status, header, "", crate::github::now()) {
-                    Some(until) => Lookup::Limited(until),
-                    // No release yet, one made before the manifest (404), or a hiccup: the API.
-                    None => Lookup::Missing,
-                },
-            )
+        Err(ureq::Error::Status(429, response)) => {
+            Ok(Fetched::Limited(retry_at(response.header("retry-after"))))
         }
+        Err(ureq::Error::Status(status, _)) => Err(msg!(
+            "The portal answered the update check with an error (HTTP {status})."
+        )),
         Err(error) => Err(error.to_string()),
     }
 }
 
-/// The latest release from GitHub's API, for releases without a manifest.
-fn api_release() -> Result<Lookup, String> {
-    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
-    match crate::github::get(&url, MAX_ANSWER) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Lookup::Found)
-            .map_err(|error| error.to_string()),
-        Err(crate::github::Error::Status(404)) => Ok(Lookup::Missing),
-        Err(crate::github::Error::Limited(until)) => Ok(Lookup::Limited(until)),
-        Err(crate::github::Error::Status(status)) => Err(msg!(
-            "GitHub answered the update check with an error (HTTP {status})."
-        )),
-        Err(crate::github::Error::TooLarge) => {
-            Err(msg_str!("GitHub’s answer to the update check was too large.").into())
-        }
-        Err(crate::github::Error::Other(error)) => Err(error),
-    }
+/// When to ask again after a 429: its `Retry-After` seconds, else a minute.
+fn retry_at(header: Option<&str>) -> u64 {
+    let wait = header
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(60)
+        .clamp(1, 3600);
+    crate::github::now() + wait
 }
 
-/// What the window says while GitHub limits requests from this network: the minutes left,
+#[derive(Deserialize)]
+struct Listed {
+    id: String,
+    product: String,
+    channel: String,
+    platform: String,
+    version: String,
+    file_name: String,
+    size: u64,
+    sha256: String,
+}
+
+/// The newest launcher in the portal's download list (`GET /api/v1/downloads`) for `platform`
+/// on the release channel, published as this system's file; `None` when there is none.
+fn pick_release(bytes: &[u8], platform: &str) -> Result<Option<Release>, String> {
+    let listed: Vec<Listed> = serde_json::from_slice(bytes)
+        .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
+    Ok(listed
+        .into_iter()
+        .filter(|r| {
+            r.product == "launcher"
+                && r.channel == "release"
+                && r.platform == platform
+                && r.file_name == ASSET
+                && r.sha256.len() == 64
+                && r.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .filter_map(|r| Some((version(&r.version)?, r)))
+        .max_by_key(|(version, _)| *version)
+        .map(|(_, r)| Release {
+            tag_name: r.version,
+            id: r.id,
+            size: r.size,
+            sha256: r.sha256,
+        }))
+}
+
+/// What the window says while the portal asks this network to wait: the minutes left,
 /// counted each time the window asks, so it stays true.
 pub fn limit_message(until: u64, now: u64) -> String {
     if until <= now {
-        return msg_str!("GitHub was limiting requests from your network. Try again now, or download the update from the releases page.").into();
+        return msg_str!("The portal was limiting requests from your network. Try again now, or download the update from the portal.").into();
     }
     let minutes = (until - now).div_ceil(60);
-    msg!("GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.")
+    msg!("The portal is limiting requests from your network right now. Try again in {minutes} min, or download the update from the portal.")
 }
 
-/// The asset for this system in a release, or a message saying there is none.
-fn pick_asset<'a>(release: &'a Release, asset_name: &str) -> Result<&'a Asset, String> {
-    release
-        .assets
-        .iter()
-        .find(|asset| asset.name == asset_name)
-        .ok_or_else(|| msg!("This release has no {file} download.", file = asset_name))
+#[derive(Deserialize)]
+struct Link {
+    url: String,
 }
 
-/// Downloads the release's file for this system: `Downloaded`, or `Limited` while GitHub
-/// refuses for now.
+/// Downloads the release's file for this system: `Downloaded`, or `Limited` while the portal
+/// asks this network to wait.
 fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result<State, String> {
-    let asset = pick_asset(release, ASSET)?;
-    let digest = asset
-        .digest
-        .as_deref()
-        .and_then(|digest| digest.strip_prefix("sha256:"))
-        .ok_or(msg_str!(
-            "GitHub did not provide a SHA-256 checksum for the download."
-        ))?;
-    if !size_accepted(asset.size) {
+    if !size_accepted(release.size) {
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
-    // github.com's download link, never the API's asset endpoint, which the API's limit counts.
-    let url = format!("{RELEASES}/download/{}/{ASSET}", release.tag_name);
+    let digest = release.sha256.as_str();
+    let portal = crate::brand::portal_url();
+    // A short-lived link to the file in storage (or, on a development portal, a path on it).
+    let link = match get(&format!("{portal}/api/v1/downloads/{}", release.id))? {
+        Fetched::Bytes(bytes) => {
+            serde_json::from_slice::<Link>(&bytes)
+                .map_err(|_| msg_str!("The portal’s download link could not be read."))?
+                .url
+        }
+        Fetched::Limited(until) => return Ok(State::Limited(until)),
+    };
+    let url = if link.starts_with('/') {
+        format!("{portal}{link}")
+    } else {
+        link
+    };
     let response = match agent().get(&url).call() {
         Ok(response) => response,
-        Err(ureq::Error::Status(status, response)) => {
-            let header = |name: &str| response.header(name).map(str::to_owned);
-            return match crate::github::limit_of(status, header, "", crate::github::now()) {
-                Some(until) => Ok(State::Limited(until)),
-                None => Err(ureq::Error::Status(status, response).to_string()),
-            };
+        Err(ureq::Error::Status(429, response)) => {
+            return Ok(State::Limited(retry_at(response.header("retry-after"))))
         }
         Err(error) => return Err(error.to_string()),
     };
+    let asset = release;
     progress.total.store(asset.size, Ordering::Relaxed);
     let reader = response.into_reader().take(asset.size + 1);
     let mut told = 0u64;
@@ -361,7 +337,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
     .map_err(|error| error.to_string())?;
     if !matches_asset(&bytes, asset.size, digest) {
         return Err(
-            msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),
+            msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
     let folder = crate::default_workspace()
@@ -663,18 +639,16 @@ fn matches_asset(bytes: &[u8], size: u64, sha256: &str) -> bool {
 #[cfg(test)]
 #[test]
 fn release_links_follow_the_brand() {
-    assert_eq!(
-        RELEASES,
-        format!("https://github.com/{REPOSITORY}/releases")
-    );
-    assert_eq!(RELEASES, format!("{}/releases", crate::brand::SOURCE_URL));
+    assert_eq!(RELEASES, format!("{}/downloads", crate::brand::PORTAL_URL));
 }
 
 #[cfg(test)]
 fn release_fixture(tag: &str) -> Release {
     Release {
         tag_name: tag.into(),
-        assets: Vec::new(),
+        id: "id".into(),
+        size: 1,
+        sha256: "ab".repeat(32),
     }
 }
 
@@ -710,33 +684,57 @@ fn compares_stable_versions_numerically() {
 
 #[cfg(test)]
 #[test]
-fn the_system_s_asset_is_picked_from_a_release() {
-    let release = Release {
-        tag_name: "v1.2.3".into(),
-        assets: vec![
-            Asset {
-                name: "romevi.exe".into(),
-                size: 1,
-                digest: None,
-            },
-            Asset {
-                name: "romevi-macos.app.tar.gz".into(),
-                size: 2,
-                digest: None,
-            },
-        ],
+fn the_newest_launcher_for_this_system_is_picked_from_the_portal() {
+    let digest = "ab".repeat(32);
+    let entry = |id: &str,
+                 product: &str,
+                 channel: &str,
+                 platform: &str,
+                 version: &str,
+                 file: &str,
+                 sha: &str| {
+        serde_json::json!({ "id": id, "product": product, "channel": channel, "platform": platform,
+            "version": version, "file_name": file, "size": 12, "sha256": sha, "notes": "",
+            "published_at": "2026-12-11T00:00:00Z" })
     };
-    // Windows updates with romevi.exe, macOS with its archive; Linux updates from the
-    // Releases page, so no asset is picked there.
-    let picked = pick_asset(&release, ASSET);
-    if cfg!(windows) {
-        assert_eq!(picked.unwrap().size, 1);
-    } else if cfg!(target_os = "macos") {
-        assert_eq!(picked.unwrap().size, 2);
-    } else {
-        assert!(picked.is_err());
-    }
-    assert!(pick_asset(&release, "romevi-linux").is_err());
+    let list = serde_json::json!([
+        entry("a", "launcher", "release", PLATFORM, "2.5.1", ASSET, &digest),
+        entry("b", "launcher", "release", PLATFORM, "2.5.10", ASSET, &digest),
+        // Not this product, channel, system or file; no checksum; not a version.
+        entry("c", "server", "release", PLATFORM, "9.0.0", ASSET, &digest),
+        entry("d", "launcher", "beta", PLATFORM, "9.0.0", ASSET, &digest),
+        entry("e", "launcher", "release", "amiga", "9.0.0", ASSET, &digest),
+        entry(
+            "f",
+            "launcher",
+            "release",
+            PLATFORM,
+            "9.0.0",
+            "other.exe",
+            &digest
+        ),
+        entry("g", "launcher", "release", PLATFORM, "9.0.0", ASSET, "not hex"),
+        entry("h", "launcher", "release", PLATFORM, "nightly", ASSET, &digest),
+    ]);
+    let picked = pick_release(list.to_string().as_bytes(), PLATFORM)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (picked.id.as_str(), picked.tag_name.as_str()),
+        ("b", "2.5.10")
+    );
+    assert_eq!((picked.size, picked.sha256.as_str()), (12, digest.as_str()));
+    assert!(pick_release(b"[]", PLATFORM).unwrap().is_none());
+    assert!(pick_release(b"<html>", PLATFORM).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn a_429_waits_for_its_retry_after() {
+    let now = crate::github::now();
+    assert!((now + 30..=now + 31).contains(&retry_at(Some("30"))));
+    assert!((now + 60..=now + 61).contains(&retry_at(None)));
+    assert!(retry_at(Some("999999")) <= now + 3601);
 }
 
 #[cfg(test)]
@@ -783,27 +781,6 @@ fn a_download_read_goes_on_after_an_interruption() {
         parts: vec![Ok(b"a".to_vec()), Err(std::io::Error::other("reset"))],
     };
     assert!(read_counting(broken, 3, |_| {}).is_err());
-}
-
-#[cfg(test)]
-#[test]
-fn the_manifest_describes_the_release_as_the_api_does() {
-    let digest = "ab".repeat(32);
-    let manifest = format!(
-        r#"{{"version":"9.1.0","tag_name":"v9.1.0","assets":[
-            {{"name":"romevi.exe","size":12,"sha256":"{digest}","url":"{RELEASES}/download/v9.1.0/romevi.exe"}},
-            {{"name":"romevi-macos.app.tar.gz","size":34,"sha256":"not hex"}}]}}"#
-    );
-    let release = parse_manifest(manifest.as_bytes()).unwrap();
-    assert_eq!(release.tag_name, "v9.1.0");
-    assert_eq!(release.assets[0].name, "romevi.exe");
-    assert_eq!(release.assets[0].size, 12);
-    assert_eq!(release.assets[0].digest, Some(format!("sha256:{digest}")));
-    // A checksum that is not one is dropped, so that download is refused.
-    assert_eq!(release.assets[1].digest, None);
-    // Not a manifest, or a tag that is not a version: the API is asked instead.
-    assert!(parse_manifest(b"<html>").is_none());
-    assert!(parse_manifest(br#"{"tag_name":"nightly","assets":[]}"#).is_none());
 }
 
 #[cfg(test)]

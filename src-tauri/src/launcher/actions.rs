@@ -1794,13 +1794,9 @@ impl App {
                 self.updater.download(&ctx);
                 Value::Null
             }
-            // Linux updates from the release's page (updater::SELF_UPDATE).
+            // Linux updates from the portal's Downloads page (updater::SELF_UPDATE).
             Action::UpdateNow if !updater::SELF_UPDATE => {
-                let page = match &self.updater.release {
-                    Some(release) => format!("{}/tag/{}", updater::RELEASES, release.tag_name),
-                    None => format!("{}/latest", updater::RELEASES),
-                };
-                crate::platform::open_url(&page)?;
+                crate::platform::open_url(updater::RELEASES)?;
                 Value::Null
             }
             Action::UpdateNow => {

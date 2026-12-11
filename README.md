@@ -97,6 +97,17 @@ Windows output: `src-tauri\target\release\romevi.exe` and
 
 Check a change like CI does: `node scripts/ci.mjs` (see [CLAUDE.md](CLAUDE.md)).
 
+## Releases
+
+Every push to `main` is a release (`.github/workflows/build.yml`). CI builds Windows, macOS
+and Linux and gives the build the next version: `major.minor` comes from
+`src-tauri/tauri.conf.json`, and the patch counts up from the last `v*` tag. Bump `major.minor`
+there to start a new series. The files go on the portal's Downloads page, where players get
+the launcher and its updater looks for new versions. The patch notes are written from the
+commits by GitHub Models; correct them with
+`python scripts/publish-to-portal.py notes <release id> notes.md`. The workflow needs the
+repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
+
 ## Where it came from
 
 ROME VI is a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive

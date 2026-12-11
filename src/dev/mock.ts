@@ -507,10 +507,10 @@ function snapshot(): Snapshot {
         update.state !== "failed"
           ? null
           : update.limited
-            ? "GitHub is limiting requests from your network right now. Try again in 37 min, or download the update from the releases page."
+            ? "The portal is limiting requests from your network right now. Try again in 37 min, or download the update from the portal."
             : "The download did not match GitHub’s size and SHA-256 checksum.",
       restart_error: null,
-      releases: "https://github.com/bardaexe/romevi-client/releases",
+      releases: "https://portal.romevi.net/downloads",
       self_update: true,
       got: update.got,
       total: update.state === "downloading" && update.got === 0 ? 0 : update.state === "available" ? 0 : UPDATE_BYTES,
