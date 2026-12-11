@@ -58,11 +58,13 @@ impl App {
                     .then(|| find_builds::identify(&folder, &list))
                     .flatten()
                     .filter(|f| f.repo == pick.repo)
-                    .ok_or_else(|| msg_str!("That folder is no longer a build of this project."))?;
+                    .ok_or(msg_str!(
+                        "That folder is no longer a build of this project."
+                    ))?;
                 let p = projects
                     .iter()
                     .find(|p| p.repo == found.repo)
-                    .ok_or_else(|| msg_str!("That project is no longer in the list."))?;
+                    .ok_or(msg_str!("That project is no longer in the list."))?;
                 if self.installed_on_disk(p) || repo_dir(&p.repo).exists() {
                     return Err(msg_str!("This project is installed already.").into());
                 }
@@ -71,7 +73,7 @@ impl App {
                 } else {
                     let program = found
                         .program
-                        .ok_or_else(|| msg_str!("There is no program in that folder."))?;
+                        .ok_or(msg_str!("There is no program in that folder."))?;
                     self.saved
                         .found_programs
                         .insert(project_key(&p.repo), program);
