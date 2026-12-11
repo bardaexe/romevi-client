@@ -15,7 +15,7 @@ import { fps, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { BuildBadges } from "./build-badges"
+import { useFpsConfidence, usePcFit } from "./build-badges"
 import { leadSentence } from "./hero"
 import { actionState, startPlay } from "./primary-action"
 import { ProjectTabs } from "./project-tabs"
@@ -317,19 +317,31 @@ function Identity({ project: p }: { project: Project }) {
   )
 }
 
-/** What the tracker measured, as a row of figures: only what is known. */
+/**
+ * At most three figures in one type: the frame rate (the player's own when measured here), the
+ * actiVIty score, and how the build fits this PC. Accuracy, where it was measured and how far it
+ * can be trusted are in the fps figure's tooltip; only what is known shows.
+ */
 function Stats({ project: p }: { project: Project }) {
   const t = useT()
   const screenshot = useStore((s) => s.screenshot)
+  const pcFit = usePcFit(p)
+  const confidence = useFpsConfidence(p)
   const f = fps(p)
   const a = p.listing.activity
   // actiVIty's numbers link back to the build's page there (its terms); not in screenshots.
   const url = !screenshot && a ? p.listing.url : null
   const open = url ? () => openLink(url) : undefined
   const stats: { id: string; value: React.ReactNode; label: string; tip?: React.ReactNode; onClick?: () => void }[] = []
-  if (p.playtime) stats.push({ id: "playtime", value: p.playtime, label: t("library.hero.playtime") })
-  if (p.personal_fps != null) stats.push({ id: "personal", value: `${p.personal_fps.toFixed(1)} fps`, label: t("library.hero.personalFps") })
-  if (f != null) {
+  const accuracy = p.render != null && (p.render > 0 || f != null) ? `${t("library.hero.accuracy")}: ${Math.round(p.render * 100)}%` : null
+  if (p.personal_fps != null)
+    stats.push({
+      id: "personal",
+      value: `${p.personal_fps.toFixed(1)} fps`,
+      label: t("library.hero.personalFps"),
+      tip: statTip([f != null && `${t("library.hero.average")}: ${f} fps`, accuracy, confidence]),
+    })
+  else if (f != null) {
     // Where the figure was measured, when actiVIty says: the card, and whether it was its reference PC.
     const gpu = a?.bench_gpu?.trim() || null
     const card = gpu && shortGpu(gpu)
@@ -346,12 +358,10 @@ function Stats({ project: p }: { project: Project }) {
         : a?.reference_rig
           ? t("library.activitySite.fpsRef")
           : t("library.hero.average"),
-      tip: statTip([where, open && t("library.activitySite.open")]),
+      tip: statTip([where, accuracy, confidence, where && open && t("library.activitySite.open")]),
       onClick: where ? open : undefined,
     })
   }
-  if (p.render != null && (p.render > 0 || f != null))
-    stats.push({ id: "accuracy", value: `${Math.round(p.render * 100)}%`, label: t("library.hero.accuracy"), tip: t("library.hero.accuracyTip") })
   if (a?.score != null)
     stats.push({
       id: "score",
@@ -367,6 +377,18 @@ function Stats({ project: p }: { project: Project }) {
       label: t("library.activitySite.scoreStat"),
       tip: statTip([a.status, open && t("library.activitySite.open")]),
       onClick: open,
+    })
+  if (pcFit)
+    stats.push({
+      id: "fit",
+      value: (
+        <span>
+          {pcFit.value}
+          <span className="text-[14px] font-medium text-white/55">/100</span>
+        </span>
+      ),
+      label: pcFit.label,
+      tip: statTip(pcFit.tip),
     })
   if (!stats.length) return null
   // Every figure has its divider before it, pulled out past the clipped edge: when the row wraps,
@@ -499,10 +521,10 @@ function ProjectControls({ project: p }: { project: Project }) {
       tone = failed ? "red" : "green"
       status = failed ? (
         <>{job?.stage ?? snap.job.stage} · {link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · {link(t("library.note.viewLog"), showLog)}</>
-      ) : p.activity?.last_run ? (
-        t("library.status.lastPlayed", { time: p.activity.last_run })
       ) : (
-        t("library.status.ready")
+        [p.activity?.last_run ? t("library.status.lastPlayed", { time: p.activity.last_run }) : t("library.status.ready"), p.playtime && `${t("library.hero.playtime")} ${p.playtime}`]
+          .filter(Boolean)
+          .join(" · ")
       )
       break
     case "stop":
@@ -547,8 +569,8 @@ function ProjectControls({ project: p }: { project: Project }) {
       </p>
 
       <Stats project={p} />
-      <BuildBadges project={p} />
-      <DownloadsLine project={p} />
+      {/* Where builds download to matters only before this one is installed. */}
+      {!p.installed && <DownloadsLine project={p} />}
     </>
   )
 }
