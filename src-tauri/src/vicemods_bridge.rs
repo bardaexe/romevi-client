@@ -1075,7 +1075,7 @@ mod tests {
         assert_eq!(view(Some("p1"), &s, &all), None);
         assert_eq!(view(None, &s, &all), None);
         // The game folder is gone: that first, whatever else.
-        let no_game = |p: &Path| !p.starts_with("D:\\GTA VI");
+        let no_game = |p: &Path| !p.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(
             view(Some("gone"), &s, &no_game),
             Some(Problem::FolderMissing {
@@ -1092,13 +1092,13 @@ mod tests {
         let mut moved = s.clone();
         moved.installs[0].program = Some("E:\\Old\\larp.exe".into());
         assert_eq!(view(Some("p1"), &moved, &all), None);
-        let old_gone = |p: &Path| !p.starts_with("E:\\Old");
+        let old_gone = |p: &Path| !p.to_string_lossy().starts_with("E:\\Old");
         assert_eq!(view(Some("p1"), &moved, &old_gone), Some(Problem::Moved));
         // The same program written another way is not a move.
         let mut spelled = s.clone();
         spelled.installs[0].program =
             Some("d:/vilauncher/target/larpcity_larp/release/LARP.exe".into());
-        let none_but_game = |p: &Path| p.starts_with("D:\\GTA VI");
+        let none_but_game = |p: &Path| p.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(view(Some("p1"), &spelled, &none_but_game), None);
         // Not set up, or signed out: the step says it, not a problem.
         let out = parse(br#"{"schema": 1, "auth": "signedOut"}"#).unwrap();
