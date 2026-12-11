@@ -126,7 +126,7 @@ const SHOTS = [
   // The Mods tab, a preset manager, with Vice Mods VI in each state (?vicemods=, mock-vicemods.ts).
   // Belobug and AvatarManz are the mock's larp builds; DexNom is one no loader starts. On macOS the
   // tab only says Vice Mods VI runs on Windows.
-  ...["ready", "missing", "signedout", "notlinked", "unknown"].map((state) => ({
+  ...["ready", "problems", "missing", "signedout", "notlinked", "unknown"].map((state) => ({
     name: `mods-${state}`,
     platforms: ["windows"],
     query: `vicemods=${state}`,
@@ -142,11 +142,11 @@ const SHOTS = [
   { name: "mods", platforms: ["macos"], query: "vicemods=ready", run: `(await store()).setView("mods")`, wait: 1500 },
   // A build's ›: its preset's mods, read only.
   {
-    name: "mods-preset",
+    name: "mods-clean",
     platforms: ["windows"],
     query: "vicemods=ready",
     run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
-      ;document.querySelector("[aria-label='Show the mods in Driving']")?.click()`,
+      ;[...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("No mods"))?.click()`,
     wait: 800,
   },
   // New preset: a name, then Vice Mods VI makes it.
@@ -155,7 +155,7 @@ const SHOTS = [
     platforms: ["windows"],
     query: "vicemods=ready",
     run: `(await store()).setView("mods"); await new Promise((r) => setTimeout(r, 1500))
-      ;[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New preset")?.click()`,
+      ;document.querySelector("button[aria-label='New preset']")?.click()`,
     wait: 800,
   },
   // The build page's Mods row: the preset Play uses (None plays clean).

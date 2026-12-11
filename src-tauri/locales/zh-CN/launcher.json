@@ -419,6 +419,7 @@
   "Update Vice Mods VI to use this from the launcher.": "请更新 Vice Mods VI，才能从启动器使用此功能。",
   "Vice Mods VI did not start the game. Open Vice Mods VI to see why, then press Play again.": "Vice Mods VI 没有启动游戏。请打开 Vice Mods VI 查看原因，然后再次点击“开始游戏”。",
   "Vice Mods VI does not list this preset.": "Vice Mods VI 中没有此预设。",
+  "Vice Mods VI's folder for this build isn't there.": "找不到 Vice Mods VI 为此版本使用的文件夹。",
   "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.": "Vice Mods VI 尚未设置 {build}。请在那里设置，然后再次点击“开始游戏”。",
   "Vice Mods VI would not take this link.": "Vice Mods VI 不会接受此链接。",
   "The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again.": "C 编译器找不到 macOS 的 C 头文件（例如 assert.h），因此项目使用的一个库无法构建。Xcode Command Line Tools 缺失或不完整，这可能在 macOS 更新后发生。在“终端”中运行 xcode-select --install；如果提示已经安装，请安装“系统设置 › 通用 › 软件更新”中提供的 Command Line Tools 更新。然后再次点击“安装”。",

@@ -287,20 +287,38 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
   `vicemods://games/detect`), and a preset picked. Done steps have a check and `text-fg-3`, later
   ones `text-fg-4`; only the next step has its button, the page's one primary button. No badges.
 - Empty sections are hidden: with no installed build the tab is the header and the panel. Under
-  the panel the builds list shows (without controls) once the app is installed and signed in, or
-  is older; the Presets group shows only when presets can be chosen.
-- **Builds**, a flat group as in Settings: one row per installed build, the sidebar's 32 px avatar,
-  the name in `text-lead`, and on the right the preset `Select` (`w-48`: None (no mods) and the
-  presets of the build's game folder), the mod count (`w-16 text-secondary text-fg-3`) and a `›`
-  (`icon-sm` ghost) that opens the preset. A build no Vice Mods VI loader starts is `opacity-50`
-  with "Mods aren't available for this build yet" and no control. A build not set up in the app
-  has *Set up in Vice Mods VI* (`vicemods://games/detect`) instead of the dropdown.
-- **Presets**: name, "5 mods · Used by larp" (or "Not used by a build"), and *Edit in Vice Mods VI*
-  (ghost, `ArrowUpRight`; `vicemods://profile/<id>`). *New preset* (ghost) in the group's header
-  asks for a name (and the game folder when the builds are in several), then sends `profile/new`.
-- The `›` drill-in, read only: Back, the preset's name, one line, *Edit in Vice Mods VI*, then a
-  row per mod: name, version, "Not for {runtime}" when its loaders don't match the build, and
-  On or Off as text on the right. No switches: changes are made in the app.
+  the panel the builds list shows (flat rows, without controls) once the app is installed and
+  signed in, or is older.
+- **Preset page** (`mods-presets.tsx`), once presets can be chosen: profile first, after Minecraft
+  Launcher's installations and Cities: Skylines II's playsets, kept flat. The column widens to
+  `max-w-[1120px]`; two panes, `grid-cols-[248px_minmax(0,1fr)] gap-12`.
+  - Left, sticky: the sidebar's all-caps label "Presets" with a ghost `+` (*New preset*, asks for a
+    name and the game folder when there are several). One 52 px row per preset of the builds'
+    game folders: name (`text-body`, `fg` selected / `fg-2`), "5 mods" (12 px `fg-3`), a
+    `AlertTriangle` when a build on it has a problem, and the faces of the builds playing it on the
+    right (20 px avatars overlapping by 8 px with a `ring-page` edge, at most three, then "+n").
+    Selection is `bg-fill-2` (`rounded-lg`), hover `bg-fill-1`. Under a `border-line` rule, "No
+    mods · Plays clean" holds every build without a preset.
+  - Right, the selected preset: its name (`font-display` 28/36 semibold), "5 mods · Used by
+    Belobug", *Edit in Vice Mods VI* (secondary, `ArrowUpRight`). **Plays on**: one 68 px row per
+    build, 40 px avatar, name in `text-lead`, its runtime under it (or what's in the way), and on the
+    right *Play* (primary, no glow; secondary on No mods), a ghost `FolderOpen` (*Open mods folder*
+    or *Open game folder*), and a ghost `X` (*Play {build} without mods*). On No mods a build that
+    can play a preset has the preset `Select` before Play. Under the list one quiet line: files
+    added to these folders by hand load with every preset and Vice Mods VI never deletes them;
+    then "Use on another build", a dashed `Select` of the other builds of that game folder.
+    **Mods**: label with "5 of 6 on" on the right, one 52 px row per mod: name (`fg`, `fg-3` when
+    off), version and "Not for {runtime}" (12 px `fg-4`), On or Off as text. Read only.
+- **Problems in Vice Mods VI**, said like a build's own (`vicemods_bridge.rs` `Problem`, most
+  blocking first): the game folder the app has for the build is gone (*Set up in Vice Mods VI*),
+  its install has no mod loader (*Set up in Vice Mods VI*), the app still starts the build from a
+  program that is gone after a move (*Open Vice Mods VI*), or the chosen preset was deleted there
+  (the build is under No mods with the warning; its preset `Select` is the way out). The mark sits
+  by the build's name, the line under it is `text-fg-2`, and the sidebar row gets the same mark
+  with the line as its tooltip. Preview with `?vicemods=problems` (`&problem=no_loader` or `moved`).
+- *Open mods folder* opens the folder Vice Mods VI deploys into, from its status file (`folders`:
+  the mod loader's module folder, else `mods`, else the game folder `root`); the action takes the
+  build, never a path from the window.
 - *Get Vice Mods VI* asks first in a dialog with the version, size and SHA-256 check. Off Windows
   the tab is one centred line (`text-body text-fg-2`) saying the app runs on Windows only, with no
   panel and no button.
@@ -309,7 +327,8 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
   isn't ready). Play with a preset while signed out opens a sign-in dialog instead of starting.
 
 ![Mods, ready](design/screens/mods-ready-windows.png)
-![Mods, a preset's mods](design/screens/mods-preset-windows.png)
+![Mods, No mods selected](design/screens/mods-clean-windows.png)
+![Mods, problems in Vice Mods VI](design/screens/mods-problems-windows.png)
 ![Mods, new preset](design/screens/mods-new-preset-windows.png)
 ![Mods, Vice Mods VI missing](design/screens/mods-missing-windows.png)
 ![Mods, signed out](design/screens/mods-signedout-windows.png)

@@ -105,7 +105,7 @@ export interface ViceModsView {
   builds: ViceModsBuild[]
 }
 
-/** Missing: not installed. Signed out: no session (or not a tester). Not linked: the build is not set up there. Ready. Unknown: an older app without a status file. */
+/** Missing: not installed. Signed out: no session. Not linked: the build is not set up there. Ready. Unknown: an older app without a status file. */
 export type ViceModsStep = "missing" | "signed_out" | "not_linked" | "ready" | "unknown"
 
 /** A mod of a preset (vicemods_bridge.rs `PresetMod`). */
@@ -145,10 +145,21 @@ export interface ViceModsBuild {
   /** Mods on in that preset. */
   count: number
   /** The presets of the build's install. */
-  presets: { id: string; name: string; count: number }[]
+  presets: { id: string; name: string; count: number; mods: ViceModsPresetMod[] }[]
   /** The mods of its preset. */
   mods: ViceModsPresetMod[]
+  /** What in Vice Mods VI is in the way of playing it with its preset (vicemods_bridge.rs `Problem`). */
+  problem: ViceModsProblem | null
+  /** Where to add mods by hand (vicemods_bridge.rs `ModsFolder`): the mod loader's folder, the mods folder or the game folder. */
+  folder: { path: string; kind: "loader" | "mods" | "game" } | null
 }
+
+/** A set-up build's problem in Vice Mods VI, shown like a build's own: a mark by the name and one way out. */
+export type ViceModsProblem =
+  | { kind: "folder_missing"; folder: string }
+  | { kind: "no_loader" }
+  | { kind: "moved" }
+  | { kind: "preset_gone" }
 
 /** A link to Vice Mods VI (vicemods_bridge.rs `Link`). */
 export type ViceModsLink =
@@ -1012,6 +1023,7 @@ export type Action =
   | { type: "vice_mods_open" }
   | { type: "vice_mods_send"; link: ViceModsLink }
   | { type: "vice_mods_preset"; repo: string; preset: string | null }
+  | { type: "vice_mods_folder"; repo: string }
   | { type: "reshade_check"; again?: boolean }
   | { type: "reshade_install"; repo: string }
   | { type: "reshade_set_on"; repo: string; on: boolean }

@@ -26,6 +26,7 @@ import { pickable } from "./bulk-targets"
 import { JobCard } from "./job-card"
 import { sidebarGroups } from "./sidebar-groups"
 import { Bone, SidebarSkeleton } from "./skeleton"
+import { problemLine } from "@/features/library/vicemods"
 
 const ROW = "[data-row]"
 
@@ -398,6 +399,8 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
   const failedJob = job?.stage_kind === "update_failed" || job?.stage_kind === "failed"
   if (!working && !failedJob && !p.listing.nuked && p.vicemods?.preset_name)
     line = t("library.mods.subtitle", { preset: p.vicemods.preset_name, count: p.vicemods.count })
+  // A problem in Vice Mods VI (its game folder gone, its preset deleted): the same mark by the name.
+  if (!warning && p.vicemods?.problem) warning = problemLine(t, p.vicemods.problem)
   // The outlined tag on the right, for what needs the player's eye.
   if (!working && p.listing.nuked) badge = { label: t("shell.row.badgeDown"), tone: "bad" }
   else if (!working && p.update) badge = { label: t("shell.row.badgeUpdate"), tone: "warn" }
