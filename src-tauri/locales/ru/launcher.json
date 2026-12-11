@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "Эта папка больше не сборка этого проекта.",
   "This project is installed already.": "Этот проект уже установлен.",
   "There is no program in that folder.": "В этой папке нет программы.",
-  "Could not link the folder: {error}": "Не удалось связать папку: {error}"
+  "Could not link the folder: {error}": "Не удалось связать папку: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "Сначала закройте игру: сборка, найденная на этом ПК, запущена, и её файлы нельзя заменить, пока она работает.",
+  "Updating the build found on this PC": "Обновление сборки, найденной на этом ПК",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "В последнем релизе нет загрузки для этого ПК, поэтому сборка, найденная на этом ПК, не обновлена.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "Последний релиз — не ZIP, поэтому его нельзя распаковать поверх сборки, найденной на этом ПК. Скачайте его со страницы релиза."
 }

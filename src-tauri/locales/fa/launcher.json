@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "آن پوشه دیگر بیلدی از این پروژه نیست.",
   "This project is installed already.": "این پروژه از قبل نصب شده است.",
   "There is no program in that folder.": "در آن پوشه برنامه‌ای نیست.",
-  "Could not link the folder: {error}": "پیوند دادن پوشه ممکن نشد: {error}"
+  "Could not link the folder: {error}": "پیوند دادن پوشه ممکن نشد: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "ابتدا بازی را ببندید: بیلدی که روی این رایانه پیدا شد در حال اجراست و تا وقتی اجرا می‌شود فایل‌هایش جایگزین نمی‌شوند.",
+  "Updating the build found on this PC": "در حال به‌روزرسانی بیلدی که روی این رایانه پیدا شد",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "آخرین انتشار آن دانلودی برای این رایانه ندارد، پس بیلدی که روی این رایانه پیدا شد به‌روز نشد.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "آخرین انتشار آن فایل ZIP نیست، پس نمی‌توان آن را روی بیلدی که روی این رایانه پیدا شد باز کرد. آن را از صفحهٔ انتشار دانلود کنید."
 }

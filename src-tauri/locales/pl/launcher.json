@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "Ten folder nie jest już buildem tego projektu.",
   "This project is installed already.": "Ten projekt jest już zainstalowany.",
   "There is no program in that folder.": "W tym folderze nie ma programu.",
-  "Could not link the folder: {error}": "Nie udało się podłączyć folderu: {error}"
+  "Could not link the folder: {error}": "Nie udało się podłączyć folderu: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "Najpierw zamknij grę: kompilacja znaleziona na tym komputerze jest uruchomiona i jej plików nie można zastąpić, dopóki działa.",
+  "Updating the build found on this PC": "Aktualizowanie kompilacji znalezionej na tym komputerze",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "Najnowsze wydanie nie ma pliku do pobrania dla tego komputera, więc kompilacja znaleziona na tym komputerze nie została zaktualizowana.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "Najnowsze wydanie nie jest plikiem ZIP, więc nie można go rozpakować na kompilację znalezioną na tym komputerze. Pobierz je ze strony wydania."
 }

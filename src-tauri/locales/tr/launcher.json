@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "O klasör artık bu projenin derlemesi değil.",
   "This project is installed already.": "Bu proje zaten kurulu.",
   "There is no program in that folder.": "O klasörde program yok.",
-  "Could not link the folder: {error}": "Klasör bağlanamadı: {error}"
+  "Could not link the folder: {error}": "Klasör bağlanamadı: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "Önce oyunu kapatın: bu bilgisayarda bulunan derleme çalışıyor ve çalışırken dosyaları değiştirilemez.",
+  "Updating the build found on this PC": "Bu bilgisayarda bulunan derleme güncelleniyor",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "En son sürümünde bu bilgisayar için bir indirme yok, bu yüzden bu bilgisayarda bulunan derleme güncellenmedi.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "En son sürümü bir ZIP değil, bu yüzden bu bilgisayarda bulunan derlemenin üzerine açılamaz. Bunun yerine sürüm sayfasından indirin."
 }

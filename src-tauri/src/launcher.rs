@@ -975,6 +975,9 @@ struct Launch {
     verbose: bool,
     /// Developer mode: the project's diagnostics build where it has one.
     diagnostics: bool,
+    /// The program of a build found on this PC (found_programs), which Install updates where
+    /// it is from its release (found_update.rs).
+    found_exe: Option<PathBuf>,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1945,9 +1948,22 @@ fn repo_state_of_build(p: &Project) -> RepoState {
         };
     }
     if let Some(exe) = &p.local_exe {
+        // A release folder found on this PC tells its version (found_update.rs); the newest is
+        // its repo's latest release. With no version told, no update is claimed.
+        let installed = Path::new(exe).is_file();
+        let version = installed
+            .then(|| crate::found_update::version_of(Path::new(exe)))
+            .flatten();
+        let remote = version
+            .as_ref()
+            .filter(|_| !p.off_github() && p.listing.nuked.is_none())
+            .and_then(|_| release::github_repo(&p.repo))
+            .and_then(|repo| release::latest(&repo).ok().flatten())
+            .map(|latest| latest.tag);
         return RepoState {
-            installed: Path::new(exe).is_file(),
-            built: Some("local".into()),
+            installed,
+            built: Some(version.unwrap_or_else(|| "local".into())),
+            remote,
             ..RepoState::default()
         };
     }
@@ -3453,8 +3469,10 @@ impl App {
     /// Resolve endpoints here, never trust a webview-supplied base or head.
     pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
-        // A release install's versions are tags, not commits to compare.
-        if release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo) {
+        // A release install's versions are tags, not commits to compare; so are a found build's.
+        if p.local_exe.is_some()
+            || release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+        {
             return None;
         }
         let head = self.update_for(&p)?;
@@ -3467,6 +3485,9 @@ impl App {
 
     /// A newer version online than the one installed, and not put off.
     fn update_for(&self, p: &Project) -> Option<String> {
+        if let Some(exe) = self.found_program_of(p) {
+            return self.found_update_for(p, exe);
+        }
         if !p.is_git() {
             return None;
         }
@@ -3500,6 +3521,33 @@ impl App {
             .iter()
             .any(|(r, c)| r == &p.repo && c == &remote);
         (newer && !later).then_some(remote)
+    }
+
+    /// The program of `p` when it plays from a build found on this PC (found_programs).
+    pub(crate) fn found_program_of<'a>(&self, p: &'a Project) -> Option<&'a str> {
+        let exe = p.local_exe.as_deref()?;
+        (self.saved.found_programs.get(&project_key(&p.repo)).map(String::as_str) == Some(exe))
+            .then_some(exe)
+    }
+
+    /// A newer release than the found build's version (found_update.rs), and not put off.
+    fn found_update_for(&self, p: &Project, exe: &str) -> Option<String> {
+        if self.job.lock().unwrap().running
+            && self.job.lock().unwrap().repo.as_deref() == Some(p.repo.as_str())
+        {
+            return None;
+        }
+        if !Path::new(exe).is_file() {
+            return None;
+        }
+        let state = self.state_of(&p.repo)?;
+        let (built, remote) = (state.built?, state.remote?);
+        let later = self
+            .saved
+            .later
+            .iter()
+            .any(|(r, c)| r == &p.repo && c == &remote);
+        (crate::found_update::is_newer(&remote, &built) && !later).then_some(remote)
     }
 
     /// Development only: whether the current job runs, and its stage.
@@ -3553,7 +3601,8 @@ impl App {
             self.builds.0.remove(&ProjectBuilds::key(&p.repo));
             self.job.clone()
         };
-        let updating = kind == Kind::Install && project_installed(&p.repo);
+        let found_exe = self.found_program_of(&p).map(PathBuf::from);
+        let updating = kind == Kind::Install && (project_installed(&p.repo) || found_exe.is_some());
         let skip_save_io = (updating || kind == Kind::Rollback) && !self.saved.save_protection;
         {
             let mut j = job.lock().unwrap();
@@ -3636,6 +3685,7 @@ impl App {
             log_history: self.saved.developer() && self.saved.keep_log_history,
             verbose: self.saved.developer() && self.saved.verbose_builds,
             diagnostics: self.saved.developer() && self.saved.diagnostics_builds,
+            found_exe,
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
@@ -3910,6 +3960,10 @@ fn install(
 ) -> Result<(), String> {
     // A version picked in the Changes tab is for this install only (versions.rs).
     let _picked = crate::versions::hold(&p.repo);
+    // A build found on this PC is updated where it is, from its release.
+    if let Some(exe) = l.found_exe.clone() {
+        return update_found(job, ctx, p, &exe, l);
+    }
     if updating && l.save_protection {
         backup_before_port_change(job, ctx, p, "update")?;
     }
@@ -4873,6 +4927,102 @@ fn install_from_release(
         &found.tag,
         None,
     )?;
+    Ok(())
+}
+
+/// Updates a build found on this PC (found_programs) where it is, from its repo's latest
+/// release: downloads the release's ZIP into the launcher's own folder, checks it, and unpacks
+/// it over the build's folder (found_update.rs), deleting nothing there.
+fn update_found(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    exe: &Path,
+    l: &Launch,
+) -> Result<(), String> {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let folder = exe
+        .parent()
+        .ok_or_else(|| format!("{} is not in a folder", exe.display()))?
+        .to_path_buf();
+    if crate::platform::programs_running_under(&folder) {
+        return Err(msg_str!("Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.").into());
+    }
+    stage(job, ctx, msg_str!("Updating the build found on this PC"));
+    let installed = crate::found_update::version_of(exe);
+    let (found, asset, kind) = release_for(job, p, l)?.ok_or_else(|| {
+        String::from(msg_str!("Its latest release has no download for this PC, so the build found on this PC was not updated."))
+    })?;
+    if kind != release::Kind::Zip {
+        return Err(msg_str!("Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.").into());
+    }
+    say(format!(
+        "Updating the build in its own folder from {} to release {}: {}.",
+        installed.as_deref().unwrap_or("an unknown version"),
+        found.tag,
+        asset.name
+    ));
+    let downloads = target_dir(&p.repo).join(release::FOLDER).join("download");
+    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    let file = downloads.join(&asset.name);
+    stage(job, ctx, msg_str!("Downloading the project's release"));
+    release::download(&asset, &file, &|line| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    })?;
+    // The release's own checksums, when it lists them, as well as GitHub's.
+    let sums = found.assets.iter().find(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.starts_with("sha256sums") || name == "checksums.txt"
+    });
+    if let Some(sums) = sums {
+        let list = downloads.join(&sums.name);
+        release::download(sums, &list, &|_| {})?;
+        let text = std::fs::read_to_string(&list).unwrap_or_default();
+        let hex = crate::found_update::sha256_of(&file)?;
+        match crate::found_update::sums_agree(&text, &asset.name, &hex) {
+            Some(true) => say(format!("{} matches the release's {}.", asset.name, sums.name)),
+            Some(false) => {
+                let _ = std::fs::remove_file(&file);
+                return Err(format!(
+                    "The download does not match the release's {}: nothing was changed.",
+                    sums.name
+                ));
+            }
+            None => say(format!("{} does not list {}.", sums.name, asset.name)),
+        }
+        let _ = std::fs::remove_file(&list);
+    }
+    // Checked again just before the files change.
+    if crate::platform::programs_running_under(&folder) {
+        return Err(msg_str!("Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.").into());
+    }
+    stage(job, ctx, msg_str!("Updating the build found on this PC"));
+    let program = exe
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let backup =
+        crate::found_update::backup_dir(&folder, &crate::found_update::stamp_now());
+    let placed = crate::found_update::extract_over(&file, &folder, &program, &backup);
+    let _ = std::fs::remove_file(&file);
+    let placed = placed?;
+    say(format!(
+        "Wrote {} files of release {}; kept {} of the player's files as they were.",
+        placed.written,
+        found.tag,
+        placed.kept.len()
+    ));
+    if !placed.backed_up.is_empty() {
+        say(format!(
+            "Copied {} before replacing them to {}.",
+            placed.backed_up.join(", "),
+            backup.display()
+        ));
+    }
+    if let Some(now) = crate::found_update::version_of(exe) {
+        say(format!("The build now says it is version {now}."));
+    }
     Ok(())
 }
 
@@ -6495,6 +6645,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         log_history: false,
         verbose: false,
         diagnostics: false,
+        found_exe: None,
     }
 }
 

@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "該資料夾已不再是此專案的版本。",
   "This project is installed already.": "此專案已安裝。",
   "There is no program in that folder.": "該資料夾中沒有程式。",
-  "Could not link the folder: {error}": "無法連結資料夾：{error}"
+  "Could not link the folder: {error}": "無法連結資料夾：{error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "請先關閉遊戲：在這台電腦上找到的版本正在執行，執行期間無法取代其檔案。",
+  "Updating the build found on this PC": "正在更新在這台電腦上找到的版本",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "其最新發行沒有適用於這台電腦的下載，因此未更新在這台電腦上找到的版本。",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "其最新發行不是 ZIP，無法解壓覆蓋在這台電腦上找到的版本。請改從發行頁面下載。"
 }

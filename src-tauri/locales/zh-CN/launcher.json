@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "该文件夹已不再是此项目的版本。",
   "This project is installed already.": "此项目已安装。",
   "There is no program in that folder.": "该文件夹中没有程序。",
-  "Could not link the folder: {error}": "无法链接文件夹：{error}"
+  "Could not link the folder: {error}": "无法链接文件夹：{error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "请先关闭游戏：在此电脑上找到的版本正在运行，运行期间无法替换其文件。",
+  "Updating the build found on this PC": "正在更新在此电脑上找到的版本",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "其最新发布没有适用于此电脑的下载，因此未更新在此电脑上找到的版本。",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "其最新发布不是 ZIP，无法解压覆盖在此电脑上找到的版本。请改从发布页面下载。"
 }

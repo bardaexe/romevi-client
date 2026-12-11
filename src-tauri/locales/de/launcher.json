@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "Dieser Ordner ist kein Build dieses Projekts mehr.",
   "This project is installed already.": "Dieses Projekt ist schon installiert.",
   "There is no program in that folder.": "In diesem Ordner ist kein Programm.",
-  "Could not link the folder: {error}": "Der Ordner konnte nicht verknüpft werden: {error}"
+  "Could not link the folder: {error}": "Der Ordner konnte nicht verknüpft werden: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "Schließe zuerst das Spiel: Der auf diesem PC gefundene Build läuft, und seine Dateien können nicht ersetzt werden, solange er läuft.",
+  "Updating the build found on this PC": "Der auf diesem PC gefundene Build wird aktualisiert",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "Sein neuestes Release hat keinen Download für diesen PC, daher wurde der auf diesem PC gefundene Build nicht aktualisiert.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "Sein neuestes Release ist kein ZIP und kann daher nicht über den auf diesem PC gefundenen Build entpackt werden. Lade es stattdessen von der Release-Seite herunter."
 }

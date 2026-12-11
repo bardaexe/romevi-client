@@ -426,5 +426,9 @@
   "That folder is no longer a build of this project.": "Ez a mappa már nem ennek a projektnek a buildje.",
   "This project is installed already.": "Ez a projekt már telepítve van.",
   "There is no program in that folder.": "Ebben a mappában nincs program.",
-  "Could not link the folder: {error}": "Nem sikerült összekapcsolni a mappát: {error}"
+  "Could not link the folder: {error}": "Nem sikerült összekapcsolni a mappát: {error}",
+  "Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.": "Előbb zárd be a játékot: az ezen a gépen talált build fut, és amíg fut, a fájljai nem cserélhetők.",
+  "Updating the build found on this PC": "Az ezen a gépen talált build frissítése",
+  "Its latest release has no download for this PC, so the build found on this PC was not updated.": "A legújabb kiadásában nincs letöltés ehhez a géphez, ezért az ezen a gépen talált build nem frissült.",
+  "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "A legújabb kiadása nem ZIP, ezért nem bontható ki az ezen a gépen talált buildre. Töltsd le inkább a kiadás oldaláról."
 }
