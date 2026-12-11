@@ -18,7 +18,7 @@ export function ChangesTab({ project: p }: { project: Project }) {
   const value = (sha: string | null) => sha || t("library.details.versionUnknown")
   const browse = (url: string) => openLink(url)
   return (
-    <section className="max-w-[760px] space-y-4">
+    <section className="space-y-4">
       <h2 className="font-semibold">{t("library.tabs.changes")}</h2>
       <dl className="space-y-3 rounded-xl border border-line p-4 text-body">
         <div><dt className="text-fg-3">{t("library.changes.installed")}</dt><dd className={mono(!!p.built)}>{value(p.built)}</dd></div>

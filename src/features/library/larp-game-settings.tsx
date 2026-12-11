@@ -122,7 +122,7 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   const note = !view ? null : running ? t("larp.running") : !view.exists ? t("larp.missing") : null
 
   return (
-    <div className="max-w-[760px] space-y-8">
+    <div className="space-y-8">
       <div>
         <button type="button" onClick={back} className="flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
           <ChevronLeft className="size-4" /> {t("common.back")}

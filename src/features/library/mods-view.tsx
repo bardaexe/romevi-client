@@ -1,3 +1,4 @@
+import { PAGE_COLUMN } from "@/lib/layout"
 import type * as React from "react"
 import { AlertTriangle, Check, ChevronRight, Download } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
@@ -12,10 +13,9 @@ import { cn } from "@/lib/utils"
 import { PresetsPage } from "./mods-presets"
 import { choosable, openApp, ownSaves, PresetSelect, ProblemButton, problemLine, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
 
-/** The page's column, as wide as the Settings page's. */
-const COLUMN = "mx-auto w-full max-w-[860px] px-12"
-/** The presets page, two panes: wider. */
-const WIDE = "mx-auto w-full max-w-[1120px] px-12"
+/** Every page's column (lib/layout.ts); the presets page's two panes use the same. */
+const COLUMN = PAGE_COLUMN
+const WIDE = PAGE_COLUMN
 
 /**
  * Mods: a preset manager. Vice Mods VI installs, orders and runs the mods

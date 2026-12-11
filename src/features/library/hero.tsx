@@ -1,3 +1,4 @@
+import { PAGE_COLUMN } from "@/lib/layout"
 import { BadgeCheck, ExternalLink, MoreHorizontal } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
 import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
@@ -37,7 +38,7 @@ export function Hero({ project: p }: { project: Project }) {
   return (
     <section className="relative isolate shrink-0" style={{ minHeight: "clamp(360px, 50vh, 520px)" }}>
       <Aurora seed={p.repo} still={playing} pictures={screenshot ? NO_PICTURES : backgrounds} art={alias.owner ? avatarUrl(alias.owner, 256) : null} />
-      <div className="relative z-10 flex h-full min-h-[inherit] max-w-[1280px] flex-col justify-end px-10 pt-16 pb-8">
+      <div className={cn(PAGE_COLUMN, "relative z-10 flex h-full min-h-[inherit] flex-col justify-end pt-16 pb-8")}>
         <div className="flex items-end gap-6">
           <ProjectAvatar project={p} owner={alias.owner} size={88} className="shadow-[0_12px_32px_-8px_rgb(0_0_0/0.6)]" />
           <div className="min-w-0 flex-1">

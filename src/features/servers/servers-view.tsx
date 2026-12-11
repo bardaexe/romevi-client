@@ -1,3 +1,4 @@
+import { PAGE_COLUMN } from "@/lib/layout"
 import { Copy, RefreshCw, Search, ServerOff } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -11,8 +12,8 @@ import { copyText, publicServers } from "@/lib/api"
 import type { ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-/** The page's column, as wide as the Mods page's. */
-const COLUMN = "mx-auto w-full max-w-[860px] px-12"
+/** Every page's column (lib/layout.ts). */
+const COLUMN = PAGE_COLUMN
 
 /**
  * Servers: the portal's public list (leonida/servers.rs), busiest first. Servers are listed while

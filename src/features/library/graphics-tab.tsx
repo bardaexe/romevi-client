@@ -41,7 +41,7 @@ export function GraphicsTab({ project: p }: { project: Project }) {
   // A build with its own launch profile (larp) takes only the console and its own options.
   if (p.launch_profile) return <ProfileGraphics project={p} />
   return (
-    <div className="max-w-[760px] space-y-8">
+    <div className="space-y-8">
       <Group>
         <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
           <Switch
@@ -76,7 +76,7 @@ function ProfileGraphics({ project: p }: { project: Project }) {
   if (gameSettings) return <LarpGameSettings project={p} back={() => setGameSettings(false)} />
   if (packages && p.reshade) return <ReshadePackages project={p} back={() => setPackages(false)} />
   return (
-    <div className="max-w-[760px] space-y-8">
+    <div className="space-y-8">
       <Group>
         <button type="button" onClick={() => setGameSettings(true)} className="group block w-full cursor-pointer text-start">
           <Row label={t("larp.row")} hint={t("larp.rowHint")}>

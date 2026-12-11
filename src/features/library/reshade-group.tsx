@@ -149,7 +149,7 @@ export function ReshadePackages({ project: p, back }: { project: Project; back()
   const working = !!r.busy || r.waiting
   const shown = all ? r.package_list : r.package_list.filter((x) => x.recommended || x.installed)
   return (
-    <div className="max-w-[760px] space-y-4">
+    <div className="space-y-4">
       <button type="button" onClick={back} className="flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
         <ChevronLeft className="size-4" /> {t("common.back")}
       </button>

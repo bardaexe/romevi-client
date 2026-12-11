@@ -18,10 +18,11 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 - Pages other than Builds start below the nav: `pt-[80px]`, then one `border-t border-line`.
   Builds runs its art under the nav.
 - Each page opens with a 24 px drag strip (`drag h-6`), then its header.
-- Page columns:
-  - Settings: `max-w-[640px] px-12 pb-16`, groups `space-y-10`.
-  - Mods: `mx-auto max-w-[860px] px-12`, flat groups `space-y-10` as in Settings.
-  - Builds details (tabs): `max-w-[1280px] px-10 pb-16`.
+- Page columns: every page below the nav uses one column, `PAGE_COLUMN` in `src/lib/layout.ts`:
+  `mx-auto w-full max-w-[1200px] px-12` (Settings, Servers, Mods, a build's details and its header),
+  so no page is narrower than another and wide windows keep the space even on both sides. Groups
+  inside Settings are `space-y-10`. Long hints and descriptions stop at `max-w-[680px]` for a
+  readable line. The LeonidaMP portal uses the same column.
 - Page header: `font-display text-section font-semibold text-fg` (20/28), description
   `mt-1 text-secondary text-fg-3`.
 - Spacing is the 4 px grid. Pages pad 40-48 px, groups 24-40 px apart, rows 12-18 px.
@@ -290,8 +291,7 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
   the panel the builds list shows (flat rows, without controls) once the app is installed and
   signed in, or is older.
 - **Preset page** (`mods-presets.tsx`), once presets can be chosen: profile first, after Minecraft
-  Launcher's installations and Cities: Skylines II's playsets, kept flat. The column widens to
-  `max-w-[1120px]`; two panes, `grid-cols-[248px_minmax(0,1fr)] gap-12`.
+  Launcher's installations and Cities: Skylines II's playsets, kept flat. The page column; two panes, `grid-cols-[248px_minmax(0,1fr)] gap-12`.
   - Left, sticky: the sidebar's all-caps label "Presets" with a ghost `+` (*New preset*, asks for a
     name and the game folder when there are several). One 52 px row per preset of the builds'
     game folders: name (`text-body`, `fg` selected / `fg-2`), "5 mods" (12 px `fg-3`), a
@@ -347,7 +347,7 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 (`src-tauri/src/leonida/servers.rs`, `GET /api/v1/public/servers`), busiest first; mock
 `?servers=none` (empty) or `?servers=down` (unreachable).
 
-- The Mods page's column (`max-w-[860px] px-12`), header with a ghost *Refresh* on the right.
+- The page column (`PAGE_COLUMN`), header with a ghost *Refresh* on the right.
 - A search field (`w-[320px]`, search icon at the left), then "3 servers · 10 players" in
   `text-secondary text-fg-3`.
 - Flat rows between hairlines (as in Settings), `min-h-16`: the name in `text-lead` semibold with up

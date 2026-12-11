@@ -18,7 +18,7 @@ export function Group({ title, description, children, className, action }: { tit
         <div className={cn("flex items-end justify-between gap-4", flat ? "pb-2" : "px-1")}>
           <div>
             {title && <h3 className={cn("font-semibold text-fg", flat ? "text-lead" : "text-body")}>{title}</h3>}
-            {description && <p className="mt-0.5 text-secondary text-fg-3">{description}</p>}
+            {description && <p className="mt-0.5 max-w-[680px] text-secondary text-fg-3">{description}</p>}
           </div>
           {action}
         </div>
@@ -35,7 +35,7 @@ export function Row({ label, hint, children, className, stacked }: { label: Reac
     <div className={cn("flex gap-6", flat ? "min-h-16 py-[18px]" : "min-h-13 px-4 py-3", stacked ? "flex-col gap-3" : "items-center", className)}>
       <div className="min-w-0 flex-1">
         <div className={cn("text-fg", flat ? "text-lead" : "text-body")}>{label}</div>
-        {hint && <div className={cn("text-secondary text-fg-3", flat ? "mt-1" : "mt-0.5")}>{hint}</div>}
+        {hint && <div className={cn("max-w-[680px] text-secondary text-fg-3", flat ? "mt-1" : "mt-0.5")}>{hint}</div>}
       </div>
       {children && <div className={cn("flex shrink-0 items-center gap-2", stacked && "w-full")}>{children}</div>}
     </div>

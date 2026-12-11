@@ -24,7 +24,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
   const [branch, setBranch] = useDraft(p.branch_chosen ? (p.branch ?? "") : "", (v) => void run({ type: "set_project_branch", repo: p.repo, value: v.trim() || null }))
   const options = l.script_options
   return (
-    <div className="max-w-[760px] space-y-8">
+    <div className="space-y-8">
       {p.kind === "git" && (
         <Group title={t("library.launch.branch")} description={t("library.launch.branchHint")}>
           <Row stacked label={p.branch_chosen ? t("library.launch.branchChosen") : t("library.launch.branchFeed")}>

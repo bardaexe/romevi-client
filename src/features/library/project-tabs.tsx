@@ -1,3 +1,4 @@
+import { PAGE_COLUMN } from "@/lib/layout"
 import { motion } from "motion/react"
 import { useRef } from "react"
 import { type Key, useT } from "@/i18n"
@@ -44,7 +45,7 @@ export function ProjectTabs({ project }: { project: Project }) {
     listRef.current?.querySelector<HTMLElement>(`#${tabId(TABS[next].id)}`)?.focus()
   }
   return (
-    <div className="max-w-[1280px] px-10 pb-16">
+    <div className={cn(PAGE_COLUMN, "pb-16")}>
       <div ref={listRef} role="tablist" aria-label={t("library.tabs.label")} onKeyDown={onKey} className="flex flex-wrap gap-x-8 border-b border-line">
         {TABS.map((x) => (
           <button

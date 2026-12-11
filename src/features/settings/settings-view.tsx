@@ -1,3 +1,5 @@
+import { PAGE_COLUMN } from "@/lib/layout"
+import { cn } from "@/lib/utils"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type * as React from "react"
 import { NeverAskShareRow } from "@/features/bench/never-ask-row"
@@ -307,12 +309,12 @@ export function SettingsView() {
     <div ref={pane} id="settings-pane" className="h-full overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6" />
       <FlatGroups>
-        <section aria-labelledby="settings-section-title" className="max-w-[640px] space-y-10 px-12 pb-16">
+        <section aria-labelledby="settings-section-title" className={cn(PAGE_COLUMN, "space-y-10 pb-16")}>
           <header>
             <h2 id="settings-section-title" className="font-display text-section font-semibold text-fg">
               {current.label}
             </h2>
-            {current.description && <p className="mt-1 text-secondary text-fg-3">{current.description}</p>}
+            {current.description && <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{current.description}</p>}
           </header>
           {bodies[current.id]()}
         </section>
