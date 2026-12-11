@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, ListOrdered, Plus, Search, Star, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, ListOrdered, MoreHorizontal, Plus, Search, Star, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
+import { Tooltip } from "@/components/ui/tooltip"
 import { startPlay } from "@/features/library/primary-action"
 import { UpdateWarningDialog } from "@/features/library/update-button"
 import { SignInDialog } from "@/features/library/vicemods"
@@ -559,6 +560,60 @@ function Choice({ selected, onSelect, title, detail, icon }: { selected: boolean
   )
 }
 
+/** The selected save's own actions: its folder, and the rest in one menu. */
+function SaveRowActions({ option, folder, slots, onFolder, onFavorite, onSlots, onDelete }: {
+  option: SaveOption
+  folder: boolean
+  slots: boolean
+  onFolder(): void
+  onFavorite(): void
+  onSlots(): void
+  onDelete(): void
+}) {
+  const t = useT()
+  const exportable = option.path ?? option.source ?? null
+  const menu = !!option.source || slots || !!exportable
+  return (
+    <>
+      {folder && (
+        <Tooltip label={t("common.openFolder")}>
+          <Button size="icon-sm" variant="ghost" aria-label={t("common.openFolder")} onClick={onFolder}><FolderOpen /></Button>
+        </Tooltip>
+      )}
+      {menu && (
+        <Menu>
+          <Tooltip label={t("library.hero.more")}>
+            <MenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.more")}><MoreHorizontal /></Button>
+            </MenuTrigger>
+          </Tooltip>
+          <MenuContent align="end">
+            {option.source && <MenuItem onSelect={onFavorite}><Star /> {t("dialogs.saves.favorite")}</MenuItem>}
+            {slots && <MenuItem onSelect={onSlots}><ListOrdered /> {t("saveImport.slotList.open")}</MenuItem>}
+            {exportable && (
+              <MenuItem
+                onSelect={async () => {
+                  // i18n-ignore: the suggested file name stays as it is
+                  const path = await saveFile(t("dialogs.saves.exportTitle"), "VILauncher Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
+                  if (path) void run({ type: "export_save", source: exportable, path }, t("dialogs.saves.exported"))
+                }}
+              >
+                <Download /> {t("common.export")}
+              </MenuItem>
+            )}
+            {exportable && (
+              <>
+                <MenuSeparator />
+                <MenuItem className="text-bad" onSelect={onDelete}><Trash2 /> {t("common.delete")}</MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+      )}
+    </>
+  )
+}
+
 type SaveTab = "this_build" | "other_builds" | "favorites"
 
 function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
@@ -608,7 +663,6 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
       onOpenChange={(o) => !o && onClose()}
       eyebrow={p ? alias(p).name : undefined}
       title={t("dialogs.saves.title")}
-      description={t("dialogs.saves.description")}
       className="w-[min(560px,calc(100vw-48px))]"
       footer={
         deleting ? (
@@ -712,72 +766,59 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
           setDeleting(false)
         }}
       />
-      <div role="radiogroup" className="mt-4 max-h-64 space-y-1.5 overflow-y-auto">
-        {!list && <p className="flex items-center gap-2 text-secondary text-fg-3"><Spinner /> {t("dialogs.saves.looking")}</p>}
-        {list && options.length === 0 && <p className="py-6 text-center text-secondary text-fg-3">{empty}</p>}
-        {options.map((o, i) => (
-          <Choice
-            key={`${tab}-${i}`}
-            selected={i === index}
-            onSelect={() => {
-              setIndex(i)
-              setNaming(null)
-              setDeleting(false)
-            }}
-            title={screenshot && tab !== "this_build" ? t("dialogs.saves.example", { n: String(i + 1).padStart(2, "0") }) : o.title}
-            detail={o.detail}
-            icon={tab === "favorites" ? <Star className="size-4 shrink-0 text-fg-3" /> : undefined}
-          />
-        ))}
+      <div role="radiogroup" className="mt-4 max-h-72 overflow-y-auto rounded-lg border border-line">
+        {!list && <p className="flex items-center gap-2 px-3.5 py-3 text-secondary text-fg-3"><Spinner /> {t("dialogs.saves.looking")}</p>}
+        {list && options.length === 0 && <p className="px-3.5 py-6 text-center text-secondary text-fg-3">{empty}</p>}
+        {options.map((o, i) => {
+          const selected = i === index
+          const title = screenshot && tab !== "this_build" ? t("dialogs.saves.example", { n: String(i + 1).padStart(2, "0") }) : o.title
+          // Where the save is says more than a sentence about it: the folder, else the detail.
+          const where = o.folder && !screenshot ? (o.kind === "fresh" ? `${t("dialogs.saves.where.fresh")} ${hideHome(o.folder)}` : hideHome(o.folder)) : o.detail
+          return (
+            <div
+              key={`${tab}-${i}`}
+              className={cn("group flex items-center gap-1 border-line pe-2 not-first:border-t", selected ? "bg-accent-soft" : "hover:bg-fill-1")}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setIndex(i)
+                  setNaming(null)
+                  setDeleting(false)
+                }}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2.5 ps-3.5 text-start outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]"
+              >
+                <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected ? "border-accent bg-accent" : "border-fg-4")}>
+                  {selected && <span className="size-1.5 rounded-full bg-white" />}
+                </span>
+                {tab === "favorites" && <Star className="size-4 shrink-0 text-fg-3" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body font-medium text-fg">{title}</span>
+                  <span className="block truncate text-caption text-fg-3" title={o.folder ?? undefined} dir={o.folder ? "ltr" : "auto"}>{where}</span>
+                </span>
+              </button>
+              {selected && !screenshot && <SaveRowActions
+                option={o}
+                folder={o.kind === "continue" && tab === "this_build"}
+                slots={tab === "this_build" && o.kind === "continue" && !!o.source}
+                onFolder={() => void run({ type: "open", what: "build_saves", repo })}
+                onFavorite={() => setNaming("")}
+                onSlots={() => setSub("slots")}
+                onDelete={() => setDeleting(true)}
+              />}
+            </div>
+          )
+        })}
       </div>
-      {option?.folder && !screenshot && tab === "this_build" && (
-        <div className="mt-3 flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-caption text-fg-3">
-              {option.kind === "continue" ? t("dialogs.saves.where.continue") : option.kind === "fresh" ? t("dialogs.saves.where.fresh") : t("dialogs.saves.where.copy")}
-            </p>
-            <p className="truncate font-mono text-secondary text-fg-2" title={option.folder} dir="ltr" data-selectable>{hideHome(option.folder)}</p>
-          </div>
-          {option.kind === "continue" && (
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "build_saves", repo })}>
-              <FolderOpen /> {t("common.openFolder")}
-            </Button>
-          )}
-        </div>
-      )}
-      {naming != null ? (
+      {naming != null && (
         <div className="mt-4 space-y-1.5">
           <Input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder={t("dialogs.saves.checkpointExample")} aria-label={t("dialogs.saves.checkpointName")} />
           <p className="text-caption text-fg-3">{t("dialogs.saves.checkpointRule")}</p>
         </div>
-      ) : deleting ? (
-        <p className="mt-4 text-secondary text-fg-2">{t("dialogs.saves.confirmDelete", { name: option?.title ?? "" })}</p>
-      ) : (
-        option && !screenshot && (
-          <div className="mt-3 flex flex-wrap gap-1">
-            {option.source && <Button size="sm" variant="ghost" onClick={() => setNaming("")}><Star /> {t("dialogs.saves.favorite")}</Button>}
-            {tab === "this_build" && option.kind === "continue" && option.source && (
-              <Button size="sm" variant="ghost" onClick={() => setSub("slots")}>
-                <ListOrdered /> {t("saveImport.slotList.open")}
-              </Button>
-            )}
-            {exportable && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={async () => {
-                  // i18n-ignore: the suggested file name stays as it is
-                  const path = await saveFile(t("dialogs.saves.exportTitle"), "VILauncher Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
-                  if (path) void run({ type: "export_save", source: exportable, path }, t("dialogs.saves.exported"))
-                }}
-              >
-                <Download /> {t("common.export")}
-              </Button>
-            )}
-            {exportable && <Button size="sm" variant="ghost" className="text-bad hover:text-bad" onClick={() => setDeleting(true)}><Trash2 /> {t("common.delete")}</Button>}
-          </div>
-        )
       )}
+      {deleting && <p className="mt-4 text-secondary text-fg-2">{t("dialogs.saves.confirmDelete", { name: option?.title ?? "" })}</p>}
       {!snap.files.ok && (
         <p className="mt-3 flex items-center gap-2 text-secondary text-warn"><CheckCircle2 className="size-3.5" /> {t("dialogs.saves.needFiles")}</p>
       )}

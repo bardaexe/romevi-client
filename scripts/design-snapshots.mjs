@@ -53,6 +53,8 @@ const details = () => document.getElementById("library-details")?.scrollIntoView
  */
 const SHOTS = [
   { name: "builds", platforms: ["windows", "macos"], query: "" },
+  // The save dialog Play opens: where the save is, the choices, and what else can be done.
+  { name: "dialog-saves", platforms: ["windows"], query: "", run: `(await store()).open({ kind: "saves", repo: "Belobug/VIctory-Belobug-AMD" })`, wait: 600 },
   // The folded rail and the first of the hero: the rail grid is what this one guards.
   { name: "builds-rail", platforms: ["windows", "macos"], query: "", run: "(await store()).setCollapsed(true)", clip: [0, 0, 400, 800] },
   {
