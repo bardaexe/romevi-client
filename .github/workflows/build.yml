@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which launchers to build and publish
+        type: choice
+        options: [all, windows, macos, linux]
+        default: all
 
 permissions:
   contents: read
@@ -15,39 +21,52 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every push to main is a release: the next version (scripts/next-version.sh: major.minor
-  # from tauri.conf.json, the patch counts up from the last tag), published on the portal's
-  # Downloads page by the publish job, where the launcher's updater finds it.
+  # Every push to main (and every run by hand on main) is a release: the next version
+  # (scripts/next-version.sh: major.minor from tauri.conf.json, the patch counts up from the
+  # last v* tag). Each platform publishes its file on the portal's Downloads page on its own,
+  # where the launcher's updater finds it: a version can have only the platforms that built.
   version:
     name: Pick the version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      models: read # GitHub Models, for the patch notes
     outputs:
       version: ${{ steps.pick.outputs.version }}
-      previous: ${{ steps.pick.outputs.previous }}
       publish: ${{ steps.pick.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: pick
         run: |
           current=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          version=$(bash scripts/next-version.sh "$current")
-          previous=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          version=$(bash scripts/next-version.sh "$current" v)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "previous=${previous:+v$previous}" >> "$GITHUB_OUTPUT"
-          echo "publish=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
-          echo "Version $version (previous ${previous:-none})"
+          echo "previous=$(bash scripts/last-tag.sh v)" >> "$GITHUB_OUTPUT"
+          echo "publish=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
+          echo "Launcher $version"
+      - name: Write the patch notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release-notes.py "ROME VI launcher" "${{ steps.pick.outputs.version }}" "${{ steps.pick.outputs.previous }}" > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-notes
+          path: notes.md
 
   build:
     name: Build for Windows
     needs: version
+    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows'
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # pnpm/action-setup fails when its version and package.json's
       # packageManager disagree, so take packageManager's when it is set.
@@ -57,11 +76,11 @@ jobs:
           version=$(node -p "((require('./package.json').packageManager || '').match(/^pnpm@([^+]+)/) || [])[1] || '10'")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: ${{ steps.pnpm.outputs.version }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -162,22 +181,34 @@ jobs:
         run: sha256sum src-tauri/target/release/romevi.exe src-tauri/target/release/bundle/nsis/*.exe
 
       - name: Upload romevi.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: romevi.exe
           path: src-tauri/target/release/romevi.exe
           if-no-files-found: error
 
       - name: Upload the installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: romevi-setup
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+      - uses: actions/download-artifact@v8
+        if: needs.version.outputs.publish == 'true'
+        with:
+          name: launcher-notes
+      - name: Publish on the portal
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PORTAL_RELEASE_TOKEN: ${{ secrets.PORTAL_RELEASE_TOKEN }}
+        run: |
+          python scripts/publish-to-portal.py launcher release windows "${{ needs.version.outputs.version }}" src-tauri/target/release/romevi.exe --notes notes.md
+
   build-linux:
     name: Build for Linux
     needs: version
+    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'linux'
     # A program only runs on systems whose glibc is at least as new as the one it was
     # built against. Build on the oldest Ubuntu LTS still in standard support, the system
     # the AppImage catalog tests on (appimage.github.io#12787); ubuntu-latest is too new.
@@ -186,7 +217,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the pnpm version
         id: pnpm
@@ -194,11 +225,11 @@ jobs:
           version=$(node -p "((require('./package.json').packageManager || '').match(/^pnpm@([^+]+)/) || [])[1] || '10'")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: ${{ steps.pnpm.outputs.version }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -322,7 +353,7 @@ jobs:
 
       - name: Keep the smoke-test screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: romevi-linux-smoke-test
           path: smoke/
@@ -332,7 +363,7 @@ jobs:
         run: sha256sum src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm
 
       - name: Upload the Linux packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: romevi-linux
           path: |
@@ -341,15 +372,29 @@ jobs:
             src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
 
+      - uses: actions/download-artifact@v8
+        if: needs.version.outputs.publish == 'true'
+        with:
+          name: launcher-notes
+      - name: Publish on the portal
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PORTAL_RELEASE_TOKEN: ${{ secrets.PORTAL_RELEASE_TOKEN }}
+        run: |
+          # The updater looks for this name (brand::RELEASE_ASSET).
+          cp src-tauri/target/release/bundle/appimage/*.AppImage romevi.AppImage
+          python3 scripts/publish-to-portal.py launcher release linux "${{ needs.version.outputs.version }}" romevi.AppImage --notes notes.md
+
   build-macos:
     name: Build for macOS
     needs: version
+    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos'
     runs-on: macos-latest
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the pnpm version
         id: pnpm
@@ -357,11 +402,11 @@ jobs:
           version=$(node -p "((require('./package.json').packageManager || '').match(/^pnpm@([^+]+)/) || [])[1] || '10'")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: ${{ steps.pnpm.outputs.version }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -459,49 +504,33 @@ jobs:
         run: shasum -a 256 src-tauri/target/macos-release/*
 
       - name: Upload the macOS downloads
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: romevi-macos
           path: src-tauri/target/macos-release/*
           if-no-files-found: error
 
-  publish:
-    name: Publish on the portal
-    needs: [version, build, build-linux, build-macos]
-    if: needs.version.outputs.publish == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # the version tag
-      models: read # GitHub Models, for the patch notes
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        if: needs.version.outputs.publish == 'true'
         with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
-          pattern: romevi*
-          merge-multiple: true
-      # The updater looks for these names (brand::RELEASE_ASSET).
-      - name: Name the files
-        run: |
-          ls -la out
-          mv out/*.AppImage out/romevi.AppImage
-      - name: Write the patch notes
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/release-notes.py "ROME VI launcher" "${{ needs.version.outputs.version }}" "${{ needs.version.outputs.previous }}" > notes.md
-          cat notes.md
-      - name: Publish
+          name: launcher-notes
+      - name: Publish on the portal
+        if: needs.version.outputs.publish == 'true'
         env:
           PORTAL_RELEASE_TOKEN: ${{ secrets.PORTAL_RELEASE_TOKEN }}
         run: |
-          v="${{ needs.version.outputs.version }}"
-          python3 scripts/publish-to-portal.py launcher release windows "$v" out/romevi.exe --notes notes.md
-          python3 scripts/publish-to-portal.py launcher release macos "$v" out/romevi-macos.app.tar.gz --notes notes.md
-          python3 scripts/publish-to-portal.py launcher release linux "$v" out/romevi.AppImage --notes notes.md
-      - name: Tag the version
-        run: |
+          python3 scripts/publish-to-portal.py launcher release macos "${{ needs.version.outputs.version }}" src-tauri/target/macos-release/romevi-macos.app.tar.gz --notes notes.md
+
+  tag:
+    name: Tag the version
+    needs: [version, build, build-linux, build-macos]
+    # Once any platform is published, the version is taken.
+    if: always() && needs.version.outputs.publish == 'true' && (needs.build.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
           git tag "v${{ needs.version.outputs.version }}" "$GITHUB_SHA"
           git push origin "v${{ needs.version.outputs.version }}"
