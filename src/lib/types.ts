@@ -568,6 +568,8 @@ export interface SaveOption {
   kind: "continue" | "fresh" | "copy"
   path: string | null
   source: string | null
+  /** Where this choice's save is: the active save's folder, where new profiles go, or the copy's. */
+  folder?: string | null
 }
 
 export interface SavesList {
@@ -975,7 +977,7 @@ export type Action =
   | { type: "choose_saves_dir"; path: string }
   | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness" | "build_saves"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   | { type: "download_update" }

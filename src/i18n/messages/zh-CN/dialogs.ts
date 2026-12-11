@@ -133,6 +133,11 @@ export default {
     currentDetail: "保留这个项目的启动参数和启动开关。",
   },
   saves: {
+    where: {
+      continue: "你的存档位于",
+      fresh: "新的存档配置将放在",
+      copy: "从此存档的副本开始",
+    },
     title: "选择存档",
     description: "开始新游戏或从副本开始，都不会影响你之前的进度。",
     tabs: {

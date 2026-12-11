@@ -133,6 +133,11 @@ export default {
     currentDetail: "Mantener los argumentos e interruptores de este proyecto.",
   },
   saves: {
+    where: {
+      continue: "Tu partida guardada está en",
+      fresh: "El nuevo perfil de guardado irá en",
+      copy: "Empieza con una copia de",
+    },
     title: "Elegir una partida guardada",
     description: "Las partidas nuevas y copias conservan tu progreso anterior.",
     tabs: {

@@ -133,6 +133,11 @@ export default {
     "currentDetail": "Bu projenin argümanlarını ve anahtarlarını koru."
   },
   "saves": {
+    "where": {
+      "continue": "Kayıt dosyan burada",
+      "fresh": "Yeni kayıt profili buraya gelir",
+      "copy": "Şunun bir kopyasıyla başlar",
+    },
     "title": "Bir kayıt seç",
     "description": "Yeni oyunlar ve kopyalar önceki ilerlemeni korur.",
     "tabs": {

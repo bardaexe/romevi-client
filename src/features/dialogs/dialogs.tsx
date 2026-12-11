@@ -13,6 +13,7 @@ import { SignInDialog } from "@/features/library/vicemods"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
 import { pickFile, pickFolder, probeLink, saveFile } from "@/lib/api"
+import { hideHome } from "@/lib/format"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -729,6 +730,21 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
           />
         ))}
       </div>
+      {option?.folder && !screenshot && tab === "this_build" && (
+        <div className="mt-3 flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-caption text-fg-3">
+              {option.kind === "continue" ? t("dialogs.saves.where.continue") : option.kind === "fresh" ? t("dialogs.saves.where.fresh") : t("dialogs.saves.where.copy")}
+            </p>
+            <p className="truncate font-mono text-secondary text-fg-2" title={option.folder} dir="ltr" data-selectable>{hideHome(option.folder)}</p>
+          </div>
+          {option.kind === "continue" && (
+            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "build_saves", repo })}>
+              <FolderOpen /> {t("common.openFolder")}
+            </Button>
+          )}
+        </div>
+      )}
       {naming != null ? (
         <div className="mt-4 space-y-1.5">
           <Input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder={t("dialogs.saves.checkpointExample")} aria-label={t("dialogs.saves.checkpointName")} />

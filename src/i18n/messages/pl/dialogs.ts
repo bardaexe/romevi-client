@@ -114,6 +114,11 @@ export default {
     currentDetail: "Zachowaj argumenty i przełączniki tego projektu.",
   },
   saves: {
+    where: {
+      continue: "Twój zapis jest w",
+      fresh: "Nowy profil zapisu trafi do",
+      copy: "Zaczyna od kopii z",
+    },
     title: "Wybierz zapis gry",
     description: "Nowe gry i kopie zachowują twoje wcześniejsze postępy.",
     tabs: {

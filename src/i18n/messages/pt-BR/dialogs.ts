@@ -133,6 +133,11 @@ export default {
     currentDetail: "Manter os argumentos e as chaves deste projeto.",
   },
   saves: {
+    where: {
+      continue: "Seu save está em",
+      fresh: "O novo perfil de save vai para",
+      copy: "Começa de uma cópia de",
+    },
     title: "Escolha um save",
     description: "Jogos novos e cópias preservam seu progresso anterior.",
     tabs: {

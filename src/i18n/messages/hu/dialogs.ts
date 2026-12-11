@@ -133,6 +133,11 @@ export default {
     currentDetail: "A projekt jelenlegi indítási argumentumainak és kapcsolóinak megtartása.",
   },
   saves: {
+    where: {
+      continue: "A mentésed itt van",
+      fresh: "Az új mentésprofil ide kerül",
+      copy: "Ennek a másolatából indul",
+    },
     title: "Mentés kiválasztása",
     description: "Új játék indításakor és másolat használatakor is megmarad a korábbi játékállásod.",
     tabs: {

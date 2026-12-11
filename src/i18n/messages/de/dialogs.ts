@@ -133,6 +133,11 @@ export default {
     "currentDetail": "Startargumente und Umgebungsvariablen beibehalten."
   },
   "saves": {
+    "where": {
+      "continue": "Dein Spielstand liegt in",
+      "fresh": "Ein neues Speicherprofil kommt nach",
+      "copy": "Startet mit einer Kopie von",
+    },
     "title": "Spielstand auswählen",
     "description": "Neue Spiele und Spielstandkopien überschreiben deinen bisherigen Fortschritt nicht.",
     "tabs": {

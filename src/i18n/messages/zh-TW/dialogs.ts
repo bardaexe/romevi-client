@@ -133,6 +133,11 @@ export default {
     currentDetail: "保留這個專案的啟動參數和啟動開關。",
   },
   saves: {
+    where: {
+      continue: "你的存檔位於",
+      fresh: "新的存檔設定檔會放在",
+      copy: "從此存檔的副本開始",
+    },
     title: "選擇存檔",
     description: "開新遊戲或從副本開始，都不會影響你先前的進度。",
     tabs: {

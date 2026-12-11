@@ -98,6 +98,11 @@ pub fn active_data(project: &Path) -> io::Result<PathBuf> {
     }
 }
 
+/// Where the active save of `project` is, or will be once the game saves: shown to the player.
+pub fn active_save_folder(project: &Path) -> Option<PathBuf> {
+    active_data(project).ok().map(|data| data.join(SAVE_PATH))
+}
+
 pub fn save_folder(project: &Path) -> Option<PathBuf> {
     let path = active_data(project).ok()?.join(SAVE_PATH);
     contains_files(&path).then_some(path)

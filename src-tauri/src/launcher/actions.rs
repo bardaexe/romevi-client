@@ -1724,6 +1724,15 @@ impl App {
                             .and_then(|exe| Path::new(exe).parent())
                             .map_or_else(|| repo_dir(&p.repo), Path::to_path_buf)
                     }
+                    // The save dialog: where this build's active save is (the build's own data
+                    // folder for one found on this PC), worked out here, never taken from the window.
+                    ("build_saves", Some(repo)) => {
+                        let p = self.project(repo)?;
+                        let data = project_data(&p.repo);
+                        saves::active_save_folder(&data)
+                            .filter(|folder| folder.is_dir())
+                            .unwrap_or(data)
+                    }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
                     // Settings › Developer: the job logs, their history and the agent tool's record.
@@ -2501,14 +2510,24 @@ fn saves_list(project: &Project) -> Value {
     let current = saves::save_folder(&project_data);
     // The details, and the titles the launcher makes itself, in the player's language.
     // Other builds' and checkpoints' names are shown as they are.
+    // Where each choice plays from, said in the dialog: the active save's folder for Continue,
+    // the folder new save profiles go in for Start fresh, the copy's own folder for a copy.
+    let continue_folder = saves::active_save_folder(&project_data);
+    let fresh_folder = project_data.join("profiles");
     let option =
         |title: String, detail: &str, kind: &str, path: Option<&Path>, source: Option<&Path>| {
+            let folder = match kind {
+                "continue" => continue_folder.clone(),
+                "fresh" => Some(fresh_folder.clone()),
+                _ => path.or(source).map(Path::to_path_buf),
+            };
             json!({
                 "title": title,
                 "detail": localize(detail),
                 "kind": kind,
                 "path": path.map(|p| p.display().to_string()),
                 "source": source.map(|p| p.display().to_string()),
+                "folder": folder.map(|p| p.display().to_string()),
             })
         };
     let mut this_build = vec![

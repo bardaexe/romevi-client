@@ -173,9 +173,10 @@ pub(crate) struct Placed {
 
 /// `folder/../.vilauncher-backup-<stamp>/<folder's name>`: where replaced files are copied.
 pub(crate) fn backup_dir(folder: &Path, stamp: &str) -> PathBuf {
-    let name = folder
-        .file_name()
-        .map_or_else(|| "build".into(), |name| name.to_string_lossy().into_owned());
+    let name = folder.file_name().map_or_else(
+        || "build".into(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     folder
         .parent()
         .unwrap_or(folder)
@@ -357,8 +358,14 @@ mod tests {
     fn the_changelog_tells_the_version_from_its_first_heading() {
         let text = "# vodka\n\n## 0.4.15 — Fixed v0.4.14 Package\n\n## 0.4.14\n";
         assert_eq!(changelog_version(text).as_deref(), Some("0.4.15"));
-        assert_eq!(changelog_version("## [1.3.0] - 2026-12-01").as_deref(), Some("1.3.0"));
-        assert_eq!(changelog_version("## Unreleased\n## 2.0.1").as_deref(), Some("2.0.1"));
+        assert_eq!(
+            changelog_version("## [1.3.0] - 2026-12-01").as_deref(),
+            Some("1.3.0")
+        );
+        assert_eq!(
+            changelog_version("## Unreleased\n## 2.0.1").as_deref(),
+            Some("2.0.1")
+        );
         assert_eq!(changelog_version("# Nothing"), None);
     }
 
@@ -484,7 +491,11 @@ mod tests {
         let exe = root.join("vodka.exe");
         std::fs::write(&exe, "no resource").unwrap();
         assert_eq!(version_of(&exe), None);
-        std::fs::write(root.join("vodka-launcher.exe"), fixed_info((4, 15 << 16), (0, 0))).unwrap();
+        std::fs::write(
+            root.join("vodka-launcher.exe"),
+            fixed_info((4, 15 << 16), (0, 0)),
+        )
+        .unwrap();
         assert_eq!(version_of(&exe).as_deref(), Some("0.4.15"));
         std::fs::remove_file(root.join("vodka-launcher.exe")).unwrap();
         std::fs::write(root.join("CHANGELOG.md"), "## 0.4.15 — Fixed\n").unwrap();

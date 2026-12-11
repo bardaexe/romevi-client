@@ -133,6 +133,11 @@ export default {
     currentDetail: "Conserver les arguments et les commutateurs de ce projet.",
   },
   saves: {
+    where: {
+      continue: "Ta sauvegarde est dans",
+      fresh: "Un nouveau profil de sauvegarde ira dans",
+      copy: "Part d'une copie de",
+    },
     title: "Choisir une sauvegarde",
     description: "Les nouvelles parties et les copies conservent votre progression précédente.",
     tabs: {

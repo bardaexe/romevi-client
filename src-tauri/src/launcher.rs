@@ -2295,6 +2295,11 @@ fn set_install_dir(dir: &str) {
 static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The shared saves folder the player chose, if any (Settings: Saves folder).
 static SAVES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The save folders of builds found on this PC (found_programs), by project key: the `data`
+/// folder beside the program, where the build and its own launcher keep its saves. Kept in step
+/// with the list by `use_found_programs`.
+static FOUND_DATA: Mutex<std::collections::BTreeMap<String, PathBuf>> =
+    Mutex::new(std::collections::BTreeMap::new());
 
 fn set_cache_dir(dir: &str) {
     let d = dir.trim();
@@ -2413,10 +2418,13 @@ fn shared_saves() -> Option<PathBuf> {
     SAVES_DIR.lock().unwrap().clone()
 }
 
-/// The folder a build plays from (`VICTORY_DATA_DIR`, its save profiles): the shared
-/// saves folder when one is set, else the build's own `<workspace>\data\<build>`.
+/// The folder a build plays from (`VICTORY_DATA_DIR` / `LARP_DATA_DIR`, its save profiles): the
+/// shared saves folder when one is set; for a build found on this PC, the `data` folder beside
+/// its program, so Continue plays the save it already has; else `<workspace>\data\<build>`.
 fn project_data(repo: &str) -> PathBuf {
-    shared_saves().unwrap_or_else(|| project_state(repo))
+    shared_saves()
+        .or_else(|| FOUND_DATA.lock().unwrap().get(&project_key(repo)).cloned())
+        .unwrap_or_else(|| project_state(repo))
 }
 
 /// The launcher's own notes on a build (`last-run.txt`): always `<workspace>\data\<build>`,
@@ -3413,13 +3421,19 @@ impl App {
     /// A program found on this PC (Add a build › On this PC) plays where it is, unless the
     /// launcher installed the project itself since. For the actions and the window's list alike.
     fn use_found_programs(&self, projects: &mut [Project]) {
+        let mut data = std::collections::BTreeMap::new();
         for p in projects.iter_mut().filter(|p| p.is_git()) {
-            if let Some(exe) = self.saved.found_programs.get(&project_key(&p.repo)) {
+            let key = project_key(&p.repo);
+            if let Some(exe) = self.saved.found_programs.get(&key) {
                 if !repo_dir(&p.repo).exists() {
                     p.local_exe = Some(exe.clone());
+                    if let Some(dir) = Path::new(exe).parent() {
+                        data.insert(key, dir.join("data"));
+                    }
                 }
             }
         }
+        *FOUND_DATA.lock().unwrap() = data;
     }
 
     fn kept_missing(&self, list: &[Project]) -> Vec<Project> {
@@ -3526,8 +3540,13 @@ impl App {
     /// The program of `p` when it plays from a build found on this PC (found_programs).
     pub(crate) fn found_program_of<'a>(&self, p: &'a Project) -> Option<&'a str> {
         let exe = p.local_exe.as_deref()?;
-        (self.saved.found_programs.get(&project_key(&p.repo)).map(String::as_str) == Some(exe))
-            .then_some(exe)
+        (self
+            .saved
+            .found_programs
+            .get(&project_key(&p.repo))
+            .map(String::as_str)
+            == Some(exe))
+        .then_some(exe)
     }
 
     /// A newer release than the found build's version (found_update.rs), and not put off.
@@ -4981,7 +5000,10 @@ fn update_found(
         let text = std::fs::read_to_string(&list).unwrap_or_default();
         let hex = crate::found_update::sha256_of(&file)?;
         match crate::found_update::sums_agree(&text, &asset.name, &hex) {
-            Some(true) => say(format!("{} matches the release's {}.", asset.name, sums.name)),
+            Some(true) => say(format!(
+                "{} matches the release's {}.",
+                asset.name, sums.name
+            )),
             Some(false) => {
                 let _ = std::fs::remove_file(&file);
                 return Err(format!(
@@ -5002,8 +5024,7 @@ fn update_found(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let backup =
-        crate::found_update::backup_dir(&folder, &crate::found_update::stamp_now());
+    let backup = crate::found_update::backup_dir(&folder, &crate::found_update::stamp_now());
     let placed = crate::found_update::extract_over(&file, &folder, &program, &backup);
     let _ = std::fs::remove_file(&file);
     let placed = placed?;

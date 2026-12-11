@@ -847,9 +847,9 @@ async function act(a: Action): Promise<unknown> {
       return {
         has_current: true,
         this_build: [
-          { title: "Continue", detail: "Use this build's active save.", kind: "continue", path: null, source: "x" },
-          { title: "Start fresh", detail: "Begin a new game in a separate save profile.", kind: "fresh", path: null, source: null },
-          { title: "Previous save 1", detail: "Starts from a copy of an earlier save.", kind: "copy", path: "p1", source: "p1" },
+          { title: "Continue", detail: "Use this build's active save.", kind: "continue", path: null, source: "x", folder: "D:\\Downloads\\vodka\\data\\7952987A\\saves" },
+          { title: "Start fresh", detail: "Begin a new game in a separate save profile.", kind: "fresh", path: null, source: null, folder: "D:\\Downloads\\vodka\\data\\profiles" },
+          { title: "Previous save 1", detail: "Starts from a copy of an earlier save.", kind: "copy", path: "p1", source: "p1", folder: "D:\\Downloads\\vodka\\data\\profiles\\1765400000\\7952987A\\saves" },
         ],
         other_builds: [],
         favorites: [{ title: "Intro complete", detail: "Starts from a copy of this checkpoint.", kind: "copy", path: "c1", source: null }],

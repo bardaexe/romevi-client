@@ -135,6 +135,11 @@ export default {
     currentDetail: "Keep this project's arguments and switches.",
   },
   saves: {
+    where: {
+      continue: "Your save is in",
+      fresh: "A new save profile goes in",
+      copy: "Starts from a copy of",
+    },
     title: "Choose a save",
     description: "New games and copies keep your earlier progress.",
     tabs: {
