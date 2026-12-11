@@ -176,7 +176,7 @@ jobs:
       - name: Set the version
         run: |
           node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version='${{ needs.version.outputs.version }}';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')"
-          sed -i '0,/^version = ".*"/s//version = "${{ needs.version.outputs.version }}"/' src-tauri/Cargo.toml
+          node -e "const f='src-tauri/Cargo.toml',fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(/^version = \".*\"/m,'version = \"${{ needs.version.outputs.version }}\"'))"
 
       - name: Build the launcher and installer
         run: pnpm tauri build
@@ -307,7 +307,7 @@ jobs:
       - name: Set the version
         run: |
           node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version='${{ needs.version.outputs.version }}';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')"
-          sed -i '0,/^version = ".*"/s//version = "${{ needs.version.outputs.version }}"/' src-tauri/Cargo.toml
+          node -e "const f='src-tauri/Cargo.toml',fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(/^version = \".*\"/m,'version = \"${{ needs.version.outputs.version }}\"'))"
 
       - name: Build the AppImage, .deb and .rpm
         env:
@@ -502,7 +502,7 @@ jobs:
       - name: Set the version
         run: |
           node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version='${{ needs.version.outputs.version }}';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')"
-          sed -i '0,/^version = ".*"/s//version = "${{ needs.version.outputs.version }}"/' src-tauri/Cargo.toml
+          node -e "const f='src-tauri/Cargo.toml',fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(/^version = \".*\"/m,'version = \"${{ needs.version.outputs.version }}\"'))"
 
       - name: Build the app and disk image
         run: pnpm tauri build --target universal-apple-darwin
