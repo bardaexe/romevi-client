@@ -4,9 +4,9 @@ The launcher for ROME VI, the Rage Online Modding Engine VI multiplayer mod. It 
 ROME VI framework from the release, beta, alpha or dev channel, keeps itself up to date, and
 starts the game with **your own copy of the game files**.
 
-> **Work in progress.** This launcher is replacing the old Electron launcher
-> (leonidamp-client). Channels, accounts and the play path are being moved over; until then
-> parts of the window still show the launcher it was forked from.
+> **Work in progress.** This launcher replaced the old Electron launcher. Channels, accounts
+> and the play path are being moved over; until then parts of the window still show the
+> launcher it was forked from.
 
 > **No game is included.** ROME VI ships no game files, downloads none, and is not
 > affiliated with Rockstar Games, Take-Two Interactive, or any other publisher.

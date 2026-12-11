@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use crate::brand::{RELEASE_ASSET as ASSET, REPOSITORY};
 
-pub const RELEASES: &str = "https://github.com/bardaexe/vilauncher/releases";
+pub const RELEASES: &str = "https://github.com/bardaexe/romevi-client/releases";
 /// The small file each release carries beside its downloads (`.github/workflows/build.yml`):
 /// its tag, and each download's name, size and SHA-256. The update check reads it from
 /// `github.com/<repo>/releases/latest/download/`, which is not GitHub's API and does not count

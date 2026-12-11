@@ -505,7 +505,7 @@ function snapshot(): Snapshot {
             ? "GitHub is limiting requests from your network right now. Try again in 37 min, or download the update from the releases page."
             : "The download did not match GitHub’s size and SHA-256 checksum.",
       restart_error: null,
-      releases: "https://github.com/bardaexe/vilauncher/releases",
+      releases: "https://github.com/bardaexe/romevi-client/releases",
       self_update: true,
       got: update.got,
       total: update.state === "downloading" && update.got === 0 ? 0 : update.state === "available" ? 0 : UPDATE_BYTES,
@@ -712,7 +712,7 @@ async function act(a: Action): Promise<unknown> {
       return {
         title: `${a.repo}: mock report`,
         text: "## What happened\n\n## Log (mock)\n",
-        launcher_url: "https://github.com/bardaexe/vilauncher/issues/new",
+        launcher_url: "https://github.com/bardaexe/romevi-client/issues/new",
         build_url: a.repo.split("/").length === 2 ? `https://github.com/${a.repo}/issues/new` : null,
       }
     case "diagnostic_summary":

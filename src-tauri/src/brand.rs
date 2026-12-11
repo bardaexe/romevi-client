@@ -19,8 +19,8 @@ pub const SUPPORT_LABEL: &str = "";
 pub const UPSTREAM: &str = "VILauncher by the VIPortLive team, based on Mandyhub by Zettrox";
 /// The launcher's own code. Private: players who get the launcher are offered its source on
 /// request, as GPL-3.0-or-later asks.
-pub const REPOSITORY: &str = "bardaexe/vilauncher";
-pub const SOURCE_URL: &str = "https://github.com/bardaexe/vilauncher";
+pub const REPOSITORY: &str = "bardaexe/romevi-client";
+pub const SOURCE_URL: &str = "https://github.com/bardaexe/romevi-client";
 /// The release download the updater looks for, for this system. The macOS
 /// bundle is a `.app.tar.gz` of a universal binary; Windows ships a portable exe.
 #[cfg(windows)]

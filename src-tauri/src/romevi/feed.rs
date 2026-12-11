@@ -1,11 +1,11 @@
 //! The signed feeds: which build each channel (Release, Beta, Alpha, Dev) offers, and which
-//! launcher is current. Ported from leonidamp-client's `release-feed.cjs` (schema 1) and
+//! launcher is current. Ported from the old Electron launcher's `release-feed.cjs` (schema 1) and
 //! extended with channels (schema 2).
 //!
 //! # Where they are
 //!
 //! `<base>/Channels/<channel>/latest.json` for a channel's build and `<base>/Launcher/latest.json`
-//! for the launcher, served by the operator's host (leonidamp-server's `updates.rs`). The Dev feed
+//! for the launcher, served by the operator's host (romevi-server's `updates.rs`). The Dev feed
 //! and its downloads ask for a download token (`Authorization: Bearer <token>`), which the
 //! account server gives only to members.
 //!

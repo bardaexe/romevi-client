@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.82"
 description = "ROME VI: the launcher for Rage Online Modding Engine VI, a multiplayer mod. Forked from VILauncher by the VIPortLive team, itself forked from Mandyhub."
 license = "GPL-3.0-or-later"
-repository = "https://github.com/bardaexe/vilauncher"
+repository = "https://github.com/bardaexe/romevi-client"
 authors = ["ROME VI team", "VIPortLive team", "Zettrox and the Mandyhub contributors"]
 
 [[bin]]
