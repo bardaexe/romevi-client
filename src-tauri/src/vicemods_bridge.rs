@@ -617,6 +617,64 @@ pub(crate) fn app_installed() -> bool {
     installed
 }
 
+/// Something in Vice Mods VI that stops a set-up build playing with its preset. The window says
+/// it the way it says a build's own problems: a mark by the name and one way out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Problem {
+    /// The game folder Vice Mods VI has for the build is gone (renamed, moved, a drive away).
+    FolderMissing { folder: String },
+    /// Vice Mods VI's install for the build has no mod loader anymore.
+    NoLoader,
+    /// Vice Mods VI still starts the build from a program that is gone: the launcher moved it
+    /// and the app hasn't followed yet.
+    Moved,
+    /// The preset the player chose is gone from Vice Mods VI, so Play is clean until another one
+    /// is chosen.
+    PresetGone,
+}
+
+/// The first [`Problem`] of a build set up in Vice Mods VI (`install`), most blocking first.
+/// `chosen` is the player's preset, `found` whether the app still lists it; `exists` asks the
+/// disk (a parameter for the tests).
+fn problem(
+    install: &Install,
+    id: &str,
+    program: &Path,
+    chosen: Option<&str>,
+    found: bool,
+    presets_known: bool,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<Problem> {
+    if let Some(root) = install.root.as_deref().filter(|r| !r.is_empty()) {
+        if !exists(Path::new(root)) {
+            return Some(Problem::FolderMissing {
+                folder: root.to_owned(),
+            });
+        }
+    }
+    if install.method.is_none() {
+        return Some(Problem::NoLoader);
+    }
+    // Only for the build the install starts now, and only when its old program is gone: a
+    // different path alone is a move the app follows at its next look.
+    let same = |a: &str, b: &Path| {
+        let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        norm(a) == norm(&b.to_string_lossy())
+    };
+    if install.vilauncher_build.as_deref() == Some(id) {
+        if let Some(old) = install.program.as_deref().filter(|p| !p.is_empty()) {
+            if !same(old, program) && !exists(Path::new(old)) {
+                return Some(Problem::Moved);
+            }
+        }
+    }
+    if chosen.is_some() && presets_known && !found {
+        return Some(Problem::PresetGone);
+    }
+    None
+}
+
 /// One installed build on the Mods tab and its Overview's Mods row.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct BuildView {
@@ -645,6 +703,8 @@ pub(crate) struct BuildView {
     /// Modded Play keeps its own saves: the launcher's save or cache folder is somewhere
     /// vm6's loader refuses (OneDrive, a junction), so no launcher profile is written.
     pub own_saves: Option<OwnSaves>,
+    /// What in Vice Mods VI is in the way of playing it with its preset, if anything.
+    pub problem: Option<Problem>,
 }
 
 /// A build as the window shows it, from the player's choice (`chosen`) and what the app says.
@@ -658,6 +718,22 @@ pub(crate) fn build_view(
     installed: bool,
     status: Option<&Status>,
 ) -> BuildView {
+    build_view_with(repo, name, id, program, chosen, installed, status, &|p| {
+        p.exists()
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_view_with(
+    repo: &str,
+    name: &str,
+    id: &str,
+    program: &Path,
+    chosen: Option<&str>,
+    installed: bool,
+    status: Option<&Status>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> BuildView {
     let runtime = runtime_of(repo, program);
     let install = status.and_then(|s| s.linked(id));
     let presets_known = status.is_some_and(|s| s.supports("profile"));
@@ -670,13 +746,27 @@ pub(crate) fn build_view(
         .map(|i| presets_of(i, preset.as_deref(), runtime))
         .unwrap_or_default();
     let found = presets.iter().find(|p| Some(&p.id) == preset.as_ref());
+    let step = step(installed, status, install);
+    let problem = install
+        .filter(|_| step == Step::Ready && has_loader(runtime))
+        .and_then(|i| {
+            problem(
+                i,
+                id,
+                program,
+                chosen,
+                preset.is_some(),
+                presets_known,
+                exists,
+            )
+        });
     BuildView {
         repo: repo.to_owned(),
         name: name.to_owned(),
         id: id.to_owned(),
         runtime: runtime_name(runtime),
         loader: has_loader(runtime),
-        step: step(installed, status, install),
+        step,
         presets_known,
         supports: status.map(|s| s.supports.clone()).unwrap_or_default(),
         install: install.map(|i| i.id.clone()).filter(|i| is_id(i)),
@@ -686,6 +776,7 @@ pub(crate) fn build_view(
         presets,
         mods,
         own_saves: None,
+        problem,
     }
 }
 
@@ -960,6 +1051,58 @@ mod tests {
         // Signed in without the closed-alpha tester role: signed in all the same.
         let no_tester = parse(br#"{"schema": 1, "auth": "signedIn", "tester": false}"#).unwrap();
         assert_eq!(step(true, Some(&no_tester), None), Step::NotLinked);
+    }
+
+    #[test]
+    fn a_set_up_build_says_what_in_vice_mods_is_in_the_way() {
+        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let exe = Path::new("D:/VILauncher/target/larpcity_larp/release/larp.exe");
+        let view = |chosen, status: &Status, exists: &dyn Fn(&Path) -> bool| {
+            build_view_with(
+                "larpcity/larp",
+                "larp",
+                "larpcity_larp",
+                exe,
+                chosen,
+                true,
+                Some(status),
+                exists,
+            )
+            .problem
+        };
+        let all = |_: &Path| true;
+        // Everything there, the preset listed: nothing to say.
+        assert_eq!(view(Some("p1"), &s, &all), None);
+        assert_eq!(view(None, &s, &all), None);
+        // The game folder is gone: that first, whatever else.
+        let no_game = |p: &Path| !p.to_string_lossy().starts_with("D:\\GTA VI");
+        assert_eq!(
+            view(Some("gone"), &s, &no_game),
+            Some(Problem::FolderMissing {
+                folder: "D:\\GTA VI".into()
+            })
+        );
+        // The chosen preset deleted in the app.
+        assert_eq!(view(Some("gone"), &s, &all), Some(Problem::PresetGone));
+        // No mod loader on the install anymore.
+        let mut bare = s.clone();
+        bare.installs[0].method = None;
+        assert_eq!(view(Some("p1"), &bare, &all), Some(Problem::NoLoader));
+        // The launcher moved the build: only a problem while the old program is gone.
+        let mut moved = s.clone();
+        moved.installs[0].program = Some("E:\\Old\\larp.exe".into());
+        assert_eq!(view(Some("p1"), &moved, &all), None);
+        let old_gone = |p: &Path| !p.to_string_lossy().starts_with("E:\\Old");
+        assert_eq!(view(Some("p1"), &moved, &old_gone), Some(Problem::Moved));
+        // The same program written another way is not a move.
+        let mut spelled = s.clone();
+        spelled.installs[0].program =
+            Some("d:/vilauncher/target/larpcity_larp/release/LARP.exe".into());
+        let none_but_game = |p: &Path| p.to_string_lossy().starts_with("D:\\GTA VI");
+        assert_eq!(view(Some("p1"), &spelled, &none_but_game), None);
+        // Not set up, or signed out: the step says it, not a problem.
+        let out = parse(br#"{"schema": 1, "auth": "signedOut"}"#).unwrap();
+        assert_eq!(view(Some("p1"), &out, &|_: &Path| false), None);
     }
 
     #[test]

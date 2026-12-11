@@ -295,6 +295,15 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
   (`icon-sm` ghost) that opens the preset. A build no Vice Mods VI loader starts is `opacity-50`
   with "Mods aren't available for this build yet" and no control. A build not set up in the app
   has *Set up in Vice Mods VI* (`vicemods://games/detect`) instead of the dropdown.
+- **Problems in Vice Mods VI**, said like a build's own (`vicemods_bridge.rs` `Problem`, most
+  blocking first): the game folder the app has for the build is gone ("Vice Mods VI can't find this
+  build's game folder (D:\Games\GTA VI)…", *Set up in Vice Mods VI*), its install has no mod
+  loader (*Set up in Vice Mods VI*), the app still starts the build from a program that is gone
+  after a move (*Open Vice Mods VI*), or the chosen preset was deleted there ("…so it plays
+  without mods. Choose another preset.", the dropdown is the way out). A `AlertTriangle`
+  (`size-3.5 text-warn`) sits by the name, the line under it is `text-fg-2` in place of the quiet
+  hint, and the sidebar row gets the same mark with the line as its tooltip. Preview with
+  `?vicemods=problems` (`&problem=no_loader` or `moved` for Belobug's).
 - **Presets**: name, "5 mods · Used by larp" (or "Not used by a build"), and *Edit in Vice Mods VI*
   (ghost, `ArrowUpRight`; `vicemods://profile/<id>`). *New preset* (ghost) in the group's header
   asks for a name (and the game folder when the builds are in several), then sends `profile/new`.
@@ -310,6 +319,7 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 
 ![Mods, ready](design/screens/mods-ready-windows.png)
 ![Mods, a preset's mods](design/screens/mods-preset-windows.png)
+![Mods, problems in Vice Mods VI](design/screens/mods-problems-windows.png)
 ![Mods, new preset](design/screens/mods-new-preset-windows.png)
 ![Mods, Vice Mods VI missing](design/screens/mods-missing-windows.png)
 ![Mods, signed out](design/screens/mods-signedout-windows.png)

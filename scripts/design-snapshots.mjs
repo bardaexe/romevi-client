@@ -115,7 +115,7 @@ const SHOTS = [
   // The Mods tab, a preset manager, with Vice Mods VI in each state (?vicemods=, mock-vicemods.ts).
   // Belobug and AvatarManz are the mock's larp builds; DexNom is one no loader starts. On macOS the
   // tab only says Vice Mods VI runs on Windows.
-  ...["ready", "missing", "signedout", "notlinked", "unknown"].map((state) => ({
+  ...["ready", "problems", "missing", "signedout", "notlinked", "unknown"].map((state) => ({
     name: `mods-${state}`,
     platforms: ["windows"],
     query: `vicemods=${state}`,
