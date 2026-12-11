@@ -272,6 +272,15 @@ pub(crate) enum Action {
     Uninstall {
         repo: String,
     },
+    /// Add a build › Find builds on this PC: the builds of listed projects in `folder`
+    /// (find_builds.rs), nothing changed.
+    FindBuilds {
+        folder: String,
+    },
+    /// Takes the matches the player confirmed in, where they are (find_actions.rs).
+    AdoptBuilds {
+        builds: Vec<super::find_actions::Pick>,
+    },
     /// Disk use per project and in total, for the Storage section of Settings.
     StorageScan,
     /// "Get NVIDIA's files": downloads and checks NVIDIA's Streamline files for DLSS (only on the player's press).
@@ -1273,7 +1282,17 @@ impl App {
                 self.start(&ctx, p, Kind::ShaderHeap);
                 Value::Null
             }
+            Action::FindBuilds { folder } => serde_json::to_value(self.find_builds(&folder)?)
+                .map_err(|error| error.to_string())?,
+            Action::AdoptBuilds { builds } => {
+                let adopted = self.adopt_builds(builds);
+                serde_json::to_value(adopted).map_err(|error| error.to_string())?
+            }
             Action::Uninstall { repo } => {
+                // A program found on this PC is forgotten, never deleted.
+                if self.forget_found_program(&repo) {
+                    return Ok(Outcome::Value(Value::Null));
+                }
                 let p = self.project(&repo)?;
                 self.start(&ctx, p, Kind::Uninstall);
                 Value::Null
@@ -1708,6 +1727,15 @@ impl App {
                             .as_deref()
                             .and_then(|exe| Path::new(exe).parent())
                             .map_or_else(|| repo_dir(&p.repo), Path::to_path_buf)
+                    }
+                    // The save dialog: where this build's active save is (the build's own data
+                    // folder for one found on this PC), worked out here, never taken from the window.
+                    ("build_saves", Some(repo)) => {
+                        let p = self.project(repo)?;
+                        let data = project_data(&p.repo);
+                        saves::active_save_folder(&data)
+                            .filter(|folder| folder.is_dir())
+                            .unwrap_or(data)
                     }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
@@ -2491,14 +2519,24 @@ fn saves_list(project: &Project) -> Value {
     let current = saves::save_folder(&project_data);
     // The details, and the titles the launcher makes itself, in the player's language.
     // Other builds' and checkpoints' names are shown as they are.
+    // Where each choice plays from, said in the dialog: the active save's folder for Continue,
+    // the folder new save profiles go in for Start fresh, the copy's own folder for a copy.
+    let continue_folder = saves::active_save_folder(&project_data);
+    let fresh_folder = project_data.join("profiles");
     let option =
         |title: String, detail: &str, kind: &str, path: Option<&Path>, source: Option<&Path>| {
+            let folder = match kind {
+                "continue" => continue_folder.clone(),
+                "fresh" => Some(fresh_folder.clone()),
+                _ => path.or(source).map(Path::to_path_buf),
+            };
             json!({
                 "title": title,
                 "detail": localize(detail),
                 "kind": kind,
                 "path": path.map(|p| p.display().to_string()),
                 "source": source.map(|p| p.display().to_string()),
+                "folder": folder.map(|p| p.display().to_string()),
             })
         };
     let mut this_build = vec![

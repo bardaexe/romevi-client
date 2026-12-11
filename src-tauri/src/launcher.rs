@@ -23,6 +23,7 @@ pub(crate) use autoplay::plain_start;
 mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
+mod find_actions;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -302,6 +303,10 @@ pub(crate) struct Saved {
     /// here plays clean. Only the choice: the presets and their mods are Vice Mods VI's own.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     vicemods_presets: std::collections::BTreeMap<String, String>,
+    /// Programs found on this PC (Add a build › Find builds on this PC) that a listed project
+    /// plays where they are, by project key: its `local_exe`. Never deleted by the launcher.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    found_programs: std::collections::BTreeMap<String, String>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
     /// Projects (repo) the player said they trust before their first install: the launcher
@@ -970,6 +975,9 @@ struct Launch {
     verbose: bool,
     /// Developer mode: the project's diagnostics build where it has one.
     diagnostics: bool,
+    /// The program of a build found on this PC (found_programs), which Install updates where
+    /// it is from its release (found_update.rs).
+    found_exe: Option<PathBuf>,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1940,9 +1948,22 @@ fn repo_state_of_build(p: &Project) -> RepoState {
         };
     }
     if let Some(exe) = &p.local_exe {
+        // A release folder found on this PC tells its version (found_update.rs); the newest is
+        // its repo's latest release. With no version told, no update is claimed.
+        let installed = Path::new(exe).is_file();
+        let version = installed
+            .then(|| crate::found_update::version_of(Path::new(exe)))
+            .flatten();
+        let remote = version
+            .as_ref()
+            .filter(|_| !p.off_github() && p.listing.nuked.is_none())
+            .and_then(|_| release::github_repo(&p.repo))
+            .and_then(|repo| release::latest(&repo).ok().flatten())
+            .map(|latest| latest.tag);
         return RepoState {
-            installed: Path::new(exe).is_file(),
-            built: Some("local".into()),
+            installed,
+            built: Some(version.unwrap_or_else(|| "local".into())),
+            remote,
             ..RepoState::default()
         };
     }
@@ -2274,6 +2295,11 @@ fn set_install_dir(dir: &str) {
 static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The shared saves folder the player chose, if any (Settings: Saves folder).
 static SAVES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The save folders of builds found on this PC (found_programs), by project key: the `data`
+/// folder beside the program, where the build and its own launcher keep its saves. Kept in step
+/// with the list by `use_found_programs`.
+static FOUND_DATA: Mutex<std::collections::BTreeMap<String, PathBuf>> =
+    Mutex::new(std::collections::BTreeMap::new());
 
 fn set_cache_dir(dir: &str) {
     let d = dir.trim();
@@ -2392,10 +2418,13 @@ fn shared_saves() -> Option<PathBuf> {
     SAVES_DIR.lock().unwrap().clone()
 }
 
-/// The folder a build plays from (`VICTORY_DATA_DIR`, its save profiles): the shared
-/// saves folder when one is set, else the build's own `<workspace>\data\<build>`.
+/// The folder a build plays from (`VICTORY_DATA_DIR` / `LARP_DATA_DIR`, its save profiles): the
+/// shared saves folder when one is set; for a build found on this PC, the `data` folder beside
+/// its program, so Continue plays the save it already has; else `<workspace>\data\<build>`.
 fn project_data(repo: &str) -> PathBuf {
-    shared_saves().unwrap_or_else(|| project_state(repo))
+    shared_saves()
+        .or_else(|| FOUND_DATA.lock().unwrap().get(&project_key(repo)).cloned())
+        .unwrap_or_else(|| project_state(repo))
 }
 
 /// The launcher's own notes on a build (`last-run.txt`): always `<workspace>\data\<build>`,
@@ -3373,6 +3402,7 @@ impl App {
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
         mark_taken_down(&mut v, &self.taken_down);
+        self.use_found_programs(&mut v);
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -3388,6 +3418,24 @@ impl App {
     }
 
     /// Kept installs the list does not carry (dropped, or taken down and left out).
+    /// A program found on this PC (Add a build › On this PC) plays where it is, unless the
+    /// launcher installed the project itself since. For the actions and the window's list alike.
+    fn use_found_programs(&self, projects: &mut [Project]) {
+        let mut data = std::collections::BTreeMap::new();
+        for p in projects.iter_mut().filter(|p| p.is_git()) {
+            let key = project_key(&p.repo);
+            if let Some(exe) = self.saved.found_programs.get(&key) {
+                if !repo_dir(&p.repo).exists() {
+                    p.local_exe = Some(exe.clone());
+                    if let Some(dir) = Path::new(exe).parent() {
+                        data.insert(key, dir.join("data"));
+                    }
+                }
+            }
+        }
+        *FOUND_DATA.lock().unwrap() = data;
+    }
+
     fn kept_missing(&self, list: &[Project]) -> Vec<Project> {
         self.saved
             .kept
@@ -3435,8 +3483,10 @@ impl App {
     /// Resolve endpoints here, never trust a webview-supplied base or head.
     pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
-        // A release install's versions are tags, not commits to compare.
-        if release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo) {
+        // A release install's versions are tags, not commits to compare; so are a found build's.
+        if p.local_exe.is_some()
+            || release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+        {
             return None;
         }
         let head = self.update_for(&p)?;
@@ -3449,6 +3499,9 @@ impl App {
 
     /// A newer version online than the one installed, and not put off.
     fn update_for(&self, p: &Project) -> Option<String> {
+        if let Some(exe) = self.found_program_of(p) {
+            return self.found_update_for(p, exe);
+        }
         if !p.is_git() {
             return None;
         }
@@ -3482,6 +3535,38 @@ impl App {
             .iter()
             .any(|(r, c)| r == &p.repo && c == &remote);
         (newer && !later).then_some(remote)
+    }
+
+    /// The program of `p` when it plays from a build found on this PC (found_programs).
+    pub(crate) fn found_program_of<'a>(&self, p: &'a Project) -> Option<&'a str> {
+        let exe = p.local_exe.as_deref()?;
+        (self
+            .saved
+            .found_programs
+            .get(&project_key(&p.repo))
+            .map(String::as_str)
+            == Some(exe))
+        .then_some(exe)
+    }
+
+    /// A newer release than the found build's version (found_update.rs), and not put off.
+    fn found_update_for(&self, p: &Project, exe: &str) -> Option<String> {
+        if self.job.lock().unwrap().running
+            && self.job.lock().unwrap().repo.as_deref() == Some(p.repo.as_str())
+        {
+            return None;
+        }
+        if !Path::new(exe).is_file() {
+            return None;
+        }
+        let state = self.state_of(&p.repo)?;
+        let (built, remote) = (state.built?, state.remote?);
+        let later = self
+            .saved
+            .later
+            .iter()
+            .any(|(r, c)| r == &p.repo && c == &remote);
+        (crate::found_update::is_newer(&remote, &built) && !later).then_some(remote)
     }
 
     /// Development only: whether the current job runs, and its stage.
@@ -3535,7 +3620,8 @@ impl App {
             self.builds.0.remove(&ProjectBuilds::key(&p.repo));
             self.job.clone()
         };
-        let updating = kind == Kind::Install && project_installed(&p.repo);
+        let found_exe = self.found_program_of(&p).map(PathBuf::from);
+        let updating = kind == Kind::Install && (project_installed(&p.repo) || found_exe.is_some());
         let skip_save_io = (updating || kind == Kind::Rollback) && !self.saved.save_protection;
         {
             let mut j = job.lock().unwrap();
@@ -3618,6 +3704,7 @@ impl App {
             log_history: self.saved.developer() && self.saved.keep_log_history,
             verbose: self.saved.developer() && self.saved.verbose_builds,
             diagnostics: self.saved.developer() && self.saved.diagnostics_builds,
+            found_exe,
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
@@ -3892,6 +3979,10 @@ fn install(
 ) -> Result<(), String> {
     // A version picked in the Changes tab is for this install only (versions.rs).
     let _picked = crate::versions::hold(&p.repo);
+    // A build found on this PC is updated where it is, from its release.
+    if let Some(exe) = l.found_exe.clone() {
+        return update_found(job, ctx, p, &exe, l);
+    }
     if updating && l.save_protection {
         backup_before_port_change(job, ctx, p, "update")?;
     }
@@ -4855,6 +4946,104 @@ fn install_from_release(
         &found.tag,
         None,
     )?;
+    Ok(())
+}
+
+/// Updates a build found on this PC (found_programs) where it is, from its repo's latest
+/// release: downloads the release's ZIP into the launcher's own folder, checks it, and unpacks
+/// it over the build's folder (found_update.rs), deleting nothing there.
+fn update_found(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    exe: &Path,
+    l: &Launch,
+) -> Result<(), String> {
+    let say = |line: String| job.lock().unwrap().log.push(line);
+    let folder = exe
+        .parent()
+        .ok_or_else(|| format!("{} is not in a folder", exe.display()))?
+        .to_path_buf();
+    if crate::platform::programs_running_under(&folder) {
+        return Err(msg_str!("Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.").into());
+    }
+    stage(job, ctx, msg_str!("Updating the build found on this PC"));
+    let installed = crate::found_update::version_of(exe);
+    let (found, asset, kind) = release_for(job, p, l)?.ok_or_else(|| {
+        String::from(msg_str!("Its latest release has no download for this PC, so the build found on this PC was not updated."))
+    })?;
+    if kind != release::Kind::Zip {
+        return Err(msg_str!("Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.").into());
+    }
+    say(format!(
+        "Updating the build in its own folder from {} to release {}: {}.",
+        installed.as_deref().unwrap_or("an unknown version"),
+        found.tag,
+        asset.name
+    ));
+    let downloads = target_dir(&p.repo).join(release::FOLDER).join("download");
+    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    let file = downloads.join(&asset.name);
+    stage(job, ctx, msg_str!("Downloading the project's release"));
+    release::download(&asset, &file, &|line| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    })?;
+    // The release's own checksums, when it lists them, as well as GitHub's.
+    let sums = found.assets.iter().find(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.starts_with("sha256sums") || name == "checksums.txt"
+    });
+    if let Some(sums) = sums {
+        let list = downloads.join(&sums.name);
+        release::download(sums, &list, &|_| {})?;
+        let text = std::fs::read_to_string(&list).unwrap_or_default();
+        let hex = crate::found_update::sha256_of(&file)?;
+        match crate::found_update::sums_agree(&text, &asset.name, &hex) {
+            Some(true) => say(format!(
+                "{} matches the release's {}.",
+                asset.name, sums.name
+            )),
+            Some(false) => {
+                let _ = std::fs::remove_file(&file);
+                return Err(format!(
+                    "The download does not match the release's {}: nothing was changed.",
+                    sums.name
+                ));
+            }
+            None => say(format!("{} does not list {}.", sums.name, asset.name)),
+        }
+        let _ = std::fs::remove_file(&list);
+    }
+    // Checked again just before the files change.
+    if crate::platform::programs_running_under(&folder) {
+        return Err(msg_str!("Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.").into());
+    }
+    stage(job, ctx, msg_str!("Updating the build found on this PC"));
+    let program = exe
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let backup = crate::found_update::backup_dir(&folder, &crate::found_update::stamp_now());
+    let placed = crate::found_update::extract_over(&file, &folder, &program, &backup);
+    let _ = std::fs::remove_file(&file);
+    let placed = placed?;
+    say(format!(
+        "Wrote {} files of release {}; kept {} of the player's files as they were.",
+        placed.written,
+        found.tag,
+        placed.kept.len()
+    ));
+    if !placed.backed_up.is_empty() {
+        say(format!(
+            "Copied {} before replacing them to {}.",
+            placed.backed_up.join(", "),
+            backup.display()
+        ));
+    }
+    if let Some(now) = crate::found_update::version_of(exe) {
+        say(format!("The build now says it is version {now}."));
+    }
     Ok(())
 }
 
@@ -5917,7 +6106,10 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
             ctx.request_repaint();
             // A build's folder holds tens of thousands of files, which Windows deletes slowly:
             // moved aside at once, it is deleted after the job, and the project is uninstalled now.
-            if move_to_trash(&dir).is_some() {
+            // A folder link (a build found on this PC) is only unlinked, at once.
+            if crate::platform::is_dir_link(&dir) {
+                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+            } else if move_to_trash(&dir).is_some() {
                 moved = true;
             } else {
                 remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
@@ -6060,6 +6252,21 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
 /// Deletes `dir` even when a program still runs from it or its files are read-only (git's objects are, on Windows).
 /// Each try stops the programs running from `dir`, clears read-only flags and deletes; it retries before giving up.
 fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
+    // A folder link (a build found on this PC, find_builds.rs) points at the player's own
+    // folder: only the link goes, never what is behind it, and nothing running there is stopped.
+    if crate::platform::is_dir_link(dir) {
+        log(format!(
+            "removing the link {} (the folder it points to stays)",
+            dir.display()
+        ));
+        return crate::platform::remove_dir_link(dir).map_err(|error| {
+            msg!(
+                "could not remove {path}: {error}",
+                path = dir.display(),
+                error = error
+            )
+        });
+    }
     // Most folders go in one pass. Clearing read-only flags walks every file once more, so it
     // waits for a refusal (git's objects are read-only on Windows).
     if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
@@ -6085,6 +6292,42 @@ fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> 
         path = dir.display(),
         error = last.map(|e| e.to_string()).unwrap_or_default()
     ))
+}
+
+#[test]
+fn removing_a_found_build_removes_only_its_link() {
+    let root = std::env::temp_dir().join(format!("vilauncher-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    // The player's own checkout, with a read-only git object like a real one.
+    let theirs = root.join("Downloads").join("CNF-Larp");
+    std::fs::create_dir_all(theirs.join(".git").join("objects")).unwrap();
+    std::fs::write(theirs.join("Cargo.toml"), b"[workspace]").unwrap();
+    let object = theirs.join(".git").join("objects").join("pack.idx");
+    std::fs::write(&object, b"object").unwrap();
+    let mut perm = std::fs::metadata(&object).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&object, perm).unwrap();
+    let link = root.join("workspace").join("repos").join("cnf");
+    crate::platform::create_dir_link(&theirs, &link).unwrap();
+    assert!(crate::platform::is_dir_link(&link) && link.join("Cargo.toml").is_file());
+    assert!(!crate::platform::is_dir_link(&theirs));
+
+    remove_tree_forcibly(&link, &|_| {}).unwrap();
+    assert!(!link.exists() && !crate::platform::is_dir_link(&link));
+    assert!(
+        theirs.join("Cargo.toml").is_file(),
+        "the player's folder must stay"
+    );
+    assert!(object.is_file(), "its git objects too");
+
+    // Moved to the trash and emptied there (the old uninstall path): still only the link.
+    crate::platform::create_dir_link(&theirs, &link).unwrap();
+    let trashed = move_to_trash_in(&root.join("trash"), &link).unwrap();
+    remove_tree_forcibly(&trashed, &|_| {}).unwrap();
+    assert!(theirs.join("Cargo.toml").is_file() && object.is_file());
+
+    clear_read_only(&root);
+    std::fs::remove_dir_all(root).ok();
 }
 
 #[test]
@@ -6423,6 +6666,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         log_history: false,
         verbose: false,
         diagnostics: false,
+        found_exe: None,
     }
 }
 

@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Sur ce PC",
+    hint: "Choisissez un dossier contenant des builds que vous avez déjà, comme Téléchargements. VILauncher cherche sur deux niveaux de dossiers des builds des projets de sa liste et les utilise là où elles sont : rien n'est copié ni déplacé.",
+    scanning: "Recherche de builds…",
+    none: "Ce dossier ne contient aucune build des projets de la liste.",
+    inPlace: "Les builds cochées sont utilisées là où elles sont. En retirer une plus tard la retire seulement de VILauncher ; le dossier reste.",
+    checkout: "Checkout Git, pas encore compilé",
+    checkoutBuilt: "Checkout Git avec sa build",
+    program: "Dossier de programme",
+    guess: "Reconnue par le nom du dossier : vérifiez que c'est bien ce projet",
+    installed: "Déjà installée",
+    duplicate: "Trouvée aussi dans un autre dossier",
+    added: {"one": "{count} build ajoutée", "other": "{count} builds ajoutées"},
+    add: {"one": "Ajouter {count} build", "other": "Ajouter {count} builds"},
+    choose: "Choisir un dossier…",
+    another: "Un autre dossier…",
+    pick: "Trouver des builds dans un dossier",
+  },
   import: {
     title: "Importer un projet",
     description: "Ajoutez un projet par son lien Git ou un lien de téléchargement, ou un build Windows précompilé depuis un ZIP.",
@@ -114,6 +133,11 @@ export default {
     currentDetail: "Conserver les arguments et les commutateurs de ce projet.",
   },
   saves: {
+    where: {
+      continue: "Ta sauvegarde est dans",
+      fresh: "Un nouveau profil de sauvegarde ira dans",
+      copy: "Part d'une copie de",
+    },
     title: "Choisir une sauvegarde",
     description: "Les nouvelles parties et les copies conservent votre progression précédente.",
     tabs: {

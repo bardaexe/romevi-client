@@ -9,7 +9,7 @@ export type View = "library" | "mods" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =
-  | { kind: "import" }
+  | { kind: "import"; folder?: string }
   | { kind: "uninstall"; repo: string }
   | { kind: "update"; repo: string }
   | { kind: "bulk"; action: BulkKind; repos: string[] }

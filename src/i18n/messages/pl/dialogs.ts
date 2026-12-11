@@ -1,5 +1,24 @@
 // Okna dialogowe (src/features/dialogs).
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Na tym PC",
+    hint: "Wybierz folder z buildami, które już masz, na przykład Pobrane. VILauncher szuka na dwóch poziomach folderów buildów projektów ze swojej listy i używa ich tam, gdzie są: nic nie jest kopiowane ani przenoszone.",
+    scanning: "Szukam buildów…",
+    none: "W tym folderze nie ma buildów projektów z listy.",
+    inPlace: "Zaznaczone buildy są używane tam, gdzie są. Usunięcie jednego później usuwa go tylko z VILauncher; folder zostaje.",
+    checkout: "Checkout Git, jeszcze nie zbudowany",
+    checkoutBuilt: "Checkout Git z buildem",
+    program: "Folder z programem",
+    guess: "Dopasowany po nazwie folderu, sprawdź, czy to ten projekt",
+    installed: "Już zainstalowany",
+    duplicate: "Znaleziony też w innym folderze",
+    added: {"one": "Dodano {count} build", "few": "Dodano {count} buildy", "many": "Dodano {count} buildów", "other": "Dodano {count} buildu"},
+    add: {"one": "Dodaj {count} build", "few": "Dodaj {count} buildy", "many": "Dodaj {count} buildów", "other": "Dodaj {count} buildu"},
+    choose: "Wybierz folder…",
+    another: "Inny folder…",
+    pick: "Znajdź buildy w folderze",
+  },
   import: {
     title: "Importuj projekt",
     description: "Dodaj projekt przez jego link Git lub link do pobrania albo gotową kompilację dla Windows z pliku ZIP.",
@@ -95,6 +114,11 @@ export default {
     currentDetail: "Zachowaj argumenty i przełączniki tego projektu.",
   },
   saves: {
+    where: {
+      continue: "Twój zapis jest w",
+      fresh: "Nowy profil zapisu trafi do",
+      copy: "Zaczyna od kopii z",
+    },
     title: "Wybierz zapis gry",
     description: "Nowe gry i kopie zachowują twoje wcześniejsze postępy.",
     tabs: {

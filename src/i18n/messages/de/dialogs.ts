@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Auf diesem PC",
+    hint: "Wähle einen Ordner mit Builds, die du schon hast, etwa Downloads. VILauncher sucht zwei Ordner tief nach Builds der Projekte aus seiner Liste und nutzt sie dort, wo sie sind: Nichts wird kopiert oder verschoben.",
+    scanning: "Suche nach Builds…",
+    none: "In diesem Ordner sind keine Builds der Projekte aus der Liste.",
+    inPlace: "Angehakte Builds werden dort genutzt, wo sie sind. Entfernst du später einen, verschwindet er nur aus VILauncher; der Ordner bleibt.",
+    checkout: "Git-Checkout, noch nicht gebaut",
+    checkoutBuilt: "Git-Checkout mit Build",
+    program: "Programmordner",
+    guess: "Am Ordnernamen erkannt, prüfe, ob es dieses Projekt ist",
+    installed: "Schon installiert",
+    duplicate: "Auch in einem anderen Ordner gefunden",
+    added: {"one": "{count} Build hinzugefügt", "other": "{count} Builds hinzugefügt"},
+    add: {"one": "{count} Build hinzufügen", "other": "{count} Builds hinzufügen"},
+    choose: "Ordner wählen…",
+    another: "Anderer Ordner…",
+    pick: "Builds in einem Ordner finden",
+  },
   "import": {
     "title": "Projekt importieren",
     "description": "Füge ein Projekt per Git-Link oder Download-Link hinzu, oder einen fertigen Windows-Build aus einer ZIP-Datei.",
@@ -114,6 +133,11 @@ export default {
     "currentDetail": "Startargumente und Umgebungsvariablen beibehalten."
   },
   "saves": {
+    "where": {
+      "continue": "Dein Spielstand liegt in",
+      "fresh": "Ein neues Speicherprofil kommt nach",
+      "copy": "Startet mit einer Kopie von",
+    },
     "title": "Spielstand auswählen",
     "description": "Neue Spiele und Spielstandkopien überschreiben deinen bisherigen Fortschritt nicht.",
     "tabs": {

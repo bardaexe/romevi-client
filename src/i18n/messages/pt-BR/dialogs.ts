@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Neste PC",
+    hint: "Escolha uma pasta com builds que você já tem, como Downloads. O VILauncher procura em até duas pastas de profundidade builds dos projetos da lista e os usa onde estão: nada é copiado nem movido.",
+    scanning: "Procurando builds…",
+    none: "Não há builds dos projetos da lista nesta pasta.",
+    inPlace: "As builds marcadas são usadas onde estão. Remover uma depois a tira só do VILauncher; a pasta fica.",
+    checkout: "Checkout do Git, ainda não compilado",
+    checkoutBuilt: "Checkout do Git com a build",
+    program: "Pasta com programa",
+    guess: "Reconhecida pelo nome da pasta; confira se é este projeto",
+    installed: "Já instalada",
+    duplicate: "Encontrada em outra pasta também",
+    added: {"one": "{count} build adicionada", "other": "{count} builds adicionadas"},
+    add: {"one": "Adicionar {count} build", "other": "Adicionar {count} builds"},
+    choose: "Escolher pasta…",
+    another: "Outra pasta…",
+    pick: "Encontrar builds em uma pasta",
+  },
   import: {
     title: "Importar um projeto",
     description: "Adicione um projeto pelo link Git ou por um link de download, ou uma build pronta para Windows a partir de um ZIP.",
@@ -114,6 +133,11 @@ export default {
     currentDetail: "Manter os argumentos e as chaves deste projeto.",
   },
   saves: {
+    where: {
+      continue: "Seu save está em",
+      fresh: "O novo perfil de save vai para",
+      copy: "Começa de uma cópia de",
+    },
     title: "Escolha um save",
     description: "Jogos novos e cópias preservam seu progresso anterior.",
     tabs: {

@@ -271,6 +271,55 @@ pub(crate) fn open_folder(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Makes `link` a folder link to `target` (find_builds.rs: a build already on the PC, used where
+/// it is): a junction on Windows, which needs no administrator rights, a symlink elsewhere.
+pub(crate) fn create_dir_link(target: &Path, link: &Path) -> Result<(), String> {
+    if link.exists() || is_dir_link(link) {
+        return Err(format!("{} is already there", link.display()));
+    }
+    if let Some(parent) = link.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    #[cfg(windows)]
+    {
+        windows::create_junction(target, link)
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link).map_err(|error| error.to_string())
+    }
+}
+
+/// Whether `path` itself is a folder link (a symlink, or a junction on Windows), whatever it
+/// points to: the folder behind it is the player's, never the launcher's to delete.
+pub(crate) fn is_dir_link(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        meta.file_type().is_symlink() || is_reparse_point(&meta)
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
+/// Removes the folder link `path` and nothing behind it.
+pub(crate) fn remove_dir_link(path: &Path) -> std::io::Result<()> {
+    // A junction or a folder symlink is an (empty) directory entry on Windows: removing it as a
+    // directory removes only the link. A symlink elsewhere is a file.
+    #[cfg(windows)]
+    {
+        std::fs::remove_dir(path)
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::remove_file(path)
+    }
+}
+
 /// Shows a file or folder selected in the file manager (Finder: "Reveal").
 pub(crate) fn reveal(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]

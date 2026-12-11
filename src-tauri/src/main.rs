@@ -26,6 +26,8 @@ mod diagnose;
 mod discord;
 mod download;
 mod env_preset;
+mod find_builds;
+mod found_update;
 mod fullscreen;
 mod git_locks;
 mod github;

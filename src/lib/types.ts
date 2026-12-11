@@ -579,6 +579,8 @@ export interface SaveOption {
   kind: "continue" | "fresh" | "copy"
   path: string | null
   source: string | null
+  /** Where this choice's save is: the active save's folder, where new profiles go, or the copy's. */
+  folder?: string | null
 }
 
 export interface SavesList {
@@ -942,6 +944,8 @@ export type Action =
   | { type: "acknowledge"; id: ResponsibilityId }
   | { type: "trust_project"; repo: string }
   | { type: "uninstall"; repo: string }
+  | { type: "find_builds"; folder: string }
+  | { type: "adopt_builds"; builds: { folder: string; repo: string }[] }
   | { type: "stop" }
   | { type: "remove_custom"; repo: string }
   | { type: "add_repo_link"; link: string }
@@ -984,7 +988,7 @@ export type Action =
   | { type: "choose_saves_dir"; path: string }
   | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness" | "build_saves"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   | { type: "download_update" }
@@ -1196,4 +1200,23 @@ export interface ActivityEvent {
 export interface ActivityFeed {
   events: ActivityEvent[]
   url: string | null
+}
+
+/** A build of a listed project found in a folder on this PC (find_builds.rs `Found`). */
+export interface FoundBuild {
+  folder: string
+  repo: string
+  name: string
+  /** By the checkout's git remote, or a guess from the folder's name. */
+  how: "remote" | "name"
+  /** A git checkout, linked in place; else a folder with a program that plays where it is. */
+  checkout: boolean
+  program: string | null
+  skip: "installed" | "duplicate" | null
+}
+
+/** What became of one confirmed match (find_actions.rs `Adopted`). */
+export interface AdoptedBuild {
+  repo: string
+  error: string | null
 }

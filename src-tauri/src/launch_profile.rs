@@ -245,6 +245,59 @@ pub(crate) fn for_program(exe: &Path) -> Option<&'static Profile> {
     PROFILES
         .iter()
         .find(|profile| profile.program.eq_ignore_ascii_case(stem))
+        .or_else(|| PROFILES.iter().find(|profile| is_fork_of(exe, profile)))
+}
+
+/// A fork renamed from the profile's program (vodka.exe is larp's): the program reads the
+/// profile's data folder setting (`LARP_DATA_DIR`). Read once per program, size and time.
+fn is_fork_of(exe: &Path, profile: &Profile) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    type Seen = HashMap<(PathBuf, u64, Option<std::time::SystemTime>, &'static str), bool>;
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let Ok(meta) = std::fs::metadata(exe) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() > 512 * 1024 * 1024 {
+        return false;
+    }
+    let key = (
+        exe.to_path_buf(),
+        meta.len(),
+        meta.modified().ok(),
+        profile.id,
+    );
+    if let Some(&known) = SEEN
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .get(&key)
+    {
+        return known;
+    }
+    let found = std::fs::read(exe).is_ok_and(|bytes| {
+        let needle = profile.data_var.as_bytes();
+        bytes.windows(needle.len()).any(|w| w == needle)
+    });
+    SEEN.lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(key, found);
+    found
+}
+
+#[test]
+fn a_renamed_fork_of_larp_is_larp() {
+    let dir = std::env::temp_dir().join(format!("vil-fork-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let fork = dir.join("vodka.exe");
+    std::fs::write(&fork, b"MZ...reads LARP_DATA_DIR at start...").unwrap();
+    let other = dir.join("victory.exe");
+    std::fs::write(&other, b"MZ...reads VICTORY_DATA_DIR...").unwrap();
+    assert_eq!(for_program(&fork).map(|p| p.id), Some("larp"));
+    assert!(for_program(&other).is_none());
+    assert!(for_program(&dir.join("missing.exe")).is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Whether a folder holds compiled replacement shaders (`.dxil`).

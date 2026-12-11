@@ -8,6 +8,22 @@ pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     metadata.file_attributes() & 0x400 != 0
 }
 
+/// A junction from `link` to the folder `target` (`mklink /J`, no administrator rights needed).
+pub(super) fn create_junction(
+    target: &std::path::Path,
+    link: &std::path::Path,
+) -> Result<(), String> {
+    let mut c = Command::new("cmd");
+    c.args(["/D", "/C", "mklink", "/J"]).arg(link).arg(target);
+    hide_window(&mut c);
+    let out = c.output().map_err(|error| error.to_string())?;
+    if out.status.success() && link.is_dir() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+    }
+}
+
 /// Git for Windows' choice of Windows' own TLS (schannel), which trusts Windows' certificate
 /// store, in place of its own OpenSSL list (see `git_system_certificates`).
 pub(super) const GIT_SYSTEM_CERTIFICATES: [&str; 2] = ["-c", "http.sslBackend=schannel"];

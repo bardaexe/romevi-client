@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Bu bilgisayarda",
+    hint: "Zaten sahip olduğunuz derlemelerin olduğu bir klasör seçin, örneğin İndirilenler. VILauncher listesindeki projelerin derlemelerini iki klasör derinliğe kadar arar ve onları bulundukları yerde kullanır: hiçbir şey kopyalanmaz veya taşınmaz.",
+    scanning: "Derlemeler aranıyor…",
+    none: "Bu klasörde listedeki projelerin derlemesi yok.",
+    inPlace: "İşaretli derlemeler bulundukları yerde kullanılır. Daha sonra birini kaldırırsanız yalnızca VILauncher'dan kalkar; klasör kalır.",
+    checkout: "Git checkout, henüz derlenmedi",
+    checkoutBuilt: "Derlemesiyle birlikte Git checkout",
+    program: "Program klasörü",
+    guess: "Klasör adından eşleşti, bu proje olduğunu kontrol edin",
+    installed: "Zaten kurulu",
+    duplicate: "Başka bir klasörde de bulundu",
+    added: {"one": "{count} derleme eklendi", "other": "{count} derleme eklendi"},
+    add: {"one": "{count} derleme ekle", "other": "{count} derleme ekle"},
+    choose: "Klasör seç…",
+    another: "Başka bir klasör…",
+    pick: "Bir klasörde derleme bul",
+  },
   "import": {
     "title": "Proje içe aktar",
     "description": "Git bağlantısı veya indirme bağlantısıyla bir proje ekle ya da bir ZIP’ten hazır bir Windows derlemesi ekle.",
@@ -114,6 +133,11 @@ export default {
     "currentDetail": "Bu projenin argümanlarını ve anahtarlarını koru."
   },
   "saves": {
+    "where": {
+      "continue": "Kayıt dosyan burada",
+      "fresh": "Yeni kayıt profili buraya gelir",
+      "copy": "Şunun bir kopyasıyla başlar",
+    },
     "title": "Bir kayıt seç",
     "description": "Yeni oyunlar ve kopyalar önceki ilerlemeni korur.",
     "tabs": {
