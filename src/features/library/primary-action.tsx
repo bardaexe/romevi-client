@@ -55,7 +55,7 @@ function busy(job: Snapshot["job"]): ActionState {
   return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
 }
 
-const ALWAYS_ALLOW_TOLD = "leonidamp.vicemods-always-allow-told"
+const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
 
 export async function startPlay(repo: string) {
   const next = await run<PlayNext>({ type: "play", repo })

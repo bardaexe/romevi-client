@@ -16,7 +16,7 @@
 //!
 //! ```json
 //! { "schema": 2, "product": "build", "channel": "beta", "version": "0.1.16-beta.2",
-//!   "serial": 41, "file": "leonida-beta-0.1.16-beta.2.zip", "size": 123456789,
+//!   "serial": 41, "file": "romevi-beta-0.1.16-beta.2.zip", "size": 123456789,
 //!   "digest": "sha256:<64 hex>", "expires": 1767225600, "published": 1765497600,
 //!   "minimumLauncher": "3.0.0", "protocol": 10, "notes": "…" }
 //! ```
@@ -118,8 +118,8 @@ impl Product {
     /// The only file name a payload for `version` may name.
     fn file_name(self, version: &str) -> String {
         match self {
-            Product::Build(channel) => format!("leonida-{}-{version}.zip", channel.id()),
-            Product::Launcher => format!("LeonidaMP-{version}.exe"),
+            Product::Build(channel) => format!("romevi-{}-{version}.zip", channel.id()),
+            Product::Launcher => format!("romevi-{version}.exe"),
         }
     }
 
@@ -562,7 +562,7 @@ mod tests {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        Config::new("https://updates.example.com/leonida", &hex).unwrap()
+        Config::new("https://updates.example.com/romevi", &hex).unwrap()
     }
 
     fn b64(bytes: &[u8]) -> String {
@@ -595,7 +595,7 @@ mod tests {
     fn beta() -> serde_json::Value {
         serde_json::json!({
             "schema": 2, "product": "build", "channel": "beta", "version": "0.1.16-beta.2",
-            "serial": 41, "file": "leonida-beta-0.1.16-beta.2.zip", "size": 1000,
+            "serial": 41, "file": "romevi-beta-0.1.16-beta.2.zip", "size": 1000,
             "digest": format!("sha256:{}", "ab".repeat(32)), "expires": NOW + 3600,
             "minimumLauncher": "3.0.0", "protocol": 10, "notes": "Fixes"
         })
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(release.version, "0.1.16-beta.2");
         assert_eq!(
             release.url,
-            "https://updates.example.com/leonida/Channels/beta/leonida-beta-0.1.16-beta.2.zip"
+            "https://updates.example.com/romevi/Channels/beta/romevi-beta-0.1.16-beta.2.zip"
         );
         assert_eq!(release.sha256, "ab".repeat(32));
         assert_eq!(release.protocol, Some(10));
@@ -667,7 +667,7 @@ mod tests {
         let pair = keys();
         let payload = serde_json::json!({
             "schema": 2, "product": "launcher", "version": "3.0.1", "serial": 3,
-            "file": "LeonidaMP-3.0.1.exe", "size": 5, "digest": format!("sha256:{}", "00".repeat(32)),
+            "file": "romevi-3.0.1.exe", "size": 5, "digest": format!("sha256:{}", "00".repeat(32)),
             "expires": NOW + 1
         });
         let release = verify(
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(release.channel, None);
         assert_eq!(
             release.url,
-            "https://updates.example.com/leonida/Launcher/LeonidaMP-3.0.1.exe"
+            "https://updates.example.com/romevi/Launcher/romevi-3.0.1.exe"
         );
     }
 
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn a_lower_serial_is_refused_and_the_highest_is_kept() {
-        let dir = std::env::temp_dir().join(format!("leonida-serials-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("romevi-serials-{}", std::process::id()));
         let path = dir.join("feed-serials.json");
         let _ = std::fs::remove_dir_all(&dir);
         let pair = keys();

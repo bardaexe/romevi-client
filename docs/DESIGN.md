@@ -22,7 +22,7 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
   `mx-auto w-full max-w-[1200px] px-12` (Settings, Servers, Mods, a build's details and its header),
   so no page is narrower than another and wide windows keep the space even on both sides. Groups
   inside Settings are `space-y-10`. Long hints and descriptions stop at `max-w-[680px]` for a
-  readable line. The LeonidaMP portal uses the same column.
+  readable line. The ROME VI portal uses the same column.
 - Page header: `font-display text-section font-semibold text-fg` (20/28), description
   `mt-1 text-secondary text-fg-3`.
 - Spacing is the 4 px grid. Pages pad 40-48 px, groups 24-40 px apart, rows 12-18 px.
@@ -264,7 +264,7 @@ non-zero, else one "clean" line.
 ### Mods
 
 A preset manager (`src/features/library/mods-view.tsx`, `vicemods.tsx`). Vice Mods VI installs,
-orders and runs the mods; LeonidaMP only chooses which of the app's presets (its profiles) each
+orders and runs the mods; ROME VI only chooses which of the app's presets (its profiles) each
 installed build plays with, None meaning the launcher's own clean Play. No catalog, no mod cards
 (`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
 `src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`,
@@ -343,8 +343,8 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 
 ### Servers
 
-`src/features/servers/servers-view.tsx`: the LeonidaMP portal's public list
-(`src-tauri/src/leonida/servers.rs`, `GET /api/v1/public/servers`), busiest first; mock
+`src/features/servers/servers-view.tsx`: the ROME VI portal's public list
+(`src-tauri/src/romevi/servers.rs`, `GET /api/v1/public/servers`), busiest first; mock
 `?servers=none` (empty) or `?servers=down` (unreachable).
 
 - The page column (`PAGE_COLUMN`), header with a ghost *Refresh* on the right.

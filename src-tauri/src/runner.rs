@@ -698,7 +698,7 @@ mod tests {
     fn proton() -> Runner {
         Runner::Proton {
             proton: PathBuf::from("/home/me/.steam/root/compatibilitytools.d/GE-Proton11-14"),
-            compat: PathBuf::from("/home/me/.local/share/LeonidaMP/proton"),
+            compat: PathBuf::from("/home/me/.local/share/romevi/proton"),
             steam: PathBuf::from("/home/me/.steam/steam"),
         }
     }
@@ -744,7 +744,7 @@ mod tests {
         };
         assert_eq!(
             env("STEAM_COMPAT_DATA_PATH").as_deref(),
-            Some("/home/me/.local/share/LeonidaMP/proton")
+            Some("/home/me/.local/share/romevi/proton")
         );
         assert_eq!(
             env("STEAM_COMPAT_CLIENT_INSTALL_PATH").as_deref(),
@@ -757,7 +757,7 @@ mod tests {
         assert_eq!(env("WINEDEBUG").as_deref(), Some("-all"));
         assert_eq!(
             proton().prefix(),
-            Some(PathBuf::from("/home/me/.local/share/LeonidaMP/proton/pfx"))
+            Some(PathBuf::from("/home/me/.local/share/romevi/proton/pfx"))
         );
         assert_eq!(proton().kind_word(), "proton");
         assert!(proton().is_linux());

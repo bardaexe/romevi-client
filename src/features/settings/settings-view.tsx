@@ -337,7 +337,7 @@ function LanguageRow() {
   )
 }
 
-/** What LeonidaMP takes on disk, largest first, and the parts that are safe to clear.
+/** What ROME VI takes on disk, largest first, and the parts that are safe to clear.
  *  Projects with nothing on disk are left out. Saves are counted but never offered. */
 function DiskSpace() {
   const t = useT()

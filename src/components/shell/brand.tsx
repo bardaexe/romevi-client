@@ -5,7 +5,7 @@ import { t } from "@/i18n"
 import { pawsUnlocked, unlockPaws, useTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-/** The VIL logo and "LeonidaMP" set as VIPortLive sets its name: VI heavy, the rest in pink script. */
+/** The VIL logo and "ROME VI" set as VIPortLive sets its name: VI heavy, the rest in pink script. */
 export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
   const lg = size === "lg"
   const theme = useTheme()
@@ -30,7 +30,7 @@ export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
       />
       <span className="flex items-baseline leading-none">
         <span className={cn("font-display font-extrabold tracking-[-0.02em] text-fg", lg ? "text-[24px]" : "text-[17px]")}>VI</span>
-        {/* i18n-ignore: the name "LeonidaMP", in two styles */}
+        {/* i18n-ignore: the name "ROME VI", in two styles */}
         <span className={cn("ml-px font-script text-accent-fg", lg ? "text-[29px]" : "text-[21px]")}>Launcher</span>
       </span>
       {theme === "paws" && <PawPrint aria-hidden className="ml-1 size-3.5 text-accent-fg" />}

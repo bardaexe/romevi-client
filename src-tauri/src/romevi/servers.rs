@@ -1,4 +1,4 @@
-//! The public server list, read from the LeonidaMP portal (`GET /api/v1/public/servers`).
+//! The public server list, read from the ROME VI portal (`GET /api/v1/public/servers`).
 //!
 //! Servers are listed by the portal while they hold their license lease; the address is the one
 //! they reach the portal from. The list is public: no account and no secret are sent.
@@ -65,24 +65,35 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
-        .user_agent(concat!("LeonidaMP/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("ROMEVI/", env!("CARGO_PKG_VERSION")))
         .try_proxy_from_env(true)
         .build();
-    let response = agent.get(&url(&crate::brand::portal_url(), query, offset)).call();
+    let response = agent
+        .get(&url(&crate::brand::portal_url(), query, offset))
+        .call();
     match response {
         Ok(response) => {
             let mut body = Vec::new();
             use std::io::Read;
-            response.into_reader().take(4 << 20).read_to_end(&mut body)
+            response
+                .into_reader()
+                .take(4 << 20)
+                .read_to_end(&mut body)
                 .map_err(|_| msg_str!("The server list could not be read.").to_owned())?;
             let mut page: Page = serde_json::from_slice(&body)
                 .map_err(|_| msg_str!("The server list could not be read.").to_owned())?;
             page.servers.retain(|s| s.port > 0 && !s.address.is_empty());
             Ok(page)
         }
-        Err(ureq::Error::Status(429, _)) => Err(msg_str!("Too many requests. Try again in a moment.").to_owned()),
-        Err(ureq::Error::Status(..)) => Err(msg_str!("The server list is unavailable right now.").to_owned()),
-        Err(ureq::Error::Transport(_)) => Err(msg_str!("Can't reach the server list. Check your connection.").to_owned()),
+        Err(ureq::Error::Status(429, _)) => {
+            Err(msg_str!("Too many requests. Try again in a moment.").to_owned())
+        }
+        Err(ureq::Error::Status(..)) => {
+            Err(msg_str!("The server list is unavailable right now.").to_owned())
+        }
+        Err(ureq::Error::Transport(_)) => {
+            Err(msg_str!("Can't reach the server list. Check your connection.").to_owned())
+        }
     }
 }
 
@@ -92,9 +103,18 @@ mod tests {
 
     #[test]
     fn queries_are_encoded_and_bounded() {
-        assert_eq!(url("https://p", "", 0), "https://p/api/v1/public/servers?limit=50&offset=0");
-        assert_eq!(url("https://p", " Vice & co ", 50), "https://p/api/v1/public/servers?limit=50&offset=50&q=Vice%20%26%20co");
-        assert_eq!(url("https://p", &"x".repeat(200), 0).len(), "https://p/api/v1/public/servers?limit=50&offset=0&q=".len() + MAX_QUERY);
+        assert_eq!(
+            url("https://p", "", 0),
+            "https://p/api/v1/public/servers?limit=50&offset=0"
+        );
+        assert_eq!(
+            url("https://p", " Vice & co ", 50),
+            "https://p/api/v1/public/servers?limit=50&offset=50&q=Vice%20%26%20co"
+        );
+        assert_eq!(
+            url("https://p", &"x".repeat(200), 0).len(),
+            "https://p/api/v1/public/servers?limit=50&offset=0&q=".len() + MAX_QUERY
+        );
     }
 
     #[test]

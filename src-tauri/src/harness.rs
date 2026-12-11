@@ -8,7 +8,7 @@
 //! [`KEEP`] per project.
 //!
 //! Scenarios: the built-in `boot`, `smoke` and `soak`, then the project's own
-//! `.leonidamp/harness.json` in its clone, then `<workspace>/harness/*.json`. A later one with
+//! `.romevi/harness.json` in its clone, then `<workspace>/harness/*.json`. A later one with
 //! the same name replaces an earlier one. A file holds one scenario, a list of them, or
 //! `{"scenarios": [...]}` (JSON: the launcher has no TOML parser).
 //!
@@ -253,16 +253,16 @@ impl Found {
     }
 }
 
-/// The built-in scenarios, the clone's `.leonidamp/harness.json` and `<workspace>/harness/*.json`.
+/// The built-in scenarios, the clone's `.romevi/harness.json` and `<workspace>/harness/*.json`.
 pub(crate) fn scenarios(repo_dir: &Path, workspace: &Path) -> Found {
     let mut found = Found {
         scenarios: builtin(),
         problems: Vec::new(),
     };
-    let file = repo_dir.join(".leonidamp").join("harness.json");
+    let file = repo_dir.join(".romevi").join("harness.json");
     match read_small(&file).map(|text| text.and_then(|t| parse_file(&t, "repo"))) {
         Some(Ok(list)) => found.add(list),
-        Some(Err(e)) => found.problems.push(format!(".leonidamp/harness.json: {e}")),
+        Some(Err(e)) => found.problems.push(format!(".romevi/harness.json: {e}")),
         None => {}
     }
     let mut names: Vec<String> = std::fs::read_dir(workspace.join("harness"))
@@ -948,10 +948,10 @@ mod tests {
     fn later_files_replace_earlier_scenarios() {
         let root = std::env::temp_dir().join(format!("vil-harness-{}", std::process::id()));
         let (repo, ws) = (root.join("repo"), root.join("ws"));
-        std::fs::create_dir_all(repo.join(".leonidamp")).unwrap();
+        std::fs::create_dir_all(repo.join(".romevi")).unwrap();
         std::fs::create_dir_all(ws.join("harness")).unwrap();
         std::fs::write(
-            repo.join(".leonidamp").join("harness.json"),
+            repo.join(".romevi").join("harness.json"),
             r#"{"name":"smoke","timeout_s":30,"pass_markers":["ready"]}"#,
         )
         .unwrap();

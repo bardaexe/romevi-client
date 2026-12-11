@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: LeonidaMP itself is not working as described
+about: ROME VI itself is not working as described
 labels: bug
 ---
 
@@ -12,7 +12,7 @@ labels: bug
 2.
 
 **Environment**
-- LeonidaMP version (Settings → About):
+- ROME VI version (Settings → About):
 - Windows version:
 - CPU / GPU / RAM:
 

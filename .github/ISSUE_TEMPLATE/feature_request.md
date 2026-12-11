@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest something for LeonidaMP
+about: Suggest something for ROME VI
 labels: enhancement
 ---
 

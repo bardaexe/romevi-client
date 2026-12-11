@@ -178,7 +178,7 @@ fn posix_word(text: &str, home: Option<&str>) -> String {
 
 fn posix(r: &Recorded, log: &Path, home: Option<&str>) -> String {
     let mut s = String::from("#!/bin/bash\n");
-    s.push_str("# LeonidaMP developer run: the command Play used for this build, to run again in a terminal.\n");
+    s.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
     s.push_str(
         "# Made on this PC for this PC. Read it before you share it: it holds your folders.\n",
     );
@@ -236,7 +236,7 @@ fn ps_word(text: &str, home: Option<&str>) -> String {
 
 fn powershell(r: &Recorded, log: &Path, home: Option<&str>) -> String {
     let mut s = String::new();
-    s.push_str("# LeonidaMP developer run: the command Play used for this build, to run again in a terminal.\n");
+    s.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
     s.push_str(
         "# Made on this PC for this PC. Read it before you share it: it holds your folders.\n",
     );

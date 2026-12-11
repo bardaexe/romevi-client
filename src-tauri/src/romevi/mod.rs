@@ -1,4 +1,4 @@
-//! LeonidaMP: what makes this launcher Leonida's own rather than a community library.
+//! ROME VI: what makes this launcher ROME VI's own rather than a community library.
 //!
 //! - [`channels`]: the library, the four build channels, and who may see Dev.
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.

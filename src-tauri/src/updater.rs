@@ -21,7 +21,7 @@ pub const RELEASES: &str = "https://github.com/bardaexe/vilauncher/releases";
 /// against the API's 60 requests an hour per network; the API is asked only when the latest
 /// release has no such file (releases made before it).
 const MANIFEST: &str = "latest.json";
-/// Whether this system's launcher updates itself: LeonidaMP.exe on Windows, the `.app` on
+/// Whether this system's launcher updates itself: romevi.exe on Windows, the `.app` on
 /// macOS. Linux (AppImage or .deb) is told of a new release the same way, and its Update opens
 /// the release's page instead of downloading.
 pub const SELF_UPDATE: bool = cfg!(any(windows, target_os = "macos"));
@@ -413,8 +413,8 @@ fn read_counting(
 #[cfg(windows)]
 pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let staged = executable.with_extension(format!("leonidamp-{}.tmp", std::process::id()));
-    let backup = executable.with_extension("leonidamp-previous.exe");
+    let staged = executable.with_extension(format!("romevi-{}.tmp", std::process::id()));
+    let backup = executable.with_extension("romevi-previous.exe");
     let source = fs::File::open(&update.path)
         .map_err(|error| msg!("Could not open the downloaded update: {error}"))?;
     let mut bytes = Vec::new();
@@ -432,7 +432,7 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
         .write(true)
         .create_new(true)
         .open(&staged)
-        .map_err(|error| msg!("Could not stage the update beside LeonidaMP: {error}"))?;
+        .map_err(|error| msg!("Could not stage the update beside ROME VI: {error}"))?;
     let write_result = file.write_all(&bytes).and_then(|_| file.sync_all());
     drop(file);
     let result = (|| -> Result<(), String> {
@@ -624,7 +624,7 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
     match started {
         Ok(_) => Ok(()),
         Err(error) => Err(format!(
-            "The update is in place but could not be started: {error}. Open LeonidaMP from Applications."
+            "The update is in place but could not be started: {error}. Open ROME VI from Applications."
         )),
     }
 }
@@ -633,7 +633,7 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
 /// folder). Probed, because permission bits alone mislead on ACLs.
 #[cfg(target_os = "macos")]
 fn parent_is_read_only(parent: &std::path::Path) -> bool {
-    let probe = parent.join(format!(".leonidamp-write-{}", std::process::id()));
+    let probe = parent.join(format!(".romevi-write-{}", std::process::id()));
     match fs::write(&probe, b"probe") {
         Ok(()) => {
             let _ = fs::remove_file(&probe);
@@ -715,18 +715,18 @@ fn the_system_s_asset_is_picked_from_a_release() {
         tag_name: "v1.2.3".into(),
         assets: vec![
             Asset {
-                name: "LeonidaMP.exe".into(),
+                name: "romevi.exe".into(),
                 size: 1,
                 digest: None,
             },
             Asset {
-                name: "LeonidaMP-macos.app.tar.gz".into(),
+                name: "romevi-macos.app.tar.gz".into(),
                 size: 2,
                 digest: None,
             },
         ],
     };
-    // Windows updates with LeonidaMP.exe, macOS with its archive; Linux updates from the
+    // Windows updates with romevi.exe, macOS with its archive; Linux updates from the
     // Releases page, so no asset is picked there.
     let picked = pick_asset(&release, ASSET);
     if cfg!(windows) {
@@ -736,7 +736,7 @@ fn the_system_s_asset_is_picked_from_a_release() {
     } else {
         assert!(picked.is_err());
     }
-    assert!(pick_asset(&release, "LeonidaMP-linux").is_err());
+    assert!(pick_asset(&release, "romevi-linux").is_err());
 }
 
 #[cfg(test)]
@@ -791,12 +791,12 @@ fn the_manifest_describes_the_release_as_the_api_does() {
     let digest = "ab".repeat(32);
     let manifest = format!(
         r#"{{"version":"9.1.0","tag_name":"v9.1.0","assets":[
-            {{"name":"LeonidaMP.exe","size":12,"sha256":"{digest}","url":"{RELEASES}/download/v9.1.0/LeonidaMP.exe"}},
-            {{"name":"LeonidaMP-macos.app.tar.gz","size":34,"sha256":"not hex"}}]}}"#
+            {{"name":"romevi.exe","size":12,"sha256":"{digest}","url":"{RELEASES}/download/v9.1.0/romevi.exe"}},
+            {{"name":"romevi-macos.app.tar.gz","size":34,"sha256":"not hex"}}]}}"#
     );
     let release = parse_manifest(manifest.as_bytes()).unwrap();
     assert_eq!(release.tag_name, "v9.1.0");
-    assert_eq!(release.assets[0].name, "LeonidaMP.exe");
+    assert_eq!(release.assets[0].name, "romevi.exe");
     assert_eq!(release.assets[0].size, 12);
     assert_eq!(release.assets[0].digest, Some(format!("sha256:{digest}")));
     // A checksum that is not one is dropped, so that download is refused.
@@ -809,7 +809,7 @@ fn the_manifest_describes_the_release_as_the_api_does() {
 #[cfg(test)]
 #[test]
 fn release_files_the_size_of_2_1_are_accepted() {
-    // 2.1.0's LeonidaMP.exe and macOS tarball (#223: the exe was refused at 64 MB).
+    // 2.1.0's romevi.exe and macOS tarball (#223: the exe was refused at 64 MB).
     assert!(size_accepted(87_407_104));
     assert!(size_accepted(148_879_395));
     // Room for the files to grow several times over.

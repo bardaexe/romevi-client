@@ -587,7 +587,7 @@ function DownloadsLine({ project: p }: { project: Project }) {
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   // The player's account name never shows: the home folder reads "/user/...".
-  const path = screenshot ? "C:\\Games\\LeonidaMP" : hideHome(snap.settings.workspace)
+  const path = screenshot ? "C:\\Games\\romevi" : hideHome(snap.settings.workspace)
   const busy = snap.job.running
   return (
     <p className="mt-[22px] flex flex-wrap items-center gap-x-[16px] gap-y-1 text-[13px] leading-[18px] whitespace-nowrap text-white/60 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_6px_rgb(20_10_35/0.6)]">

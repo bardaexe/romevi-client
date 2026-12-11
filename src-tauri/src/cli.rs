@@ -1,8 +1,8 @@
-//! The launcher's command line: `LeonidaMP cli <command> [args] [--json]`, without a window.
+//! The launcher's command line: `romevi cli <command> [args] [--json]`, without a window.
 //! The read-only commands always run; the changing ones (jobs and `set`) need Developer mode,
-//! AI agent access and no other LeonidaMP window, the same rule `--fix` always had.
+//! AI agent access and no other ROME VI window, the same rule `--fix` always had.
 //!
-//! The old flags stay as aliases (scripts/leonidamp-agent.mjs runs them): `--fix <repo>`,
+//! The old flags stay as aliases (scripts/romevi-agent.mjs runs them): `--fix <repo>`,
 //! `--dev-run <repo>`, `--runtime-deps [<repo>]` and `--dump-snapshot`.
 //!
 //! Exit codes: 0 ok, 1 refused, 2 usage, 3 failure. Errors go to stderr. Everything printed
@@ -127,7 +127,7 @@ pub(crate) enum ParseError {
 }
 
 const HELP: &str = "\
-Usage: LeonidaMP cli <command> [arguments] [--json]
+Usage: romevi cli <command> [arguments] [--json]
 
 Read-only, always allowed:
   help                          this list
@@ -143,7 +143,7 @@ Read-only, always allowed:
   harness-results <repo> [--last N]
                                 the newest test harness verdicts (harness on)
 
-Changing (Developer mode and AI agent access on, no LeonidaMP window running):
+Changing (Developer mode and AI agent access on, no ROME VI window running):
   install <repo>                install a project
   update <repo>                 update an installed project
   play <repo>                   play, continuing the build's saves
@@ -218,7 +218,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
             Ok(())
         } else {
             Err(ParseError::Usage(format!(
-                "{name} takes {} argument(s). Run: LeonidaMP cli help",
+                "{name} takes {} argument(s). Run: romevi cli help",
                 allowed
                     .iter()
                     .map(|n| n.to_string())
@@ -331,11 +331,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
             count(&[1])?;
             Cmd::HarnessResults { repo: repo(), last }
         }
-        other => {
-            return usage(format!(
-                "unknown command \"{other}\". Run: LeonidaMP cli help"
-            ))
-        }
+        other => return usage(format!("unknown command \"{other}\". Run: romevi cli help")),
     };
     Ok(Parsed { cmd, json })
 }
@@ -375,25 +371,25 @@ pub(crate) fn from_process_args(args: &[String]) -> Option<Result<Parsed, ParseE
 }
 
 /// Whether a changing command may run, from settings.json as read and whether another
-/// LeonidaMP runs: Developer mode on, AI agent access on, and no window.
+/// ROME VI runs: Developer mode on, AI agent access on, and no window.
 pub(crate) fn change_allowed(settings: &Value, other_running: bool) -> Result<(), String> {
     let on = |key: &str| settings.get(key) == Some(&Value::Bool(true));
-    if !crate::leonida::channels::developer_role() {
+    if !crate::romevi::channels::developer_role() {
         return Err(format!(
             "{} Nothing was changed.",
-            crate::leonida::channels::NEEDS_ROLE
+            crate::romevi::channels::NEEDS_ROLE
         ));
     }
     // Agent access from before Developer mode existed counts as Developer mode (Saved::developer).
     if !on("developer_mode") && !on("agent_access") {
-        return Err("Developer mode is off. Ask the player to turn on Developer mode and 'AI agent access' in LeonidaMP Settings. Nothing was changed.".into());
+        return Err("Developer mode is off. Ask the player to turn on Developer mode and 'AI agent access' in ROME VI Settings. Nothing was changed.".into());
     }
     if !on("agent_access") {
-        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in LeonidaMP Settings. Nothing was changed.".into());
+        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in ROME VI Settings. Nothing was changed.".into());
     }
     if other_running {
         return Err(
-            "LeonidaMP is running. Close it first: it may hold the files, and it would overwrite the settings."
+            "ROME VI is running. Close it first: it may hold the files, and it would overwrite the settings."
                 .into(),
         );
     }
@@ -450,22 +446,19 @@ pub(crate) fn play_next(answer: &Value) -> PlayNext {
     }
 }
 
-/// Command shims for the agent kit: `leonidamp` runs the launcher's `cli` with its arguments.
+/// Command shims for the agent kit: `romevi` runs the launcher's `cli` with its arguments.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn shims(exe: &Path) -> Vec<(&'static str, String)> {
     let exe = exe.display().to_string();
     if cfg!(windows) {
         // A batch file waits for the (GUI-subsystem) launcher and passes its exit code on.
         vec![(
-            "leonidamp.cmd",
+            "romevi.cmd",
             format!("@echo off\r\n\"{exe}\" cli %*\r\nexit /b %ERRORLEVEL%\r\n"),
         )]
     } else {
         let quoted = format!("'{}'", exe.replace('\'', r"'\''"));
-        vec![(
-            "leonidamp",
-            format!("#!/bin/sh\nexec {quoted} cli \"$@\"\n"),
-        )]
+        vec![("romevi", format!("#!/bin/sh\nexec {quoted} cli \"$@\"\n"))]
     }
 }
 
@@ -598,7 +591,7 @@ fn run(parsed: Parsed) -> i32 {
     if parsed.cmd.harness() && !on(&settings_json(), "harness_on") {
         return fail(
             REFUSED,
-            "The test harness is off. Ask the player to turn on Settings > Developer > Test harness in LeonidaMP. Nothing was run.",
+            "The test harness is off. Ask the player to turn on Settings > Developer > Test harness in ROME VI. Nothing was run.",
             json,
         );
     }
@@ -628,7 +621,7 @@ fn run(parsed: Parsed) -> i32 {
             out(
                 json,
                 json!({ "ok": true, "version": version }),
-                vec![format!("LeonidaMP {version}")],
+                vec![format!("ROME VI {version}")],
                 &[],
             );
             OK
@@ -693,7 +686,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                 "installed": installed,
             });
             let lines = vec![
-                format!("LeonidaMP {}", data["version"].as_str().unwrap_or_default()),
+                format!("ROME VI {}", data["version"].as_str().unwrap_or_default()),
                 format!(
                     "Developer mode:  {}",
                     yes_no(data["developer_mode"] == true)
@@ -995,7 +988,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
     if snap["notice_accepted"] != true {
         return fail(
             REFUSED,
-            "The legal notice was not accepted yet. Open LeonidaMP once and accept it.",
+            "The legal notice was not accepted yet. Open ROME VI once and accept it.",
             json,
         );
     }
@@ -1107,7 +1100,7 @@ fn run_harness(
     if snap["notice_accepted"] != true {
         return fail(
             REFUSED,
-            "The legal notice was not accepted yet. Open LeonidaMP once and accept it.",
+            "The legal notice was not accepted yet. Open ROME VI once and accept it.",
             json,
         );
     }
@@ -1318,7 +1311,7 @@ mod tests {
 
     #[test]
     fn old_flags_are_aliases() {
-        let run = |line: &str| from_process_args(&args(&format!("LeonidaMP {line}")));
+        let run = |line: &str| from_process_args(&args(&format!("romevi {line}")));
         assert!(run("").is_none());
         assert_eq!(
             run("--fix a/b").unwrap().unwrap().cmd,
@@ -1389,17 +1382,17 @@ mod tests {
 
     #[test]
     fn shims_run_cli() {
-        let shims = shims(Path::new("/opt/LeonidaMP/LeonidaMP"));
+        let shims = shims(Path::new("/opt/romevi/romevi"));
         assert_eq!(shims.len(), 1);
         let (name, text) = &shims[0];
         assert!(text.contains(" cli "));
         if cfg!(windows) {
-            assert_eq!(*name, "leonidamp.cmd");
+            assert_eq!(*name, "romevi.cmd");
             assert!(text.contains("%*"));
         } else {
-            assert_eq!(*name, "leonidamp");
+            assert_eq!(*name, "romevi");
             assert!(text.starts_with("#!/bin/sh\n"));
-            assert!(text.contains("'/opt/LeonidaMP/LeonidaMP' cli \"$@\""));
+            assert!(text.contains("'/opt/romevi/romevi' cli \"$@\""));
         }
     }
 }

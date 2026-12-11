@@ -21,7 +21,7 @@ const DELAY_MS = 45_000
 export function useSupportPrompt() {
   const ready = useStore((s) => !!s.snap?.notice_accepted)
   useEffect(() => {
-    // No link to support (LeonidaMP has none yet): never asked.
+    // No link to support (ROME VI has none yet): never asked.
     if (!ready || localStorage.getItem(NEVER) || !useStore.getState().snap?.brand.support) return
     const opens = Number(localStorage.getItem(OPENS) ?? 0) + 1
     localStorage.setItem(OPENS, String(opens))

@@ -670,7 +670,7 @@ impl App {
         let workspace = workspace();
         DeveloperView {
             on,
-            allowed: crate::leonida::channels::developer_role(),
+            allowed: crate::romevi::channels::developer_role(),
             keep_log_history: self.saved.keep_log_history,
             verbose_builds: self.saved.verbose_builds,
             diagnostics_builds: self.saved.diagnostics_builds,

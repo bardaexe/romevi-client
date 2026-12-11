@@ -10,6 +10,10 @@
 //! - §3 [`Link`]: the `vicemods://` links the launcher sends, built only from checked parts.
 //! - §4 [`BuildState`]: what the status file (vicemods_status.rs) says about one build.
 //!
+//! The contract still names the launcher by its earlier name, LeonidaMP: the list's folder and
+//! `launcher`, the profile's `owner`, the links' `src=leonidamp` and the status file's
+//! `leonidampBuild(s)`. Vice Mods VI reads and writes those; they change only together with it.
+//!
 //! Revision 2: a preset is a Vice Mods VI profile; the launcher keeps only which one each build
 //! plays with (`Saved::vicemods_presets`) and never a mod list of its own.
 
@@ -145,9 +149,15 @@ pub(crate) fn sync_list(builds: &[ListBuild], game_root: Option<&Path>) {
     }
 }
 
-/// The list's path: the launcher's settings folder.
+/// The folder Vice Mods VI looks in for the list: the launcher's settings folder under its
+/// earlier name (see the module notes).
+const LIST_FOLDER: &str = "LeonidaMP";
+
+/// The list's path: `%APPDATA%\LeonidaMP\vicemods.json`, where Vice Mods VI reads it.
 pub(crate) fn list_path() -> PathBuf {
-    crate::settings_store::folder().join("vicemods.json")
+    crate::brand::roaming_base()
+        .join(LIST_FOLDER)
+        .join("vicemods.json")
 }
 
 /// Writes `text` to `path` as a new file, then renames it over the old one.
@@ -448,7 +458,7 @@ fn encode(s: &str) -> String {
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Link {
-    /// Game installs, with detection (LeonidaMP's list included).
+    /// Game installs, with detection (ROME VI's list included).
     Detect,
     /// A profile in the app (Edit in Vice Mods VI).
     Profile { profile: String },
@@ -696,7 +706,7 @@ fn problem(
         let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
         norm(a) == norm(&b.to_string_lossy())
     };
-    if install.leonidamp_build.as_deref() == Some(id) {
+    if install.romevi_build.as_deref() == Some(id) {
         if let Some(old) = install.program.as_deref().filter(|p| !p.is_empty()) {
             if !same(old, program) && !exists(Path::new(old)) {
                 return Some(Problem::Moved);
@@ -1002,26 +1012,26 @@ mod tests {
     #[test]
     fn the_path_check_finds_onedrive_and_reparse_points() {
         let none = |_: &Path| false;
-        let base = Path::new("/home/p/LeonidaMP/data/x");
+        let base = Path::new("/home/p/romevi/data/x");
         assert_eq!(redirection(base, &[], none), None);
         assert_eq!(
-            redirection(Path::new("/home/p/OneDrive/LeonidaMP/data"), &[], none),
+            redirection(Path::new("/home/p/OneDrive/romevi/data"), &[], none),
             Some(OwnSaves::OneDrive)
         );
         assert_eq!(
-            redirection(Path::new("/home/p/OneDrive - Contoso/LeonidaMP"), &[], none),
+            redirection(Path::new("/home/p/OneDrive - Contoso/romevi"), &[], none),
             Some(OwnSaves::OneDrive)
         );
         assert_eq!(
             redirection(
-                Path::new("/home/p/Docs/LeonidaMP"),
+                Path::new("/home/p/Docs/romevi"),
                 &[PathBuf::from("/home/p/Docs")],
                 none
             ),
             Some(OwnSaves::OneDrive)
         );
         // A junction anywhere above the folder.
-        let junction = |p: &Path| p == Path::new("/home/p/LeonidaMP");
+        let junction = |p: &Path| p == Path::new("/home/p/romevi");
         assert_eq!(redirection(base, &[], junction), Some(OwnSaves::Link));
         assert_eq!(redirection(base, &[PathBuf::new()], none), None);
     }
@@ -1127,7 +1137,7 @@ mod tests {
     #[test]
     fn a_set_up_build_says_what_in_vice_mods_is_in_the_way() {
         let s = parse(SAMPLE.as_bytes()).unwrap();
-        let exe = Path::new("D:/LeonidaMP/target/larpcity_larp/release/larp.exe");
+        let exe = Path::new("D:/romevi/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status: &Status, exists: &dyn Fn(&Path) -> bool| {
             build_view_with(
                 "larpcity/larp",
@@ -1168,7 +1178,7 @@ mod tests {
         // The same program written another way is not a move.
         let mut spelled = s.clone();
         spelled.installs[0].program =
-            Some("d:/leonidamp/target/larpcity_larp/release/LARP.exe".into());
+            Some("d:/romevi/target/larpcity_larp/release/LARP.exe".into());
         let none_but_game = |p: &Path| p.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(view(Some("p1"), &spelled, &none_but_game), None);
         // Not set up, or signed out: the step says it, not a problem.
@@ -1179,7 +1189,7 @@ mod tests {
     #[test]
     fn a_build_shows_its_preset_only_when_the_app_lists_it() {
         let s = parse(SAMPLE.as_bytes()).unwrap();
-        let exe = Path::new("D:/LeonidaMP/target/larpcity_larp/release/larp.exe");
+        let exe = Path::new("D:/romevi/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status| {
             build_view(
                 "larpcity/larp",

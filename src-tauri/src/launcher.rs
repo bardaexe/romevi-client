@@ -111,10 +111,10 @@ impl Project {
         self.local_exe.is_none() && self.archive_exe.is_none()
     }
 
-    /// One of LeonidaMP's channels (`leonida://<channel>`): installed from its signed feed,
+    /// One of ROME VI's channels (`romevi://<channel>`): installed from its signed feed,
     /// never cloned or asked about with Git.
     fn is_channel(&self) -> bool {
-        crate::leonida::channels::of(&self.repo).is_some()
+        crate::romevi::channels::of(&self.repo).is_some()
     }
 
     /// A source tree imported from a ZIP: built in its folder, with no git remote.
@@ -326,7 +326,7 @@ pub(crate) struct Saved {
 impl Saved {
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
-        crate::leonida::channels::developer_role() && (self.developer_mode || self.agent_access)
+        crate::romevi::channels::developer_role() && (self.developer_mode || self.agent_access)
     }
 
     /// After agent access or Developer mode changed: auto-approve stays on only while both are
@@ -1643,7 +1643,7 @@ fn pick_flavour(repo: &Path, gpu_vendor: Option<&str>) -> Result<Option<String>,
 #[cfg(test)]
 #[test]
 fn picks_the_flavour_for_the_graphics_card() {
-    let root = std::env::temp_dir().join(format!("leonidamp-flavours-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-flavours-{}", std::process::id()));
     for folder in ["Whiplash-NVIDIA", "Whiplash-AMD"] {
         std::fs::create_dir_all(root.join(folder).join("apps/victory")).unwrap();
         std::fs::write(root.join(folder).join("Cargo.toml"), "").unwrap();
@@ -1668,7 +1668,7 @@ fn picks_the_flavour_for_the_graphics_card() {
 #[cfg(test)]
 #[test]
 fn finds_a_unique_nested_victory_workspace_and_prefers_the_root() {
-    let root = std::env::temp_dir().join(format!("leonidamp-workspace-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-workspace-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     let nested = root.join("cool_fox");
     std::fs::create_dir_all(nested.join("apps/victory")).unwrap();
@@ -1852,7 +1852,7 @@ fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
 }
 
 /// Opens the project's own launcher, fetching it from the latest release when it is not on
-/// this PC or a newer one is out. It runs beside LeonidaMP; the job ends once it starts.
+/// this PC or a newer one is out. It runs beside ROME VI; the job ends once it starts.
 fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
@@ -1924,7 +1924,7 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
 }
 
 /// Starts `command`'s program as administrator, after Windows asks the player, and returns
-/// once it started (it runs on beside LeonidaMP). Err with a plain message when the player
+/// once it started (it runs on beside ROME VI). Err with a plain message when the player
 /// answered No, or Windows could not start it.
 fn start_elevated_detached(command: Command, name: String) -> Result<(), String> {
     let (sender, answer) = std::sync::mpsc::channel();
@@ -2261,7 +2261,7 @@ fn search_drives() -> Result<String, String> {
     }
 }
 
-/// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\LeonidaMP` unless moved.
+/// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\romevi` unless moved.
 pub(crate) fn workspace() -> PathBuf {
     INSTALL_DIR
         .lock()
@@ -2270,7 +2270,7 @@ pub(crate) fn workspace() -> PathBuf {
         .unwrap_or_else(default_workspace)
 }
 
-/// `%LOCALAPPDATA%\LeonidaMP`: where projects go unless the player chose
+/// `%LOCALAPPDATA%\romevi`: where projects go unless the player chose
 /// another folder (Settings: Install folder).
 pub(crate) fn default_workspace() -> PathBuf {
     brand::local_base().join(brand::FOLDER)
@@ -2371,7 +2371,7 @@ impl Saved {
 #[test]
 fn drive_labels_name_the_drive() {
     if cfg!(windows) {
-        assert_eq!(drive_label(Path::new(r"D:\LeonidaMP")), "D:");
+        assert_eq!(drive_label(Path::new(r"D:\romevi")), "D:");
     }
     assert_eq!(drive_label(Path::new("/Volumes/SSD/VIL")), "SSD");
     assert_eq!(drive_label(Path::new("/home/me/VIL")), "/home/me/VIL");
@@ -2399,9 +2399,7 @@ fn run_cache(repo: &str, game_dir: &Path) -> PathBuf {
         game_dir,
         &[
             default_workspace().join("cache").join(slug(repo)),
-            std::env::temp_dir()
-                .join("LeonidaMP-cache")
-                .join(slug(repo)),
+            std::env::temp_dir().join("romevi-cache").join(slug(repo)),
         ],
     )
 }
@@ -2473,7 +2471,7 @@ fn copy_dir(from: &Path, to: &Path, log: &dyn Fn(String)) -> std::io::Result<()>
     Ok(())
 }
 
-/// The launcher had other names before (Mandyhub, LeonidaMP). On the first
+/// The launcher had other names before (Mandyhub, ROME VI). On the first
 /// start, the newest of their settings folders is copied, not moved, so the
 /// old launcher keeps working beside this one. Projects are not copied: see
 /// `legacy_workspace`.
@@ -2815,10 +2813,10 @@ fn parse_repo(link: &str) -> Option<String> {
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
-/// The library: LeonidaMP's channels in order, each with what its feed offers now. Dev only in
-/// Developer mode (`leonida::channels`).
+/// The library: ROME VI's channels in order, each with what its feed offers now. Dev only in
+/// Developer mode (`romevi::channels`).
 fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
-    use crate::leonida::channels;
+    use crate::romevi::channels;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -2844,8 +2842,8 @@ fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
         .collect())
 }
 
-fn channel_project(channel: crate::leonida::feed::Channel, line: String) -> Project {
-    use crate::leonida::channels;
+fn channel_project(channel: crate::romevi::feed::Channel, line: String) -> Project {
+    use crate::romevi::channels;
     Project {
         listing: Listing::default(),
         name: channels::name(channel).to_owned(),
@@ -3138,7 +3136,7 @@ impl App {
             Some(Ok(list)) => list,
             _ => &[],
         };
-        // Only LeonidaMP's channels: no repos added by link, ZIPs or builds found on the PC.
+        // Only ROME VI's channels: no repos added by link, ZIPs or builds found on the PC.
         let mut v: Vec<Project> = list.to_vec();
         self.use_found_programs(&mut v);
         // A branch the player chose replaces the feed's, for install, update and the version check.
@@ -3717,7 +3715,7 @@ fn install(
 ) -> Result<(), String> {
     if p.is_channel() {
         return Err(msg_str!(
-            "Installing a channel is not ready yet: it comes with LeonidaMP's update server."
+            "Installing a channel is not ready yet: it comes with ROME VI's update server."
         )
         .into());
     }
@@ -5822,7 +5820,7 @@ pub(crate) fn pad_bridge_roots(repo: &str) -> Vec<PathBuf> {
 
 fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     if p.local_exe.is_some() {
-        return Err("this build was not installed by LeonidaMP".into());
+        return Err("this build was not installed by ROME VI".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
     crate::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
@@ -5924,7 +5922,7 @@ pub(crate) fn empty_trash_in_background() {
 
 #[test]
 fn an_uninstalled_folder_is_moved_aside_and_then_deleted() {
-    let root = std::env::temp_dir().join(format!("leonidamp-trash-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-trash-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dir = root.join("target").join("owner_repo");
     std::fs::create_dir_all(dir.join("release")).unwrap();
@@ -6031,7 +6029,7 @@ fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> 
 
 #[test]
 fn removing_a_found_build_removes_only_its_link() {
-    let root = std::env::temp_dir().join(format!("leonidamp-link-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-link-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     // The player's own checkout, with a read-only git object like a real one.
     let theirs = root.join("Downloads").join("CNF-Larp");
@@ -6067,7 +6065,7 @@ fn removing_a_found_build_removes_only_its_link() {
 
 #[test]
 fn uninstall_removes_read_only_files_too() {
-    let root = std::env::temp_dir().join(format!("leonidamp-uninstall-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-uninstall-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let objects = root.join("repo").join(".git").join("objects");
     std::fs::create_dir_all(&objects).unwrap();
@@ -6172,10 +6170,9 @@ fn existing_settings_default_to_unprotected_saves() {
 #[test]
 fn build_changes_only_read_the_active_save_when_enabled() {
     // Install and shared save folders are process-wide settings.
-    const CHILD: &str = "LEONIDAMP_TEST_SAVE_PROTECTION";
+    const CHILD: &str = "ROMEVI_TEST_SAVE_PROTECTION";
     if std::env::var_os(CHILD).is_none() {
-        let root =
-            std::env::temp_dir().join(format!("leonidamp-save-opt-in-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("romevi-save-opt-in-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let result = Command::new(std::env::current_exe().unwrap())
             .env(CHILD, &root)
@@ -6269,7 +6266,7 @@ fn test_launch(dir: PathBuf) -> Launch {
 
 #[test]
 fn the_game_folder_is_found_again_with_every_file() {
-    let root = std::env::temp_dir().join(format!("leonidamp-find-game-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-find-game-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let real = root.join("real");
     std::fs::create_dir_all(&real).unwrap();
@@ -6288,7 +6285,7 @@ fn the_game_folder_is_found_again_with_every_file() {
 fn a_partial_copy_does_not_hide_the_whole_game_folder() {
     // #213, #218, #240: a folder with the program but not every file came first and stopped
     // the search; the log now says which files the chosen folder lacks.
-    let root = std::env::temp_dir().join(format!("leonidamp-partial-game-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-partial-game-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let partial = root.join("a-partial");
     let real = root.join("b-real");
@@ -6372,7 +6369,7 @@ fn same_folder_ignores_a_trailing_separator() {
 fn the_game_is_found_four_folders_down_in_a_searched_place() {
     // A copy unpacked as <home>/Downloads/<copy>/<title>: three folders down from the home
     // folder, four from a drive's root. The old three-level walk from the drives missed it.
-    let root = std::env::temp_dir().join(format!("leonidamp-search-places-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-search-places-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let home = root.join("home");
     let game = home.join("Downloads").join("copy").join("title");
@@ -7062,8 +7059,7 @@ fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
 #[cfg(test)]
 #[test]
 fn pipeline_warm_up_creates_the_configured_cache_on_first_use() {
-    let root =
-        std::env::temp_dir().join(format!("leonidamp-pipeline-cache-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-pipeline-cache-{}", std::process::id()));
     let mut command = Command::new("victory.exe");
     command
         .current_dir(&root)
@@ -7131,7 +7127,7 @@ fn ensure_replacements(
     );
     let url = prebuilt.url();
     job.lock().unwrap().log.push(format!(
-        "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by LeonidaMP), checked against its SHA-256.",
+        "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by ROME VI), checked against its SHA-256.",
         prebuilt.asset, prebuilt.tag
     ));
     let downloads = target_dir(&p.repo).join("download");
@@ -7590,7 +7586,7 @@ fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 #[test]
 fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
-    let dir = std::env::temp_dir().join(format!("leonidamp-warm-needed-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("romevi-warm-needed-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (book, mark) = (dir.join(PIPELINE_BOOK), dir.join(PIPELINES_WARMED_MARK));
     assert!(!warm_needed(&book, &mark), "no book: nothing to make");
@@ -8576,7 +8572,7 @@ fn the_disk_fix_answer_reads_as_its_own_sentence() {
 
 #[test]
 fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
-    let root = std::env::temp_dir().join(format!("leonidamp-free-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-free-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for name in ["mine", "agility", "busy", "playing", "old"] {
         std::fs::create_dir_all(root.join(name)).unwrap();
@@ -8618,7 +8614,7 @@ fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
 
 #[test]
 fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
-    let root = std::env::temp_dir().join(format!("leonidamp-free-game-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-free-game-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for name in ["vicemods", "mods", "scripts", "old"] {
         std::fs::create_dir_all(root.join(name)).unwrap();
@@ -8639,7 +8635,7 @@ fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
         );
     }
     // A cache folder beside the game: only build caches go, never mod folders or files.
-    let elsewhere = std::env::temp_dir().join("leonidamp-free-game-elsewhere");
+    let elsewhere = std::env::temp_dir().join("romevi-free-game-elsewhere");
     let (removed, _) = free_other_caches(&root, Some(&elsewhere), "x", &|_| false, &remove, &log);
     assert_eq!(removed, ["old"]);
     assert!(root.join("vicemods").is_dir() && root.join("mods").is_dir());
@@ -9263,7 +9259,7 @@ fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'sta
 
 #[test]
 fn memory_saver_on_native_play_sends_switches_the_build_reads() {
-    let root = std::env::temp_dir().join(format!("leonidamp-nvidia-memory-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-nvidia-memory-{}", std::process::id()));
     let mut launch = test_launch(root.clone());
     let set = |launch: &Launch| -> Vec<String> {
         let command = native_nvidia_command(
@@ -9497,7 +9493,7 @@ fn advice_the_memory_saver_already_sends_is_not_offered() {
 
 #[test]
 fn the_players_value_wins_over_the_memory_saver_also_when_it_is_the_presets() {
-    let root = std::env::temp_dir().join(format!("leonidamp-nvidia-preset-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-nvidia-preset-{}", std::process::id()));
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(
         root.join("scripts/play-foxhound.ps1"),
@@ -9544,7 +9540,7 @@ fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathBuf> {
 #[test]
 fn an_auto_dlss_preset_is_sent_as_the_default_model() {
     // #195: miranda refuses VICTORY_DLSS_PRESET=auto ("not one of default, e, f, j, k, l, m").
-    let root = std::env::temp_dir().join(format!("leonidamp-dlss-preset-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-dlss-preset-{}", std::process::id()));
     let mut launch = test_launch(root.clone());
     launch.extra = "VICTORY_DLSS_PRESET=auto\nVICTORY_AMBIENT=0.6".into();
     let p = test_project();
@@ -9592,7 +9588,7 @@ fn a_cache_inside_the_game_folder_is_not_given_to_the_build() {
 
 #[test]
 fn native_play_is_given_the_players_nvidia_files_when_the_build_has_none() {
-    let root = std::env::temp_dir().join(format!("leonidamp-native-sl-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-native-sl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let build = root.join("build");
     let fetched = root.join("streamline");
@@ -9721,7 +9717,7 @@ fn native_nvidia_command(
 
 #[test]
 fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
-    let root = std::env::temp_dir().join(format!("leonidamp-nvidia-play-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-nvidia-play-{}", std::process::id()));
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     let script = root.join("scripts/play-foxhound.ps1");
     std::fs::write(&script, "$settings = @{\nVICTORY_DLSS = 'quality'\n}").unwrap();

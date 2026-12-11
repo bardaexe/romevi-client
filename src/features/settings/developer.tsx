@@ -340,7 +340,7 @@ function HarnessPage() {
   )
 }
 
-/** Copies the agent kit's Claude Code skill to ~/.claude/skills/leonidamp (dev_kit.rs). */
+/** Copies the agent kit's Claude Code skill to ~/.claude/skills/romevi (dev_kit.rs). */
 function SkillRow() {
   const t = useT()
   const [busy, setBusy] = useState(false)
@@ -368,11 +368,11 @@ function SwitchRow({ label, hint, checked, set }: { label: string; hint: string;
 }
 
 /** The MCP server in the agent kit, for a command line: the path quoted. */
-const server = (kit: string) => JSON.stringify(`${kit}${kit.includes("\\") ? "\\" : "/"}leonidamp-mcp.mjs`)
-const claudeCommand = (kit: string) => `claude mcp add --transport stdio leonidamp -- node ${server(kit)}`
-const codexCommand = (kit: string) => `codex mcp add leonidamp -- node ${server(kit)}`
+const server = (kit: string) => JSON.stringify(`${kit}${kit.includes("\\") ? "\\" : "/"}romevi-mcp.mjs`)
+const claudeCommand = (kit: string) => `claude mcp add --transport stdio romevi -- node ${server(kit)}`
+const codexCommand = (kit: string) => `codex mcp add romevi -- node ${server(kit)}`
 const mcpJson = (kit: string) =>
-  JSON.stringify({ mcpServers: { leonidamp: { command: "node", args: [JSON.parse(server(kit))] } } }, null, 2)
+  JSON.stringify({ mcpServers: { romevi: { command: "node", args: [JSON.parse(server(kit))] } } }, null, 2)
 
 function CopyButton({ label, text }: { label: string; text: string }) {
   const t = useT()

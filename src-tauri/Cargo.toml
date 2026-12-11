@@ -1,15 +1,15 @@
 [package]
-name = "leonidamp"
+name = "romevi"
 version = "2.5.0"
 edition = "2021"
 rust-version = "1.82"
-description = "LeonidaMP: the launcher for the LeonidaMP multiplayer mod. Forked from VILauncher by the VIPortLive team, itself forked from Mandyhub."
+description = "ROME VI: the launcher for Rage Online Modding Engine VI, a multiplayer mod. Forked from VILauncher by the VIPortLive team, itself forked from Mandyhub."
 license = "GPL-3.0-or-later"
 repository = "https://github.com/bardaexe/vilauncher"
-authors = ["LeonidaMP team", "VIPortLive team", "Zettrox and the Mandyhub contributors"]
+authors = ["ROME VI team", "VIPortLive team", "Zettrox and the Mandyhub contributors"]
 
 [[bin]]
-name = "LeonidaMP"
+name = "romevi"
 path = "src/main.rs"
 
 [build-dependencies]

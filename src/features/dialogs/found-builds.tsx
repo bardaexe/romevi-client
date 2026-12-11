@@ -104,7 +104,7 @@ function FoundRow({ build: f, picked, failed, onToggle }: { build: FoundBuild; p
 
 /**
  * The folder that holds the launcher's own install folder, when the player chose it: that is where
- * they keep builds (D:\\Downloads for D:\\Downloads\\LeonidaMP). Null for the default folder in
+ * they keep builds (D:\\Downloads for D:\\Downloads\\romevi). Null for the default folder in
  * AppData, which holds no builds.
  */
 export function besideInstall(workspace: string | undefined, custom: boolean | undefined): string | null {

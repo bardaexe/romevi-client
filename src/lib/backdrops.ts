@@ -78,7 +78,7 @@ export const ALL_BACKDROPS: Backdrop[] = [...BACKDROPS, ...SHOTS]
 /** "shuffle" picks one at random each time the launcher starts. */
 export type BackdropChoice = string | "shuffle"
 
-const KEY = "leonidamp.backdrop"
+const KEY = "romevi.backdrop"
 const listeners = new Set<() => void>()
 let choice: BackdropChoice = localStorage.getItem(KEY) ?? "robbery"
 if (choice !== "shuffle" && !ALL_BACKDROPS.some((b) => b.id === choice)) choice = "robbery"

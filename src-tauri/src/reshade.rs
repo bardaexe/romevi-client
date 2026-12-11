@@ -423,7 +423,7 @@ pub(crate) fn look_needs_sweetfx(id: &str) -> bool {
 
 /// A look's preset, relative to the program folder.
 fn look_file(id: &str) -> String {
-    format!("{PRESETS}/LeonidaMP-{id}.ini")
+    format!("{PRESETS}/romevi-{id}.ini")
 }
 
 /// `look_file` as ReShade.ini's PresetPath writes it.

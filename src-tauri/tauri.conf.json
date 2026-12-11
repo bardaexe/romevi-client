@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LeonidaMP",
+  "productName": "ROME VI",
   "version": "2.5.0",
-  "identifier": "gg.leonidamp.launcher",
+  "identifier": "net.romevi.launcher",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "LeonidaMP",
+        "title": "ROME VI",
         "width": 1360,
         "height": 860,
         "minWidth": 1024,
@@ -29,8 +29,8 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$LOCALDATA/LeonidaMP/backgrounds/**",
-          "$DATA/LeonidaMP/backgrounds/**"
+          "$LOCALDATA/romevi/backgrounds/**",
+          "$DATA/romevi/backgrounds/**"
         ]
       }
     }
@@ -47,9 +47,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "publisher": "LeonidaMP team",
+    "publisher": "ROME VI team",
     "copyright": "GPL-3.0-or-later. Based on VILauncher by the VIPortLive team and Mandyhub by Zettrox.",
-    "shortDescription": "The LeonidaMP launcher",
+    "shortDescription": "The Rage Online Modding Engine VI (ROME VI) launcher",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

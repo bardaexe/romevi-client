@@ -1,5 +1,5 @@
 {
-  "format": "leonida-language",
+  "format": "romevi-language",
   "version": 1,
   "tag": "zh-TW",
   "name": "繁體中文",
@@ -130,7 +130,7 @@
       },
       "settings": {
         "neverAsk": "永不詢問是否分享遊玩",
-        "neverAskHint": "遊玩結束時，LeonidaMP 可以詢問你是否要分享。分享一定要你在遊玩報告上點擊；不會自動送出任何東西。"
+        "neverAskHint": "遊玩結束時，ROME VI 可以詢問你是否要分享。分享一定要你在遊玩報告上點擊；不會自動送出任何東西。"
       },
       "community": {
         "title": "使用類似顯示卡的玩家",
@@ -225,10 +225,10 @@
     "dialogs": {
       "found": {
         "tab": "此電腦上",
-        "hint": "選擇一個存放你已有版本的資料夾，例如「下載」。LeonidaMP 會在其中向下兩層尋找清單中專案的版本，並在原位置使用它們：不會複製或移動任何內容。",
+        "hint": "選擇一個存放你已有版本的資料夾，例如「下載」。ROME VI 會在其中向下兩層尋找清單中專案的版本，並在原位置使用它們：不會複製或移動任何內容。",
         "scanning": "正在尋找版本…",
         "none": "此資料夾中沒有清單中專案的版本。",
-        "inPlace": "勾選的版本會在原位置使用。之後移除其中一個只會從 LeonidaMP 中移除，資料夾會保留。",
+        "inPlace": "勾選的版本會在原位置使用。之後移除其中一個只會從 ROME VI 中移除，資料夾會保留。",
         "checkout": "Git 檢出，尚未編譯",
         "checkoutBuilt": "Git 檢出，已有編譯結果",
         "program": "程式資料夾",
@@ -259,7 +259,7 @@
         "pickZip": "匯入建置版本 ZIP",
         "hosts": "Git 儲存庫（GitHub、GitLab、Codeberg、Gitea 或你自己的伺服器），或公開下載：ZIP、程式或安裝程式、GitHub Release、Google Drive、Dropbox 或下載清單。",
         "zipHint": "內含 Windows 程式及其檔案的 ZIP。VIctory 的建置版本（victory.exe）會搭配你的遊戲檔案啟動；其他程式則會直接啟動。",
-        "trust": "LeonidaMP 會在你的電腦上建置並執行這些程式碼。請只新增你信任的人提供的專案：確實有夾帶惡意軟體的假冒儲存庫。",
+        "trust": "ROME VI 會在你的電腦上建置並執行這些程式碼。請只新增你信任的人提供的專案：確實有夾帶惡意軟體的假冒儲存庫。",
         "checking": "正在檢查連結…",
         "download": "下載並新增",
         "downloading": "正在下載 {name}",
@@ -315,7 +315,7 @@
         "remove": "從清單中移除 {name}",
         "back": "返回",
         "trust": {
-          "body": "其中有些從未安裝過。安裝會下載每個專案的原始碼，建置後以你帳戶的權限在電腦上執行。LeonidaMP 不審查也不擔保任何專案。",
+          "body": "其中有些從未安裝過。安裝會下載每個專案的原始碼，建置後以你帳戶的權限在電腦上執行。ROME VI 不審查也不擔保任何專案。",
           "accept": "我信任這些專案的作者，並希望建置和執行他們的程式碼。"
         }
       },
@@ -332,15 +332,15 @@
         "titlePlay": "準備開始遊戲",
         "titleInstall": "準備安裝",
         "ready": "一切準備就緒。",
-        "needed": "還需要先準備幾樣東西，大部分 LeonidaMP 都能幫你設定好。",
+        "needed": "還需要先準備幾樣東西，大部分 ROME VI 都能幫你設定好。",
         "notNow": "先不要",
         "tools": {
           "title": "建置工具",
           "checking": "正在檢查 Git、Rust 和 C++ 建置工具…",
           "ready": "Git、Rust 和 C++ 建置工具都已就緒。",
           "missing": "缺少 {tools}。會透過 winget 安裝，Windows 會請你授權。",
-          "missingMac": "缺少 {tools}。LeonidaMP 會安裝 Xcode Command Line Tools 和 Rust（rustup）。",
-          "missingLinux": "缺少 {tools}。LeonidaMP 會用 rustup 設定 Rust；Git 和 C 編譯器由系統的套件管理員安裝。",
+          "missingMac": "缺少 {tools}。ROME VI 會安裝 Xcode Command Line Tools 和 Rust（rustup）。",
+          "missingLinux": "缺少 {tools}。ROME VI 會用 rustup 設定 Rust；Git 和 C 編譯器由系統的套件管理員安裝。",
           "installing": "安裝中"
         },
         "files": {
@@ -354,7 +354,7 @@
       },
       "presets": {
         "title": "要用什麼方式啟動？",
-        "description": "只需選擇一次：LeonidaMP 會為這個專案記住你的選擇。",
+        "description": "只需選擇一次：ROME VI 會為這個專案記住你的選擇。",
         "current": "目前的設定",
         "currentDetail": "保留這個專案的啟動參數和啟動開關。"
       },
@@ -384,7 +384,7 @@
         "checkpointExample": "例如：Intro complete",
         "checkpointRule": "最多 60 個字元，只能使用英文字母、數字、空格、連字號和底線。",
         "saveCheckpoint": "儲存檢查點",
-        "confirmDelete": "要刪除「{name}」嗎？檔案會移到 LeonidaMP 的 deleted-saves 資料夾。",
+        "confirmDelete": "要刪除「{name}」嗎？檔案會移到 ROME VI 的 deleted-saves 資料夾。",
         "deleteSave": "刪除存檔",
         "keep": "保留",
         "deleted": "已移到 deleted-saves 資料夾",
@@ -398,13 +398,13 @@
       },
       "trust": {
         "title": "你信任這個專案嗎？",
-        "body": "安裝會從 {source} 下載這個專案的原始碼，建置後以你帳戶的權限在你的電腦上執行。LeonidaMP 不會審查任何專案，也不為任何專案擔保。",
+        "body": "安裝會從 {source} 下載這個專案的原始碼，建置後以你帳戶的權限在你的電腦上執行。ROME VI 不會審查任何專案，也不為任何專案擔保。",
         "openSource": "查看原始碼",
         "before": "安裝前請注意",
         "points": {
           "check": "確認這就是你要的專案：將作者和連結與它公布的地方對照。",
           "changes": "作者隨時可以修改程式碼，每次更新都會帶入這些修改。今天值得信任的專案，明天可能就變了。",
-          "fixes": "切勿執行留言或 issue 中當作「修正」發布的程式或 ZIP。LeonidaMP 從原始碼建置，從不需要這類檔案。",
+          "fixes": "切勿執行留言或 issue 中當作「修正」發布的程式或 ZIP。ROME VI 從原始碼建置，從不需要這類檔案。",
           "unsure": "如果不確定，請先閱讀程式碼，或等其他人回報後再安裝。"
         },
         "accept": "我信任這個專案的作者，並且要建置和執行他們的程式碼。"
@@ -725,18 +725,18 @@
     "legal": {
       "notice": {
         "title": "開始之前",
-        "intro": "LeonidaMP 是一個專案管理工具。它把社群專案集中在一處，並替你下載、建置和啟動它們，讓你不必手動處理。它的功能僅止於此。",
+        "intro": "ROME VI 是一個專案管理工具。它把社群專案集中在一處，並替你下載、建置和啟動它們，讓你不必手動處理。它的功能僅止於此。",
         "points": {
-          "game": "<b>遊戲必須由你自行提供。</b>LeonidaMP 不包含、不下載、不託管也不散布任何遊戲、遊戲建置版本、遊戲執行檔、遊戲檔案或其他受著作權保護的遊戲內容。它只能搭配你擁有並自行提供的遊戲副本使用，且該副本須位於你自己電腦上的資料夾中。沒有遊戲副本，它就無法執行任何需要該遊戲的專案。",
-          "responsibility": "<b>一切後果由你負責。</b>它管理的專案是其他人製作的第三方軟體。LeonidaMP 會依你的要求，從作者發布原始碼的地方取得原始碼、進行建置，並在你的電腦上執行。它不會審查、認證或擔保任何專案。要新增、安裝、建置和執行什麼，完全由你自己決定，你須為此及其一切後果獨自負責，包括對你的電腦、資料、帳號及他人權利造成的影響。這也包括你須有權使用你所提供的遊戲檔案，並遵守適用於你的法律、授權條款和使用條款。",
-          "code": "<b>執行程式碼。</b>建置專案會執行它的建置指令碼並編譯它的程式碼；執行專案則會執行它的程式。兩者都能讀取和變更你有權存取的檔案、使用網路，以及使用你的硬體。LeonidaMP 會在第一次匯入儲存庫或 ZIP 前、更新前，以及 AI 代理採取行動前顯示這些警告。是否接受警告由你決定，責任也由你承擔。",
-          "warranty": "<b>不提供任何擔保。</b>LeonidaMP 是自由軟體，依「現狀」提供，不附帶任何明示或默示的擔保，詳見 GNU 通用公共授權條款第 3 版第 15 條和第 16 條。對於因使用 LeonidaMP 或其管理的任何專案而產生的任何損害或損失，其作者和貢獻者概不負責。",
-          "affiliation": "<b>無隸屬關係。</b>LeonidaMP 和 VIPortLive 團隊與 Rockstar Games、Take-Two Interactive 或任何其他遊戲發行商或開發商（包括這些社群專案所針對遊戲的發行商）均無隸屬關係，未獲其認可，也與其沒有任何關聯。遊戲標題、名稱和商標歸其所有者所有。專案名稱和說明歸其作者所有。",
-          "licence": "<b>授權與分支。</b>LeonidaMP 採用 GNU 通用公共授權條款第 3 版或更新版本授權（見 LICENSE）。你可以依該授權建立分支、修改並重新散布它。你散布的任何版本都必須繼續採用 GPL、附上原始碼、保留著作權和授權聲明、註明作者，並說明你做了哪些變更。LeonidaMP 是 Mandyhub 的分支，並保留了 Mandyhub 的著作權聲明和致謝。",
-          "takedowns": "<b>下架。</b>專案被下架時，VIPortLive 會加以標示，LeonidaMP 預設會將其隱藏。玩家可以選擇顯示它，但此時它只會開啟 VIPortLive 上的頁面，無法從啟動器安裝或更新。玩家先前已安裝的副本會保留在其電腦上：仍會列出並可以執行，啟動器也不再檢查其程式碼庫是否有更新，或從該程式碼庫取得內容。LeonidaMP 不託管任何專案的程式碼，因此下架要求應寄給存放該程式碼的託管服務；若要從清單中移除，則應寄給 VIPortLive。",
-          "data": "<b>你的資料。</b>設定、存檔和專案都儲存在你的電腦上，位於 README 列出的資料夾中。LeonidaMP 不會將任何個人資料傳送到任何地方。它的「回報問題」按鈕會在你的電腦上產生文字，並為你開啟 GitHub issue 頁面；是否送出由你決定，你也可以先閱讀內容。在你看到報告之前，其中的名稱和你的資料夾就已移除。"
+          "game": "<b>遊戲必須由你自行提供。</b>ROME VI 不包含、不下載、不託管也不散布任何遊戲、遊戲建置版本、遊戲執行檔、遊戲檔案或其他受著作權保護的遊戲內容。它只能搭配你擁有並自行提供的遊戲副本使用，且該副本須位於你自己電腦上的資料夾中。沒有遊戲副本，它就無法執行任何需要該遊戲的專案。",
+          "responsibility": "<b>一切後果由你負責。</b>它管理的專案是其他人製作的第三方軟體。ROME VI 會依你的要求，從作者發布原始碼的地方取得原始碼、進行建置，並在你的電腦上執行。它不會審查、認證或擔保任何專案。要新增、安裝、建置和執行什麼，完全由你自己決定，你須為此及其一切後果獨自負責，包括對你的電腦、資料、帳號及他人權利造成的影響。這也包括你須有權使用你所提供的遊戲檔案，並遵守適用於你的法律、授權條款和使用條款。",
+          "code": "<b>執行程式碼。</b>建置專案會執行它的建置指令碼並編譯它的程式碼；執行專案則會執行它的程式。兩者都能讀取和變更你有權存取的檔案、使用網路，以及使用你的硬體。ROME VI 會在第一次匯入儲存庫或 ZIP 前、更新前，以及 AI 代理採取行動前顯示這些警告。是否接受警告由你決定，責任也由你承擔。",
+          "warranty": "<b>不提供任何擔保。</b>ROME VI 是自由軟體，依「現狀」提供，不附帶任何明示或默示的擔保，詳見 GNU 通用公共授權條款第 3 版第 15 條和第 16 條。對於因使用 ROME VI 或其管理的任何專案而產生的任何損害或損失，其作者和貢獻者概不負責。",
+          "affiliation": "<b>無隸屬關係。</b>ROME VI 和 VIPortLive 團隊與 Rockstar Games、Take-Two Interactive 或任何其他遊戲發行商或開發商（包括這些社群專案所針對遊戲的發行商）均無隸屬關係，未獲其認可，也與其沒有任何關聯。遊戲標題、名稱和商標歸其所有者所有。專案名稱和說明歸其作者所有。",
+          "licence": "<b>授權與分支。</b>ROME VI 採用 GNU 通用公共授權條款第 3 版或更新版本授權（見 LICENSE）。你可以依該授權建立分支、修改並重新散布它。你散布的任何版本都必須繼續採用 GPL、附上原始碼、保留著作權和授權聲明、註明作者，並說明你做了哪些變更。ROME VI 是 Mandyhub 的分支，並保留了 Mandyhub 的著作權聲明和致謝。",
+          "takedowns": "<b>下架。</b>專案被下架時，VIPortLive 會加以標示，ROME VI 預設會將其隱藏。玩家可以選擇顯示它，但此時它只會開啟 VIPortLive 上的頁面，無法從啟動器安裝或更新。玩家先前已安裝的副本會保留在其電腦上：仍會列出並可以執行，啟動器也不再檢查其程式碼庫是否有更新，或從該程式碼庫取得內容。ROME VI 不託管任何專案的程式碼，因此下架要求應寄給存放該程式碼的託管服務；若要從清單中移除，則應寄給 VIPortLive。",
+          "data": "<b>你的資料。</b>設定、存檔和專案都儲存在你的電腦上，位於 README 列出的資料夾中。ROME VI 不會將任何個人資料傳送到任何地方。它的「回報問題」按鈕會在你的電腦上產生文字，並為你開啟 GitHub issue 頁面；是否送出由你決定，你也可以先閱讀內容。在你看到報告之前，其中的名稱和你的資料夾就已移除。"
         },
-        "closing": "使用 LeonidaMP 即表示你確認已閱讀並同意本聲明。",
+        "closing": "使用 ROME VI 即表示你確認已閱讀並同意本聲明。",
         "translationNote": "本譯文僅供參考；如與英文版聲明有出入，以英文版為準。",
         "agree": "我了解並同意",
         "quit": "結束"
@@ -746,12 +746,12 @@
         "accept": "我了解，並願意為這項操作在我的電腦上造成的影響負責。",
         "importRepo": {
           "title": "匯入這個專案之前",
-          "body": "匯入儲存庫會下載它的程式碼，並在這台電腦上執行。它的建置指令碼和建置出的程式能讀取和變更你有權存取的檔案、使用網路，以及使用你的顯示卡。LeonidaMP 會檢查儲存庫的遊戲檔案和已驗證專案清單，但無法讓來路不明的程式碼變得安全。請只匯入你信任的儲存庫，可以的話也請先看過程式碼。",
+          "body": "匯入儲存庫會下載它的程式碼，並在這台電腦上執行。它的建置指令碼和建置出的程式能讀取和變更你有權存取的檔案、使用網路，以及使用你的顯示卡。ROME VI 會檢查儲存庫的遊戲檔案和已驗證專案清單，但無法讓來路不明的程式碼變得安全。請只匯入你信任的儲存庫，可以的話也請先看過程式碼。",
           "risks": {
             "build": "它會執行建置指令碼並編譯程式碼。",
             "download": "它可能會下載更多程式碼和工具。",
             "write": "它能寫入你的使用者帳戶可以寫入的資料夾。",
-            "saves": "LeonidaMP 保管的存檔是分開存放的，匯入不會動到它們，但專案本身的程式碼可能會。"
+            "saves": "ROME VI 保管的存檔是分開存放的，匯入不會動到它們，但專案本身的程式碼可能會。"
           }
         },
         "agentAccess": {
@@ -870,9 +870,9 @@
         "subtitle": "模組：{preset} · {count}",
         "signInTitle": "登入後即可帶模組遊玩",
         "signInBody": "{build} 使用「{preset}」預設執行。請登入 Vice Mods VI，然後再次點選「開始遊戲」。",
-        "alwaysAllow": "Vice Mods VI 在啟動來自 LeonidaMP 的版本前會先詢問。若要略過，請在 Vice Mods VI › 設定 › 遊戲安裝中開啟「一律允許來自 LeonidaMP」。",
-        "ownSavesOneDrive": "帶模組遊玩會使用獨立的存檔，因為 LeonidaMP 的資料夾位於 OneDrive 中。",
-        "ownSavesLink": "帶模組遊玩會使用獨立的存檔，因為 LeonidaMP 的資料夾經過了資料夾連結。",
+        "alwaysAllow": "Vice Mods VI 在啟動來自 ROME VI 的版本前會先詢問。若要略過，請在 Vice Mods VI › 設定 › 遊戲安裝中開啟「一律允許來自 ROME VI」。",
+        "ownSavesOneDrive": "帶模組遊玩會使用獨立的存檔，因為 ROME VI 的資料夾位於 OneDrive 中。",
+        "ownSavesLink": "帶模組遊玩會使用獨立的存檔，因為 ROME VI 的資料夾經過了資料夾連結。",
         "setup": {
           "title": "用模組玩你的版本",
           "body": "在 Vice Mods VI 中挑選模組並儲存為預設，然後在這裡選擇每個版本使用的預設。",
@@ -893,8 +893,8 @@
         },
         "confirm": {
           "title": "要安裝 Vice Mods VI 嗎？",
-          "body": "LeonidaMP 會從 vicemods6.com 下載 Vice Mods VI {version} 安裝程式（{size}），以 Vice Mods 公布的 SHA-256 總和檢查碼檢查後再啟動。",
-          "note": "Vice Mods VI 由 Vice Mods 製作，而不是 LeonidaMP。它的安裝程式沒有簽章，因此 Windows 可能會在執行前發出警告。",
+          "body": "ROME VI 會從 vicemods6.com 下載 Vice Mods VI {version} 安裝程式（{size}），以 Vice Mods 公布的 SHA-256 總和檢查碼檢查後再啟動。",
+          "note": "Vice Mods VI 由 Vice Mods 製作，而不是 ROME VI。它的安裝程式沒有簽章，因此 Windows 可能會在執行前發出警告。",
           "install": "下載並安裝",
           "page": "改為開啟下載頁面"
         }
@@ -902,7 +902,7 @@
       "listError": {
         "source": "activity.wtf · 專案清單",
         "title": "無法取得專案清單",
-        "body": "LeonidaMP 會從 activity.wtf 讀取社群建置版本的清單。請檢查網路連線，然後再試一次。"
+        "body": "ROME VI 會從 activity.wtf 讀取社群建置版本的清單。請檢查網路連線，然後再試一次。"
       },
       "loading": "正在載入專案庫",
       "badges": {
@@ -989,7 +989,7 @@
       "fix": "修復並驗證",
       "updateDialog": {
         "title": "要更新這個專案嗎？",
-        "description": "更新會取代這個建置版本。上一個建置版本會保留，可以還原一次，但專案的原始碼會被取代。更新前，專案資料夾中未提交的變更會存成修補檔，放在 LeonidaMP 的 patches 資料夾。建置需要幾分鐘。你的存檔不受影響。",
+        "description": "更新會取代這個建置版本。上一個建置版本會保留，可以還原一次，但專案的原始碼會被取代。更新前，專案資料夾中未提交的變更會存成修補檔，放在 ROME VI 的 patches 資料夾。建置需要幾分鐘。你的存檔不受影響。",
         "dontShow": "不再顯示"
       },
       "tabs": {
@@ -1043,7 +1043,7 @@
           "error": "無法載入變更。請在 15 分鐘後重試。"
         },
         "versionHidden": "已隱藏版本",
-        "linkWarning": "這個儲存庫是你透過連結新增的。LeonidaMP 會在你的電腦上下載、建置並執行它的程式碼，所以請只保留你信任的人的儲存庫。",
+        "linkWarning": "這個儲存庫是你透過連結新增的。ROME VI 會在你的電腦上下載、建置並執行它的程式碼，所以請只保留你信任的人的儲存庫。",
         "about": "簡介",
         "descriptionHidden": "已隱藏專案說明。",
         "aboutZip": "你從 ZIP 匯入的預先建置版本。",
@@ -1259,7 +1259,7 @@
         "fits": "適用於這個建置版本：它的歷史記錄包含 {base}。",
         "notFit": "不適用於這個建置版本：修補程式以 {base} 為基準製作，而這個建置版本的歷史記錄中沒有它，因此無法套用。<link>如何移植</link>",
         "notFitNoGuide": "不適用於這個建置版本：修補程式以 {base} 為基準製作，而這個建置版本的歷史記錄中沒有它，因此無法套用。",
-        "on": "已開啟：專案目前在 leonidamp/{id} 分支上。",
+        "on": "已開啟：專案目前在 romevi/{id} 分支上。",
         "switches": "會設定的開關",
         "viewSource": "檢視原始碼",
         "confirmTitle": "要開啟 {name} 嗎？",
@@ -1439,7 +1439,7 @@
       },
       "pick": "選擇 Xbox 存檔資料夾",
       "title": "從 Xbox 存檔資料夾匯入",
-      "description": "選擇要複製到這個建置版本存檔的欄位。LeonidaMP 只會讀取你選的資料夾，不會下載或解密任何東西。",
+      "description": "選擇要複製到這個建置版本存檔的欄位。ROME VI 只會讀取你選的資料夾，不會下載或解密任何東西。",
       "reading": "正在讀取資料夾",
       "empty": "這個資料夾沒有可以匯入的欄位。",
       "slots": "存檔欄位",
@@ -1455,7 +1455,7 @@
       "choose": {
         "other": "匯入 {count} 個欄位"
       },
-      "confirm": "LeonidaMP 會先把這個建置版本目前的存檔保留為備份「{backup}」。你隨時可以從「備份」還原。",
+      "confirm": "ROME VI 會先把這個建置版本目前的存檔保留為備份「{backup}」。你隨時可以從「備份」還原。",
       "confirmNone": "這個建置版本還沒有存檔，所以不需要備份。",
       "replacing": {
         "other": "{count} 個同名欄位會被取代。"
@@ -1474,7 +1474,7 @@
       },
       "transfer": {
         "title": "從其他啟動器匯入",
-        "description": "把其他啟動器保存的存檔複製到這個建置版本的存檔。LeonidaMP 只會讀取該啟動器的資料夾，絕不會修改它。",
+        "description": "把其他啟動器保存的存檔複製到這個建置版本的存檔。ROME VI 只會讀取該啟動器的資料夾，絕不會修改它。",
         "sources": "有存檔的啟動器",
         "kinds": {
           "larp": "larp",
@@ -1505,7 +1505,7 @@
       "slotList": {
         "open": "欄位",
         "title": "這個存檔的欄位",
-        "description": "遊戲列出的存檔。重新命名只會改變遊戲顯示的名稱。LeonidaMP 會先備份這個建置版本的存檔。",
+        "description": "遊戲列出的存檔。重新命名只會改變遊戲顯示的名稱。ROME VI 會先備份這個建置版本的存檔。",
         "empty": "還沒有欄位。遊戲存檔後就會顯示在這裡。",
         "rename": "重新命名",
         "name": "欄位名稱",
@@ -1518,7 +1518,7 @@
       "backups": {
         "title": "存檔備份",
         "description": "這個建置版本的存檔在被匯入或還原取代前所保留的副本。",
-        "empty": "還沒有備份。在任何東西取代這個建置版本的存檔前，LeonidaMP 都會先備份一份。",
+        "empty": "還沒有備份。在任何東西取代這個建置版本的存檔前，ROME VI 都會先備份一份。",
         "confirm": "要把「{name}」還原為這個建置版本的存檔嗎？你目前的存檔會先保留為備份。",
         "restored": "已還原備份"
       }
@@ -1550,7 +1550,7 @@
         "showShots": "顯示 {count} 張截圖",
         "hideShots": "隱藏截圖",
         "shuffle": "每次啟動時隨機切換",
-        "shuffleHint": "每次 LeonidaMP 啟動時隨機挑選其中一張。",
+        "shuffleHint": "每次 ROME VI 啟動時隨機挑選其中一張。",
         "shuffleLabel": "每次啟動時隨機切換專案庫背景",
         "title": "外觀",
         "description": "預設為深色。你可以自訂最多三種外觀，並用代碼分享給別人。你的外觀會保存在這台電腦上。",
@@ -1588,7 +1588,7 @@
         "importHint": "貼上別人傳給你的分享代碼。",
         "importButton": "匯入",
         "imported": "已新增「{name}」。",
-        "importBad": "這不是 LeonidaMP 的外觀代碼。",
+        "importBad": "這不是 ROME VI 的外觀代碼。",
         "importFull": "你已有三種自訂外觀。請先刪除一種。"
       },
       "language": {
@@ -1606,7 +1606,7 @@
       },
       "gameFiles": {
         "title": "遊戲檔案",
-        "description": "放有 game_scarlett_master.exe 的資料夾，來自你自己擁有的遊戲。LeonidaMP 從不下載遊戲檔案。",
+        "description": "放有 game_scarlett_master.exe 的資料夾，來自你自己擁有的遊戲。ROME VI 從不下載遊戲檔案。",
         "folder": "資料夾",
         "placeholder": "貼上資料夾路徑",
         "label": "遊戲資料夾",
@@ -1762,20 +1762,20 @@
           "kit": "代理工具包",
           "kitHint": "代理工具、MCP 伺服器、CLI 和指南，保持最新。",
           "connect": "連接代理",
-          "connectHint": "複製將 LeonidaMP 的工具加入代理的命令。請在終端機中執行。",
+          "connectHint": "複製將 ROME VI 的工具加入代理的命令。請在終端機中執行。",
           "copyClaude": "Claude Code",
           "copyCodex": "Codex",
           "copyJson": "MCP JSON",
           "copied": "已複製",
           "skill": "Claude Code 技能",
-          "skillHint": "讓 Claude Code 了解啟動器的工具、安全規則，以及如何偵錯建置。安裝會把它複製到你主資料夾中的 .claude/skills/leonidamp 資料夾，只取代這個資料夾。",
+          "skillHint": "讓 Claude Code 了解啟動器的工具、安全規則，以及如何偵錯建置。安裝會把它複製到你主資料夾中的 .claude/skills/romevi 資料夾，只取代這個資料夾。",
           "installSkill": "安裝技能",
           "skillInstalled": "技能已安裝到 {path}。Claude Code 會從下一次工作階段開始使用它。"
         },
         "runner": {
           "title": "代理執行器",
           "on": "從這裡執行代理",
-          "onHint": "描述某個專案的問題，代理會使用 LeonidaMP 的工具在該專案的複本中處理它。每個會變更內容的步驟都會在這裡等你核准。",
+          "onHint": "描述某個專案的問題，代理會使用 ROME VI 的工具在該專案的複本中處理它。每個會變更內容的步驟都會在這裡等你核准。",
           "needsAccess": "請先在「AI 代理」中開啟「讓 AI 代理變更建置」。",
           "agent": "代理",
           "agentHint": "這台電腦上安裝的命令列代理。代理會使用它自己的帳戶和登入。",
@@ -1840,7 +1840,7 @@
           "error": "錯誤",
           "row": "{scenario}，{when}",
           "folder": "結果資料夾",
-          "folderHint": "每次執行的結果會以 JSON 儲存，每個專案保留最新的 50 份。你自己的情境可以放在啟動器資料夾中的 harness 資料夾，或專案中的 .leonidamp/harness.json。",
+          "folderHint": "每次執行的結果會以 JSON 儲存，每個專案保留最新的 50 份。你自己的情境可以放在啟動器資料夾中的 harness 資料夾，或專案中的 .romevi/harness.json。",
           "skipped": "已略過：{problem}",
           "scenarios": {
             "boot": "60 秒後仍在執行，沒有當機。",
@@ -1971,14 +1971,14 @@
         "license": "以 GNU 通用公共授權條款第 3 版或更新版本釋出的自由軟體。原版由 ellion369 重新設計；存檔選擇器、檢查點、預設組合和建置追蹤由 TheGameOnAddict 製作。",
         "source": "原始碼",
         "legal": "法律聲明",
-        "legalHint": "遊戲需由你自行提供，你也要為自己安裝、建置和執行的內容負責。LeonidaMP 只負責管理專案。",
-        "support": "支持 LeonidaMP",
-        "supportHint": "我是一名手頭拮据的大學生，利用課餘時間免費開發 LeonidaMP。如果它對你有幫助，一美元就夠了。"
+        "legalHint": "遊戲需由你自行提供，你也要為自己安裝、建置和執行的內容負責。ROME VI 只負責管理專案。",
+        "support": "支持 ROME VI",
+        "supportHint": "我是一名手頭拮据的大學生，利用課餘時間免費開發 ROME VI。如果它對你有幫助，一美元就夠了。"
       },
       "disk": {
         "title": "磁碟空間",
-        "description": "LeonidaMP 在這台電腦上保存的內容，由大到小排列。尚未安裝的專案不佔空間，不會列出。存檔一律保留。清除著色器快取後，下次開始遊戲時會因為重建快取而變慢。",
-        "total": "LeonidaMP 共使用 {size}",
+        "description": "ROME VI 在這台電腦上保存的內容，由大到小排列。尚未安裝的專案不佔空間，不會列出。存檔一律保留。清除著色器快取後，下次開始遊戲時會因為重建快取而變慢。",
+        "total": "ROME VI 共使用 {size}",
         "measuring": "計算中…",
         "free": "磁碟剩餘 {free}。",
         "freeable": "清除上一個建置版本和著色器快取可釋放 {size}。",
@@ -2048,7 +2048,7 @@
         "vram": "顯示記憶體（GB）"
       },
       "support": {
-        "title": "喜歡 LeonidaMP 嗎？",
+        "title": "喜歡 ROME VI 嗎？",
         "open": "請我喝杯咖啡",
         "never": "不再顯示"
       },
@@ -2116,7 +2116,7 @@
         "restore": "向下還原"
       },
       "update": {
-        "out": "LeonidaMP {tag} 已推出",
+        "out": "ROME VI {tag} 已推出",
         "outHint": "可以現在更新，或稍後從側邊欄更新。",
         "notes": "版本資訊",
         "downloading": "正在下載 {tag}",
@@ -2190,7 +2190,7 @@
     "VIPortLive team": "VIPortLive 團隊",
     "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "請用系統的套件管理員安裝 Git 和 C 編譯器，然後再按「修復並驗證」：Debian 和 Ubuntu 上執行 `sudo apt install git build-essential curl`，Fedora 上執行 `sudo dnf install git gcc curl`，Arch 上執行 `sudo pacman -S git base-devel curl`。",
     "No project was chosen.": "沒有選擇任何專案。",
-    "It is not installed by LeonidaMP.": "它不是由 LeonidaMP 安裝的。",
+    "It is not installed by ROME VI.": "它不是由 ROME VI 安裝的。",
     "There is no update for it.": "它沒有可用的更新。",
     "It has no shaders to warm up.": "它沒有需要預熱的著色器。",
     "It is already installed.": "它已經安裝。",
@@ -2397,7 +2397,7 @@
     "Install the project first.": "請先安裝專案。",
     "Memory stack": "記憶體精簡修補",
     "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.": "降低顯示記憶體與私有記憶體用量，畫面完全不變。在作者的 RTX 5080 16 GB 上：顯示記憶體約從 12.6 GB 降到 8.55 GB，私有提交約從 26 GB 降到約 20.5 GB。",
-    "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "開啟後，記憶體精簡修補程式會提交到這個專案的 leonidamp/memory-stack 分支，並把專案切換到該分支。只有接近修補程式基準（e94251a）的專案才能套用。差異更大的分支無法套用這些修補程式：啟動器會說明原因，且不做任何變更。開啟後第一次執行會重新產生著色器（會有幾分鐘缺少畫面）。關閉後會回到專案原本的分支。",
+    "Turning this on commits the memory stack's patches to a romevi/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "開啟後，記憶體精簡修補程式會提交到這個專案的 romevi/memory-stack 分支，並把專案切換到該分支。只有接近修補程式基準（e94251a）的專案才能套用。差異更大的分支無法套用這些修補程式：啟動器會說明原因，且不做任何變更。開啟後第一次執行會重新產生著色器（會有幾分鐘缺少畫面）。關閉後會回到專案原本的分支。",
     "Mods are loaded on Windows only: this PC has no mods folder.": "模組只能在 Windows 上載入：這台電腦沒有模組資料夾。",
     "{file} is not the name of a mod DLL.": "{file} 不是模組 DLL 的名稱。",
     "The mod {file} is not in the mods folder.": "模組 {file} 不在模組資料夾中。",
@@ -2516,7 +2516,7 @@
     "Choose a folder, not a link or a file.": "請選擇資料夾，不要選捷徑或檔案。",
     "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "這個資料夾中找不到 Xbox 存檔。請選擇含有 containers.index 的資料夾。",
     "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "這個資料夾含有多個 Xbox 設定檔的存檔。請選擇其中一個資料夾。",
-    "This Xbox save folder uses a format LeonidaMP can't read.": "這個 Xbox 存檔資料夾的格式 LeonidaMP 無法讀取。",
+    "This Xbox save folder uses a format ROME VI can't read.": "這個 Xbox 存檔資料夾的格式 ROME VI 無法讀取。",
     "The Xbox save folder changed while it was being read.": "讀取時 Xbox 存檔資料夾有變動。",
     "The save backups folder is redirected.": "存檔備份資料夾被重新導向。",
     "This save backup is missing.": "找不到這個存檔備份。",
@@ -2622,8 +2622,8 @@
     "Updating the build found on this PC": "正在更新在這台電腦上找到的版本",
     "Its latest release has no download for this PC, so the build found on this PC was not updated.": "其最新發行沒有適用於這台電腦的下載，因此未更新在這台電腦上找到的版本。",
     "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "其最新發行不是 ZIP，無法解壓覆蓋在這台電腦上找到的版本。請改從發行頁面下載。",
-    "The save is outside LeonidaMP’s workspace.": "這個存檔不在 LeonidaMP 的安裝資料夾內。",
-    "This is not a LeonidaMP save folder.": "這不是 LeonidaMP 的存檔資料夾。",
+    "The save is outside ROME VI’s workspace.": "這個存檔不在 ROME VI 的安裝資料夾內。",
+    "This is not a ROME VI save folder.": "這不是 ROME VI 的存檔資料夾。",
     "The deleted saves folder is redirected.": "已刪除存檔的資料夾被重新導向到其他位置。",
     "Unsupported entry in save folder": "存檔資料夾中有不支援的項目",
     "The selected save is empty or missing": "選取的存檔是空的或已不存在",
@@ -2665,7 +2665,7 @@
     "The download did not match GitHub’s size and SHA-256 checksum.": "下載的檔案與 GitHub 提供的大小和 SHA-256 校驗碼不符。",
     "Could not open the downloaded update: {error}": "無法開啟下載的更新：{error}",
     "The downloaded update changed on disk. Check for updates and download it again.": "下載的更新在磁碟上被變更了。請檢查更新並重新下載。",
-    "Could not stage the update beside LeonidaMP: {error}": "無法在 LeonidaMP 旁準備更新：{error}",
+    "Could not stage the update beside ROME VI: {error}": "無法在 ROME VI 旁準備更新：{error}",
     "Could not save the staged update: {error}": "無法儲存準備好的更新：{error}",
     "Could not remove the previous update backup: {error}": "無法移除上次更新的備份：{error}",
     "Could not move the running launcher aside: {error}": "無法移開執行中的啟動器：{error}",

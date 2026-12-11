@@ -23,7 +23,7 @@ export type Dialog =
   | null
 
 /** Whether the library panel is folded to its icons; remembered on this PC. */
-const COLLAPSED = "leonidamp.sidebar-collapsed"
+const COLLAPSED = "romevi.sidebar-collapsed"
 /** How many lines each job's log has: "" for the launcher's job, else a project's repo for its build. */
 export type LogLengths = Record<string, number>
 

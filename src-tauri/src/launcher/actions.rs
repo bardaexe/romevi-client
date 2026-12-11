@@ -198,7 +198,7 @@ pub(crate) enum Action {
         id: String,
     },
     /// Settings › Developer › AI agents: copies the agent kit's Claude Code skill to
-    /// `~/.claude/skills/leonidamp` (dev_kit.rs). Only in Developer mode. Returns the folder.
+    /// `~/.claude/skills/romevi` (dev_kit.rs). Only in Developer mode. Returns the folder.
     InstallAgentSkill,
     /// Settings › Developer › Agent runner (agent_runner.rs): its switch, and which agent runs.
     SetAgentRunner {
@@ -972,8 +972,8 @@ impl App {
             Action::SetAgentAccess { enabled } => {
                 // Agents live in Developer mode: letting them in turns it on.
                 if enabled {
-                    if !crate::leonida::channels::developer_role() {
-                        return Err(crate::leonida::channels::NEEDS_ROLE.into());
+                    if !crate::romevi::channels::developer_role() {
+                        return Err(crate::romevi::channels::NEEDS_ROLE.into());
                     }
                     self.saved.developer_mode = true;
                 }
@@ -1161,8 +1161,8 @@ impl App {
                 diagnostics_builds,
             } => {
                 if let Some(on) = developer_mode {
-                    if on && !crate::leonida::channels::developer_role() {
-                        return Err(crate::leonida::channels::NEEDS_ROLE.into());
+                    if on && !crate::romevi::channels::developer_role() {
+                        return Err(crate::romevi::channels::NEEDS_ROLE.into());
                     }
                     // The Dev channel comes and goes with it.
                     let listed = self.saved.developer();

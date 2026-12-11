@@ -1,11 +1,11 @@
-//! The library: LeonidaMP's build channels, one entry each, as `leonida://<channel>`. Nothing
+//! The library: ROME VI's build channels, one entry each, as `romevi://<channel>`. Nothing
 //! else is listed. Dev is listed only in Developer mode, which needs the developer role.
 
 use super::feed::{self, Channel, Product};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A channel's id in the library, where other launchers had a repo.
-pub(crate) const SCHEME: &str = "leonida://";
+pub(crate) const SCHEME: &str = "romevi://";
 
 /// Whether the signed-in account has the developer role. Developer mode (and with it the Dev
 /// channel, Mods, Network and the build tools) can only be turned on while it does. Nothing sets
@@ -19,7 +19,7 @@ pub(crate) fn developer_role() -> bool {
 
 /// The message when Developer mode is asked for without the role.
 pub(crate) const NEEDS_ROLE: &str =
-    msg_str!("Developer mode needs a LeonidaMP account with the developer role.");
+    msg_str!("Developer mode needs a ROME VI account with the developer role.");
 
 pub(crate) fn repo(channel: Channel) -> String {
     format!("{SCHEME}{}", channel.id())
@@ -93,8 +93,8 @@ mod tests {
         for channel in Channel::ALL {
             assert_eq!(of(&repo(channel)), Some(channel));
         }
-        assert_eq!(repo(Channel::Beta), "leonida://beta");
-        assert_eq!(of("leonida://nightly"), None);
+        assert_eq!(repo(Channel::Beta), "romevi://beta");
+        assert_eq!(of("romevi://nightly"), None);
         assert_eq!(of("owner/release"), None);
     }
 }

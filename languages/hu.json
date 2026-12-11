@@ -1,5 +1,5 @@
 {
-  "format": "leonida-language",
+  "format": "romevi-language",
   "version": 1,
   "tag": "hu",
   "name": "Magyar",
@@ -132,7 +132,7 @@
       },
       "settings": {
         "neverAsk": "Soha ne kérdezze, megosztom-e a játékmeneteket",
-        "neverAskHint": "Egy játékmenet végén a LeonidaMP megkérdezheti, megosztod-e. A megosztás mindig a te kattintásod egy játékmenet jelentésén; magától semmi nem megy el."
+        "neverAskHint": "Egy játékmenet végén a ROME VI megkérdezheti, megosztod-e. A megosztás mindig a te kattintásod egy játékmenet jelentésén; magától semmi nem megy el."
       },
       "community": {
         "title": "Játékosok a tiédhez hasonló kártyával",
@@ -229,10 +229,10 @@
     "dialogs": {
       "found": {
         "tab": "Ezen a gépen",
-        "hint": "Válassz egy mappát a már meglévő buildjeiddel, például a Letöltéseket. A LeonidaMP két mappányi mélységben keresi a listája projektjeinek buildjeit, és ott használja őket, ahol vannak: semmi sem lesz másolva vagy áthelyezve.",
+        "hint": "Válassz egy mappát a már meglévő buildjeiddel, például a Letöltéseket. A ROME VI két mappányi mélységben keresi a listája projektjeinek buildjeit, és ott használja őket, ahol vannak: semmi sem lesz másolva vagy áthelyezve.",
         "scanning": "Buildek keresése…",
         "none": "Ebben a mappában nincs build a lista projektjeiből.",
-        "inPlace": "A bejelölt buildek ott maradnak, ahol vannak. Ha később eltávolítasz egyet, csak a LeonidaMPből tűnik el; a mappa megmarad.",
+        "inPlace": "A bejelölt buildek ott maradnak, ahol vannak. Ha később eltávolítasz egyet, csak a ROME VIből tűnik el; a mappa megmarad.",
         "checkout": "Git checkout, még nincs lefordítva",
         "checkoutBuilt": "Git checkout a buildjével",
         "program": "Programmappa",
@@ -263,7 +263,7 @@
         "pickZip": "Programverzió importálása ZIP-fájlból",
         "hosts": "Git-tároló (GitHub, GitLab, Codeberg, Gitea vagy saját szerver), vagy nyilvános letöltés: ZIP, program vagy telepítő, GitHub-kiadás, Google Drive, Dropbox vagy letöltési manifest.",
         "zipHint": "A ZIP-fájl egy Windows-programot és annak fájljait tartalmazza. A VIctory-verziók (victory.exe) a játékfájljaiddal indulnak, a többi program önállóan.",
-        "trust": "A LeonidaMP a gépeden fordítja le és futtatja a kódot. Csak megbízható szerzőtől adj hozzá projektet, mert léteznek kártevőt terjesztő hamis tárolók.",
+        "trust": "A ROME VI a gépeden fordítja le és futtatja a kódot. Csak megbízható szerzőtől adj hozzá projektet, mert léteznek kártevőt terjesztő hamis tárolók.",
         "checking": "A hivatkozás vizsgálata…",
         "download": "Letöltés és hozzáadás",
         "downloading": "{name} letöltése",
@@ -319,7 +319,7 @@
         "remove": "{name} levétele a listáról",
         "back": "Vissza",
         "trust": {
-          "body": "Ezek közül néhány még sosem volt telepítve. A telepítés letölti mindegyik forráskódját, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A LeonidaMP egyetlen projektet sem ellenőriz és nem vállal értük felelősséget.",
+          "body": "Ezek közül néhány még sosem volt telepítve. A telepítés letölti mindegyik forráskódját, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A ROME VI egyetlen projektet sem ellenőriz és nem vállal értük felelősséget.",
           "accept": "Megbízom ezeknek a projekteknek a szerzőiben, és le akarom fordítani és futtatni a kódjukat."
         }
       },
@@ -336,15 +336,15 @@
         "titlePlay": "Előkészületek a játékhoz",
         "titleInstall": "Előkészületek a telepítéshez",
         "ready": "Minden készen áll.",
-        "needed": "Előbb még néhány dologra szükség van. A legtöbbet a LeonidaMP be tudja állítani.",
+        "needed": "Előbb még néhány dologra szükség van. A legtöbbet a ROME VI be tudja állítani.",
         "notNow": "Most nem",
         "tools": {
           "title": "Fordítóeszközök",
           "checking": "A Git, a Rust és a C++ fordítóeszközök ellenőrzése…",
           "ready": "A Git, a Rust és a C++ fordítóeszközök készen állnak.",
           "missing": "Hiányzó eszközök: {tools}. A telepítés a winget segítségével történik. A Windows engedélyt kér hozzá.",
-          "missingMac": "Hiányzó eszközök: {tools}. A LeonidaMP telepíti az Xcode Command Line Tools csomagot és a Rustot (rustup).",
-          "missingLinux": "Hiányzó eszközök: {tools}. A LeonidaMP rustuppal állítja be a Rustot; a Git és a C fordító a rendszer csomagkezelőjéből jön.",
+          "missingMac": "Hiányzó eszközök: {tools}. A ROME VI telepíti az Xcode Command Line Tools csomagot és a Rustot (rustup).",
+          "missingLinux": "Hiányzó eszközök: {tools}. A ROME VI rustuppal állítja be a Rustot; a Git és a C fordító a rendszer csomagkezelőjéből jön.",
           "installing": "Telepítés folyamatban"
         },
         "files": {
@@ -358,7 +358,7 @@
       },
       "presets": {
         "title": "Hogyan induljon a játék?",
-        "description": "A LeonidaMP megjegyzi a választásodat ehhez a projekthez.",
+        "description": "A ROME VI megjegyzi a választásodat ehhez a projekthez.",
         "current": "Jelenlegi beállítások",
         "currentDetail": "A projekt jelenlegi indítási argumentumainak és kapcsolóinak megtartása."
       },
@@ -388,7 +388,7 @@
         "checkpointExample": "pl. Intro kesz",
         "checkpointRule": "Legfeljebb 60 karakter: ékezet nélküli latin betűk, számok, szóközök, kötőjelek és aláhúzásjelek.",
         "saveCheckpoint": "Ellenőrzőpont mentése",
-        "confirmDelete": "Törlöd ezt a mentést: „{name}”? A fájlok a LeonidaMP deleted-saves mappájába kerülnek.",
+        "confirmDelete": "Törlöd ezt a mentést: „{name}”? A fájlok a ROME VI deleted-saves mappájába kerülnek.",
         "deleteSave": "Mentés törlése",
         "keep": "Megtartás",
         "deleted": "Áthelyezve a deleted-saves mappába",
@@ -402,13 +402,13 @@
       },
       "trust": {
         "title": "Megbízol ebben a projektben?",
-        "body": "A telepítés letölti a projekt forráskódját innen: {source}, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A LeonidaMP egyetlen projektet sem ellenőriz, és egyikért sem vállal felelősséget.",
+        "body": "A telepítés letölti a projekt forráskódját innen: {source}, lefordítja, és a fiókod jogosultságaival futtatja a gépeden. A ROME VI egyetlen projektet sem ellenőriz, és egyikért sem vállal felelősséget.",
         "openSource": "Forráskód megnyitása",
         "before": "Telepítés előtt",
         "points": {
           "check": "Győződj meg róla, hogy ez a kívánt projekt: vesd össze a szerzőt és a linket azzal, ahol bejelentették.",
           "changes": "A szerző bármikor módosíthatja a kódot, és minden frissítés behozza ezeket a változásokat. Ami ma megbízható, holnap megváltozhat.",
-          "fixes": "Soha ne futtass hozzászólásokban vagy issue-kban „javításként” közzétett programot vagy ZIP-et. A LeonidaMP forráskódból fordít, és soha nincs rá szüksége.",
+          "fixes": "Soha ne futtass hozzászólásokban vagy issue-kban „javításként” közzétett programot vagy ZIP-et. A ROME VI forráskódból fordít, és soha nincs rá szüksége.",
           "unsure": "Ha bizonytalan vagy, olvasd el a kódot, vagy várd meg mások visszajelzéseit a telepítés előtt."
         },
         "accept": "Megbízom a projekt szerzőjében, és le akarom fordítani és futtatni a kódját."
@@ -730,18 +730,18 @@
     "legal": {
       "notice": {
         "title": "Mielőtt elkezded",
-        "intro": "A LeonidaMP projektkezelő. Egy helyen gyűjti a közösségi projekteket, és elvégzi helyetted a letöltésüket, fordításukat és indításukat. A feladata erre korlátozódik.",
+        "intro": "A ROME VI projektkezelő. Egy helyen gyűjti a közösségi projekteket, és elvégzi helyetted a letöltésüket, fordításukat és indításukat. A feladata erre korlátozódik.",
         "points": {
-          "game": "<b>A játékról neked kell gondoskodnod.</b> A LeonidaMP semmilyen játékot, játékverziót, futtatható játékprogramot, játékfájlt vagy más, szerzői jogi védelem alatt álló játéktartalmat nem tartalmaz, nem tölt le, nem tárol és nem terjeszt. Kizárólag olyan játékpéldánnyal működik, amely a tulajdonodban van, és amelyet a saját gépeden lévő mappából te biztosítasz. Enélkül az adott játékot igénylő projektek nem futtathatók.",
-          "responsibility": "<b>A következményekért te felelsz.</b> A kezelt projektek mások által készített, külső szoftverek. A LeonidaMP a kérésedre letölti a forráskódjukat onnan, ahol a szerzőik közzéteszik, majd lefordítja és futtatja a gépeden. A projekteket nem vizsgálja felül, nem tanúsítja őket és nem vállal értük garanciát. Kizárólag te döntöd el, mit adsz hozzá, telepítesz, fordítasz le és futtatsz. Ezért és az ebből eredő következményekért egyedül te felelsz, beleértve a gépedet, az adataidat, a fiókjaidat és a mások jogait érintő következményeket is. Neked kell gondoskodnod arról is, hogy jogosult legyél a megadott játékfájlok használatára, és betartsd a rád vonatkozó jogszabályokat, licenceket és feltételeket.",
-          "code": "<b>Kód futtatása.</b> A projekt fordításakor lefutnak a fordítási parancsfájljai, és a forráskódból program készül. A projekt indításakor ez a program fut. Mindkét művelet során olvashatók és módosíthatók a számodra hozzáférhető fájlok, és használható a hálózat és a hardvered. A LeonidaMP az első tároló vagy ZIP-fájl importálása előtt, frissítés előtt és az MI-ügynökök műveleteinek engedélyezése előtt jeleníti meg ezeket a figyelmeztetéseket. A figyelmeztetés elfogadásáról te döntesz, és ezért te felelsz.",
-          "warranty": "<b>A garancia kizárása.</b> A LeonidaMP szabad szoftver, amely a GNU General Public License 3. verziójának 15. és 16. szakasza szerint „adott állapotban”, minden kifejezett vagy hallgatólagos garancia nélkül áll rendelkezésre. A szerzők és a közreműködők nem felelnek a LeonidaMP vagy az általa kezelt projektek használatából eredő károkért vagy veszteségekért.",
-          "affiliation": "<b>Független projekt.</b> A LeonidaMP és a VIPortLive csapata sem a Rockstar Games, sem a Take-Two Interactive, sem más játékkiadó vagy játékfejlesztő támogatását nem élvezi, és egyikükkel sem áll kapcsolatban. Ez annak a játéknak a kiadójára is vonatkozik, amelyhez ezek a közösségi projektek készültek. A játékcímek, nevek és védjegyek a jogosultjaikat illetik. A projektnevek és leírások a szerzőikhez tartoznak.",
-          "licence": "<b>Licenc és származékos változatok.</b> A LeonidaMP a GNU General Public License 3. vagy későbbi verziója alatt érhető el (lásd a LICENSE fájlt). A licenc feltételeivel saját változatot készíthetsz, módosíthatod és továbbterjesztheted. Minden általad terjesztett verziónak a GPL hatálya alatt kell maradnia, tartalmaznia kell a forráskódot, meg kell őriznie a szerzői jogi és licencközleményeket, fel kell tüntetnie a szerzőket és az általad végzett módosításokat. A LeonidaMP a Mandyhub származékos változata, és megőrzi annak szerzői jogi közleményeit és a közreműködők névsorát.",
-          "takedowns": "<b>Projektek eltávolítása.</b> Az eltávolított projekteket a VIPortLive megjelöli, a LeonidaMP pedig alapértelmezés szerint elrejti. Megjelenítheted őket, de ekkor a VIPortLive oldala nyílik meg, és a launcherből már nem telepíthetők vagy frissíthetők. A korábban telepített példány a gépeden és a listában marad, és továbbra is játszhatsz vele. A launcher a tárolójában már nem keres frissítést, és nem tölt le belőle. A LeonidaMP nem tárolja a projektek kódját, ezért az eltávolítási kérelmeket a kódot tároló szolgáltatóhoz, a listát érintő kérelmeket pedig a VIPortLive-hoz kell eljuttatni.",
-          "data": "<b>Az adataid.</b> A beállításaid, mentéseid és projektjeid a saját gépeden, a README-ben felsorolt mappákban találhatók. A LeonidaMP sehová nem küld személyes adatokat. A hibajelentés gomb a gépeden összeállítja a szöveget, majd megnyitja a GitHub hibabejelentő oldalát. A jelentést elküldés előtt elolvashatod, és te döntesz a beküldéséről. A jelentésből a nevek és a saját mappáid elérési útjai már a megjelenítés előtt kikerülnek."
+          "game": "<b>A játékról neked kell gondoskodnod.</b> A ROME VI semmilyen játékot, játékverziót, futtatható játékprogramot, játékfájlt vagy más, szerzői jogi védelem alatt álló játéktartalmat nem tartalmaz, nem tölt le, nem tárol és nem terjeszt. Kizárólag olyan játékpéldánnyal működik, amely a tulajdonodban van, és amelyet a saját gépeden lévő mappából te biztosítasz. Enélkül az adott játékot igénylő projektek nem futtathatók.",
+          "responsibility": "<b>A következményekért te felelsz.</b> A kezelt projektek mások által készített, külső szoftverek. A ROME VI a kérésedre letölti a forráskódjukat onnan, ahol a szerzőik közzéteszik, majd lefordítja és futtatja a gépeden. A projekteket nem vizsgálja felül, nem tanúsítja őket és nem vállal értük garanciát. Kizárólag te döntöd el, mit adsz hozzá, telepítesz, fordítasz le és futtatsz. Ezért és az ebből eredő következményekért egyedül te felelsz, beleértve a gépedet, az adataidat, a fiókjaidat és a mások jogait érintő következményeket is. Neked kell gondoskodnod arról is, hogy jogosult legyél a megadott játékfájlok használatára, és betartsd a rád vonatkozó jogszabályokat, licenceket és feltételeket.",
+          "code": "<b>Kód futtatása.</b> A projekt fordításakor lefutnak a fordítási parancsfájljai, és a forráskódból program készül. A projekt indításakor ez a program fut. Mindkét művelet során olvashatók és módosíthatók a számodra hozzáférhető fájlok, és használható a hálózat és a hardvered. A ROME VI az első tároló vagy ZIP-fájl importálása előtt, frissítés előtt és az MI-ügynökök műveleteinek engedélyezése előtt jeleníti meg ezeket a figyelmeztetéseket. A figyelmeztetés elfogadásáról te döntesz, és ezért te felelsz.",
+          "warranty": "<b>A garancia kizárása.</b> A ROME VI szabad szoftver, amely a GNU General Public License 3. verziójának 15. és 16. szakasza szerint „adott állapotban”, minden kifejezett vagy hallgatólagos garancia nélkül áll rendelkezésre. A szerzők és a közreműködők nem felelnek a ROME VI vagy az általa kezelt projektek használatából eredő károkért vagy veszteségekért.",
+          "affiliation": "<b>Független projekt.</b> A ROME VI és a VIPortLive csapata sem a Rockstar Games, sem a Take-Two Interactive, sem más játékkiadó vagy játékfejlesztő támogatását nem élvezi, és egyikükkel sem áll kapcsolatban. Ez annak a játéknak a kiadójára is vonatkozik, amelyhez ezek a közösségi projektek készültek. A játékcímek, nevek és védjegyek a jogosultjaikat illetik. A projektnevek és leírások a szerzőikhez tartoznak.",
+          "licence": "<b>Licenc és származékos változatok.</b> A ROME VI a GNU General Public License 3. vagy későbbi verziója alatt érhető el (lásd a LICENSE fájlt). A licenc feltételeivel saját változatot készíthetsz, módosíthatod és továbbterjesztheted. Minden általad terjesztett verziónak a GPL hatálya alatt kell maradnia, tartalmaznia kell a forráskódot, meg kell őriznie a szerzői jogi és licencközleményeket, fel kell tüntetnie a szerzőket és az általad végzett módosításokat. A ROME VI a Mandyhub származékos változata, és megőrzi annak szerzői jogi közleményeit és a közreműködők névsorát.",
+          "takedowns": "<b>Projektek eltávolítása.</b> Az eltávolított projekteket a VIPortLive megjelöli, a ROME VI pedig alapértelmezés szerint elrejti. Megjelenítheted őket, de ekkor a VIPortLive oldala nyílik meg, és a launcherből már nem telepíthetők vagy frissíthetők. A korábban telepített példány a gépeden és a listában marad, és továbbra is játszhatsz vele. A launcher a tárolójában már nem keres frissítést, és nem tölt le belőle. A ROME VI nem tárolja a projektek kódját, ezért az eltávolítási kérelmeket a kódot tároló szolgáltatóhoz, a listát érintő kérelmeket pedig a VIPortLive-hoz kell eljuttatni.",
+          "data": "<b>Az adataid.</b> A beállításaid, mentéseid és projektjeid a saját gépeden, a README-ben felsorolt mappákban találhatók. A ROME VI sehová nem küld személyes adatokat. A hibajelentés gomb a gépeden összeállítja a szöveget, majd megnyitja a GitHub hibabejelentő oldalát. A jelentést elküldés előtt elolvashatod, és te döntesz a beküldéséről. A jelentésből a nevek és a saját mappáid elérési útjai már a megjelenítés előtt kikerülnek."
         },
-        "closing": "A LeonidaMP használatával megerősíted, hogy elolvastad és elfogadod ezt a tájékoztatót.",
+        "closing": "A ROME VI használatával megerősíted, hogy elolvastad és elfogadod ezt a tájékoztatót.",
         "translationNote": "Ez a fordítás a megértést segíti. Eltérés esetén az angol nyelvű tájékoztató az irányadó.",
         "agree": "Megértettem és elfogadom",
         "quit": "Kilépés"
@@ -751,12 +751,12 @@
         "accept": "Megértettem, és vállalom a felelősséget a gépemen végzett műveletekért.",
         "importRepo": {
           "title": "A projekt importálása előtt",
-          "body": "A tároló importálásakor a kód letöltődik és lefut ezen a gépen. A fordítási parancsfájlok és az általuk létrehozott programok olvashatják és módosíthatják a számodra hozzáférhető fájlokat, használhatják a hálózatot és a videokártyádat. A LeonidaMP ellenőrzi a tároló játékfájljait és az ellenőrzött projektek listáját, de az ismeretlen kód biztonságát nem tudja garantálni. Csak megbízható tárolót importálj, és ha teheted, olvasd át a kódot.",
+          "body": "A tároló importálásakor a kód letöltődik és lefut ezen a gépen. A fordítási parancsfájlok és az általuk létrehozott programok olvashatják és módosíthatják a számodra hozzáférhető fájlokat, használhatják a hálózatot és a videokártyádat. A ROME VI ellenőrzi a tároló játékfájljait és az ellenőrzött projektek listáját, de az ismeretlen kód biztonságát nem tudja garantálni. Csak megbízható tárolót importálj, és ha teheted, olvasd át a kódot.",
           "risks": {
             "build": "Lefutnak a fordítási parancsfájlok, és a kódból program készül.",
             "download": "További kód és eszközök töltődhetnek le.",
             "write": "A program írhat minden olyan mappába, amelyhez a felhasználói fiókodnak írási joga van.",
-            "saves": "A LeonidaMP külön tárolja a mentéseket. Maga az importálás nem módosítja őket, de a projekt saját kódja megteheti."
+            "saves": "A ROME VI külön tárolja a mentéseket. Maga az importálás nem módosítja őket, de a projekt saját kódja megteheti."
           }
         },
         "agentAccess": {
@@ -876,9 +876,9 @@
         "subtitle": "Modok: {preset} · {count}",
         "signInTitle": "Jelentkezz be a modokkal való játékhoz",
         "signInBody": "A(z) {build} a(z) {preset} készlettel indul. Jelentkezz be a Vice Mods VI-ba, majd nyomd meg újra a Játék gombot.",
-        "alwaysAllow": "A Vice Mods VI rákérdez, mielőtt elindít egy buildet a LeonidaMPből. Ennek kihagyásához kapcsold be a Mindig engedélyezés a LeonidaMPből opciót: Vice Mods VI › Beállítások › Játéktelepítések.",
-        "ownSavesOneDrive": "A modolt játék saját mentéseket használ, mert a LeonidaMP mappája a OneDrive-ban van.",
-        "ownSavesLink": "A modolt játék saját mentéseket használ, mert a LeonidaMP mappája mappahivatkozáson keresztül érhető el.",
+        "alwaysAllow": "A Vice Mods VI rákérdez, mielőtt elindít egy buildet a ROME VIből. Ennek kihagyásához kapcsold be a Mindig engedélyezés a ROME VIből opciót: Vice Mods VI › Beállítások › Játéktelepítések.",
+        "ownSavesOneDrive": "A modolt játék saját mentéseket használ, mert a ROME VI mappája a OneDrive-ban van.",
+        "ownSavesLink": "A modolt játék saját mentéseket használ, mert a ROME VI mappája mappahivatkozáson keresztül érhető el.",
         "setup": {
           "title": "Játssz a buildjeiddel modokkal",
           "body": "Válassz modokat a Vice Mods VI-ban, mentsd el őket készletként, és itt válaszd ki, melyik készlettel fusson az egyes buildek.",
@@ -899,8 +899,8 @@
         },
         "confirm": {
           "title": "Telepíted a Vice Mods VI-t?",
-          "body": "A LeonidaMP letölti a Vice Mods VI {version} telepítőjét ({size}) a vicemods6.com oldalról, ellenőrzi a Vice Mods által közzétett SHA-256 ellenőrzőösszeggel, majd elindítja.",
-          "note": "A Vice Mods VI-t a Vice Mods készíti, nem a LeonidaMP. A telepítője nincs aláírva, ezért a Windows indítás előtt figyelmeztethet.",
+          "body": "A ROME VI letölti a Vice Mods VI {version} telepítőjét ({size}) a vicemods6.com oldalról, ellenőrzi a Vice Mods által közzétett SHA-256 ellenőrzőösszeggel, majd elindítja.",
+          "note": "A Vice Mods VI-t a Vice Mods készíti, nem a ROME VI. A telepítője nincs aláírva, ezért a Windows indítás előtt figyelmeztethet.",
           "install": "Letöltés és telepítés",
           "page": "Inkább a letöltési oldal megnyitása"
         }
@@ -908,7 +908,7 @@
       "listError": {
         "source": "activity.wtf · projektlista",
         "title": "Nem érkezett meg a projektlista",
-        "body": "A LeonidaMP az activity.wtf oldalról olvassa be a közösségi verziók listáját. Ellenőrizd az internetkapcsolatot, majd próbáld újra."
+        "body": "A ROME VI az activity.wtf oldalról olvassa be a közösségi verziók listáját. Ellenőrizd az internetkapcsolatot, majd próbáld újra."
       },
       "loading": "Könyvtár betöltése",
       "badges": {
@@ -995,7 +995,7 @@
       "fix": "Javítás és ellenőrzés",
       "updateDialog": {
         "title": "Frissíted a projektet?",
-        "description": "A frissítés lecseréli ezt a verziót. Az előző lefordított verziót egyszer visszaállíthatod, de a projekt forráskódja lecserélődik. A projektmappa commitba nem mentett módosításai frissítés előtt javítófájlba kerülnek a LeonidaMP patches mappájában. A fordítás több percet vesz igénybe. A mentéseid megmaradnak.",
+        "description": "A frissítés lecseréli ezt a verziót. Az előző lefordított verziót egyszer visszaállíthatod, de a projekt forráskódja lecserélődik. A projektmappa commitba nem mentett módosításai frissítés előtt javítófájlba kerülnek a ROME VI patches mappájában. A fordítás több percet vesz igénybe. A mentéseid megmaradnak.",
         "dontShow": "Ne jelenjen meg újra"
       },
       "tabs": {
@@ -1050,7 +1050,7 @@
           "error": "Nem sikerült betölteni a módosításokat. Próbáld újra 15 perc múlva."
         },
         "versionHidden": "Verzió elrejtve",
-        "linkWarning": "Ezt a tárolót hivatkozással adtad hozzá. A LeonidaMP a gépeden tölti le, fordítja le és futtatja a kódját. Csak megbízható szerzők tárolóit tartsd meg.",
+        "linkWarning": "Ezt a tárolót hivatkozással adtad hozzá. A ROME VI a gépeden tölti le, fordítja le és futtatja a kódját. Csak megbízható szerzők tárolóit tartsd meg.",
         "about": "A projektről",
         "descriptionHidden": "A projektleírás elrejtve.",
         "aboutZip": "ZIP-fájlból importált, előre lefordított verzió.",
@@ -1267,7 +1267,7 @@
         "fits": "Ehhez a verzióhoz készült. Az előzmények tartalmazzák ezt a commitot: {base}.",
         "notFit": "A javítások alapjául szolgáló commit ({base}) hiányzik a verzió előzményeiből, ezért a javítások nem alkalmazhatók. <link>Útmutató az átültetésükhöz</link>",
         "notFitNoGuide": "A javítások alapjául szolgáló commit ({base}) hiányzik a verzió előzményeiből, ezért a javítások nem alkalmazhatók.",
-        "on": "Bekapcsolva. A projekt jelenlegi ága: leonidamp/{id}.",
+        "on": "Bekapcsolva. A projekt jelenlegi ága: romevi/{id}.",
         "switches": "A bővítmény által beállított kapcsolók",
         "viewSource": "Forrás megtekintése",
         "confirmTitle": "Bekapcsolod ezt a bővítményt: {name}?",
@@ -1451,7 +1451,7 @@
       },
       "pick": "Válassz egy Xbox mentésmappát",
       "title": "Importálás Xbox mentésmappából",
-      "description": "Válaszd ki a slotokat, amelyeket ennek a verziónak a mentésébe másolsz. A LeonidaMP csak a kiválasztott mappát olvassa. Soha nem tölt le és nem fejt vissza semmit.",
+      "description": "Válaszd ki a slotokat, amelyeket ennek a verziónak a mentésébe másolsz. A ROME VI csak a kiválasztott mappát olvassa. Soha nem tölt le és nem fejt vissza semmit.",
       "reading": "A mappa olvasása",
       "empty": "Ebben a mappában nincs importálható slot.",
       "slots": "Slotok",
@@ -1469,7 +1469,7 @@
         "one": "{count} slot importálása",
         "other": "{count} slot importálása"
       },
-      "confirm": "Először a LeonidaMP megtartja ennek a verziónak a jelenlegi mentését „{backup}” nevű biztonsági mentésként. Bármikor visszaállíthatod a Biztonsági mentések között.",
+      "confirm": "Először a ROME VI megtartja ennek a verziónak a jelenlegi mentését „{backup}” nevű biztonsági mentésként. Bármikor visszaállíthatod a Biztonsági mentések között.",
       "confirmNone": "Ennek a verziónak még nincs mentése, így nincs mit biztonsági mentésbe tenni.",
       "replacing": {
         "one": "{count} azonos nevű slot lecserélődik.",
@@ -1490,7 +1490,7 @@
       },
       "transfer": {
         "title": "Importálás másik launcherből",
-        "description": "Egy másik launcher mentéseit bemásolja ennek a buildnek a mentésébe. A LeonidaMP csak olvassa annak a launchernek a mappáját, és sosem módosítja.",
+        "description": "Egy másik launcher mentéseit bemásolja ennek a buildnek a mentésébe. A ROME VI csak olvassa annak a launchernek a mappáját, és sosem módosítja.",
         "sources": "Mentéseket tartalmazó launcherek",
         "kinds": {
           "larp": "larp",
@@ -1525,7 +1525,7 @@
       "slotList": {
         "open": "Slotok",
         "title": "A mentés slotjai",
-        "description": "A mentések, amelyeket a játék listáz. Az átnevezés csak a játékban látható nevet változtatja meg. A LeonidaMP előbb biztonsági mentést készít a build mentéséről.",
+        "description": "A mentések, amelyeket a játék listáz. Az átnevezés csak a játékban látható nevet változtatja meg. A ROME VI előbb biztonsági mentést készít a build mentéséről.",
         "empty": "Még nincsenek slotok. Itt jelennek meg, amint a játék mentett.",
         "rename": "Átnevezés",
         "name": "Slot neve",
@@ -1538,7 +1538,7 @@
       "backups": {
         "title": "Mentések biztonsági másolatai",
         "description": "Ennek a verziónak a mentéséről készült másolatok, mielőtt egy importálás vagy visszaállítás lecserélte volna.",
-        "empty": "Még nincs biztonsági mentés. A LeonidaMP készít egyet, mielőtt bármi lecserélné ennek a verziónak a mentését.",
+        "empty": "Még nincs biztonsági mentés. A ROME VI készít egyet, mielőtt bármi lecserélné ennek a verziónak a mentését.",
         "confirm": "Visszaállítod a(z) „{name}” mentést ennek a verziónak a mentéseként? A mostani mentésed előbb biztonsági mentésbe kerül.",
         "restored": "Biztonsági mentés visszaállítva"
       }
@@ -1570,7 +1570,7 @@
         "showShots": "Képernyőképek megjelenítése ({count})",
         "hideShots": "Képernyőképek elrejtése",
         "shuffle": "Véletlenszerű háttér minden indításkor",
-        "shuffleHint": "A LeonidaMP minden indításkor véletlenszerűen választ egyet ezek közül.",
+        "shuffleHint": "A ROME VI minden indításkor véletlenszerűen választ egyet ezek közül.",
         "shuffleLabel": "Véletlenszerű könyvtárháttér minden indításkor",
         "title": "Megjelenés",
         "description": "Az alapértelmezett téma sötét. Legfeljebb három saját témát készíthetsz, és kóddal megoszthatod őket. A témáidat ez a gép tárolja.",
@@ -1608,7 +1608,7 @@
         "importHint": "Illeszd be a kapott megosztási kódot.",
         "importButton": "Importálás",
         "imported": "Hozzáadva: „{name}”.",
-        "importBad": "Ez nem LeonidaMP-témakód.",
+        "importBad": "Ez nem romevi-témakód.",
         "importFull": "Már három saját témád van. Előbb törölj egyet."
       },
       "language": {
@@ -1626,7 +1626,7 @@
       },
       "gameFiles": {
         "title": "Játékfájlok",
-        "description": "A saját játékpéldányod game_scarlett_master.exe fájlját tartalmazó mappa. A LeonidaMP soha nem tölt le játékfájlokat.",
+        "description": "A saját játékpéldányod game_scarlett_master.exe fájlját tartalmazó mappa. A ROME VI soha nem tölt le játékfájlokat.",
         "folder": "Mappa",
         "placeholder": "Illeszd be a mappa elérési útját",
         "label": "Játékmappa",
@@ -1782,20 +1782,20 @@
           "kit": "Ügynökcsomag",
           "kitHint": "Az ügynökeszköz, az MCP-szerver, a CLI és az útmutató, mindig naprakészen.",
           "connect": "Ügynök csatlakoztatása",
-          "connectHint": "Kimásolja a parancsot, amely hozzáadja a LeonidaMP eszközeit az ügynökhöz. Futtasd egy terminálban.",
+          "connectHint": "Kimásolja a parancsot, amely hozzáadja a ROME VI eszközeit az ügynökhöz. Futtasd egy terminálban.",
           "copyClaude": "Claude Code",
           "copyCodex": "Codex",
           "copyJson": "MCP JSON",
           "copied": "Másolva",
           "skill": "Claude Code-képesség",
-          "skillHint": "Megtanítja a Claude Code-nak az indító eszközeit, a biztonsági szabályait és a fordítások hibakeresését. A telepítés a saját mappád .claude/skills/leonidamp mappájába másolja, és csak ezt a mappát cseréli le.",
+          "skillHint": "Megtanítja a Claude Code-nak az indító eszközeit, a biztonsági szabályait és a fordítások hibakeresését. A telepítés a saját mappád .claude/skills/romevi mappájába másolja, és csak ezt a mappát cseréli le.",
           "installSkill": "Képesség telepítése",
           "skillInstalled": "A képesség telepítve ide: {path}. A Claude Code a következő munkamenetétől használja."
         },
         "runner": {
           "title": "Ügynökfuttató",
           "on": "Ügynök futtatása innen",
-          "onHint": "Írd le egy projekt hibáját, és egy ügynök a projekt klónjában dolgozik rajta a LeonidaMP eszközeivel. Minden lépés, amely módosít valamit, itt vár a jóváhagyásodra.",
+          "onHint": "Írd le egy projekt hibáját, és egy ügynök a projekt klónjában dolgozik rajta a ROME VI eszközeivel. Minden lépés, amely módosít valamit, itt vár a jóváhagyásodra.",
           "needsAccess": "Előbb kapcsold be az MI-ügynökök részben az MI-ügynökök módosíthatják a fordításokat beállítást.",
           "agent": "Ügynök",
           "agentHint": "Az ezen a gépen telepített parancssori ügynökök. Az ügynök a saját fiókját és bejelentkezését használja.",
@@ -1860,7 +1860,7 @@
           "error": "Hiba",
           "row": "{scenario}, {when}",
           "folder": "Eredmények mappája",
-          "folderHint": "Minden futtatás eredménye JSON-ként, projektenként a legújabb 50. A saját forgatókönyveid az indító mappájában egy harness mappába kerülnek, vagy egy projektben a .leonidamp/harness.json fájlba.",
+          "folderHint": "Minden futtatás eredménye JSON-ként, projektenként a legújabb 50. A saját forgatókönyveid az indító mappájában egy harness mappába kerülnek, vagy egy projektben a .romevi/harness.json fájlba.",
           "skipped": "Kihagyva: {problem}",
           "scenarios": {
             "boot": "60 másodperc után is fut, összeomlás nélkül.",
@@ -1991,14 +1991,14 @@
         "license": "Szabad szoftver a GNU General Public License 3. vagy későbbi verziója alatt. Az eredeti felületet ellion369 tervezte át. A mentésválasztót, az ellenőrzőpontokat, a beállításprofilokat és a verziókövetést TheGameOnAddict készítette.",
         "source": "Forráskód",
         "legal": "Jogi tájékoztató",
-        "legalHint": "A saját játékpéldányodat neked kell biztosítanod. Te felelsz azért, amit telepítesz, lefordítasz és futtatsz. A LeonidaMP a projekteket kezeli.",
-        "support": "A LeonidaMP támogatása",
-        "supportHint": "Egyetemista vagyok, szűkösen élek, és a LeonidaMPt ingyen, a szabadidőmben készítem. Ha hasznos neked, már egy dollár is elég."
+        "legalHint": "A saját játékpéldányodat neked kell biztosítanod. Te felelsz azért, amit telepítesz, lefordítasz és futtatsz. A ROME VI a projekteket kezeli.",
+        "support": "A ROME VI támogatása",
+        "supportHint": "Egyetemista vagyok, szűkösen élek, és a ROME VIt ingyen, a szabadidőmben készítem. Ha hasznos neked, már egy dollár is elég."
       },
       "disk": {
         "title": "Lemezterület",
-        "description": "A LeonidaMP által ezen a gépen tárolt fájlok, a legnagyobbtól kezdve. A nem telepített projektek nem foglalnak helyet, és nem szerepelnek a listában. A mentések mindig megmaradnak. A shader-gyorsítótár törlése után a következő játékindítás lassabb lesz, amíg a gyorsítótár újraépül.",
-        "total": "A LeonidaMP által használt terület: {size}",
+        "description": "A ROME VI által ezen a gépen tárolt fájlok, a legnagyobbtól kezdve. A nem telepített projektek nem foglalnak helyet, és nem szerepelnek a listában. A mentések mindig megmaradnak. A shader-gyorsítótár törlése után a következő játékindítás lassabb lesz, amíg a gyorsítótár újraépül.",
+        "total": "A ROME VI által használt terület: {size}",
         "measuring": "Mérés…",
         "free": "Szabad hely a meghajtón: {free}.",
         "freeable": "Az előző verziók és a shader-gyorsítótárak törlésével {size} szabadítható fel.",
@@ -2069,7 +2069,7 @@
         "vram": "Videomemória (GB)"
       },
       "support": {
-        "title": "Tetszik a LeonidaMP?",
+        "title": "Tetszik a ROME VI?",
         "open": "Hívj meg egy kávéra",
         "never": "Ne mutasd többé"
       },
@@ -2138,7 +2138,7 @@
         "restore": "Előző méret"
       },
       "update": {
-        "out": "Megjelent a LeonidaMP {tag}",
+        "out": "Megjelent a ROME VI {tag}",
         "outHint": "Frissíthetsz most, vagy később az oldalsávból.",
         "notes": "Kiadási megjegyzések",
         "downloading": "Letöltés: {tag}",
@@ -2212,7 +2212,7 @@
     "VIPortLive team": "A VIPortLive csapata",
     "Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.": "Telepítsd a Gitet és egy C fordítót a rendszer csomagkezelőjével, majd nyomd meg újra a Javítás és ellenőrzés gombot: Debianon és Ubuntun `sudo apt install git build-essential curl`, Fedorán `sudo dnf install git gcc curl`, Archon `sudo pacman -S git base-devel curl`.",
     "No project was chosen.": "Nincs kiválasztott projekt.",
-    "It is not installed by LeonidaMP.": "Nem a LeonidaMP telepítette.",
+    "It is not installed by ROME VI.": "Nem a ROME VI telepítette.",
     "There is no update for it.": "Nincs hozzá frissítés.",
     "It has no shaders to warm up.": "Nincsenek előkészítendő shaderei.",
     "It is already installed.": "Már telepítve van.",
@@ -2399,7 +2399,7 @@
     "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off.": "A projekt jelenleg másik ágon van, ezért a bővítmény bekapcsolva marad. Az elvárt ág: {branch}. A kikapcsoláshoz válts vissza erre az ágra: {branch}.",
     "There is no add-on {id}.": "Nincs ilyen bővítmény: {id}.",
     "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Frissítés előtt kapcsold ki a következő bővítményeket: {addons}. A frissítés alaphelyzetbe állítja a projekt kódját, így a bővítmények javításai elvesznének.",
-    "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Bekapcsoláskor a memóriaoptimalizáló javítások commitként a projekt leonidamp/memory-stack ágára kerülnek, majd a projekt erre az ágra vált. A javítások csak akkor alkalmazhatók, ha a projekt közel áll az alapjukhoz (e94251a). Az ettől távolabb került származékos verzióknál a launcher jelzi az eltérést, és nem végez módosítást. A bekapcsolás utáni első indítás újra előállítja a shadereket, ezért néhány percig hiányosan jelenhet meg a kép. Kikapcsoláskor a projekt visszavált a saját ágára.",
+    "Turning this on commits the memory stack's patches to a romevi/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Bekapcsoláskor a memóriaoptimalizáló javítások commitként a projekt romevi/memory-stack ágára kerülnek, majd a projekt erre az ágra vált. A javítások csak akkor alkalmazhatók, ha a projekt közel áll az alapjukhoz (e94251a). Az ettől távolabb került származékos verzióknál a launcher jelzi az eltérést, és nem végez módosítást. A bekapcsolás utáni első indítás újra előállítja a shadereket, ezért néhány percig hiányosan jelenhet meg a kép. Kikapcsoláskor a projekt visszavált a saját ágára.",
     "{source} has no commit {commit}: {error}": "A következő tárolóban nincs ilyen commit: {source}, {commit}. Hiba: {error}",
     "{warning} Confirm to turn it on.": "{warning} A bekapcsoláshoz erősítsd meg a műveletet.",
     "Choose a CrossOver bottle in Settings.": "Válassz CrossOver bottle-t a Beállításokban.",
@@ -2538,7 +2538,7 @@
     "Choose a folder, not a link or a file.": "Mappát válassz, ne parancsikont vagy fájlt.",
     "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "Ebben a mappában nincs Xbox mentés. Válaszd azt a mappát, amelyben a containers.index van.",
     "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ebben a mappában több Xbox-profil mentései vannak. Válaszd ki az egyik mappájukat.",
-    "This Xbox save folder uses a format LeonidaMP can't read.": "Ez az Xbox mentésmappa olyan formátumú, amelyet a LeonidaMP nem tud olvasni.",
+    "This Xbox save folder uses a format ROME VI can't read.": "Ez az Xbox mentésmappa olyan formátumú, amelyet a ROME VI nem tud olvasni.",
     "The Xbox save folder changed while it was being read.": "Az Xbox mentésmappa olvasás közben megváltozott.",
     "The save backups folder is redirected.": "A mentések biztonsági másolatainak mappája át van irányítva.",
     "This save backup is missing.": "Ez a biztonsági mentés hiányzik.",
@@ -2644,8 +2644,8 @@
     "Updating the build found on this PC": "Az ezen a gépen talált build frissítése",
     "Its latest release has no download for this PC, so the build found on this PC was not updated.": "A legújabb kiadásában nincs letöltés ehhez a géphez, ezért az ezen a gépen talált build nem frissült.",
     "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "A legújabb kiadása nem ZIP, ezért nem bontható ki az ezen a gépen talált buildre. Töltsd le inkább a kiadás oldaláról.",
-    "The save is outside LeonidaMP’s workspace.": "A mentés a LeonidaMP munkamappáján kívül található.",
-    "This is not a LeonidaMP save folder.": "Ez nem LeonidaMP-mentésmappa.",
+    "The save is outside ROME VI’s workspace.": "A mentés a ROME VI munkamappáján kívül található.",
+    "This is not a ROME VI save folder.": "Ez nem romevi-mentésmappa.",
     "The deleted saves folder is redirected.": "A törölt mentések mappája másik helyre van átirányítva.",
     "Unsupported entry in save folder": "Nem támogatott bejegyzés a mentésmappában",
     "The selected save is empty or missing": "A kiválasztott mentés üres vagy hiányzik",
@@ -2687,7 +2687,7 @@
     "The download did not match GitHub’s size and SHA-256 checksum.": "A letöltött fájl nem felel meg a GitHub által megadott méretnek és SHA-256 ellenőrzőösszegnek.",
     "Could not open the downloaded update: {error}": "Nem sikerült megnyitni a letöltött frissítést: {error}",
     "The downloaded update changed on disk. Check for updates and download it again.": "A letöltött frissítés megváltozott a lemezen. Keress frissítéseket, és töltsd le újra.",
-    "Could not stage the update beside LeonidaMP: {error}": "Nem sikerült előkészíteni a frissítést a LeonidaMP mellett: {error}",
+    "Could not stage the update beside ROME VI: {error}": "Nem sikerült előkészíteni a frissítést a ROME VI mellett: {error}",
     "Could not save the staged update: {error}": "Nem sikerült menteni az előkészített frissítést: {error}",
     "Could not remove the previous update backup: {error}": "Nem sikerült eltávolítani az előző frissítés biztonsági másolatát: {error}",
     "Could not move the running launcher aside: {error}": "Nem sikerült áthelyezni a futó launchert: {error}",

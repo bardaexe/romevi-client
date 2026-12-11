@@ -56,7 +56,7 @@ Debugging:
 - Libraries: `otool -L <program>`; `dyld: Library not loaded` names the missing one.
 - Metal: `MTL_DEBUG_LAYER=1`, `MTL_SHADER_VALIDATION=1`. MoltenVK: `MVK_CONFIG_LOG_LEVEL=3`.
 - `lldb -- <program>`; Instruments (Time Profiler, Metal System Trace).
-- Gatekeeper, signing and the runner: `docs/MACOS.md` in the LeonidaMP repository.
+- Gatekeeper, signing and the runner: `docs/MACOS.md` in the ROME VI repository.
 
 ## Linux
 

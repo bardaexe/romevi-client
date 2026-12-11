@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// LeonidaMP agent tool. Lets an AI agent (Claude Code, opencode, or similar)
+// ROME VI agent tool. Lets an AI agent (Claude Code, opencode, or similar)
 // look at the launcher's projects and builds, read failure output, run the
 // launcher's own Fix and verify, and turn an agent-written fix into a patch the
 // player can review. Plain Node ESM with no dependencies (Node 22 and 24).
 //
 // Usage:
-//   node scripts/leonidamp-agent.mjs <command> [arguments] [--json]
+//   node scripts/romevi-agent.mjs <command> [arguments] [--json]
 //
 // Commands. The read-only ones always work; the changing ones need the flags shown.
 //   status                              folders, developer mode, agent access, tools, free space, projects, builds
@@ -31,16 +31,16 @@
 //                                       4 fail, 3 error (harness and agent access on, --yes, launcher closed)
 //   harness-list <repo>                 the test harness scenarios a project can run (harness on)
 //   harness-results <repo> [--last <n>] the newest test harness verdicts (harness on)
-//   cli <args...>                       the launcher's own command line (LeonidaMP cli), passed through
+//   cli <args...>                       the launcher's own command line (romevi cli), passed through
 //   help                                this list and the safety rules
 //
 // Run from the launcher's agent kit (<workspace>\agent\, written in Developer mode), the tool finds
 // the launcher's program in kit.json beside it; from a source checkout, in src-tauri\target.
 //
 // Agent access is the setting "AI agent access" in the launcher. It is stored as
-// "agent_access": true in the launcher's settings.json (%APPDATA%\LeonidaMP on
-// Windows, ~/Library/Application Support/LeonidaMP on macOS, $XDG_DATA_HOME/LeonidaMP
-// or ~/.local/share/LeonidaMP on Linux). Missing or false means off.
+// "agent_access": true in the launcher's settings.json (%APPDATA%\romevi on
+// Windows, ~/Library/Application Support/romevi on macOS, $XDG_DATA_HOME/romevi
+// or ~/.local/share/romevi on Linux). Missing or false means off.
 // The launcher's own state is read from there; this tool never writes it.
 //
 // Typical flow: status -> log -> change the code on a branch in repos\<slug> ->
@@ -61,7 +61,7 @@
 // - patch-apply refuses: paths outside repos\<slug>, .git paths, symlinks, submodules,
 //   binary changes, non-git diffs, and files over 2 MB. It runs git apply --check first.
 // - fix refuses while the launcher is running (it may hold the files). It runs the launcher's
-//   --fix command from src-tauri/target/release/LeonidaMP(.exe), or the debug build if no
+//   --fix command from src-tauri/target/release/romevi(.exe), or the debug build if no
 //   release build exists. The launcher's --fix refuses too unless agent access is on and no
 //   window runs.
 //
@@ -77,10 +77,10 @@ import { fileURLToPath } from "node:url";
 
 // 4: a test harness run whose verdict is fail (harness).
 const EXIT = { ok: 0, refused: 1, usage: 2, failure: 3, verdictFail: 4 };
-const FOLDER = "LeonidaMP";
+const FOLDER = "romevi";
 const WINDOWS = process.platform === "win32";
 const MACOS = process.platform === "darwin";
-const EXE_NAME = WINDOWS ? "LeonidaMP.exe" : "LeonidaMP";
+const EXE_NAME = WINDOWS ? "romevi.exe" : "romevi";
 // The launcher's folders as the status line names them: never the real home-folder path.
 const DEFAULT_SETTINGS_LABEL = WINDOWS
   ? `%APPDATA%\\${FOLDER}`
@@ -223,7 +223,7 @@ async function loadSettings(folders) {
   return result;
 }
 
-// The workspace is settings.install_dir when set, else %LOCALAPPDATA%\LeonidaMP.
+// The workspace is settings.install_dir when set, else %LOCALAPPDATA%\romevi.
 function workspaceOf(settings, folders) {
   if (settings.installDir) return { path: settings.installDir, kind: "custom" };
   if (folders.local) return { path: folders.local, kind: "default" };
@@ -394,7 +394,7 @@ function isInside(parent, child) {
 function accessProblem(settings) {
   if (settings.error) return `settings.json could not be read (${settings.error}), so agent access counts as off`;
   if (!settings.agentAccess) {
-    return "agent access is off. Ask the player to turn on 'AI agent access' in LeonidaMP Settings. Nothing was changed.";
+    return "agent access is off. Ask the player to turn on 'AI agent access' in ROME VI Settings. Nothing was changed.";
   }
   return null;
 }
@@ -434,7 +434,7 @@ async function cmdStatus() {
     ],
   };
   const lines = [
-    "LeonidaMP agent status",
+    "ROME VI agent status",
     `Settings:       ${join(DEFAULT_SETTINGS_LABEL, "settings.json")}  ${data.settings_file}`,
     `Install folder: ${ws ? (ws.kind === "custom" ? "custom folder set in Settings" : DEFAULT_WORKSPACE_LABEL) : "unknown"}  ${wsExists ? "found" : "missing"}`,
     `Developer mode: ${settings.developer ? "on" : "off"}${settings.logHistory ? " (log history kept)" : ""}`,
@@ -681,7 +681,7 @@ async function cmdPatchApply(args, flags) {
   if (!applied.ok) throw failure(`git apply failed: ${applied.stderr.trim()}`);
   const status = (await git(["status", "--porcelain=v1"], repoDir)).stdout.split(/\r?\n/).filter(Boolean);
   await audit(wsPath, `patch-apply ${repo}: ${files.length} file(s)`);
-  const next = `node scripts/leonidamp-agent.mjs fix ${repo} --yes`;
+  const next = `node scripts/romevi-agent.mjs fix ${repo} --yes`;
   const data = { ok: true, applied: true, committed: false, files, status, next };
   const lines = [
     `Applied the patch to repos/${slug} (working tree only, not committed, not pushed).`,
@@ -702,7 +702,7 @@ async function cmdFix(args, flags, emit) {
     throw failure(`the launcher's program was not found. Run this tool from the launcher's agent kit (Settings > Developer), or build it with cargo build --release in src-tauri (src-tauri/target/release/${EXE_NAME})`);
   }
   const running = await launcherRunning();
-  if (running) throw refused("LeonidaMP is running. Close it first: it may hold the files Fix needs.");
+  if (running) throw refused("ROME VI is running. Close it first: it may hold the files Fix needs.");
 
   const ws = workspaceOf(settings, folders);
   const extra = ws ? [ws.path] : [];
@@ -900,7 +900,7 @@ async function cmdDoctor() {
     tools,
   };
   const lines = [
-    "LeonidaMP developer doctor",
+    "ROME VI developer doctor",
     `Developer mode: ${data.developer_mode ? "on" : "off"}   Agent access: ${data.agent_access ? "on" : "off"}   Log history: ${data.log_history ? "on" : "off"}`,
     `Launcher program for fix: ${data.launcher_program}`,
     "Tools:",
@@ -980,7 +980,7 @@ async function cmdReport(args, flags) {
   const entry = (await knownRepos(settings, wsPath)).find((e) => e.slug === slug) ?? { repo, slug, sources: ["argument"] };
   const project = await projectStatus(wsPath, entry);
   const fence = (lines) => ["```text", ...lines.map((l) => l.replace(/```/g, "'''")), "```"];
-  const out = [`# Debug report: ${repo}`, "", `Made by the LeonidaMP agent tool on ${new Date().toISOString()} (${process.platform}). Names and folders show as <private>.`, ""];
+  const out = [`# Debug report: ${repo}`, "", `Made by the ROME VI agent tool on ${new Date().toISOString()} (${process.platform}). Names and folders show as <private>.`, ""];
   out.push("## Build", "", `- HEAD: ${project.head ?? "no clone"}`, `- Built from: ${project.built_from ?? "none recorded"}`, `- Installed: ${project.installed ? "yes" : "no"}`, "");
   const { repoDir } = layoutOf(wsPath, slug);
   if (project.clone) {
@@ -1062,7 +1062,7 @@ async function cmdDevRun(args, flags, emit) {
   const settings = await loadSettings(folders);
   console.error(WARNING);
   requireChange(settings, flags, "dev-run");
-  if (await launcherRunning()) throw refused("LeonidaMP is running. Close it first, or use Run in console from its window.");
+  if (await launcherRunning()) throw refused("ROME VI is running. Close it first, or use Run in console from its window.");
   const ws = workspaceOf(settings, folders);
   const extra = ws ? [ws.path] : [];
   const log = [];
@@ -1086,10 +1086,10 @@ async function cmdDevRun(args, flags, emit) {
 // ---------- test harness ----------
 
 const HARNESS_OFF =
-  "the test harness is off. Ask the player to turn on Settings > Developer > Test harness in LeonidaMP. Nothing was run.";
+  "the test harness is off. Ask the player to turn on Settings > Developer > Test harness in ROME VI. Nothing was run.";
 const SCENARIO_NAME = /^[a-z0-9_-]{1,40}$/;
 
-// Runs `LeonidaMP cli <args> --json`; resolves to { code, data } or throws the launcher's error.
+// Runs `romevi cli <args> --json`; resolves to { code, data } or throws the launcher's error.
 async function launcherCli(args, emit = null) {
   const { code, stdout, stderr } = await runLauncher(["cli", ...args, "--json"]);
   let data = null;
@@ -1123,7 +1123,7 @@ async function cmdHarness(args, flags) {
   requireChange(settings, flags, "harness");
   if (flags.scenario && !SCENARIO_NAME.test(flags.scenario)) throw usage("--scenario takes 1 to 40 of a-z, 0-9, - and _");
   if (flags.minutes && !/^[1-9]\d{0,3}$/.test(flags.minutes)) throw usage("--minutes takes a number from 1");
-  if (await launcherRunning()) throw refused("LeonidaMP is running. Close it first, or run the test harness from its window.");
+  if (await launcherRunning()) throw refused("ROME VI is running. Close it first, or run the test harness from its window.");
   const ws = workspaceOf(settings, launcherFolders());
   const extra = [...(flags.scenario ? ["--scenario", flags.scenario] : []), ...(flags.minutes ? ["--minutes", flags.minutes] : [])];
   let result;
@@ -1252,16 +1252,16 @@ function lineSplitter(onLine) {
 function launcherRunning() {
   return new Promise((done, reject) => {
     const fail = () =>
-      reject(failure("could not check whether LeonidaMP is running, so Fix was not started"));
+      reject(failure("could not check whether ROME VI is running, so Fix was not started"));
     if (WINDOWS) {
       execFile("tasklist", ["/FI", `IMAGENAME eq ${EXE_NAME}`, "/FO", "CSV", "/NH"], { windowsHide: true }, (error, stdout) => {
         if (error) fail();
-        else done(/"LeonidaMP\.exe"/i.test(String(stdout)));
+        else done(/"romevi\.exe"/i.test(String(stdout)));
       });
     } else {
       // macOS: `pgrep -f` matches the bundle's program path. Linux: the process name.
       // Exit code 1 means none.
-      const args = MACOS ? ["-f", "LeonidaMP.app/Contents/MacOS/LeonidaMP"] : ["-x", EXE_NAME];
+      const args = MACOS ? ["-f", "ROME VI.app/Contents/MacOS/romevi"] : ["-x", EXE_NAME];
       execFile("pgrep", args, (error, stdout) => {
         if (error && error.code !== 1) fail();
         else done(String(stdout).trim().length > 0);
@@ -1324,7 +1324,7 @@ const SAFETY = [
 function helpLines() {
   const data = helpData();
   return [
-    "Usage: node scripts/leonidamp-agent.mjs <command> [arguments] [--json]",
+    "Usage: node scripts/romevi-agent.mjs <command> [arguments] [--json]",
     "",
     ...data.commands.map((c) => `  ${`${c.name} ${c.args}`.trim().padEnd(40)} needs: ${c.needs}`),
     "",
@@ -1431,9 +1431,9 @@ async function main() {
   const json = flags.json;
   try {
     const handler = HANDLERS[command];
-    if (!handler) throw usage(`unknown command "${command}". Run: node scripts/leonidamp-agent.mjs help`);
+    if (!handler) throw usage(`unknown command "${command}". Run: node scripts/romevi-agent.mjs help`);
     const counts = Array.isArray(handler.args) ? handler.args : [handler.args];
-    if (!counts.includes(args.length)) throw usage(`${command} takes ${handler.args} argument(s). Run: node scripts/leonidamp-agent.mjs help`);
+    if (!counts.includes(args.length)) throw usage(`${command} takes ${handler.args} argument(s). Run: node scripts/romevi-agent.mjs help`);
     if (flags.yes && !handler.yes) throw usage(`${command} does not take --yes`);
     if (flags.out && !handler.out) throw usage(`${command} does not take --out`);
     for (const flag of ["entry", "tail", "clippy", "scenario", "minutes", "last"]) {

@@ -74,13 +74,13 @@ pub(crate) struct Install {
     #[serde(default)]
     pub program: Option<String>,
     /// The launcher's build the install starts now (the last played). Not whether a build is
-    /// set up: that is [`Self::leonidamp_builds`].
-    #[serde(default)]
-    pub leonidamp_build: Option<String>,
+    /// set up: that is [`Self::romevi_builds`].
+    #[serde(default, rename = "leonidampBuild")]
+    pub romevi_build: Option<String>,
     /// Every launcher build the player confirmed on this install (vicemods.json, §1, §4);
     /// `play?build=` switches the install to one of them.
-    #[serde(default)]
-    pub leonidamp_builds: Vec<String>,
+    #[serde(default, rename = "leonidampBuilds")]
+    pub romevi_builds: Vec<String>,
     #[serde(default)]
     pub method: Option<Method>,
     #[serde(default)]
@@ -142,7 +142,7 @@ impl Status {
     pub(crate) fn linked(&self, build: &str) -> Option<&Install> {
         self.installs
             .iter()
-            .find(|i| i.leonidamp_builds.iter().any(|b| b == build))
+            .find(|i| i.romevi_builds.iter().any(|b| b == build))
     }
 }
 
@@ -265,7 +265,7 @@ pub(crate) mod tests {
         {
           "id": "01M",
           "root": "D:\\GTA VI",
-          "program": "D:\\LeonidaMP\\target\\larpcity_larp\\release\\larp.exe",
+          "program": "D:\\romevi\\target\\larpcity_larp\\release\\larp.exe",
           "leonidampBuild": "larpcity_larp",
           "leonidampBuilds": ["larpcity_larp"],
           "method": { "id": "cnf-larp", "version": "3.1.4" },

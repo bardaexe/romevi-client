@@ -55,9 +55,9 @@ interface State {
   custom: CustomTheme[]
 }
 
-const KEY = "leonidamp.themes"
-const OLD_KEY = "leonidamp.theme"
-const PAWS_KEY = "leonidamp.paws"
+const KEY = "romevi.themes"
+const OLD_KEY = "romevi.theme"
+const PAWS_KEY = "romevi.paws"
 
 // --- Colour ------------------------------------------------------------------------------------
 

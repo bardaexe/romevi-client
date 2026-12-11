@@ -1,5 +1,5 @@
 //! Developer mode's agent kit (Settings › Developer). The agent tool, its MCP server, the
-//! developer guide and the Claude Code skill (`skill/leonidamp/`) are built into the launcher
+//! developer guide and the Claude Code skill (`skill/romevi/`) are built into the launcher
 //! and written to `<workspace>/agent/`, so the workflow works from an installed launcher too,
 //! not only from a source checkout. `kit.json` beside them names this launcher's program, which
 //! the tool's `fix` runs with `--fix`. Install skill copies the skill to Claude Code's folder.
@@ -10,53 +10,53 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const AGENT: &str = include_str!("../../scripts/leonidamp-agent.mjs");
-const MCP: &str = include_str!("../../scripts/leonidamp-mcp.mjs");
+const AGENT: &str = include_str!("../../scripts/romevi-agent.mjs");
+const MCP: &str = include_str!("../../scripts/romevi-mcp.mjs");
 const GUIDE: &str = include_str!("../../docs/DEVELOPER.md");
 
-/// The Claude Code skill (`skills/leonidamp/`), by each file's path inside its folder.
+/// The Claude Code skill (`skills/romevi/`), by each file's path inside its folder.
 const SKILL: [(&str, &str); 10] = [
-    ("SKILL.md", include_str!("../../skills/leonidamp/SKILL.md")),
+    ("SKILL.md", include_str!("../../skills/romevi/SKILL.md")),
     (
         "references/cli.md",
-        include_str!("../../skills/leonidamp/references/cli.md"),
+        include_str!("../../skills/romevi/references/cli.md"),
     ),
     (
         "references/agent-tool.md",
-        include_str!("../../skills/leonidamp/references/agent-tool.md"),
+        include_str!("../../skills/romevi/references/agent-tool.md"),
     ),
     (
         "references/mcp.md",
-        include_str!("../../skills/leonidamp/references/mcp.md"),
+        include_str!("../../skills/romevi/references/mcp.md"),
     ),
     (
         "references/workflows.md",
-        include_str!("../../skills/leonidamp/references/workflows.md"),
+        include_str!("../../skills/romevi/references/workflows.md"),
     ),
     (
         "references/platforms.md",
-        include_str!("../../skills/leonidamp/references/platforms.md"),
+        include_str!("../../skills/romevi/references/platforms.md"),
     ),
     (
         "references/projects.md",
-        include_str!("../../skills/leonidamp/references/projects.md"),
+        include_str!("../../skills/romevi/references/projects.md"),
     ),
     (
         "references/launcher-internals.md",
-        include_str!("../../skills/leonidamp/references/launcher-internals.md"),
+        include_str!("../../skills/romevi/references/launcher-internals.md"),
     ),
     (
         "references/agent-runner.md",
-        include_str!("../../skills/leonidamp/references/agent-runner.md"),
+        include_str!("../../skills/romevi/references/agent-runner.md"),
     ),
     (
         "references/harness.md",
-        include_str!("../../skills/leonidamp/references/harness.md"),
+        include_str!("../../skills/romevi/references/harness.md"),
     ),
 ];
 
 /// Where the kit keeps the skill.
-const SKILL_DIR: &str = "skill/leonidamp";
+const SKILL_DIR: &str = "skill/romevi";
 
 /// The kit's folder.
 pub(crate) fn folder(workspace: &Path) -> PathBuf {
@@ -75,15 +75,15 @@ pub(crate) fn write(workspace: &Path) -> Result<PathBuf, String> {
         "version": env!("CARGO_PKG_VERSION"),
     });
     let mut files: Vec<(String, String)> = vec![
-        ("leonidamp-agent.mjs".into(), AGENT.to_string()),
-        ("leonidamp-mcp.mjs".into(), MCP.to_string()),
+        ("romevi-agent.mjs".into(), AGENT.to_string()),
+        ("romevi-mcp.mjs".into(), MCP.to_string()),
         ("DEVELOPER.md".into(), GUIDE.to_string()),
         (
             "kit.json".into(),
             serde_json::to_string_pretty(&kit).unwrap_or_default(),
         ),
     ];
-    // `leonidamp` (`leonidamp.cmd` on Windows): the launcher's CLI from a terminal (cli.rs).
+    // `romevi` (`romevi.cmd` on Windows): the launcher's CLI from a terminal (cli.rs).
     if let Ok(exe) = std::env::current_exe() {
         files.extend(
             crate::cli::shims(&exe)
@@ -105,14 +105,14 @@ pub(crate) fn write(workspace: &Path) -> Result<PathBuf, String> {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-        if name == "leonidamp" {
+        if name == "romevi" {
             crate::platform::make_executable(&path);
         }
     }
     Ok(dir)
 }
 
-/// Claude Code's folder for this skill, `~/.claude/skills/leonidamp` on every system: the
+/// Claude Code's folder for this skill, `~/.claude/skills/romevi` on every system: the
 /// home folder is `%USERPROFILE%` on Windows, `$HOME` elsewhere.
 fn claude_skill_dir() -> Result<PathBuf, String> {
     let names: &[&str] = if cfg!(windows) {
@@ -128,7 +128,7 @@ fn claude_skill_dir() -> Result<PathBuf, String> {
     Ok(Path::new(&home)
         .join(".claude")
         .join("skills")
-        .join("leonidamp"))
+        .join("romevi"))
 }
 
 /// Claude Code has this skill (Install skill ran, or the player put it there).
@@ -240,13 +240,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let kit = write(&dir).unwrap();
         for name in [
-            "leonidamp-agent.mjs",
-            "leonidamp-mcp.mjs",
+            "romevi-agent.mjs",
+            "romevi-mcp.mjs",
             "DEVELOPER.md",
             "kit.json",
-            "skill/leonidamp/SKILL.md",
-            "skill/leonidamp/references/cli.md",
-            "skill/leonidamp/references/launcher-internals.md",
+            "skill/romevi/SKILL.md",
+            "skill/romevi/references/cli.md",
+            "skill/romevi/references/launcher-internals.md",
         ] {
             assert!(kit.join(name).is_file(), "{name}");
         }
@@ -260,7 +260,7 @@ mod tests {
     fn the_skill_names_itself_and_its_references() {
         let (_, skill) = SKILL[0];
         let skill = skill.replace("\r\n", "\n");
-        assert!(skill.starts_with("---\nname: leonidamp\ndescription: "));
+        assert!(skill.starts_with("---\nname: romevi\ndescription: "));
         for (name, _) in SKILL.iter().skip(1) {
             assert!(skill.contains(name), "SKILL.md points at {name}");
         }
@@ -271,7 +271,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vil-dev-skill-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let kit = write(&dir.join("ws")).unwrap();
-        let to = dir.join(".claude").join("skills").join("leonidamp");
+        let to = dir.join(".claude").join("skills").join("romevi");
         std::fs::create_dir_all(&to).unwrap();
         std::fs::write(to.join("stale.md"), "old").unwrap();
         copy_skill(&kit.join(SKILL_DIR), &to).unwrap();

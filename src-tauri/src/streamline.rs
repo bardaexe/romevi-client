@@ -302,7 +302,7 @@ fn download_and_check(
 ) -> Result<(), String> {
     let zip_path = work.join("streamline-sdk.zip");
     let response = ureq::get(URL)
-        .set("User-Agent", "LeonidaMP")
+        .set("User-Agent", "ROMEVI")
         .timeout(Duration::from_secs(3600))
         .call()
         .map_err(|error| match error {

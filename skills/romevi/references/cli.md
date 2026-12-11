@@ -1,14 +1,14 @@
-# LeonidaMP CLI
+# ROME VI CLI
 
 ```sh
-LeonidaMP cli <command> [args] [--json]
-leonidamp <command> [args] [--json]      # the agent kit's shim
+romevi cli <command> [args] [--json]
+romevi <command> [args] [--json]      # the agent kit's shim
 ```
 
-`LeonidaMP` is the launcher's own program (`LeonidaMP.exe` on Windows; inside
-`LeonidaMP.app/Contents/MacOS/` on macOS; the AppImage or `/usr/bin/leonidamp` on Linux).
+`romevi` is the launcher's own program (`romevi.exe` on Windows; inside
+`ROME VI.app/Contents/MacOS/` on macOS; the AppImage or `/usr/bin/romevi` on Linux).
 `kit.json` in the agent kit names the program the player runs. From a source checkout it is
-`src-tauri/target/release/LeonidaMP` (or `target/debug`).
+`src-tauri/target/release/romevi` (or `target/debug`).
 
 `<repo>` is `owner/name` or the project's Git URL. `--json` prints one JSON object.
 
@@ -56,5 +56,5 @@ can take a long time and use many GB).
 
 ## Older flags
 
-Still supported: `LeonidaMP --fix <repo>`, `--dev-run <repo>`, `--runtime-deps [<repo>]`,
+Still supported: `ROME VI --fix <repo>`, `--dev-run <repo>`, `--runtime-deps [<repo>]`,
 `--dump-snapshot`. Prefer `cli`.

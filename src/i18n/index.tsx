@@ -35,9 +35,9 @@ const catalogs = new Map<string, MessageTree>([[ENGLISH, en]])
 /** The tag Intl formats with: Persian keeps Latin digits and the Gregorian calendar. */
 const INTL_TAGS: Readonly<Record<string, string>> = { fa: "fa-u-ca-gregory-nu-latn" }
 const intlTag = (locale: Locale) => INTL_TAGS[locale] ?? locale
-const STORAGE_KEY = "leonida.locale"
+const STORAGE_KEY = "romevi.locale"
 /** The last pack shown, so the next start shows it before the launcher answers. */
-const PACK_KEY = "leonida.language-pack"
+const PACK_KEY = "romevi.language-pack"
 
 export type Key = MessageKey<Messages>
 

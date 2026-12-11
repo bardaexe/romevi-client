@@ -10,7 +10,7 @@ export default {
   /** The folder picker's title. */
   pick: "Choose an Xbox save folder",
   title: "Import from an Xbox save folder",
-  description: "Choose the slots to copy into this build's save. LeonidaMP only reads the folder you picked. It never downloads or unlocks anything.",
+  description: "Choose the slots to copy into this build's save. ROME VI only reads the folder you picked. It never downloads or unlocks anything.",
   reading: "Reading the folder",
   empty: "This folder has no slots that can be imported.",
   slots: "Slots",
@@ -23,7 +23,7 @@ export default {
     unsupported: "Its name can't be used in this build's save.",
   },
   choose: { one: "Import {count} slot", other: "Import {count} slots" },
-  confirm: "First, LeonidaMP keeps this build's current save as the backup “{backup}”. You can put it back from Backups at any time.",
+  confirm: "First, ROME VI keeps this build's current save as the backup “{backup}”. You can put it back from Backups at any time.",
   confirmNone: "This build has no save yet, so there is nothing to back up.",
   replacing: { one: "{count} slot with the same name will be replaced.", other: "{count} slots with the same name will be replaced." },
   importNow: "Import",
@@ -40,7 +40,7 @@ export default {
   /** Saves from another launcher: larp on its own, Darner, Ignition, a larp fork or a folder (save-transfer.tsx). */
   transfer: {
     title: "Import from another launcher",
-    description: "Copies the saves another launcher keeps into this build's save. LeonidaMP only reads that launcher's folder and never changes it.",
+    description: "Copies the saves another launcher keeps into this build's save. ROME VI only reads that launcher's folder and never changes it.",
     sources: "Launchers with saves",
     /** The launchers' names: kept as they are, except where your language writes them otherwise. */
     kinds: {
@@ -66,7 +66,7 @@ export default {
   slotList: {
     open: "Slots",
     title: "Slots in this save",
-    description: "The saves the game lists. Renaming one changes only the name the game shows. LeonidaMP backs up this build's save first.",
+    description: "The saves the game lists. Renaming one changes only the name the game shows. ROME VI backs up this build's save first.",
     empty: "No slots yet. They show here once the game has saved.",
     rename: "Rename",
     name: "Slot name",
@@ -80,7 +80,7 @@ export default {
   backups: {
     title: "Save backups",
     description: "Copies of this build's save, kept before an import or a restore replaced it.",
-    empty: "No backups yet. LeonidaMP makes one before anything replaces this build's save.",
+    empty: "No backups yet. ROME VI makes one before anything replaces this build's save.",
     confirm: "Put “{name}” back as this build's save? The save you have now is kept as a backup first.",
     restored: "Backup restored",
   },

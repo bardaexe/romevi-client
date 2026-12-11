@@ -1,8 +1,8 @@
 # The agent tool
 
 ```sh
-node <kit>/leonidamp-agent.mjs <command> [arguments] [--json]
-node scripts/leonidamp-agent.mjs <command> ...   # from a LeonidaMP source checkout (or pnpm agent)
+node <kit>/romevi-agent.mjs <command> [arguments] [--json]
+node scripts/romevi-agent.mjs <command> ...   # from a ROME VI source checkout (or pnpm agent)
 ```
 
 Node.js 22 or later, no dependencies. From the kit it finds the launcher's program in

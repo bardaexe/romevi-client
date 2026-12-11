@@ -1,12 +1,12 @@
 //! Who the launcher is and where it talks to: one place for the names, links and folders.
 //!
-//! LeonidaMP is a fork of VILauncher by the VIPortLive team, itself a fork of
+//! ROME VI is a fork of VILauncher by the VIPortLive team, itself a fork of
 //! Mandyhub by Zettrox (GPL-3.0-or-later). The credits stay in Settings › About.
 
 /// The launcher's name, in the title bar, the folders and the updater.
-pub const NAME: &str = "LeonidaMP";
+pub const NAME: &str = "ROME VI";
 /// Who makes it.
-pub const TEAM: &str = msg_str!("LeonidaMP team");
+pub const TEAM: &str = msg_str!("ROME VI team");
 /// The community the launcher belongs to: the old launcher's Community link.
 pub const SITE: &str = "https://fluxer.gg/MuJHg9H3";
 pub const SITE_LABEL: &str = "Community";
@@ -24,15 +24,15 @@ pub const SOURCE_URL: &str = "https://github.com/bardaexe/vilauncher";
 /// The release download the updater looks for, for this system. The macOS
 /// bundle is a `.app.tar.gz` of a universal binary; Windows ships a portable exe.
 #[cfg(windows)]
-pub const RELEASE_ASSET: &str = "LeonidaMP.exe";
+pub const RELEASE_ASSET: &str = "romevi.exe";
 #[cfg(target_os = "macos")]
-pub const RELEASE_ASSET: &str = "LeonidaMP-macos.app.tar.gz";
+pub const RELEASE_ASSET: &str = "romevi-macos.app.tar.gz";
 #[cfg(all(unix, not(target_os = "macos")))]
-pub const RELEASE_ASSET: &str = "LeonidaMP.AppImage";
+pub const RELEASE_ASSET: &str = "romevi.AppImage";
 
 /// The operator's update host: `<FEED_BASE>/Channels/<channel>/latest.json` for each build
-/// channel and `<FEED_BASE>/Launcher/latest.json` for the launcher (leonida/feed.rs). Set it to
-/// the public host before a release; `LEONIDA_FEED_BASE` overrides it when the launcher runs.
+/// channel and `<FEED_BASE>/Launcher/latest.json` for the launcher (romevi/feed.rs). Set it to
+/// the public host before a release; `ROMEVI_FEED_BASE` overrides it when the launcher runs.
 #[allow(dead_code)] // The channel library, in the channels step.
 pub const FEED_BASE: &str = "http://127.0.0.1:46060/";
 /// The Ed25519 key that signs the feeds: the public half of the operator's offline signing key,
@@ -40,26 +40,26 @@ pub const FEED_BASE: &str = "http://127.0.0.1:46060/";
 #[allow(dead_code)] // The channel library, in the channels step.
 pub const FEED_KEY: &str = "MCowBQYDK2VwAyEAIQ7ffirsotTNCBfcPLDPr9ijBh+AozWFFEI1FX5S1HM=";
 
-/// The feeds' address and key. The address can be pointed elsewhere with `LEONIDA_FEED_BASE`
-/// (a test host); the key only in a debug build (`LEONIDA_FEED_KEY`), so a release launcher
+/// The feeds' address and key. The address can be pointed elsewhere with `ROMEVI_FEED_BASE`
+/// (a test host); the key only in a debug build (`ROMEVI_FEED_KEY`), so a release launcher
 /// trusts nothing but the key built into it.
 #[allow(dead_code)] // The channel library, in the channels step.
-pub fn feed_config() -> Result<crate::leonida::feed::Config, String> {
-    let base = std::env::var("LEONIDA_FEED_BASE").unwrap_or_else(|_| FEED_BASE.to_owned());
+pub fn feed_config() -> Result<crate::romevi::feed::Config, String> {
+    let base = std::env::var("ROMEVI_FEED_BASE").unwrap_or_else(|_| FEED_BASE.to_owned());
     let key = if cfg!(debug_assertions) {
-        std::env::var("LEONIDA_FEED_KEY").unwrap_or_else(|_| FEED_KEY.to_owned())
+        std::env::var("ROMEVI_FEED_KEY").unwrap_or_else(|_| FEED_KEY.to_owned())
     } else {
         FEED_KEY.to_owned()
     };
-    crate::leonida::feed::Config::new(&base, &key)
+    crate::romevi::feed::Config::new(&base, &key)
 }
 
-/// The LeonidaMP portal: accounts, the server list, licenses. `LEONIDA_PORTAL_URL` overrides it
+/// The ROME VI portal: accounts, the server list, licenses. `ROMEVI_PORTAL_URL` overrides it
 /// when the launcher runs (a local portal while developing).
-pub const PORTAL_URL: &str = "https://portal.leonidamp.com";
+pub const PORTAL_URL: &str = "https://portal.romevi.net";
 
 pub fn portal_url() -> String {
-    std::env::var("LEONIDA_PORTAL_URL")
+    std::env::var("ROMEVI_PORTAL_URL")
         .ok()
         .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
         .unwrap_or_else(|| PORTAL_URL.to_owned())
@@ -71,12 +71,12 @@ pub fn portal_url() -> String {
 pub const ACTIVITY_FEED: &str = "https://activity.wtf/api/v1/activity";
 pub const ACTIVITY_NAME: &str = "actiVIty";
 
-/// The actiVIty API key. It is never in the source: it is read from `LEONIDAMP_ACTIVITY_KEY`
+/// The actiVIty API key. It is never in the source: it is read from `ROMEVI_ACTIVITY_KEY`
 /// when the launcher runs, else when it was built (a CI secret). None while neither is set.
 pub fn activity_key() -> Option<String> {
-    std::env::var("LEONIDAMP_ACTIVITY_KEY")
+    std::env::var("ROMEVI_ACTIVITY_KEY")
         .ok()
-        .or_else(|| option_env!("LEONIDAMP_ACTIVITY_KEY").map(str::to_owned))
+        .or_else(|| option_env!("ROMEVI_ACTIVITY_KEY").map(str::to_owned))
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
 }
@@ -90,12 +90,11 @@ pub const DISCORD_APP_ID: &str = "";
 /// The folder under the system's data folder: projects, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.
-pub const FOLDER: &str = "LeonidaMP";
+pub const FOLDER: &str = "romevi";
 /// The launcher's earlier names: settings are carried over from these and
-/// already installed projects are found there (see `migrate_old_folders`). None: LeonidaMP
-/// starts fresh, and the old Electron launcher's game folder is read by
-/// leonida/ instead.
-pub const LEGACY_FOLDERS: &[&str] = &[];
+/// already installed projects are found there (see `migrate_old_folders`). ROME VI was
+/// LeonidaMP before; the old Electron launcher's game folder is read by romevi/ instead.
+pub const LEGACY_FOLDERS: &[&str] = &["LeonidaMP"];
 
 /// The data folder (projects, pictures): `%LOCALAPPDATA%` on Windows, the
 /// platform's own data folder elsewhere.
@@ -143,7 +142,7 @@ fn data_base() -> std::path::PathBuf {
 }
 
 /// What the launcher calls itself to web servers.
-pub const USER_AGENT: &str = concat!("LeonidaMP/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("ROMEVI/", env!("CARGO_PKG_VERSION"));
 
 #[cfg(test)]
 mod tests {
@@ -165,7 +164,7 @@ mod tests {
     #[test]
     fn the_release_asset_matches_the_system() {
         if cfg!(windows) {
-            assert_eq!(RELEASE_ASSET, "LeonidaMP.exe");
+            assert_eq!(RELEASE_ASSET, "romevi.exe");
         }
         if cfg!(target_os = "macos") {
             assert!(RELEASE_ASSET.ends_with(".app.tar.gz"));

@@ -25,7 +25,7 @@ Commands below use the MCP tool name; the CLI or agent tool works the same way
 ## The game crashes or will not start
 
 1. Ask the player to turn on Diagnostics builds and Verbose builds, then update (or
-   `leonidamp set diagnostics_builds true` and `leonidamp update <repo>` with their yes).
+   `romevi set diagnostics_builds true` and `romevi update <repo>` with their yes).
 2. `dev_run <repo>` (confirm), then `run_log <repo>`. Look at the last 50 lines first.
 3. `game_logs <repo>`: VIctory's `play-*.log` (shared by every VIctory build: check the
    time) and `crashes.log` (stack frames, last debug output).
@@ -65,5 +65,5 @@ Commands below use the MCP tool name; the CLI or agent tool works the same way
    relevant log lines, and the patch if there is one. Keep it short.
 4. The player opens the issue or pull request, or asks you to with `gh` under their account.
    Never post without their yes.
-5. A problem with LeonidaMP itself goes to LeonidaMP's repository; with the project list,
+5. A problem with ROME VI itself goes to ROME VI's repository; with the project list,
    to VIPortLive.

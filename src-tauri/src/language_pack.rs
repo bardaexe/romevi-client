@@ -3,7 +3,7 @@
 //! A pack is one JSON file:
 //!
 //! ```json
-//! { "format": "leonida-language", "version": 1,
+//! { "format": "romevi-language", "version": 1,
 //!   "tag": "de", "name": "Deutsch", "rtl": false,
 //!   "window":   { "common": { "cancel": "Abbrechen" }, … },
 //!   "launcher": { "Updated {when}": "Aktualisiert: {when}", … } }
@@ -30,7 +30,7 @@ use std::sync::{Arc, RwLock};
 pub(crate) const ENGLISH_MESSAGES: &str =
     include_str!(concat!(env!("OUT_DIR"), "/english-messages.json"));
 /// What a pack file says it is.
-const FORMAT: &str = "leonida-language";
+const FORMAT: &str = "romevi-language";
 const VERSION: u32 = 1;
 /// The largest pack read: the shipped ones are about 300 KB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -342,7 +342,7 @@ mod tests {
             parse(&serde_json::to_vec(&value).unwrap()).is_err()
         };
         assert!(parse(&pack(json!({}))).is_ok());
-        assert!(bad(&|v| v["format"] = json!("leonidamp")));
+        assert!(bad(&|v| v["format"] = json!("romevi")));
         assert!(bad(&|v| v["version"] = json!(2)));
         assert!(bad(&|v| v["tag"] = json!("en")));
         assert!(bad(&|v| v["tag"] = json!("en-GB")));
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_pack_installs_and_removes() {
-        let dir = std::env::temp_dir().join(format!("leonida-languages-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("romevi-languages-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("download.json");

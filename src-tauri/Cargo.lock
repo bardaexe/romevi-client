@@ -2174,29 +2174,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "leonidamp"
-version = "2.5.0"
-dependencies = [
- "regex",
- "ring",
- "ron",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-window-state",
- "ureq",
- "url",
- "window-vibrancy 0.6.0",
- "windows",
- "windows-sys 0.59.0",
- "zip",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3262,6 +3239,29 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "romevi"
+version = "2.5.0"
+dependencies = [
+ "regex",
+ "ring",
+ "ron",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-window-state",
+ "ureq",
+ "url",
+ "window-vibrancy 0.6.0",
+ "windows",
+ "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]

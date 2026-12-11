@@ -6,7 +6,7 @@ const project = (repo: string) => ({ name: repo, repo }) as Project
 const snap = (items: Project[]) => ({ list: { items } }) as unknown as Pick<Snapshot, "list">
 
 it("lists the channels in the launcher's order, in one group", () => {
-  const items = ["leonida://release", "leonida://beta", "leonida://alpha"].map(project)
+  const items = ["romevi://release", "romevi://beta", "romevi://alpha"].map(project)
   expect(sidebarGroups(snap(items))).toEqual([{ id: "builds", rows: items }])
 })
 

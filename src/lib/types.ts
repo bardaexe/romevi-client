@@ -1244,7 +1244,7 @@ export interface AdoptedBuild {
   error: string | null
 }
 
-/** One server in the portal's public list (leonida/servers.rs). */
+/** One server in the portal's public list (romevi/servers.rs). */
 export interface ServerListing {
   id: string
   name: string

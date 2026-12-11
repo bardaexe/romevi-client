@@ -93,7 +93,7 @@ pub fn cargo_home_writable(cargo_home: &Path) -> bool {
         folders.push(dir);
     }
     folders.iter().all(|dir| {
-        let probe = dir.join(".leonidamp-write-probe");
+        let probe = dir.join(".romevi-write-probe");
         let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"probe").is_ok();
         let _ = std::fs::remove_file(&probe);
         ok
@@ -591,7 +591,7 @@ pub const LINUX_PACKAGES_HINT: &str = msg_str!("Install Git and a C compiler wit
 /// first so the download is visible in the log, then run for this account.
 #[cfg(not(windows))]
 fn rustup_steps(downloader: &'static str) -> Vec<Step> {
-    let script = std::env::temp_dir().join("leonidamp-rustup-init.sh");
+    let script = std::env::temp_dir().join("romevi-rustup-init.sh");
     let download: Vec<String> = if downloader.ends_with("wget") {
         vec![
             "--https-only".into(),
@@ -1134,8 +1134,7 @@ mod tests {
 
     #[test]
     fn a_cargo_folder_that_refuses_writing_is_found() {
-        let root =
-            std::env::temp_dir().join(format!("leonidamp-cargo-home-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("romevi-cargo-home-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         assert!(cargo_home_writable(&root));
         assert!(root.join("registry").join("cache").is_dir());

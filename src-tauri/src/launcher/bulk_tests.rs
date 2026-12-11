@@ -5,7 +5,7 @@ use super::parallel_install_tests::{git, in_own_process, make_project, test_inst
 use super::*;
 use std::fs;
 
-const FIXTURE_ROOT: &str = "LEONIDAMP_TEST_BULK_ROOT";
+const FIXTURE_ROOT: &str = "ROMEVI_TEST_BULK_ROOT";
 const TEST_NAME: &str =
     "launcher::bulk_tests::updates_uninstalls_and_installs_run_one_after_another";
 

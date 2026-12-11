@@ -25,7 +25,7 @@ export default {
   /** The second line of a project's row in the sidebar. */
   /** The rare notice that the launcher's maker can be supported (features/shared/support-prompt.tsx). */
   support: {
-    title: "Enjoying LeonidaMP?",
+    title: "Enjoying ROME VI?",
     open: "Buy me a coffee",
     never: "Don't show again",
   },
@@ -96,9 +96,9 @@ export default {
     maximise: "Maximise",
     restore: "Restore",
   },
-  /** A new release of LeonidaMP itself. */
+  /** A new release of ROME VI itself. */
   update: {
-    out: "LeonidaMP {tag} is out",
+    out: "ROME VI {tag} is out",
     outHint: "Update now, or later from the sidebar.",
     notes: "Notes",
     downloading: "Downloading {tag}",

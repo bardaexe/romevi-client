@@ -356,8 +356,7 @@ fn accepting_a_detected_preset_saves_it_to_the_profile_without_duplicates() {
 #[cfg(test)]
 #[test]
 fn prefills_the_matching_custom_script_ahead_of_the_standard_script() {
-    let folder =
-        std::env::temp_dir().join(format!("leonidamp-play-presets-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("romevi-play-presets-{}", std::process::id()));
     std::fs::create_dir(&folder).unwrap();
     let valid = "$settings = @{\nVICTORY_LOG = 'warn'\n}";
     let fixtures = [
@@ -382,7 +381,7 @@ fn prefills_the_matching_custom_script_ahead_of_the_standard_script() {
 
 #[test]
 fn documented_scarlet_scripts_take_priority_and_use_release() {
-    let root = std::env::temp_dir().join(format!("leonidamp-scarlet-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("romevi-scarlet-{}", std::process::id()));
     let folder = root.join("scripts");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(root.join("Cargo.toml"), "[profile.diag]").unwrap();

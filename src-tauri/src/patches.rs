@@ -217,7 +217,7 @@ pub(crate) fn save(repo: &Path, folder: &Path, slug: &str) -> Result<Option<Save
     )?);
 
     let mut body = format!(
-        "# LeonidaMP saved these uncommitted changes from {} before an update.\n\
+        "# ROME VI saved these uncommitted changes from {} before an update.\n\
          # Apply with: git apply <this file>, run in the project folder.\n\
          # Untracked files (included below as new-file diffs):\n",
         repo.display()
@@ -275,7 +275,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or_default();
         let root = std::env::temp_dir().join(format!(
-            "leonidamp-patches-{name}-{}-{nanos}",
+            "romevi-patches-{name}-{}-{nanos}",
             std::process::id()
         ));
         fs::create_dir_all(&root).unwrap();
@@ -360,7 +360,7 @@ mod save_tests {
 
     #[test]
     fn saves_edits_and_new_files_before_an_update_and_nothing_when_clean() {
-        let root = std::env::temp_dir().join(format!("leonidamp-save-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("romevi-save-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = root.join("repo");
         let folder = root.join("patches");
@@ -401,8 +401,7 @@ mod save_tests {
     #[test]
     fn an_unreadable_changed_file_is_skipped_not_fatal() {
         use std::os::windows::fs::OpenOptionsExt;
-        let root =
-            std::env::temp_dir().join(format!("leonidamp-save-locked-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("romevi-save-locked-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = root.join("repo");
         let folder = root.join("patches");

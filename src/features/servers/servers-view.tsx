@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 const COLUMN = PAGE_COLUMN
 
 /**
- * Servers: the portal's public list (leonida/servers.rs), busiest first. Servers are listed while
+ * Servers: the portal's public list (romevi/servers.rs), busiest first. Servers are listed while
  * they run with a license key; the list refreshes when the page opens and on Refresh.
  */
 export function ServersView() {

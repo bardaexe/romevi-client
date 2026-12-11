@@ -1324,7 +1324,7 @@ mod tests {
 
     fn temp(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("leonidamp-release-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("romevi-release-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1388,7 +1388,7 @@ mod tests {
         );
         assert_eq!(setup_maker(b"MZ....JR.Inno.Setup"), Some(Maker::Inno));
         assert_eq!(setup_maker(b"MZ...."), None);
-        let folder = PathBuf::from(r"C:\Games\LeonidaMP\target\x\from-release\app");
+        let folder = PathBuf::from(r"C:\Games\romevi\target\x\from-release\app");
         assert_eq!(
             setup_arguments(Maker::Nsis, &folder),
             format!("/S /D={}", folder.display())

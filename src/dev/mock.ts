@@ -33,13 +33,13 @@ const CONTROLLER_CONTROLS: { id: string; label: string; default_key: number }[] 
   { id: "left_trigger", label: "Left trigger", default_key: 0x5a }, { id: "right_trigger", label: "Right trigger", default_key: 0x43 },
 ]
 
-// LeonidaMP's channels, as the launcher lists them (src-tauri/src/leonida/channels.rs). Dev only in
+// ROME VI's channels, as the launcher lists them (src-tauri/src/romevi/channels.rs). Dev only in
 // Developer mode; ?developer=1 gives the mock account the developer role.
 const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [
-  { name: "Release", repo: "leonida://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },
-  { name: "Beta", repo: "leonida://beta", gpu: [], fps: null, render: null, verified: false, summary: "The next release, early. Version 0.1.16-beta.2" },
-  { name: "Alpha", repo: "leonida://alpha", gpu: [], fps: null, render: null, verified: false, summary: "New work for testers. Expect problems. Not published yet" },
-  { name: "Dev", repo: "leonida://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Version 0.2.0-dev.41" },
+  { name: "Release", repo: "romevi://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },
+  { name: "Beta", repo: "romevi://beta", gpu: [], fps: null, render: null, verified: false, summary: "The next release, early. Version 0.1.16-beta.2" },
+  { name: "Alpha", repo: "romevi://alpha", gpu: [], fps: null, render: null, verified: false, summary: "New work for testers. Expect problems. Not published yet" },
+  { name: "Dev", repo: "romevi://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Version 0.2.0-dev.41" },
 ]
 const DEVELOPER_ROLE = new URLSearchParams(location.search).get("developer") === "1"
 
@@ -375,18 +375,18 @@ function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "LeonidaMP", team: "LeonidaMP team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1" },
-    list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "leonida://dev" || state.developer.on || state.agentAccess).map(project) },
+    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1" },
+    list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "romevi://dev" || state.developer.on || state.agentAccess).map(project) },
     custom: [],
     selected: state.selected,
     settings: {
       proxy_url: state.proxyUrl,
       game_dir: state.gameDir,
-      workspace: "C:\\Users\\you\\AppData\\Local\\LeonidaMP",
+      workspace: "C:\\Users\\you\\AppData\\Local\\romevi",
       install_dir_custom: false,
-      cache_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\cache",
+      cache_dir: "C:\\Users\\you\\AppData\\Local\\romevi\\cache",
       cache_dir_custom: false,
-      saves_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\data",
+      saves_dir: "C:\\Users\\you\\AppData\\Local\\romevi\\data",
       saves_shared: false,
       warm_before_play: state.warm,
       play_on_open: state.playOnOpen,
@@ -409,8 +409,8 @@ function snapshot(): Snapshot {
       spec_vram_gb: state.specVram ?? null,
       backgrounds_dir:
         platform === "macos"
-          ? "/Users/you/Library/Application Support/LeonidaMP/backgrounds"
-          : "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\backgrounds",
+          ? "/Users/you/Library/Application Support/romevi/backgrounds"
+          : "C:\\Users\\you\\AppData\\Local\\romevi\\backgrounds",
       skip_update_warning: state.skipUpdateWarning,
       save_protection: state.saveProtection,
       agent_access: state.agentAccess,
@@ -418,8 +418,8 @@ function snapshot(): Snapshot {
         ...state.developer,
         on: state.developer.on || state.agentAccess,
         allowed: DEVELOPER_ROLE,
-        logs_dir: "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\logs",
-        kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\LeonidaMP\\agent" : null,
+        logs_dir: "C:\\Users\\you\\AppData\\Local\\romevi\\logs",
+        kit_dir: state.developer.on || state.agentAccess ? "C:\\Users\\you\\AppData\\Local\\romevi\\agent" : null,
         tools: MOCK_DEV_TOOLS.map((tool) => ({
           ...tool,
           found: tool.found || state.devInstalls[tool.id] === "done",
@@ -472,7 +472,7 @@ function snapshot(): Snapshot {
     // ?offline previews an unplugged external drive holding the install and game folders.
     offline: new URLSearchParams(location.search).has("offline")
       ? [
-          { what: "install", path: "D:\\LeonidaMP", drive: "D:" },
+          { what: "install", path: "D:\\romevi", drive: "D:" },
           { what: "game", path: "D:\\Games\\VI", drive: "D:" },
         ]
       : [],
@@ -716,7 +716,7 @@ async function act(a: Action): Promise<unknown> {
         build_url: a.repo.split("/").length === 2 ? `https://github.com/${a.repo}/issues/new` : null,
       }
     case "diagnostic_summary":
-      return "LeonidaMP diagnostic summary\nLauncher: LeonidaMP (mock)\nProject: "
+      return "ROME VI diagnostic summary\nLauncher: ROME VI (mock)\nProject: "
         + `${a.repo}\nProject folder: ${a.repo.replace("/", "_")}\nCommit: not recorded\n`
         + "Switches:\n  none set\nGraphics:\n  not found\nMemory: not found\n"
         + "OS build: not recorded\nLog: no log yet\n"
@@ -730,7 +730,7 @@ async function act(a: Action): Promise<unknown> {
       return mockShare(a.repo, session, a.log && logReady, logReady)
     }
     case "bench_save_log":
-      return platform === "macos" ? "/Users/you/Library/Application Support/LeonidaMP/logs/share/session.log" : "C:\Users\you\AppData\Local\LeonidaMP\logs\share\session.log"
+      return platform === "macos" ? "/Users/you/Library/Application Support/romevi/logs/share/session.log" : "C:\Users\you\AppData\Local\romevi\logs\share\session.log"
     case "bench_community": {
       const index = SAMPLE.findIndex((s) => s.repo === a.repo)
       return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
@@ -854,9 +854,9 @@ async function act(a: Action): Promise<unknown> {
       state.job = { repo: a.repo, stage: "Setting the NVIDIA shader heap" }
       state.log = [
         "== Setting the NVIDIA shader heap",
-        "Setting the NVIDIA driver's shader heap for C:\\Users\\player\\AppData\\Local\\LeonidaMP\\target\\larp\\release\\larp.exe to 2048 MB (larp.exe nv-profile --mb 2048), through Windows' administrator prompt.",
+        "Setting the NVIDIA driver's shader heap for C:\\Users\\player\\AppData\\Local\\romevi\\target\\larp\\release\\larp.exe to 2048 MB (larp.exe nv-profile --mb 2048), through Windows' administrator prompt.",
         "nv-profile: shader heap for larp.exe is 2048 MiB (profile \"Larp (shader heap)\")",
-        "The NVIDIA shader heap for C:\\Users\\player\\AppData\\Local\\LeonidaMP\\target\\larp\\release\\larp.exe is set to 2048 MB.",
+        "The NVIDIA shader heap for C:\\Users\\player\\AppData\\Local\\romevi\\target\\larp\\release\\larp.exe is set to 2048 MB.",
       ]
       setTimeout(() => {
         state.job = { repo: a.repo, stage: "NVIDIA shader heap set" }
@@ -868,7 +868,7 @@ async function act(a: Action): Promise<unknown> {
       state.log = [
         "== Clearing the shader cache",
         "Fix and verify: The player asked to clear the shader cache. Deletes what is inside the project's cache folder and checks that it is empty; the next Play fills it again.",
-        "Cleared 182.4 MB from C:\\Users\\player\\AppData\\Local\\LeonidaMP\\cache\\victory and checked it is empty; the next Play fills it again.",
+        "Cleared 182.4 MB from C:\\Users\\player\\AppData\\Local\\romevi\\cache\\victory and checked it is empty; the next Play fills it again.",
         "Fixed and checked: Cleared 182.4 MB from the cache folder and checked it is empty.",
       ]
       setTimeout(() => {
@@ -938,7 +938,7 @@ async function act(a: Action): Promise<unknown> {
           id: "memory-stack",
           name: "Memory stack",
           summary: "Cuts VRAM and private memory with no change to what is drawn. On the author's RTX 5080 16 GB: VRAM about 12.6 GB down to 8.55 GB, private commit about 26 GB down to about 20.5 GB.",
-          warning: "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.",
+          warning: "Turning this on commits the memory stack's patches to a romevi/memory-stack branch of this project, then switches the project to that branch. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.",
           source: "https://github.com/skornuta/victory-memory-stack",
           source_url: "https://github.com/skornuta/victory-memory-stack/tree/85c86c17f7dd129350a815be92432293e9c6b409",
           guide_url: "https://github.com/skornuta/victory-memory-stack/blob/85c86c17f7dd129350a815be92432293e9c6b409/AGENTS.md",
@@ -1016,13 +1016,13 @@ async function act(a: Action): Promise<unknown> {
       state.saveProtection = a.enabled
       break
     case "set_agent_access":
-      if (a.enabled && !DEVELOPER_ROLE) throw new Error("Developer mode needs a LeonidaMP account with the developer role.")
+      if (a.enabled && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
       state.agentAccess = a.enabled
       if (a.enabled) state.developer.on = true
       break
     case "set_developer":
       if (a.developer_mode !== undefined) {
-        if (a.developer_mode && !DEVELOPER_ROLE) throw new Error("Developer mode needs a LeonidaMP account with the developer role.")
+        if (a.developer_mode && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
         state.developer.on = a.developer_mode
         if (!a.developer_mode) state.agentAccess = false
       }
@@ -1054,7 +1054,7 @@ async function act(a: Action): Promise<unknown> {
       mockAgentAnswer(a.id, a.approved, null)
       break
     case "install_agent_skill":
-      return "~/.claude/skills/leonidamp"
+      return "~/.claude/skills/romevi"
     case "open_dev_tool_page":
     case "dev_run":
       break
@@ -1403,10 +1403,10 @@ function mockAgentRun(repo: string) {
   Object.assign(r, { repo, running: true, events: [], pending: [] })
   const steps: (() => void)[] = [
     () => agentPush({ kind: "text", text: "I'll start with the launcher's status and the last job's log." }),
-    () => agentPush({ kind: "tool", name: "leonidamp.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
-    () => agentPush({ kind: "tool", name: "leonidamp.log", args: JSON.stringify({ repo }) }, { kind: "result", text: "error[E0425]: cannot find value `fps_cap` in this scope\n  --> src/render.rs:212:9", error: false }),
+    () => agentPush({ kind: "tool", name: "romevi.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
+    () => agentPush({ kind: "tool", name: "romevi.log", args: JSON.stringify({ repo }) }, { kind: "result", text: "error[E0425]: cannot find value `fps_cap` in this scope\n  --> src/render.rs:212:9", error: false }),
     () => agentPush({ kind: "text", text: "The build fails on a renamed field. A one-line change in src/render.rs fixes it." }),
-    () => agentPush({ kind: "tool", name: "Edit", args: JSON.stringify({ file_path: "src/render.rs" }) }, { kind: "tool", name: "leonidamp.patch_export", args: JSON.stringify({ repo, out: "fix-fps-cap.patch" }) }),
+    () => agentPush({ kind: "tool", name: "Edit", args: JSON.stringify({ file_path: "src/render.rs" }) }, { kind: "tool", name: "romevi.patch_export", args: JSON.stringify({ repo, out: "fix-fps-cap.patch" }) }),
     () => {
       const id = "mock-1"
       agentPush({

@@ -1,14 +1,14 @@
-# LeonidaMP
+# ROME VI (Rage Online Modding Engine VI)
 
-The launcher for LeonidaMP, a multiplayer mod. It installs and updates the game runtime and the
-LeonidaMP framework from the release, beta, alpha or dev channel, keeps itself up to date, and
+The launcher for ROME VI, the Rage Online Modding Engine VI multiplayer mod. It installs and updates the game runtime and the
+ROME VI framework from the release, beta, alpha or dev channel, keeps itself up to date, and
 starts the game with **your own copy of the game files**.
 
 > **Work in progress.** This launcher is replacing the old Electron launcher
 > (leonidamp-client). Channels, accounts and the play path are being moved over; until then
 > parts of the window still show the launcher it was forked from.
 
-> **No game is included.** LeonidaMP ships no game files, downloads none, and is not
+> **No game is included.** ROME VI ships no game files, downloads none, and is not
 > affiliated with Rockstar Games, Take-Two Interactive, or any other publisher.
 
 ## Channels
@@ -18,10 +18,10 @@ starts the game with **your own copy of the game files**.
 | Release | Everyone |
 | Beta | Players who want the next release early |
 | Alpha | Testers |
-| Dev | Team members only (needs a LeonidaMP account with the dev role) |
+| Dev | Team members only (needs a ROME VI account with the dev role) |
 
 Each channel is a signed package with its own runtime and framework, published on the
-LeonidaMP update host. The launcher checks the signature, the channel and the version before
+ROME VI update host. The launcher checks the signature, the channel and the version before
 it installs anything, and never installs an older package over a newer one.
 
 The library lists only these channels, in this order: no filters, sorting or search. Each
@@ -32,7 +32,7 @@ Installing a channel comes with the update server; until then Install says so.
 
 Settings → Developer. It shows the Dev channel, the Mods page, Settings → Mods and Network,
 and the build tools under Game and tools; without it they are hidden. Turning it on needs a
-LeonidaMP account with the developer role. Account sign-in isn't in this launcher yet, so for
+ROME VI account with the developer role. Account sign-in isn't in this launcher yet, so for
 now it stays locked for everyone. The real protection for Dev builds is on the server: their
 feed and downloads need a member's download token.
 
@@ -48,9 +48,9 @@ The tree also builds for macOS and Linux.
 
 | Path | Holds |
 | --- | --- |
-| `%LOCALAPPDATA%\LeonidaMP` | Installed channels, shader caches, saves and profiles (`data`), logs. The install folder can be changed in Settings. |
-| `%APPDATA%\LeonidaMP\settings.json` | Settings |
-| `%APPDATA%\LeonidaMP\languages\` | Installed language packs |
+| `%LOCALAPPDATA%\romevi` | Installed channels, shader caches, saves and profiles (`data`), logs. The install folder can be changed in Settings. |
+| `%APPDATA%\romevi\settings.json` | Settings |
+| `%APPDATA%\romevi\languages\` | Installed language packs |
 
 Updates never touch saves, settings or caches.
 
@@ -72,20 +72,20 @@ pnpm tauri dev     # run with hot reload
 pnpm tauri build   # release build
 ```
 
-Windows output: `src-tauri\target\release\LeonidaMP.exe` and
-`src-tauri\target\release\bundle\nsis\LeonidaMP_<version>_x64-setup.exe`.
+Windows output: `src-tauri\target\release\romevi.exe` and
+`src-tauri\target\release\bundle\nsis\ROME VI_<version>_x64-setup.exe`.
 
 Check a change like CI does: `node scripts/ci.mjs` (see [CLAUDE.md](CLAUDE.md)).
 
 ## Where it came from
 
-LeonidaMP is a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive
+ROME VI is a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive
 team, itself a fork of [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by
 Zettrox. Their copyright notices and credits are kept, as the GPL requires.
 
 ## Credits
 
-LeonidaMP team.
+ROME VI team.
 
 From VILauncher and Mandyhub:
 

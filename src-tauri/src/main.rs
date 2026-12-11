@@ -1,4 +1,4 @@
-//! LeonidaMP by the VIPortLive team: a community launcher for VIctory-based
+//! ROME VI by the VIPortLive team: a community launcher for VIctory-based
 //! projects that run an Xbox Series game on PC. Forked from Mandyhub by
 //! Zettrox. This is the window: a Tauri shell around the web UI in ../src,
 //! with the launcher (src/launcher.rs) behind three commands.
@@ -40,7 +40,6 @@ mod language_pack;
 mod larp_settings;
 mod launch_profile;
 mod launcher;
-mod leonida;
 mod mods;
 mod notify;
 mod own_launcher;
@@ -56,6 +55,7 @@ mod quit_hotkey;
 mod release;
 mod report;
 mod reshade;
+mod romevi;
 mod runner;
 mod runtime_deps;
 mod rust_project;
@@ -125,12 +125,17 @@ async fn snapshot(handle: tauri::AppHandle) -> Result<launcher::Snapshot, String
     .await
 }
 
-/// The public server list from the portal (leonida/servers.rs).
+/// The public server list from the portal (romevi/servers.rs).
 #[tauri::command]
-async fn public_servers(query: Option<String>, offset: Option<usize>) -> Result<leonida::servers::Page, String> {
-    tauri::async_runtime::spawn_blocking(move || leonida::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0)))
-        .await
-        .map_err(|error| error.to_string())?
+async fn public_servers(
+    query: Option<String>,
+    offset: Option<usize>,
+) -> Result<romevi::servers::Page, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        romevi::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -351,7 +356,7 @@ fn main() {
             ingame_bar_do
         ])
         .build(tauri::generate_context!())
-        .expect("LeonidaMP could not start")
+        .expect("ROME VI could not start")
         .run(|_, event| {
             // A git still working for a job would go on alone and could leave its lock files.
             if let tauri::RunEvent::Exit = event {

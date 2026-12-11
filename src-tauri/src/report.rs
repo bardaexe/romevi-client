@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 
-/// Where LeonidaMP's own problems are reported.
+/// Where ROME VI's own problems are reported.
 pub(crate) const LAUNCHER_REPO: &str = "bardaexe/vilauncher";
 /// The longest issue link, encoded. Windows does not take a much longer link as
 /// a web address and opens the Documents folder instead (issue #104), so the
@@ -450,7 +450,7 @@ pub(crate) fn make(f: &Facts) -> Report {
     let system = system_name(std::env::consts::OS);
     let head = format!(
         "## What happened\n<!-- What did you do, and what did you expect? -->\n\n\
-         ## Launcher\n- LeonidaMP {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
+         ## Launcher\n- ROME VI {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
          ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n",
         env!("CARGO_PKG_VERSION"),
         scrub(f.project, &f.private),
@@ -582,8 +582,8 @@ fn switch_lines(extra: &str) -> Vec<String> {
 /// The plain-text summary for a bug report, in a fixed order, English throughout.
 pub(crate) fn diagnostic_summary(f: &SummaryFacts) -> String {
     let mut lines: Vec<String> = vec![
-        "LeonidaMP diagnostic summary".to_string(),
-        format!("Launcher: LeonidaMP {}", f.launcher_version),
+        "ROME VI diagnostic summary".to_string(),
+        format!("Launcher: ROME VI {}", f.launcher_version),
         format!("Project: {}", f.project),
         format!("Project folder: {}", f.slug),
         format!("Commit: {}", f.commit.as_deref().unwrap_or("not recorded")),
@@ -758,7 +758,7 @@ mod tests {
             "esperance".to_string(),
             "Esperances-MacBook-Pro".to_string(),
         ];
-        let text = "warning in /Users/esperance/Library/Application Support/LeonidaMP (Esperances-MacBook-Pro)";
+        let text = "warning in /Users/esperance/Library/Application Support/romevi (Esperances-MacBook-Pro)";
         let scrubbed = scrub(text, &private);
         assert!(!scrubbed.contains("esperance"), "{scrubbed}");
         assert!(!scrubbed.contains("/Volumes/Backup"));
@@ -784,7 +784,7 @@ mod tests {
         let text = [
             r"Reading C:\Users\alice\OneDrive - Fabrikam Widgets\Documents\GTA V\settings.xml",
             r"Built in C:\Users\alice\Fabrikam Projects\vil",
-            r"Cache in C:\Users\alice\AppData\Local\LeonidaMP and C:\Users\alice\.cargo\bin",
+            r"Cache in C:\Users\alice\AppData\Local\romevi and C:\Users\alice\.cargo\bin",
             "synced by Fabrikam Widgets",
         ]
         .join("\n");
@@ -794,7 +794,7 @@ mod tests {
         assert!(scrubbed.contains(r"Reading <private>\Documents\GTA V\settings.xml"));
         assert!(scrubbed.contains(r"Built in <private>\vil"));
         // Standard folders stay, so a path can still be read.
-        assert!(scrubbed.contains(r"<private>\AppData\Local\LeonidaMP and <private>\.cargo\bin"));
+        assert!(scrubbed.contains(r"<private>\AppData\Local\romevi and <private>\.cargo\bin"));
     }
 
     #[test]
@@ -838,8 +838,8 @@ mod tests {
         let private = vec![r"C:\Users\LQ".to_string(), "LQ".to_string()];
         let cases = [
             (
-                r#"ERROR: "C:\\Users\\LQ\\AppData\\Local\\LeonidaMP\\target\\victory.exe""#,
-                r#"ERROR: "<private>\\AppData\\Local\\LeonidaMP\\target\\victory.exe""#,
+                r#"ERROR: "C:\\Users\\LQ\\AppData\\Local\\romevi\\target\\victory.exe""#,
+                r#"ERROR: "<private>\\AppData\\Local\\romevi\\target\\victory.exe""#,
             ),
             (r"open C:\\Users\\LQ", r"open <private>"),
             (r"C:\Users\LQ\AppData", r"<private>\AppData"),
@@ -878,9 +878,9 @@ mod tests {
         // Issue #386: the line above was scrubbed, the final `ERROR:` line (a debug print of
         // the program's path, backslashes doubled) kept `Alexi`. Windows makes the profile
         // folder from the first letters of a Microsoft account, so USERNAME may not match it.
-        let line = r#"ERROR: "C:\\Users\\Alexi\\AppData\\Local\\LeonidaMP\\target\\git-c53380173b060f151679f84280c4a5fe\\release\\larp.exe" ended with exit code: 1"#;
+        let line = r#"ERROR: "C:\\Users\\Alexi\\AppData\\Local\\romevi\\target\\git-c53380173b060f151679f84280c4a5fe\\release\\larp.exe" ended with exit code: 1"#;
         let workspace = vec![
-            r"C:\Users\Alexi\AppData\Local\LeonidaMP".to_string(),
+            r"C:\Users\Alexi\AppData\Local\romevi".to_string(),
             "Alexis".to_string(),
         ];
         assert_eq!(
@@ -896,7 +896,7 @@ mod tests {
         );
         // Through the whole report too.
         let log = vec![
-            r"Error: no replacement shaders: C:\Users\Alexi\AppData\Local\LeonidaMP\target\shader-replace".to_string(),
+            r"Error: no replacement shaders: C:\Users\Alexi\AppData\Local\romevi\target\shader-replace".to_string(),
             line.to_string(),
         ];
         let mut f = facts(&log, "owner/larp");
@@ -971,8 +971,8 @@ mod tests {
             private: vec![],
         });
         let order = [
-            "LeonidaMP diagnostic summary",
-            "Launcher: LeonidaMP 1.1.0",
+            "ROME VI diagnostic summary",
+            "Launcher: ROME VI 1.1.0",
             "Project: Victory",
             "Project folder: owner_victory",
             "Commit: abc1234",

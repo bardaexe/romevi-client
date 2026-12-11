@@ -1,5 +1,5 @@
 {
-  "format": "leonida-language",
+  "format": "romevi-language",
   "version": 1,
   "tag": "pl",
   "name": "Polski",
@@ -136,7 +136,7 @@
       },
       "settings": {
         "neverAsk": "Nigdy nie pytaj o udostępnianie sesji",
-        "neverAskHint": "Po zakończeniu sesji LeonidaMP może zapytać, czy ją udostępnić. Udostępnienie to zawsze twoje kliknięcie w raporcie sesji; nic nie jest wysyłane samo."
+        "neverAskHint": "Po zakończeniu sesji ROME VI może zapytać, czy ją udostępnić. Udostępnienie to zawsze twoje kliknięcie w raporcie sesji; nic nie jest wysyłane samo."
       },
       "community": {
         "title": "Gracze z kartą podobną do twojej",
@@ -237,10 +237,10 @@
     "dialogs": {
       "found": {
         "tab": "Na tym PC",
-        "hint": "Wybierz folder z buildami, które już masz, na przykład Pobrane. LeonidaMP szuka na dwóch poziomach folderów buildów projektów ze swojej listy i używa ich tam, gdzie są: nic nie jest kopiowane ani przenoszone.",
+        "hint": "Wybierz folder z buildami, które już masz, na przykład Pobrane. ROME VI szuka na dwóch poziomach folderów buildów projektów ze swojej listy i używa ich tam, gdzie są: nic nie jest kopiowane ani przenoszone.",
         "scanning": "Szukam buildów…",
         "none": "W tym folderze nie ma buildów projektów z listy.",
-        "inPlace": "Zaznaczone buildy są używane tam, gdzie są. Usunięcie jednego później usuwa go tylko z LeonidaMP; folder zostaje.",
+        "inPlace": "Zaznaczone buildy są używane tam, gdzie są. Usunięcie jednego później usuwa go tylko z ROME VI; folder zostaje.",
         "checkout": "Checkout Git, jeszcze nie zbudowany",
         "checkoutBuilt": "Checkout Git z buildem",
         "program": "Folder z programem",
@@ -275,7 +275,7 @@
         "pickZip": "Importuj ZIP z kompilacją",
         "hosts": "Repozytorium Git (GitHub, GitLab, Codeberg, Gitea albo własny serwer) lub publiczny plik do pobrania: ZIP, program lub instalator, wydanie na GitHubie, Google Drive, Dropbox albo manifest pobierania.",
         "zipHint": "ZIP z programem dla Windows i jego plikami. Kompilacje VIctory (victory.exe) uruchamiają się z twoimi plikami gry; wszystko inne uruchamia się samodzielnie.",
-        "trust": "LeonidaMP kompiluje i uruchamia ten kod na twoim PC. Dodawaj tylko projekty od osób, którym ufasz: istnieją fałszywe repozytoria ze złośliwym oprogramowaniem.",
+        "trust": "ROME VI kompiluje i uruchamia ten kod na twoim PC. Dodawaj tylko projekty od osób, którym ufasz: istnieją fałszywe repozytoria ze złośliwym oprogramowaniem.",
         "checking": "Sprawdzanie linku…",
         "download": "Pobierz i dodaj",
         "downloading": "Pobieranie {name}",
@@ -328,15 +328,15 @@
         "titlePlay": "Przygotowanie do gry",
         "titleInstall": "Przygotowanie do instalacji",
         "ready": "Wszystko jest gotowe.",
-        "needed": "Najpierw potrzeba kilku rzeczy. LeonidaMP może przygotować większość z nich za ciebie.",
+        "needed": "Najpierw potrzeba kilku rzeczy. ROME VI może przygotować większość z nich za ciebie.",
         "notNow": "Nie teraz",
         "tools": {
           "title": "Narzędzia kompilacji",
           "checking": "Sprawdzanie Git, Rust i narzędzi kompilacji C++…",
           "ready": "Git, Rust i narzędzia kompilacji C++ są gotowe.",
           "missing": "Brakuje: {tools}. Instalacja przez winget; Windows poprosi o pozwolenie.",
-          "missingMac": "Brakuje: {tools}. LeonidaMP instaluje Xcode Command Line Tools i Rust (rustup).",
-          "missingLinux": "Brakuje: {tools}. LeonidaMP konfiguruje Rust przez rustup; Git i kompilator C instaluje się menedżerem pakietów systemu.",
+          "missingMac": "Brakuje: {tools}. ROME VI instaluje Xcode Command Line Tools i Rust (rustup).",
+          "missingLinux": "Brakuje: {tools}. ROME VI konfiguruje Rust przez rustup; Git i kompilator C instaluje się menedżerem pakietów systemu.",
           "installing": "Instalowanie"
         },
         "files": {
@@ -350,7 +350,7 @@
       },
       "presets": {
         "title": "Jak uruchomić?",
-        "description": "Wybierz raz: LeonidaMP zapamięta wybór dla tego projektu.",
+        "description": "Wybierz raz: ROME VI zapamięta wybór dla tego projektu.",
         "current": "Obecne ustawienia",
         "currentDetail": "Zachowaj argumenty i przełączniki tego projektu."
       },
@@ -380,7 +380,7 @@
         "checkpointExample": "np. Koniec intro",
         "checkpointRule": "Litery, cyfry, spacje, myślniki i podkreślenia, do 60 znaków.",
         "saveCheckpoint": "Zapisz punkt przywracania",
-        "confirmDelete": "Usunąć „{name}”? Pliki trafią do folderu usuniętych zapisów LeonidaMPa.",
+        "confirmDelete": "Usunąć „{name}”? Pliki trafią do folderu usuniętych zapisów ROME VIa.",
         "deleteSave": "Usuń zapis",
         "keep": "Zachowaj",
         "deleted": "Przeniesiono do usuniętych zapisów",
@@ -394,13 +394,13 @@
       },
       "trust": {
         "title": "Czy ufasz temu projektowi?",
-        "body": "Instalacja pobiera kod źródłowy tego projektu z {source}, kompiluje go i uruchamia na twoim PC z uprawnieniami twojego konta. LeonidaMP nie sprawdza żadnego projektu ani za niego nie ręczy.",
+        "body": "Instalacja pobiera kod źródłowy tego projektu z {source}, kompiluje go i uruchamia na twoim PC z uprawnieniami twojego konta. ROME VI nie sprawdza żadnego projektu ani za niego nie ręczy.",
         "openSource": "Przeczytaj jego kod",
         "before": "Zanim zainstalujesz",
         "points": {
           "check": "Upewnij się, że to projekt, o który ci chodziło: porównaj autora i link z miejscem, w którym go ogłoszono.",
           "changes": "Autor może w każdej chwili zmienić kod, a każda aktualizacja wprowadza te zmiany. Projekt, któremu ufasz dziś, jutro może się zmienić.",
-          "fixes": "Nigdy nie uruchamiaj programu ani ZIP-a wrzuconego w komentarzach lub zgłoszeniach jako „poprawka”. LeonidaMP kompiluje z kodu źródłowego i nigdy go nie potrzebuje.",
+          "fixes": "Nigdy nie uruchamiaj programu ani ZIP-a wrzuconego w komentarzach lub zgłoszeniach jako „poprawka”. ROME VI kompiluje z kodu źródłowego i nigdy go nie potrzebuje.",
           "unsure": "Jeśli nie masz pewności, przeczytaj kod albo poczekaj, aż inni napiszą o nim opinie, zanim go zainstalujesz."
         },
         "accept": "Ufam autorowi tego projektu i chcę kompilować i uruchamiać jego kod."
@@ -421,7 +421,7 @@
         "remove": "Usuń {name} z listy",
         "back": "Wstecz",
         "trust": {
-          "body": "Niektóre z nich nigdy nie były instalowane. Instalacja pobiera kod źródłowy każdego z nich, kompiluje go i uruchamia na twoim PC z uprawnieniami twojego konta. LeonidaMP nie sprawdza żadnego projektu ani za niego nie ręczy.",
+          "body": "Niektóre z nich nigdy nie były instalowane. Instalacja pobiera kod źródłowy każdego z nich, kompiluje go i uruchamia na twoim PC z uprawnieniami twojego konta. ROME VI nie sprawdza żadnego projektu ani za niego nie ręczy.",
           "accept": "Ufam autorom tych projektów i chcę kompilować i uruchamiać ich kod."
         }
       }
@@ -744,18 +744,18 @@
     "legal": {
       "notice": {
         "title": "Zanim zaczniesz",
-        "intro": "LeonidaMP to menedżer projektów. Trzyma projekty społeczności w jednym miejscu, pobiera je, kompiluje i uruchamia, żebyś nie musiał robić tego ręcznie. To wszystko, co robi.",
+        "intro": "ROME VI to menedżer projektów. Trzyma projekty społeczności w jednym miejscu, pobiera je, kompiluje i uruchamia, żebyś nie musiał robić tego ręcznie. To wszystko, co robi.",
         "points": {
-          "game": "<b>Grę musisz zapewnić sam.</b> LeonidaMP nie zawiera, nie pobiera, nie udostępnia ani nie rozpowszechnia żadnej gry, kompilacji gry, pliku wykonywalnego gry, plików gry ani innych treści gry chronionych prawem autorskim. Działa wyłącznie z kopią gry, którą posiadasz i którą sam dostarczasz, z folderu na własnym PC. Bez niej nie uruchomi żadnego projektu, który tej gry wymaga.",
-          "responsibility": "<b>Odpowiadasz za to, co się dzieje.</b> Projekty, którymi zarządza, to oprogramowanie firm trzecich tworzone przez inne osoby. LeonidaMP pobiera ich kod źródłowy z miejsc, w których publikują go autorzy, kompiluje go i uruchamia na twoim PC na twoje żądanie. Nie sprawdza, nie certyfikuje ani nie gwarantuje żadnego projektu. Tylko ty decydujesz, co dodajesz, instalujesz, kompilujesz i uruchamiasz, i tylko ty ponosisz za to odpowiedzialność, a także za wszelkie skutki, w tym dla twojego PC, twoich danych, twoich kont i praw innych osób. Obejmuje to posiadanie prawa do używania dostarczanych plików gry oraz przestrzeganie przepisów, licencji i warunków, które cię obowiązują.",
-          "code": "<b>Uruchamianie kodu.</b> Kompilacja projektu uruchamia jego skrypty kompilacji i kompiluje jego kod. Uruchomienie projektu uruchamia jego program. Oba mogą odczytywać i zmieniać pliki, do których masz dostęp, korzystać z sieci i z twojego sprzętu. LeonidaMP pokazuje te ostrzeżenia przed pierwszym importem repozytorium lub ZIP-a, przed aktualizacją i zanim agent AI będzie mógł działać. Zaakceptowanie ostrzeżenia to twoja decyzja i twoja odpowiedzialność.",
-          "warranty": "<b>Brak gwarancji.</b> LeonidaMP jest wolnym oprogramowaniem, udostępnianym „tak jak jest”, bez jakiejkolwiek gwarancji, wyraźnej ani dorozumianej, zgodnie z sekcjami 15 i 16 Powszechnej Licencji Publicznej GNU w wersji 3. Jego autorzy i współtwórcy nie odpowiadają za żadne szkody ani straty wynikające z jego używania ani z używania jakiegokolwiek projektu, którym zarządza.",
-          "affiliation": "<b>Brak powiązań.</b> LeonidaMP i zespół VIPortLive nie są powiązani z Rockstar Games, Take-Two Interactive ani żadnym innym wydawcą lub twórcą gier, nie są przez nich wspierani ani z nimi związani, w tym z wydawcą gry, na którą powstają te projekty społeczności. Tytuły, nazwy i znaki gier należą do ich właścicieli. Nazwy i opisy projektów należą do ich autorów.",
-          "licence": "<b>Licencja i forki.</b> LeonidaMP jest udostępniany na licencji GNU General Public License w wersji 3 lub nowszej (zob. LICENSE). Możesz go forkować, zmieniać i rozpowszechniać na warunkach tej licencji. Każda rozpowszechniana przez ciebie wersja musi pozostać na licencji GPL, zawierać kod źródłowy, zachować informacje o prawach autorskich i licencji, wymieniać autorów i opisywać, co zmieniono. Jest forkiem Mandyhub, a prawa autorskie i podziękowania Mandyhub zostały zachowane.",
-          "takedowns": "<b>Usunięcia.</b> Gdy projekt zostanie usunięty, VIPortLive go oznacza, a LeonidaMP domyślnie go ukrywa. Gracz może go pokazać, ale wtedy otwiera on stronę VIPortLive i nie można go zainstalować ani zaktualizować z launchera. Kopia, którą gracz już zainstalował, zostaje na jego PC: pozostaje na liście i nadal można w nią grać, a launcher nie sprawdza już aktualizacji w jej repozytorium ani nic z niego nie pobiera. LeonidaMP nie przechowuje kodu żadnego projektu, więc żądania usunięcia należy kierować do serwisu, w którym znajduje się kod, oraz do VIPortLive w sprawie listy.",
-          "data": "<b>Twoje dane.</b> Ustawienia, zapisy gry i projekty są przechowywane na twoim PC w folderach wymienionych w README. LeonidaMP nigdzie nie wysyła danych osobowych. Jego przycisk zgłaszania problemów tworzy tekst na twoim PC i otwiera dla ciebie stronę zgłoszenia na GitHubie; to ty decydujesz, czy je wysłać, i możesz je najpierw przeczytać. Nazwy i twoje foldery są usuwane ze zgłoszeń, zanim je zobaczysz."
+          "game": "<b>Grę musisz zapewnić sam.</b> ROME VI nie zawiera, nie pobiera, nie udostępnia ani nie rozpowszechnia żadnej gry, kompilacji gry, pliku wykonywalnego gry, plików gry ani innych treści gry chronionych prawem autorskim. Działa wyłącznie z kopią gry, którą posiadasz i którą sam dostarczasz, z folderu na własnym PC. Bez niej nie uruchomi żadnego projektu, który tej gry wymaga.",
+          "responsibility": "<b>Odpowiadasz za to, co się dzieje.</b> Projekty, którymi zarządza, to oprogramowanie firm trzecich tworzone przez inne osoby. ROME VI pobiera ich kod źródłowy z miejsc, w których publikują go autorzy, kompiluje go i uruchamia na twoim PC na twoje żądanie. Nie sprawdza, nie certyfikuje ani nie gwarantuje żadnego projektu. Tylko ty decydujesz, co dodajesz, instalujesz, kompilujesz i uruchamiasz, i tylko ty ponosisz za to odpowiedzialność, a także za wszelkie skutki, w tym dla twojego PC, twoich danych, twoich kont i praw innych osób. Obejmuje to posiadanie prawa do używania dostarczanych plików gry oraz przestrzeganie przepisów, licencji i warunków, które cię obowiązują.",
+          "code": "<b>Uruchamianie kodu.</b> Kompilacja projektu uruchamia jego skrypty kompilacji i kompiluje jego kod. Uruchomienie projektu uruchamia jego program. Oba mogą odczytywać i zmieniać pliki, do których masz dostęp, korzystać z sieci i z twojego sprzętu. ROME VI pokazuje te ostrzeżenia przed pierwszym importem repozytorium lub ZIP-a, przed aktualizacją i zanim agent AI będzie mógł działać. Zaakceptowanie ostrzeżenia to twoja decyzja i twoja odpowiedzialność.",
+          "warranty": "<b>Brak gwarancji.</b> ROME VI jest wolnym oprogramowaniem, udostępnianym „tak jak jest”, bez jakiejkolwiek gwarancji, wyraźnej ani dorozumianej, zgodnie z sekcjami 15 i 16 Powszechnej Licencji Publicznej GNU w wersji 3. Jego autorzy i współtwórcy nie odpowiadają za żadne szkody ani straty wynikające z jego używania ani z używania jakiegokolwiek projektu, którym zarządza.",
+          "affiliation": "<b>Brak powiązań.</b> ROME VI i zespół VIPortLive nie są powiązani z Rockstar Games, Take-Two Interactive ani żadnym innym wydawcą lub twórcą gier, nie są przez nich wspierani ani z nimi związani, w tym z wydawcą gry, na którą powstają te projekty społeczności. Tytuły, nazwy i znaki gier należą do ich właścicieli. Nazwy i opisy projektów należą do ich autorów.",
+          "licence": "<b>Licencja i forki.</b> ROME VI jest udostępniany na licencji GNU General Public License w wersji 3 lub nowszej (zob. LICENSE). Możesz go forkować, zmieniać i rozpowszechniać na warunkach tej licencji. Każda rozpowszechniana przez ciebie wersja musi pozostać na licencji GPL, zawierać kod źródłowy, zachować informacje o prawach autorskich i licencji, wymieniać autorów i opisywać, co zmieniono. Jest forkiem Mandyhub, a prawa autorskie i podziękowania Mandyhub zostały zachowane.",
+          "takedowns": "<b>Usunięcia.</b> Gdy projekt zostanie usunięty, VIPortLive go oznacza, a ROME VI domyślnie go ukrywa. Gracz może go pokazać, ale wtedy otwiera on stronę VIPortLive i nie można go zainstalować ani zaktualizować z launchera. Kopia, którą gracz już zainstalował, zostaje na jego PC: pozostaje na liście i nadal można w nią grać, a launcher nie sprawdza już aktualizacji w jej repozytorium ani nic z niego nie pobiera. ROME VI nie przechowuje kodu żadnego projektu, więc żądania usunięcia należy kierować do serwisu, w którym znajduje się kod, oraz do VIPortLive w sprawie listy.",
+          "data": "<b>Twoje dane.</b> Ustawienia, zapisy gry i projekty są przechowywane na twoim PC w folderach wymienionych w README. ROME VI nigdzie nie wysyła danych osobowych. Jego przycisk zgłaszania problemów tworzy tekst na twoim PC i otwiera dla ciebie stronę zgłoszenia na GitHubie; to ty decydujesz, czy je wysłać, i możesz je najpierw przeczytać. Nazwy i twoje foldery są usuwane ze zgłoszeń, zanim je zobaczysz."
         },
-        "closing": "Korzystając z LeonidaMPa, potwierdzasz, że przeczytałeś tę informację i ją akceptujesz.",
+        "closing": "Korzystając z ROME VIa, potwierdzasz, że przeczytałeś tę informację i ją akceptujesz.",
         "translationNote": "To tłumaczenie ma wyłącznie charakter pomocniczy. Jeśli różni się od angielskiej wersji, obowiązuje wersja angielska.",
         "agree": "Rozumiem i akceptuję",
         "quit": "Zakończ"
@@ -765,12 +765,12 @@
         "accept": "Rozumiem i biorę odpowiedzialność za to, co to zrobi na moim PC.",
         "importRepo": {
           "title": "Zanim zaimportujesz ten projekt",
-          "body": "Import repozytorium pobiera jego kod i uruchamia go na tym PC. Jego skrypty kompilacji i programy, które kompiluje, mogą odczytywać i zmieniać pliki, do których masz dostęp, korzystać z sieci i z twojej karty graficznej. LeonidaMP sprawdza pliki gry repozytorium i listę zweryfikowanych projektów, ale nie sprawi, że nieznany kod będzie bezpieczny. Importuj tylko repozytoria, którym ufasz, i jeśli możesz, przeczytaj kod.",
+          "body": "Import repozytorium pobiera jego kod i uruchamia go na tym PC. Jego skrypty kompilacji i programy, które kompiluje, mogą odczytywać i zmieniać pliki, do których masz dostęp, korzystać z sieci i z twojej karty graficznej. ROME VI sprawdza pliki gry repozytorium i listę zweryfikowanych projektów, ale nie sprawi, że nieznany kod będzie bezpieczny. Importuj tylko repozytoria, którym ufasz, i jeśli możesz, przeczytaj kod.",
           "risks": {
             "build": "Uruchamia skrypty kompilacji i kompiluje kod.",
             "download": "Może pobrać więcej kodu i narzędzi.",
             "write": "Może zapisywać w folderach, do których twoje konto użytkownika ma prawo zapisu.",
-            "saves": "Zapisy gry przechowywane przez LeonidaMP są osobno i import ich nie dotyka, ale własny kod projektu może."
+            "saves": "Zapisy gry przechowywane przez ROME VI są osobno i import ich nie dotyka, ale własny kod projektu może."
           }
         },
         "agentAccess": {
@@ -892,9 +892,9 @@
         "subtitle": "Mody: {preset} · {count}",
         "signInTitle": "Zaloguj się, aby grać z modami",
         "signInBody": "{build} uruchamia się z zestawem {preset}. Zaloguj się w Vice Mods VI i ponownie naciśnij Graj.",
-        "alwaysAllow": "Vice Mods VI pyta, zanim uruchomi build z LeonidaMPa. Aby to pominąć, włącz Zawsze zezwalaj z LeonidaMPa w Vice Mods VI › Ustawienia › Instalacje gry.",
-        "ownSavesOneDrive": "Gra z modami ma własne zapisy, bo folder LeonidaMPa jest w OneDrive.",
-        "ownSavesLink": "Gra z modami ma własne zapisy, bo folder LeonidaMPa prowadzi przez dowiązanie folderu.",
+        "alwaysAllow": "Vice Mods VI pyta, zanim uruchomi build z ROME VIa. Aby to pominąć, włącz Zawsze zezwalaj z ROME VIa w Vice Mods VI › Ustawienia › Instalacje gry.",
+        "ownSavesOneDrive": "Gra z modami ma własne zapisy, bo folder ROME VIa jest w OneDrive.",
+        "ownSavesLink": "Gra z modami ma własne zapisy, bo folder ROME VIa prowadzi przez dowiązanie folderu.",
         "setup": {
           "title": "Graj w swoje buildy z modami",
           "body": "Wybierz mody w Vice Mods VI, zapisz je jako zestaw i wybierz tutaj, z jakim zestawem gra każdy build.",
@@ -915,8 +915,8 @@
         },
         "confirm": {
           "title": "Zainstalować Vice Mods VI?",
-          "body": "LeonidaMP pobierze instalator Vice Mods VI {version} ({size}) z vicemods6.com, sprawdzi go sumą SHA-256 publikowaną przez Vice Mods, a potem go uruchomi.",
-          "note": "Vice Mods VI tworzy Vice Mods, nie LeonidaMP. Instalator nie jest podpisany, więc Windows może ostrzec przed jego uruchomieniem.",
+          "body": "ROME VI pobierze instalator Vice Mods VI {version} ({size}) z vicemods6.com, sprawdzi go sumą SHA-256 publikowaną przez Vice Mods, a potem go uruchomi.",
+          "note": "Vice Mods VI tworzy Vice Mods, nie ROME VI. Instalator nie jest podpisany, więc Windows może ostrzec przed jego uruchomieniem.",
           "install": "Pobierz i zainstaluj",
           "page": "Zamiast tego otwórz stronę pobierania"
         }
@@ -924,7 +924,7 @@
       "listError": {
         "source": "activity.wtf · lista projektów",
         "title": "Lista projektów nie dotarła",
-        "body": "LeonidaMP pobiera listę kompilacji społeczności z activity.wtf. Sprawdź połączenie i spróbuj ponownie."
+        "body": "ROME VI pobiera listę kompilacji społeczności z activity.wtf. Sprawdź połączenie i spróbuj ponownie."
       },
       "loading": "Wczytywanie biblioteki",
       "badges": {
@@ -1011,7 +1011,7 @@
       "fix": "Napraw i sprawdź",
       "updateDialog": {
         "title": "Zaktualizować ten projekt?",
-        "description": "Aktualizacja zastępuje tę kompilację. Poprzednia kompilacja zostaje zachowana, więc możesz ją raz przywrócić, ale kod źródłowy projektu zostaje zastąpiony. Niezatwierdzone zmiany w folderze projektu są przed aktualizacją zapisywane jako plik łatki w folderze łatek LeonidaMPa. Kompilacja trwa kilka minut. Twoje zapisy gry pozostają nietknięte.",
+        "description": "Aktualizacja zastępuje tę kompilację. Poprzednia kompilacja zostaje zachowana, więc możesz ją raz przywrócić, ale kod źródłowy projektu zostaje zastąpiony. Niezatwierdzone zmiany w folderze projektu są przed aktualizacją zapisywane jako plik łatki w folderze łatek ROME VIa. Kompilacja trwa kilka minut. Twoje zapisy gry pozostają nietknięte.",
         "dontShow": "Nie pokazuj więcej"
       },
       "tabs": {
@@ -1068,7 +1068,7 @@
           "error": "Nie udało się wczytać zmian. Spróbuj ponownie za 15 minut."
         },
         "versionHidden": "Wersja ukryta",
-        "linkWarning": "To repozytorium dodano z linku. LeonidaMP pobiera, kompiluje i uruchamia jego kod na twoim PC, więc zachowuj tylko repozytoria od osób, którym ufasz.",
+        "linkWarning": "To repozytorium dodano z linku. ROME VI pobiera, kompiluje i uruchamia jego kod na twoim PC, więc zachowuj tylko repozytoria od osób, którym ufasz.",
         "about": "Informacje",
         "descriptionHidden": "Opis projektu ukryty.",
         "aboutZip": "Gotowa kompilacja zaimportowana z pliku ZIP.",
@@ -1287,7 +1287,7 @@
         "fits": "Stworzono dla tej kompilacji: jej historia zawiera {base}.",
         "notFit": "Nie stworzono dla tej kompilacji: łatki przygotowano względem {base}, którego nie ma w historii tej kompilacji, więc nie dadzą się nałożyć. <link>Jak je przenieść</link>",
         "notFitNoGuide": "Nie stworzono dla tej kompilacji: łatki przygotowano względem {base}, którego nie ma w historii tej kompilacji, więc nie dadzą się nałożyć.",
-        "on": "Włączony: projekt jest na swojej gałęzi leonidamp/{id}.",
+        "on": "Włączony: projekt jest na swojej gałęzi romevi/{id}.",
         "switches": "Ustawiane przełączniki",
         "viewSource": "Pokaż kod źródłowy",
         "confirmTitle": "Włączyć {name}?",
@@ -1479,7 +1479,7 @@
       },
       "pick": "Wybierz folder zapisów Xbox",
       "title": "Importuj z folderu zapisów Xbox",
-      "description": "Wybierz sloty do skopiowania do zapisu tej kompilacji. LeonidaMP tylko czyta wybrany folder. Niczego nie pobiera ani nie odszyfrowuje.",
+      "description": "Wybierz sloty do skopiowania do zapisu tej kompilacji. ROME VI tylko czyta wybrany folder. Niczego nie pobiera ani nie odszyfrowuje.",
       "reading": "Czytanie folderu",
       "empty": "W tym folderze nie ma slotów, które da się zaimportować.",
       "slots": "Sloty",
@@ -1501,7 +1501,7 @@
         "many": "Importuj {count} slotów",
         "other": "Importuj {count} slotu"
       },
-      "confirm": "Najpierw LeonidaMP zachowa obecny zapis tej kompilacji jako kopię zapasową „{backup}”. Możesz go przywrócić w każdej chwili w Kopiach zapasowych.",
+      "confirm": "Najpierw ROME VI zachowa obecny zapis tej kompilacji jako kopię zapasową „{backup}”. Możesz go przywrócić w każdej chwili w Kopiach zapasowych.",
       "confirmNone": "Ta kompilacja nie ma jeszcze zapisu, więc nie ma czego zabezpieczać.",
       "replacing": {
         "one": "{count} slot o tej samej nazwie zostanie zastąpiony.",
@@ -1526,7 +1526,7 @@
       },
       "transfer": {
         "title": "Importuj z innego launchera",
-        "description": "Kopiuje zapisy innego launchera do zapisu tej kompilacji. LeonidaMP tylko czyta folder tamtego launchera i nigdy go nie zmienia.",
+        "description": "Kopiuje zapisy innego launchera do zapisu tej kompilacji. ROME VI tylko czyta folder tamtego launchera i nigdy go nie zmienia.",
         "sources": "Launchery z zapisami",
         "kinds": {
           "larp": "larp",
@@ -1569,7 +1569,7 @@
       "slotList": {
         "open": "Sloty",
         "title": "Sloty w tym zapisie",
-        "description": "Zapisy, które pokazuje gra. Zmiana nazwy zmienia tylko nazwę widoczną w grze. LeonidaMP najpierw robi kopię zapasową zapisu tej kompilacji.",
+        "description": "Zapisy, które pokazuje gra. Zmiana nazwy zmienia tylko nazwę widoczną w grze. ROME VI najpierw robi kopię zapasową zapisu tej kompilacji.",
         "empty": "Nie ma jeszcze slotów. Pojawią się tutaj, gdy gra zapisze stan.",
         "rename": "Zmień nazwę",
         "name": "Nazwa slotu",
@@ -1582,7 +1582,7 @@
       "backups": {
         "title": "Kopie zapasowe zapisów",
         "description": "Kopie zapisu tej kompilacji, zrobione zanim import lub przywrócenie go zastąpiły.",
-        "empty": "Nie ma jeszcze kopii. LeonidaMP robi ją, zanim cokolwiek zastąpi zapis tej kompilacji.",
+        "empty": "Nie ma jeszcze kopii. ROME VI robi ją, zanim cokolwiek zastąpi zapis tej kompilacji.",
         "confirm": "Przywrócić „{name}” jako zapis tej kompilacji? Twój obecny zapis zostanie najpierw zachowany jako kopia zapasowa.",
         "restored": "Przywrócono kopię zapasową"
       }
@@ -1614,7 +1614,7 @@
         "showShots": "Pokaż zrzuty ekranu ({count})",
         "hideShots": "Ukryj zrzuty ekranu",
         "shuffle": "Losuj przy każdym uruchomieniu",
-        "shuffleHint": "Przy każdym starcie LeonidaMPa wybiera losowo jeden z nich.",
+        "shuffleHint": "Przy każdym starcie ROME VIa wybiera losowo jeden z nich.",
         "shuffleLabel": "Losuj tło biblioteki przy każdym uruchomieniu",
         "title": "Wygląd",
         "description": "Domyślny jest motyw ciemny. Możesz stworzyć do trzech własnych motywów i udostępniać je kodem. Twoje motywy są przechowywane na tym PC.",
@@ -1652,7 +1652,7 @@
         "importHint": "Wklej kod udostępniania, który ktoś Ci wysłał.",
         "importButton": "Importuj",
         "imported": "Dodano „{name}”.",
-        "importBad": "To nie jest kod motywu LeonidaMPa.",
+        "importBad": "To nie jest kod motywu ROME VIa.",
         "importFull": "Masz już trzy własne motywy. Najpierw usuń jeden."
       },
       "language": {
@@ -1670,7 +1670,7 @@
       },
       "gameFiles": {
         "title": "Pliki gry",
-        "description": "Folder z plikiem game_scarlett_master.exe z twojej własnej kopii gry. LeonidaMP nigdy nie pobiera plików gry.",
+        "description": "Folder z plikiem game_scarlett_master.exe z twojej własnej kopii gry. ROME VI nigdy nie pobiera plików gry.",
         "folder": "Folder",
         "placeholder": "Wklej ścieżkę folderu",
         "label": "Folder gry",
@@ -1826,20 +1826,20 @@
           "kit": "Zestaw agenta",
           "kitHint": "Narzędzie agenta, serwer MCP, CLI i przewodnik, zawsze aktualne.",
           "connect": "Połącz agenta",
-          "connectHint": "Kopiuje polecenie, które dodaje narzędzia LeonidaMPa do agenta. Uruchom je w terminalu.",
+          "connectHint": "Kopiuje polecenie, które dodaje narzędzia ROME VIa do agenta. Uruchom je w terminalu.",
           "copyClaude": "Claude Code",
           "copyCodex": "Codex",
           "copyJson": "JSON MCP",
           "copied": "Skopiowano",
           "skill": "Umiejętność Claude Code",
-          "skillHint": "Uczy Claude Code narzędzi launchera, jego zasad bezpieczeństwa i debugowania kompilacji. Instalacja kopiuje ją do folderu .claude/skills/leonidamp w twoim folderze domowym i zastępuje tylko ten folder.",
+          "skillHint": "Uczy Claude Code narzędzi launchera, jego zasad bezpieczeństwa i debugowania kompilacji. Instalacja kopiuje ją do folderu .claude/skills/romevi w twoim folderze domowym i zastępuje tylko ten folder.",
           "installSkill": "Zainstaluj umiejętność",
           "skillInstalled": "Umiejętność zainstalowana w {path}. Claude Code użyje jej od następnej sesji."
         },
         "runner": {
           "title": "Uruchamianie agenta",
           "on": "Uruchamiaj agenta stąd",
-          "onHint": "Opisz problem z projektem, a agent zajmie się nim w klonie projektu, korzystając z narzędzi LeonidaMPa. Każdy krok, który coś zmienia, czeka tutaj na twoje zatwierdzenie.",
+          "onHint": "Opisz problem z projektem, a agent zajmie się nim w klonie projektu, korzystając z narzędzi ROME VIa. Każdy krok, który coś zmienia, czeka tutaj na twoje zatwierdzenie.",
           "needsAccess": "Najpierw włącz Pozwól agentom AI zmieniać kompilacje w sekcji Agenci AI.",
           "agent": "Agent",
           "agentHint": "Agenci wiersza poleceń zainstalowani na tym PC. Agent korzysta z własnego konta i logowania.",
@@ -1904,7 +1904,7 @@
           "error": "Błąd",
           "row": "{scenario}, {when}",
           "folder": "Folder werdyktów",
-          "folderHint": "Werdykt każdego uruchomienia jako JSON, 50 najnowszych na projekt. Własne scenariusze umieść w folderze harness w folderze launchera albo w pliku .leonidamp/harness.json w projekcie.",
+          "folderHint": "Werdykt każdego uruchomienia jako JSON, 50 najnowszych na projekt. Własne scenariusze umieść w folderze harness w folderze launchera albo w pliku .romevi/harness.json w projekcie.",
           "skipped": "Pominięto: {problem}",
           "scenarios": {
             "boot": "Nadal działa po 60 sekundach, bez awarii.",
@@ -2035,14 +2035,14 @@
         "license": "Wolne oprogramowanie na licencji GNU General Public License v3 lub nowszej. Nowy wygląd oryginału: ellion369; wybór zapisów, punkty przywracania, presety i śledzenie kompilacji: TheGameOnAddict.",
         "source": "Kod źródłowy",
         "legal": "Informacja prawna",
-        "legalHint": "Dostarczasz własną kopię gry i odpowiadasz za to, co instalujesz, kompilujesz i uruchamiasz. LeonidaMP tylko zarządza projektami.",
-        "support": "Wesprzyj LeonidaMP",
-        "supportHint": "Studiuję, ledwo wiążę koniec z końcem i tworzę LeonidaMP za darmo w wolnym czasie. Jeśli ci się przydaje, wystarczy nawet jeden dolar."
+        "legalHint": "Dostarczasz własną kopię gry i odpowiadasz za to, co instalujesz, kompilujesz i uruchamiasz. ROME VI tylko zarządza projektami.",
+        "support": "Wesprzyj ROME VI",
+        "supportHint": "Studiuję, ledwo wiążę koniec z końcem i tworzę ROME VI za darmo w wolnym czasie. Jeśli ci się przydaje, wystarczy nawet jeden dolar."
       },
       "disk": {
         "title": "Miejsce na dysku",
-        "description": "Co LeonidaMP przechowuje na tym PC, od największych. Projekty, których nie zainstalowano, nie zajmują miejsca i nie są tu wymienione. Zapisy gry są zawsze zachowywane. Wyczyszczenie pamięci podręcznej shaderów sprawi, że następne Graj będzie wolne, dopóki nie zostanie odbudowana.",
-        "total": "LeonidaMP zajmuje {size}",
+        "description": "Co ROME VI przechowuje na tym PC, od największych. Projekty, których nie zainstalowano, nie zajmują miejsca i nie są tu wymienione. Zapisy gry są zawsze zachowywane. Wyczyszczenie pamięci podręcznej shaderów sprawi, że następne Graj będzie wolne, dopóki nie zostanie odbudowana.",
+        "total": "ROME VI zajmuje {size}",
         "measuring": "Mierzenie…",
         "free": "Wolne na dysku: {free}.",
         "freeable": "Możesz zwolnić {size}, czyszcząc poprzednie kompilacje i pamięć podręczną shaderów.",
@@ -2115,7 +2115,7 @@
         "vram": "Pamięć wideo (GB)"
       },
       "support": {
-        "title": "Podoba ci się LeonidaMP?",
+        "title": "Podoba ci się ROME VI?",
         "open": "Postaw mi kawę",
         "never": "Nie pokazuj więcej"
       },
@@ -2144,7 +2144,7 @@
         "restore": "Przywróć"
       },
       "update": {
-        "out": "Dostępny jest LeonidaMP {tag}",
+        "out": "Dostępny jest ROME VI {tag}",
         "outHint": "Zaktualizuj teraz albo później z paska bocznego.",
         "notes": "Informacje o wydaniu",
         "downloading": "Pobieranie {tag}",
@@ -2452,7 +2452,7 @@
     "The project is not on {branch} now, so the add-on stays on. Switch the project back to {branch} to turn it off.": "Projekt nie jest teraz na gałęzi {branch}, więc dodatek pozostaje włączony. Aby go wyłączyć, przełącz projekt z powrotem na {branch}.",
     "There is no add-on {id}.": "Nie ma dodatku {id}.",
     "Turn off {addons} before updating this project: an update resets its code, and the add-on's patches would be lost.": "Wyłącz {addons} przed aktualizacją tego projektu: aktualizacja przywraca jego kod, a łatki dodatku zostałyby utracone.",
-    "Turning this on commits the memory stack's patches to a leonidamp/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Włączenie tej opcji zatwierdza łatki pakietu oszczędzania pamięci na gałęzi leonidamp/memory-stack tego projektu, a potem przełącza projekt na tę gałąź. Działa to tylko wtedy, gdy projekt jest blisko bazy pakietu (e94251a). Forki, które odeszły dalej, nie przyjmą łatek: launcher o tym poinformuje i niczego nie zmieni. Pierwsze uruchomienie po włączeniu tworzy shadery od nowa (przez kilka minut część grafiki może nie być rysowana). Wyłączenie wraca do własnej gałęzi projektu.",
+    "Turning this on commits the memory stack's patches to a romevi/memory-stack branch of this project, then switches the project to that branch. It only applies if the project is close to the stack's base (e94251a). Forks that have moved further do not take the patches: the launcher says so and changes nothing. The first run after turning it on makes the shaders again (minutes of missing draws). Turning it off goes back to the project's own branch.": "Włączenie tej opcji zatwierdza łatki pakietu oszczędzania pamięci na gałęzi romevi/memory-stack tego projektu, a potem przełącza projekt na tę gałąź. Działa to tylko wtedy, gdy projekt jest blisko bazy pakietu (e94251a). Forki, które odeszły dalej, nie przyjmą łatek: launcher o tym poinformuje i niczego nie zmieni. Pierwsze uruchomienie po włączeniu tworzy shadery od nowa (przez kilka minut część grafiki może nie być rysowana). Wyłączenie wraca do własnej gałęzi projektu.",
     "{source} has no commit {commit}: {error}": "{source} nie ma commita {commit}: {error}",
     "{warning} Confirm to turn it on.": "{warning} Potwierdź, aby włączyć.",
     "Choose a CrossOver bottle in Settings.": "Wybierz butelkę CrossOver w Ustawieniach.",
@@ -2485,7 +2485,7 @@
     "This session can't be shared: {reason}.": "Nie można udostępnić tej sesji: {reason}.",
     "This session's build was not recorded, so it cannot be shared.": "Kompilacja tej sesji nie została zapisana, więc nie można jej udostępnić.",
     "No project was chosen.": "Nie wybrano żadnego projektu.",
-    "It is not installed by LeonidaMP.": "Nie został zainstalowany przez LeonidaMP.",
+    "It is not installed by ROME VI.": "Nie został zainstalowany przez ROME VI.",
     "There is no update for it.": "Nie ma dla niego aktualizacji.",
     "It has no shaders to warm up.": "Nie ma shaderów do przygotowania.",
     "It is already installed.": "Jest już zainstalowany.",
@@ -2586,7 +2586,7 @@
     "Choose a folder, not a link or a file.": "Wybierz folder, a nie skrót ani plik.",
     "No Xbox save was found in this folder. Choose the folder that holds containers.index.": "W tym folderze nie znaleziono zapisu Xbox. Wybierz folder z plikiem containers.index.",
     "This folder holds saves of more than one Xbox profile. Choose one of their folders.": "Ten folder zawiera zapisy więcej niż jednego profilu Xbox. Wybierz jeden z ich folderów.",
-    "This Xbox save folder uses a format LeonidaMP can't read.": "Ten folder zapisów Xbox ma format, którego LeonidaMP nie umie odczytać.",
+    "This Xbox save folder uses a format ROME VI can't read.": "Ten folder zapisów Xbox ma format, którego ROME VI nie umie odczytać.",
     "The Xbox save folder changed while it was being read.": "Folder zapisów Xbox zmienił się podczas odczytu.",
     "The save backups folder is redirected.": "Folder kopii zapasowych zapisów jest przekierowany.",
     "This save backup is missing.": "Brak tej kopii zapasowej zapisu.",
@@ -2692,8 +2692,8 @@
     "Updating the build found on this PC": "Aktualizowanie kompilacji znalezionej na tym komputerze",
     "Its latest release has no download for this PC, so the build found on this PC was not updated.": "Najnowsze wydanie nie ma pliku do pobrania dla tego komputera, więc kompilacja znaleziona na tym komputerze nie została zaktualizowana.",
     "Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.": "Najnowsze wydanie nie jest plikiem ZIP, więc nie można go rozpakować na kompilację znalezioną na tym komputerze. Pobierz je ze strony wydania.",
-    "The save is outside LeonidaMP’s workspace.": "Zapis gry jest poza obszarem roboczym LeonidaMPa.",
-    "This is not a LeonidaMP save folder.": "To nie jest folder zapisów LeonidaMPa.",
+    "The save is outside ROME VI’s workspace.": "Zapis gry jest poza obszarem roboczym ROME VIa.",
+    "This is not a ROME VI save folder.": "To nie jest folder zapisów ROME VIa.",
     "The deleted saves folder is redirected.": "Folder usuniętych zapisów jest przekierowany.",
     "Unsupported entry in save folder": "Nieobsługiwany element w folderze zapisów",
     "The selected save is empty or missing": "Wybrany zapis jest pusty lub go brakuje",
@@ -2735,7 +2735,7 @@
     "The download did not match GitHub’s size and SHA-256 checksum.": "Pobrany plik nie zgadza się z rozmiarem i sumą kontrolną SHA-256 podanymi przez GitHub.",
     "Could not open the downloaded update: {error}": "Nie udało się otworzyć pobranej aktualizacji: {error}",
     "The downloaded update changed on disk. Check for updates and download it again.": "Pobrana aktualizacja zmieniła się na dysku. Sprawdź aktualizacje i pobierz ją ponownie.",
-    "Could not stage the update beside LeonidaMP: {error}": "Nie udało się przygotować aktualizacji obok LeonidaMPa: {error}",
+    "Could not stage the update beside ROME VI: {error}": "Nie udało się przygotować aktualizacji obok ROME VIa: {error}",
     "Could not save the staged update: {error}": "Nie udało się zapisać przygotowanej aktualizacji: {error}",
     "Could not remove the previous update backup: {error}": "Nie udało się usunąć kopii zapasowej poprzedniej aktualizacji: {error}",
     "Could not move the running launcher aside: {error}": "Nie udało się odsunąć działającego launchera: {error}",

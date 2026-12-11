@@ -222,13 +222,12 @@ pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
         .stderr(Stdio::null())
         .output()
         .map_err(|_| {
-            "could not check whether LeonidaMP is running (ps failed), so Fix was not started"
+            "could not check whether ROME VI is running (ps failed), so Fix was not started"
                 .to_string()
         })?;
     if !output.status.success() {
         return Err(
-            "could not check whether LeonidaMP is running (ps failed), so Fix was not started"
-                .into(),
+            "could not check whether ROME VI is running (ps failed), so Fix was not started".into(),
         );
     }
     let text = String::from_utf8_lossy(&output.stdout);

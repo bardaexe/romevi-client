@@ -8,12 +8,12 @@ import { run, useStore } from "@/lib/store"
 import type { Snapshot } from "@/lib/types"
 
 /** The release the player put off with "Later". Only that release is hidden; the next one shows. */
-const LATER = "leonidamp.launcher-update-later"
+const LATER = "romevi.launcher-update-later"
 /** The release announced with a notice, so the notice shows once per release. */
-const ANNOUNCED = "leonidamp.launcher-update-announced"
+const ANNOUNCED = "romevi.launcher-update-announced"
 
 /**
- * A new release of LeonidaMP itself: a card in the sidebar while it is available, downloading or
+ * A new release of ROME VI itself: a card in the sidebar while it is available, downloading or
  * ready, and one notice when it first appears. Nothing installs until the player presses Update.
  */
 export function LauncherUpdate() {

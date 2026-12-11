@@ -172,7 +172,7 @@ fn the_first_run_after_a_build_is_flagged_until_a_run_follows_it() {
 #[cfg(test)]
 #[test]
 fn tracks_runs_only_after_a_build_or_launch_is_recorded() {
-    let target = std::env::temp_dir().join(format!("leonidamp-activity-{}", std::process::id()));
+    let target = std::env::temp_dir().join(format!("romevi-activity-{}", std::process::id()));
     fs::create_dir(&target).unwrap();
     assert!(BuildActivity::read(&target).is_none());
     fs::write(target.join("built-from.txt"), "existing").unwrap();

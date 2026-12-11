@@ -1,4 +1,4 @@
-//! LeonidaMP's pad bridge: an `xinput1_4.dll` that a project's program loads from its own
+//! ROME VI's pad bridge: an `xinput1_4.dll` that a project's program loads from its own
 //! folder instead of the system's. Xbox pads go straight to the system's XInput; PS4 and
 //! PS5 pads (DualShock 4, DualSense, DualSense Edge, over USB or Bluetooth) are read from
 //! HID and given to the game in the XInput slots no Xbox pad uses, with their rumble.
@@ -10,7 +10,7 @@ pub mod report;
 /// Found in the file by the launcher, which only replaces or removes a DLL that has it.
 #[used]
 #[no_mangle]
-pub static LEONIDAMP_PAD_BRIDGE: [u8; 23] = *b"LEONIDAMP-PAD-BRIDGE/1\0";
+pub static ROMEVI_PAD_BRIDGE: [u8; 20] = *b"ROMEVI-PAD-BRIDGE/1\0";
 
 #[cfg(windows)]
 mod bridge;

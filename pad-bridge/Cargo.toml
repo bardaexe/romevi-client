@@ -3,7 +3,7 @@ name = "pad-bridge"
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.82"
-description = "LeonidaMP's xinput1_4.dll: PS4 and PS5 pads read from HID, shown to the game as Xbox pads. The launcher builds it into LeonidaMP.exe and puts it beside a project's program at Play."
+description = "ROME VI's xinput1_4.dll: PS4 and PS5 pads read from HID, shown to the game as Xbox pads. The launcher builds it into romevi.exe and puts it beside a project's program at Play."
 license = "GPL-3.0-or-later"
 publish = false
 

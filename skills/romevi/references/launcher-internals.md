@@ -1,4 +1,4 @@
-# Working on LeonidaMP itself
+# Working on ROME VI itself
 
 For changes to the launcher's own source (Tauri 2, Rust, React, TypeScript). Read the
 repository's `CLAUDE.md` first; it wins over this file.
@@ -14,8 +14,8 @@ repository's `CLAUDE.md` first; it wins over this file.
 | `src-tauri/src/platform/` | Everything that differs per system: `mod.rs` dispatches to `windows.rs`, `macos.rs`, `linux.rs`. Other modules need no `#[cfg]`. |
 | `src-tauri/src/brand.rs` | Names, folders, `PROJECT_SOURCES` (the project list). |
 | `src-tauri/src/dev_kit.rs`, `dev_run.rs`, `dev_tools.rs`, `runtime_deps.rs` | Developer mode: agent kit, Run in console, tools, runtime check. |
-| `scripts/leonidamp-agent.mjs`, `scripts/leonidamp-mcp.mjs` | Agent tool and MCP server (copied into the kit). |
-| `skills/leonidamp/` | This skill (copied into the kit). |
+| `scripts/romevi-agent.mjs`, `scripts/romevi-mcp.mjs` | Agent tool and MCP server (copied into the kit). |
+| `skills/romevi/` | This skill (copied into the kit). |
 | `docs/` | `DEVELOPER.md`, `I18N.md`, `MACOS.md`, `DESIGN.md` and screenshots. |
 
 A new action: add a variant to `Action` in `launcher/actions.rs` (serde `snake_case` with
