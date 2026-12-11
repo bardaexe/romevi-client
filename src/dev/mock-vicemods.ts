@@ -1,11 +1,12 @@
 // Vice Mods VI for the mock launcher (src-tauri/src/vice_mods.rs `vice_mods`, vicemods_bridge.rs).
 // ?vicemods=missing (the default: not installed) · signedout · notlinked (signed in, no build set
-// up there) · ready (signed in, the builds set up, two presets) · unknown (an older app without a
+// up there) · ready (signed in, the builds set up, two presets) · problems (ready, but Vice Mods VI
+// lost Belobug's game folder and AvatarManz's preset; &problem=no_loader or moved for Belobug's) · unknown (an older app without a
 // status file) · downloading · failed (its setup). With ?vicemods= the mock also installs DexNom,
 // a build no Vice Mods VI loader starts. Belobug and AvatarManz run on larp and share one game
 // folder, so they share its presets.
 
-import type { ViceModsBuild, ViceModsStep, ViceModsView } from "@/lib/types"
+import type { ViceModsBuild, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
 
 let downloadStarted = 0
 
@@ -17,6 +18,7 @@ function mockStep(param: string | null): ViceModsStep {
     case "notlinked":
       return "not_linked"
     case "ready":
+    case "problems":
       return "ready"
     case "unknown":
       return "unknown"
@@ -59,6 +61,17 @@ export function mockChoosePreset(repo: string, preset: string | null) {
 /** With ?vicemods=, the mock installs this build too: one no Vice Mods VI loader starts. */
 export const MOCK_NO_LOADER = "DexNom/VIctory"
 
+/** ?vicemods=problems: what Vice Mods VI has in the way for each larp build. */
+function mockProblem(repo: string, param: string | null): ViceModsProblem | null {
+  if (param !== "problems") return null
+  if (repo === "avatarmanz/VIctory-7900XTX") return { kind: "preset_gone" }
+  if (repo !== "Belobug/VIctory-Belobug-AMD") return null
+  const which = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("problem")
+  if (which === "no_loader") return { kind: "no_loader" }
+  if (which === "moved") return { kind: "moved" }
+  return { kind: "folder_missing", folder: "D:\\Games\\GTA VI" }
+}
+
 /** A build as vicemods_bridge.rs `build_view` gives it. */
 export function mockViceModsBuild(repo: string, name: string, param: string | null, platform: string): ViceModsBuild | null {
   if (platform !== "windows") return null
@@ -67,7 +80,9 @@ export function mockViceModsBuild(repo: string, name: string, param: string | nu
   const app: ViceModsStep = step === "ready" && !loader ? "not_linked" : step
   const linked = loader && (step === "ready" || step === "signed_out")
   const known = linked
-  const preset = known ? (chosen.get(repo) ?? null) : null
+  const problem = loader && step === "ready" ? mockProblem(repo, param) : null
+  // A preset deleted in the app reads as none chosen (clean Play), as in build_view.
+  const preset = known && problem?.kind !== "preset_gone" ? (chosen.get(repo) ?? null) : null
   const found = PRESETS.find((p) => p.id === preset)
   return {
     repo,
@@ -85,6 +100,7 @@ export function mockViceModsBuild(repo: string, name: string, param: string | nu
     count: found?.count ?? 0,
     presets: known ? PRESETS : [],
     mods: found ? PRESET_MODS[found.id] : [],
+    problem,
   }
 }
 

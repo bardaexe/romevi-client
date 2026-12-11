@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, useT } from "@/i18n"
 import { act, openLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
-import type { Project, ViceModsBuild, ViceModsLink, ViceModsStep, ViceModsView } from "@/lib/types"
+import type { Project, ViceModsBuild, ViceModsLink, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
 
 // Vice Mods VI (src-tauri/src/vice_mods.rs, vicemods_bridge.rs): the app that installs mods and
 // starts larp, Darner and ReVIctory builds with them. The launcher reads where the player stands
@@ -58,6 +58,27 @@ export function useViceMods(watch = false) {
 }
 
 export type ViceMods = ReturnType<typeof useViceMods>
+
+/** What a build's problem in Vice Mods VI means for the player, and the step that fixes it there. */
+export function problemLine(t: T, problem: ViceModsProblem): string {
+  switch (problem.kind) {
+    case "folder_missing":
+      return t("library.mods.problemFolder", { folder: problem.folder })
+    case "no_loader":
+      return t("library.mods.problemLoader")
+    case "moved":
+      return t("library.mods.problemMoved")
+    case "preset_gone":
+      return t("library.mods.problemPreset")
+  }
+}
+
+/** The button for a problem: set the build up again, or open the app. A gone preset has none: its dropdown is the way out. */
+export function ProblemButton({ problem, vice }: { problem: ViceModsProblem; vice: ViceMods }) {
+  if (problem.kind === "preset_gone") return null
+  // "not_linked" is Set up in Vice Mods VI; any other step is Open Vice Mods VI.
+  return <StepButton step={problem.kind === "moved" ? "signed_out" : "not_linked"} vice={vice} />
+}
 
 /** The one line for a step that isn't Ready: the app missing (or its setup on the way), signed out, or the build not set up. */
 export function stepLine(t: T, step: ViceModsStep, view?: ViceModsView | null): string {

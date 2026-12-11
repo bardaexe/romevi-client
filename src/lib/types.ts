@@ -148,7 +148,16 @@ export interface ViceModsBuild {
   presets: { id: string; name: string; count: number }[]
   /** The mods of its preset. */
   mods: ViceModsPresetMod[]
+  /** What in Vice Mods VI is in the way of playing it with its preset (vicemods_bridge.rs `Problem`). */
+  problem: ViceModsProblem | null
 }
+
+/** A set-up build's problem in Vice Mods VI, shown like a build's own: a mark by the name and one way out. */
+export type ViceModsProblem =
+  | { kind: "folder_missing"; folder: string }
+  | { kind: "no_loader" }
+  | { kind: "moved" }
+  | { kind: "preset_gone" }
 
 /** A link to Vice Mods VI (vicemods_bridge.rs `Link`). */
 export type ViceModsLink =

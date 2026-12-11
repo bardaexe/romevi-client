@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type * as React from "react"
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Download } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, Check, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -10,7 +10,7 @@ import { formatList, useT } from "@/i18n"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { ViceModsBuild, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
+import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, ProblemButton, problemLine, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
 
 /** The page's column, as wide as the Settings page's. */
 const COLUMN = "mx-auto w-full max-w-[860px] px-12"
@@ -272,10 +272,13 @@ function BuildRow({ build: b, old, locked, vice, onOpen }: { build: ViceModsBuil
   const name = useBuildName(b)
   const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === b.repo) : undefined))
   const alias = useAlias()
-  const hint = !b.loader ? t("library.mods.noLoader") : old ? undefined : b.step === "not_linked" ? t("library.mods.stateNotLinked") : ownSaves(t, b)
+  // Like a build's own problem: the mark by the name, the line under it, and one way out.
+  const problem = b.loader && !old ? b.problem : null
+  const hint = !b.loader ? t("library.mods.noLoader") : old ? undefined : problem ? problemLine(t, problem) : b.step === "not_linked" ? t("library.mods.stateNotLinked") : ownSaves(t, b)
   let control: React.ReactNode = null
   if (locked) control = null
   else if (b.loader && !old && b.step === "not_linked") control = <StepButton step="not_linked" vice={vice} />
+  else if (problem && problem.kind !== "preset_gone") control = <ProblemButton problem={problem} vice={vice} />
   else if (b.loader && !old && choosable(b))
     control = (
       <>
@@ -296,8 +299,11 @@ function BuildRow({ build: b, old, locked, vice, onOpen }: { build: ViceModsBuil
     <div className={cn("flex min-h-16 items-center gap-4 py-3", !b.loader && "opacity-50")}>
       {project ? <ProjectAvatar project={project} owner={alias(project).owner} size={32} /> : <span className="size-8 shrink-0 rounded-lg bg-fill-2" aria-hidden />}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-lead text-fg">{name}</div>
-        {hint && <div className="mt-0.5 text-secondary text-fg-3">{hint}</div>}
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-lead text-fg">{name}</span>
+          {problem && <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-warn" />}
+        </div>
+        {hint && <div className={cn("mt-0.5 text-secondary", problem ? "text-fg-2" : "text-fg-3")}>{hint}</div>}
       </div>
       {control && <div className="flex shrink-0 items-center gap-3">{control}</div>}
     </div>
