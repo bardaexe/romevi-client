@@ -91,6 +91,89 @@ pub(crate) trait IpcStream: std::io::Read + std::io::Write + Send {}
 
 impl<T: std::io::Read + std::io::Write + Send> IpcStream for T {}
 
+/// The game's private line to the launcher (romevi/online.rs): a named pipe
+/// `\\.\pipe\romevi-<pid>-<random>` on Windows, a socket `/tmp/romevi-<pid>-<random>.sock`
+/// (this user only) elsewhere. The game accepts only these names.
+pub(crate) struct LocalListener {
+    endpoint: String,
+    #[cfg(windows)]
+    pipe: windows::GamePipe,
+    #[cfg(unix)]
+    socket: std::os::unix::net::UnixListener,
+}
+
+impl LocalListener {
+    pub(crate) fn bind() -> std::io::Result<Self> {
+        use ring::rand::SecureRandom;
+        let mut random = [0u8; 8];
+        ring::rand::SystemRandom::new()
+            .fill(&mut random)
+            .map_err(|_| std::io::Error::other("no random numbers"))?;
+        let tag: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let id = std::process::id();
+        #[cfg(windows)]
+        {
+            let endpoint = format!(r"\\.\pipe\romevi-{id}-{tag}");
+            let pipe = windows::GamePipe::bind(&endpoint)?;
+            Ok(Self { endpoint, pipe })
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let endpoint = format!("/tmp/romevi-{id}-{tag}.sock");
+            let socket = std::os::unix::net::UnixListener::bind(&endpoint)?;
+            std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600))?;
+            Ok(Self { endpoint, socket })
+        }
+    }
+
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    /// Waits for the next connection.
+    pub(crate) fn accept(&self) -> std::io::Result<Box<dyn IpcStream>> {
+        #[cfg(windows)]
+        {
+            Ok(Box::new(self.pipe.accept()?))
+        }
+        #[cfg(unix)]
+        {
+            let (stream, _) = self.socket.accept()?;
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
+            Ok(Box::new(stream))
+        }
+    }
+
+    /// A connection to `endpoint`, as the game makes one.
+    pub(crate) fn connect(endpoint: &str) -> std::io::Result<Box<dyn IpcStream>> {
+        #[cfg(windows)]
+        {
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(endpoint)?;
+            Ok(Box::new(file))
+        }
+        #[cfg(unix)]
+        {
+            Ok(Box::new(std::os::unix::net::UnixStream::connect(endpoint)?))
+        }
+    }
+
+    /// Unblocks a waiting [`LocalListener::accept`] (when the link closes).
+    pub(crate) fn wake(endpoint: &str) {
+        let _ = Self::connect(endpoint);
+    }
+}
+
+#[cfg(unix)]
+impl Drop for LocalListener {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.endpoint);
+    }
+}
+
 /// The Discord app's local IPC number `index` (0 to 9): the named pipe `discord-ipc-<index>`
 /// on Windows, the socket of that name in the runtime or temporary folder elsewhere (also
 /// Flatpak's and Snap's Discord). Reads and writes give up after `wait`. None: no Discord

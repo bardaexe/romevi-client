@@ -1399,3 +1399,90 @@ impl std::io::Write for DiscordPipe {
         std::io::Write::flush(&mut self.file)
     }
 }
+
+/// The game's private pipe (romevi/online.rs): a named pipe `\\.\pipe\romevi-<pid>-<random>`,
+/// local clients only. The first instance is made with FILE_FLAG_FIRST_PIPE_INSTANCE, so no
+/// other program can have taken the name first.
+pub(super) struct GamePipe {
+    name: Vec<u16>,
+    pending: std::sync::Mutex<Option<isize>>,
+}
+
+fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
+    };
+    use windows_sys::Win32::System::Pipes::{
+        CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+        PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    };
+    let flags = PIPE_ACCESS_DUPLEX
+        | if first {
+            FILE_FLAG_FIRST_PIPE_INSTANCE
+        } else {
+            0
+        };
+    // SAFETY: `name` is a NUL-terminated wide string that outlives the call; no security
+    // attributes (the default: the launcher's user).
+    let handle = unsafe {
+        CreateNamedPipeW(
+            name.as_ptr(),
+            flags,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            PIPE_UNLIMITED_INSTANCES,
+            8192,
+            8192,
+            0,
+            std::ptr::null(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(handle as isize)
+}
+
+impl GamePipe {
+    pub(super) fn bind(endpoint: &str) -> std::io::Result<Self> {
+        let name: Vec<u16> = endpoint.encode_utf16().chain(std::iter::once(0)).collect();
+        let first = game_pipe_instance(&name, true)?;
+        Ok(Self {
+            name,
+            pending: std::sync::Mutex::new(Some(first)),
+        })
+    }
+
+    /// Waits for the next connection.
+    pub(super) fn accept(&self) -> std::io::Result<std::fs::File> {
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED};
+        use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
+        let taken = self.pending.lock().ok().and_then(|mut p| p.take());
+        let handle = match taken {
+            Some(handle) => handle,
+            None => game_pipe_instance(&self.name, false)?,
+        };
+        // SAFETY: the handle is the pipe instance just made; no overlapped I/O.
+        let connected = unsafe { ConnectNamedPipe(handle as _, std::ptr::null_mut()) };
+        if connected == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() != Some(ERROR_PIPE_CONNECTED as i32) {
+                // SAFETY: the handle is ours and not used again.
+                unsafe { CloseHandle(handle as _) };
+                return Err(error);
+            }
+        }
+        // SAFETY: the connected instance is owned from here on by the File.
+        Ok(unsafe { std::fs::File::from_raw_handle(handle as _) })
+    }
+}
+
+impl Drop for GamePipe {
+    fn drop(&mut self) {
+        if let Some(handle) = self.pending.lock().ok().and_then(|mut p| p.take()) {
+            // SAFETY: an instance nobody connected to; ours alone.
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle as _) };
+        }
+    }
+}

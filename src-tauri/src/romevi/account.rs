@@ -472,6 +472,37 @@ pub(crate) fn refresh() -> Option<Account> {
     }
 }
 
+/// A one-minute join ticket from the portal for the game server whose sign-in key is
+/// `audience` (64 hex, from its `PUBLIC 1` answer). Only that server takes it, once; the server
+/// never sees the launcher's own tokens. Blocks on the network.
+pub(crate) fn join_ticket(audience: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Ticket {
+        ticket: String,
+    }
+    let token = token()
+        .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
+    let response = agent()
+        .post(&format!(
+            "{}/api/v1/launcher/join",
+            crate::brand::portal_url()
+        ))
+        .set("Authorization", &format!("Bearer {token}"))
+        .send_json(serde_json::json!({ "audience": audience }));
+    match response {
+        Ok(r) => r
+            .into_json::<Ticket>()
+            .map(|t| t.ticket)
+            .map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(401, _)) => {
+            forget();
+            Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
+        }
+        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
+        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+    }
+}
+
 /// Signs out here and on the portal, revoking the refresh token (RFC 7009), which ends the
 /// access token with it. Best effort: offline, the sign-in lapses on its own.
 pub(crate) fn sign_out() {
