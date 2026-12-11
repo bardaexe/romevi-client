@@ -46,8 +46,8 @@ const PRESET_MODS: Record<string, ViceModsBuild["mods"]> = {
   ],
 }
 const PRESETS = [
-  { id: "p1", name: "Driving", count: PRESET_MODS.p1.filter((m) => m.on).length },
-  { id: "p2", name: "Story", count: PRESET_MODS.p2.filter((m) => m.on).length },
+  { id: "p1", name: "Driving", count: PRESET_MODS.p1.filter((m) => m.on).length, mods: PRESET_MODS.p1 },
+  { id: "p2", name: "Story", count: PRESET_MODS.p2.filter((m) => m.on).length, mods: PRESET_MODS.p2 },
 ]
 const SUPPORTS = ["games/detect", "play", "play?profile", "profile", "profile/new"]
 
@@ -101,6 +101,7 @@ export function mockViceModsBuild(repo: string, name: string, param: string | nu
     presets: known ? PRESETS : [],
     mods: found ? PRESET_MODS[found.id] : [],
     problem,
+    folder: linked && step === "ready" ? { path: "D:\\Games\\larp\\plugins", kind: "loader" } : null,
   }
 }
 

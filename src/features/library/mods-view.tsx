@@ -1,19 +1,21 @@
-import { useState } from "react"
 import type * as React from "react"
-import { AlertTriangle, ArrowUpRight, Check, ChevronLeft, ChevronRight, Download } from "lucide-react"
+import { AlertTriangle, Check, ChevronRight, Download } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { FlatGroups, Group, Row } from "@/components/ui/group"
+import { FlatGroups, Group } from "@/components/ui/group"
 import { Tooltip } from "@/components/ui/tooltip"
-import { formatList, useT } from "@/i18n"
+import { useT } from "@/i18n"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { ViceModsBuild, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { choosable, NewPresetDialog, openApp, ownSaves, PresetSelect, ProblemButton, problemLine, sendLink, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
+import { PresetsPage } from "./mods-presets"
+import { choosable, openApp, ownSaves, PresetSelect, ProblemButton, problemLine, StepButton, stepLine, useViceMods, type ViceMods } from "./vicemods"
 
 /** The page's column, as wide as the Settings page's. */
 const COLUMN = "mx-auto w-full max-w-[860px] px-12"
+/** The presets page, two panes: wider. */
+const WIDE = "mx-auto w-full max-w-[1120px] px-12"
 
 /**
  * Mods: a preset manager. Vice Mods VI installs, orders and runs the mods
@@ -28,15 +30,14 @@ export function ModsView() {
   // Watched while the tab is open: the player changes presets and signs in over in the app.
   const vice = useViceMods(true)
   const v = vice.view
-  const [drill, setDrill] = useState<string | null>(null)
   const steps = useSetupSteps(v)
-  const shown = v?.builds.find((b) => b.repo === drill && b.preset)
   // Under the panel, the installed builds once the app is there and signed in (or can't say).
   const list = !!v && v.builds.length > 0 && (!steps || (v.installed && v.state !== "signed_out" && v.state !== "missing"))
+  const wide = list && !steps && !!v?.available
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6 shrink-0" />
-      <header className={cn(COLUMN, "flex items-start justify-between gap-6")}>
+      <header className={cn(wide ? WIDE : COLUMN, "flex items-start justify-between gap-6")}>
         <div className="min-w-0">
           <h2 className="font-display text-section font-semibold text-fg">{t("library.mods.title")}</h2>
           <p className="mt-1 text-secondary text-fg-3">{t("library.mods.description")}</p>
@@ -49,19 +50,15 @@ export function ModsView() {
       </header>
       {!v ? null : !v.available ? (
         <Elsewhere />
-      ) : shown ? (
-        <div className={cn(COLUMN, "pt-8 pb-12")}>
-          <PresetMods build={shown} back={() => setDrill(null)} />
-        </div>
       ) : (
-        <div className={cn(COLUMN, "space-y-10 pt-8 pb-12")}>
+        <div className={cn(wide ? WIDE : COLUMN, "space-y-10 pt-8 pb-12")}>
           {steps && <Setup steps={steps} view={v} vice={vice} />}
-          {list && (
+          {list && steps && (
             <FlatGroups>
-              <Builds view={v} vice={vice} locked={!!steps} onOpen={setDrill} />
-              {!steps && <Presets view={v} vice={vice} />}
+              <Builds view={v} vice={vice} locked onOpen={() => {}} />
             </FlatGroups>
           )}
+          {list && !steps && <PresetsPage view={v} vice={vice} />}
         </div>
       )}
     </div>
@@ -315,93 +312,4 @@ function useBuildName(b: ViceModsBuild): string {
   const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === b.repo) : undefined))
   const alias = useAlias()
   return project ? alias(project).name : b.name
-}
-
-/** The presets of the builds' game folders in Vice Mods VI, with the builds that play each. */
-function Presets({ view: v, vice }: { view: ViceModsView; vice: ViceMods }) {
-  const t = useT()
-  const [naming, setNaming] = useState(false)
-  const names = useStore((s) => s.snap)
-  const alias = useAlias()
-  const ready = v.builds.filter(choosable)
-  // Presets belong to a game folder set up in Vice Mods VI: none yet, nothing to list.
-  if (!presetsKnown(v) || ready.length === 0) return null
-  const nameOf = (b: ViceModsBuild) => {
-    const p = names ? allProjects(names).find((x) => x.repo === b.repo) : undefined
-    return p ? alias(p).name : b.name
-  }
-  // One row per preset, however many builds share its game folder.
-  const presets = new Map<string, { id: string; name: string; count: number; users: string[] }>()
-  for (const b of ready)
-    for (const p of b.presets) {
-      const row = presets.get(p.id) ?? { ...p, users: [] }
-      if (b.preset === p.id) row.users.push(nameOf(b))
-      presets.set(p.id, row)
-    }
-  // New preset: in a game folder of a build set up there, named by its builds.
-  const folders = new Map<string, string[]>()
-  for (const b of ready) if (b.install && b.supports.includes("profile/new")) folders.set(b.install, [...(folders.get(b.install) ?? []), nameOf(b)])
-  const canEdit = ready.some((b) => b.supports.includes("profile"))
-  return (
-    <Group
-      title={t("library.mods.presets")}
-      action={
-        folders.size > 0 && (
-          <Button size="sm" variant="ghost" className="-me-3" onClick={() => setNaming(true)}>
-            {t("library.mods.newPreset")}
-          </Button>
-        )
-      }
-    >
-      {presets.size === 0 && <Row label={t("library.mods.noPresets")} />}
-      {[...presets.values()].map((p) => (
-        <Row
-          key={p.id}
-          label={p.name}
-          hint={[t("library.mods.count", { count: p.count }), p.users.length ? t("library.mods.usedBy", { builds: formatList(p.users) }) : t("library.mods.unused")].join(" · ")}
-        >
-          {canEdit && <EditButton profile={p.id} />}
-        </Row>
-      ))}
-      {naming && (
-        <NewPresetDialog
-          folders={[...folders].map(([install, builds]) => ({ install, label: formatList(builds) }))}
-          onClose={() => setNaming(false)}
-          onDone={() => vice.ask(false)}
-        />
-      )}
-    </Group>
-  )
-}
-
-function EditButton({ profile, className }: { profile: string; className?: string }) {
-  const t = useT()
-  return (
-    <Button size="sm" variant="ghost" className={cn("-me-3", className)} onClick={() => void sendLink({ kind: "profile", profile })}>
-      {t("library.mods.edit")} <ArrowUpRight />
-    </Button>
-  )
-}
-
-/** A build's preset, read only: its mods, on or off, and which don't load on this build. Changes are made in Vice Mods VI. */
-function PresetMods({ build: b, back }: { build: ViceModsBuild; back(): void }) {
-  const t = useT()
-  const name = useBuildName(b)
-  return (
-    <div className="space-y-4">
-      <button type="button" onClick={back} className="flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
-        <ChevronLeft className="size-4 rtl:rotate-180" /> {t("common.back")}
-      </button>
-      <FlatGroups>
-        <Group title={b.preset_name ?? ""} description={t("library.mods.plays", { build: name })} action={b.preset && <EditButton profile={b.preset} />}>
-          {b.mods.length === 0 && <Row label={t("library.mods.emptyPreset")} />}
-          {b.mods.map((m) => (
-            <Row key={m.ref} label={m.name} hint={[m.version, !m.works && t("library.mods.notFor", { runtime: b.runtime })].filter(Boolean).join(" · ")}>
-              <span className={cn("text-secondary", m.on ? "text-fg-2" : "text-fg-4")}>{m.on ? t("library.mods.on") : t("library.mods.off")}</span>
-            </Row>
-          ))}
-        </Group>
-      </FlatGroups>
-    </div>
-  )
 }

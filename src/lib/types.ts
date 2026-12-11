@@ -145,11 +145,13 @@ export interface ViceModsBuild {
   /** Mods on in that preset. */
   count: number
   /** The presets of the build's install. */
-  presets: { id: string; name: string; count: number }[]
+  presets: { id: string; name: string; count: number; mods: ViceModsPresetMod[] }[]
   /** The mods of its preset. */
   mods: ViceModsPresetMod[]
   /** What in Vice Mods VI is in the way of playing it with its preset (vicemods_bridge.rs `Problem`). */
   problem: ViceModsProblem | null
+  /** Where to add mods by hand (vicemods_bridge.rs `ModsFolder`): the mod loader's folder, the mods folder or the game folder. */
+  folder: { path: string; kind: "loader" | "mods" | "game" } | null
 }
 
 /** A set-up build's problem in Vice Mods VI, shown like a build's own: a mark by the name and one way out. */
@@ -1017,6 +1019,7 @@ export type Action =
   | { type: "vice_mods_open" }
   | { type: "vice_mods_send"; link: ViceModsLink }
   | { type: "vice_mods_preset"; repo: string; preset: string | null }
+  | { type: "vice_mods_folder"; repo: string }
   | { type: "reshade_check"; again?: boolean }
   | { type: "reshade_install"; repo: string }
   | { type: "reshade_set_on"; repo: string; on: boolean }

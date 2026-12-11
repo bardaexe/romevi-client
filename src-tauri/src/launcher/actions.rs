@@ -572,6 +572,10 @@ pub(crate) enum Action {
         #[serde(default)]
         preset: Option<String>,
     },
+    /// Opens the folder Vice Mods VI deploys `repo`'s mods into (vicemods_bridge.rs `ModsFolder`).
+    ViceModsFolder {
+        repo: String,
+    },
     ExportSave {
         source: String,
         path: String,
@@ -1943,6 +1947,11 @@ impl App {
             }
             Action::ViceModsPreset { repo, preset } => {
                 self.set_vicemods_preset(&repo, preset)?;
+                Value::Null
+            }
+            Action::ViceModsFolder { repo } => {
+                let path = self.vicemods_folder(&repo)?;
+                open_folder(&path)?;
                 Value::Null
             }
             Action::ExportSave { source, path } => {
