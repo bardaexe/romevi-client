@@ -23,6 +23,7 @@ pub(crate) use autoplay::plain_start;
 mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
+mod find_actions;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -302,6 +303,10 @@ pub(crate) struct Saved {
     /// here plays clean. Only the choice: the presets and their mods are Vice Mods VI's own.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     vicemods_presets: std::collections::BTreeMap<String, String>,
+    /// Programs found on this PC (Add a build › Find builds on this PC) that a listed project
+    /// plays where they are, by project key: its `local_exe`. Never deleted by the launcher.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    found_programs: std::collections::BTreeMap<String, String>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
     /// Projects (repo) the player said they trust before their first install: the launcher
@@ -3373,6 +3378,15 @@ impl App {
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
         mark_taken_down(&mut v, &self.taken_down);
+        // A program found on this PC plays where it is, unless the launcher installed the
+        // project itself since.
+        for p in v.iter_mut().filter(|p| p.is_git()) {
+            if let Some(exe) = self.saved.found_programs.get(&project_key(&p.repo)) {
+                if !repo_dir(&p.repo).exists() {
+                    p.local_exe = Some(exe.clone());
+                }
+            }
+        }
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -5917,7 +5931,10 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
             ctx.request_repaint();
             // A build's folder holds tens of thousands of files, which Windows deletes slowly:
             // moved aside at once, it is deleted after the job, and the project is uninstalled now.
-            if move_to_trash(&dir).is_some() {
+            // A folder link (a build found on this PC) is only unlinked, at once.
+            if crate::platform::is_dir_link(&dir) {
+                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+            } else if move_to_trash(&dir).is_some() {
                 moved = true;
             } else {
                 remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
@@ -6060,6 +6077,21 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
 /// Deletes `dir` even when a program still runs from it or its files are read-only (git's objects are, on Windows).
 /// Each try stops the programs running from `dir`, clears read-only flags and deletes; it retries before giving up.
 fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
+    // A folder link (a build found on this PC, find_builds.rs) points at the player's own
+    // folder: only the link goes, never what is behind it, and nothing running there is stopped.
+    if crate::platform::is_dir_link(dir) {
+        log(format!(
+            "removing the link {} (the folder it points to stays)",
+            dir.display()
+        ));
+        return crate::platform::remove_dir_link(dir).map_err(|error| {
+            msg!(
+                "could not remove {path}: {error}",
+                path = dir.display(),
+                error = error
+            )
+        });
+    }
     // Most folders go in one pass. Clearing read-only flags walks every file once more, so it
     // waits for a refusal (git's objects are read-only on Windows).
     if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
@@ -6085,6 +6117,42 @@ fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> 
         path = dir.display(),
         error = last.map(|e| e.to_string()).unwrap_or_default()
     ))
+}
+
+#[test]
+fn removing_a_found_build_removes_only_its_link() {
+    let root = std::env::temp_dir().join(format!("vilauncher-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    // The player's own checkout, with a read-only git object like a real one.
+    let theirs = root.join("Downloads").join("CNF-Larp");
+    std::fs::create_dir_all(theirs.join(".git").join("objects")).unwrap();
+    std::fs::write(theirs.join("Cargo.toml"), b"[workspace]").unwrap();
+    let object = theirs.join(".git").join("objects").join("pack.idx");
+    std::fs::write(&object, b"object").unwrap();
+    let mut perm = std::fs::metadata(&object).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&object, perm).unwrap();
+    let link = root.join("workspace").join("repos").join("cnf");
+    crate::platform::create_dir_link(&theirs, &link).unwrap();
+    assert!(crate::platform::is_dir_link(&link) && link.join("Cargo.toml").is_file());
+    assert!(!crate::platform::is_dir_link(&theirs));
+
+    remove_tree_forcibly(&link, &|_| {}).unwrap();
+    assert!(!link.exists() && !crate::platform::is_dir_link(&link));
+    assert!(
+        theirs.join("Cargo.toml").is_file(),
+        "the player's folder must stay"
+    );
+    assert!(object.is_file(), "its git objects too");
+
+    // Moved to the trash and emptied there (the old uninstall path): still only the link.
+    crate::platform::create_dir_link(&theirs, &link).unwrap();
+    let trashed = move_to_trash_in(&root.join("trash"), &link).unwrap();
+    remove_tree_forcibly(&trashed, &|_| {}).unwrap();
+    assert!(theirs.join("Cargo.toml").is_file() && object.is_file());
+
+    clear_read_only(&root);
+    std::fs::remove_dir_all(root).ok();
 }
 
 #[test]

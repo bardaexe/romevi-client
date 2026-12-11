@@ -17,6 +17,7 @@ import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
+import { adoptPicked, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
 import { NoticeDialog } from "./notice-dialog"
 import { chooseXboxFolder, SaveBackupsDialog, SaveImportDialog } from "./save-import"
 import { SaveSlotsDialog, SaveTransferDialog } from "./save-transfer"
@@ -31,7 +32,7 @@ export function Dialogs() {
   if (!ready) return null
   return (
     <>
-      <ImportDialog open={dialog?.kind === "import"} onClose={close} />
+      <ImportDialog open={dialog?.kind === "import"} folder={dialog?.kind === "import" ? dialog.folder : undefined} onClose={close} />
       {dialog?.kind === "uninstall" && <UninstallDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "update" && <UpdateWarningDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "bulk" && <BulkDialog action={dialog.action} repos={dialog.repos} onClose={close} />}
@@ -47,10 +48,35 @@ export function Dialogs() {
   )
 }
 
-function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
+function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: string; onClose(): void }) {
   const t = useT()
   const busy = useStore((s) => s.snap!.job.running)
-  const [mode, setMode] = useState<"link" | "zip">("link")
+  const [mode, setMode] = useState<"link" | "zip" | "found">("link")
+  // On this PC: builds already here, found in a folder and used where they are.
+  const [found, setFound] = useState<FoundState>(emptyFound)
+  const [adopting, setAdopting] = useState(false)
+  const [askAdopt, setAskAdopt] = useState(false)
+  useEffect(() => {
+    if (open && folder) setMode("found")
+    if (!open) setFound(emptyFound())
+  }, [open, folder])
+  useScanOnOpen(open, folder, setFound)
+  const chooseFolder = async () => {
+    const path = await pickFolder(t("dialogs.found.pick"))
+    if (path) void scanFolder(path, setFound)
+  }
+  const adopt = async () => {
+    setAdopting(true)
+    try {
+      if (await adoptPicked(found, setFound, t)) onClose()
+    } catch (e) {
+      setFound((s) => ({ ...s, error: String(e) }))
+    } finally {
+      setAdopting(false)
+    }
+  }
+  // These builds run code on this PC too: the same one-time question as a repo or a ZIP.
+  const confirmAdopt = () => (acknowledged.includes("import-repo") ? void adopt() : (setAskAdopt(true), setAskImport(true)))
   const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
   // A download link's files, once the link was looked at; `picked` is the one to add.
@@ -116,7 +142,23 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
       title={t("dialogs.import.title")}
       description={t("dialogs.import.description")}
       footer={
-        mode === "link" ? (
+        mode === "found" ? (
+          <>
+            {found.found && found.found.length > 0 && !found.scanning ? (
+              <Button variant="primary" disabled={found.picked.size === 0 || adopting} onClick={confirmAdopt}>
+                {adopting ? <Spinner /> : <Plus />} {t("dialogs.found.add", { count: found.picked.size })}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={found.scanning} onClick={() => void chooseFolder()}>
+                <FolderOpen /> {t("dialogs.found.choose")}
+              </Button>
+            )}
+            {found.found && found.found.length > 0 && !found.scanning && (
+              <Button onClick={() => void chooseFolder()}>{t("dialogs.found.another")}</Button>
+            )}
+            <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
+          </>
+        ) : mode === "link" ? (
           <>
             {offer ? (
               <Button variant="primary" disabled={picked === null || busy} onClick={() => void submit()}><Download /> {t("dialogs.import.download")}</Button>
@@ -154,7 +196,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
         label={t("dialogs.import.what")}
         className="flex w-full"
         value={mode}
-        options={[{ value: "link", label: t("dialogs.import.link") }, { value: "zip", label: t("dialogs.import.zip") }] as const}
+        options={[{ value: "link", label: t("dialogs.import.link") }, { value: "zip", label: t("dialogs.import.zip") }, { value: "found", label: t("dialogs.found.tab") }] as const}
         onChange={(v) => setMode(v)}
       />
       {mode === "link" ? (
@@ -181,8 +223,10 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
           {error && <p className="text-secondary text-bad">{error}</p>}
           {offer ? <DownloadOffer offer={offer} picked={picked} onPick={setPicked} /> : <p className="text-caption text-fg-3">{t("dialogs.import.hosts")}</p>}
         </div>
-      ) : (
+      ) : mode === "zip" ? (
         <p className="mt-5 text-body text-fg-2">{t("dialogs.import.zipHint")}</p>
+      ) : (
+        <FoundBuilds state={found} set={setFound} />
       )}
       <div className="mt-5 flex items-start gap-3 rounded-lg border border-warn/20 bg-warn/8 px-3.5 py-3">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" />
@@ -193,13 +237,19 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
       open={askImport}
       onOpenChange={(open) => {
         setAskImport(open)
-        if (!open) setZipPath(null)
+        if (!open) {
+          setZipPath(null)
+          setAskAdopt(false)
+        }
       }}
       id="import-repo"
       onAccept={() => {
         const pending = zipPath
         setZipPath(null)
-        if (pending) importZip(pending)
+        if (askAdopt) {
+          setAskAdopt(false)
+          void adopt()
+        } else if (pending) importZip(pending)
         else void add()
       }}
     />

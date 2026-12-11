@@ -1,5 +1,24 @@
 // Dialogs (src/features/dialogs).
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "On this PC",
+    hint: "Choose a folder with builds you already have, such as Downloads. VILauncher looks two folders deep for builds of the projects in its list and uses them where they are: nothing is copied or moved.",
+    scanning: "Looking for builds…",
+    none: "No builds of the projects in the list are in this folder.",
+    inPlace: "Ticked builds are used where they are. Removing one later removes it from VILauncher only; the folder stays.",
+    checkout: "Git checkout, not built yet",
+    checkoutBuilt: "Git checkout with its build",
+    program: "Program folder",
+    guess: "Matched by the folder's name, so check it's this project",
+    installed: "Installed already",
+    duplicate: "Found in another folder too",
+    added: {"one": "Added {count} build", "other": "Added {count} builds"},
+    add: {"one": "Add {count} build", "other": "Add {count} builds"},
+    choose: "Choose folder…",
+    another: "Another folder…",
+    pick: "Find builds in a folder",
+  },
   import: {
     title: "Import a project",
     description: "Add a project by its Git link or a download link, or a prebuilt Windows build from a ZIP.",

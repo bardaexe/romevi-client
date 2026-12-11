@@ -13,7 +13,7 @@ import { isLocale, systemLocale } from "@/i18n/locales"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { LarpSettingsView } from "@/lib/types"
+import type { FoundBuild, LarpSettingsView } from "@/lib/types"
 import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, SwitchGuide, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
@@ -628,6 +628,26 @@ function larpSettingsView(repo: string): LarpSettingsView {
   }
 }
 
+/** Add a build › On this PC: what a Downloads folder could hold (find_builds.rs). */
+function mockFoundBuilds(folder: string): FoundBuild[] {
+  const sep = folder.includes("/") ? "/" : "\\"
+  const at = (name: string) => `${folder}${sep}${name}`
+  const exe = (path: string) => (platform === "windows" ? `${path}.exe` : path).replaceAll("/", sep)
+  const pick = (i: number) => SAMPLE[i % SAMPLE.length]
+  const row = (i: number, folderName: string, how: FoundBuild["how"], checkout: boolean, program: string | null): FoundBuild => {
+    const p = pick(i)
+    const skip = state.installed.has(p.repo) ? "installed" : null
+    return { folder: at(folderName), repo: p.repo, name: p.name, how, checkout, program: program && at(exe(`${folderName}/${program}`)), skip }
+  }
+  const base = (i: number) => pick(i).repo.split("/").pop() ?? "build"
+  return [
+    row(0, base(0), "remote", true, "target/release/victory"),
+    row(2, `${base(2)}-main`, "remote", true, null),
+    row(3, `${base(3)}-v1.2.3`, "name", false, "bin/larp"),
+    row(1, base(1), "remote", true, "target/release/victory"),
+  ]
+}
+
 async function act(a: Action): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120))
   switch (a.type) {
@@ -934,6 +954,11 @@ async function act(a: Action): Promise<unknown> {
     case "uninstall":
       state.installed.delete(a.repo)
       break
+    case "find_builds":
+      return mockFoundBuilds(a.folder)
+    case "adopt_builds":
+      for (const b of a.builds) state.installed.add(b.repo)
+      return a.builds.map((b) => ({ repo: b.repo, error: null }))
     case "rollback":
       break
     case "install_version": {

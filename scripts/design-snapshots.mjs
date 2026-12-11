@@ -108,6 +108,15 @@ const SHOTS = [
       ;[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("Add to library"))?.click()`,
     wait: 1200,
   })),
+  // Add a build › On this PC after looking through a Downloads folder (found-builds.tsx): two
+  // checkouts matched by remote, a release guessed by name, one installed already.
+  {
+    name: "builds-found-on-pc",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).open({ kind: "import", folder: "D:\\\\Downloads" })`,
+    wait: 1200,
+  },
   // GitHub limiting the update check: the card at the foot of the sidebar.
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   // A build at work with three projects waiting in the queue (#334); the selected one is queued.

@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "Ezen a gépen",
+    hint: "Válassz egy mappát a már meglévő buildjeiddel, például a Letöltéseket. A VILauncher két mappányi mélységben keresi a listája projektjeinek buildjeit, és ott használja őket, ahol vannak: semmi sem lesz másolva vagy áthelyezve.",
+    scanning: "Buildek keresése…",
+    none: "Ebben a mappában nincs build a lista projektjeiből.",
+    inPlace: "A bejelölt buildek ott maradnak, ahol vannak. Ha később eltávolítasz egyet, csak a VILauncherből tűnik el; a mappa megmarad.",
+    checkout: "Git checkout, még nincs lefordítva",
+    checkoutBuilt: "Git checkout a buildjével",
+    program: "Programmappa",
+    guess: "A mappa neve alapján egyezik, ellenőrizd, hogy ez a projekt",
+    installed: "Már telepítve",
+    duplicate: "Egy másik mappában is megvan",
+    added: {"one": "{count} build hozzáadva", "other": "{count} build hozzáadva"},
+    add: {"one": "{count} build hozzáadása", "other": "{count} build hozzáadása"},
+    choose: "Mappa kiválasztása…",
+    another: "Másik mappa…",
+    pick: "Buildek keresése egy mappában",
+  },
   import: {
     title: "Projekt importálása",
     description: "Adj hozzá projektet Git-hivatkozással vagy letöltési linkkel, vagy kész Windows-verziót ZIP-fájlból.",

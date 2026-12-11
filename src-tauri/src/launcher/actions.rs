@@ -272,6 +272,15 @@ pub(crate) enum Action {
     Uninstall {
         repo: String,
     },
+    /// Add a build › Find builds on this PC: the builds of listed projects in `folder`
+    /// (find_builds.rs), nothing changed.
+    FindBuilds {
+        folder: String,
+    },
+    /// Takes the matches the player confirmed in, where they are (find_actions.rs).
+    AdoptBuilds {
+        builds: Vec<super::find_actions::Pick>,
+    },
     /// Disk use per project and in total, for the Storage section of Settings.
     StorageScan,
     /// "Get NVIDIA's files": downloads and checks NVIDIA's Streamline files for DLSS (only on the player's press).
@@ -1269,7 +1278,17 @@ impl App {
                 self.start(&ctx, p, Kind::ShaderHeap);
                 Value::Null
             }
+            Action::FindBuilds { folder } => serde_json::to_value(self.find_builds(&folder)?)
+                .map_err(|error| error.to_string())?,
+            Action::AdoptBuilds { builds } => {
+                let adopted = self.adopt_builds(builds);
+                serde_json::to_value(adopted).map_err(|error| error.to_string())?
+            }
             Action::Uninstall { repo } => {
+                // A program found on this PC is forgotten, never deleted.
+                if self.forget_found_program(&repo) {
+                    return Ok(Outcome::Value(Value::Null));
+                }
                 let p = self.project(&repo)?;
                 self.start(&ctx, p, Kind::Uninstall);
                 Value::Null

@@ -322,6 +322,20 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ![Overview, Mods row](design/screens/builds-mods-row-windows.png)
 ![Play with a preset, signed out](design/screens/builds-mods-signin-windows.png)
 
+### Add a build › On this PC
+
+`src/features/dialogs/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
+it says what happens (looked through two folders deep, used in place, nothing copied); the footer's
+one primary button is *Choose folder…*. The matches are flat rows between hairlines, no cards: a
+checkbox, the project's name, the folder in small `text-fg-3` (left to right in every language),
+then one line saying what it is and, for a name match, that it is a guess. Remote matches start
+ticked, guesses don't; a row that can't be added (installed already, the same project found again)
+is dimmed with its reason and no checkbox to tick. A pick that fails says why under its row and
+stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/find_actions.rs`
+(adopting).
+
+![Add a build, builds found on this PC](design/screens/builds-found-on-pc-windows.png)
+
 ### Settings
 
 `src/features/settings/settings-view.tsx` draws one section at a time as flat rows; the sidebar

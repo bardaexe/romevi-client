@@ -931,6 +931,8 @@ export type Action =
   | { type: "acknowledge"; id: ResponsibilityId }
   | { type: "trust_project"; repo: string }
   | { type: "uninstall"; repo: string }
+  | { type: "find_builds"; folder: string }
+  | { type: "adopt_builds"; builds: { folder: string; repo: string }[] }
   | { type: "stop" }
   | { type: "remove_custom"; repo: string }
   | { type: "add_repo_link"; link: string }
@@ -1184,4 +1186,23 @@ export interface ActivityEvent {
 export interface ActivityFeed {
   events: ActivityEvent[]
   url: string | null
+}
+
+/** A build of a listed project found in a folder on this PC (find_builds.rs `Found`). */
+export interface FoundBuild {
+  folder: string
+  repo: string
+  name: string
+  /** By the checkout's git remote, or a guess from the folder's name. */
+  how: "remote" | "name"
+  /** A git checkout, linked in place; else a folder with a program that plays where it is. */
+  checkout: boolean
+  program: string | null
+  skip: "installed" | "duplicate" | null
+}
+
+/** What became of one confirmed match (find_actions.rs `Adopted`). */
+export interface AdoptedBuild {
+  repo: string
+  error: string | null
 }

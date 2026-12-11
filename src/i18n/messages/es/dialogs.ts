@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "En este PC",
+    hint: "Elige una carpeta con builds que ya tengas, como Descargas. VILauncher busca dos carpetas de profundidad builds de los proyectos de su lista y las usa donde están: no se copia ni se mueve nada.",
+    scanning: "Buscando builds…",
+    none: "En esta carpeta no hay builds de los proyectos de la lista.",
+    inPlace: "Las builds marcadas se usan donde están. Si luego quitas una, solo se quita de VILauncher; la carpeta se queda.",
+    checkout: "Checkout de Git, aún sin compilar",
+    checkoutBuilt: "Checkout de Git con su build",
+    program: "Carpeta con programa",
+    guess: "Reconocida por el nombre de la carpeta; comprueba que sea este proyecto",
+    installed: "Ya instalada",
+    duplicate: "También encontrada en otra carpeta",
+    added: {"one": "Se añadió {count} build", "other": "Se añadieron {count} builds"},
+    add: {"one": "Añadir {count} build", "other": "Añadir {count} builds"},
+    choose: "Elegir carpeta…",
+    another: "Otra carpeta…",
+    pick: "Buscar builds en una carpeta",
+  },
   import: {
     title: "Importar un proyecto",
     description: "Añade un proyecto mediante su enlace Git o un enlace de descarga, o una compilación precompilada de Windows desde un ZIP.",

@@ -2,6 +2,25 @@ import type en from "../en/dialogs"
 import type { Translation } from "../../types"
 
 export default {
+  /** Add a build › On this PC (found-builds.tsx). */
+  found: {
+    tab: "此電腦上",
+    hint: "選擇一個存放你已有版本的資料夾，例如「下載」。VILauncher 會在其中向下兩層尋找清單中專案的版本，並在原位置使用它們：不會複製或移動任何內容。",
+    scanning: "正在尋找版本…",
+    none: "此資料夾中沒有清單中專案的版本。",
+    inPlace: "勾選的版本會在原位置使用。之後移除其中一個只會從 VILauncher 中移除，資料夾會保留。",
+    checkout: "Git 檢出，尚未編譯",
+    checkoutBuilt: "Git 檢出，已有編譯結果",
+    program: "程式資料夾",
+    guess: "根據資料夾名稱比對，請確認是這個專案",
+    installed: "已安裝",
+    duplicate: "在另一個資料夾中也找到了",
+    added: {"one": "已新增 {count} 個版本", "other": "已新增 {count} 個版本"},
+    add: {"one": "新增 {count} 個版本", "other": "新增 {count} 個版本"},
+    choose: "選擇資料夾…",
+    another: "其他資料夾…",
+    pick: "在資料夾中尋找版本",
+  },
   import: {
     title: "匯入專案",
     description: "透過 Git 連結或下載連結新增專案，或從 ZIP 匯入現成的 Windows 建置版本。",
