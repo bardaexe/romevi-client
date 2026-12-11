@@ -1,3 +1,4 @@
+import { ServersView } from "@/features/servers/servers-view"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
@@ -62,7 +63,7 @@ export function App() {
             ) : (
               // Other pages scroll below the nav, not under it.
               <div className="h-full border-t-0 pt-[80px]">
-                <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : <SettingsView />}</div>
+                <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : <SettingsView />}</div>
               </div>
             )}
             {ready && <OfflineStrip />}

@@ -6,7 +6,7 @@ import type { MessageTree } from "@/i18n/types"
 import { act as send, getBackend } from "./api"
 import type { Action, BulkKind, PlayChoice, Project, Snapshot } from "./types"
 
-export type View = "library" | "mods" | "settings"
+export type View = "library" | "servers" | "mods" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =

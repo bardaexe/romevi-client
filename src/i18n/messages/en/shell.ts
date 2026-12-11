@@ -6,6 +6,7 @@ export default {
   notifications: "Notifications",
   nav: {
     builds: "Builds",
+    servers: "Servers",
     mods: "Mods",
     label: "Pages",
     library: "Library",

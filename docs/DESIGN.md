@@ -82,7 +82,7 @@ On Settings the same sidebar shows the sections (`src/features/settings/sections
 
 ## Top nav
 
-`src/components/shell/top-nav.tsx`: BUILDS · MODS · SETTINGS.
+`src/components/shell/top-nav.tsx`: BUILDS · SERVERS · MODS · SETTINGS (MODS in Developer mode only).
 
 - `font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase`, `gap-[42px]`.
 - No underline, no pill, no accent. The current page is told by brightness only:
@@ -341,6 +341,25 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ![Overview, Mods row](design/screens/builds-mods-row-windows.png)
 ![Play with a preset, signed out](design/screens/builds-mods-signin-windows.png)
 
+### Servers
+
+`src/features/servers/servers-view.tsx`: the LeonidaMP portal's public list
+(`src-tauri/src/leonida/servers.rs`, `GET /api/v1/public/servers`), busiest first; mock
+`?servers=none` (empty) or `?servers=down` (unreachable).
+
+- The Mods page's column (`max-w-[860px] px-12`), header with a ghost *Refresh* on the right.
+- A search field (`w-[320px]`, search icon at the left), then "3 servers · 10 players" in
+  `text-secondary text-fg-3`.
+- Flat rows between hairlines (as in Settings), `min-h-16`: the name in `text-lead` semibold with up
+  to three outlined tags (`h-[18px] rounded-[4px] border-line-2 text-[11px]`), the address in mono
+  and the description under it; on the right the players as a hero stat (`7/8` over "Players"),
+  `text-warn` when full, and a ghost copy-address icon button.
+- *Show more* (secondary `sm`) under the list while the portal has more.
+- Empty and unreachable: the centred quiet state (`ServerOff` icon, title, one line).
+
+![Servers](design/screens/servers-windows.png)
+![Servers, none online](design/screens/servers-empty-windows.png)
+
 ### Add a build › On this PC
 
 `src/features/dialogs/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
@@ -435,5 +454,6 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
 | `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
+| `servers`, `servers-empty` | `/` (`/?servers=none`) | SERVERS |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

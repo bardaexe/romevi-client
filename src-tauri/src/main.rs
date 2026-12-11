@@ -125,6 +125,14 @@ async fn snapshot(handle: tauri::AppHandle) -> Result<launcher::Snapshot, String
     .await
 }
 
+/// The public server list from the portal (leonida/servers.rs).
+#[tauri::command]
+async fn public_servers(query: Option<String>, offset: Option<usize>) -> Result<leonida::servers::Page, String> {
+    tauri::async_runtime::spawn_blocking(move || leonida::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn act(action: Action, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
     off_window(handle, move |state, handle| act_now(action, state, handle)).await
@@ -331,6 +339,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             snapshot,
             act,
+            public_servers,
             log,
             agent_events,
             project_update_notes,

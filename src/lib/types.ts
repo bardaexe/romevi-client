@@ -1243,3 +1243,23 @@ export interface AdoptedBuild {
   repo: string
   error: string | null
 }
+
+/** One server in the portal's public list (leonida/servers.rs). */
+export interface ServerListing {
+  id: string
+  name: string
+  description: string
+  tags: string[]
+  owner: string
+  address: string
+  port: number
+  players: number
+  max_players: number
+  game_mode: string
+  version: string
+}
+
+export interface ServerPage {
+  total: number
+  servers: ServerListing[]
+}

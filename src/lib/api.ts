@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Action, AgentEventsView, LinkProbe, LogView, Snapshot } from "./types"
+import type { Action, AgentEventsView, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -73,6 +73,13 @@ export async function agentEvents(from: number): Promise<AgentEventsView> {
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.agentEvents(from)
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<AgentEventsView>("agent_events", { from })
+}
+
+/** A page of the portal's public server list (main.rs public_servers); errors are sentences. */
+export async function publicServers(query: string, offset = 0): Promise<ServerPage> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.publicServers(query, offset)
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<ServerPage>("public_servers", { query, offset })
 }
 
 export async function act<T = unknown>(action: Action): Promise<T> {

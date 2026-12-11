@@ -14,7 +14,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { FoundBuild, LarpSettingsView } from "@/lib/types"
+import type { FoundBuild, LarpSettingsView, ServerListing, ServerPage } from "@/lib/types"
 import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, SwitchGuide, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
@@ -1224,12 +1224,27 @@ async function act(a: Action): Promise<unknown> {
   return null
 }
 
+/** The portal's server list in the mock: `?servers=none` for an empty list, `?servers=down` for an error. */
+function mockServers(query: string, offset: number): ServerPage {
+  const mode = new URLSearchParams(location.search).get("servers")
+  if (mode === "down") throw "Can't reach the server list. Check your connection."
+  const all: ServerListing[] = mode === "none" ? [] : [
+    { id: "1", name: "Vice Roleplay", description: "Serious roleplay, whitelisted jobs.", tags: ["roleplay", "english"], owner: "vicerp", address: "203.0.113.10", port: 46060, players: 7, max_players: 8, game_mode: "free-roam", version: "10" },
+    { id: "2", name: "Leonida Freeroam", description: "", tags: ["freeroam"], owner: "leo", address: "203.0.113.24", port: 46060, players: 3, max_players: 8, game_mode: "free-roam", version: "10" },
+    { id: "3", name: "Port Gellhorn Racing", description: "Races every hour.", tags: ["racing"], owner: "pg", address: "198.51.100.7", port: 46061, players: 0, max_players: 6, game_mode: "free-roam", version: "10" },
+  ]
+  const q = query.trim().toLowerCase()
+  const found = all.filter((s) => !q || s.name.toLowerCase().includes(q) || s.tags.some((t) => t.includes(q)))
+  return { total: found.length, servers: found.slice(offset, offset + 50) }
+}
+
 export const mockBackend = {
   // No installed Git commits in the browser mock; preserve the neutral fallback.
   projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => mockUpdateNotes(),
   projectVersions: async (repo: string): Promise<ProjectVersions> => mockVersions(repo),
   buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
+  publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
   snapshot: async () => snapshot(),
   act,
   agentEvents: async (from: number): Promise<AgentEventsView> => ({ from, events: state.agentRunner.events.slice(from), omitted: 0 }),

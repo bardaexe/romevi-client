@@ -175,6 +175,8 @@ const SHOTS = [
     run: `await new Promise((r) => setTimeout(r, 600)); [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Play")?.click()`,
     wait: 1000,
   },
+  { name: "servers", platforms: ["windows"], query: "", run: `(await store()).setView("servers")`, wait: 600 },
+  { name: "servers-empty", platforms: ["windows"], query: "servers=none", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

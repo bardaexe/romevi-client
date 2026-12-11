@@ -54,6 +54,19 @@ pub fn feed_config() -> Result<crate::leonida::feed::Config, String> {
     crate::leonida::feed::Config::new(&base, &key)
 }
 
+/// The LeonidaMP portal: accounts, the server list, licenses. `LEONIDA_PORTAL_URL` overrides it
+/// when the launcher runs (a local portal while developing).
+pub const PORTAL_URL: &str = "https://portal.leonidamp.com";
+
+pub fn portal_url() -> String {
+    std::env::var("LEONIDA_PORTAL_URL")
+        .ok()
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .unwrap_or_else(|| PORTAL_URL.to_owned())
+        .trim_end_matches('/')
+        .to_owned()
+}
+
 /// A build's newest repository events (`?build=<id>`), read when its page opens.
 pub const ACTIVITY_FEED: &str = "https://activity.wtf/api/v1/activity";
 pub const ACTIVITY_NAME: &str = "actiVIty";
