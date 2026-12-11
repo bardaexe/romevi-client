@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
-import { LOCALES, setLocale, t } from "@/i18n"
+import { setLocale, t } from "@/i18n"
+import { loadPack } from "@/i18n/test-packs"
 import { NoticeDialog } from "./notice-dialog"
 
 const state = vi.hoisted(() => ({
@@ -17,7 +18,9 @@ vi.mock("@/components/ui/dialog", () => ({
 }))
 afterEach(() => { state.snap.notice_accepted = false; state.dialog = null; setLocale("en"); run.mockClear() })
 
-it.each(LOCALES)("keeps the notice footer responsive in %s without accepting it on render", (locale) => {
+for (const tag of ["de", "fa"]) loadPack(tag)
+
+it.each(["en", "de", "fa"])("keeps the notice footer responsive in %s without accepting it on render", (locale) => {
   setLocale(locale)
   const html = renderToStaticMarkup(<NoticeDialog />)
   expect(html).toContain("[&amp;_footer]:flex-wrap")

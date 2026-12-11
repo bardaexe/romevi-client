@@ -3303,6 +3303,7 @@ impl App {
             saved.render_scale = 0.5;
         }
         let mut app = App::without_background(ctx.clone(), saved);
+        crate::language_pack::load_all();
         app.apply_language();
         if !app.saved.defaults_set {
             app.saved.defaults_set = true;

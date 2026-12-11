@@ -1,13 +1,18 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { setLocale, t } from "@/i18n"
+import { loadPack } from "@/i18n/test-packs"
 import type { Project, UpdateNotes } from "@/lib/types"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { PREVIEW_COMMITS, ProjectUpdateCard, UpdateNotesContent, visibleCommits } from "./update-notes"
 
 const state = vi.hoisted(() => ({ screenshot: false }))
 vi.mock("@/lib/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state), run: vi.fn() }))
-beforeAll(() => setLocale("en"))
+// The window speaks English; the others are the repo's language packs, installed as a player would.
+beforeAll(() => {
+  for (const tag of ["de", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl", "tr"]) loadPack(tag)
+  setLocale("en")
+})
 afterEach(() => { state.screenshot = false; setLocale("en") })
 const project = { repo: "private/project", built: "a".repeat(40), update: "b".repeat(40), branch: "private-branch" } as Project
 const commits: UpdateNotes["commits"] = [

@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { setLocale } from "@/i18n"
+import { loadPack } from "@/i18n/test-packs"
+
+loadPack("de")
 import type { Project, Snapshot, StageKind } from "@/lib/types"
 import { JobCard } from "@/components/shell/job-card"
 import { ActionNote, PrimaryAction } from "./primary-action"

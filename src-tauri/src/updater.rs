@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use crate::brand::{RELEASE_ASSET as ASSET, REPOSITORY};
 
-pub const RELEASES: &str = "https://github.com/dazacode/vilauncher/releases";
+pub const RELEASES: &str = "https://github.com/bardaexe/vilauncher/releases";
 /// The small file each release carries beside its downloads (`.github/workflows/build.yml`):
 /// its tag, and each download's name, size and SHA-256. The update check reads it from
 /// `github.com/<repo>/releases/latest/download/`, which is not GitHub's API and does not count
@@ -715,18 +715,18 @@ fn the_system_s_asset_is_picked_from_a_release() {
         tag_name: "v1.2.3".into(),
         assets: vec![
             Asset {
-                name: "VILauncher.exe".into(),
+                name: "StateOfLeonida.exe".into(),
                 size: 1,
                 digest: None,
             },
             Asset {
-                name: "VILauncher-macos.app.tar.gz".into(),
+                name: "StateOfLeonida-macos.app.tar.gz".into(),
                 size: 2,
                 digest: None,
             },
         ],
     };
-    // Windows updates with VILauncher.exe, macOS with its archive; Linux updates from the
+    // Windows updates with StateOfLeonida.exe, macOS with its archive; Linux updates from the
     // Releases page, so no asset is picked there.
     let picked = pick_asset(&release, ASSET);
     if cfg!(windows) {
@@ -736,7 +736,7 @@ fn the_system_s_asset_is_picked_from_a_release() {
     } else {
         assert!(picked.is_err());
     }
-    assert!(pick_asset(&release, "VILauncher-linux").is_err());
+    assert!(pick_asset(&release, "StateOfLeonida-linux").is_err());
 }
 
 #[cfg(test)]

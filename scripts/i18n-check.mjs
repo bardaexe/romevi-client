@@ -3,11 +3,13 @@
 // into the UI code. Run with `pnpm i18n:check` (Node needs --experimental-strip-types
 // on 22, where it reads the .ts message files; it is the default from Node 23.6).
 //
-// 1. Messages (src/i18n/messages/<locale>/<namespace>.ts): every language has the
-//    English keys and no others, the same {placeholders} and <tags> in each
-//    message, plural forms where English has them, and no empty message.
-//    A translation identical to a long English message is a warning: probably
-//    not translated yet. The English legal notice must match LEGAL.md word for word.
+// 1. Messages: English (src/i18n/messages/en/<namespace>.ts) is the only built-in
+//    language and must be complete: plural forms with "one" and "other", no empty
+//    message. The English legal notice must match LEGAL.md word for word.
+//    Language packs (languages/*.json, src-tauri/src/language_pack.rs) may leave
+//    messages out (they show in English), but each message they have keeps its
+//    English {placeholders} and <tags>; a message English no longer has is a
+//    warning. A translation identical to a long English message is a warning too.
 // 2. Code (src/**/*.ts, *.tsx; not src/i18n, src/dev, or *.test.ts tests): English text shown to the
 //    player outside the catalogs: JSX text, UI attributes (aria-label, label,
 //    hint, placeholder, title…), rendered strings in JSX, toasts and dialogs'
@@ -36,13 +38,13 @@ const same = (a, b) => a.size === b.size && [...a].every((x) => b.has(x))
 const forms = (v) => (typeof v === "string" ? [v] : Object.values(v))
 const union = (sets) => new Set(sets.flatMap((s) => [...s]))
 
-function compare(english, translated, where, source = false) {
+function compare(english, translated, where, source = false, partial = false) {
   for (const key of Object.keys(english)) {
     const path = `${where}.${key}`
     const e = english[key]
     const t = translated?.[key]
     if (t === undefined) {
-      errors.push(`${path}: missing`)
+      if (!partial) errors.push(`${path}: missing`)
       continue
     }
     if (typeof e === "string" || isPlural(e)) {
@@ -71,11 +73,13 @@ function compare(english, translated, where, source = false) {
         errors.push(`${path}: should be a group of messages`)
         continue
       }
-      compare(e, t, path, source)
+      compare(e, t, path, source, partial)
     }
   }
   for (const key of Object.keys(translated ?? {})) {
-    if (!(key in english)) errors.push(`${where}.${key}: not in English (remove it, or add it to English first)`)
+    if (key in english) continue
+    if (partial) warnings.push(`${where}.${key}: no longer in English`)
+    else errors.push(`${where}.${key}: not in English (remove it, or add it to English first)`)
   }
 }
 
@@ -104,8 +108,32 @@ for (const namespace of namespaces) {
   }
 }
 for (const locale of locales.filter((l) => l !== SOURCE)) {
-  const files = (await readdir(join(MESSAGES, locale))).filter((f) => f.endsWith(".ts") && f !== "index.ts").map((f) => f.replace(/\.ts$/, ""))
-  for (const extra of files.filter((f) => !namespaces.includes(f))) errors.push(`${locale}/${extra}.ts: no English namespace "${extra}"`)
+  errors.push(`src/i18n/messages/${locale}: only English is built in; make it a pack in languages/ instead`)
+}
+
+// Language packs kept in the repo: their window part against English.
+{
+  const english = {}
+  for (const namespace of namespaces) english[namespace] = await load(SOURCE, namespace)
+  const dir = join(ROOT, "languages")
+  const files = (await readdir(dir).catch(() => [])).filter((f) => f.endsWith(".json"))
+  for (const file of files) {
+    let pack
+    try {
+      pack = JSON.parse(await readFile(join(dir, file), "utf8"))
+    } catch (error) {
+      errors.push(`languages/${file}: not JSON (${error.message})`)
+      continue
+    }
+    if (pack.format !== "leonida-language" || pack.version !== 1) errors.push(`languages/${file}: not a version 1 language pack`)
+    if (`${pack.tag}.json` !== file) errors.push(`languages/${file}: its tag is ${JSON.stringify(pack.tag)}`)
+    if (typeof pack.name !== "string" || !pack.name.trim()) errors.push(`languages/${file}: needs a name`)
+    if (pack.window != null && (typeof pack.window !== "object" || Array.isArray(pack.window))) {
+      errors.push(`languages/${file}: window must be an object`)
+      continue
+    }
+    compare(english, pack.window ?? {}, `languages/${file}`, false, true)
+  }
 }
 
 // The English legal notice is LEGAL.md's, word for word: the window must not drift from it.

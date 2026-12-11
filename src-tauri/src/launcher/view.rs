@@ -10,8 +10,12 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub(crate) struct Snapshot {
     version: &'static str,
-    /// The language the launcher's messages below are in: "en", "zh-TW" or "zh-CN".
-    locale: &'static str,
+    /// The language the launcher's messages below are in: "en" or an installed pack's tag.
+    locale: String,
+    /// Whether that language reads right to left.
+    locale_rtl: bool,
+    /// The installed language packs (language_pack.rs); English is always there and not listed.
+    languages: Vec<crate::language_pack::Info>,
     /// Whether the player agreed to the current legal notice.
     notice_accepted: bool,
     brand: BrandView,
@@ -737,7 +741,9 @@ impl App {
         let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
         Snapshot {
             version: env!("CARGO_PKG_VERSION"),
-            locale: crate::i18n::current().tag(),
+            locale: crate::i18n::current_tag(),
+            locale_rtl: crate::i18n::current().is_some_and(|pack| pack.rtl),
+            languages: crate::language_pack::list(),
             notice_accepted: self.saved.notice_accepted >= NOTICE_VERSION,
             brand: BrandView {
                 name: brand::NAME,

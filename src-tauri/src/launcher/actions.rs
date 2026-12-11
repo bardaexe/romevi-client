@@ -594,9 +594,27 @@ pub(crate) enum Action {
     },
     /// The player agreed to the legal notice.
     AcceptNotice,
-    /// The window's language: a tag ("en", "zh-TW", "zh-CN"), or none to follow the system.
+    /// The window's language: a tag ("en", or an installed pack's), or none to follow the system.
     SetLanguage {
         language: Option<String>,
+    },
+    /// Installs the language pack at `path` (language_pack.rs) and shows the window in it.
+    ImportLanguage {
+        path: String,
+    },
+    /// Removes an installed language pack; the window follows the system's language again if
+    /// it was showing it.
+    RemoveLanguage {
+        tag: String,
+    },
+    /// Writes a language pack template to `path`: `window` is the window's English messages.
+    ExportLanguageTemplate {
+        path: String,
+        window: Value,
+    },
+    /// An installed pack's window messages, for the window to show it.
+    LanguageWindow {
+        tag: String,
     },
     /// The system's languages in order of preference (the window's `navigator.languages`).
     SetSystemLanguages {
@@ -1999,15 +2017,55 @@ impl App {
             }
             Action::SetLanguage { language } => {
                 if let Some(tag) = &language {
-                    let locale = crate::i18n::Locale::from_tag(tag)
-                        .ok_or_else(|| msg!("Unknown language: {tag}"))?;
-                    self.saved.language = Some(locale.tag().to_owned());
+                    let tag = if tag.trim().eq_ignore_ascii_case(crate::i18n::ENGLISH) {
+                        crate::i18n::ENGLISH.to_owned()
+                    } else {
+                        crate::language_pack::installed(tag)
+                            .ok_or_else(|| msg!("Unknown language: {tag}"))?
+                            .tag
+                            .clone()
+                    };
+                    self.saved.language = Some(tag);
                 } else {
                     self.saved.language = None;
                 }
                 self.apply_language();
                 Value::Null
             }
+            Action::ImportLanguage { path } => {
+                let tag = crate::language_pack::install(Path::new(&path))?;
+                self.saved.language = Some(tag.clone());
+                self.apply_language();
+                json!(tag)
+            }
+            Action::RemoveLanguage { tag } => {
+                crate::language_pack::remove(&tag)?;
+                if self
+                    .saved
+                    .language
+                    .as_deref()
+                    .is_some_and(|chosen| chosen.eq_ignore_ascii_case(&tag))
+                {
+                    self.saved.language = None;
+                }
+                self.apply_language();
+                Value::Null
+            }
+            Action::ExportLanguageTemplate { path, window } => {
+                let mut destination = PathBuf::from(path);
+                if destination.extension().is_none() {
+                    destination.set_extension("json");
+                }
+                let file = crate::language_pack::template(window);
+                let bytes = serde_json::to_vec_pretty(&file).expect("a pack serializes");
+                std::fs::write(&destination, bytes)
+                    .map_err(|error| msg!("Could not save the language template: {error}"))?;
+                json!(destination.display().to_string())
+            }
+            Action::LanguageWindow { tag } => crate::language_pack::installed(&tag)
+                .ok_or_else(|| msg!("Unknown language: {tag}"))?
+                .window
+                .clone(),
             Action::SetSystemLanguages { languages } => {
                 self.system_languages = languages.into_iter().take(16).collect();
                 self.apply_language();

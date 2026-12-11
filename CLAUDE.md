@@ -18,7 +18,7 @@ The tree often has other people's uncommitted edits. Do not revert or reformat f
 
 ## Languages
 
-The window speaks English, German, zh-TW, zh-CN, French, Hungarian, Spanish, Russian, Brazilian Portuguese, Polish, Turkish and Persian (docs/I18N.md). UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts` and a translation in every other language; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust and translated in `src-tauri/locales/*/*.json`. `pnpm i18n:check` and `cargo test` fail on a missing translation or English left in UI code. Logs, problem reports and the agent tool stay English.
+English is the only built-in language (docs/I18N.md). Every other language is a player-made language pack (`languages/*.json` in the repo, `src-tauri/src/language_pack.rs`), and packs may be partial: what they leave out shows in English. UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts`; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust. `pnpm i18n:check` fails on English left in UI code or a broken pack; `cargo test` on a malformed message or pack. Logs, problem reports and the agent tool stay English.
 
 ## Layout
 

@@ -13,29 +13,31 @@
 // used on this PC, else the system's.
 
 import { Fragment, type ReactNode, useSyncExternalStore } from "react"
-import { isLocale, isRtl, type Locale, systemLocale } from "./locales"
+import { ENGLISH, isLocale, isRtl, type Locale, registerLanguage, systemLocale } from "./locales"
 import { en, type Messages } from "./messages/en"
-import { de } from "./messages/de"
-import { fa } from "./messages/fa"
-import { es } from "./messages/es"
-import { fr } from "./messages/fr"
-import { hu } from "./messages/hu"
-import { pl } from "./messages/pl"
-import { ptBR } from "./messages/pt-BR"
-import { ru } from "./messages/ru"
-import { tr } from "./messages/tr"
-import { zhCN } from "./messages/zh-CN"
-import { zhTW } from "./messages/zh-TW"
 import type { MessageAt, MessageKey, MessageTree, ParamNames, ParamValue, PluralForms } from "./types"
 
-export { isRtl, LOCALE_NAMES, LOCALES, type Locale, matchLocale, systemLocale } from "./locales"
+export {
+  ENGLISH,
+  isRtl,
+  keepLanguages,
+  knownLanguages,
+  languageName,
+  type Locale,
+  matchLocale,
+  registerLanguage,
+  systemLocale,
+} from "./locales"
 
-const CATALOGS: Record<Locale, MessageTree> = { en, de, "zh-TW": zhTW, "zh-CN": zhCN, fr, hu, es, ru, "pt-BR": ptBR, pl, tr, fa }
+/** The window's messages per language: English, and each installed pack's once it is loaded. */
+const catalogs = new Map<string, MessageTree>([[ENGLISH, en]])
 
 /** The tag Intl formats with: Persian keeps Latin digits and the Gregorian calendar. */
 const INTL_TAGS: Readonly<Record<string, string>> = { fa: "fa-u-ca-gregory-nu-latn" }
 const intlTag = (locale: Locale) => INTL_TAGS[locale] ?? locale
-const STORAGE_KEY = "vilauncher.locale"
+const STORAGE_KEY = "leonida.locale"
+/** The last pack shown, so the next start shows it before the launcher answers. */
+const PACK_KEY = "leonida.language-pack"
 
 export type Key = MessageKey<Messages>
 
@@ -46,10 +48,15 @@ export type ParamsFor<K extends Key> = [ParamNames<MessageAt<Messages, K>>] exte
 
 function initialLocale(): Locale {
   try {
+    const cached = JSON.parse(localStorage.getItem(PACK_KEY) ?? "null") as { tag: string; name: string; rtl: boolean; window: MessageTree } | null
+    if (cached && isLocale(cached.tag) && cached.window && typeof cached.window === "object") {
+      registerLanguage(cached.tag, { name: cached.name, rtl: cached.rtl })
+      catalogs.set(cached.tag.toLowerCase(), cached.window)
+    }
     const saved = localStorage.getItem(STORAGE_KEY)
     if (isLocale(saved)) return saved
   } catch {
-    // No storage (tests, private mode): the system's language.
+    // No storage (tests, private mode), or a cache that doesn't read: the system's language.
   }
   return systemLocale()
 }
@@ -65,6 +72,11 @@ function apply() {
 }
 apply()
 
+function notify() {
+  apply()
+  listeners.forEach((listener) => listener())
+}
+
 /** The language the window is in now. */
 export function getLocale(): Locale {
   return current
@@ -75,17 +87,44 @@ export function intlLocale(): string {
   return intlTag(current)
 }
 
+/** Whether the window has `locale`'s messages (English always). */
+export function hasCatalog(locale: Locale): boolean {
+  return catalogs.has(locale.toLowerCase())
+}
+
+/**
+ * Adds an installed pack's window messages (from the launcher's `language_window`). The pack
+ * of the language shown now is also kept for the next start.
+ */
+export function registerCatalog(locale: Locale, info: { name: string; rtl: boolean }, window: MessageTree) {
+  registerLanguage(locale, info)
+  catalogs.set(locale.toLowerCase(), window)
+  if (locale.toLowerCase() === current.toLowerCase()) {
+    rememberPack(locale, info, window)
+    notify()
+  }
+}
+
+function rememberPack(locale: Locale, info: { name: string; rtl: boolean }, window: MessageTree) {
+  try {
+    if (locale === ENGLISH) localStorage.removeItem(PACK_KEY)
+    else localStorage.setItem(PACK_KEY, JSON.stringify({ tag: locale, ...info, window }))
+  } catch {
+    // Too large for storage, or none: the next start shows English until the launcher answers.
+  }
+}
+
 /** Shows the window in `locale` (the launcher's, from the snapshot). Unknown tags are ignored. */
 export function setLocale(locale: string | null | undefined) {
   if (!isLocale(locale) || locale === current) return
   current = locale
   try {
     localStorage.setItem(STORAGE_KEY, locale)
+    if (locale === ENGLISH) localStorage.removeItem(PACK_KEY)
   } catch {
     // Only the first paint of the next start uses it.
   }
-  apply()
-  listeners.forEach((listener) => listener())
+  notify()
 }
 
 function subscribe(listener: () => void) {
@@ -124,7 +163,7 @@ function numberFormat(locale: Locale, options?: Intl.NumberFormatOptions) {
 
 /** The message's text for this language: the plural form for `count` when it has forms. */
 function template(locale: Locale, key: string, params?: Record<string, unknown>): string {
-  const found = lookup(CATALOGS[locale], key) ?? lookup(en, key)
+  const found = lookup(catalogs.get(locale.toLowerCase()) ?? en, key) ?? lookup(en, key)
   if (found === undefined) {
     if (import.meta.env.DEV) console.warn(`[i18n] no message "${key}"`)
     return key

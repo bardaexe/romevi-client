@@ -8,20 +8,23 @@
 //! the window, with [`localize`]: the snapshot, an action's answer and its
 //! errors.
 //!
-//! [`localize`] finds the English text in the catalog of the current
-//! language: as it is, or as a message with placeholders whose values are
-//! taken from the text (and translated in turn when they are messages too).
-//! Text it does not know (a path, Git's output, an OS error) stays as it is.
+//! English is the only language built in. Every other language is a pack the
+//! player installs (language_pack.rs): its `launcher` part is the catalog this
+//! module reads. [`localize`] finds the English text in the current pack's
+//! catalog: as it is, or as a message with placeholders whose values are taken
+//! from the text (and translated in turn when they are messages too). Text it
+//! does not know (a path, Git's output, an OS error, a message the pack leaves
+//! out) stays as it is, in English.
 //!
-//! Catalogs live in `locales/<language>/*.json`: objects from the English
-//! message, with its placeholders as `{name}` (format specs dropped, `{}` as
-//! `{0}`, `{1}`…), to the translation. The tests check that every marked
-//! message has a translation in every catalog with the same placeholders, and
-//! that no catalog keeps a message the code no longer has. docs/I18N.md says
-//! how to add a message or a language.
+//! A catalog maps the English message, with its placeholders as `{name}`
+//! (format specs dropped, `{}` as `{0}`, `{1}`…), to the translation. The
+//! tests check the messages themselves; packs may be partial. docs/I18N.md says
+//! how to add a message or make a language.
 
+use crate::i18n_scan::{pieces, Piece};
+use crate::language_pack::Pack;
 use std::collections::HashMap;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, RwLock};
 
 /// An English message for the player, made as `format!` makes it. The window
 /// shows it translated (see the module notes); everywhere else it stays English.
@@ -38,127 +41,91 @@ macro_rules! msg_str {
     };
 }
 
-/// The languages the launcher speaks. English is the source: it has no catalog.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Locale {
-    En,
-    De,
-    ZhTw,
-    ZhCn,
-    Fr,
-    Hu,
-    Es,
-    Ru,
-    PtBr,
-    Pl,
-    Tr,
-    Fa,
-}
+/// The tag of English, the built-in language.
+pub const ENGLISH: &str = "en";
 
-impl Locale {
-    pub const ALL: [Locale; 12] = [
-        Locale::En,
-        Locale::De,
-        Locale::ZhTw,
-        Locale::ZhCn,
-        Locale::Fr,
-        Locale::Hu,
-        Locale::Es,
-        Locale::Ru,
-        Locale::PtBr,
-        Locale::Pl,
-        Locale::Tr,
-        Locale::Fa,
-    ];
-
-    /// The language's BCP 47 tag, as the window and settings.json use it.
-    pub fn tag(self) -> &'static str {
-        match self {
-            Locale::En => "en",
-            Locale::De => "de",
-            Locale::ZhTw => "zh-TW",
-            Locale::ZhCn => "zh-CN",
-            Locale::Fr => "fr",
-            Locale::Hu => "hu",
-            Locale::Es => "es",
-            Locale::Ru => "ru",
-            Locale::PtBr => "pt-BR",
-            Locale::Pl => "pl",
-            Locale::Tr => "tr",
-            Locale::Fa => "fa",
+/// The player's choice (a tag; none: follow the system), else the first of the
+/// system's languages an installed pack speaks, else English (None).
+pub fn resolve(choice: Option<&str>, system: &[String]) -> Option<Arc<Pack>> {
+    if let Some(choice) = choice {
+        if choice.trim().eq_ignore_ascii_case(ENGLISH) {
+            return None;
+        }
+        if let Some(pack) = crate::language_pack::installed(choice) {
+            return Some(pack);
         }
     }
-
-    /// Languages written right to left (fa today).
-    pub fn is_rtl(self) -> bool {
-        matches!(self, Locale::Fa)
-    }
-
-    /// One of the tags [`Locale::tag`] gives (any case); none for others.
-    pub fn from_tag(tag: &str) -> Option<Locale> {
-        Locale::ALL
-            .into_iter()
-            .find(|l| l.tag().eq_ignore_ascii_case(tag.trim()))
-    }
-
-    /// The closest language for any BCP 47 tag, such as `zh-Hant-HK` or
-    /// `en-GB`: traditional Chinese for Taiwan, Hong Kong, Macau and `Hant`,
-    /// simplified for the rest of Chinese. None when the launcher doesn't speak it.
-    pub fn matching(tag: &str) -> Option<Locale> {
-        let tag = tag.trim().to_ascii_lowercase().replace('_', "-");
-        let mut parts = tag.split('-');
-        match parts.next()? {
-            "en" => Some(Locale::En),
-            "de" => Some(Locale::De),
-            "fr" => Some(Locale::Fr),
-            "hu" => Some(Locale::Hu),
-            "es" => Some(Locale::Es),
-            "ru" => Some(Locale::Ru),
-            "pt" => Some(Locale::PtBr),
-            "pl" => Some(Locale::Pl),
-            "tr" => Some(Locale::Tr),
-            "fa" => Some(Locale::Fa),
-            "zh" => {
-                let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
-                Some(if traditional {
-                    Locale::ZhTw
-                } else {
-                    Locale::ZhCn
-                })
-            }
-            _ => None,
+    let tags = crate::language_pack::installed_tags();
+    system.iter().find_map(|tag| {
+        let tag = matching(tag, &tags)?;
+        if tag.eq_ignore_ascii_case(ENGLISH) {
+            return None;
         }
+        crate::language_pack::installed(&tag)
+    })
+}
+
+/// Of `available` tags (and English), the one closest to the system tag `wanted` (any BCP 47
+/// tag, `_` or `-`): the same tag, else one with the same language whose other subtags the
+/// wanted tag has, else the language alone, else any tag of that language. Chinese is split as
+/// people read it: Taiwan, Hong Kong, Macau and `Hant` are traditional (`zh-TW`), the rest
+/// simplified (`zh-CN`). English is matched by its language only. None when nothing fits.
+pub fn matching(wanted: &str, available: &[String]) -> Option<String> {
+    let wanted = wanted.trim().to_ascii_lowercase().replace('_', "-");
+    let mut parts: Vec<&str> = wanted.split('-').filter(|p| !p.is_empty()).collect();
+    let language = *parts.first()?;
+    if language == ENGLISH {
+        return Some(ENGLISH.to_owned());
     }
+    if language == "zh" {
+        let traditional = parts[1..]
+            .iter()
+            .any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo"));
+        parts = vec!["zh", if traditional { "tw" } else { "cn" }];
+    }
+    let lower: Vec<(String, &String)> = available
+        .iter()
+        .map(|t| (t.to_ascii_lowercase(), t))
+        .collect();
+    let joined = parts.join("-");
+    if let Some((_, tag)) = lower.iter().find(|(l, _)| *l == joined) {
+        return Some((*tag).clone());
+    }
+    let same_language = |l: &str| l == language || l.starts_with(&format!("{language}-"));
+    lower
+        .iter()
+        .filter(|(l, _)| same_language(l))
+        .max_by_key(|(l, _)| {
+            let subtags: Vec<&str> = l.split('-').skip(1).collect();
+            let all_wanted = subtags.iter().all(|s| parts[1..].contains(s));
+            (all_wanted, std::cmp::Reverse(subtags.len()))
+        })
+        .map(|(_, tag)| (*tag).clone())
 }
 
-/// The player's choice (a tag; none: follow the system), else the first of
-/// the system's languages the launcher speaks, else English.
-pub fn resolve(choice: Option<&str>, system: &[String]) -> Locale {
-    choice
-        .and_then(Locale::from_tag)
-        .or_else(|| system.iter().find_map(|tag| Locale::matching(tag)))
-        .unwrap_or(Locale::En)
+static CURRENT: RwLock<Option<Arc<Pack>>> = RwLock::new(None);
+
+/// The pack the window is shown in; None: English.
+pub fn current() -> Option<Arc<Pack>> {
+    CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-static CURRENT: RwLock<Locale> = RwLock::new(Locale::En);
-
-/// The language the window is shown in.
-pub fn current() -> Locale {
-    *CURRENT.read().unwrap_or_else(|e| e.into_inner())
+/// The current language's tag (`en` for English).
+pub fn current_tag() -> String {
+    current().map_or_else(|| ENGLISH.to_owned(), |pack| pack.tag.clone())
 }
 
-pub fn set_current(locale: Locale) {
-    *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = locale;
+pub fn set_current(pack: Option<Arc<Pack>>) {
+    *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = pack;
 }
 
 /// `text`, an English message, in the current language. Text that is not a
 /// known message comes back as it is.
 pub fn localize(text: &str) -> String {
-    let locale = current();
-    match catalog(locale) {
-        Some(catalog) => {
-            let localized = catalog.localize(text, 0);
-            if locale.is_rtl() {
+    match current() {
+        Some(pack) => {
+            let localized = pack.catalog.localize(text, 0);
+            if pack.rtl {
                 isolate_ltr_runs(&localized)
             } else {
                 localized
@@ -173,263 +140,9 @@ pub fn localize_opt(text: Option<&str>) -> Option<String> {
     text.map(localize)
 }
 
-/// The catalog files, per language. Each area of the code keeps its own file
-/// so that changes in one area don't touch the others.
-const CATALOG_FILES: &[(Locale, &str, &str)] = &[
-    (
-        Locale::De,
-        "de/core.json",
-        include_str!("../locales/de/core.json"),
-    ),
-    (
-        Locale::De,
-        "de/launcher.json",
-        include_str!("../locales/de/launcher.json"),
-    ),
-    (
-        Locale::De,
-        "de/services.json",
-        include_str!("../locales/de/services.json"),
-    ),
-    (
-        Locale::ZhTw,
-        "zh-TW/core.json",
-        include_str!("../locales/zh-TW/core.json"),
-    ),
-    (
-        Locale::ZhTw,
-        "zh-TW/launcher.json",
-        include_str!("../locales/zh-TW/launcher.json"),
-    ),
-    (
-        Locale::ZhTw,
-        "zh-TW/services.json",
-        include_str!("../locales/zh-TW/services.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/core.json",
-        include_str!("../locales/zh-CN/core.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/launcher.json",
-        include_str!("../locales/zh-CN/launcher.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/services.json",
-        include_str!("../locales/zh-CN/services.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/core.json",
-        include_str!("../locales/fr/core.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/launcher.json",
-        include_str!("../locales/fr/launcher.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/services.json",
-        include_str!("../locales/fr/services.json"),
-    ),
-    (
-        Locale::Hu,
-        "hu/core.json",
-        include_str!("../locales/hu/core.json"),
-    ),
-    (
-        Locale::Hu,
-        "hu/launcher.json",
-        include_str!("../locales/hu/launcher.json"),
-    ),
-    (
-        Locale::Hu,
-        "hu/services.json",
-        include_str!("../locales/hu/services.json"),
-    ),
-    (
-        Locale::Es,
-        "es/core.json",
-        include_str!("../locales/es/core.json"),
-    ),
-    (
-        Locale::Es,
-        "es/launcher.json",
-        include_str!("../locales/es/launcher.json"),
-    ),
-    (
-        Locale::Es,
-        "es/services.json",
-        include_str!("../locales/es/services.json"),
-    ),
-    (
-        Locale::Ru,
-        "ru/core.json",
-        include_str!("../locales/ru/core.json"),
-    ),
-    (
-        Locale::Ru,
-        "ru/launcher.json",
-        include_str!("../locales/ru/launcher.json"),
-    ),
-    (
-        Locale::Ru,
-        "ru/services.json",
-        include_str!("../locales/ru/services.json"),
-    ),
-    (
-        Locale::PtBr,
-        "pt-BR/core.json",
-        include_str!("../locales/pt-BR/core.json"),
-    ),
-    (
-        Locale::PtBr,
-        "pt-BR/launcher.json",
-        include_str!("../locales/pt-BR/launcher.json"),
-    ),
-    (
-        Locale::PtBr,
-        "pt-BR/services.json",
-        include_str!("../locales/pt-BR/services.json"),
-    ),
-    (
-        Locale::Pl,
-        "pl/core.json",
-        include_str!("../locales/pl/core.json"),
-    ),
-    (
-        Locale::Pl,
-        "pl/launcher.json",
-        include_str!("../locales/pl/launcher.json"),
-    ),
-    (
-        Locale::Pl,
-        "pl/services.json",
-        include_str!("../locales/pl/services.json"),
-    ),
-    (
-        Locale::Tr,
-        "tr/core.json",
-        include_str!("../locales/tr/core.json"),
-    ),
-    (
-        Locale::Tr,
-        "tr/launcher.json",
-        include_str!("../locales/tr/launcher.json"),
-    ),
-    (
-        Locale::Tr,
-        "tr/services.json",
-        include_str!("../locales/tr/services.json"),
-    ),
-    (
-        Locale::Fa,
-        "fa/core.json",
-        include_str!("../locales/fa/core.json"),
-    ),
-    (
-        Locale::Fa,
-        "fa/launcher.json",
-        include_str!("../locales/fa/launcher.json"),
-    ),
-    (
-        Locale::Fa,
-        "fa/services.json",
-        include_str!("../locales/fa/services.json"),
-    ),
-];
-
-fn catalog(locale: Locale) -> Option<&'static Catalog> {
-    static CATALOGS: OnceLock<HashMap<Locale, Catalog>> = OnceLock::new();
-    CATALOGS
-        .get_or_init(|| {
-            let mut all: HashMap<Locale, Vec<(String, String)>> = HashMap::new();
-            for (locale, _, text) in CATALOG_FILES {
-                // A broken file is caught by the tests; at run time it only means English.
-                let entries: HashMap<String, String> =
-                    serde_json::from_str(text).unwrap_or_default();
-                all.entry(*locale).or_default().extend(entries);
-            }
-            all.into_iter()
-                .map(|(locale, entries)| (locale, Catalog::new(entries)))
-                .collect()
-        })
-        .get(&locale)
-}
-
-/// A piece of a message: text, or a placeholder's name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Piece {
-    Text(String),
-    Slot(String),
-}
-
-/// `text` in pieces. `{{` and `}}` are a brace; `{name}` and `{name:spec}` a
-/// placeholder (the spec dropped); `{}` the next numbered one. None when a
-/// brace is not closed.
-fn pieces(text: &str) -> Option<Vec<Piece>> {
-    let mut out = Vec::new();
-    let mut literal = String::new();
-    let mut next_index = 0;
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '{' if chars.peek() == Some(&'{') => {
-                chars.next();
-                literal.push('{');
-            }
-            '}' if chars.peek() == Some(&'}') => {
-                chars.next();
-                literal.push('}');
-            }
-            '{' => {
-                let mut inside = String::new();
-                loop {
-                    match chars.next()? {
-                        '}' => break,
-                        c => inside.push(c),
-                    }
-                }
-                let name = inside.split(':').next().unwrap_or("").trim().to_owned();
-                let name = if name.is_empty() {
-                    next_index += 1;
-                    (next_index - 1).to_string()
-                } else {
-                    name
-                };
-                if !literal.is_empty() {
-                    out.push(Piece::Text(std::mem::take(&mut literal)));
-                }
-                out.push(Piece::Slot(name));
-            }
-            c => literal.push(c),
-        }
-    }
-    if !literal.is_empty() {
-        out.push(Piece::Text(literal));
-    }
-    Some(out)
-}
-
-/// A message in the catalog's own spelling: placeholders as `{name}`, braces doubled.
-#[cfg(test)]
-fn normalize(text: &str) -> Option<String> {
-    Some(
-        pieces(text)?
-            .iter()
-            .map(|piece| match piece {
-                Piece::Text(t) => t.replace('{', "{{").replace('}', "}}"),
-                Piece::Slot(name) => format!("{{{name}}}"),
-            })
-            .collect(),
-    )
-}
-
-struct Catalog {
+pub(crate) struct Catalog {
+    /// The language reads right to left: values are isolated so their order survives.
+    rtl: bool,
     /// Messages without placeholders: English text to translation.
     exact: HashMap<String, String>,
     /// Messages with placeholders: the English pieces and the translation's pieces,
@@ -438,7 +151,7 @@ struct Catalog {
 }
 
 impl Catalog {
-    fn new(entries: impl IntoIterator<Item = (String, String)>) -> Catalog {
+    pub(crate) fn new(entries: impl IntoIterator<Item = (String, String)>, rtl: bool) -> Catalog {
         let mut exact = HashMap::new();
         let mut templates = Vec::new();
         for (english, translated) in entries {
@@ -452,10 +165,14 @@ impl Catalog {
             }
         }
         templates.sort_by_key(|(from, _)| std::cmp::Reverse(fixed_len(from)));
-        Catalog { exact, templates }
+        Catalog {
+            rtl,
+            exact,
+            templates,
+        }
     }
 
-    fn localize(&self, text: &str, depth: u8) -> String {
+    pub(crate) fn localize(&self, text: &str, depth: u8) -> String {
         if let Some((_, found)) = self.best(text, depth) {
             return found;
         }
@@ -502,7 +219,7 @@ impl Catalog {
                 .map(|piece| match piece {
                     Piece::Text(t) => t.clone(),
                     Piece::Slot(name) => match filled.get(name.as_str()) {
-                        Some(value) if current().is_rtl() => format!("\u{2068}{value}\u{2069}"),
+                        Some(value) if self.rtl => format!("\u{2068}{value}\u{2069}"),
                         Some(value) => value.clone(),
                         None => format!("{{{name}}}"),
                     },
@@ -626,68 +343,57 @@ fn matches<'t>(pattern: &[Piece], text: &'t str, values: &mut HashMap<String, &'
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::path::{Path, PathBuf};
+    use crate::i18n_scan::normalize;
+    use std::collections::BTreeSet;
+    use std::path::Path;
 
     fn catalog_of(entries: &[(&str, &str)]) -> Catalog {
-        Catalog::new(entries.iter().map(|(a, b)| (a.to_string(), b.to_string())))
+        Catalog::new(
+            entries.iter().map(|(a, b)| (a.to_string(), b.to_string())),
+            false,
+        )
+    }
+
+    fn tags(list: &[&str]) -> Vec<String> {
+        list.iter().map(|t| t.to_string()).collect()
     }
 
     #[test]
-    fn languages_follow_the_choice_then_the_system() {
-        assert_eq!(resolve(Some("zh-TW"), &["en-US".into()]), Locale::ZhTw);
-        assert_eq!(resolve(Some("zh-cn"), &[]), Locale::ZhCn);
-        assert_eq!(
-            resolve(None, &["ja-JP".into(), "zh-Hant-HK".into()]),
-            Locale::ZhTw
-        );
-        assert_eq!(resolve(None, &["zh-SG".into()]), Locale::ZhCn);
-        assert_eq!(resolve(None, &["zh".into()]), Locale::ZhCn);
-        assert_eq!(resolve(None, &["zh_TW".into()]), Locale::ZhTw);
-        assert_eq!(resolve(Some("klingon"), &["ja".into()]), Locale::En);
-        assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
-        assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
-        assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
-        assert_eq!(resolve(Some("hu"), &["en-US".into()]), Locale::Hu);
-        assert_eq!(resolve(None, &["hu-HU".into(), "en".into()]), Locale::Hu);
-        assert_eq!(resolve(Some("es"), &["en-US".into()]), Locale::Es);
-        assert_eq!(resolve(None, &["es-MX".into(), "en".into()]), Locale::Es);
-        assert_eq!(resolve(None, &["es_ES".into()]), Locale::Es);
-        assert_eq!(resolve(Some("ru"), &["en-US".into()]), Locale::Ru);
-        assert_eq!(resolve(None, &["ru-RU".into(), "en".into()]), Locale::Ru);
-        assert_eq!(resolve(None, &["ru_RU".into()]), Locale::Ru);
-        assert_eq!(resolve(Some("pt-BR"), &["en-US".into()]), Locale::PtBr);
-        assert_eq!(resolve(None, &["pt-BR".into(), "en".into()]), Locale::PtBr);
-        assert_eq!(resolve(None, &["pt_PT".into()]), Locale::PtBr);
-        assert_eq!(resolve(Some("pl"), &["en-US".into()]), Locale::Pl);
-        assert_eq!(resolve(None, &["pl-PL".into(), "en".into()]), Locale::Pl);
-        assert_eq!(resolve(None, &["pl_PL".into()]), Locale::Pl);
-        assert_eq!(resolve(Some("tr"), &["en-US".into()]), Locale::Tr);
-        assert_eq!(resolve(None, &["tr-TR".into(), "en".into()]), Locale::Tr);
-        assert_eq!(resolve(None, &["tr_CY".into()]), Locale::Tr);
-        assert_eq!(Locale::from_tag(" FA "), Some(Locale::Fa));
-        assert_eq!(Locale::matching("fa-AF"), Some(Locale::Fa));
-        assert_eq!(Locale::matching("fa_IR"), Some(Locale::Fa));
-        assert_eq!(resolve(None, &["ja".into(), "fa-IR".into()]), Locale::Fa);
-        assert_eq!(resolve(Some("fa"), &["en-US".into()]), Locale::Fa);
-        assert_eq!(resolve(None, &[]), Locale::En);
+    fn system_languages_match_the_closest_installed_pack() {
+        let installed = tags(&["de", "zh-TW", "zh-CN", "pt-BR", "fa", "sr-Latn"]);
+        let m = |wanted: &str| matching(wanted, &installed);
+        assert_eq!(m("de-AT").as_deref(), Some("de"));
+        assert_eq!(m("de_Latn_DE").as_deref(), Some("de"));
+        assert_eq!(m("zh-Hant-HK").as_deref(), Some("zh-TW"));
+        assert_eq!(m("zh_TW").as_deref(), Some("zh-TW"));
+        assert_eq!(m("zh-SG").as_deref(), Some("zh-CN"));
+        assert_eq!(m("zh").as_deref(), Some("zh-CN"));
+        assert_eq!(m("pt-PT").as_deref(), Some("pt-BR"));
+        assert_eq!(m("FA-ir").as_deref(), Some("fa"));
+        assert_eq!(m("sr").as_deref(), Some("sr-Latn"));
+        assert_eq!(m("en-GB").as_deref(), Some("en"));
+        assert_eq!(m("ja-JP"), None);
+        assert_eq!(m(""), None);
+        // The pack for the wanted region wins over the language's other packs.
+        let both = tags(&["es", "es-MX"]);
+        assert_eq!(matching("es-MX", &both).as_deref(), Some("es-MX"));
+        assert_eq!(matching("es-AR", &both).as_deref(), Some("es"));
     }
 
     #[test]
-    fn german_tags_follow_system_order_and_explicit_choice() {
-        assert_eq!(Locale::from_tag(" DE "), Some(Locale::De));
-        for tag in ["de", "de-DE", "de-AT", "de-CH", "de-LU", "de_Latn_DE"] {
-            assert_eq!(Locale::matching(tag), Some(Locale::De));
-        }
-        assert_eq!(resolve(Some("de"), &["en-US".into()]), Locale::De);
-        assert_eq!(resolve(None, &["ja".into(), "de-CH".into()]), Locale::De);
-        assert_eq!(resolve(None, &["en-US".into(), "de-DE".into()]), Locale::En);
-        assert_eq!(resolve(Some("klingon"), &["de-DE".into()]), Locale::De);
+    fn english_needs_no_pack() {
+        assert!(resolve(Some("en"), &tags(&["de-DE"])).is_none());
+        assert!(resolve(None, &[]).is_none());
+        assert!(resolve(Some("klingon"), &tags(&["ja"])).is_none());
     }
 
     #[test]
-    fn german_catalog_localizes_relative_times_and_nested_errors_only() {
-        let c = catalog(Locale::De).unwrap();
+    fn the_german_pack_localizes_relative_times_and_nested_errors_only() {
+        let text =
+            std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../languages/de.json"))
+                .unwrap();
+        let pack = crate::language_pack::parse(&text).unwrap();
+        let c = &pack.catalog;
         assert_eq!(
             c.localize("Updated 3 days ago", 0),
             "Aktualisiert: vor 3 Tagen"
@@ -705,10 +411,6 @@ mod tests {
         assert_eq!(
             c.localize("git: external diagnostic", 0),
             "git: external diagnostic"
-        );
-        assert_eq!(
-            c.localize("Game-requests workflow: original commit title", 0),
-            "Game-requests workflow: original commit title"
         );
     }
 
@@ -738,6 +440,18 @@ mod tests {
         assert_eq!(
             c.localize("Stopped\nInstall failed: x", 0),
             "已停止\n安裝失敗：x"
+        );
+    }
+
+    #[test]
+    fn values_are_isolated_in_a_right_to_left_catalog() {
+        let c = Catalog::new(
+            [("Updated {when}".to_owned(), "به‌روز شد {when}".to_owned())],
+            true,
+        );
+        assert_eq!(
+            c.localize("Updated 3 GB", 0),
+            "به‌روز شد \u{2068}3 GB\u{2069}"
         );
     }
 
@@ -786,142 +500,7 @@ mod tests {
         assert!(pieces("open {brace").is_none());
     }
 
-    #[test]
-    fn english_messages_stay_english_without_a_catalog() {
-        assert!(catalog(Locale::En).is_none());
-    }
-
-    // --- The catalogs against the code ---------------------------------------
-
-    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rust_files(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-
-    /// The text of the Rust string literal at the start of `code` (plain or
-    /// raw), and the rest of the code after it. None when `code` doesn't start with one.
-    fn string_literal(code: &str) -> Option<(String, &str)> {
-        let code = code.trim_start();
-        if let Some(raw) = code.strip_prefix('r') {
-            let hashes = raw.chars().take_while(|c| *c == '#').count();
-            let body = raw[hashes..].strip_prefix('"')?;
-            let end = format!("\"{}", "#".repeat(hashes));
-            let at = body.find(&end)?;
-            return Some((body[..at].to_owned(), &body[at + end.len()..]));
-        }
-        let body = code.strip_prefix('"')?;
-        let mut out = String::new();
-        let mut chars = body.char_indices();
-        while let Some((i, c)) = chars.next() {
-            match c {
-                '"' => return Some((out, &body[i + 1..])),
-                '\\' => match chars.next()?.1 {
-                    'n' => out.push('\n'),
-                    't' => out.push('\t'),
-                    'r' => out.push('\r'),
-                    '0' => out.push('\0'),
-                    '\\' => out.push('\\'),
-                    '"' => out.push('"'),
-                    '\'' => out.push('\''),
-                    'u' => {
-                        let mut hex = String::new();
-                        for (_, c) in chars.by_ref() {
-                            match c {
-                                '{' => {}
-                                '}' => break,
-                                c => hex.push(c),
-                            }
-                        }
-                        out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
-                    }
-                    '\n' | '\r' => {
-                        // A line continuation: the line break and the next line's indent go.
-                        let rest = &body[i + 2..];
-                        let skip = rest.len() - rest.trim_start().len();
-                        for _ in 0..rest[..skip].chars().count() {
-                            chars.next();
-                        }
-                    }
-                    other => panic!("unknown escape \\{other} in a message"),
-                },
-                c => out.push(c),
-            }
-        }
-        None
-    }
-
-    /// Every marked message in the code, normalized, with the file it is in.
-    fn marked_messages() -> BTreeMap<String, String> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files = Vec::new();
-        rust_files(&root, &mut files);
-        let mut found = BTreeMap::new();
-        for file in files {
-            // This file's own examples are not messages.
-            if file.file_name().is_some_and(|n| n == "i18n.rs") {
-                continue;
-            }
-            let code = std::fs::read_to_string(&file).unwrap();
-            let name = file.strip_prefix(&root).unwrap().display().to_string();
-            for marker in ["msg!(", "msg_str!("] {
-                let mut rest = code.as_str();
-                while let Some(at) = rest.find(marker) {
-                    // Skip `some_msg!(`: the marker must start a word.
-                    let before = rest[..at].chars().next_back();
-                    rest = &rest[at + marker.len()..];
-                    if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                        continue;
-                    }
-                    let (text, after) = string_literal(rest).unwrap_or_else(|| {
-                        panic!("{name}: {marker} must start with a string literal")
-                    });
-                    let normalized = normalize(&text)
-                        .unwrap_or_else(|| panic!("{name}: unclosed brace in {text:?}"));
-                    found.insert(normalized, name.clone());
-                    rest = after;
-                }
-            }
-        }
-        // The shipped known problems' summaries reach the window inside a message
-        // ("Known problem reported for this project: {summary}"), so each is a message too.
-        let manifest =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("known-problems/known-problems.json");
-        let text = std::fs::read_to_string(&manifest).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
-        for entry in json["entries"].as_array().into_iter().flatten() {
-            let summary = entry["summary"].as_str().unwrap_or_default();
-            let normalized = normalize(summary)
-                .unwrap_or_else(|| panic!("known-problems.json: unclosed brace in {summary:?}"));
-            found.insert(normalized, "known-problems/known-problems.json".to_owned());
-        }
-        // The shipped add-ons' name, summary and warning reach the window translated
-        // (the Launch tab's add-ons), so each is a message too.
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("addons");
-        let mut manifests: Vec<PathBuf> = std::fs::read_dir(&folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.extension().is_some_and(|e| e == "json"))
-            .collect();
-        manifests.sort();
-        for manifest in manifests {
-            let name = format!("addons/{}", manifest.file_name().unwrap().to_string_lossy());
-            let json: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
-            for field in ["name", "summary", "warning"] {
-                let text = json[field].as_str().unwrap_or_default();
-                let normalized =
-                    normalize(text).unwrap_or_else(|| panic!("{name}: unclosed brace in {text:?}"));
-                found.insert(normalized, name.clone());
-            }
-        }
-        found
-    }
+    // --- The messages in the code, and the packs kept in the repo ------------
 
     fn placeholders(text: &str) -> BTreeSet<String> {
         pieces(text)
@@ -935,8 +514,9 @@ mod tests {
     }
 
     #[test]
-    fn every_message_is_translated_in_every_language() {
-        let messages = marked_messages();
+    fn every_message_can_be_translated() {
+        let messages =
+            crate::i18n_scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
         let mut problems = Vec::new();
         for (message, file) in &messages {
             let p = pieces(message).unwrap();
@@ -953,61 +533,68 @@ mod tests {
                 ));
             }
         }
-        for locale in Locale::ALL.into_iter().filter(|l| *l != Locale::En) {
-            let mut merged: BTreeMap<String, (String, &str)> = BTreeMap::new();
-            for (file_locale, file, text) in CATALOG_FILES {
-                if *file_locale != locale {
+        // The list built into the launcher for templates is the same list.
+        let built: Vec<String> =
+            serde_json::from_str(crate::language_pack::ENGLISH_MESSAGES).unwrap();
+        let scanned: Vec<&String> = messages.keys().filter(|m| !m.is_empty()).collect();
+        assert_eq!(
+            built.iter().collect::<Vec<_>>(),
+            scanned,
+            "rebuild: the message list is stale"
+        );
+        assert!(
+            problems.is_empty(),
+            "{} message problems:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    /// The packs in the repo's `languages/` folder: each reads as a pack, and each translation
+    /// it has keeps its English message's placeholders. Packs may leave messages out (they show
+    /// in English) and may keep messages the code no longer has (they are never looked up).
+    #[test]
+    fn the_repo_s_language_packs_are_valid() {
+        let messages =
+            crate::i18n_scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../languages");
+        let mut problems = Vec::new();
+        let mut count = 0;
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "json") {
+                continue;
+            }
+            count += 1;
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let bytes = std::fs::read(&path).unwrap();
+            let file: crate::language_pack::PackFile = match serde_json::from_slice(&bytes) {
+                Ok(file) => file,
+                Err(e) => {
+                    problems.push(format!("{name}: {e}"));
                     continue;
                 }
-                let entries: BTreeMap<String, String> =
-                    serde_json::from_str(text).unwrap_or_else(|e| {
-                        panic!("locales/{file} is not a JSON object of strings: {e}")
-                    });
-                for (english, translated) in entries {
-                    let Some(key) = normalize(&english) else {
-                        problems.push(format!("locales/{file}: unclosed brace in key {english:?}"));
-                        continue;
-                    };
-                    if key != english {
-                        problems.push(format!("locales/{file}: write {english:?} as {key:?}"));
-                    }
-                    if translated.trim().is_empty() {
-                        problems.push(format!("locales/{file}: {english:?} has no translation"));
-                    }
-                    if placeholders(&english) != placeholders(&translated) {
-                        problems.push(format!(
-                            "locales/{file}: {english:?} and {translated:?} have different placeholders"
-                        ));
-                    }
-                    if let Some((other, other_file)) = merged.get(&key) {
-                        if *other != translated {
-                            problems.push(format!(
-                                "{english:?} is translated twice, differently, in locales/{other_file} and locales/{file}"
-                            ));
-                        }
-                    }
-                    merged.insert(key, (translated, file));
-                }
+            };
+            if let Err(e) = crate::language_pack::parse(&bytes) {
+                problems.push(format!("{name}: {e}"));
             }
-            for (message, file) in &messages {
-                if !merged.contains_key(message) {
-                    problems.push(format!(
-                        "{}: {file}: no translation for {message:?}",
-                        locale.tag()
-                    ));
-                }
+            if name != format!("{}.json", file.tag) {
+                problems.push(format!("{name}: its tag is {:?}", file.tag));
             }
-            for (key, (_, file)) in &merged {
-                if !messages.contains_key(key) {
+            for (english, translated) in &file.launcher {
+                if messages.contains_key(english)
+                    && placeholders(english) != placeholders(translated)
+                {
                     problems.push(format!(
-                        "locales/{file}: {key:?} is no longer a message in the code"
+                        "{name}: {english:?} and {translated:?} have different placeholders"
                     ));
                 }
             }
         }
+        assert!(count > 0, "no packs in {}", folder.display());
         assert!(
             problems.is_empty(),
-            "{} catalog problems:\n{}",
+            "{} pack problems:\n{}",
             problems.len(),
             problems.join("\n")
         );

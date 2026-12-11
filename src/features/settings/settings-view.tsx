@@ -14,7 +14,7 @@ import { ModsGroups } from "@/features/settings/mods"
 import { IngameBarRow } from "@/features/overlay/settings-row"
 import { QuitHotkeyRow } from "@/features/overlay/quit-hotkey-row"
 import { LinuxRunnerGroup, MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
-import { LanguageSelect } from "@/features/shared/language-select"
+import { LanguagePacks, LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
@@ -319,9 +319,14 @@ export function SettingsView() {
 function LanguageRow() {
   const t = useT()
   return (
-    <Row label={t("settings.language.label")} hint={t("settings.language.hint")}>
-      <LanguageSelect />
-    </Row>
+    <>
+      <Row label={t("settings.language.label")} hint={t("settings.language.hint")}>
+        <LanguageSelect />
+      </Row>
+      <Row label={t("settings.language.packs")} hint={t("settings.language.packsHint")}>
+        <LanguagePacks />
+      </Row>
+    </>
   )
 }
 

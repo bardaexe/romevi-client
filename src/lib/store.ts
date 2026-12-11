@@ -1,7 +1,8 @@
 import { toast } from "sonner"
 import { create } from "zustand"
 import { useShallow } from "zustand/react/shallow"
-import { setLocale, useT } from "@/i18n"
+import { ENGLISH, hasCatalog, keepLanguages, registerCatalog, registerLanguage, setLocale, useT } from "@/i18n"
+import type { MessageTree } from "@/i18n/types"
 import { act as send, getBackend } from "./api"
 import type { Action, BulkKind, PlayChoice, Project, Snapshot } from "./types"
 
@@ -73,7 +74,7 @@ export const useStore = create<State>((set, get) => ({
   refresh: async () => {
     const fresh = await (await getBackend()).snapshot()
     // The launcher's messages in the snapshot are in its language: the window follows it.
-    setLocale(fresh.locale)
+    followLanguage(fresh)
     // The logs' lengths grow with every line a build prints; kept apart, only the log on screen
     // follows them. Then parts that did not change keep their old objects, so what shows them does
     // not draw again; a snapshot with no other change (most of them, while a build prints) changes nothing.
@@ -85,6 +86,33 @@ export const useStore = create<State>((set, get) => ({
     if (picked.length !== get().picked.length) set({ picked })
   },
 }))
+
+/** The packs whose window messages are being fetched, so each is asked for once. */
+const fetchingPacks = new Set<string>()
+
+/**
+ * Shows the window in the launcher's language. The installed packs' names and directions come
+ * with every snapshot; a pack's window messages are fetched the first time it is shown. Until
+ * they arrive, and for every message a pack leaves out, the window shows English.
+ */
+function followLanguage(fresh: Snapshot) {
+  keepLanguages(fresh.languages.map((l) => l.tag))
+  for (const l of fresh.languages) registerLanguage(l.tag, { name: l.name, rtl: l.rtl })
+  const tag = fresh.locale
+  if (tag !== ENGLISH && !hasCatalog(tag) && !fetchingPacks.has(tag)) {
+    const info = fresh.languages.find((l) => l.tag === tag) ?? { name: tag, rtl: fresh.locale_rtl }
+    fetchingPacks.add(tag)
+    send<MessageTree>({ type: "language_window", tag })
+      .then((window) => {
+        if (window && typeof window === "object") registerCatalog(tag, { name: info.name, rtl: info.rtl }, window)
+      })
+      .catch(() => {
+        // Removed meanwhile: the next snapshot names the language that follows.
+      })
+      .finally(() => fetchingPacks.delete(tag))
+  }
+  setLocale(tag)
+}
 
 /** Moves every job's `log_lines` out of a fresh snapshot (setting it to 0 there). */
 function takeLogLengths(snap: Snapshot): LogLengths {

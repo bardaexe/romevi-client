@@ -9,7 +9,8 @@
 // ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 
-import { isLocale, systemLocale } from "@/i18n/locales"
+import { isLocale, matchLocale } from "@/i18n/locales"
+import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
@@ -328,8 +329,29 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
   }
 }
 
-/** The team's name as the launcher sends it: translated, from each language's core.json in src-tauri/locales. */
-const TEAM: Record<string, string> = { en: "VIPortLive team", de: "VIPortLive-Team", "zh-TW": "VIPortLive 團隊", "zh-CN": "VIPortLive 团队", fr: "l’équipe VIPortLive", hu: "A VIPortLive csapata", es: "el equipo de VIPortLive", ru: "команды VIPortLive", "pt-BR": "equipe VIPortLive", pl: "zespół VIPortLive", tr: "VIPortLive ekibi" }
+/** The packs the mock has installed: two of the repo's languages/, one of them right to left. */
+/** Only in development (pnpm dev, design shots): a release build ships English alone. */
+const PACKS: Record<string, () => Promise<{ default: { name: string; rtl: boolean; window: unknown } }>> = import.meta.env.DEV
+  ? {
+      de: () => import("../../languages/de.json"),
+      fa: () => import("../../languages/fa.json"),
+    }
+  : {}
+const PACK_INFO: LanguageInfo[] = [
+  { tag: "de", name: "Deutsch", rtl: false, window_count: 1900, launcher_count: 504, launcher_total: 520 },
+  { tag: "fa", name: "فارسی", rtl: true, window_count: 1900, launcher_count: 504, launcher_total: 520 },
+]
+
+/** The language the mocked launcher shows: the choice when it is installed, else the system's. */
+function mockLocale(): string {
+  const installed = ["en", ...PACK_INFO.map((p) => p.tag)]
+  if (state.language && installed.includes(state.language)) return state.language
+  for (const tag of state.systemLanguages) {
+    const found = matchLocale(tag, installed)
+    if (found) return found
+  }
+  return "en"
+}
 
 // The mocked PC follows the previewed platform, so both states look real.
 const system: Snapshot["system"] =
@@ -338,12 +360,14 @@ const system: Snapshot["system"] =
     : { gpus: [{ name: "NVIDIA GeForce RTX 4060", vendor: "NVIDIA", vram_gb: 8 }], ram_gb: 16, cpu: "AMD Ryzen 7 5800X 8-Core Processor", cpu_cores: 16, translated: false, commit_limit_gb: 34, commit_used_gb: 14, graphics: { mesh_shaders: true, upload_heaps: false, shader_model: "6.8", windows_build: 22631 } }
 
 function snapshot(): Snapshot {
-  const locale = state.language ?? systemLocale(state.systemLanguages)
+  const locale = mockLocale()
   return {
     version: "0.1.0",
     locale,
+    locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
+    languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "VILauncher", team: TEAM[locale] ?? TEAM.en, site: "https://viportlive.com", site_label: "viportlive.com", support: "https://buymeacoffee.com/vie4ever203", support_label: "buymeacoffee.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
+    brand: { name: "VILauncher", team: "VIPortLive team", site: "https://viportlive.com", site_label: "viportlive.com", support: "https://buymeacoffee.com/vie4ever203", support_label: "buymeacoffee.com", source: "https://github.com/dazacode/vilauncher", platform, discord: params.get("discord") === "1" },
     list: { status: "ready", error: null, items: SAMPLE.map(project) },
     custom: [],
     selected: state.selected,
@@ -951,6 +975,15 @@ async function act(a: Action): Promise<unknown> {
     case "set_system_languages":
       state.systemLanguages = a.languages
       break
+    case "language_window": {
+      const load = PACKS[a.tag]
+      if (!load) throw new Error(`Unknown language: ${a.tag}`)
+      return (await load()).default.window
+    }
+    case "import_language":
+    case "remove_language":
+    case "export_language_template":
+      throw new Error("The browser preview has no files: try this in the launcher.")
     case "uninstall":
       state.installed.delete(a.repo)
       break

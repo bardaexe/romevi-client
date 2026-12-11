@@ -1,14 +1,38 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+// Shared with the launcher: the scan for its English messages.
+#[allow(dead_code)]
+#[path = "src/i18n_scan.rs"]
+mod i18n_scan;
+
 fn main() {
     pad_bridge();
+    english_messages();
     tauri_build::build()
+}
+
+/// Writes the launcher's English messages (i18n_scan.rs) to `OUT_DIR/english-messages.json`,
+/// for a language pack's template (language_pack.rs). A message the scan can't read stops the
+/// build: the tests would refuse it anyway.
+fn english_messages() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for path in ["src", "known-problems/known-problems.json", "addons"] {
+        println!("cargo:rerun-if-changed={}", dir.join(path).display());
+    }
+    let messages = i18n_scan::marked_messages(dir).unwrap_or_else(|e| panic!("{e}"));
+    let list: Vec<&String> = messages.keys().filter(|m| !m.is_empty()).collect();
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::write(
+        out.join("english-messages.json"),
+        serde_json::to_vec(&list).expect("a list of strings serializes"),
+    )
+    .expect("write english-messages.json");
 }
 
 /// Builds `pad-bridge` (the xinput1_4.dll for PS4 and PS5 pads, pad_bridge.rs) for a Windows
 /// launcher and hands its path to `include_bytes!` as `PAD_BRIDGE_DLL`: it ships inside
-/// VILauncher.exe, so the in-app update, which replaces only the exe, brings it too. Other
+/// the launcher's exe, so the in-app update, which replaces only the exe, brings it too. Other
 /// systems get an empty file and no bridge.
 fn pad_bridge() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));

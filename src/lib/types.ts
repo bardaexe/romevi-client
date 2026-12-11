@@ -404,10 +404,27 @@ export interface MacRunner extends MacRunnerChoice {
   protons: { path: string; name: string }[]
 }
 
+/** An installed language pack, as Settings › Language lists it. */
+export interface LanguageInfo {
+  tag: string
+  name: string
+  rtl: boolean
+  /** How many of the window's messages it has. */
+  window_count: number
+  /** How many of the launcher's messages it has, of `launcher_total`. */
+  launcher_count: number
+  launcher_total: number
+}
+
 export interface Snapshot {
   version: string
   /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
+  /** The language the launcher's messages are in: "en" or an installed pack's tag. */
   locale: string
+  /** Whether that language reads right to left. */
+  locale_rtl: boolean
+  /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
+  languages: LanguageInfo[]
   notice_accepted: boolean
   brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
@@ -1035,6 +1052,10 @@ export type Action =
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
   | { type: "clear_previous"; repo: string }
   | { type: "set_language"; language: string | null }
+  | { type: "import_language"; path: string }
+  | { type: "remove_language"; tag: string }
+  | { type: "export_language_template"; path: string; window: unknown }
+  | { type: "language_window"; tag: string }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "bench_share"; repo: string; at: number; log: boolean }
   | { type: "bench_save_log"; repo: string; at: number }

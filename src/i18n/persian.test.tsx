@@ -1,13 +1,15 @@
 import { afterEach, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { sessionWhen } from "@/features/bench/format"
-import { formatBytes, formatNumber, isolateLtrRuns, isRtl, LOCALE_NAMES, LOCALES, matchLocale, setLocale, systemLocale, t, Trans } from "./index"
+import { formatBytes, formatNumber, isolateLtrRuns, isRtl, knownLanguages, languageName, matchLocale, setLocale, systemLocale, t, Trans } from "./index"
+import { loadPack } from "./test-packs"
 
+loadPack("fa")
 afterEach(() => setLocale("en"))
 
-it("registers Persian in the language picker and resolves Persian system variants", () => {
-  expect(LOCALES).toContain("fa")
-  expect(LOCALE_NAMES.fa).toBe("فارسی")
+it("registers the Persian pack in the language picker and resolves Persian system variants", () => {
+  expect(knownLanguages().map((l) => l.tag)).toContain("fa")
+  expect(languageName("fa")).toBe("فارسی")
   expect(isRtl("fa")).toBe(true)
   expect(isRtl("en")).toBe(false)
   for (const tag of ["fa", "fa-IR", "fa-AF", "fa_IR", " FA "]) expect(matchLocale(tag)).toBe("fa")

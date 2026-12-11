@@ -2,15 +2,17 @@ import { afterEach, expect, it } from "vitest"
 import { duration, fps, sessionWhen } from "@/features/bench/format"
 import { renderToStaticMarkup } from "react-dom/server"
 import { formatBytes, formatList, formatNumber, getLocale, setLocale, t, Trans } from "./index"
-import { isLocale, LOCALE_NAMES, LOCALES, matchLocale, systemLocale } from "./locales"
+import { isLocale, knownLanguages, languageName, matchLocale, systemLocale } from "./locales"
+import { loadPack } from "./test-packs"
 import { shortStage } from "@/lib/format"
 import type { StageKind } from "@/lib/types"
 
+loadPack("de")
 afterEach(() => setLocale("en"))
 
-it("registers German in the language picker and resolves German system variants", () => {
-  expect(LOCALES).toContain("de")
-  expect(LOCALE_NAMES.de).toBe("Deutsch")
+it("registers the German pack in the language picker and resolves German system variants", () => {
+  expect(knownLanguages().map((l) => l.tag)).toContain("de")
+  expect(languageName("de")).toBe("Deutsch")
   expect(isLocale("de")).toBe(true)
   for (const tag of ["de", "de-DE", "de-AT", "de-CH", "de-LU", "de-Latn-DE", " DE_de "]) expect(matchLocale(tag)).toBe("de")
   expect(systemLocale(["ja-JP", "de-CH", "en-US"])).toBe("de")
@@ -59,9 +61,10 @@ it("retains version identifiers, technical names and legal markup", () => {
 })
 
 
-it("keeps Polish registered alongside German", () => {
-  expect(LOCALES).toContain("pl")
-  expect(LOCALE_NAMES.pl).toBe("Polski")
+it("keeps the Polish pack registered alongside German", () => {
+  loadPack("pl")
+  expect(knownLanguages().map((l) => l.tag)).toContain("pl")
+  expect(languageName("pl")).toBe("Polski")
   expect(matchLocale("pl-PL")).toBe("pl")
   expect(systemLocale(["pl-PL", "de-DE"])).toBe("pl")
 })

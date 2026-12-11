@@ -1,63 +1,86 @@
-// The languages the window speaks. Keep in step with `Locale` in
-// src-tauri/src/i18n.rs, which matches system languages the same way.
+// The languages the window can be shown in: English, built in, and the language packs the
+// player installed (src-tauri/src/language_pack.rs). The launcher lists the packs in the
+// snapshot (`languages`); `registerLanguage` records each one's name and direction here.
+// System languages are matched the way src-tauri/src/i18n.rs `matching` does.
 
-export const LOCALES = ["en", "de", "zh-TW", "zh-CN", "fr", "hu", "es", "ru", "pt-BR", "pl", "tr", "fa"] as const
+/** A BCP 47 tag: "en", or an installed pack's ("de", "pt-BR", "sr-Latn"). */
+export type Locale = string
 
-export type Locale = (typeof LOCALES)[number]
+/** The built-in language, and the one every missing message falls back to. */
+export const ENGLISH: Locale = "en"
 
-/** Languages written right to left (fa today). */
-const RTL_TAGS: ReadonlySet<string> = new Set(["fa"])
+interface LanguageInfo {
+  name: string
+  rtl: boolean
+}
 
-/** Whether the language reads right to left. */
+const known = new Map<string, LanguageInfo & { tag: Locale }>([[ENGLISH, { tag: ENGLISH, name: "English", rtl: false }]])
+
+/** Records an installed language's name and direction (from the snapshot's `languages`). */
+export function registerLanguage(tag: Locale, info: LanguageInfo) {
+  known.set(tag.toLowerCase(), { tag, ...info })
+}
+
+/** Forgets the languages no longer installed: every one but English and `keep`. */
+export function keepLanguages(keep: readonly Locale[]) {
+  const wanted = new Set(keep.map((tag) => tag.toLowerCase()))
+  for (const tag of [...known.keys()]) if (tag !== ENGLISH && !wanted.has(tag)) known.delete(tag)
+}
+
+/** The languages known now: English first, then the installed packs by name. */
+export function knownLanguages(): { tag: Locale; name: string; rtl: boolean }[] {
+  const packs = [...known.values()].filter((l) => l.tag !== ENGLISH).sort((a, b) => a.name.localeCompare(b.name))
+  return [known.get(ENGLISH)!, ...packs]
+}
+
+/** Whether the language reads right to left: as its pack says. */
 export function isRtl(locale: Locale): boolean {
-  return RTL_TAGS.has(locale)
+  return known.get(locale.toLowerCase())?.rtl ?? false
 }
 
-/** Each language's name in itself, as a language menu shows it. */
-export const LOCALE_NAMES: Record<Locale, string> = {
-  en: "English",
-  de: "Deutsch",
-  "zh-TW": "繁體中文",
-  "zh-CN": "简体中文",
-  fr: "Français",
-  hu: "Magyar",
-  es: "Español",
-  ru: "Русский",
-  "pt-BR": "Português (Brasil)",
-  pl: "Polski",
-  tr: "Türkçe",
-  fa: "فارسی",
+/** The language's name in itself, as its pack gives it; the tag when it isn't known. */
+export function languageName(locale: Locale): string {
+  return known.get(locale.toLowerCase())?.name ?? locale
 }
 
+const TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+
+/** Whether `tag` is written as a language tag. It need not be installed. */
 export function isLocale(tag: unknown): tag is Locale {
-  return typeof tag === "string" && (LOCALES as readonly string[]).includes(tag)
+  return typeof tag === "string" && tag.length <= 35 && TAG.test(tag)
 }
 
 /**
- * The closest language for a BCP 47 tag ("zh-Hant-HK", "en-GB"): traditional Chinese for
- * Taiwan, Hong Kong, Macau and Hant, simplified for the rest of Chinese. Null when none fits.
+ * Of the known languages, the one closest to a system tag ("zh-Hant-HK", "en-GB", "de_AT"): the
+ * same tag, else one of the same language whose subtags the tag has, else any of that language.
+ * Chinese for Taiwan, Hong Kong, Macau and Hant is zh-TW, the rest zh-CN. Null when none fits.
  */
-export function matchLocale(tag: string): Locale | null {
-  const parts = tag.trim().toLowerCase().replace(/_/g, "-").split("-")
-  if (parts[0] === "en") return "en"
-  if (parts[0] === "de") return "de"
-  if (parts[0] === "fr") return "fr"
-  if (parts[0] === "hu") return "hu"
-  if (parts[0] === "es") return "es"
-  if (parts[0] === "ru") return "ru"
-  if (parts[0] === "pt") return "pt-BR"
-  if (parts[0] === "pl") return "pl"
-  if (parts[0] === "tr") return "tr"
-  if (parts[0] === "fa") return "fa"
-  if (parts[0] === "zh") return parts.slice(1).some((p) => ["hant", "tw", "hk", "mo"].includes(p)) ? "zh-TW" : "zh-CN"
-  return null
+export function matchLocale(tag: string, available: readonly Locale[] = knownLanguages().map((l) => l.tag)): Locale | null {
+  let parts = tag.trim().toLowerCase().replace(/_/g, "-").split("-").filter(Boolean)
+  const language = parts[0]
+  if (!language) return null
+  if (language === ENGLISH) return ENGLISH
+  if (language === "zh") parts = ["zh", parts.slice(1).some((p) => ["hant", "tw", "hk", "mo"].includes(p)) ? "tw" : "cn"]
+  const joined = parts.join("-")
+  const exact = available.find((a) => a.toLowerCase() === joined)
+  if (exact) return exact
+  const same = available.filter((a) => {
+    const lower = a.toLowerCase()
+    return lower === language || lower.startsWith(`${language}-`)
+  })
+  if (!same.length) return null
+  const score = (a: string) => {
+    const subtags = a.toLowerCase().split("-").slice(1)
+    return (subtags.every((s) => parts.slice(1).includes(s)) ? 100 : 0) - subtags.length
+  }
+  return same.reduce((best, a) => (score(a) > score(best) ? a : best))
 }
 
-/** The first of the system's languages the window speaks, else English. */
+/** The first of the system's languages a known language matches, else English. */
 export function systemLocale(languages: readonly string[] = typeof navigator === "undefined" ? [] : navigator.languages): Locale {
   for (const tag of languages) {
     const locale = matchLocale(tag)
     if (locale) return locale
   }
-  return "en"
+  return ENGLISH
 }
