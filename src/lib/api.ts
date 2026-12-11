@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Action, AgentEventsView, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
+import type { Account, Action, AgentEventsView, BenchSent, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -80,6 +80,33 @@ export async function publicServers(query: string, offset = 0): Promise<ServerPa
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.publicServers(query, offset)
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<ServerPage>("public_servers", { query, offset })
+}
+
+/** The signed-in ROME VI account, refreshed from the portal (main.rs account_status); null when signed out. */
+export async function accountStatus(): Promise<Account | null> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.accountStatus()
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<Account | null>("account_status")
+}
+
+/** Signs in through the browser; resolves once the player approved there (main.rs account_sign_in). */
+export async function accountSignIn(): Promise<Account> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.accountSignIn()
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<Account>("account_sign_in")
+}
+
+export async function accountSignOut(): Promise<void> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.accountSignOut()
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("account_sign_out")
+}
+
+/** Shares a benchmark payload exactly as shown (main.rs bench_send); errors are sentences. */
+export async function benchSend(payload: string): Promise<BenchSent> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.benchSend(payload)
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<BenchSent>("bench_send", { payload })
 }
 
 export async function act<T = unknown>(action: Action): Promise<T> {

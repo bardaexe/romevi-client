@@ -137,7 +137,9 @@ pub(crate) fn read_tail(workspace: &Path, slug: &str, count: usize) -> Option<Ve
 }
 
 /// The last `count` lines of the project's last Play log, and when it was written (seconds
-/// since 1970), or None when no Play has written one yet.
+/// since 1970), or None when no Play has written one yet. Only the tests read it back now (the
+/// benchmark no longer attaches logs).
+#[cfg(test)]
 pub(crate) fn read_play_tail(
     workspace: &Path,
     slug: &str,

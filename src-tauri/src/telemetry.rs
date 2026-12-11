@@ -1,4 +1,4 @@
-//! Build telemetry for the community benchmark (bench-v1 `tel` and `diag`): the game's own
+//! Build telemetry for the community benchmark (bench-v2 `tel` and `diag`): the game's own
 //! output, read line by line while it plays, and what the launcher did before it started,
 //! turned into a few counts and ids. No line, path, name or hash leaves this module: only
 //! numbers, fixed ids and an Agility SDK version made of digits and dots.
@@ -61,7 +61,7 @@ use crate::session_record::{Diag, Telemetry};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-/// The parser's version, raised when what a count means changes. bench-v1 has no field for it
+/// The parser's version, raised when what a count means changes. bench-v2 has no field for it
 /// (the launcher's version names it); the job log's telemetry line carries it.
 pub(crate) const PARSER: u32 = 1;
 /// The longest part of a line that is read.
@@ -70,7 +70,7 @@ const LINE_BYTES: usize = 8 * 1024;
 const KEPT_LINES: usize = 32;
 /// The most processes counted (the F1 menu restarts the game at most 3 times).
 const PROCESSES: usize = 16;
-/// bench-v1's limits on `diag.kp` and `diag.fix`.
+/// bench-v2's limits on `diag.kp` and `diag.fix`.
 const IDS: usize = 16;
 const ID_CHARS: usize = 64;
 
@@ -388,7 +388,7 @@ impl Observer {
     }
 }
 
-/// A count as bench-v1 stores it.
+/// A count as bench-v2 stores it.
 fn small(value: u64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }

@@ -28,12 +28,29 @@ The library lists only these channels, in this order: no filters, sorting or sea
 entry shows what its feed offers now (its version, or that nothing is published yet).
 Installing a channel comes with the update server; until then Install says so.
 
+## Account
+
+Settings → Account signs the launcher in to your ROME VI account. It opens the ROME VI portal in
+your browser, where you sign in however you like (password, Google, Discord or Steam) and
+approve; the browser then hands the launcher its own sign-in (OAuth for native apps with PKCE).
+Your password is never typed into the launcher, and the launcher's sign-in can't change your
+password or account. The portal's Account page lists signed-in launchers and can sign them out.
+
+## Community benchmark
+
+After a session, **Share this session** shows exactly what would be sent: the channel and build,
+your PC's parts in whole numbers, the launch settings and the session's measurements, with
+names and folders removed. Nothing is sent until you press Share, signed in. The ROME VI portal
+publishes the numbers without names, once several players have shared for a card, and the
+launcher shows them as "Players with a card like yours". You can remove what you shared from the
+portal's Account page. The rules are in the portal's `docs/bench.md`; the checks run here too, on
+the same test files (`src-tauri/bench/`).
+
 ## Developer mode
 
 Settings → Developer. It shows the Dev channel, the Mods page, Settings → Mods and Network,
 and the build tools under Game and tools; without it they are hidden. Turning it on needs a
-ROME VI account with the developer role. Account sign-in isn't in this launcher yet, so for
-now it stays locked for everyone. The real protection for Dev builds is on the server: their
+ROME VI account with the developer role (Settings → Account). The real protection for Dev builds is on the server: their
 feed and downloads need a member's download token.
 
 ## Requirements
@@ -50,6 +67,7 @@ The tree also builds for macOS and Linux.
 | --- | --- |
 | `%LOCALAPPDATA%\romevi` | Installed channels, shader caches, saves and profiles (`data`), logs. The install folder can be changed in Settings. |
 | `%APPDATA%\romevi\settings.json` | Settings |
+| `%APPDATA%\romevi\account.json` | Your sign-in (the launcher's own token, not your password) |
 | `%APPDATA%\romevi\languages\` | Installed language packs |
 
 Updates never touch saves, settings or caches.

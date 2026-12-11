@@ -2,7 +2,7 @@
 // a share payload and an aggregate with full, early and not-enough-data buckets.
 // ?bench=missing previews the panel before any aggregate was downloaded.
 
-import type { BenchBucket, BenchShare, CommunityView, SessionRecord } from "@/lib/types"
+import type { BenchBucket, BenchPreview, CommunityView, SessionRecord } from "@/lib/types"
 
 const params = new URLSearchParams(location.search)
 
@@ -81,23 +81,16 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
   return sessions.reverse()
 }
 
-/** As bench.rs `share`: the payload on one line, indented, and the issue link. */
-export function mockShare(repo: string, s: SessionRecord, log: boolean, logReady: boolean): BenchShare {
+/** As bench.rs `preview`: the payload on one line, and indented. */
+export function mockShare(repo: string, s: SessionRecord): BenchPreview {
+  const channel = repo.startsWith("romevi://") ? repo.slice("romevi://".length) : "release"
   const payload = {
-    v: 1, lv: "0.1.0", p: repo.toLowerCase(), b: s.b, os: s.os, osb: s.osb, run: s.run,
+    v: 2, lv: "0.1.0", ch: channel, b: s.b, bv: "0.1.16", os: s.os, osb: s.osb, run: s.run,
     gpu: s.gpu ?? "", gvend: s.gvend, drv: s.drv, vram: s.vram ?? 0, ram: s.ram ?? 1, cpu: s.cpu ?? "",
     cfg: s.cfg, fps: s.fps, len: s.len, exit: s.exit, mem: s.mem,
-    tel: s.tel ?? tel(), diag: { kp: s.diag?.kp ?? [], fix: s.diag?.fix ?? [], agi: s.diag?.agi ?? null, sw: s.diag?.sw ?? 0 }, log,
+    tel: s.tel ?? tel(), diag: { kp: s.diag?.kp ?? [], fix: s.diag?.fix ?? [], agi: s.diag?.agi ?? null, sw: s.diag?.sw ?? 0 },
   }
-  const compact = JSON.stringify(payload)
-  const title = `Benchmark: ${payload.p} ${s.b?.split(":")[1]?.slice(0, 7) ?? ""}`
-  const url = new URL("https://github.com/bardaexe/vilauncher-bench/issues/new")
-  url.searchParams.set("template", "bench.yml")
-  url.searchParams.set("title", title)
-  url.searchParams.set("payload", compact)
-  const inLink = url.href.length <= 2000
-  if (!inLink) url.searchParams.delete("payload")
-  return { title, payload: compact, pretty: JSON.stringify(payload, null, 2), url: url.href, in_link: inLink, log_ready: logReady }
+  return { payload: JSON.stringify(payload), pretty: JSON.stringify(payload, null, 2) }
 }
 
 const cfg = { rt: false, up: "dlss-q", fg: false, run: null, os: "windows" }
@@ -105,7 +98,7 @@ const cfg = { rt: false, up: "dlss-q", fg: false, run: null, os: "windows" }
 function bucket(build: string, gpu: string, level: BenchBucket["level"], n: number, pcs: number, med = 24, yours = false): BenchBucket {
   const data = level !== "none"
   return {
-    build, yours, cfg, gpu, n, pcs, level,
+    build, version: null, yours, cfg, gpu, n, pcs, level,
     fps: data ? { med, iqr: [med - 4.5, med + 3.2], p1: Math.round(med * 4) / 10, n } : null,
     hours: data ? n * 3.1 : null,
     crashes_per_hour: data ? 0.21 : null,

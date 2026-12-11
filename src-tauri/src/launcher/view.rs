@@ -56,6 +56,8 @@ struct BrandView {
     platform: &'static str,
     /// The build has a Discord application ID: the Discord setting shows.
     discord: bool,
+    /// The ROME VI portal's address (accounts, the server list, the benchmark).
+    portal: String,
 }
 
 #[derive(Serialize)]
@@ -758,6 +760,7 @@ impl App {
                 source: brand::SOURCE_URL,
                 platform: std::env::consts::OS,
                 discord: crate::discord::available(),
+                portal: brand::portal_url(),
             },
             list: ListView {
                 status,

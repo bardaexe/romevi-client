@@ -14,7 +14,12 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { FoundBuild, LarpSettingsView, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchSent, FoundBuild, LarpSettingsView, ServerListing, ServerPage } from "@/lib/types"
+
+let mockAccount: Account | null =
+  new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
+    ? null
+    : { username: "player", nickname: "Player", roles: [], trusted: true }
 import type { Action, ActivityFeed, AddonView, ReshadeLook, ReshadePackage, ReshadeView, AgentEvent, AgentEventsView, DevToolView, DownloadFile, Graphics, HarnessScenarios, HarnessSummary, JobProgress, LinkProbe, LogView, MacRunner, MacRunnerChoice, Project, ProjectVersions, ResponsibilityId, Snapshot, StageKind, StorageView, SwitchGuide, UpdateNotes } from "@/lib/types"
 
 // The controls VIctory reads from the keyboard, as src-tauri/src/controller_keys.rs lists them.
@@ -375,7 +380,7 @@ function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1" },
+    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1", portal: "https://portal.romevi.net" },
     list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "romevi://dev" || state.developer.on || state.agentAccess).map(project) },
     custom: [],
     selected: state.selected,
@@ -725,12 +730,8 @@ async function act(a: Action): Promise<unknown> {
       const sessions = mockSessions(index, platform)
       const session = sessions.find((s) => s.at === a.at)
       if (!session) throw new Error("That session is no longer recorded.")
-      // As bench.rs log_ready: only the newest session's log is kept.
-      const logReady = sessions.every((s) => s.at <= a.at)
-      return mockShare(a.repo, session, a.log && logReady, logReady)
+      return mockShare(a.repo, session)
     }
-    case "bench_save_log":
-      return platform === "macos" ? "/Users/you/Library/Application Support/romevi/logs/share/session.log" : "C:\Users\you\AppData\Local\romevi\logs\share\session.log"
     case "bench_community": {
       const index = SAMPLE.findIndex((s) => s.repo === a.repo)
       return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
@@ -1245,6 +1246,20 @@ export const mockBackend = {
   buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
+  // The account (romevi/account.rs): `?account=signed-out` previews signing in.
+  accountStatus: async (): Promise<Account | null> => mockAccount,
+  accountSignIn: async (): Promise<Account> => {
+    await new Promise((r) => setTimeout(r, 1200))
+    mockAccount = { username: "player", nickname: "Player", roles: [], trusted: true }
+    return mockAccount
+  },
+  accountSignOut: async (): Promise<void> => {
+    mockAccount = null
+  },
+  benchSend: async (_payload: string): Promise<BenchSent> => {
+    await new Promise((r) => setTimeout(r, 600))
+    return { row: { channel: "release", build: "zip:0", gpu: "RTX 4070 class", n: 3, pcs: 3, level: "early" }, replaced: false }
+  },
   snapshot: async () => snapshot(),
   act,
   agentEvents: async (from: number): Promise<AgentEventsView> => ({ from, events: state.agentRunner.events.slice(from), omitted: 0 }),

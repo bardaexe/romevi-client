@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups, RuntimeGroup } from "@/features/library/graphics-tab"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
+import { AccountGroups } from "@/features/settings/account"
 import { DeveloperGroups } from "@/features/settings/developer"
 import { ModsGroups } from "@/features/settings/mods"
 import { IngameBarRow } from "@/features/overlay/settings-row"
@@ -280,6 +281,7 @@ export function SettingsView() {
         <DiskSpace />
       </>
     ),
+    account: () => <AccountGroups />,
     developer: () => <DeveloperGroups />,
     about: () => (
       <Group>

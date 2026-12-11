@@ -3,7 +3,7 @@ import { useT } from "@/i18n"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-export type SectionId = "general" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "developer" | "about"
+export type SectionId = "general" | "account" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "developer" | "about"
 
 export interface SectionInfo {
   id: SectionId
@@ -27,6 +27,7 @@ export function useSettingsSections(): SectionInfo[] {
   // Screenshot mode hides the sections with paths and folders, as it hid their groups before.
   const all: (SectionInfo & { private?: boolean; hidden?: boolean })[] = [
     { id: "general", label: t("settings.nav.general") },
+    { id: "account", label: t("settings.account.title"), description: t("settings.account.description") },
     { id: "appearance", label: t("settings.appearance.title"), description: t("settings.appearance.description") },
     { id: "background", label: t("settings.appearance.background") },
     { id: "game", label: t("settings.nav.game"), private: true },

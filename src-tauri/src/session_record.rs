@@ -3,7 +3,7 @@
 //! launcher's settings, never in the saves) and shown in the window (`SessionRecord` in
 //! src/lib/types.ts).
 //!
-//! The field names are the community benchmark's ("bench-v1"), so a
+//! The field names are the community benchmark's ("bench-v2"), so a
 //! record maps onto a submission one to one. The payload-only keys (`v`, `lv`, the hashed project
 //! key `p`, `log`) are bench.rs's. `tel` and `diag` are filled from the renderer's own lines
 //! (telemetry.rs); `None` there, and in every other optional field, means "not known".
@@ -21,6 +21,9 @@ pub struct SessionRecord {
     /// The build: `git:<40 hex>` (the commit built), `zip:<64 hex>` (SHA-256 of the imported
     /// archive), or `None` when the launcher does not know it (a local program, an older import).
     pub b: Option<String>,
+    /// The build's version, as its channel feed named it when it was installed; `None` when the
+    /// launcher does not know it.
+    pub bv: Option<String>,
     /// `windows`, `macos` or `linux` (Rust's `std::env::consts::OS`).
     pub os: String,
     /// The OS version, e.g. `10.0.26100`.
@@ -65,6 +68,7 @@ impl SessionRecord {
         }
         for value in [
             &mut self.b,
+            &mut self.bv,
             &mut self.osb,
             &mut self.run,
             &mut self.gpu,

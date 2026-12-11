@@ -138,6 +138,41 @@ async fn public_servers(
     .map_err(|error| error.to_string())?
 }
 
+/// The signed-in ROME VI account (romevi/account.rs), refreshed from the portal; null when
+/// signed out.
+#[tauri::command]
+async fn account_status() -> Result<Option<romevi::account::Account>, String> {
+    tauri::async_runtime::spawn_blocking(romevi::account::refresh)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Signs in through the browser and waits for the player to approve there. Not under the
+/// launcher's lock: the window keeps working meanwhile.
+#[tauri::command]
+async fn account_sign_in() -> Result<romevi::account::Account, String> {
+    tauri::async_runtime::spawn_blocking(romevi::account::sign_in)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
+#[tauri::command]
+async fn account_sign_out() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(romevi::account::sign_out)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Shares a benchmark payload, exactly as the share dialog showed it (bench.rs `send`).
+#[tauri::command]
+async fn bench_send(payload: String) -> Result<bench::Sent, String> {
+    tauri::async_runtime::spawn_blocking(move || bench::send(&payload))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
 #[tauri::command]
 async fn act(action: Action, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
     off_window(handle, move |state, handle| act_now(action, state, handle)).await
@@ -345,6 +380,10 @@ fn main() {
             snapshot,
             act,
             public_servers,
+            account_status,
+            account_sign_in,
+            account_sign_out,
+            bench_send,
             log,
             agent_events,
             project_update_notes,

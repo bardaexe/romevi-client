@@ -8,13 +8,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(crate) const SCHEME: &str = "romevi://";
 
 /// Whether the signed-in account has the developer role. Developer mode (and with it the Dev
-/// channel, Mods, Network and the build tools) can only be turned on while it does. Nothing sets
-/// it yet: account sign-in comes to this launcher later, and until then nobody has the role.
-/// Tests start with it, so the developer features stay under test.
+/// channel, Mods, Network and the build tools) can only be turned on while it does. Set from the
+/// account ([`super::account`]) when it is read, signed in, refreshed or signed out. Tests start
+/// with it, so the developer features stay under test.
 static DEVELOPER_ROLE: AtomicBool = AtomicBool::new(cfg!(test));
 
 pub(crate) fn developer_role() -> bool {
+    // Reading the saved account sets the role the first time.
+    if !cfg!(test) {
+        let _ = super::account::current();
+    }
     DEVELOPER_ROLE.load(Ordering::Relaxed)
+}
+
+pub(crate) fn set_developer_role(on: bool) {
+    if !cfg!(test) {
+        DEVELOPER_ROLE.store(on, Ordering::Relaxed);
+    }
 }
 
 /// The message when Developer mode is asked for without the role.

@@ -104,33 +104,20 @@
       },
       "share": {
         "title": "Udostępnij tę sesję",
-        "intro": "Otwiera nowe zgłoszenie na GitHubie z wypełnionymi danymi tej sesji. Nic nie zostanie wysłane, dopóki nie naciśniesz tam Submit.",
-        "publicTitle": "Zgłoszenie jest publiczne i powiązane z twoim kontem GitHub",
-        "publicBody": "Każdy może je przeczytać, a obok będzie widać twoją nazwę na GitHubie. Wyniki są publikowane dopiero od kilku graczy, ale to zasada wiarygodności, a nie anonimowość.",
         "contains": "Co zawiera",
         "items": {
-          "build": "Projekt i commit kompilacji lub odcisk pliku ZIP (prywatne repozytorium tylko jako skrót)",
           "pc": "Twoja karta graficzna, procesor, pamięć RAM i pamięć wideo w pełnych GB, system i jego wersja",
           "cfg": "Ustawienia, z jakimi launcher uruchomił kompilację",
           "fps": "Wartości i przedziały liczby klatek pokazane w raporcie",
           "run": "Czas trwania sesji, sposób zakończenia, szczytowe zużycie pamięci, dane zgłoszone przez kompilację i znane problemy"
         },
-        "notIn": "Bez nazw, folderów, numerów seryjnych i zapisów gry. Nazwy i foldery z tego PC są usuwane, zanim cokolwiek zostanie pokazane.",
         "payload": "Dokładny tekst",
         "hidden": "Ukryte w trybie zrzutów ekranu",
         "copy": "Kopiuj",
-        "copied": "Skopiowano",
-        "clipboardNote": "Ten tekst trafia też do schowka. Tym razem jest za długi na link, więc wklej go w pierwsze pole formularza.",
-        "log": "Zapisz też mój dziennik do załączenia",
-        "logHint": "Zapisuje ostatnie 2000 linii dziennika tej sesji, bez nazw i folderów, żeby można go było przeciągnąć do zgłoszenia.",
-        "logOlder": "Zachowywany jest tylko dziennik ostatniej sesji: każde uruchomienie gry go zastępuje, więc dziennika tej sesji już nie ma.",
-        "logSaved": "Zapisano dziennik. Przeciągnij go do zgłoszenia:",
-        "open": "Otwórz na GitHubie",
-        "opened": "Formularz zgłoszenia jest otwarty w przeglądarce, a tekst jest w schowku."
+        "copied": "Skopiowano"
       },
       "prompt": {
         "title": "Udostępnić tę sesję innym graczom?",
-        "body": "{name}: twój raport jest w karcie Aktywność. Udostępnienie otwiera publiczne zgłoszenie na GitHubie, które możesz najpierw przeczytać.",
         "never": "Nie pytaj więcej",
         "neverDone": "Nie będziemy już pytać. Każdą sesję możesz udostępnić z jej raportu."
       },

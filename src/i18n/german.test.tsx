@@ -76,9 +76,9 @@ it("localizes new reports, network, mods and bulk actions without weakening shar
   expect(t("bench.report.fps.readings", { count: 2 })).toBe("2 Messwerte, nach den ersten 2 Minuten")
   expect(t("bench.community.hours", { count: 1 })).toBe("über 1 Stunde")
   expect(t("bench.community.hours", { count: 2 })).toBe("über 2 Stunden")
-  expect(t("bench.share.publicTitle")).toContain("öffentlich")
-  expect(t("bench.share.publicTitle")).toContain("GitHub-Konto")
-  expect(t("bench.share.publicBody")).toContain("keine Anonymisierung")
+  // The share dialog's wording changed with the portal: until the pack has it again, English shows.
+  expect(t("bench.share.privacyTitle")).toBe("Published without your name")
+  expect(t("bench.share.copy")).toBe("Kopieren")
   expect(t("settings.network.hint")).toContain("http://127.0.0.1:7890")
   expect(t("settings.psPads.onHint")).toContain("xinput1_4.dll")
   expect(t("library.mods.title")).toBe("Mods")

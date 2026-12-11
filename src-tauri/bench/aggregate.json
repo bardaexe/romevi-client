@@ -1,5 +1,5 @@
 {
-  "v": 1,
+  "v": 2,
   "generated": "2026-11-29",
   "threshold": {
     "early": 2,
@@ -143,10 +143,11 @@
     "RX 9070 GRE": "RTX 4070 Super / 3090 tier",
     "RX 9070 XT": "RTX 4080 / 5070 Ti tier"
   },
-  "projects": {
-    "trustno1-coder/victory-nvidia": {
+  "channels": {
+    "release": {
       "builds": {
         "git:00000000000000000000000000000000000000b2": {
+          "version": null,
           "buckets": [
             {
               "cfg": {
@@ -190,6 +191,7 @@
           ]
         },
         "git:3f9c2e1a7b4d5c6e8f9a0b1c2d3e4f5a6b7c8d9e": {
+          "version": null,
           "buckets": [
             {
               "cfg": {

@@ -100,33 +100,20 @@
       },
       "share": {
         "title": "Diese Sitzung teilen",
-        "intro": "Öffnet ein neues GitHub-Issue mit den Daten dieser Sitzung. Es wird erst etwas übermittelt, wenn du das Formular dort absendest.",
-        "publicTitle": "Das Issue ist öffentlich und mit deinem GitHub-Konto verknüpft",
-        "publicBody": "Alle können es lesen und sehen deinen GitHub-Namen daneben. Ergebnisse werden erst nach Berichten mehrerer Spieler veröffentlicht. Das dient der Verlässlichkeit und ist keine Anonymisierung.",
         "contains": "Enthaltene Daten",
         "items": {
-          "build": "Das Projekt und der Build-Commit oder ZIP-Fingerabdruck (ein privates Repository nur als Hash)",
           "pc": "Deine Grafikkarte, dein Prozessor, RAM und Grafikspeicher in ganzen GB sowie Betriebssystem und Version",
           "cfg": "Die Einstellungen, mit denen der Launcher den Build gestartet hat",
           "fps": "Die Bildratenwerte und FPS-Bereiche aus dem Bericht",
           "run": "Sitzungsdauer, Art der Beendigung, Speicherspitzen, Angaben des Builds und bekannte Probleme"
         },
-        "notIn": "Keine Namen, Ordner, Seriennummern oder Spielstände. Namen und Ordner auf diesem PC werden entfernt, bevor etwas angezeigt wird.",
         "payload": "Der genaue Text",
         "hidden": "Im Screenshot-Modus ausgeblendet",
         "copy": "Kopieren",
-        "copied": "Kopiert",
-        "clipboardNote": "Dieser Text wird auch in die Zwischenablage kopiert. Er ist diesmal zu lang für den Link. Füge ihn deshalb in das erste Feld des Formulars ein.",
-        "log": "Auch mein Log zum Anhängen speichern",
-        "logHint": "Speichert die letzten 2.000 Zeilen des Sitzungs-Logs ohne Namen und Ordnerpfade, damit du es in das Issue ziehen kannst.",
-        "logOlder": "Nur das Log der neuesten Sitzung bleibt erhalten. Jeder Spielstart ersetzt es; das Log dieser Sitzung ist nicht mehr vorhanden.",
-        "logSaved": "Log gespeichert. Ziehe es in das Issue:",
-        "open": "Auf GitHub öffnen",
-        "opened": "Das Issue-Formular ist im Browser geöffnet, der Text liegt in deiner Zwischenablage."
+        "copied": "Kopiert"
       },
       "prompt": {
         "title": "Diese Sitzung mit anderen Spielern teilen?",
-        "body": "{name}: Dein Bericht steht im Tab „Aktivität“. Beim Teilen öffnet sich ein öffentliches GitHub-Issue, das du zuerst lesen kannst.",
         "never": "Nie fragen",
         "neverDone": "Du wirst nicht erneut gefragt. Du kannst Sitzungen weiterhin über den jeweiligen Bericht teilen."
       },

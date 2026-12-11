@@ -1,39 +1,35 @@
-//! The community benchmark: one play session as a
-//! "bench-v1" payload the player can share as a GitHub issue, and the published
-//! aggregate of everyone's shared sessions, matched to this PC.
+//! The community benchmark: one play session as a "bench-v2" payload the player can share
+//! with the ROME VI portal, and the published aggregate of everyone's shared sessions, matched to
+//! this PC.
 //!
-//! The launcher sends nothing itself. Sharing opens GitHub's issue form with the
-//! payload filled in (and on the clipboard, for when it does not fit the link); the
-//! player reads it there and presses Submit. The aggregate is a public file read the
-//! way the project list is read, at most every 6 hours, and kept on disk.
+//! Nothing is sent unless the player presses Share on a session, signed in with their ROME VI
+//! account (romevi/account.rs). The payload is shown first, exactly as sent. The aggregate is
+//! public, read at most every 6 hours and kept on disk. The portal's docs/bench.md has the rules;
+//! the checks here are the portal's, run on the same shared fixtures (`bench/`), so a session the
+//! launcher offers is one the portal takes.
 
 use crate::system::Vendor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The benchmark's own repo: its issue form takes the payload, its Action keeps it.
-pub(crate) const BENCH_REPO: &str = "bardaexe/vilauncher-bench";
-/// The published aggregate, served by GitHub Pages (not raw.githubusercontent.com,
-/// whose anonymous limits are low).
-pub(crate) const AGGREGATE_URL: &str = "https://bardaexe.github.io/vilauncher-bench/aggregate.json";
 /// The payload's schema version.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 /// The aggregate is asked for again at most this often.
 const REFRESH: Duration = Duration::from_secs(6 * 3600);
 /// After a request that got no aggregate, it is asked for again this much later.
 const RETRY: Duration = Duration::from_secs(30 * 60);
 /// The largest aggregate read.
 const AGGREGATE_LIMIT: u64 = 8_000_000;
-/// The same for every player, so one private repo gives one key everywhere; it only
-/// keeps the repo's address from being read back from the key.
-const PROJECT_SALT: &str = "vilauncher-bench-v1:";
-/// The most job-log lines in a saved log.
-pub(crate) const LOG_LINES: usize = crate::job_log::MAX_LINES;
+
+/// The published aggregate, from the portal.
+fn aggregate_url() -> String {
+    format!("{}/api/v1/bench/aggregate", crate::brand::portal_url())
+}
 
 // --- The payload ------------------------------------------------------------------
 
@@ -106,13 +102,16 @@ pub(crate) struct Diag {
     pub sw: u32,
 }
 
-/// A "bench-v1" submission. The keys are short so the payload fits an issue link.
+/// A "bench-v2" submission. The keys are short, as the portal stores them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Payload {
     pub v: u32,
     pub lv: String,
-    pub p: String,
+    /// The channel the build came from: "release", "beta", "alpha" or "dev".
+    pub ch: String,
     pub b: String,
+    /// The build's version as its channel feed names it.
+    pub bv: Option<String>,
     pub os: String,
     pub osb: Option<String>,
     pub run: Option<String>,
@@ -129,7 +128,6 @@ pub(crate) struct Payload {
     pub mem: Mem,
     pub tel: Tel,
     pub diag: Diag,
-    pub log: bool,
 }
 
 /// One play session, as the launcher recorded it.
@@ -137,6 +135,8 @@ pub(crate) struct Payload {
 pub(crate) struct Session {
     /// "git:" + 40 hex, or "zip:" + 64 hex.
     pub build: String,
+    /// The build's version, when the launcher recorded it.
+    pub version: Option<String>,
     pub cfg: Cfg,
     pub fps: Option<Fps>,
     pub len: u64,
@@ -190,6 +190,7 @@ pub(crate) fn from_record(r: &crate::session_record::SessionRecord) -> Option<(S
     });
     let session = Session {
         build,
+        version: r.bv.clone(),
         cfg: Cfg {
             rt: r.cfg.rt,
             up: r.cfg.up.clone(),
@@ -245,33 +246,6 @@ pub(crate) fn from_record(r: &crate::session_record::SessionRecord) -> Option<(S
         cpu: r.cpu.clone(),
     };
     Some((session, pc))
-}
-
-/// The project's key: `owner/name` for a project from the list, else a salted hash of
-/// its address ("h:" + 16 hex), so a private or local repo is not named.
-pub(crate) fn project_key(repo: &str, listed: bool) -> String {
-    let plain = !repo.contains("://")
-        && repo.split('/').count() == 2
-        && repo
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'));
-    if listed && plain {
-        return repo.to_ascii_lowercase();
-    }
-    let address = repo
-        .trim()
-        .trim_end_matches('/')
-        .trim_end_matches(".git")
-        .to_ascii_lowercase();
-    let hash = ring::digest::digest(
-        &ring::digest::SHA256,
-        format!("{PROJECT_SALT}{address}").as_bytes(),
-    );
-    let hex: String = hash.as_ref()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    format!("h:{hex}")
 }
 
 /// The maker as the payload names it.
@@ -357,8 +331,7 @@ fn upscaler_text(text: &str) -> String {
 pub(crate) fn payload(
     session: &Session,
     pc: &Pc,
-    project: &str,
-    log: bool,
+    channel: crate::romevi::feed::Channel,
     private: &[String],
 ) -> Payload {
     let clean = |text: &str, max: usize| short(&crate::report::scrub(text, private), max);
@@ -424,8 +397,17 @@ pub(crate) fn payload(
     Payload {
         v: VERSION,
         lv: short(env!("CARGO_PKG_VERSION"), 32),
-        p: project.to_string(),
+        ch: channel.id().to_string(),
         b: session.build.clone(),
+        bv: session
+            .version
+            .as_deref()
+            .map(|v| short(v, 64))
+            .filter(|v| {
+                !v.is_empty()
+                    && v.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '_' | '-'))
+            }),
         os: match pc.os.as_str() {
             os @ ("windows" | "macos" | "linux") => os.to_string(),
             _ => "linux".to_string(),
@@ -499,15 +481,14 @@ pub(crate) fn payload(
             agi: clean_opt(&session.diag.agi, 32),
             sw: session.diag.sw.min(MAX_SWITCHES),
         },
-        log,
     }
 }
 
-// --- Checking a payload (the schema's rules, as the benchmark's Action checks them) --
+// --- Checking a payload (the schema's rules, as the portal checks them) --------------
 
-/// The schema, as the benchmark repo publishes it (`bench/bench-v1.schema.json` is a copy).
-const SCHEMA: &str = include_str!("../bench/bench-v1.schema.json");
-/// The largest payload text the Action takes, in UTF-8 bytes.
+/// The schema, as the portal serves it (`bench/bench-v2.schema.json` is a copy).
+const SCHEMA: &str = include_str!("../bench/bench-v2.schema.json");
+/// The largest payload text the portal takes, in UTF-8 bytes.
 pub(crate) const MAX_BYTES: usize = 8192;
 /// The lowest and highest frame rate of each band, in play_stats.rs BANDS order.
 const BAND_FLOORS: [f64; 6] = [60.0, 30.0, 20.0, 10.0, 5.0, 0.0];
@@ -524,7 +505,7 @@ const MAX_COUNT: u64 = 10_000_000;
 const MAX_DEVICE_LOST: u64 = 1000;
 const MAX_SWITCHES: u32 = 1000;
 
-/// Why the Action would refuse a payload: its code (as in the shared fixtures' names,
+/// Why the portal would refuse a payload: its code (as in the shared fixtures' names,
 /// `invalid/<code>--<name>.json`) and a detail in English, for logs and tests.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Refusal {
@@ -660,7 +641,7 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
             {
                 return refuse(
                     "unknown-field",
-                    format!("{at} has a field that bench-v1 does not define"),
+                    format!("{at} has a field that bench-v2 does not define"),
                 );
             }
             // In the schema's document order, as the Action walks it (serde_json's map is
@@ -721,7 +702,7 @@ fn avg_bounds(bands: &[f64]) -> (f64, f64) {
     )
 }
 
-/// Whether the benchmark's Action would accept `v` as "bench-v1": the schema, then the rules
+/// Whether the portal would accept `v` as "bench-v2": the schema, then the rules
 /// across fields, in its order, stopping at the first refusal.
 pub(crate) fn validate(v: &Value) -> Result<(), Refusal> {
     if !v.is_object() {
@@ -730,8 +711,8 @@ pub(crate) fn validate(v: &Value) -> Result<(), Refusal> {
     if v.get("v").is_none() {
         return refuse("missing-field", "v is missing");
     }
-    if v["v"] != 1 {
-        return refuse("version", "v must be 1");
+    if v["v"] != VERSION {
+        return refuse("version", "v must be 2");
     }
     walk(schema(), v, "")?;
     let f = |k: &str| v["fps"][k].as_f64().unwrap_or(0.0);
@@ -790,7 +771,7 @@ pub(crate) fn validate(v: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The same for payload text, as pasted into the issue.
+/// The same for payload text, as sent.
 pub(crate) fn validate_text(text: &str) -> Result<(), Refusal> {
     if text.len() > MAX_BYTES {
         return refuse(
@@ -805,301 +786,92 @@ pub(crate) fn validate_text(text: &str) -> Result<(), Refusal> {
     validate(&value)
 }
 
-// --- The issue link -----------------------------------------------------------------
+// --- Sharing --------------------------------------------------------------------
 
-/// What the share dialog shows and opens.
+/// What the share dialog shows before anything is sent.
 #[derive(Serialize)]
-pub(crate) struct Share {
-    pub title: String,
-    /// The payload on one line: what goes on the clipboard and in the link.
+pub(crate) struct Preview {
+    /// The payload on one line: exactly what is sent.
     pub payload: String,
     /// The same, indented, for reading.
     pub pretty: String,
-    pub url: String,
-    /// Whether the link carries the payload; false: the form asks for the clipboard's.
-    pub in_link: bool,
-    /// Whether this session's log can be saved to attach ([`log_ready`]); set by the caller.
-    pub log_ready: bool,
 }
 
-fn issue_link(title: &str, payload: Option<&str>) -> String {
-    let mut url = url::Url::parse(&format!("https://github.com/{BENCH_REPO}/issues/new"))
-        .expect("a fixed address");
-    {
-        let mut query = url.query_pairs_mut();
-        query
-            .append_pair("template", "bench.yml")
-            .append_pair("title", title);
-        if let Some(payload) = payload {
-            query.append_pair("payload", payload);
-        }
-    }
-    url.into()
-}
-
-/// The issue for `payload`: within `report::LINK_LIMIT`, else without the payload, which
-/// the window puts on the clipboard before it opens the link.
-pub(crate) fn share(payload: &Payload) -> Share {
-    let compact = serde_json::to_string(payload).unwrap_or_default();
-    let build = payload
-        .b
-        .split_once(':')
-        .map_or(payload.b.as_str(), |(_, h)| h);
-    let title = format!(
-        "Benchmark: {} {}",
-        payload.p,
-        build.chars().take(7).collect::<String>()
-    );
-    let full = issue_link(&title, Some(&compact));
-    let (url, in_link) = if full.len() <= crate::report::LINK_LIMIT {
-        (full, true)
-    } else {
-        (issue_link(&title, None), false)
-    };
-    Share {
-        title,
+pub(crate) fn preview(payload: &Payload) -> Preview {
+    Preview {
+        payload: serde_json::to_string(payload).unwrap_or_default(),
         pretty: serde_json::to_string_pretty(payload).unwrap_or_default(),
-        payload: compact,
-        url,
-        in_link,
-        log_ready: false,
     }
 }
 
-/// Whether the project's saved Play log is the session that started at `at`: each Play
-/// records one session and overwrites the Play log, so only the newest session (`newest_at`)
-/// has its log, and only when that log was written after the session started.
-pub(crate) fn log_ready(workspace: &Path, slug: &str, at: u64, newest_at: Option<u64>) -> bool {
-    newest_at == Some(at)
-        && crate::job_log::read_play_tail(workspace, slug, 1)
-            .is_some_and(|(written, lines)| written >= at && !lines.is_empty())
+/// Where the portal counts a shared session (its `row`).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Placement {
+    pub channel: String,
+    pub build: String,
+    pub gpu: String,
+    pub n: u32,
+    pub pcs: u32,
+    pub level: String,
 }
 
-/// Saves the last `LOG_LINES` lines of the session's Play log, without colour codes and
-/// through `report::scrub`, as a file the player can drag into the issue. Returns its path.
-/// Refused unless the log is that session's ([`log_ready`]).
-pub(crate) fn save_log(
-    workspace: &Path,
-    slug: &str,
-    at: u64,
-    newest_at: Option<u64>,
-    private: &[String],
-) -> Result<PathBuf, String> {
-    if !log_ready(workspace, slug, at, newest_at) {
-        return Err(msg_str!(
-            "Only the latest session's log is kept, so this session's log can't be saved."
-        )
-        .to_string());
-    }
-    let (_, lines) = crate::job_log::read_play_tail(workspace, slug, LOG_LINES)
-        .filter(|(_, lines)| !lines.is_empty())
-        .ok_or_else(|| msg_str!("There is no log for this project yet.").to_string())?;
-    let text: String = lines
-        .iter()
-        .map(|line| {
-            scrub_identifiers(&crate::report::scrub(&crate::report::plain(line), private)) + "\n"
-        })
-        .collect();
-    let dir = workspace.join("logs").join("share");
-    std::fs::create_dir_all(&dir).map_err(|error| msg!("Could not save the log: {error}"))?;
-    let name: String = slug
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let path = dir.join(format!("{name}-session.log"));
-    std::fs::write(&path, text).map_err(|error| msg!("Could not save the log: {error}"))?;
-    Ok(path)
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Sent {
+    pub row: Option<Placement>,
+    /// A session already shared under the same build and setup was replaced.
+    #[serde(default)]
+    pub replaced: bool,
 }
 
-/// The identifiers the benchmark's log scan refuses (its lib/scan.mjs): a user name in a home
-/// folder or a `USER=` line, email, MAC and public IP addresses, GUIDs and serial-like values.
-/// Each is replaced by `<user>` or `<private>`, which the scan allows.
-pub(crate) fn scrub_identifiers(line: &str) -> String {
-    use regex::{Captures, Regex};
-    struct Patterns {
-        home: Regex,
-        user_key: Regex,
-        user_env: Regex,
-        email: Regex,
-        mac: Regex,
-        ipv4: Regex,
-        ipv6: Regex,
-        guid: Regex,
-        serial: Regex,
+/// The sentence for a refusal the portal gives about the account (its codes, docs/bench.md).
+fn refusal_text(code: &str, message: String) -> String {
+    match code {
+        "untrusted" => msg_str!("Confirm your email, or link a Google, Discord or Steam account, on the ROME VI portal to share sessions.").into(),
+        "account-age" => msg_str!("Your ROME VI account can share sessions once it is a week old.").into(),
+        "excluded" => msg_str!("This account's benchmark sessions are no longer accepted.").into(),
+        "duplicate" => msg_str!("Another account already shared exactly these readings.").into(),
+        "channel" => msg_str!("Only developer accounts share Dev sessions.").into(),
+        "rate_limited" => msg_str!("Too many sessions shared at once. Try again in a minute.").into(),
+        _ => msg!("The ROME VI portal refused this session: {message}"),
     }
-    static PATTERNS: OnceLock<Patterns> = OnceLock::new();
-    let p = PATTERNS.get_or_init(|| Patterns {
-        home: Regex::new(r#"(?i)((?:[A-Za-z]:)?[\\/]+(?:Users|home|Documents and Settings)[\\/]+)([^\\/\r\n"'`\t]+)"#).unwrap(),
-        user_key: Regex::new(r"(?i)\b((?:user[ _-]?name|login[ _-]?name|logname)\s*[:=]\s*)([^<\[%$*~\s]\S*)").unwrap(),
-        user_env: Regex::new(r"\b(USER=)([^<\[%$*~\s]\S*)").unwrap(),
-        email: Regex::new(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b").unwrap(),
-        mac: Regex::new(r"\b[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){4}\b").unwrap(),
-        ipv4: Regex::new(r"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})").unwrap(),
-        ipv6: Regex::new(r"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}").unwrap(),
-        guid: Regex::new(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b").unwrap(),
-        serial: Regex::new(r"(?i)\b((?:serial(?:[ _-]?(?:number|no))?|s/n|hwid|hardware[ _-]?id|machine[ _-]?id|uuid)\s*[:=#]\s*)([A-Za-z0-9_.-]{6,})").unwrap(),
-    });
-    // What the scan takes as a stand-in, not a name.
-    let placeholder = |name: &str| {
-        let lower = name.trim().to_ascii_lowercase();
-        name.starts_with('<')
-            || name.starts_with('[')
-            || name.starts_with('%')
-            || name.starts_with('$')
-            || name.starts_with('~')
-            || name.starts_with('*')
-            || matches!(
-                lower.as_str(),
-                "public" | "default" | "default user" | "all users" | "shared"
-            )
-    };
-    let mut out = p
-        .home
-        .replace_all(line, |c: &Captures| {
-            if placeholder(&c[2]) {
-                c[0].to_string()
-            } else {
-                format!("{}<user>", &c[1])
-            }
-        })
-        .into_owned();
-    out = p.user_key.replace_all(&out, "${1}<user>").into_owned();
-    out = p.user_env.replace_all(&out, "${1}<user>").into_owned();
-    out = p
-        .email
-        .replace_all(&out, |c: &Captures| {
-            if c[1].eq_ignore_ascii_case("git") {
-                c[0].to_string()
-            } else {
-                "<private>".to_string()
-            }
-        })
-        .into_owned();
-    out = p
-        .mac
-        .replace_all(&out, |c: &Captures| {
-            let hex: String = c[0].chars().filter(|ch| ch.is_ascii_hexdigit()).collect();
-            if hex.chars().all(|ch| ch == '0') || hex.eq_ignore_ascii_case("ffffffffffff") {
-                c[0].to_string()
-            } else {
-                "<private>".to_string()
-            }
-        })
-        .into_owned();
-    out = replace_checked(&out, &p.ipv4, |text, start, end, c| {
-        let before = text[..start].chars().last();
-        let after = text[end..].chars().next();
-        let after2 = text[end..].chars().nth(1);
-        if before.is_some_and(|b| b.is_alphanumeric() || b == '_' || b == '.')
-            || after.is_some_and(|a| a.is_alphanumeric() || a == '_')
-            || (after == Some('.') && after2.is_some_and(|d| d.is_ascii_digit()))
-        {
-            return false;
-        }
-        let octets: Vec<u32> = (1..=4).map(|i| c[i].parse().unwrap_or(999)).collect();
-        let (a, b) = (octets[0], octets[1]);
-        if octets.iter().any(|o| *o > 255)
-            || a == 0
-            || a == 10
-            || a == 127
-            || a >= 224
-            || (a == 169 && b == 254)
-            || (a == 172 && (16..=31).contains(&b))
-            || (a == 192 && b == 168)
-            || (a == 100 && (64..=127).contains(&b))
-        {
-            return false;
-        }
-        // "version 1.2.3.4", "driver 31.0.15.5" are versions.
-        let head: String = text[..start]
-            .chars()
-            .rev()
-            .take(12)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        let head = head
-            .trim_end()
-            .trim_end_matches([':', '='])
-            .trim_end()
-            .to_ascii_lowercase();
-        !["version", "ver", "ver.", "build", "driver", "v"]
-            .iter()
-            .any(|w| head.ends_with(w))
-    });
-    out = replace_checked(&out, &p.ipv6, |text, start, end, c| {
-        let candidate = &c[0];
-        let before = text[..start].chars().last();
-        let after = text[end..].chars().next();
-        if before.is_some_and(|b| b.is_alphanumeric() || b == '_' || b == ':')
-            || after.is_some_and(|a| a.is_alphanumeric() || a == '_' || a == ':')
-        {
-            return false;
-        }
-        let groups: Vec<&str> = candidate.split(':').collect();
-        let empty = groups.iter().filter(|g| g.is_empty()).count();
-        let full = groups.len() == 8 && empty == 0;
-        // The scan's short form: groups, then "::", then groups (or nothing).
-        let short = candidate.contains("::")
-            && candidate.matches("::").count() == 1
-            && !candidate.starts_with("::")
-            && groups.len() <= 9;
-        let lower = candidate.to_ascii_lowercase();
-        let zero = lower.split(':').all(|g| g.chars().all(|ch| ch == '0'));
-        (full || short) && lower != "::" && lower != "::1" && !zero
-    });
-    out = p
-        .guid
-        .replace_all(&out, |c: &Captures| {
-            if c[0].chars().all(|ch| ch == '0' || ch == '-') {
-                c[0].to_string()
-            } else {
-                "<private>".to_string()
-            }
-        })
-        .into_owned();
-    p.serial
-        .replace_all(&out, |c: &Captures| {
-            let value = &c[2];
-            let small_hex = value.len() <= 10
-                && value.to_ascii_lowercase().starts_with("0x")
-                && value[2..].chars().all(|ch| ch.is_ascii_hexdigit());
-            if placeholder(value) || small_hex {
-                c[0].to_string()
-            } else {
-                format!("{}<private>", &c[1])
-            }
-        })
-        .into_owned()
 }
 
-/// `re`'s matches in `text` replaced by `<private>` where `keep` says so (a stand-in for the
-/// look-arounds the regex crate does not have).
-fn replace_checked(
-    text: &str,
-    re: &regex::Regex,
-    replace: impl Fn(&str, usize, usize, &regex::Captures) -> bool,
-) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    for c in re.captures_iter(text) {
-        let m = c.get(0).unwrap();
-        if m.as_str().is_empty() || !replace(text, m.start(), m.end(), &c) {
-            continue;
-        }
-        out.push_str(&text[last..m.start()]);
-        out.push_str("<private>");
-        last = m.end();
+/// Sends `payload` (as the preview showed it) for the signed-in account. Blocks on the network:
+/// call it without the launcher's lock.
+pub(crate) fn send(payload: &str) -> Result<Sent, String> {
+    // A payload the portal would refuse is not sent (a measurement bug, not the player's doing).
+    if let Err(refusal) = validate_text(payload) {
+        let reason = refusal.detail;
+        return Err(msg!("This session can't be shared: {reason}."));
     }
-    out.push_str(&text[last..]);
-    out
+    let token = crate::romevi::account::token().ok_or_else(|| {
+        msg_str!("Sign in to your ROME VI account to share sessions.").to_string()
+    })?;
+    let response = crate::romevi::account::agent()
+        .post(&format!("{}/api/v1/bench", crate::brand::portal_url()))
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Content-Type", "application/json")
+        .send_string(payload);
+    match response {
+        Ok(r) => r.into_json::<Sent>().map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(401, _)) => {
+            crate::romevi::account::forget();
+            Err(msg_str!("Your sign-in has ended. Sign in again to share sessions.").into())
+        }
+        Err(ureq::Error::Status(_, r)) => {
+            let body: Value = r.into_json().unwrap_or(Value::Null);
+            let code = body["error"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            let message = body["error"]["message"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            Err(refusal_text(&code, message))
+        }
+        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+    }
 }
 
 // --- The aggregate -----------------------------------------------------------------
@@ -1116,7 +888,7 @@ pub(crate) struct Aggregate {
     #[serde(default)]
     pub tiers: BTreeMap<String, String>,
     #[serde(default)]
-    pub projects: BTreeMap<String, ProjectData>,
+    pub channels: BTreeMap<String, ChannelData>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1137,13 +909,16 @@ impl Default for Threshold {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub(crate) struct ProjectData {
+pub(crate) struct ChannelData {
     #[serde(default)]
     pub builds: BTreeMap<String, BuildData>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub(crate) struct BuildData {
+    /// The newest version the build's sessions named.
+    #[serde(default)]
+    pub version: Option<String>,
     #[serde(default)]
     pub buckets: Vec<Bucket>,
 }
@@ -1324,6 +1099,8 @@ fn fit(bucket: &BucketCfg, wanted: &Wanted, os: &str) -> Option<u32> {
 pub(crate) struct BuildRow {
     /// "git:…" or "zip:…".
     pub build: String,
+    /// Its version, when the aggregate knows it.
+    pub version: Option<String>,
     /// The installed build.
     pub yours: bool,
     #[serde(flatten)]
@@ -1338,7 +1115,7 @@ pub(crate) struct ClassView {
     pub rows: Vec<BuildRow>,
 }
 
-/// What "Players with a card like yours" shows for one project.
+/// What "Players with a card like yours" shows for one channel.
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct CommunityView {
     /// "missing": no aggregate yet; "ready".
@@ -1356,12 +1133,12 @@ pub(crate) struct CommunityView {
     pub classes: Vec<ClassView>,
 }
 
-/// The project's buckets, by GPU class, for the player's configuration. `project` is the
-/// payload key; `build` the installed build ("git:…"/"zip:…"), also found under another
-/// key (an imported ZIP or a fork on the same commit).
+/// The channel's buckets, by GPU class, for the player's configuration. `channel` is the
+/// payload's `ch`; `build` the installed build ("zip:…"/"git:…"), also found under another
+/// channel (a Beta build promoted to Release unchanged).
 pub(crate) fn community(
     agg: Option<&Aggregate>,
-    project: &str,
+    channel: &str,
     build: Option<&str>,
     main_gpu_name: Option<&str>,
     wanted: &Wanted,
@@ -1381,16 +1158,16 @@ pub(crate) fn community(
             classes: Vec::new(),
         };
     };
-    // Builds of this project, plus the installed build wherever it is filed.
+    // Builds of this channel, plus the installed build wherever it is filed.
     let mut builds: BTreeMap<String, &BuildData> = BTreeMap::new();
-    if let Some(data) = agg.projects.get(project) {
+    if let Some(data) = agg.channels.get(channel) {
         for (b, d) in &data.builds {
             builds.insert(b.clone(), d);
         }
     }
     if let Some(build) = build {
         if !builds.contains_key(build) {
-            if let Some(d) = agg.projects.values().find_map(|p| p.builds.get(build)) {
+            if let Some(d) = agg.channels.values().find_map(|p| p.builds.get(build)) {
                 builds.insert(build.to_string(), d);
             }
         }
@@ -1413,6 +1190,7 @@ pub(crate) fn community(
         for (gpu, (_, bucket)) in best {
             classes.entry(gpu.to_string()).or_default().push(BuildRow {
                 build: b.clone(),
+                version: data.version.clone(),
                 yours: Some(b.as_str()) == build,
                 bucket: bucket.clone(),
             });
@@ -1501,7 +1279,7 @@ fn checked_at(answered: bool, now: u64) -> u64 {
 
 fn parse_aggregate(bytes: &[u8]) -> Option<Aggregate> {
     let agg: Aggregate = serde_json::from_slice(bytes).ok()?;
-    (agg.v == 1).then_some(agg)
+    (agg.v == VERSION).then_some(agg)
 }
 
 /// The aggregate, read from `dir` the first time. When it is older than 6 hours, a newer
@@ -1578,14 +1356,17 @@ enum Fetched {
     Failed,
 }
 
-/// Asks for the aggregate through ureq, which takes the proxy from the environment
-/// (proxy.rs), like the project list.
+/// Asks the portal for the aggregate through ureq, which takes the proxy from the environment
+/// (proxy.rs). A developer's sign-in also gets the Dev rows.
 fn fetch(etag: Option<&str>) -> Fetched {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
         .user_agent(crate::brand::USER_AGENT)
         .build();
-    let mut request = agent.get(AGGREGATE_URL);
+    let mut request = agent.get(&aggregate_url());
+    if let Some(token) = crate::romevi::account::token() {
+        request = request.set("Authorization", &format!("Bearer {token}"));
+    }
     if let Some(etag) = etag {
         request = request.set("If-None-Match", etag);
     }
@@ -1613,7 +1394,9 @@ fn fetch(etag: Option<&str>) -> Fetched {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::romevi::feed::Channel;
     use crate::system::Gpu;
+    use std::path::PathBuf;
 
     fn fixture_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("bench")
@@ -1633,6 +1416,7 @@ mod tests {
                 "git:{}",
                 "3f9c2e1".repeat(6).chars().take(40).collect::<String>()
             ),
+            version: Some("0.1.16-beta.2".into()),
             cfg: Cfg {
                 rt: Some(false),
                 up: Some("dlss-q".into()),
@@ -1699,7 +1483,7 @@ mod tests {
     #[test]
     fn a_payload_meets_the_schema_and_rounds_its_numbers() {
         let gpus = [gpu("NVIDIA GeForce RTX 4060", Vendor::Nvidia, 8.0)];
-        let p = payload(&session(), &pc(&gpus), "owner/repo", false, &[]);
+        let p = payload(&session(), &pc(&gpus), Channel::Release, &[]);
         let value = serde_json::to_value(&p).unwrap();
         validate(&value).unwrap();
         assert_eq!(p.gvend, "nvidia");
@@ -1709,8 +1493,9 @@ mod tests {
         assert_eq!(p.tel.ttff, Some(41.3));
         // Keys in the contract's order, compact.
         let text = serde_json::to_string(&p).unwrap();
-        assert!(text.starts_with(r#"{"v":1,"lv":""#), "{text}");
-        assert!(text.ends_with(r#","log":false}"#), "{text}");
+        assert!(text.starts_with(r#"{"v":2,"lv":""#), "{text}");
+        assert!(text.contains(r#""ch":"release","b":"git:"#), "{text}");
+        assert!(text.ends_with(r#""sw":4}}"#), "{text}");
     }
 
     #[test]
@@ -1720,7 +1505,7 @@ mod tests {
         s.tel.rv = Some("built in C:\\Users\\alice\\src".into());
         s.diag.kp = vec!["alice".into()];
         let private = vec!["C:\\Users\\alice".to_string(), "alice".to_string()];
-        let p = payload(&s, &pc(&gpus), "owner/repo", false, &private);
+        let p = payload(&s, &pc(&gpus), Channel::Release, &private);
         let text = serde_json::to_string(&p).unwrap();
         assert!(!text.contains("alice"), "{text}");
         validate(&serde_json::to_value(&p).unwrap()).unwrap();
@@ -1737,7 +1522,7 @@ mod tests {
         s.diag.kp = (0..30).map(|i| format!("{i}{}", "x".repeat(80))).collect();
         s.exit = "weird".into();
         s.cfg.scale = Some(9.0);
-        let p = payload(&s, &pc(&gpus), "owner/repo", true, &[]);
+        let p = payload(&s, &pc(&gpus), Channel::Release, &[]);
         validate(&serde_json::to_value(&p).unwrap()).unwrap();
         assert_eq!(p.mem.vram, Some(8.5));
         assert_eq!(p.mem.ram, Some(40.0));
@@ -1752,7 +1537,7 @@ mod tests {
         let gpus = [gpu("AMD Radeon RX 7900 XTX", Vendor::Amd, 24.0)];
         let mut s = session();
         s.fps = None;
-        let p = payload(&s, &pc(&gpus), "owner/repo", false, &[]);
+        let p = payload(&s, &pc(&gpus), Channel::Release, &[]);
         assert!(p.fps.is_none());
         let text = serde_json::to_string(&p).unwrap();
         assert!(text.contains(r#""fps":null"#));
@@ -1760,111 +1545,21 @@ mod tests {
     }
 
     #[test]
-    fn listed_repos_are_named_and_others_hashed_the_same_for_everyone() {
-        assert_eq!(project_key("Owner/Repo", true), "owner/repo");
-        let a = project_key("https://git.example.com/me/secret.git", false);
-        let b = project_key("https://git.example.com/me/secret/", false);
-        assert_eq!(a, b);
-        assert!(a.starts_with("h:") && a.len() == 18, "{a}");
-        assert!(!a.contains("secret"));
-        // An added GitHub repo that is not in the list is hashed too.
-        assert!(project_key("me/private-fork", false).starts_with("h:"));
-        let v = serde_json::to_value(payload(
-            &session(),
-            &pc(&[gpu("RTX", Vendor::Nvidia, 8.0)]),
-            &a,
-            false,
-            &[],
-        ))
-        .unwrap();
-        validate(&v).unwrap();
-    }
-
-    #[test]
-    fn a_typical_payload_fits_the_link() {
-        // Long names everywhere a real PC has them: the payload stays in the link.
-        let gpus = [gpu(
-            "NVIDIA GeForce RTX 4090 Laptop GPU with a long vendor suffix name",
-            Vendor::Nvidia,
-            16.0,
-        )];
-        let mut s = session();
-        s.diag.kp = (0..4)
-            .map(|i| format!("known-problem-number-{i}"))
-            .collect();
-        s.diag.fix = (0..2).map(|i| format!("fix-number-{i}")).collect();
-        let mut machine = pc(&gpus);
-        machine.cpu =
-            Some("Intel(R) Core(TM) i9-14900HX 24-Core Processor with extra words in it".into());
-        let p = payload(
-            &s,
-            &machine,
-            &format!("{}/{}", "o".repeat(39), "n".repeat(100)),
-            true,
-            &[],
-        );
-        let share = share(&p);
-        assert!(share.in_link, "{} chars", share.url.len());
-        assert!(share.url.len() <= crate::report::LINK_LIMIT);
-        let link = url::Url::parse(&share.url).unwrap();
-        let sent = link
-            .query_pairs()
-            .find(|(k, _)| k == "payload")
-            .unwrap()
-            .1
-            .into_owned();
-        assert_eq!(sent, share.payload);
-        assert!(share.title.starts_with("Benchmark: ooo"));
-    }
-
-    #[test]
-    fn the_worst_case_payload_falls_back_to_the_clipboard_within_the_limit() {
-        let gpus = [gpu(&"G".repeat(200), Vendor::Other, 256.0)];
-        let mut s = session();
-        s.diag.kp = (0..16)
-            .map(|i| format!("{i:02}{}", "k".repeat(62)))
-            .collect();
-        s.diag.fix = (0..16)
-            .map(|i| format!("{i:02}{}", "f".repeat(62)))
-            .collect();
-        s.tel.rv = Some("r".repeat(64));
-        s.diag.agi = Some("a".repeat(32));
-        s.cfg.preset = Some("p\"&?#".repeat(10));
-        let mut machine = pc(&gpus);
-        machine.cpu = Some("\u{00e9}".repeat(96));
-        machine.ram_gb = Some(4096.0);
-        let project = format!("{}/{}", "o".repeat(39), "n".repeat(100));
-        let p = payload(&s, &machine, &project, true, &[]);
-        validate(&serde_json::to_value(&p).unwrap()).unwrap();
-        let share = share(&p);
-        assert!(!share.in_link);
-        assert!(
-            share.url.len() <= crate::report::LINK_LIMIT,
-            "{}",
-            share.url.len()
-        );
-        assert!(!share.url.contains("payload="));
-        assert!(share.url.contains("template=bench.yml"));
-        // The clipboard text is the whole payload, on one line.
-        assert!(!share.payload.contains('\n'));
-        assert!(share.pretty.contains('\n'));
-        assert_eq!(serde_json::from_str::<Payload>(&share.payload).unwrap(), p);
-    }
-
-    #[test]
     fn the_validator_refuses_what_the_schema_refuses() {
         let gpus = [gpu("NVIDIA GeForce RTX 4060", Vendor::Nvidia, 8.0)];
-        let good = serde_json::to_value(payload(&session(), &pc(&gpus), "owner/repo", false, &[]))
-            .unwrap();
+        let good =
+            serde_json::to_value(payload(&session(), &pc(&gpus), Channel::Release, &[])).unwrap();
         let bad = |edit: &dyn Fn(&mut Value)| {
             let mut v = good.clone();
             edit(&mut v);
             validate(&v).is_err()
         };
-        assert!(bad(&|v| v["v"] = 2.into()));
+        assert!(bad(&|v| v["v"] = 1.into()));
         assert!(bad(&|v| v["extra"] = 1.into()));
         assert!(bad(&|v| v["b"] = "git:abc".into()));
-        assert!(bad(&|v| v["p"] = "Owner/Repo".into()));
+        assert!(bad(&|v| v["ch"] = "Release".into()));
+        assert!(bad(&|v| v["bv"] = "0.1 beta".into()));
+        assert!(bad(&|v| v["log"] = false.into()));
         assert!(bad(&|v| v["fps"]["p1"] = 60.0.into()));
         assert!(bad(
             &|v| v["fps"]["bands"] = serde_json::json!([50, 10, 0, 0, 0, 0])
@@ -1934,7 +1629,7 @@ mod tests {
         assert!(from_record(&record).is_none());
         record.b = Some(format!("git:{}", "a".repeat(40)));
         let (session, pc) = from_record(&record).unwrap();
-        let p = payload(&session, &pc, "owner/repo", false, &[]);
+        let p = payload(&session, &pc, Channel::Release, &[]);
         let text = serde_json::to_string(&p).unwrap();
         validate_text(&text).unwrap();
         assert_eq!(p.cfg.up.as_deref(), Some("dlss-q"));
@@ -1947,35 +1642,6 @@ mod tests {
         assert!(text.contains(r#""drv":null"#), "{text}");
     }
 
-    #[test]
-    fn identifiers_the_log_scan_refuses_are_scrubbed() {
-        let cases = [
-            (
-                "C:\\Users\\alice\\AppData\\x",
-                "C:\\Users\\<user>\\AppData\\x",
-            ),
-            ("/home/bob/.cache", "/home/<user>/.cache"),
-            ("C:\\Users\\Public\\x", "C:\\Users\\Public\\x"),
-            ("USER=carol", "USER=<user>"),
-            ("username: dave", "username: <user>"),
-            ("mail me at a.b@example.com now", "mail me at <private> now"),
-            ("git@github.com:o/r", "git@github.com:o/r"),
-            ("mac 00:1A:2B:3C:4D:5E up", "mac <private> up"),
-            ("from 8.8.8.8 ok", "from <private> ok"),
-            ("lan 192.168.1.20 ok", "lan 192.168.1.20 ok"),
-            ("driver 31.0.15.5", "driver 31.0.15.5"),
-            ("id 123e4567-e89b-12d3-a456-426614174000", "id <private>"),
-            ("serial number: ABC123XYZ", "serial number: <private>"),
-            ("addr 2001:db8:85a3:0:0:8a2e:370:7334 x", "addr <private> x"),
-            ("victory_gpu::host: 12.4 fps", "victory_gpu::host: 12.4 fps"),
-        ];
-        for (input, expected) in cases {
-            assert_eq!(scrub_identifiers(input), expected, "{input}");
-        }
-    }
-
-    /// The shared fixtures (`bench/valid`, `bench/invalid`), the same files the benchmark
-    /// repo's Action is tested with.
     #[test]
     fn shared_fixtures_agree_with_the_validator() {
         for (folder, ok) in [("valid", true), ("invalid", false)] {
@@ -2022,7 +1688,7 @@ mod tests {
 
     #[test]
     fn a_payload_with_several_faults_is_refused_for_the_first_the_action_finds() {
-        // The Action walks the schema in its own order (v, lv, p, …), not by key name.
+        // The portal walks the schema in its own order (v, lv, ch, …), not by key name.
         let text =
             std::fs::read_to_string(fixture_dir().join("valid/windows-nvidia-full.json")).unwrap();
         let mut v: Value = serde_json::from_str(&text).unwrap();
@@ -2057,7 +1723,7 @@ mod tests {
         s.diag.sw = u32::MAX;
         let mut machine = pc(&gpus);
         machine.ram_gb = Some(99_999.0);
-        let p = payload(&s, &machine, "owner/repo", false, &[]);
+        let p = payload(&s, &machine, Channel::Release, &[]);
         validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
         let f = p.fps.as_ref().unwrap();
         assert_eq!((f.avg, f.med, f.iv), (1000.0, 1000.0, Some(0.04)));
@@ -2074,7 +1740,7 @@ mod tests {
         let mut s = session();
         s.mem.vram = Some(12.9);
         s.mem.ram = Some(24.4);
-        let p = payload(&s, &machine, "owner/repo", false, &[]);
+        let p = payload(&s, &machine, Channel::Release, &[]);
         validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!((p.mem.ram, p.mem.vram), (Some(24.0), Some(12.5)));
     }
@@ -2102,12 +1768,12 @@ mod tests {
     fn the_players_card_finds_its_bucket_then_its_tier() {
         let agg = aggregate_fixture();
         let (project, builds) = agg
-            .projects
+            .channels
             .iter()
             .find(|(_, p)| !p.builds.is_empty())
             .map(|(k, p)| (k.clone(), p.builds.keys().cloned().collect::<Vec<_>>()))
             .unwrap();
-        let bucket = &agg.projects[&project].builds[&builds[0]].buckets[0];
+        let bucket = &agg.channels[&project].builds[&builds[0]].buckets[0];
         let model = bucket.gpu.trim_end_matches(" class").to_string();
         let wanted = Wanted {
             rt: bucket.cfg.rt,
@@ -2142,9 +1808,9 @@ mod tests {
     #[test]
     fn frame_generation_and_other_systems_are_never_mixed_in() {
         let agg: Aggregate = serde_json::from_value(serde_json::json!({
-            "v": 1, "generated": "2026-11-30", "threshold": {"early": 2, "accounts": 5, "pcs": 3},
+            "v": 2, "generated": "2026-11-30", "threshold": {"early": 2, "accounts": 5, "pcs": 3},
             "tiers": {"RTX 4060": "RTX 4060 / 3070 tier"},
-            "projects": {"owner/repo": {"builds": {
+            "channels": {"release": {"builds": {
                 "git:aaaa": {"buckets": [
                     {"cfg": {"rt": false, "up": null, "fg": true, "run": null, "os": "windows"}, "gpu": "RTX 4060 class", "n": 9, "pcs": 5, "level": "full",
                      "fps": {"med": 90.0, "iqr": [80.0, 95.0], "p1": 50.0, "n": 9}, "hours": 10.0, "crashes_per_hour": 0.0, "mem": null, "tel": null, "kp": {}},
@@ -2169,7 +1835,7 @@ mod tests {
         };
         let v = community(
             Some(&agg),
-            "owner/repo",
+            "release",
             Some("git:aaaa"),
             Some("NVIDIA GeForce RTX 4060"),
             &wanted,
@@ -2189,29 +1855,22 @@ mod tests {
         assert_eq!(class.rows.len(), 2);
         assert_eq!(v.matched, Some("model"));
         // Without the aggregate: says so, and nothing breaks.
-        let none = community(
-            None,
-            "owner/repo",
-            None,
-            Some("RTX 4060"),
-            &wanted,
-            "windows",
-        );
+        let none = community(None, "release", None, Some("RTX 4060"), &wanted, "windows");
         assert_eq!(none.status, "missing");
         assert_eq!(none.your_class.as_deref(), Some("RTX 4060 class"));
     }
 
     #[test]
-    fn a_zip_build_is_found_under_any_project() {
+    fn a_build_promoted_to_another_channel_is_still_found() {
         let agg: Aggregate = serde_json::from_value(serde_json::json!({
-            "v": 1, "projects": {"h:0123456789abcdef": {"builds": {"zip:ff": {"buckets": [
+            "v": 2, "channels": {"beta": {"builds": {"zip:ff": {"version": "0.1.16-beta.2", "buckets": [
                 {"cfg": {"os": "windows"}, "gpu": "RX 7900 XTX class", "n": 2, "pcs": 2, "level": "early"}
             ]}}}}
         }))
         .unwrap();
         let v = community(
             Some(&agg),
-            "h:ffffffffffffffff",
+            "release",
             Some("zip:ff"),
             Some("AMD Radeon RX 7900 XTX"),
             &Wanted::default(),
@@ -2220,64 +1879,9 @@ mod tests {
         assert_eq!(v.classes.len(), 1);
         assert_eq!(v.yours, Some(0));
         assert!(v.classes[0].rows[0].yours);
-    }
-
-    #[test]
-    fn a_saved_log_is_scrubbed_and_plain() {
-        let dir = std::env::temp_dir().join(format!("vil-bench-log-{}", std::process::id()));
-        assert!(save_log(&dir, "owner_x", 1, Some(1), &[]).is_err());
-        let lines: Vec<String> = vec![
-            "\x1b[32m INFO\x1b[0m loading C:\\Users\\alice\\game".into(),
-            "bob was here".into(),
-        ];
-        crate::job_log::write(&dir, "owner_x", "Playing", &lines, &[], true, false);
-        let path = save_log(
-            &dir,
-            "owner_x",
-            1,
-            Some(1),
-            &["bob".to_string(), "C:\\Users\\alice".to_string()],
-        )
-        .unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("alice") && !text.contains("bob"), "{text}");
-        assert!(!text.contains('\u{1b}'));
-        assert!(text.contains("<private> was here"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn only_the_newest_session_gets_the_play_log() {
-        let dir = std::env::temp_dir().join(format!("vil-bench-older-{}", std::process::id()));
-        crate::job_log::write(
-            &dir,
-            "owner_x",
-            "Playing",
-            &["frame".into()],
-            &[],
-            true,
-            false,
+        assert_eq!(
+            v.classes[0].rows[0].version.as_deref(),
+            Some("0.1.16-beta.2")
         );
-        // An Update after the Play overwrites the job log, not the Play's.
-        crate::job_log::write(
-            &dir,
-            "owner_x",
-            "Updated",
-            &["pulled".into()],
-            &[],
-            false,
-            false,
-        );
-        assert!(log_ready(&dir, "owner_x", 100, Some(100)));
-        let path = save_log(&dir, "owner_x", 100, Some(100), &[]).unwrap();
-        let text = std::fs::read_to_string(path).unwrap();
-        assert!(text.contains("frame") && !text.contains("pulled"), "{text}");
-        // An older session's log was overwritten by a later Play.
-        assert!(!log_ready(&dir, "owner_x", 100, Some(200)));
-        assert!(save_log(&dir, "owner_x", 100, Some(200), &[]).is_err());
-        // A Play log written before the session started is not its log.
-        assert!(!log_ready(&dir, "owner_x", u64::MAX, Some(u64::MAX)));
-        assert!(!log_ready(&dir, "owner_x", 100, None));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

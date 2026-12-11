@@ -100,33 +100,20 @@
       },
       "share": {
         "title": "Partager cette session",
-        "intro": "Ouvre un nouveau ticket sur GitHub avec cette session déjà remplie. Rien n’est envoyé tant que vous n’appuyez pas sur Submit là-bas.",
-        "publicTitle": "Le ticket est public et lié à votre compte GitHub",
-        "publicBody": "Tout le monde peut le lire, avec votre nom GitHub à côté. Les résultats ne sont publiés qu’avec plusieurs joueurs, mais c’est une règle de fiabilité, pas d’anonymat.",
         "contains": "Ce qu’il contient",
         "items": {
-          "build": "Le projet et le commit du build ou l’empreinte du ZIP (un dépôt privé seulement sous forme de hachage)",
           "pc": "Votre carte graphique, votre processeur, la RAM et la mémoire vidéo en Go entiers, le système et sa version",
           "cfg": "Les réglages avec lesquels le lanceur a démarré le build",
           "fps": "Les chiffres de fréquence d’images et les tranches affichés dans le rapport",
           "run": "La durée de la session, sa fin, le pic de mémoire, ce que le build a signalé et les problèmes connus"
         },
-        "notIn": "Aucun nom, dossier, numéro de série ni sauvegarde. Les noms et dossiers de ce PC sont retirés avant tout affichage.",
         "payload": "Le texte exact",
         "hidden": "Masqué en mode Capture d’écran",
         "copy": "Copier",
-        "copied": "Copié",
-        "clipboardNote": "Ce texte est aussi copié dans le presse-papiers. Il est trop long pour le lien cette fois : collez-le dans le premier champ du formulaire.",
-        "log": "Enregistrer aussi mon journal pour le joindre",
-        "logHint": "Enregistre les 2 000 dernières lignes du journal de cette session, sans noms ni dossiers, pour que vous puissiez le glisser dans le ticket.",
-        "logOlder": "Seul le journal de la dernière session est conservé : chaque partie le remplace, celui de cette session n’existe donc plus.",
-        "logSaved": "Journal enregistré. Glissez-le dans le ticket :",
-        "open": "Ouvrir sur GitHub",
-        "opened": "Le formulaire du ticket est ouvert dans votre navigateur, et le texte est dans votre presse-papiers."
+        "copied": "Copié"
       },
       "prompt": {
         "title": "Partager cette session avec d’autres joueurs ?",
-        "body": "{name} : votre rapport est dans l’onglet Activité. Partager ouvre un ticket GitHub public que vous pouvez relire d’abord.",
         "never": "Ne plus demander",
         "neverDone": "Cela ne vous sera plus demandé. Partagez une session depuis son rapport."
       },

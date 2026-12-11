@@ -100,33 +100,20 @@
       },
       "share": {
         "title": "Compartilhar esta sessão",
-        "intro": "Abre uma nova issue no GitHub com esta sessão já preenchida. Nada é enviado até você clicar em Submit lá.",
-        "publicTitle": "A issue é pública e ligada à sua conta do GitHub",
-        "publicBody": "Qualquer pessoa pode lê-la, com o seu nome do GitHub ao lado. Os resultados precisam de vários jogadores antes de serem publicados, mas isso é uma regra de confiabilidade, não de anonimato.",
         "contains": "O que ela contém",
         "items": {
-          "build": "O projeto e o commit da build ou a impressão digital do ZIP (um repositório privado só como hash)",
           "pc": "Sua placa de vídeo, processador, RAM e memória de vídeo em GB inteiros, o sistema e a versão dele",
           "cfg": "As configurações com que o launcher iniciou a build",
           "fps": "Os números de FPS e as faixas mostrados no relatório",
           "run": "A duração da sessão, como terminou, o pico de memória, o que a build informou e os problemas conhecidos"
         },
-        "notIn": "Nada de nomes, pastas, números de série ou saves. Nomes e pastas deste PC são removidos antes de qualquer coisa aparecer.",
         "payload": "O texto exato",
         "hidden": "Oculto no modo Captura de tela",
         "copy": "Copiar",
-        "copied": "Copiado",
-        "clipboardNote": "Este texto também vai para a área de transferência. Desta vez ele é longo demais para o link, então cole-o no primeiro campo do formulário.",
-        "log": "Salvar também meu log para anexar",
-        "logHint": "Salva as últimas 2.000 linhas do log desta sessão, sem nomes nem pastas, para você arrastar até a issue.",
-        "logOlder": "Só o log da sessão mais recente é mantido: cada partida o substitui, então o log desta sessão não existe mais.",
-        "logSaved": "Log salvo. Arraste-o para a issue:",
-        "open": "Abrir no GitHub",
-        "opened": "O formulário da issue está aberto no navegador, e o texto está na área de transferência."
+        "copied": "Copiado"
       },
       "prompt": {
         "title": "Compartilhar esta sessão com outros jogadores?",
-        "body": "{name}: seu relatório está na aba Atividade. Compartilhar abre uma issue pública no GitHub que você pode revisar antes.",
         "never": "Não perguntar mais",
         "neverDone": "Você não será mais perguntado. Compartilhe qualquer sessão pelo relatório dela."
       },

@@ -100,33 +100,20 @@
       },
       "share": {
         "title": "Bu oturumu paylaş",
-        "intro": "GitHub’da bu oturumun bilgileriyle doldurulmuş yeni bir issue açar. Oradaki Submit düğmesine basana kadar hiçbir şey gönderilmez.",
-        "publicTitle": "Issue herkese açıktır ve GitHub hesabına bağlıdır",
-        "publicBody": "Herkes okuyabilir ve yanında GitHub adın görünür. Sonuçlar yayımlanmadan önce birkaç oyuncu gerekir, ama bu bir güvenilirlik kuralıdır, anonimlik değil.",
         "contains": "İçinde neler var",
         "items": {
-          "build": "Proje ve derlemenin commit’i ya da ZIP parmak izi (özel bir depo yalnızca hash olarak)",
           "pc": "Ekran kartın, işlemcin, tam GB cinsinden RAM ve video belleğin, sistem ve sürümü",
           "cfg": "Başlatıcının derlemeyi başlattığı ayarlar",
           "fps": "Raporda gösterilen kare hızı değerleri ve aralıkları",
           "run": "Oturum süresi, nasıl bittiği, en yüksek bellek kullanımı, derlemenin bildirdikleri ve bilinen sorunlar"
         },
-        "notIn": "Ad, klasör, seri numarası veya kayıt yok. Bu bilgisayardaki adlar ve klasörler, herhangi bir şey gösterilmeden önce kaldırılır.",
         "payload": "Tam metin",
         "hidden": "Ekran görüntüsü modunda gizli",
         "copy": "Kopyala",
-        "copied": "Kopyalandı",
-        "clipboardNote": "Bu metin panona da kopyalanır. Bu sefer bağlantı için fazla uzun, bu yüzden formun ilk alanına yapıştır.",
-        "log": "Eklemek için günlüğümü de kaydet",
-        "logHint": "Bu oturumun günlüğünün son 2.000 satırını, adlar ve klasörler kaldırılmış olarak kaydeder; böylece issue’ya sürükleyebilirsin.",
-        "logOlder": "Yalnızca en son oturumun günlüğü saklanır: her Oyna onu değiştirir, bu yüzden bu oturumun günlüğü artık yok.",
-        "logSaved": "Günlük kaydedildi. Issue’ya sürükle:",
-        "open": "GitHub’da aç",
-        "opened": "Issue formu tarayıcında açık ve metin panonda."
+        "copied": "Kopyalandı"
       },
       "prompt": {
         "title": "Bu oturum diğer oyuncularla paylaşılsın mı?",
-        "body": "{name}: raporun Etkinlik sekmesinde. Paylaşmak, önce okuyabileceğin herkese açık bir GitHub issue’su açar.",
         "never": "Bir daha sorma",
         "neverDone": "Bir daha sorulmayacak. Herhangi bir oturumu kendi raporundan paylaşabilirsin."
       },

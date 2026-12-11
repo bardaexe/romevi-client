@@ -236,20 +236,14 @@ pub(crate) enum Action {
         #[serde(default)]
         diagnostics_builds: Option<bool>,
     },
-    /// The community benchmark's issue for one recorded session (bench.rs): the payload and
-    /// the link. Nothing is sent; the window opens the link.
+    /// The community benchmark payload for one recorded session of a channel build (bench.rs),
+    /// to show before sharing. Nothing is sent: the window sends what it showed (main.rs
+    /// `bench_send`).
     BenchShare {
         repo: String,
         at: u64,
-        log: bool,
     },
-    /// Saves the session's Play log, scrubbed, to drag into the issue, and shows it. Only the
-    /// newest session (`at`) has one.
-    BenchSaveLog {
-        repo: String,
-        at: u64,
-    },
-    /// "Players with a card like yours" for a project, from the published aggregate.
+    /// "Players with a card like yours" for a channel, from the published aggregate.
     BenchCommunity {
         repo: String,
     },
@@ -1187,52 +1181,30 @@ impl App {
                 }
                 Value::Null
             }
-            Action::BenchShare { repo, at, log } => {
+            Action::BenchShare { repo, at } => {
                 let p = self.project(&repo)?;
-                let sessions = self.saved.play_stats.sessions(&project_key(&p.repo));
-                let newest_at = sessions.last().map(|r| r.at);
-                let record = sessions
+                let channel = crate::romevi::channels::of(&p.repo)
+                    .ok_or(msg_str!("Only ROME VI channel builds can be shared."))?;
+                let record = self
+                    .saved
+                    .play_stats
+                    .sessions(&project_key(&p.repo))
                     .into_iter()
                     .find(|r| r.at == at)
                     .ok_or(msg_str!("That session is no longer recorded."))?;
-                // Only the newest session's log is kept (each Play overwrites it).
-                let log_ready =
-                    crate::bench::log_ready(&workspace(), &slug(&p.repo), at, newest_at);
-                let log = log && log_ready;
                 let (session, pc) = crate::bench::from_record(&record).ok_or(msg_str!(
                     "This session's build was not recorded, so it cannot be shared."
                 ))?;
-                let key = crate::bench::project_key(&p.repo, !p.custom);
-                let payload = crate::bench::payload(&session, &pc, &key, log, &self.private_text());
-                // The same rules the benchmark's Action applies: a payload it would refuse
-                // is not offered (a measurement bug, not the player's doing).
+                let payload = crate::bench::payload(&session, &pc, channel, &self.private_text());
+                // The portal's own rules: a payload it would refuse is not offered (a
+                // measurement bug, not the player's doing).
                 let text = serde_json::to_string(&payload).map_err(|error| error.to_string())?;
                 if let Err(refusal) = crate::bench::validate_text(&text) {
                     let reason = refusal.detail;
                     return Err(msg!("This session can't be shared: {reason}."));
                 }
-                let mut share = crate::bench::share(&payload);
-                share.log_ready = log_ready;
-                serde_json::to_value(share).map_err(|error| error.to_string())?
-            }
-            Action::BenchSaveLog { repo, at } => {
-                let p = self.project(&repo)?;
-                let newest_at = self
-                    .saved
-                    .play_stats
-                    .sessions(&project_key(&p.repo))
-                    .last()
-                    .map(|r| r.at);
-                let path = crate::bench::save_log(
-                    &workspace(),
-                    &slug(&p.repo),
-                    at,
-                    newest_at,
-                    &self.private_text(),
-                )?;
-                // Shown in the file manager, ready to drag into the issue.
-                let _ = reveal(&path);
-                Value::String(path.display().to_string())
+                serde_json::to_value(crate::bench::preview(&payload))
+                    .map_err(|error| error.to_string())?
             }
             Action::BenchCommunity { repo } => {
                 let p = self.project(&repo)?;
@@ -1256,9 +1228,10 @@ impl App {
                     crate::bench::aggregate(&workspace().join("bench"), move || {
                         ctx.request_repaint()
                     });
+                let channel = crate::romevi::channels::of(&p.repo).map_or("", |c| c.id());
                 let mut view = crate::bench::community(
                     aggregate.as_deref(),
-                    &crate::bench::project_key(&p.repo, !p.custom),
+                    channel,
                     build.as_deref(),
                     gpu.as_deref(),
                     &wanted,

@@ -219,13 +219,13 @@ export function CommunityDetails({ c }: { c: Community }) {
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 {shown.rows.map((r) => (
                   <span key={r.build} className="whitespace-nowrap">
-                    <span className="font-mono text-fg-2">{buildShort(r.build)}</span>
+                    <span className="font-mono text-fg-2">{r.version ?? buildShort(r.build)}</span>
                     {r.yours && <span className="text-accent-fg"> ({t("bench.community.yourBuild")})</span>}
                   </span>
                 ))}
               </p>
             </div>
-            {!main.yours && hasNumbers && <p className="leading-relaxed">{t("bench.community.notYourBuild", { build: buildShort(main.build) ?? "" })}</p>}
+            {!main.yours && hasNumbers && <p className="leading-relaxed">{t("bench.community.notYourBuild", { build: main.version ?? buildShort(main.build) ?? "" })}</p>}
             {withData.length >= 2 && <BuildVsBuild rows={withData} />}
           </>
         )}
@@ -264,7 +264,7 @@ function BuildVsBuild({ rows }: { rows: BenchBucket[] }) {
         <tbody className="divide-y divide-line">
           {rows.map((r) => (
             <tr key={r.build} className={r.yours ? "text-fg" : "text-fg-2"}>
-              <td className="py-1 font-mono">{buildShort(r.build)}</td>
+              <td className="py-1 font-mono">{r.version ?? buildShort(r.build)}</td>
               <td className="py-1 text-right tabular-nums">{formatNumber(r.n)}</td>
               <td className="py-1 text-right tabular-nums">{r.fps ? num1(r.fps.med) : "–"}</td>
               <td className="py-1 text-right tabular-nums">{r.fps ? num1(r.fps.p1) : "–"}</td>

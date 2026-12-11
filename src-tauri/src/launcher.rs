@@ -10731,6 +10731,18 @@ fn archive_hash_file(repo: &str) -> PathBuf {
     target_dir(repo).join("archive-sha256.txt")
 }
 
+/// The version a channel install recorded for its build (the feed's `version`), next to the
+/// archive's hash. Installing from a channel writes it.
+pub(crate) fn build_version_file(repo: &str) -> PathBuf {
+    target_dir(repo).join("build-version.txt")
+}
+
+fn build_version(p: &Project) -> Option<String> {
+    let text = std::fs::read_to_string(build_version_file(&p.repo)).ok()?;
+    let version = text.trim();
+    (!version.is_empty() && version.len() <= 64).then(|| version.to_owned())
+}
+
 /// The build `p` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
 fn build_identity(p: &Project) -> Option<String> {
     let built = std::fs::read_to_string(built_file(&p.repo)).ok();
@@ -10812,6 +10824,7 @@ fn finish_session(
         through_runner: j.through_runner,
         record: crate::session_record::SessionRecord {
             b: build_identity(p),
+            bv: build_version(p),
             run,
             cfg,
             tel,

@@ -202,7 +202,7 @@ export interface SystemInfo {
 
 /**
  * One Play, measured (src-tauri/src/session_record.rs). The keys are the community benchmark's
- * ("bench-v1"); null means not known.
+ * ("bench-v2"); null means not known.
  */
 export interface SessionRecord {
   /** When the Play started, in seconds since 1970 (local only). */
@@ -426,7 +426,7 @@ export interface Snapshot {
   /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
   languages: LanguageInfo[]
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean }
+  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The build has a Discord application ID (src-tauri/src/brand.rs): the Discord setting shows. */ discord: boolean; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -1059,8 +1059,7 @@ export type Action =
   | { type: "export_language_template"; path: string; window: unknown }
   | { type: "language_window"; tag: string }
   | { type: "set_system_languages"; languages: string[] }
-  | { type: "bench_share"; repo: string; at: number; log: boolean }
-  | { type: "bench_save_log"; repo: string; at: number }
+  | { type: "bench_share"; repo: string; at: number }
   | { type: "bench_community"; repo: string }
   | { type: "set_never_ask_share"; value: boolean }
   | { type: "set_discord_presence"; value: boolean }
@@ -1094,20 +1093,35 @@ export interface ProjectVersions {
 
 // --- Community benchmark (src-tauri/src/bench.rs, src-tauri/src/session_record.rs) ---
 
-/** The share dialog's issue: the payload and the link (bench.rs `Share`). */
-export interface BenchShare {
-  title: string
+/** The ROME VI account the launcher is signed in with (romevi/account.rs `Account`). */
+export interface Account {
+  username: string
+  nickname: string
+  roles: string[]
+  /** A confirmed email or a linked Google, Discord or Steam account: needed to share sessions. */
+  trusted: boolean
+}
+
+/** What the share dialog shows before anything is sent (bench.rs `Preview`). */
+export interface BenchPreview {
+  /** Exactly what is sent, on one line. */
   payload: string
+  /** The same, indented, for reading. */
   pretty: string
-  url: string
-  /** The link carries the payload; false: the form asks for the clipboard's. */
-  in_link: boolean
-  /** Whether this session's log can be saved to attach: only the newest session's is kept. */
-  log_ready: boolean
+}
+
+/** The portal's answer to a shared session (bench.rs `Sent`). */
+export interface BenchSent {
+  /** The row it counts in, with that row's level. */
+  row: { channel: string; build: string; gpu: string; n: number; pcs: number; level: "none" | "early" | "full" } | null
+  /** A session shared earlier for the same build and setup was replaced. */
+  replaced: boolean
 }
 
 export interface BenchBucket {
   build: string
+  /** The build's version, when the aggregate knows it. */
+  version: string | null
   yours: boolean
   cfg: { rt: boolean | null; up: string | null; fg: boolean | null; run: string | null; os: string | null }
   gpu: string

@@ -100,33 +100,20 @@
       },
       "share": {
         "title": "Compartir esta sesión",
-        "intro": "Abre una nueva incidencia en GitHub con esta sesión ya rellenada. No se envía nada hasta que pulses Submit allí.",
-        "publicTitle": "La incidencia es pública y está ligada a tu cuenta de GitHub",
-        "publicBody": "Cualquiera puede leerla, con tu nombre de GitHub al lado. Los resultados necesitan varios jugadores antes de publicarse, pero es una regla de fiabilidad, no de anonimato.",
         "contains": "Qué contiene",
         "items": {
-          "build": "El proyecto y el commit de la build o la huella del ZIP (un repositorio privado solo como hash)",
           "pc": "Tu tarjeta gráfica, procesador, RAM y memoria de vídeo en GB enteros, el sistema y su versión",
           "cfg": "Los ajustes con los que el launcher inició la build",
           "fps": "Las cifras de FPS y las franjas que muestra el informe",
           "run": "La duración de la sesión, cómo terminó, el pico de memoria, lo que informó la build y los problemas conocidos"
         },
-        "notIn": "Ni nombres, ni carpetas, ni números de serie, ni partidas guardadas. Los nombres y carpetas de este PC se quitan antes de mostrar nada.",
         "payload": "El texto exacto",
         "hidden": "Oculto en el modo Captura de pantalla",
         "copy": "Copiar",
-        "copied": "Copiado",
-        "clipboardNote": "Este texto también se copia al portapapeles. Esta vez es demasiado largo para el enlace: pégalo en el primer campo del formulario.",
-        "log": "Guardar también mi registro para adjuntarlo",
-        "logHint": "Guarda las últimas 2000 líneas del registro de esta sesión, sin nombres ni carpetas, para que lo arrastres a la incidencia.",
-        "logOlder": "Solo se guarda el registro de la sesión más reciente: cada partida lo reemplaza, así que el de esta sesión ya no está.",
-        "logSaved": "Registro guardado. Arrástralo a la incidencia:",
-        "open": "Abrir en GitHub",
-        "opened": "El formulario de la incidencia está abierto en tu navegador y el texto está en tu portapapeles."
+        "copied": "Copiado"
       },
       "prompt": {
         "title": "¿Compartir esta sesión con otros jugadores?",
-        "body": "{name}: tu informe está en la pestaña Actividad. Compartir abre una incidencia pública en GitHub que puedes revisar antes.",
         "never": "No volver a preguntar",
         "neverDone": "No se te volverá a preguntar. Comparte cualquier sesión desde su informe."
       },
