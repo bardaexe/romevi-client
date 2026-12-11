@@ -17,7 +17,7 @@ import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
-import { adoptPicked, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
+import { adoptPicked, besideInstall, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
 import { NoticeDialog } from "./notice-dialog"
 import { chooseXboxFolder, SaveBackupsDialog, SaveImportDialog } from "./save-import"
 import { SaveSlotsDialog, SaveTransferDialog } from "./save-transfer"
@@ -61,6 +61,12 @@ function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: strin
     if (!open) setFound(emptyFound())
   }, [open, folder])
   useScanOnOpen(open, folder, setFound)
+  // On this PC with no folder yet: look first beside the launcher's own install folder, where the
+  // player keeps builds when they chose that folder themselves.
+  const home = useStore((s) => besideInstall(s.snap?.settings.workspace, s.snap?.settings.install_dir_custom))
+  useEffect(() => {
+    if (open && mode === "found" && home && !found.folder && !found.scanning) void scanFolder(home, setFound)
+  }, [open, mode, home, found.folder, found.scanning])
   const chooseFolder = async () => {
     const path = await pickFolder(t("dialogs.found.pick"))
     if (path) void scanFolder(path, setFound)

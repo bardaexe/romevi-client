@@ -19,10 +19,11 @@ import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
-import { openLink, pickFile, pickFolder } from "@/lib/api"
+import { act, openLink, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { validProxy } from "@/lib/proxy"
 import { run, useStore } from "@/lib/store"
+import type { FoundBuild } from "@/lib/types"
 import type { StorageView } from "@/lib/types"
 import { type SectionId, useCurrentSection } from "./sections"
 
@@ -251,7 +252,7 @@ export function SettingsView() {
       <>
         <Group>
           <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>
-            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }) }}>{t("common.change")}</Button>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }).then(() => offerFound(d)) }}>{t("common.change")}</Button>
             {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_install_dir" })}>{t("settings.storage.useDefault")}</Button>}
           </Row>
           <Row label={t("settings.storage.cacheFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.cache_dir}</span><br />{t("settings.storage.cacheHint")}</>}>
@@ -443,4 +444,17 @@ function FilesStatus() {
       <Trans k="settings.gameFiles.missing" values={{ files: f.missing.join(", ") }} tags={{ files: (list) => <span className="font-mono text-caption text-fg-2">{list}</span> }} />
     </span>
   )
+}
+
+/**
+ * After the player chooses an install folder: builds already in that folder (their checkouts and
+ * releases beside the launcher's own) are offered at once in Add a build › On this PC.
+ */
+async function offerFound(folder: string) {
+  try {
+    const found = await act<FoundBuild[]>({ type: "find_builds", folder })
+    if (found.some((f) => !f.skip)) useStore.getState().open({ kind: "import", folder })
+  } catch {
+    // Nothing to offer: the folder can't be read, or holds no build.
+  }
 }

@@ -102,6 +102,21 @@ function FoundRow({ build: f, picked, failed, onToggle }: { build: FoundBuild; p
   )
 }
 
+/**
+ * The folder that holds the launcher's own install folder, when the player chose it: that is where
+ * they keep builds (D:\\Downloads for D:\\Downloads\\VILauncher). Null for the default folder in
+ * AppData, which holds no builds.
+ */
+export function besideInstall(workspace: string | undefined, custom: boolean | undefined): string | null {
+  if (!workspace || !custom) return null
+  const trimmed = workspace.replace(/[\\/]+$/, "")
+  const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"))
+  if (cut <= 0) return null
+  const parent = trimmed.slice(0, cut)
+  // A drive's root keeps its separator (D:\\).
+  return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent
+}
+
 /** Opens the scan at once when the dialog was opened on a folder (`open({ kind: "import", folder })`). */
 export function useScanOnOpen(open: boolean, folder: string | undefined, set: (f: (s: FoundState) => FoundState) => void) {
   useEffect(() => {
