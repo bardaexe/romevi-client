@@ -42,15 +42,18 @@ pub(crate) const PROFILE_FILE: &str = "launcher-profile.json";
 
 // --- Runtimes -------------------------------------------------------------------------------
 
-/// The runtime a build is, as the contract names it: `cnf-larp`, `darner`, `revictory` or
-/// `victory`.
+/// The runtime a build is, as the contract names it: `cnf-larp`, `darner`, `revictory`,
+/// `vodka` or `victory`. VODKA is a larp fork with its own loader (`vicemods/vodka`), so it is
+/// told apart from larp by its program's name before larp's checks.
 pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
     let stem = program
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if crate::launch_profile::for_program(program).is_some_and(|p| p.id == "larp")
+    if stem == "vodka" || stem == "vodka-launcher" {
+        "vodka"
+    } else if crate::launch_profile::for_program(program).is_some_and(|p| p.id == "larp")
         || stem == "larp"
         || stem == "larp-nerr"
     {
@@ -66,13 +69,14 @@ pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
 
 /// Whether a Vice Mods VI loader starts this runtime (vm6-mod's `mod-loaders/`).
 pub(crate) fn has_loader(runtime: &str) -> bool {
-    matches!(runtime, "cnf-larp" | "darner" | "revictory")
+    matches!(runtime, "cnf-larp" | "darner" | "revictory" | "vodka")
 }
 
 /// The runtime's name in the window ("Not for Darner").
 pub(crate) fn runtime_name(runtime: &str) -> &'static str {
     match runtime {
         "cnf-larp" => "larp",
+        "vodka" => "VODKA",
         "darner" => "Darner",
         "revictory" => "ReVIctory",
         _ => "VIctory",
@@ -712,6 +716,12 @@ mod tests {
             "victory"
         );
         assert!(has_loader("cnf-larp") && !has_loader("victory"));
+        // VODKA reads LARP_DATA_DIR like larp, but has its own loader.
+        assert_eq!(
+            runtime_of("skuza-oss/vodka", Path::new("D:/t/vodka/vodka.exe")),
+            "vodka"
+        );
+        assert!(has_loader("vodka"));
     }
 
     #[test]
