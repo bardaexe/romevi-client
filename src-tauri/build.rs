@@ -9,6 +9,8 @@ mod i18n_scan;
 fn main() {
     pad_bridge();
     english_messages();
+    // The exe's icon (icons/icon.ico) is embedded by tauri_build: a new icon needs a new build.
+    println!("cargo:rerun-if-changed={}", Path::new(env!("CARGO_MANIFEST_DIR")).join("icons").display());
     tauri_build::build()
 }
 
