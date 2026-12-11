@@ -126,7 +126,7 @@ fn source_json(source: &Source, saves: &Path) -> Value {
     })
 }
 
-/// The saves other launchers keep (larp, Darner, larp forks), or the ones in a folder the
+/// The saves other launchers keep (larp, larp forks), or the ones in a folder the
 /// player picked (Ignition's, or any other). Only read.
 pub(super) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");

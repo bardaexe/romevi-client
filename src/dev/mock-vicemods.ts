@@ -38,7 +38,7 @@ const PRESET_MODS: Record<string, ViceModsBuild["mods"]> = {
     { ref: "garage-vi/expanded-vehicle-pack", name: "Expanded Vehicle Pack", version: "1.8.0", on: true, works: true },
     { ref: "vicemods/better-traffic", name: "Better Traffic", version: "0.4.1", on: true, works: true },
     { ref: "vicemods/handling-tweaks", name: "Handling Tweaks", version: "2.0.0", on: true, works: true },
-    { ref: "darner-mods/radio-plus", name: "Radio Plus", version: "0.3.0", on: false, works: false },
+    { ref: "community-mods/radio-plus", name: "Radio Plus", version: "0.3.0", on: false, works: false },
   ],
   p2: [
     { ref: "vicemods/speedometer", name: "Speedometer", version: "0.1.0", on: true, works: true },

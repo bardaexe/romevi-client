@@ -48,7 +48,6 @@ export function mockTransferScan(folder?: string): { sources: SaveSource[] } {
   return {
     sources: [
       { path: "C:\\Users\\player\\AppData\\Local\\larp\\data\\7952987A", kind: "larp", name: "", saves: 3, newest: now() - 86_400, bytes: 5_206_016, replaces: 1, storage: true },
-      { path: "C:\\Users\\player\\AppData\\Local\\darner\\data\\7952987A", kind: "darner", name: "", saves: 1, newest: now() - 86_400 * 6, bytes: 1_712_128, replaces: 0, storage: false },
     ],
   }
 }

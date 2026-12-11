@@ -28,7 +28,7 @@ function doneToast(title: string, repo: string, backup: string | null, t: Return
 }
 
 /**
- * The saves other launchers keep (larp on its own, Darner, larp forks), or the ones in a folder
+ * The saves other launchers keep (larp on its own, larp forks), or the ones in a folder
  * the player picks (Ignition's), to copy into this build's save. Adapted from Ignition's
  * Transfer saves (SavesPage.cs).
  */

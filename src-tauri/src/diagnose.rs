@@ -1458,12 +1458,6 @@ pub(crate) enum CommitFix {
     /// VIctory-NVIDIA through its own `victory play`: Series S, and two pipeline workers
     /// (`VICTORY_PIPELINE_WORKERS=2`) instead of up to eight.
     VictoryNvidia,
-    /// Darner (`darner.exe`): Series S, and `VICTORY_PIPELINE_WORKERS=2`, which Darner reads as
-    /// `DARNER_PIPELINE_WORKERS` (JustNowaa/JustCity `crates/darner-core/src/renamed.rs`) in
-    /// place of three quarters of the processor's threads
-    /// (`crates/darner-gpu/src/pipeline/make.rs`, `worker_count_for`). A console saved in its
-    /// F1 menu still wins over Series S.
-    Darner,
     /// Series S only: larp's launch profile passes only `LARP_` switches, and ReVIctory or a
     /// wrapper started with `run --game-dir` read none of the memory saver's.
     SeriesS,
@@ -1656,8 +1650,8 @@ fn from_log_ids_in<S: AsRef<str>>(
     // it, and a later allocation is refused (`XMemVirtualAlloc refused`, a 0x80000003 stop) or
     // its commit fails (`committing virtual memory failed`, a C++ exception 0xe06d7363). Series
     // S, or DLSS off, leaves room. Told apart from the start by frames having been shown.
-    // Other forks (Darner) log the same lines, and the log does not say which project ran, so
-    // the text names no project.
+    // Other forks log the same lines, and the log does not say which project ran, so the text
+    // names no project.
     let xmem = lines.iter().any(|line| title_window_refused(line.as_ref()));
     if xmem {
         let playing = has(&["frame presented", "victory_gpu::frame_times"]);
@@ -1817,12 +1811,6 @@ fn from_log_ids_in<S: AsRef<str>>(
                 msg_str!("Fix and verify turns on Series S and the 8 GB graphics card fix (smaller textures, grey in place of missing ones). The launcher's render scale does not reach VIctory-NVIDIA started through its own play."),
                 Some(FIX_GRAPHICS_DEVICE),
             ),
-            // Darner reads no render scale, texture drop or null colour switch under either name
-            // (JustNowaa/JustCity, `DARNER_` names in its crates).
-            CommitFix::Darner => (
-                msg_str!("Fix and verify turns on Series S, which asks the card for less memory; a console saved in Darner's F1 menu still wins over it. Darner reads neither the launcher's render scale nor the 8 GB graphics card fix."),
-                Some(FIX_GRAPHICS_DEVICE),
-            ),
             // larp's guide for 0x887A0005: "AMD / Low VRAM: Use series-s.cmd, lower
             // stream_budget, delete Larp\cache" (larpcity/larp,
             // docs/troubleshooting-and-crashes.md, section 1). Its profile passes only `LARP_`
@@ -1873,7 +1861,6 @@ fn from_log_ids_in<S: AsRef<str>>(
                 msg_str!("Windows ran short of memory for the game (RAM and page file)."),
                 match context.commit_fix {
                     CommitFix::VictoryNvidia => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on VIctory-NVIDIA started through its own play prepares two shaders at a time instead of up to eight. It leaves the render scale and output as they are: those are for the card's memory."),
-                    CommitFix::Darner => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which on Darner prepares two shaders at a time instead of as many as three quarters of the processor's threads. It leaves the render scale and output as they are: those are for the card's memory. A console saved in Darner's F1 menu still wins over Series S."),
                     CommitFix::SeriesS => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S, which asks Windows for less memory; the memory saver does not reach this build. It leaves the render scale and output as they are: those are for the card's memory."),
                     CommitFix::Nothing => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. No launcher setting changes how this build uses memory, so Fix and verify has nothing to repair here."),
                     CommitFix::Run => msg_str!("The game asked Windows for more memory than RAM and the page file left, so shader pipelines were refused and their draws went missing. Close other programs, and let Windows manage the page file size (System, About, Advanced system settings, Performance, Virtual memory), then restart. Fix and verify turns on Series S and the memory saver, which ask Windows for less memory. It leaves the render scale and output as they are: those are for the card's memory."),
@@ -2705,8 +2692,8 @@ mod tests {
 
     #[test]
     fn the_commit_memory_finding_names_victory_nvidia_only_on_its_own_play() {
-        // #378: Darner was told what the memory saver does on VIctory-NVIDIA; #387 is that
-        // build started through `victory play`, where the sentence holds.
+        // #378: another build was told what the memory saver does on VIctory-NVIDIA; #387 is
+        // that build started through `victory play`, where the sentence holds.
         let lines = vec![
             r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
             r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
@@ -2737,7 +2724,7 @@ mod tests {
 
     #[test]
     fn the_commit_memory_finding_says_what_each_runtime_gets() {
-        // #444: JustCity (Darner) was told about VIctory-NVIDIA's "up to eight" workers.
+        // #444: another build was told about VIctory-NVIDIA's "up to eight" workers.
         let lines = vec![
             r#"WARN victory_gpu::memguard: memory guard: a compile is put off (it is made again later; the process goes on) what="c0ffd16bf5bacb43" so_far=1024 free_physical_mb=1664 free_commit_mb=1765 reason="the commit left would fall under its floor""#.to_string(),
             r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.to_string(),
@@ -2759,7 +2746,6 @@ mod tests {
         for reach in [
             CommitFix::Run,
             CommitFix::VictoryNvidia,
-            CommitFix::Darner,
             CommitFix::SeriesS,
             CommitFix::Nothing,
         ] {
@@ -2776,18 +2762,7 @@ mod tests {
                 "{reach:?}: {}",
                 found.detail
             );
-            assert_eq!(
-                found.detail.contains("Darner"),
-                reach == CommitFix::Darner,
-                "{reach:?}: {}",
-                found.detail
-            );
         }
-        let darner = commit(CommitFix::Darner);
-        assert!(darner.detail.contains("two shaders at a time"));
-        assert!(!darner.detail.contains("up to eight"), "{}", darner.detail);
-        assert!(darner.detail.contains("F1 menu still wins over Series S"));
-        assert_eq!(darner.fix, Some(FIX_COMMIT_MEMORY));
         // larp, ReVIctory: Series S only, never the memory saver's effect.
         let series_s = commit(CommitFix::SeriesS);
         assert!(series_s
@@ -2804,7 +2779,7 @@ mod tests {
 
     #[test]
     fn the_title_memory_finding_names_no_project() {
-        // Darner logs the same refusal; it was told about "this release of VIctory-NVIDIA".
+        // Other forks log the same refusal; one was told about "this release of VIctory-NVIDIA".
         let refused = "WARN victory_hle::modules::xmem: XMemVirtualAlloc refused size=6538919936 kind=0x42000 flags=0x23 error=Not enough memory resources are available to process this command. (os error 8)";
         let start = vec![refused.to_string()];
         let playing = vec![
@@ -3056,7 +3031,6 @@ mod tests {
         for (reach, larp) in [
             (CommitFix::Run, false),
             (CommitFix::VictoryNvidia, false),
-            (CommitFix::Darner, false),
             (CommitFix::SeriesS, true),
             (CommitFix::SeriesS, false),
             (CommitFix::Nothing, false),
@@ -3095,9 +3069,6 @@ mod tests {
         assert!(device(CommitFix::VictoryNvidia, false)
             .detail
             .contains("8 GB graphics card fix"));
-        assert!(device(CommitFix::Darner, false)
-            .detail
-            .contains("F1 menu still wins"));
         // The driver page is Fix and verify's, never Play's: it is heavy, and says so.
         let driver = from_log_ids_in(&lines, LogContext::default())
             .into_iter()

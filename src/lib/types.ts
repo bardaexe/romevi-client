@@ -126,7 +126,7 @@ export interface ViceModsBuild {
   name: string
   /** Its id in vicemods.json. */
   id: string
-  /** Its runtime's name (larp, Darner, ReVIctory, VIctory). */
+  /** Its runtime's name (larp, ReVIctory, VODKA, VIctory). */
   runtime: string
   /** A Vice Mods VI loader starts it; otherwise mods aren't available for it yet. */
   loader: boolean
@@ -636,7 +636,7 @@ export interface SaveBackup {
 export interface SaveSource {
   /** Its title folder (`…952987A`), sent back to import from it. */
   path: string
-  kind: "larp" | "larp_env" | "darner" | "ignition" | "fork" | "folder"
+  kind: "larp" | "larp_env" | "ignition" | "fork" | "folder"
   /** The folder's own name, for a larp fork or a picked folder. */
   name: string
   saves: number

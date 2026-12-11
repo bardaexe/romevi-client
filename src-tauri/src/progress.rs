@@ -1,7 +1,7 @@
 //! How far a long job is: its tools' output lines read into a phase and a count, for the
 //! window's bar ("Building · 120 of 340"). Git's and Cargo's progress, and the shader and
 //! pipeline lines the VIctory forks print while they warm up (VIctory, cool_fox, DexNom,
-//! Darner, larp, Kelvaroq: larp prints VIctory's own lines).
+//! larp, Kelvaroq and others: larp prints VIctory's own lines).
 //!
 //! The lines a tool redraws in place (`\r` without `\n`: git's "Receiving objects: 42%", Cargo's
 //! "Building [==>  ] 120/340") are read for the count only and never reach the log.
@@ -31,7 +31,7 @@ pub enum Phase {
     Translating,
     /// Pipelines made ahead into the driver's cache.
     Pipelines,
-    /// Pipelines stored for loading (Darner's pipeline library).
+    /// Pipelines stored for loading (a fork's pipeline library).
     Storing,
 }
 
@@ -168,7 +168,7 @@ fn shaders(t: &str, untrimmed: &str) -> Option<Update> {
     if let Some(m) = pattern!(r"^(\d+) shaders in the cache, \d+ s$").captures(t) {
         return Some(Update::count(p, num(&m[1]), None));
     }
-    // ... and at the end "N shaders in the cache, B do not translate, S s" (Darner's too).
+    // ... and at the end "N shaders in the cache, B do not translate, S s" (other forks' too).
     if let Some(m) =
         pattern!(r"^(\d+) shaders in the cache, (\d+) do not translate, \d+ s$").captures(t)
     {
@@ -178,7 +178,7 @@ fn shaders(t: &str, untrimmed: &str) -> Option<Update> {
             ..Update::count(p, num(&m[1]), None)
         });
     }
-    // Darner: "S shaders in the cache, file F of T (33 %, 41 % of bytes), 173 s".
+    // A fork's preload: "S shaders in the cache, file F of T (33 %, 41 % of bytes), 173 s".
     if let Some(m) = pattern!(r"^\d+ shaders in the cache, file (\d+) of (\d+)\b").captures(t) {
         return Some(Update::count(p, num(&m[1]), Some(num(&m[2]))));
     }
@@ -196,7 +196,7 @@ fn shaders(t: &str, untrimmed: &str) -> Option<Update> {
     None
 }
 
-/// Pipelines made ahead (`warm --used`, `warm`, Darner's `preload`, Kelvaroq's `precompile`).
+/// Pipelines made ahead (`warm --used`, `warm`, a fork's `preload`, Kelvaroq's `precompile`).
 fn pipelines(t: &str) -> Option<Update> {
     let (p, store) = (Phase::Pipelines, Phase::Storing);
     // "9000 pipelines known, 7000 made before (last run), 4 bad; 1996 to make, 16 processes"
@@ -205,7 +205,7 @@ fn pipelines(t: &str) -> Option<Update> {
     {
         return Some(Update::count(p, 0, Some(num(&m[1]))));
     }
-    // Darner: "into the pipeline library: 5595 pipelines (...)", "1000 of 5595 in the library, 12 s"
+    // A fork's preload: "into the pipeline library: 5595 pipelines (...)", "1000 of 5595 in the library, 12 s"
     if let Some(m) = pattern!(
         r"^(?:into the pipeline library: |host pipeline library: making )(\d+) pipelines\b"
     )
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn darner_preload() {
+    fn a_forks_preload() {
         assert_eq!(
             seen(&["25000 shaders in the cache, file 812 of 2410 (33 %, 41 % of bytes), 173 s"]),
             at(Phase::Translating, 812, Some(2410), 0)

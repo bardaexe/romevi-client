@@ -9305,7 +9305,8 @@ fn starts_native(exe: &Path, l: &Launch) -> bool {
 }
 
 /// What Fix and verify's commit fix (Series S and the memory saver) reaches when [`play`] starts
-/// `p`, so the advice after a crash names only that (#444): Darner was told about VIctory-NVIDIA.
+/// `p`, so the advice after a crash names only that (#444): another build was told about
+/// VIctory-NVIDIA.
 fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
     if p.runs_standalone() {
         match standalone_start(p, l) {
@@ -9351,8 +9352,6 @@ fn commit_fix_for(
     }
     match crate::vicemods_bridge::runtime_of(repo, exe) {
         "cnf-larp" => diagnose::CommitFix::SeriesS,
-        // Through `play` or `run`, it is given the two pipeline workers ([`run_memory_switches`]).
-        "darner" => diagnose::CommitFix::Darner,
         // ReVIctory reads `VICTORY_PIPELINE_WORKERS` but none of the memory saver's switches,
         // and Vesper only its own `VESPER_` ones (monte-alt/vesper README): both get Series S.
         "revictory" => diagnose::CommitFix::SeriesS,
@@ -9368,15 +9367,6 @@ fn the_commit_fix_is_told_per_runtime() {
     let reach = |repo: &str, exe: &str, profile: bool, native: bool| {
         commit_fix_for(repo, Path::new(exe), profile, || native)
     };
-    // #444: JustCity is Darner, through its own `play` or through `run`.
-    assert_eq!(
-        reach("JustNowaa/JustCity", "C:/t/darner.exe", false, true),
-        CommitFix::Darner
-    );
-    assert_eq!(
-        reach("JustNowaa/JustCity", "C:/t/darner.exe", false, false),
-        CommitFix::Darner
-    );
     assert_eq!(
         reach("x/VIctory-NVIDIA", "C:/t/victory.exe", false, true),
         CommitFix::VictoryNvidia
@@ -9397,56 +9387,6 @@ fn the_commit_fix_is_told_per_runtime() {
         reach("monte-alt/vesper", "C:/t/vesper.exe", false, false),
         CommitFix::SeriesS
     );
-}
-
-/// The memory saver's switches a `run` start of `exe` is given beside its Launch options lines:
-/// Darner's pipeline workers, as its own `play` is given them ([`native_memory_switches`]).
-/// Darner reads each `VICTORY_` name as its `DARNER_` one (JustNowaa/JustCity
-/// `crates/darner-core/src/renamed.rs`), and `DARNER_PIPELINE_WORKERS` sets how many workers
-/// make pipelines (`crates/darner-gpu/src/pipeline/make.rs`); its `docs/rig-launcher.md` lowers
-/// them to 2 when Windows' commit runs short. Other builds: none.
-fn run_memory_switches(
-    repo: &str,
-    exe: &Path,
-    memory: MemorySaver,
-) -> &'static [(&'static str, &'static str)] {
-    if crate::vicemods_bridge::runtime_of(repo, exe) == "darner" {
-        native_memory_switches(memory)
-    } else {
-        &[]
-    }
-}
-
-#[test]
-fn darner_started_with_run_gets_the_pipeline_workers() {
-    let darner = Path::new("C:/t/darner.exe");
-    assert_eq!(
-        run_memory_switches("JustNowaa/JustCity", darner, MemorySaver::Light),
-        [("VICTORY_PIPELINE_WORKERS", "2")]
-    );
-    assert!(run_memory_switches("JustNowaa/JustCity", darner, MemorySaver::Normal).is_empty());
-    assert!(run_memory_switches(
-        "x/VIctory-LITE",
-        Path::new("C:/t/victory.exe"),
-        MemorySaver::Light
-    )
-    .is_empty());
-    // A player's own line wins: Launch options are set after these.
-    let root = std::env::temp_dir();
-    let mut launch = test_launch(root.clone());
-    launch.graphics.memory = MemorySaver::Light;
-    launch.extra = "VICTORY_PIPELINE_WORKERS=4".into();
-    let mut command = Command::new(darner);
-    for (key, value) in run_memory_switches("JustNowaa/JustCity", darner, launch.graphics.memory) {
-        command.env(key, value);
-    }
-    victory_env(&mut command, &test_project(), &launch);
-    let workers = command
-        .get_envs()
-        .find(|(key, _)| *key == "VICTORY_PIPELINE_WORKERS")
-        .and_then(|(_, value)| value)
-        .map(|value| value.to_string_lossy().into_owned());
-    assert_eq!(workers.as_deref(), Some("4"));
 }
 
 /// The switches a start sends, as the checks read them: the player's and the fixes' lines,
@@ -9881,7 +9821,7 @@ fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCl
 
 /// Whether Play of `p` asks which save to start from: a game build, and a standalone one
 /// that is started the VIctory way, with the launcher's saves (a renamed fork, or a program
-/// with VIctory's `run` command: CNF's larp, Darner; #413). `program_args` are the player's own
+/// with VIctory's `run` command, such as larp; #413). `program_args` are the player's own
 /// arguments for the program.
 fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
     if !p.runs_standalone() {
@@ -10165,10 +10105,6 @@ fn play(
         }
         // The player's own: more `run` flags, and after `--` the game's.
         command.args(&l.args);
-        // Before the Launch options lines, which win (victory_env).
-        for (key, value) in run_memory_switches(&p.repo, &exe, l.graphics.memory) {
-            command.env(key, value);
-        }
         victory_env(&mut command, p, l);
         command
     };

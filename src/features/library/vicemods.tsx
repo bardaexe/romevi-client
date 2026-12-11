@@ -12,7 +12,7 @@ import { run, useStore } from "@/lib/store"
 import type { Project, ViceModsBuild, ViceModsLink, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
 
 // Vice Mods VI (src-tauri/src/vice_mods.rs, vicemods_bridge.rs): the app that installs mods and
-// starts larp, Darner and ReVIctory builds with them. The launcher reads where the player stands
+// starts larp, ReVIctory and VODKA builds with them. The launcher reads where the player stands
 // from the app's status file and only ever shows the one next step. A preset is one of the app's
 // profiles; the launcher keeps which one each build plays with, never a mod list of its own.
 

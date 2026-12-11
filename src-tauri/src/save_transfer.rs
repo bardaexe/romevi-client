@@ -1,4 +1,4 @@
-//! The game's saves as larp, Darner and VIctory keep them, slot by slot: finding the saves another
+//! The game's saves as larp and VIctory keep them, slot by slot: finding the saves another
 //! launcher keeps and copying them into a build's save, renaming a slot, and the picture a slot
 //! keeps.
 //!
@@ -12,7 +12,7 @@
 //!
 //! Other launchers' folders are only read. Only `saves` and `storage` are copied: never
 //! `settings.ini` or `temp`, which larp's FAQ says make the game crash when copied.
-// Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs, SavesPage.cs and Darner.cs.
+// Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs and SavesPage.cs.
 
 use crate::save_wgs::container_folder;
 use std::collections::HashSet;
@@ -212,7 +212,6 @@ pub enum Kind {
     Larp,
     /// A `LARP_DATA_DIR` set for the player.
     LarpEnv,
-    Darner,
     /// Ignition's package (the folder with `Ignition.exe`), picked by the player.
     Ignition,
     /// A larp fork's own folder (`%APPDATA%\GimzzyLarp\data`), named by `name`.
@@ -226,7 +225,6 @@ impl Kind {
         match self {
             Kind::Larp => "larp",
             Kind::LarpEnv => "larp_env",
-            Kind::Darner => "darner",
             Kind::Ignition => "ignition",
             Kind::Fork => "fork",
             Kind::Folder => "folder",
@@ -257,11 +255,7 @@ impl Source {
 pub struct Places {
     pub local: Option<PathBuf>,
     pub roaming: Option<PathBuf>,
-    pub profile: Option<PathBuf>,
     pub larp_data_dir: Option<PathBuf>,
-    pub darner_data_dir: Option<PathBuf>,
-    /// `DARNER_HOME`, when the player set it (not one Darner put there from `folders.txt`).
-    pub darner_home: Option<PathBuf>,
 }
 
 impl Places {
@@ -274,42 +268,8 @@ impl Places {
         Places {
             local: var("LOCALAPPDATA"),
             roaming: var("APPDATA"),
-            profile: var("USERPROFILE"),
             larp_data_dir: var("LARP_DATA_DIR"),
-            darner_data_dir: var("DARNER_DATA_DIR"),
-            darner_home: var("DARNER_HOME")
-                .filter(|_| std::env::var_os("DARNER_HOME_PICKED").is_none_or(|v| v != "1")),
         }
-    }
-
-    /// Darner's data folders, as Darner finds its own: `DARNER_DATA_DIR`, else `data` in
-    /// `DARNER_HOME`, the home picked in its F1 menu (`folders.txt`), `%LOCALAPPDATA%\darner`,
-    /// or `AppData\LocalLow\darner` where Darner goes when the first can't be written.
-    fn darner(&self) -> Vec<PathBuf> {
-        if let Some(data) = &self.darner_data_dir {
-            return vec![data.clone()];
-        }
-        let mut homes = Vec::new();
-        homes.extend(self.darner_home.clone());
-        if let Some(local) = &self.local {
-            let own = local.join("darner");
-            if let Ok(text) = fs::read_to_string(own.join("folders.txt")) {
-                // `KEY=value` lines; the last of a key wins.
-                if let Some(home) = text
-                    .lines()
-                    .rev()
-                    .filter_map(|line| line.split_once('='))
-                    .find(|(key, value)| key.trim() == "DARNER_HOME" && !value.trim().is_empty())
-                {
-                    homes.push(PathBuf::from(home.1.trim()));
-                }
-            }
-            homes.push(own);
-        }
-        if let Some(profile) = &self.profile {
-            homes.push(profile.join("AppData").join("LocalLow").join("darner"));
-        }
-        homes.into_iter().map(|home| home.join("data")).collect()
     }
 }
 
@@ -334,8 +294,7 @@ fn source_at(kind: Kind, name: String, title: PathBuf) -> Option<Source> {
 }
 
 /// The places other launchers keep saves that hold any and aren't ours (`own`: the workspace,
-/// the shared saves folder): larp's own folder, a `LARP_DATA_DIR`, Darner's data folder, and
-/// any folder with "larp" in its name in `%APPDATA%` or `%LOCALAPPDATA%` (a fork's scripts).
+/// the shared saves folder): larp's own folder, a `LARP_DATA_DIR`, and any folder with "larp" in its name in `%APPDATA%` or `%LOCALAPPDATA%` (a fork's scripts).
 pub fn find(places: &Places, own: &[PathBuf]) -> Vec<Source> {
     let mut candidates: Vec<(Kind, String, PathBuf)> = Vec::new();
     if let Some(local) = &places.local {
@@ -343,9 +302,6 @@ pub fn find(places: &Places, own: &[PathBuf]) -> Vec<Source> {
     }
     if let Some(data) = &places.larp_data_dir {
         candidates.push((Kind::LarpEnv, String::new(), data.clone()));
-    }
-    for data in places.darner() {
-        candidates.push((Kind::Darner, String::new(), data));
     }
     let mut roots: Vec<&PathBuf> = places.roaming.iter().chain(&places.local).collect();
     roots.dedup();
@@ -916,7 +872,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_larp_darner_and_forks_but_not_our_own() {
+    fn finds_larp_and_forks_but_not_our_own() {
         let t = Temp::new("find");
         let local = t.0.join("Local");
         let roaming = t.0.join("Roaming");
@@ -927,14 +883,6 @@ mod tests {
             "A",
             1,
             &[b"a"],
-        );
-        put_slot(
-            &local.join("darner/data").join(TITLE),
-            "u",
-            "B",
-            "B",
-            1,
-            &[b"b"],
         );
         put_slot(
             &roaming.join("GimzzyLarp/data").join(TITLE),
@@ -960,45 +908,11 @@ mod tests {
             local: Some(local.clone()),
             roaming: Some(roaming),
             larp_data_dir: Some(ws.join("data/build")),
-            ..Places::default()
         };
         let found = find(&places, &[ws]);
         let kinds: Vec<_> = found.iter().map(|s| (s.kind, s.name.as_str())).collect();
-        assert_eq!(
-            kinds,
-            [
-                (Kind::Larp, ""),
-                (Kind::Darner, ""),
-                (Kind::Fork, "GimzzyLarp")
-            ]
-        );
+        assert_eq!(kinds, [(Kind::Larp, ""), (Kind::Fork, "GimzzyLarp")]);
         assert!(found.iter().all(|s| s.slots.len() == 1));
-    }
-
-    #[test]
-    fn darner_data_dir_wins_and_folders_txt_is_read() {
-        let t = Temp::new("darner");
-        let local = t.0.join("Local");
-        let picked = t.0.join("Games/darner-home");
-        fs::create_dir_all(local.join("darner")).unwrap();
-        fs::write(
-            local.join("darner/folders.txt"),
-            format!("DARNER_HOME={}\r\n", picked.display()),
-        )
-        .unwrap();
-        put_slot(&picked.join("data").join(TITLE), "u", "A", "A", 1, &[b"a"]);
-        let places = Places {
-            local: Some(local),
-            ..Places::default()
-        };
-        let found = find(&places, &[]);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].kind, Kind::Darner);
-        let set = Places {
-            darner_data_dir: Some(t.0.join("elsewhere")),
-            ..Places::default()
-        };
-        assert_eq!(set.darner(), [t.0.join("elsewhere")]);
     }
 
     #[test]

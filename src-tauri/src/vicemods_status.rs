@@ -41,7 +41,7 @@ pub(crate) struct ModEntry {
     pub version: String,
     #[serde(default)]
     pub on: bool,
-    /// The runtimes that load it (`cnf-larp`, `darner`, …); empty when the app did not say.
+    /// The runtimes that load it (`cnf-larp`, `revictory`, …); empty when the app did not say.
     #[serde(default)]
     pub loaders: Vec<String>,
 }
@@ -276,7 +276,7 @@ pub(crate) mod tests {
               "mods": [{ "ref": "maksim-mods/menyoo", "version": "1.2.0", "on": true, "loaders": ["cnf-larp"] }] }
           ]
         },
-        { "id": "01N", "program": "C:/Games/Darner/darner.exe" }
+        { "id": "01N", "program": "C:/Games/Other/victory.exe" }
       ]
     }"#;
 

@@ -46,8 +46,8 @@ pub(crate) const PROFILE_FILE: &str = "launcher-profile.json";
 
 // --- Runtimes -------------------------------------------------------------------------------
 
-/// The runtime a build is, as the contract names it: `cnf-larp`, `darner`, `revictory`,
-/// `vodka` or `victory`. VODKA is a larp fork with its own loader (`vicemods/vodka`), so it is
+/// The runtime a build is, as the contract names it: `cnf-larp`, `revictory`, `vodka` or
+/// `victory`. VODKA is a larp fork with its own loader (`vicemods/vodka`), so it is
 /// told apart from larp by its program's name before larp's checks.
 pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
     let stem = program
@@ -62,8 +62,6 @@ pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
         || stem == "larp-nerr"
     {
         "cnf-larp"
-    } else if stem == "darner" {
-        "darner"
     } else if repo.to_ascii_lowercase().contains("revictory") {
         "revictory"
     } else {
@@ -73,15 +71,14 @@ pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
 
 /// Whether a Vice Mods VI loader starts this runtime (vm6-mod's `mod-loaders/`).
 pub(crate) fn has_loader(runtime: &str) -> bool {
-    matches!(runtime, "cnf-larp" | "darner" | "revictory" | "vodka")
+    matches!(runtime, "cnf-larp" | "revictory" | "vodka")
 }
 
-/// The runtime's name in the window ("Not for Darner").
+/// The runtime's name in the window ("Not for VIctory").
 pub(crate) fn runtime_name(runtime: &str) -> &'static str {
     match runtime {
         "cnf-larp" => "larp",
         "vodka" => "VODKA",
-        "darner" => "Darner",
         "revictory" => "ReVIctory",
         _ => "VIctory",
     }
@@ -726,7 +723,7 @@ pub(crate) struct BuildView {
     pub name: String,
     /// The build's id in vicemods.json.
     pub id: String,
-    /// Its runtime's name in the window (larp, Darner, …).
+    /// Its runtime's name in the window (larp, ReVIctory, …).
     pub runtime: &'static str,
     /// A Vice Mods VI loader starts it; otherwise "Mods aren't available for this build yet".
     pub loader: bool,
@@ -839,10 +836,6 @@ mod tests {
         assert_eq!(
             runtime_of("larpcity/larp", Path::new("C:/t/larp.exe")),
             "cnf-larp"
-        );
-        assert_eq!(
-            runtime_of("x/darner", Path::new("C:/t/Darner.exe")),
-            "darner"
         );
         assert_eq!(
             runtime_of("a/ReVIctory", Path::new("C:/t/victory.exe")),
@@ -1229,7 +1222,7 @@ mod tests {
         assert_eq!(presets[0].name, "Driving");
         assert_eq!(presets[0].count, 1);
         assert!(mods[0].works);
-        let (_, mods) = presets_of(install, Some("p1"), "darner");
+        let (_, mods) = presets_of(install, Some("p1"), "revictory");
         assert!(!mods[0].works);
         let (_, none) = presets_of(install, None, "cnf-larp");
         assert!(none.is_empty());

@@ -37,7 +37,7 @@ export default {
     rename: "Before rename, {time}",
     modded: "Modded saves, {time}",
   },
-  /** Saves from another launcher: larp on its own, Darner, Ignition, a larp fork or a folder (save-transfer.tsx). */
+  /** Saves from another launcher: larp on its own, Ignition, a larp fork or a folder (save-transfer.tsx). */
   transfer: {
     title: "Import from another launcher",
     description: "Copies the saves another launcher keeps into this build's save. ROME VI only reads that launcher's folder and never changes it.",
@@ -46,7 +46,6 @@ export default {
     kinds: {
       larp: "larp",
       larp_env: "larp (LARP_DATA_DIR)",
-      darner: "Darner",
       ignition: "Ignition",
     },
     count: { one: "{count} save", other: "{count} saves" },

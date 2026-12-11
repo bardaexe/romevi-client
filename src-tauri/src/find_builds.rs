@@ -61,10 +61,9 @@ pub(crate) struct Candidate<'a> {
 }
 
 /// The programs the runtimes the launcher plays are called, besides a project's own name.
-const RUNTIMES: [&str; 7] = [
+const RUNTIMES: [&str; 6] = [
     "victory",
     "larp",
-    "darner",
     "revictory",
     "vesper",
     "vodka",
