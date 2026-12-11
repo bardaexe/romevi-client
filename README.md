@@ -94,5 +94,4 @@ From VILauncher and Mandyhub:
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). Anyone who receives the launcher can get its source
-code. Third-party components keep their own licenses.
+GPL-3.0-or-later. The licence file is being rewritten and comes back with the new legal text.
