@@ -48,7 +48,7 @@ jobs:
       - id: pick
         run: |
           current=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          version=$(bash scripts/next-version.sh "$current" v)
+          version=$(PORTAL_PRODUCT=launcher bash scripts/next-version.sh "$current" v)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "previous=$(bash scripts/last-tag.sh v)" >> "$GITHUB_OUTPUT"
           echo "publish=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
@@ -547,7 +547,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - run: |
-          git tag "v${{ needs.version.outputs.version }}" "$GITHUB_SHA"
-          git push origin "v${{ needs.version.outputs.version }}"
+      # Through the API: a git push of the tag is refused when the commit changed a workflow
+      # (the run's token has no workflows permission). The version itself is safe either way:
+      # next-version.sh also counts the portal's newest release.
+      - name: Tag the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null \
+            || echo "::warning::Could not tag $GITHUB_SHA as $TAG; the next notes repeat these commits"
