@@ -3378,15 +3378,7 @@ impl App {
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
         mark_taken_down(&mut v, &self.taken_down);
-        // A program found on this PC plays where it is, unless the launcher installed the
-        // project itself since.
-        for p in v.iter_mut().filter(|p| p.is_git()) {
-            if let Some(exe) = self.saved.found_programs.get(&project_key(&p.repo)) {
-                if !repo_dir(&p.repo).exists() {
-                    p.local_exe = Some(exe.clone());
-                }
-            }
-        }
+        self.use_found_programs(&mut v);
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -3402,6 +3394,18 @@ impl App {
     }
 
     /// Kept installs the list does not carry (dropped, or taken down and left out).
+    /// A program found on this PC (Add a build › On this PC) plays where it is, unless the
+    /// launcher installed the project itself since. For the actions and the window's list alike.
+    fn use_found_programs(&self, projects: &mut [Project]) {
+        for p in projects.iter_mut().filter(|p| p.is_git()) {
+            if let Some(exe) = self.saved.found_programs.get(&project_key(&p.repo)) {
+                if !repo_dir(&p.repo).exists() {
+                    p.local_exe = Some(exe.clone());
+                }
+            }
+        }
+    }
+
     fn kept_missing(&self, list: &[Project]) -> Vec<Project> {
         self.saved
             .kept
