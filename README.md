@@ -30,11 +30,13 @@ Installing a channel comes with the update server; until then Install says so.
 
 ## Account
 
-Settings → Account signs the launcher in to your ROME VI account. It opens the ROME VI portal in
-your browser, where you sign in however you like (password, Google, Discord or Steam) and
-approve; the browser then hands the launcher its own sign-in (OAuth for native apps with PKCE).
-Your password is never typed into the launcher, and the launcher's sign-in can't change your
-password or account. The portal's Account page lists signed-in launchers and can sign them out.
+Settings → Account signs the launcher in to your ROME VI account through the portal's own
+OAuth 2.0 server (client `romevi-launcher`; authorization code with PKCE over a loopback address,
+as RFC 8252 describes). It opens the portal in your browser, where you sign in with your password
+and approve; the browser then hands the launcher a one-time code it exchanges for its own tokens:
+an access token for an hour, refreshed as needed with a refresh token that changes on every use.
+Your password is never typed into the launcher, and its tokens can't change your password or
+account. The portal's Account page lists signed-in launchers and can sign them out.
 
 ## Community benchmark
 
@@ -67,7 +69,7 @@ The tree also builds for macOS and Linux.
 | --- | --- |
 | `%LOCALAPPDATA%\romevi` | Installed channels, shader caches, saves and profiles (`data`), logs. The install folder can be changed in Settings. |
 | `%APPDATA%\romevi\settings.json` | Settings |
-| `%APPDATA%\romevi\account.json` | Your sign-in (the launcher's own token, not your password) |
+| `%APPDATA%\romevi\account.json` | Your sign-in (the launcher's own tokens, not your password) |
 | `%APPDATA%\romevi\languages\` | Installed language packs |
 
 Updates never touch saves, settings or caches.

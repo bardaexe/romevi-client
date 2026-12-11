@@ -21,7 +21,7 @@ export default {
     developer: "Developer",
     signOut: "Sign out",
     untrusted: "Sharing sessions needs a confirmed account",
-    untrustedHint: "Confirm your email, or link a Google, Discord or Steam account, on the portal's Account page.",
+    untrustedHint: "Confirm your email on the portal's Account page.",
     manage: "Manage your account",
     manageHint: "Your sessions, signed-in launchers and shared benchmark sessions are on the portal.",
     open: "Open the portal",

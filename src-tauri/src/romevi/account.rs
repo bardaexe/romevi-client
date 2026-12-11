@@ -1,22 +1,24 @@
-//! The player's ROME VI account, signed in through the portal.
+//! The player's ROME VI account, signed in through the portal's OAuth 2.0 server.
 //!
-//! Signing in follows OAuth 2.0 for native apps (RFC 8252) with PKCE (RFC 7636, S256): the
-//! launcher makes a random verifier, listens on `http://127.0.0.1:<port>/callback` and opens the
-//! portal's `/launcher/authorize` page in the player's browser. The player signs in there however
-//! they like and approves; the browser comes back to the loopback address with a one-time code,
-//! which the launcher exchanges, with the verifier, for its own token. The player's password
-//! never passes through the launcher.
+//! The launcher is the portal's OAuth client `romevi-launcher` (a public client, scope
+//! `launcher`), following OAuth 2.0 for native apps (RFC 8252) with PKCE (RFC 7636, S256): it
+//! makes a random verifier, listens on `http://127.0.0.1:<port>/callback` and opens the portal's
+//! `/oauth/authorize` page in the player's browser. The player signs in there and approves; the
+//! browser comes back to the loopback address with a one-time code (and the portal's `iss`, RFC
+//! 9207), which the launcher exchanges, with the verifier, for a one-hour access token and a
+//! refresh token. The player's password never passes through the launcher.
 //!
-//! The token is kept in `%APPDATA%\romevi\account.json` (readable by this user only on Linux and
-//! macOS), like a browser keeps its cookies. It works only on the portal's launcher endpoints:
-//! sharing benchmark sessions, reading Dev numbers, and later joining servers. It never reaches
-//! the window.
+//! [`token`] hands out a live access token, refreshing it first when it is about to run out; the
+//! refresh token rotates on every use. Both are kept in `%APPDATA%\romevi\account.json` (readable
+//! by this user only on Linux and macOS), like a browser keeps its cookies. They work only on the
+//! portal's launcher endpoints: sharing benchmark sessions, reading Dev numbers, and later joining
+//! servers. They never reach the window.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +26,11 @@ use serde::{Deserialize, Serialize};
 const WAIT: Duration = Duration::from_secs(5 * 60);
 /// The longest request line or header the loopback listener reads.
 const MAX_LINE: usize = 8192;
+/// The launcher's registration on the portal's OAuth server.
+const CLIENT_ID: &str = "romevi-launcher";
+const SCOPE: &str = "launcher";
+/// An access token this close to running out is refreshed before use.
+const REFRESH_MARGIN: u64 = 120;
 
 /// The account as the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -31,7 +38,7 @@ pub(crate) struct Account {
     pub username: String,
     pub nickname: String,
     pub roles: Vec<String>,
-    /// A confirmed email or a linked Google, Discord or Steam account: needed to share sessions.
+    /// A confirmed email: needed to share sessions.
     pub trusted: bool,
 }
 
@@ -43,8 +50,17 @@ impl Account {
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Saved {
-    token: String,
+    access_token: String,
+    refresh_token: String,
+    /// When the access token runs out, in seconds since 1970.
+    expires_at: u64,
     account: Account,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn file() -> PathBuf {
@@ -110,9 +126,38 @@ pub(crate) fn current() -> Option<Account> {
     load().map(|s| s.account)
 }
 
-/// The launcher's token, for the portal's launcher endpoints.
+/// A live access token for the portal's launcher endpoints, refreshed first when it is about to
+/// run out. None when signed out, or when the portal ended the sign-in (then it is forgotten).
+/// Offline, the saved token is returned as it is. Blocks on the network when refreshing.
 pub(crate) fn token() -> Option<String> {
-    load().map(|s| s.token)
+    // One refresh at a time: the refresh token rotates, and using an old one ends the sign-in.
+    static REFRESHING: Mutex<()> = Mutex::new(());
+    let _turn = REFRESHING.lock().unwrap_or_else(|e| e.into_inner());
+    let saved = load()?;
+    if saved.expires_at > now() + REFRESH_MARGIN {
+        return Some(saved.access_token);
+    }
+    match token_request(&[
+        ("grant_type", "refresh_token"),
+        ("client_id", CLIENT_ID),
+        ("refresh_token", &saved.refresh_token),
+    ]) {
+        Ok(issued) => {
+            let access = issued.access_token.clone();
+            store(Some(Saved {
+                access_token: issued.access_token,
+                refresh_token: issued.refresh_token,
+                expires_at: now() + issued.expires_in,
+                account: saved.account,
+            }));
+            Some(access)
+        }
+        Err(TokenError::Refused(_)) => {
+            forget();
+            None
+        }
+        Err(TokenError::Unreachable(_)) => Some(saved.access_token),
+    }
 }
 
 /// Forgets the sign-in here (after the portal said the token is no longer good).
@@ -184,9 +229,10 @@ fn answer(stream: &mut TcpStream, ok: bool) {
     );
 }
 
-/// The code from the browser's request to `/callback`, when its state is ours; None for any
-/// other request (a favicon, a stray connection), which the caller answers and keeps waiting.
-fn callback(stream: &mut TcpStream, state: &str) -> Option<Result<String, String>> {
+/// The code from the browser's request to `/callback`, when its state and issuer are ours; None
+/// for any other request (a favicon, a stray connection), which the caller answers and keeps
+/// waiting.
+fn callback(stream: &mut TcpStream, state: &str, issuer: &str) -> Option<Result<String, String>> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
@@ -208,6 +254,21 @@ fn callback(stream: &mut TcpStream, state: &str) -> Option<Result<String, String
         )
         .to_string()));
     }
+    // RFC 9207: the answer names who sent it. Absent or another server: not ours.
+    if pairs.get("iss").map(|i| i.trim_end_matches('/')) != Some(issuer.trim_end_matches('/')) {
+        return Some(Err(msg_str!(
+            "The sign-in came back from another site. Try again."
+        )
+        .to_string()));
+    }
+    if let Some(error) = pairs.get("error") {
+        return Some(Err(if error == "access_denied" {
+            msg_str!("The sign-in was declined in the browser.").to_string()
+        } else {
+            let detail = pairs.get("error_description").unwrap_or(error);
+            msg!("The ROME VI portal refused the sign-in: {detail}")
+        }));
+    }
     Some(
         pairs
             .get("code")
@@ -216,10 +277,76 @@ fn callback(stream: &mut TcpStream, state: &str) -> Option<Result<String, String
     )
 }
 
+/// The token endpoint's answer (RFC 6749 §5.1).
 #[derive(Deserialize)]
 struct Issued {
-    token: String,
-    user: Account,
+    access_token: String,
+    refresh_token: String,
+    expires_in: u64,
+}
+
+enum TokenError {
+    /// The portal said no (`invalid_grant`: the sign-in ended).
+    Refused(String),
+    /// No answer: offline, or the portal is down.
+    Unreachable(String),
+}
+
+impl TokenError {
+    fn text(self) -> String {
+        match self {
+            Self::Refused(t) | Self::Unreachable(t) => t,
+        }
+    }
+}
+
+/// A form-encoded request to the portal's token endpoint.
+fn token_request(form: &[(&str, &str)]) -> Result<Issued, TokenError> {
+    let response = agent()
+        .post(&format!(
+            "{}/api/v1/oauth/token",
+            crate::brand::portal_url()
+        ))
+        .send_form(form);
+    match response {
+        Ok(r) => r
+            .into_json::<Issued>()
+            .map_err(|e| TokenError::Unreachable(e.to_string())),
+        Err(ureq::Error::Status(status, r)) if (400..500).contains(&status) && status != 429 => {
+            Err(TokenError::Refused(portal_error(r)))
+        }
+        Err(ureq::Error::Status(_, r)) => Err(TokenError::Unreachable(portal_error(r))),
+        Err(e) => Err(TokenError::Unreachable(msg!(
+            "Could not reach the ROME VI portal: {e}"
+        ))),
+    }
+}
+
+/// Why [`who`] has no account.
+enum Who {
+    /// The portal no longer takes the token.
+    SignedOut,
+    /// Anything else: a sentence for the player.
+    Failed(String),
+}
+
+/// Who an access token speaks for.
+fn who(access_token: &str) -> Result<Account, Who> {
+    let response = agent()
+        .get(&format!(
+            "{}/api/v1/launcher/me",
+            crate::brand::portal_url()
+        ))
+        .set("Authorization", &format!("Bearer {access_token}"))
+        .call();
+    match response {
+        Ok(r) => r
+            .into_json::<Account>()
+            .map_err(|e| Who::Failed(e.to_string())),
+        Err(ureq::Error::Status(401, _)) => Err(Who::SignedOut),
+        Err(ureq::Error::Status(_, r)) => Err(Who::Failed(portal_error(r))),
+        Err(e) => Err(Who::Failed(msg!("Could not reach the ROME VI portal: {e}"))),
+    }
 }
 
 /// Signs in: opens the portal in the browser and waits (up to five minutes) for the player to
@@ -233,11 +360,15 @@ pub(crate) fn sign_in() -> Result<Account, String> {
     let redirect = format!("http://127.0.0.1:{port}/callback");
     let portal = crate::brand::portal_url();
     let mut page =
-        url::Url::parse(&format!("{portal}/launcher/authorize")).map_err(|e| e.to_string())?;
+        url::Url::parse(&format!("{portal}/oauth/authorize")).map_err(|e| e.to_string())?;
     page.query_pairs_mut()
-        .append_pair("challenge", &challenge(&verifier))
-        .append_pair("redirect", &redirect)
-        .append_pair("state", &state);
+        .append_pair("response_type", "code")
+        .append_pair("client_id", CLIENT_ID)
+        .append_pair("redirect_uri", &redirect)
+        .append_pair("code_challenge", &challenge(&verifier))
+        .append_pair("code_challenge_method", "S256")
+        .append_pair("state", &state)
+        .append_pair("scope", SCOPE);
     crate::platform::open_url(page.as_str())?;
 
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -249,7 +380,7 @@ pub(crate) fn sign_in() -> Result<Account, String> {
         match listener.accept() {
             Ok((mut stream, _)) => {
                 let _ = stream.set_nonblocking(false);
-                match callback(&mut stream, &state) {
+                match callback(&mut stream, &state, &portal) {
                     Some(Ok(code)) => {
                         answer(&mut stream, true);
                         break code;
@@ -270,19 +401,29 @@ pub(crate) fn sign_in() -> Result<Account, String> {
         }
     };
     let device = format!("ROME VI launcher on {}", device_name());
-    let response = agent()
-        .post(&format!("{portal}/api/v1/launcher/token"))
-        .send_json(serde_json::json!({ "code": code, "verifier": verifier, "redirect": redirect, "device": device }));
-    let issued: Issued = match response {
-        Ok(r) => r.into_json().map_err(|e| e.to_string())?,
-        Err(ureq::Error::Status(_, r)) => return Err(portal_error(r)),
-        Err(e) => return Err(msg!("Could not reach the ROME VI portal: {e}")),
+    let issued = token_request(&[
+        ("grant_type", "authorization_code"),
+        ("client_id", CLIENT_ID),
+        ("code", &code),
+        ("redirect_uri", &redirect),
+        ("code_verifier", &verifier),
+        ("device", &device),
+    ])
+    .map_err(TokenError::text)?;
+    let account = match who(&issued.access_token) {
+        Ok(account) => account,
+        Err(Who::SignedOut) => {
+            return Err(msg_str!("The ROME VI portal did not sign the launcher in.").into())
+        }
+        Err(Who::Failed(text)) => return Err(text),
     };
     store(Some(Saved {
-        token: issued.token,
-        account: issued.user.clone(),
+        access_token: issued.access_token,
+        refresh_token: issued.refresh_token,
+        expires_at: now() + issued.expires_in,
+        account: account.clone(),
     }));
-    Ok(issued.user)
+    Ok(account)
 }
 
 fn device_name() -> &'static str {
@@ -293,13 +434,19 @@ fn device_name() -> &'static str {
     }
 }
 
-/// The portal's error message, or a sentence about the status.
+/// The portal's error message (the API's `error.message`, or OAuth's `error_description`), or
+/// a sentence about the status.
 pub(crate) fn portal_error(response: ureq::Response) -> String {
     let status = response.status();
     let message = response
         .into_json::<serde_json::Value>()
         .ok()
-        .and_then(|v| v["error"]["message"].as_str().map(str::to_owned));
+        .and_then(|v| {
+            v["error"]["message"]
+                .as_str()
+                .or_else(|| v["error_description"].as_str())
+                .map(str::to_owned)
+        });
     message.unwrap_or_else(|| msg!("The ROME VI portal answered {status}."))
 }
 
@@ -307,42 +454,37 @@ pub(crate) fn portal_error(response: ureq::Response) -> String {
 /// no longer takes is forgotten; without a network the saved account stands.
 pub(crate) fn refresh() -> Option<Account> {
     let token = token()?;
-    match agent()
-        .get(&format!(
-            "{}/api/v1/launcher/me",
-            crate::brand::portal_url()
-        ))
-        .set("Authorization", &format!("Bearer {token}"))
-        .call()
-    {
-        Ok(r) => {
-            if let Ok(account) = r.into_json::<Account>() {
+    match who(&token) {
+        Ok(account) => {
+            if let Some(saved) = load() {
                 store(Some(Saved {
-                    token,
                     account: account.clone(),
+                    ..saved
                 }));
-                return Some(account);
             }
-            current()
+            Some(account)
         }
-        Err(ureq::Error::Status(401, _)) => {
+        Err(Who::SignedOut) => {
             forget();
             None
         }
-        Err(_) => current(),
+        Err(Who::Failed(_)) => current(),
     }
 }
 
-/// Signs out here and on the portal (best effort: offline, the token lapses on its own).
+/// Signs out here and on the portal, revoking the refresh token (RFC 7009), which ends the
+/// access token with it. Best effort: offline, the sign-in lapses on its own.
 pub(crate) fn sign_out() {
-    if let Some(token) = token() {
+    if let Some(saved) = load() {
         let _ = agent()
             .post(&format!(
-                "{}/api/v1/launcher/logout",
+                "{}/api/v1/oauth/revoke",
                 crate::brand::portal_url()
             ))
-            .set("Authorization", &format!("Bearer {token}"))
-            .call();
+            .send_form(&[
+                ("token", saved.refresh_token.as_str()),
+                ("client_id", CLIENT_ID),
+            ]);
     }
     forget();
 }
@@ -386,21 +528,38 @@ mod tests {
                 let _ = s.read_to_string(&mut out);
             })
         };
-        let t = send("/callback?code=abc&state=ours");
-        let (mut stream, _) = listener.accept().unwrap();
-        assert_eq!(callback(&mut stream, "ours"), Some(Ok("abc".into())));
-        answer(&mut stream, true);
-        drop(stream);
-        t.join().unwrap();
-        let t = send("/callback?code=abc&state=theirs");
-        let (mut stream, _) = listener.accept().unwrap();
-        assert!(matches!(callback(&mut stream, "ours"), Some(Err(_))));
-        drop(stream);
-        t.join().unwrap();
-        let t = send("/favicon.ico");
-        let (mut stream, _) = listener.accept().unwrap();
-        assert_eq!(callback(&mut stream, "ours"), None);
-        drop(stream);
-        t.join().unwrap();
+        const PORTAL: &str = "https://portal.romevi.net";
+        let check = |path: &'static str| {
+            let t = send(path);
+            let (mut stream, _) = listener.accept().unwrap();
+            let got = callback(&mut stream, "ours", PORTAL);
+            answer(&mut stream, matches!(got, Some(Ok(_))));
+            drop(stream);
+            t.join().unwrap();
+            got
+        };
+        assert_eq!(
+            check("/callback?code=abc&state=ours&iss=https%3A%2F%2Fportal.romevi.net"),
+            Some(Ok("abc".into()))
+        );
+        // Another request's state, another issuer, or none.
+        assert!(matches!(
+            check("/callback?code=abc&state=theirs&iss=https%3A%2F%2Fportal.romevi.net"),
+            Some(Err(_))
+        ));
+        assert!(matches!(
+            check("/callback?code=abc&state=ours&iss=https%3A%2F%2Fevil.example"),
+            Some(Err(_))
+        ));
+        assert!(matches!(
+            check("/callback?code=abc&state=ours"),
+            Some(Err(_))
+        ));
+        // Declined in the browser.
+        assert!(matches!(
+            check("/callback?error=access_denied&state=ours&iss=https%3A%2F%2Fportal.romevi.net"),
+            Some(Err(e)) if e.contains("declined")
+        ));
+        assert_eq!(check("/favicon.ico"), None);
     }
 }

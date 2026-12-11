@@ -826,12 +826,18 @@ pub(crate) struct Sent {
 /// The sentence for a refusal the portal gives about the account (its codes, docs/bench.md).
 fn refusal_text(code: &str, message: String) -> String {
     match code {
-        "untrusted" => msg_str!("Confirm your email, or link a Google, Discord or Steam account, on the ROME VI portal to share sessions.").into(),
-        "account-age" => msg_str!("Your ROME VI account can share sessions once it is a week old.").into(),
+        "untrusted" => {
+            msg_str!("Confirm your email on the ROME VI portal to share sessions.").into()
+        }
+        "account-age" => {
+            msg_str!("Your ROME VI account can share sessions once it is a week old.").into()
+        }
         "excluded" => msg_str!("This account's benchmark sessions are no longer accepted.").into(),
         "duplicate" => msg_str!("Another account already shared exactly these readings.").into(),
         "channel" => msg_str!("Only developer accounts share Dev sessions.").into(),
-        "rate_limited" => msg_str!("Too many sessions shared at once. Try again in a minute.").into(),
+        "rate_limited" => {
+            msg_str!("Too many sessions shared at once. Try again in a minute.").into()
+        }
         _ => msg!("The ROME VI portal refused this session: {message}"),
     }
 }
