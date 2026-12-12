@@ -37,6 +37,12 @@ pub(crate) enum Action {
     Report {
         repo: String,
     },
+    /// Sends the report to ROME VI support on the portal, with the player's own words first.
+    SendReport {
+        repo: String,
+        #[serde(default)]
+        note: String,
+    },
     /// The plain-text diagnostic summary for a bug report (report.rs).
     DiagnosticSummary {
         repo: String,
@@ -713,28 +719,17 @@ impl App {
                 Value::Null
             }
             Action::Report { repo } => {
-                // Nothing is sent: the report is text, and the links open GitHub's issue form.
-                let p = self.project(&repo)?;
-                let (stage, log) = {
-                    self.project_job(&repo)
-                        .map(|job| {
-                            let job = job.lock().unwrap();
-                            (job.stage.clone(), job.log.clone())
-                        })
-                        .unwrap_or_default()
-                };
-                let system = self.system.lock().unwrap().clone().unwrap_or_default();
-                let report = crate::report::make(&crate::report::Facts {
-                    project: &p.name,
-                    repo: &p.repo,
-                    stage: &stage,
-                    log: &log,
-                    gpus: system.gpus.iter().map(|g| g.name.clone()).collect(),
-                    cpu: system.cpu.clone(),
-                    ram_gb: system.ram_gb,
-                    private: self.private_text(),
-                });
-                serde_json::to_value(report).map_err(|error| error.to_string())?
+                // Nothing is sent: the report is text, and a project's link opens GitHub's form.
+                serde_json::to_value(self.problem_report(&repo)?)
+                    .map_err(|error| error.to_string())?
+            }
+            Action::SendReport { repo, note } => {
+                // Only what the player read in the window, after they pressed Send.
+                let report = self.problem_report(&repo)?;
+                let subject: String = report.title.chars().take(120).collect();
+                let body = crate::report::with_note(&note, &report.ticket);
+                let (number, url) = crate::romevi::account::send_report(&subject, &body)?;
+                serde_json::json!({ "number": number, "url": url })
             }
             Action::DiagnosticSummary { repo } => {
                 // Nothing is probed here: only what the launcher already knows, and the
@@ -2160,6 +2155,29 @@ impl App {
 
     pub(crate) fn private_text(&self) -> Vec<String> {
         crate::report::private_text(&workspace(), self.saved.chosen_dirs())
+    }
+
+    /// The problem report for `repo`'s last job, with names and folders removed.
+    fn problem_report(&self, repo: &str) -> Result<crate::report::Report, String> {
+        let p = self.project(repo)?;
+        let (stage, log) = self
+            .project_job(repo)
+            .map(|job| {
+                let job = job.lock().unwrap();
+                (job.stage.clone(), job.log.clone())
+            })
+            .unwrap_or_default();
+        let system = self.system.lock().unwrap().clone().unwrap_or_default();
+        Ok(crate::report::make(&crate::report::Facts {
+            project: &p.name,
+            repo: &p.repo,
+            stage: &stage,
+            log: &log,
+            gpus: system.gpus.iter().map(|g| g.name.clone()).collect(),
+            cpu: system.cpu.clone(),
+            ram_gb: system.ram_gb,
+            private: self.private_text(),
+        }))
     }
 
     pub(super) fn project(&self, repo: &str) -> Result<Project, String> {

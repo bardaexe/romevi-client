@@ -6,16 +6,17 @@ import { useT } from "@/i18n"
 import { openLink } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { isChannel } from "@/lib/utils"
 
 /**
  * Starts an install, asking first whether the player trusts the project when it is a git
  * project they have not installed or trusted before. Imported projects went through the
- * import warning already. (Safety feedback from GTA SIX Whispers.)
+ * import warning already, and ROME VI's own channels are never asked about. (Safety feedback from GTA SIX Whispers.)
  */
 export function requestInstall(p: Project) {
   const snap = useStore.getState().snap
   const trusted = snap?.settings.trusted.includes(p.repo) ?? false
-  if (p.installed || p.custom || p.kind !== "git" || trusted) void run({ type: "install", repo: p.repo })
+  if (p.installed || p.custom || p.kind !== "git" || isChannel(p.repo) || trusted) void run({ type: "install", repo: p.repo })
   else useStore.getState().open({ kind: "trust", repo: p.repo })
 }
 

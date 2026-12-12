@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, RefreshCw, Star, Trash2, Wrench, X } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, RefreshCw, Trash2, Wrench, X } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
@@ -80,7 +80,7 @@ export function PickBar() {
 
 /**
  * The right-click menu on a picked row while several are picked: what the bar offers, as
- * the issue asked ("update selected", "uninstall", ...), and favourites and watched for all.
+ * the issue asked ("update selected", "uninstall", ...), and watched for all.
  */
 export function SelectionMenuItems() {
   const t = useT()
@@ -89,9 +89,8 @@ export function SelectionMenuItems() {
   const clear = useStore((s) => s.clearPicks)
   const snap = useStore((s) => s.snap)!
   const projects = allProjects(snap).filter((p) => picked.includes(p.repo))
-  const allFavorite = projects.every((p) => p.favorite)
   const allWatched = projects.every((p) => p.watched)
-  const markAll = (type: "set_favorite" | "set_watched", on: boolean) => {
+  const markAll = (type: "set_watched", on: boolean) => {
     for (const p of projects) void run({ type, repo: p.repo, on })
   }
   return (
@@ -106,9 +105,6 @@ export function SelectionMenuItems() {
         )
       })}
       <MenuSeparator />
-      <MenuItem onSelect={() => markAll("set_favorite", !allFavorite)}>
-        <Star className={allFavorite ? "fill-current" : undefined} /> {t(allFavorite ? "shell.bulk.unfavoriteAll" : "shell.bulk.favoriteAll")}
-      </MenuItem>
       <MenuItem onSelect={() => markAll("set_watched", !allWatched)}>
         <Eye /> {t(allWatched ? "shell.bulk.unwatchAll" : "shell.bulk.watchAll")}
       </MenuItem>

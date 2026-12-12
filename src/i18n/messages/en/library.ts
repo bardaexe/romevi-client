@@ -153,9 +153,7 @@ export default {
   },
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
-    favorite: "Add to favourites",
     devRun: "Run in console",
-    unfavorite: "Remove from favourites",
     watch: "Watch",
     unwatch: "Stop watching",
     checkUpdates: "Check for updates",
@@ -423,11 +421,6 @@ export default {
     placeholder: "How it ran, glitches you saw, settings to try next…",
   },
   launch: {
-    branch: "Build branch",
-    branchHint: "The branch this project is built from. A change applies on the next Install or Update. Leave it empty to use the project's own branch.",
-    branchLabel: "Build branch name",
-    branchChosen: "Your branch",
-    branchFeed: "Default branch (from the project list)",
     args: "Arguments",
     argsStandalone: "Passed to the program when it starts.",
     argsHint: "Added to victory run. Arguments for the game itself go after --.",
@@ -524,9 +517,17 @@ export default {
     saveAsHint: "Keeps this project's arguments and switches under a name.",
     saveAsButton: "Save as…",
   },
-  /** After a failed job: a problem report on GitHub (activity-tab.tsx). */
+  /** After a failed job: a problem report to ROME VI support, or on the project's GitHub (activity-tab.tsx). */
   report: {
-    text: "Report this to GitHub. The issue opens with the log filled in. Names and folders are removed, but read it before you submit: nothing is sent until you do.",
+    text: "Report this problem. Names and folders are removed from the log, and you read the report before anything is sent.",
+    sendTitle: "Send this report to ROME VI support?",
+    sendBody: "It becomes a support ticket in your account's name. Staff answer it on the portal, under Support.",
+    note: "What happened (optional)",
+    notePlaceholder: "What did you do, and what did you expect?",
+    attached: "Sent with it",
+    send: "Send report",
+    sent: "Report sent as ticket #{number}.",
+    openTicket: "Open ticket",
     to: "Report to {name}",
     copy: "Copy report",
     copied: "Report copied",

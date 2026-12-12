@@ -686,12 +686,19 @@ export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves"
 export type SaveChoice = { kind: "continue" } | { kind: "fresh" } | { kind: "copy"; path: string }
 
 /** Everything the window can ask the launcher to do (src-tauri/src/launcher/actions.rs). */
-/** A problem report: the GitHub issue links and the full text (src-tauri/src/report.rs). */
+/** A problem report: the full text, what a ticket to ROME VI support carries, and the project's
+ *  GitHub issue link (src-tauri/src/report.rs). */
 export interface ReportView {
   title: string
   text: string
-  launcher_url: string
+  ticket: string
   build_url: string | null
+}
+
+/** A report sent to ROME VI support: the ticket's number and its page on the portal. */
+export interface ReportSent {
+  number: number
+  url: string
 }
 
 /** Disk use of the workspace (src-tauri/src/storage.rs). Sizes are in bytes. */
@@ -916,6 +923,7 @@ export type Action =
   | { type: "set_gpu_filter"; value: number }
   | { type: "set_list_options"; show_nuked: boolean; sort: number; tier: number }
   | { type: "report"; repo: string }
+  | { type: "send_report"; repo: string; note: string }
   | { type: "diagnostic_summary"; repo: string }
   | { type: "open_link"; url: string }
   | { type: "set_spec"; ram_gb: number | null; vram_gb: number | null }

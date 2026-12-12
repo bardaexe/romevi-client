@@ -2,20 +2,23 @@ import { AlertCircle, CheckCircle2, Copy, Download, Square, Trash2, Wrench } fro
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/input"
 import { SessionReports } from "@/features/bench/session-report"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { copyText, getBackend, openUrl, saveFile } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
-import type { Project, ReportView } from "@/lib/types"
+import type { Project, ReportSent, ReportView } from "@/lib/types"
 
 /**
- * After a failed job: a GitHub issue for the launcher or the build's repo, with the log filled in.
- * Nothing is sent by the launcher; the player reads and submits the issue on GitHub.
+ * After a failed job: a report to ROME VI support on the portal (a bug ticket, read here first
+ * and sent only with Send), or for a project on GitHub, an issue with the log filled in.
  */
 function ReportBar({ project }: { project: Project }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState<ReportView | null>(null)
   const fetchReport = async () => {
     setBusy(true)
     try {
@@ -28,9 +31,9 @@ function ReportBar({ project }: { project: Project }) {
    * The link holds the end of the log only (a long link opened Documents on Windows, #104):
    * the full report goes on the clipboard first, to paste into the issue.
    */
-  const report = async (url: (r: ReportView) => string | null) => {
+  const reportOnGitHub = async () => {
     const r = await fetchReport()
-    const link = r && url(r)
+    const link = r?.build_url
     if (!r || !link) return
     const copied = await copyText(r.text).then(() => true, () => false)
     try {
@@ -48,17 +51,15 @@ function ReportBar({ project }: { project: Project }) {
           size="sm"
           variant="ghost"
           disabled={busy}
-          onClick={() => void report((r) => r.launcher_url)}
+          onClick={async () => {
+            const r = await fetchReport()
+            if (r) setReading(r)
+          }}
         >
           {t("library.report.to", { name: "ROME VI" })}
         </Button>
         {project.repo.split("/").length === 2 && !project.repo.includes("://") && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => void report((r) => r.build_url)}
-          >
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void reportOnGitHub()}>
             {t("library.report.to", { name: project.name })}
           </Button>
         )}
@@ -74,7 +75,62 @@ function ReportBar({ project }: { project: Project }) {
           <Copy /> {t("library.report.copy")}
         </Button>
       </div>
+      {reading && <SendReport project={project} report={reading} onClose={() => setReading(null)} />}
     </div>
+  )
+}
+
+/** The report as ROME VI support will get it, with room for the player's own words; Send sends it. */
+function SendReport({ project, report, onClose }: { project: Project; report: ReportView; onClose(): void }) {
+  const t = useT()
+  const [note, setNote] = useState("")
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    setSending(true)
+    const sent = await run<ReportSent>({ type: "send_report", repo: project.repo, note })
+    setSending(false)
+    if (!sent) return
+    onClose()
+    toast.success(t("library.report.sent", { number: sent.number }), {
+      action: { label: t("library.report.openTicket"), onClick: () => void openUrl(sent.url) },
+    })
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !sending && onClose()}
+      eyebrow={project.name}
+      title={t("library.report.sendTitle")}
+      description={t("library.report.sendBody")}
+      className="w-[min(640px,calc(100vw-48px))]"
+      footer={
+        <>
+          <Button variant="primary" disabled={sending} onClick={() => void send()}>
+            {t("library.report.send")}
+          </Button>
+          <Button variant="ghost" disabled={sending} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+        </>
+      }
+    >
+      <label className="block text-caption font-medium text-fg-2" htmlFor="report-note">
+        {t("library.report.note")}
+      </label>
+      <Textarea
+        id="report-note"
+        className="mt-1.5"
+        value={note}
+        maxLength={1000}
+        spellCheck
+        placeholder={t("library.report.notePlaceholder")}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <p className="mt-4 text-caption font-medium text-fg-2">{t("library.report.attached")}</p>
+      <pre className="mt-1.5 max-h-64 overflow-auto rounded-md border border-line bg-fill-1 p-3 font-mono text-[11px] leading-4 whitespace-pre-wrap text-fg-2 select-text">
+        {report.ticket}
+      </pre>
+    </Dialog>
   )
 }
 

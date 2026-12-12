@@ -69,8 +69,6 @@ export default {
       warm: "Warm up shaders ({count})",
       uninstall: "Uninstall selected ({count})",
     },
-    favoriteAll: "Add all to favourites",
-    unfavoriteAll: "Remove all from favourites",
     watchAll: "Watch all",
     unwatchAll: "Stop watching all",
     running: {

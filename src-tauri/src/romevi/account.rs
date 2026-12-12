@@ -503,6 +503,37 @@ pub(crate) fn join_ticket(audience: &str) -> Result<String, String> {
     }
 }
 
+/// A problem report the player read and chose to send: a bug ticket to ROME VI support on the
+/// portal, in their name. Answers the ticket's number and its page. Blocks on the network.
+pub(crate) fn send_report(subject: &str, body: &str) -> Result<(i64, String), String> {
+    #[derive(Deserialize)]
+    struct Sent {
+        number: i64,
+        url: String,
+    }
+    let token = token()
+        .ok_or_else(|| msg_str!("Sign in to your ROME VI account to send a report.").to_string())?;
+    let response = agent()
+        .post(&format!(
+            "{}/api/v1/launcher/reports",
+            crate::brand::portal_url()
+        ))
+        .set("Authorization", &format!("Bearer {token}"))
+        .send_json(serde_json::json!({ "subject": subject, "body": body }));
+    match response {
+        Ok(r) => r
+            .into_json::<Sent>()
+            .map(|s| (s.number, s.url))
+            .map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(401, _)) => {
+            forget();
+            Err(msg_str!("Your sign-in has ended. Sign in again to send a report.").into())
+        }
+        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
+        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+    }
+}
+
 /// Signs out here and on the portal, revoking the refresh token (RFC 7009), which ends the
 /// access token with it. Best effort: offline, the sign-in lapses on its own.
 pub(crate) fn sign_out() {

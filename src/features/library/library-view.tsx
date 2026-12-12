@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, Star, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ChevronDown, Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
@@ -651,9 +651,6 @@ function Kebab({ project: p }: { project: Project }) {
         </button>
       </MenuTrigger>
       <MenuContent className="font-sans">
-        <MenuItem onSelect={() => void run({ type: "set_favorite", repo: p.repo, on: !p.favorite })}>
-          <Star className={p.favorite ? "fill-current" : undefined} /> {t(p.favorite ? "library.menu.unfavorite" : "library.menu.favorite")}
-        </MenuItem>
         <MenuItem onSelect={() => void run({ type: "set_watched", repo: p.repo, on: !p.watched })}>
           {p.watched ? <EyeOff /> : <Eye />} {t(p.watched ? "library.menu.unwatch" : "library.menu.watch")}
         </MenuItem>

@@ -151,6 +151,12 @@ impl Bulk {
 }
 
 impl App {
+    /// A listed project not yet trusted on this PC: asked about before its first install.
+    /// Added projects went through the import warning, and ROME VI's own channels never are.
+    fn needs_trust(&self, p: &Project) -> bool {
+        !p.custom && !p.is_channel() && !self.saved.trusted.contains(&p.repo)
+    }
+
     pub(crate) fn start_bulk(&mut self, kind: BulkKind, repos: Vec<String>) -> Result<(), String> {
         for repo in &repos {
             self.project(repo)?;
@@ -332,8 +338,9 @@ impl App {
             BulkKind::Install if !p.is_git() => {
                 return Err(msg_str!("It is not installed by ROME VI.").into());
             }
-            // Asked once per project before its first install (the confirmation lists them).
-            BulkKind::Install if !p.custom && !self.saved.trusted.contains(&p.repo) => {
+            // Asked once per project before its first install (the confirmation lists them);
+            // ROME VI's own channels never are.
+            BulkKind::Install if self.needs_trust(&p) => {
                 return Err(msg_str!("It was not marked as trusted.").into());
             }
             BulkKind::Install => return self.start_install(p),
@@ -456,6 +463,21 @@ mod tests {
             Some(msg_str!("It was not marked as trusted."))
         );
         assert_eq!(app.next_generation, 0);
+    }
+
+    #[test]
+    fn a_channel_needs_no_trust() {
+        let app = app();
+        let listed = Project {
+            custom: false,
+            ..test_project()
+        };
+        assert!(app.needs_trust(&listed));
+        let channel = Project {
+            repo: "romevi://beta".into(),
+            ..listed
+        };
+        assert!(!app.needs_trust(&channel));
     }
 
     #[test]

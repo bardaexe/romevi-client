@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { BulkKind } from "@/lib/types"
+import { isChannel } from "@/lib/utils"
 import { source, TrustPoints } from "./trust-dialog"
 
 /**
@@ -22,7 +23,7 @@ export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
   const rows = allProjects(snap).filter((p) => chosen.includes(p.repo))
-  const untrusted = action === "install" ? rows.filter((p) => !p.custom && !snap.settings.trusted.includes(p.repo)) : []
+  const untrusted = action === "install" ? rows.filter((p) => !p.custom && !isChannel(p.repo) && !snap.settings.trusted.includes(p.repo)) : []
 
   const go = async () => {
     setBusy(true)

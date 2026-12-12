@@ -9988,13 +9988,16 @@ fn play_channel(
             "Bypass",
             "-File",
         ])
-        .arg(package.join("bin").join("launch.ps1"));
+        .arg(package.join("bin").join("launch.ps1"))
+        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online.
+        .arg("-Multiplayer");
     if l.series_s {
         command.arg("-SeriesS");
     }
     for (key, value) in link.env() {
         command.env(key, value);
     }
+    command.env("ROMEVI_GAME_MODE", "free-roam");
     command.env("ROMEVI_SERVER_WORLD", &server.world);
     hide_window(&mut command);
     job.lock()

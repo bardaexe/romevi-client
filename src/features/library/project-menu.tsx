@@ -1,4 +1,4 @@
-import { Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, Star, Trash2, Wrench, X } from "lucide-react"
+import { Copy, ExternalLink, Eye, EyeOff, FolderOpen, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
 import { toast } from "sonner"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { useT } from "@/i18n"
@@ -22,9 +22,6 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
   const building = jobRunning || !!p.build_job?.running
   return (
     <>
-      <MenuItem onSelect={() => void run({ type: "set_favorite", repo: p.repo, on: !p.favorite })}>
-        <Star className={p.favorite ? "fill-current" : undefined} /> {t(p.favorite ? "library.menu.unfavorite" : "library.menu.favorite")}
-      </MenuItem>
       <MenuItem onSelect={() => void run({ type: "set_watched", repo: p.repo, on: !p.watched })}>
         {p.watched ? <EyeOff /> : <Eye />} {t(p.watched ? "library.menu.unwatch" : "library.menu.watch")}
       </MenuItem>

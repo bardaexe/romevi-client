@@ -409,10 +409,12 @@ pub(crate) fn job_precheck(
             "{repo} is installed already. To get its newest version: update {repo}"
         )),
         JobKind::Install => {
-            // The window asks once before a listed Git project's first install (trust-dialog.tsx).
+            // The window asks once before a listed Git project's first install (trust-dialog.tsx);
+            // ROME VI's own channels are never asked about.
             let custom = project["custom"] == Value::Bool(true);
             let git = project["kind"] == "git";
-            if git && !custom && !trusted.iter().any(|t| t == repo) {
+            let channel = crate::romevi::channels::of(repo).is_some();
+            if git && !custom && !channel && !trusted.iter().any(|t| t == repo) {
                 Err(format!("{repo} was never trusted on this PC. Install it once in the window, which asks whether you trust its author."))
             } else {
                 Ok(())
@@ -1360,6 +1362,10 @@ mod tests {
         assert!(job_precheck(JobKind::Fix, &fresh, &[]).is_err());
         let zip = p(r#"{"repo":"a/z","installed":false,"kind":"zip","custom":false}"#);
         assert!(job_precheck(JobKind::Install, &zip, &[]).is_ok());
+        // ROME VI's own channels are never asked about.
+        let channel =
+            p(r#"{"repo":"romevi://beta","installed":false,"kind":"git","custom":false}"#);
+        assert!(job_precheck(JobKind::Install, &channel, &[]).is_ok());
         let built = p(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":true}"#);
         assert!(job_precheck(JobKind::Install, &built, &[]).is_err());
         assert!(job_precheck(JobKind::Update, &built, &[]).is_ok());

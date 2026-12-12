@@ -717,9 +717,12 @@ async function act(a: Action): Promise<unknown> {
       return {
         title: `${a.repo}: mock report`,
         text: "## What happened\n\n## Log (mock)\n",
-        launcher_url: "https://github.com/bardaexe/romevi-client/issues/new",
+        ticket: "## Launcher\n- ROME VI (mock)\n- System: Windows\n\n## Project\n- " + a.repo + "\n- Last stage: Install failed\n\n## Log (last 2 lines)\n```text\n== Installing\nERROR: mock failure\n```\n",
         build_url: a.repo.split("/").length === 2 ? `https://github.com/${a.repo}/issues/new` : null,
       }
+    case "send_report":
+      if (params.get("signed-out") === "1") throw new Error("Sign in to your ROME VI account to send a report.")
+      return { number: 42, url: "https://portal.romevi.net/support/mock" }
     case "diagnostic_summary":
       return "ROME VI diagnostic summary\nLauncher: ROME VI (mock)\nProject: "
         + `${a.repo}\nProject folder: ${a.repo.replace("/", "_")}\nCommit: not recorded\n`

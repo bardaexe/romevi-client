@@ -1,11 +1,14 @@
-//! A report for a problem the launcher could not fix: a GitHub issue opened
-//! with the log filled in, and the same text to copy. The launcher sends
-//! nothing itself; the player reads the issue on GitHub and submits it there.
+//! A report for a problem the launcher could not fix. ROME VI's own problems go to
+//! support on the portal, as a bug ticket the player reads in the launcher first and
+//! follows on the portal (`romevi::account::send_report`); a project hosted on GitHub
+//! gets an issue opened with the log filled in. The same text is there to copy.
 
 use serde::Serialize;
 
-/// Where ROME VI's own problems are reported.
-pub(crate) const LAUNCHER_REPO: &str = "bardaexe/romevi-client";
+/// The longest ticket the portal takes, in characters, less room for the player's own words.
+const TICKET_LIMIT: usize = 10_000 - NOTE_LIMIT - 64;
+/// The longest note the player adds to a ticket ("What happened"), in characters.
+pub(crate) const NOTE_LIMIT: usize = 1_000;
 /// The longest issue link, encoded. Windows does not take a much longer link as
 /// a web address and opens the Documents folder instead (issue #104), so the
 /// link holds the end of the log and the full report goes on the clipboard.
@@ -18,7 +21,9 @@ pub(crate) struct Report {
     pub title: String,
     /// The whole report, for Copy (an AI agent can rewrite it from here).
     pub text: String,
-    pub launcher_url: String,
+    /// What a ticket to ROME VI support carries: the facts and as much of the end of the log
+    /// as fits the portal's limit.
+    pub ticket: String,
     /// The project's own repo, when it is on GitHub.
     pub build_url: Option<String>,
 }
@@ -448,14 +453,15 @@ pub(crate) fn make(f: &Facts) -> Report {
         .unwrap_or_else(|| "not found".to_string());
     // The system, so a build error is read for the right one (#345 was taken for Windows).
     let system = system_name(std::env::consts::OS);
-    let head = format!(
-        "## What happened\n<!-- What did you do, and what did you expect? -->\n\n\
-         ## Launcher\n- ROME VI {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
+    let facts = format!(
+        "## Launcher\n- ROME VI {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
          ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n",
         env!("CARGO_PKG_VERSION"),
         scrub(f.project, &f.private),
         scrub(f.repo, &f.private),
     );
+    let head =
+        format!("## What happened\n<!-- What did you do, and what did you expect? -->\n\n{facts}");
     let text = format!(
         "{head}## Log (last {} lines)\n```text\n{}\n```\n",
         tail.len(),
@@ -463,11 +469,35 @@ pub(crate) fn make(f: &Facts) -> Report {
     );
     let link_body = link_body(&head, tail, &title);
     Report {
-        launcher_url: issue_url(LAUNCHER_REPO, &title, &link_body).unwrap_or_default(),
+        ticket: ticket_text(&facts, tail),
         build_url: github_repo(f.repo).and_then(|r| issue_url(r, &title, &link_body)),
         title,
         text,
     }
+}
+
+/// The ticket: the facts and the most of the end of the log that fits [`TICKET_LIMIT`].
+fn ticket_text(facts: &str, tail: &[String]) -> String {
+    let with = |lines: &[String]| {
+        format!(
+            "{facts}## Log (last {} lines)\n```text\n{}\n```\n",
+            lines.len(),
+            lines.join("\n")
+        )
+    };
+    (0..=tail.len())
+        .map(|skip| with(&tail[skip..]))
+        .find(|text| text.chars().count() <= TICKET_LIMIT)
+        .unwrap_or_else(|| cut(facts, TICKET_LIMIT).to_owned())
+}
+
+/// A ticket's text with the player's own words first, when they wrote any.
+pub(crate) fn with_note(note: &str, ticket: &str) -> String {
+    let note = note.trim();
+    if note.is_empty() {
+        return ticket.to_owned();
+    }
+    format!("## What happened\n{}\n\n{ticket}", cut(note, NOTE_LIMIT))
 }
 
 /// What the issue link says when the whole log does not fit in it.
@@ -657,17 +687,15 @@ mod tests {
         ];
         let report = make(&facts(&log, "owner/victory"));
         assert!(!report.text.contains("alice"), "{}", report.text);
-        assert!(!report.launcher_url.contains("alice"));
+        assert!(!report.ticket.contains("alice"));
+        assert!(!report.build_url.unwrap().contains("alice"));
         assert!(report.text.contains("<private>"));
     }
 
     #[test]
-    fn links_point_at_the_launcher_and_the_build_repo() {
+    fn links_point_at_the_build_repo() {
         let log = vec!["ERROR: missing".to_string()];
         let report = make(&facts(&log, "owner/victory"));
-        assert!(report
-            .launcher_url
-            .starts_with("https://github.com/bardaexe/romevi-client/issues/new?"));
         assert!(report
             .build_url
             .as_deref()
@@ -683,15 +711,38 @@ mod tests {
         let log: Vec<String> = (0..2000).map(|i| format!("line {i} ünïcode")).collect();
         let report = make(&facts(&log, "owner/victory"));
         assert!(report.text.contains("line 1999"));
-        assert!(report.launcher_url.len() <= LINK_LIMIT);
+        let link = report.build_url.as_deref().unwrap();
+        assert!(link.len() <= LINK_LIMIT);
         // The link keeps the last lines, where the stop is, and says where the rest is.
-        let body = body_of(&report.launcher_url);
+        let body = body_of(link);
         assert!(body.contains("line 1999"), "{body}");
         assert!(!body.contains("line 1849"), "{body}");
         assert!(body.contains("on your clipboard"));
         assert!(body.contains("- Memory: 16 GB"));
         let system = format!("- System: {}", system_name(std::env::consts::OS));
         assert!(body.contains(&system), "{body}");
+    }
+
+    #[test]
+    fn a_ticket_keeps_the_end_of_a_long_log_within_the_portal_limit() {
+        let log: Vec<String> = (0..2000)
+            .map(|i| format!("line {i} {}", "x".repeat(90)))
+            .collect();
+        let report = make(&facts(&log, "romevi://release"));
+        assert!(report.ticket.chars().count() <= TICKET_LIMIT);
+        assert!(report.ticket.contains("line 1999") && !report.ticket.contains("line 1850 "));
+        assert!(
+            report.ticket.starts_with("## Launcher") && report.ticket.contains("- Memory: 16 GB")
+        );
+        assert!(
+            !report.ticket.contains("<!--"),
+            "no placeholder for the player to fill in"
+        );
+        let sent = with_note("  It froze on the map.  ", &report.ticket);
+        assert!(sent.starts_with("## What happened\nIt froze on the map.\n\n## Launcher"));
+        assert!(sent.chars().count() <= 10_000);
+        assert_eq!(with_note(" ", &report.ticket), report.ticket);
+        assert!(with_note(&"y".repeat(5000), &report.ticket).chars().count() <= 10_000);
     }
 
     #[test]
@@ -722,18 +773,17 @@ mod tests {
             .collect();
         let repo = format!("{}/{}", "o".repeat(39), "n".repeat(100));
         let report = make(&facts(&log, &repo));
-        for url in [&report.launcher_url, report.build_url.as_ref().unwrap()] {
-            assert!(url.len() <= LINK_LIMIT, "{}", url.len());
-            assert!(url.is_ascii());
-            assert!(
-                !url.chars()
-                    .any(|c| c.is_whitespace() || c.is_control() || c == '"'),
-                "{url}"
-            );
-            let body = body_of(url);
-            assert!(body.contains("line 149 & 50% #x ?a=b \"q\""), "{body}");
-            assert!(!body.contains('\u{1b}'));
-        }
+        let url = report.build_url.as_deref().unwrap();
+        assert!(url.len() <= LINK_LIMIT, "{}", url.len());
+        assert!(url.is_ascii());
+        assert!(
+            !url.chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '"'),
+            "{url}"
+        );
+        let body = body_of(url);
+        assert!(body.contains("line 149 & 50% #x ?a=b \"q\""), "{body}");
+        assert!(!body.contains('\u{1b}'));
         assert!(!report.text.contains('\u{1b}'));
         assert!(report
             .text
@@ -744,8 +794,9 @@ mod tests {
     fn a_short_log_goes_in_the_link_whole() {
         let log = vec!["ERROR: missing".to_string()];
         let report = make(&facts(&log, "owner/victory"));
-        assert!(report.launcher_url.len() <= LINK_LIMIT);
-        let body = body_of(&report.launcher_url);
+        let link = report.build_url.as_deref().unwrap();
+        assert!(link.len() <= LINK_LIMIT);
+        let body = body_of(link);
         assert!(!body.contains("clipboard"));
         assert!(body.contains("## Log (last 1 lines)\n```text\nERROR: missing\n```"));
     }
@@ -903,7 +954,7 @@ mod tests {
         f.private = workspace;
         let report = make(&f);
         assert!(!report.text.contains("Alexi"), "{}", report.text);
-        assert!(!report.launcher_url.contains("Alexi"));
+        assert!(!report.ticket.contains("Alexi"));
     }
 
     #[test]
