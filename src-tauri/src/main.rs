@@ -384,6 +384,8 @@ fn main() {
         .register_uri_scheme_protocol(splash::SCHEME, |_, request| splash::serve(request))
         .setup(|tauri_app| {
             splash::init(tauri_app.handle().clone());
+            // The launcher an update replaced stays beside this one until it exits.
+            updater::remove_previous();
             // romevi:// links (links.rs): registered for this program, then heard.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;

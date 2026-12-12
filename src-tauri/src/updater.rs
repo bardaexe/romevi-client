@@ -384,13 +384,46 @@ fn read_counting(
     }
 }
 
+/// Where an update keeps the launcher it replaced (`romevi.romevi-previous.exe`), so a failed
+/// swap can put it back.
+#[cfg(windows)]
+fn previous_path(executable: &std::path::Path) -> PathBuf {
+    executable.with_extension("romevi-previous.exe")
+}
+
+/// Deletes the launcher an update replaced. Windows cannot delete a running program, so the
+/// swap only renames it; the new launcher removes it once the old one has exited (it may take
+/// a few seconds to close after starting this one).
+#[cfg(windows)]
+pub fn remove_previous() {
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    let previous = previous_path(&executable);
+    if !previous.exists() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for _ in 0..120 {
+            match fs::remove_file(&previous) {
+                Ok(()) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(500)),
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn remove_previous() {}
+
 /// Replaces the running launcher and starts the new one. Windows: the
 /// portable exe beside it. macOS: the whole `.app` bundle.
 #[cfg(windows)]
 pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
     let staged = executable.with_extension(format!("romevi-{}.tmp", std::process::id()));
-    let backup = executable.with_extension("romevi-previous.exe");
+    let backup = previous_path(&executable);
     let source = fs::File::open(&update.path)
         .map_err(|error| msg!("Could not open the downloaded update: {error}"))?;
     let mut bytes = Vec::new();
