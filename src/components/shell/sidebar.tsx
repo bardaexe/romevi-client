@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
 import { assess, withSpec } from "@/lib/compat"
-import { openLink, platformName } from "@/lib/api"
+import { openLink } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils"
 import { ProjectMenuItems } from "@/features/library/project-menu"
 import { CUSTOM_BUILD, chooseCustomBuild } from "@/features/library/custom-build"
 import { SettingsNav } from "@/features/settings/sections"
-import { Brand } from "./brand"
 import { BulkCard, PickBar, SelectionMenuItems, UpdateAll } from "./bulk"
 import { pickable } from "./bulk-targets"
 import { JobCard } from "./job-card"
@@ -45,9 +44,6 @@ export function Sidebar() {
   // unfolded: from the rail it unfolds with the fold button's own animation, and folds back after.
   const settingsPage = useStore((s) => s.view === "settings")
   const folded = collapsed && !settingsPage
-  // macOS draws its traffic lights over the sidebar's top left (about 20 to 73 px): folded, the
-  // sidebar stays wide enough to hold them with the same room on either side.
-  const mac = (useStore((s) => s.snap?.brand.platform) ?? platformName()) === "macos"
   const setCollapsed = useStore((s) => s.setCollapsed)
   const listRef = useRef<HTMLDivElement>(null)
   // The list's edges fade only where there is more to scroll to, and the fade grows with it: the
@@ -104,8 +100,9 @@ export function Sidebar() {
     // squeezing it. --rail is the folded width, --edge where the icons start.
     <aside
       className={cn(
-        "relative h-full shrink-0 overflow-hidden border-e border-line bg-page transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)]",
-        mac ? "[--rail:92px]" : "[--rail:64px]",
+        // Frosted glass: half see-through, the window's backdrop blurred below (16 px, under the
+        // 20 px where blur gets costly). The bar above holds the logo and the macOS traffic lights.
+        "relative h-full shrink-0 overflow-hidden border-e border-line bg-page/55 backdrop-blur-lg transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)] [--rail:64px]",
         folded ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
       )}
     >
@@ -113,16 +110,6 @@ export function Sidebar() {
         dir={folded ? "ltr" : undefined}
         className="absolute inset-y-0 left-0 flex w-[clamp(232px,22vw,272px)] flex-col"
       >
-      <div data-tauri-drag-region="deep" dir="ltr" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
-        {folded ? (
-          <img src="/logo.png" alt="ROME VI" className="h-[26px] w-auto animate-[fade-in_200ms_ease-out] select-none" draggable={false} />
-        ) : (
-          <span className="animate-[fade-in_250ms_ease-out]">
-            <Brand size="lg" />
-          </span>
-        )}
-      </div>
-
       {/* The projects, faded out (and out of reach) while the settings sections show. */}
       <div
         inert={settingsPage}
@@ -208,7 +195,7 @@ export function Sidebar() {
       <div
         inert={!settingsPage}
         className={cn(
-          "absolute inset-x-0 top-[76px] bottom-0 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          "absolute inset-x-0 top-0 bottom-0 transition-opacity duration-200 ease-out motion-reduce:transition-none",
           settingsPage ? "opacity-100 delay-75" : "pointer-events-none opacity-0",
         )}
       >

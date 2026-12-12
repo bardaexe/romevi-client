@@ -16,7 +16,7 @@ export const RAIL_WIDTH = "w-[clamp(248px,20vw,288px)]"
 export function FriendsRail() {
   const t = useT()
   return (
-    <aside aria-label={t("friends.title")} className={cn("hidden shrink-0 flex-col border-s border-line bg-page pt-[28px] xl:flex", RAIL_WIDTH)}>
+    <aside aria-label={t("friends.title")} className={cn("hidden shrink-0 flex-col border-s border-line bg-page/55 backdrop-blur-lg xl:flex", RAIL_WIDTH)}>
       <FriendsPanel className="h-full" />
     </aside>
   )

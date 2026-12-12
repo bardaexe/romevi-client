@@ -10,38 +10,43 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 
 ## Window layout
 
-- Two columns: the sidebar (`src/components/shell/sidebar.tsx`), then `<main>` with `bg-page`
-  (`src/App.tsx`). From `xl` (1280 px) `<main>` ends in the friends rail on the right, the
-  sidebar's mirror (see [Friends](#friends)); the pages and the nav sit left of it, the window
-  controls stay in the window's corner over it.
-- Top of `<main>`: a 28 px drag strip with the window controls (`h-[28px]`, Windows only; macOS
-  keeps its traffic lights over the sidebar), then the page nav row at `top-[28px] h-[52px]`,
-  right-aligned with `pr-[53px]`.
-- Pages other than Builds start below the nav: `pt-[80px]`, then one `border-t border-line`.
-  Builds runs its art under the nav.
+- As in the portal (`romevi-portal web/src/layouts/app-shell.tsx`): one bar across the whole
+  window, then three columns below it: the sidebar (`src/components/shell/sidebar.tsx`), `<main>`,
+  and from `xl` (1280 px) the friends rail, the sidebar's mirror (see [Friends](#friends))
+  (`src/App.tsx`, `#app-shell`).
+- The bar: `h-16 border-b border-line`, frosted (`bg-page/55 backdrop-blur-lg`). The logo
+  (`<Brand size="lg" />`) on the left at `ps-4`, level with the sidebar's icons (macOS `ps-[88px]`:
+  its traffic lights sit at the bar's left end, `trafficLightPosition` 20, 26 in
+  `tauri.macos.conf.json`). On the right the page nav and, below `xl`, the friends button
+  (`pe-6`), then the window controls in the corner (`self-start`, 28 px tall, Windows and Linux).
+  The whole bar drags the window.
+- The side panels are frosted glass too: `bg-page/55 backdrop-blur-lg` with their hairline
+  (`border-e` / `border-s border-line`). 16 px of blur, under the 20 px where blur gets costly;
+  nothing is animated through it but the sidebar's fold.
+- Behind the window: on Builds, the art (`src/components/shell/backdrop.tsx`), so the bar and the
+  panels show it blurred and the page shows it clear; on other pages the page colour.
 - Each page opens with a 24 px drag strip (`drag h-6`), then its header.
-- Page columns: every page below the nav uses one column, `PAGE_COLUMN` in `src/lib/layout.ts`:
-  `mx-auto w-full max-w-[1200px] px-12` (Settings, Servers, Mods, a build's details and its header),
-  so no page is narrower than another and wide windows keep the space even on both sides. Groups
-  inside Settings are `space-y-10`. Long hints and descriptions stop at `max-w-[680px]` for a
-  readable line. The ROME VI portal uses the same column.
+- Page columns: every page below the bar uses one column, `PAGE_COLUMN` in `src/lib/layout.ts`:
+  `w-full px-12`, the whole width between the sidebar and the friends rail, as the portal's
+  (Settings, Servers, Mods, a build's details and its header). Groups inside Settings are
+  `space-y-10`. Long hints and descriptions stop at `max-w-[680px]` for a readable line.
 - Page header: `font-display text-section font-semibold text-fg` (20/28), description
   `mt-1 text-secondary text-fg-3`.
 - Spacing is the 4 px grid. Pages pad 40-48 px, groups 24-40 px apart, rows 12-18 px.
 
 ## Sidebar
 
-One panel for every page. It sits on the page colour (`bg-page`), set off from the page by a
-hairline only (`border-e border-line`), as in the portal, so the page stays the focus.
+One panel for every page, below the bar. Frosted glass (`bg-page/55 backdrop-blur-lg`), set off
+from the page by a hairline only (`border-e border-line`), so the page stays the focus.
 
-- Width open: `w-[clamp(232px,22vw,272px)]`. Folded (the rail): `--rail` is `64px` on Windows and
-  `92px` on macOS (room for the traffic lights). `--edge: calc(var(--rail)/2 - 16px)` is where the
+- Width open: `w-[clamp(232px,22vw,272px)]`. Folded (the rail): `--rail` is `64px` (macOS too:
+  its traffic lights are in the bar now). `--edge: calc(var(--rail)/2 - 16px)` is where the
   icons start, so a 32 px icon sits on the rail's centre line both folded and open.
 - The inside always keeps the open width; folding animates only the `<aside>` width
   (`transition-[width] duration-[250ms] ease-out`), so the panel slides over its contents and
   nothing reflows.
-- Brand row: `h-[76px] items-end pl-(--edge)`; open shows `<Brand size="lg" />` (the ROME VI mark,
-  `/logo.png`, 36 px tall, then "ROME VI" and "Launcher" in script), folded the mark alone, 26 px tall.
+- No brand row: the logo is in the bar above (`<Brand size="lg" />`: the ROME VI mark, `/logo.png`,
+  36 px tall, then "ROME VI" and "Launcher" in script). The list starts right under the bar.
 - Search (open): `pt-[24px] pr-[20px]`, field `h-9 rounded-md bg-fill-2`, hover/focus
   `bg-fill-3`, focus ring `ring-2 ring-accent/30`. The list filter sits inside the same field.
 - Group labels: `text-[11px] leading-[16px] font-semibold tracking-[0.12em] uppercase text-fg-4`.
@@ -92,7 +97,7 @@ On Settings the same sidebar shows the sections (`src/features/settings/sections
 
 ## Top nav
 
-`src/components/shell/top-nav.tsx`: BUILDS · SERVERS · MODS · SETTINGS (MODS in Developer mode only).
+`src/components/shell/top-nav.tsx`, in the bar on the right: BUILDS · SERVERS · MODS · SETTINGS (MODS in Developer mode only).
 
 - `font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase`, `gap-[42px]`.
 - No underline, no pill, no accent. The current page is told by brightness only:
@@ -213,16 +218,17 @@ contrast).
 ## Screens
 
 Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, English. Names end in
-`-windows` or `-macos` (`?platform=macos`: 92 px rail, no window buttons).
+`-windows` or `-macos` (`?platform=macos`: the logo after the traffic lights, no window buttons).
 
 ### Builds (library hero)
 
 `src/features/library/library-view.tsx`.
 
-- Art pinned under the whole page (`src/lib/backdrops.ts`, `.gta-art` in `styles.css`), darkened
-  left and toward the bottom for the text.
+- Art behind the whole window (`src/components/shell/backdrop.tsx`, framed by `src/lib/backdrops.ts`,
+  `.gta-art` in `styles.css`), darkened left and toward the bottom for the text; the bar and the
+  side panels frost it.
 - Text column bottom-left: `w-[min(calc(600px*var(--ui)),calc(100%-96px))] px-[56px]
-  pt-[96px]`, scaled by `zoom: var(--ui)` (0.8). GTA VI logo, avatar 48 px + name, lead sentence
+  pt-[40px]`, scaled by `zoom: var(--ui)` (0.8). GTA VI logo, avatar 48 px + name, lead sentence
   (`max-w-[460px]`), PLAY button (`h-[54px] w-[220px] rounded-lg`, accent) with a 54 px kebab,
   a status line with a plain dot, then the stats row (figures split by `border-white/20`, 22 px
   either side).
@@ -232,7 +238,8 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   once (spring `560ms cubic-bezier(.3,1.75,.45,1)`, droplet shape settles over 680 ms), swells to
   `scale 1.08` and stirs on hover or focus. Its label is a plain `Tooltip side="left"`.
 - Scrolling raises the details sheet (`#library-details`): it covers the art, its top corners go
-  from 24 px to square, and a sticky 80 px bar fades in under the nav.
+  from 24 px to square, and the art behind the window lifts and dims with it (`--cover` on
+  `#app-shell`).
 - A "Details" hint with a nudging chevron shows when the pointer nears the bottom.
 - The Overview's Mods group and the Details rows Source, Installed from and Repository show only
   in Developer mode (`?devmode=1` in the mock); players get ROME VI's own builds.
@@ -405,9 +412,9 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 focus; mock `?friends=none` or `?friends=down`.
 
 - Wide windows (`xl`): a rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
-  on the page colour with a hairline on its inner edge (`border-s border-line`), as in the portal,
-  starting under the window controls (`pt-[28px]`) so its "FRIENDS" label (the
-  sidebar's group-label style) sits level with the nav. Narrower windows: a 36 px `Users` button
+  below the bar, frosted like the sidebar (`bg-page/55 backdrop-blur-lg`) with a hairline on its
+  inner edge (`border-s border-line`), as in the portal; its "FRIENDS" label is the sidebar's
+  group-label style. Narrower windows: a 36 px `Users` button
   after the nav opens the same panel as a sheet from the right, with an accent dot while requests
   wait.
 - Header: the label, then an add button (`UserPlus`) that opens an `@username` field with a send

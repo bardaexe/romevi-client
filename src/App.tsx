@@ -5,6 +5,9 @@ import { useFriendsPolling } from "@/features/friends/friends-store"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
+import { AppBackdrop } from "@/components/shell/backdrop"
+import { cn } from "@/lib/utils"
+import { Brand } from "@/components/shell/brand"
 import { OfflineStrip } from "@/components/shell/offline-strip"
 import { Sidebar } from "@/components/shell/sidebar"
 import { TopNav } from "@/components/shell/top-nav"
@@ -49,34 +52,45 @@ export function App() {
   return (
     <Direction.Provider dir={rtl ? "rtl" : "ltr"}>
       <TooltipProvider>
-        <div className="flex h-full rtl:flex-row-reverse">
-          <Sidebar />
-          <main className="relative flex min-w-0 flex-1 overflow-hidden bg-page rtl:flex-row-reverse">
-            <div className="relative min-w-0 flex-1 overflow-hidden">
-              <div data-tauri-drag-region="deep" className="drag absolute inset-x-0 top-[28px] z-30 flex h-[52px] items-center gap-4 pr-[53px] ltr:justify-end rtl:justify-start">
-                <TopNav onArt={view === "library"} />
-                {ready && <FriendsButton onArt={view === "library"} className="-my-1 xl:hidden" />}
+        {/* As in the portal: one bar across the top, the sidebar, the page and the friends list below it.
+            On Builds the art is behind the whole window and the bar and both side panels are frosted
+            glass over it (DESIGN.md › Window layout). --cover is the library's scroll (backdrop.tsx). */}
+        <div id="app-shell" className="relative flex h-full flex-col bg-page [--cover:0]">
+          {view === "library" && <AppBackdrop />}
+          {/* The bar drags the window. WebView2 (Windows) moves it from the `drag` class; WebKitGTK and
+              WKWebView ignore that, so Tauri drags from data-tauri-drag-region there. macOS draws its
+              traffic lights over the bar's left end (tauri.macos.conf.json), so the logo starts after them. */}
+          <header
+            data-tauri-drag-region="deep"
+            className={cn(
+              "drag relative z-30 flex h-16 shrink-0 items-center border-b border-line bg-page/55 backdrop-blur-lg rtl:flex-row-reverse",
+              mac ? "ps-[88px]" : "ps-4",
+            )}
+          >
+            <Brand size="lg" />
+            <div className="ms-auto flex items-center gap-4 pe-6 rtl:flex-row-reverse">
+              <TopNav onArt={view === "library"} />
+              {ready && <FriendsButton onArt={view === "library"} className="-my-1 xl:hidden" />}
+            </div>
+            {!mac && (
+              <div dir="ltr" className="self-start">
+                <WindowControls />
               </div>
+            )}
+          </header>
+          <div className="relative flex min-h-0 flex-1 rtl:flex-row-reverse">
+            <Sidebar />
+            <main className="relative min-w-0 flex-1 overflow-hidden">
               {view === "library" ? (
                 ready ? <LibraryView /> : <LibrarySkeleton />
               ) : (
-                // Other pages scroll below the nav, not under it.
-                <div className="h-full border-t-0 pt-[80px]">
-                  <div className="h-full border-t border-line">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : <SettingsView />}</div>
-                </div>
+                <div className="h-full">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : <SettingsView />}</div>
               )}
               {ready && <OfflineStrip />}
-            </div>
+            </main>
             {/* Wide windows: the friends list on the right, the sidebar's mirror (narrower ones open it from the nav). */}
             {ready && <FriendsRail />}
-            {/* The top of the window drags it; the controls and the page nav sit over the art. WebView2
-                (Windows) moves the window from the `drag` class; WebKitGTK and WKWebView ignore it, so
-                Tauri drags from data-tauri-drag-region there. macOS draws its own traffic lights (top
-                left, over the sidebar), so no buttons here. */}
-            <div data-tauri-drag-region="deep" className="drag absolute inset-x-0 top-0 z-40 flex h-[28px] ltr:justify-end rtl:justify-start">
-              {!mac && <div dir="ltr"><WindowControls /></div>}
-            </div>
-          </main>
+          </div>
         </div>
         <Dialogs />
         <ShareDialog />

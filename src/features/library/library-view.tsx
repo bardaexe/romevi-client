@@ -1,7 +1,6 @@
 import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Aurora } from "@/components/art/aurora"
 import { LiquidLogo } from "@/components/brand/liquid-logo"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Bone } from "@/components/shell/skeleton"
@@ -10,7 +9,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { copyText, openLink, pickFolder } from "@/lib/api"
-import { useBackdrop } from "@/lib/backdrops"
 import { fps, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
@@ -40,7 +38,7 @@ export function LibraryView() {
   }, [project, snap])
 
   return (
-    <Stage seed={project?.repo ?? "library"} below={project && <ProjectTabs project={project} />}>
+    <Stage below={project && <ProjectTabs project={project} />}>
       <GtaTitle />
       {project ? (
         <ProjectControls key={project.repo} project={project} />
@@ -53,7 +51,6 @@ export function LibraryView() {
   )
 }
 
-const NONE: string[] = []
 
 
 /**
@@ -62,12 +59,8 @@ const NONE: string[] = []
  * while the art dims behind them. A "Details" hint at the bottom says there is more, shown only once the
  * pointer comes near the bottom (or the hint has keyboard focus), so it doesn't sit over the art.
  */
-function Stage({ seed, below, children }: { seed: string; below?: React.ReactNode; children: React.ReactNode }) {
+function Stage({ below, children }: { below?: React.ReactNode; children: React.ReactNode }) {
   const t = useT()
-  const pictures = useStore((s) => (s.screenshot ? NONE : (s.snap?.backgrounds ?? NONE)))
-  const playing = useStore((s) => !!s.snap?.job.running && s.snap.job.stage_kind === "playing")
-  // Once the page scrolls, the nav and window controls get a ground of their own.
-  const [scrolled, setScrolled] = useState(false)
   // The pointer is near the bottom of the hero, heading for the details: only then the hint shows.
   const [nearEnd, setNearEnd] = useState(false)
   const onHeroPointer = (e: React.PointerEvent<HTMLElement>) =>
@@ -92,10 +85,15 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
     watch.observe(box)
     return () => watch.disconnect()
   }, [])
-  // Set on the page straight from the scroll, not through React: 0 at rest, 1 a page down.
+  // The art is the window's backdrop (components/shell/backdrop.tsx): leaving the page leaves it at rest.
+  useEffect(() => () => document.getElementById("app-shell")?.style.setProperty("--cover", "0"), [])
+  // Set straight from the scroll, not through React: 0 at rest, 1 a page down. On the shell, so the
+  // window-wide art under the glass moves with the page.
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const box = e.currentTarget
-    box.style.setProperty("--cover", String(Math.min(1, box.scrollTop / Math.max(1, box.clientHeight))))
+    const cover = String(Math.min(1, box.scrollTop / Math.max(1, box.clientHeight)))
+    box.style.setProperty("--cover", cover)
+    document.getElementById("app-shell")?.style.setProperty("--cover", cover)
     // The hero shrinks and fades as the page scrolls: the logo, summary and downloads line first, then the
     // whole column. Once it is mostly gone it takes no clicks or focus, so nothing unseen can be pressed.
     const squish = Math.min(1, box.scrollTop / Math.max(1, box.clientHeight * 0.8))
@@ -107,7 +105,7 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
     settle.current = setTimeout(() => {
       const sheet = document.getElementById("library-details")
       if (!sheet) return
-      const open = sheet.offsetTop - 80
+      const open = sheet.offsetTop
       const now = box.scrollTop
       if (now <= 0 || now >= open - 1) return
       // A small pull opens it; going back up, a small push closes it.
@@ -115,28 +113,14 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       box.scrollTo({ top: opening ? open : 0, behavior: still ? "auto" : "smooth" })
     }, 140)
-    setScrolled(box.scrollTop > 24)
   }
   return (
     <div
       ref={page}
-      className="h-full overflow-x-hidden overflow-y-auto bg-page [--cover:0] [--squish:0] [--ui:0.8] [container-type:size] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="h-full overflow-x-hidden overflow-y-auto [--cover:0] [--squish:0] [--ui:0.8] [container-type:size] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       onScroll={onScroll}
     >
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none sticky top-0 z-20 -mb-[80px] h-[80px] border-b border-line bg-ground/80 backdrop-blur-xl transition-opacity duration-200",
-          scrolled ? "opacity-100" : "opacity-0",
-        )}
-      />
-      {/* The art, pinned to the page: framed for the whole window (src/lib/backdrops.ts). */}
-      <div aria-hidden className="sticky top-0 -mb-[100cqh] h-[100cqh] overflow-hidden">
-        <div className="absolute inset-0 origin-center bg-[#1a1230] [container-type:size] [transform:translateY(calc(var(--cover)*-48px))_scale(calc(1+var(--cover)*0.08))]">
-          {pictures.length ? <Aurora seed={seed} still={playing} pictures={pictures} art={null} /> : <GtaArt />}
-        </div>
-        <div className="absolute inset-0 bg-ground opacity-[calc(var(--cover)*0.6)]" />
-      </div>
+      {/* The art is behind the whole window (components/shell/backdrop.tsx), not in the page. */}
       <section
         className="relative flex min-h-[max(620px,100cqh)] flex-col justify-end"
         onPointerMove={below ? onHeroPointer : undefined}
@@ -144,7 +128,7 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
       >
         <div
           ref={column}
-          className="box-content mr-auto w-[min(calc(600px*var(--ui)),calc(100%-96px))] origin-bottom-left px-[56px] pt-[96px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
+          className="box-content mr-auto w-[min(calc(600px*var(--ui)),calc(100%-96px))] origin-bottom-left px-[56px] pt-[40px] opacity-[calc(1-var(--squish)*1.6)] [transform:scale(calc(1-var(--squish)*0.25))]"
           style={{ paddingBottom: below ? "calc(72px - var(--squish) * 40px)" : 48 }}
         >
           {/* zoom, not a transform: the smaller column also takes less room, so the art shows more. */}
@@ -170,7 +154,7 @@ function Stage({ seed, below, children }: { seed: string; below?: React.ReactNod
       {below && (
         <div
           id="library-details"
-          className="relative z-10 mx-[calc(max(0,1-var(--cover)*1.1)*14px)] min-h-[calc(100cqh-80px)] scroll-mt-[80px] rounded-t-[calc(max(0,1-var(--cover)*1.1)*24px)] border-t border-line bg-page px-4 pt-[18px] shadow-[0_-24px_60px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          className="relative z-10 mx-[calc(max(0,1-var(--cover)*1.1)*14px)] min-h-[100cqh] rounded-t-[calc(max(0,1-var(--cover)*1.1)*24px)] border-t border-line bg-page px-4 pt-[18px] shadow-[0_-24px_60px_rgb(0_0_0/0.5)]"
         >
           {below}
         </div>
@@ -246,21 +230,6 @@ function showDetails() {
   document.getElementById("library-details")?.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
-function GtaArt() {
-  const b = useBackdrop()
-  const vars = { "--art-aspect": b.aspect, "--art-anchor": b.anchor, "--art-target": b.target, "--art-ty": b.ty } as React.CSSProperties
-  return (
-    <>
-      <img key={b.id} src={b.src} alt="" className="gta-art animate-[fade-in_400ms_ease-out]" style={vars} draggable={false} />
-      {/* Darker on the left for the type, and toward the ground. */}
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgb(17_10_32/0.66)_0%,rgb(17_10_32/0.42)_38%,transparent_66%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgb(13_9_24/0.55)_0%,rgb(13_9_24/0.22)_20%,transparent_38%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[120px] bg-[linear-gradient(180deg,rgb(13_9_24/0.45),transparent)]" />
-    </>
-  )
-}
-
-/** The GTA VI logo, for the game every build on the list plays. */
 function GtaTitle() {
   return (
     <div className="opacity-[calc(1-var(--squish,0)*2.2)]">
@@ -791,7 +760,7 @@ function ControlsSkeleton() {
 /** The library before the first snapshot: the art and logo at once, the controls as bones. */
 export function LibrarySkeleton() {
   return (
-    <Stage seed="library">
+    <Stage>
       <GtaTitle />
       <ControlsSkeleton />
     </Stage>
