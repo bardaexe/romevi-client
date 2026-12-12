@@ -16,7 +16,7 @@ export const RAIL_WIDTH = "w-[clamp(248px,20vw,288px)]"
 export function FriendsRail() {
   const t = useT()
   return (
-    <aside aria-label={t("friends.title")} className={cn("hidden shrink-0 flex-col bg-sidebar pt-[28px] xl:flex", RAIL_WIDTH)}>
+    <aside aria-label={t("friends.title")} className={cn("hidden shrink-0 flex-col border-s border-line bg-page pt-[28px] xl:flex", RAIL_WIDTH)}>
       <FriendsPanel className="h-full" />
     </aside>
   )
@@ -48,7 +48,7 @@ export function FriendsButton({ onArt, className }: { onArt: boolean; className?
         <D.Overlay className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] animate-[fade-in_180ms_ease-out]" />
         <D.Content
           aria-describedby={undefined}
-          className={cn("fixed inset-y-0 end-0 z-50 flex flex-col border-s border-line bg-sidebar pt-[28px] outline-none", RAIL_WIDTH)}
+          className={cn("fixed inset-y-0 end-0 z-50 flex flex-col border-s border-line bg-page pt-[28px] outline-none", RAIL_WIDTH)}
         >
           <D.Title className="sr-only">{t("friends.title")}</D.Title>
           <FriendsPanel className="h-full" onClose={() => setOpen(false)} />

@@ -103,7 +103,7 @@ export function Sidebar() {
     // squeezing it. --rail is the folded width, --edge where the icons start.
     <aside
       className={cn(
-        "relative h-full shrink-0 overflow-hidden bg-sidebar transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)]",
+        "relative h-full shrink-0 overflow-hidden border-e border-line bg-page transition-[width] duration-[250ms] ease-out motion-reduce:transition-none [--edge:calc(var(--rail)/2-16px)]",
         mac ? "[--rail:92px]" : "[--rail:64px]",
         folded ? "w-(--rail)" : "w-[clamp(232px,22vw,272px)]",
       )}
@@ -359,7 +359,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
       />
       <span className="relative flex">
         <ProjectAvatar project={p} owner={alias.owner} size={32} />
-        {collapsed && working && <span className="absolute -top-[3px] -right-[3px] size-2.5 rounded-full bg-accent ring-2 ring-sidebar" />}
+        {collapsed && working && <span className="absolute -top-[3px] -right-[3px] size-2.5 rounded-full bg-accent ring-2 ring-page" />}
         {picked && <CheckCircle2 aria-hidden className="absolute -right-1 -bottom-1 size-4 rounded-full bg-accent text-white" />}
       </span>
       {!collapsed && (

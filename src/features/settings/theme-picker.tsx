@@ -90,7 +90,7 @@ function Card({ spec, name, on, onPick }: { spec: ThemeSpec; name: string; on: b
       )}
     >
       <span aria-hidden className="flex aspect-[16/10] w-full" style={{ background: p["--color-ground"] }}>
-        <span className="h-full w-[28%]" style={{ background: p["--color-sidebar"], borderRight: `1px solid ${p["--color-line"]}` }} />
+        <span className="h-full w-[28%]" style={{ background: p["--color-page"], borderRight: `1px solid ${p["--color-line"]}` }} />
         <span className="flex flex-1 flex-col justify-end gap-1 p-2">
           <span className="h-1.5 w-3/4 rounded-full" style={{ background: p["--color-fg"] }} />
           <span className="h-1.5 w-1/2 rounded-full" style={{ background: p["--color-fg-3"] }} />

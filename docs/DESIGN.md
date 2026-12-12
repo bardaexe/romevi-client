@@ -31,7 +31,8 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 
 ## Sidebar
 
-One panel for every page, `bg-sidebar` (black in the dark look).
+One panel for every page. It sits on the page colour (`bg-page`), set off from the page by a
+hairline only (`border-e border-line`), as in the portal, so the page stays the focus.
 
 - Width open: `w-[clamp(232px,22vw,272px)]`. Folded (the rail): `--rail` is `64px` on Windows and
   `92px` on macOS (room for the traffic lights). `--edge: calc(var(--rail)/2 - 16px)` is where the
@@ -386,7 +387,8 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 focus; mock `?friends=none` or `?friends=down`.
 
 - Wide windows (`xl`): a rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
-  `bg-sidebar`, starting under the window controls (`pt-[28px]`) so its "FRIENDS" label (the
+  on the page colour with a hairline on its inner edge (`border-s border-line`), as in the portal,
+  starting under the window controls (`pt-[28px]`) so its "FRIENDS" label (the
   sidebar's group-label style) sits level with the nav. Narrower windows: a 36 px `Users` button
   after the nav opens the same panel as a sheet from the right, with an accent dot while requests
   wait.
