@@ -139,6 +139,41 @@ async fn public_servers(
     .map_err(|error| error.to_string())?
 }
 
+/// The player's friends on the portal (romevi/friends.rs); null when signed out.
+#[tauri::command]
+async fn friends_list() -> Result<Option<romevi::friends::Friends>, String> {
+    tauri::async_runtime::spawn_blocking(romevi::friends::list)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
+/// Asks a player to be friends, by username: `requested`, or `friends` when they had asked.
+#[tauri::command]
+async fn friends_request(username: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || romevi::friends::request(&username))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
+#[tauri::command]
+async fn friends_accept(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || romevi::friends::accept(&id))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
+/// Removes a friend, declines their request or cancels the player's own.
+#[tauri::command]
+async fn friends_remove(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || romevi::friends::remove(&id))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
 /// The signed-in ROME VI account (romevi/account.rs), refreshed from the portal; null when
 /// signed out.
 #[tauri::command]
@@ -407,6 +442,10 @@ fn main() {
             snapshot,
             act,
             public_servers,
+            friends_list,
+            friends_request,
+            friends_accept,
+            friends_remove,
             account_status,
             account_sign_in,
             account_sign_out,

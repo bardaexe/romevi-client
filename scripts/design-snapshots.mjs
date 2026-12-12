@@ -177,6 +177,28 @@ const SHOTS = [
   },
   { name: "servers", platforms: ["windows"], query: "", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "servers-empty", platforms: ["windows"], query: "servers=none", run: `(await store()).setView("servers")`, wait: 600 },
+  // A server's page (server-page.tsx): a row of the list opens it.
+  {
+    name: "servers-page",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).setView("servers")
+      for (let i = 0; i < 40 && !document.querySelector("button[aria-label='Vice Roleplay']"); i++) await new Promise((r) => setTimeout(r, 100))
+      ;document.querySelector("button[aria-label='Vice Roleplay']")?.click()`,
+    wait: 800,
+  },
+  // The friends list signed out (friends-panel.tsx): the rail asks to sign in.
+  { name: "friends-signedout", platforms: ["windows"], query: "account=signed-out", run: `(await store()).setView("servers")`, wait: 600 },
+  // A narrower window: no rail; the nav's friends button opens the list from the right.
+  {
+    name: "friends-sheet",
+    platforms: ["windows"],
+    query: "",
+    size: [1100, 760],
+    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
+      ;document.querySelector("button[aria-label^='Friends']")?.click()`,
+    wait: 800,
+  },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

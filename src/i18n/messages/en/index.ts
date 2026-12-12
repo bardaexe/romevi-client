@@ -15,7 +15,8 @@ import overlay from "./overlay"
 import saveImport from "./saveImport"
 import larp from "./larp"
 import servers from "./servers"
+import friends from "./friends"
 
-export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, larp, servers } as const
+export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, larp, servers, friends } as const
 
 export type Messages = typeof en

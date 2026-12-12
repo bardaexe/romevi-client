@@ -11,7 +11,9 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 ## Window layout
 
 - Two columns: the sidebar (`src/components/shell/sidebar.tsx`), then `<main>` with `bg-page`
-  (`src/App.tsx`).
+  (`src/App.tsx`). From `xl` (1280 px) `<main>` ends in the friends rail on the right, the
+  sidebar's mirror (see [Friends](#friends)); the pages and the nav sit left of it, the window
+  controls stay in the window's corner over it.
 - Top of `<main>`: a 28 px drag strip with the window controls (`h-[28px]`, Windows only; macOS
   keeps its traffic lights over the sidebar), then the page nav row at `top-[28px] h-[52px]`,
   right-aligned with `pr-[53px]`.
@@ -344,21 +346,62 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ### Servers
 
 `src/features/servers/servers-view.tsx`: the ROME VI portal's public list
-(`src-tauri/src/romevi/servers.rs`, `GET /api/v1/public/servers`), busiest first; mock
-`?servers=none` (empty) or `?servers=down` (unreachable).
+(`src-tauri/src/romevi/servers.rs`, `GET /api/v1/public/servers`), laid out as the portal's own
+server list (romevi-portal `web/src/pages/browse.tsx`), busiest first as the portal sends it; mock
+`?servers=none` (empty) or `?servers=down` (unreachable). The whole list is read when the page
+opens and every 15 s while it shows; search and tags filter it here.
 
-- The page column (`PAGE_COLUMN`), header with a ghost *Refresh* on the right.
-- A search field (`w-[320px]`, search icon at the left), then "3 servers · 10 players" in
-  `text-secondary text-fg-3`.
-- Flat rows between hairlines (as in Settings), `min-h-16`: the name in `text-lead` semibold with up
-  to three outlined tags (`h-[18px] rounded-[4px] border-line-2 text-[11px]`), the address in mono
-  and the description under it; on the right the players as a hero stat (`7/8` over "Players"),
-  `text-warn` when full, and a ghost copy-address icon button.
-- *Show more* (secondary `sm`) under the list while the portal has more.
-- Empty and unreachable: the centred quiet state (`ServerOff` icon, title, one line).
+- The page column (`PAGE_COLUMN`). Header: "Server list" and its line on the left; on the right
+  two stats, "Servers" and "Players" (`text-caption text-fg-3` over 20/28 semibold).
+- A search field (`max-w-sm`, search icon at the left; matches name, owner, description and
+  country), then up to 12 tag chips, the commonest first (`h-7 rounded-md border text-caption`;
+  the chosen one `bg-fill-4 text-fg`).
+- The list is one card (`rounded-lg border border-line bg-fill-1`), rows `px-5 py-3.5` between
+  hairlines: the server's icon (40 px, its initial when it has none), the name with its country's
+  flag (country-flag-icons, the name in the tooltip), "by owner · game mode" and up to three
+  outlined tags; then the players (`7 / 8` with a 4 px bar, `warn` from 90 %), the address in a
+  mono pill with a copy button, and *Join* (primary `sm`, *Full* and disabled when full). The row
+  answers to the list's width (container queries): tags, players and address drop out in that
+  order as it narrows. The whole row opens the server's page.
+- Empty, no match and unreachable: the centred quiet state (`Globe` icon, title, one line; *Try
+  again* when unreachable). The server's version is never shown.
+
+A server's page (`server-page.tsx`, the portal's `server-page.tsx`): *Server list* back link; the
+banner at 5:1 (`max-h-[300px] rounded-xl`, an accent-soft wash when there is none); the icon
+(80-96 px, `ring-4 ring-page`) over the banner's foot beside the name (`text-title`), with
+Online/Offline (a dot), owner, country and tags under it. Then About and Details cards, and a side
+column of two cards: *Join* (primary `lg`, full width) over *Copy link* and *Open in browser*,
+then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has been online. Below
+768 px of page the two columns stack, the side column first.
 
 ![Servers](design/screens/servers-windows.png)
 ![Servers, none online](design/screens/servers-empty-windows.png)
+![A server's page](design/screens/servers-page-windows.png)
+
+### Friends
+
+`src/features/friends/friends-panel.tsx`, as the portal's friends list (romevi-portal
+`web/src/components/friends/friends-panel.tsx`), from the portal's launcher routes
+(`src-tauri/src/romevi/friends.rs`). Read at start, every 30 s and when the window gets the
+focus; mock `?friends=none` or `?friends=down`.
+
+- Wide windows (`xl`): a rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
+  `bg-sidebar`, starting under the window controls (`pt-[28px]`) so its "FRIENDS" label (the
+  sidebar's group-label style) sits level with the nav. Narrower windows: a 36 px `Users` button
+  after the nav opens the same panel as a sheet from the right, with an accent dot while requests
+  wait.
+- Header: the label, then an add button (`UserPlus`) that opens an `@username` field with a send
+  button and a hint line (`text-bad` for the portal's answer). A search field (`h-8 bg-fill-1`)
+  narrows every section.
+- Rows are the sidebar's project row: `h-[52px]`, 32 px avatar (its initial when none), name in
+  `text-body font-semibold`, a 12/16 line under it. Sections with group labels and counts:
+  Requests (accept in `ok`, decline), Playing (the server's 14 px icon and name, opening its page,
+  and a Join button; "On a private server" for an unlisted one), Not playing (dimmed), Sent
+  (cancel). A friend's `…` menu removes them, after a confirm dialog.
+- Signed out: an icon, "See where your friends play", one line and *Sign in* (primary `sm`).
+
+![Friends signed out](design/screens/friends-signedout-windows.png)
+![Friends in a narrower window](design/screens/friends-sheet-windows.png)
 
 ### Add a build › On this PC
 
@@ -455,5 +498,8 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
 | `servers`, `servers-empty` | `/` (`/?servers=none`) | SERVERS |
+| `servers-page` | `/` | SERVERS, then Vice Roleplay |
+| `friends-signedout` | `/?account=signed-out` | SERVERS |
+| `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

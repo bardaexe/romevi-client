@@ -24,6 +24,12 @@ pub struct Listing {
     pub tags: Vec<String>,
     #[serde(default)]
     pub owner: String,
+    /// The owner's user id on the portal (not shown).
+    #[serde(default)]
+    pub owner_id: Option<String>,
+    /// The server's country (ISO 3166-1 two letters), or empty.
+    #[serde(default)]
+    pub region: String,
     pub address: String,
     pub port: u16,
     pub players: u32,
@@ -31,12 +37,19 @@ pub struct Listing {
     #[serde(default)]
     pub game_mode: String,
     #[serde(default)]
-    pub version: String,
+    pub upvotes: i64,
+    #[serde(default)]
+    pub online_since: Option<String>,
+    /// The server's icon, made absolute on the portal ([`absolute`]).
+    #[serde(default)]
+    pub icon_url: Option<String>,
 }
 
 /// The longest search the portal accepts; longer text is cut, not refused.
 const MAX_QUERY: usize = 64;
-pub const PAGE: usize = 50;
+/// The most the portal sends at once: the window searches and filters the whole list itself,
+/// as the portal's own page does.
+pub const PAGE: usize = 500;
 
 fn url(base: &str, query: &str, offset: usize) -> String {
     let mut url = format!("{base}/api/v1/public/servers?limit={PAGE}&offset={offset}");
@@ -60,19 +73,71 @@ fn urlencoding(text: &str) -> String {
     out
 }
 
-/// One server as a `romevi://connect/<id>` link or Join names it: what the window shows before
-/// joining, and where the game goes.
+/// One server as a `romevi://connect/<id>` link or Join names it, and as its page in the window
+/// shows it (`GET /api/v1/public/servers/{id}/page`): what the window shows before joining, and
+/// where the game goes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Joinable {
     pub id: String,
     pub name: String,
     pub owner: String,
+    #[serde(default, deserialize_with = "nullable")]
     pub players: u32,
+    #[serde(default, deserialize_with = "nullable")]
     pub max_players: u32,
     /// `None` while the server is not running (the portal gives no address then).
     pub address: Option<String>,
     pub port: Option<u16>,
     pub icon_url: Option<String>,
+    #[serde(default)]
+    pub banner_url: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub description: String,
+    #[serde(default, deserialize_with = "nullable")]
+    pub tags: Vec<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub region: String,
+    /// What the owner wrote about the server: label and value, as text.
+    #[serde(default, deserialize_with = "nullable")]
+    pub details: Vec<Detail>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub upvotes: i64,
+    #[serde(default, deserialize_with = "nullable")]
+    pub online: bool,
+    #[serde(default)]
+    pub online_since: Option<String>,
+    /// The most players at once in the last 24 hours.
+    #[serde(default, deserialize_with = "nullable")]
+    pub peak_24h: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Detail {
+    pub label: String,
+    pub value: String,
+}
+
+/// A field the portal sends as null when it has no value (an offline server's players): its
+/// default.
+fn nullable<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
+/// A picture's address on the portal, made absolute: the portal sends paths (`/api/v1/...`).
+/// Anything but a path or an https address is dropped.
+pub(crate) fn absolute(base: &str, url: Option<String>) -> Option<String> {
+    let url = url?;
+    if url.starts_with('/') && !url.starts_with("//") {
+        Some(format!("{base}{url}"))
+    } else if url.starts_with("https://") {
+        Some(url)
+    } else {
+        None
+    }
 }
 
 /// A server id as the portal writes it: a UUID, lowercase. Anything else is refused before any
@@ -118,6 +183,9 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
                 server.address = None;
                 server.port = None;
             }
+            let base = crate::brand::portal_url();
+            server.icon_url = absolute(&base, server.icon_url.take());
+            server.banner_url = absolute(&base, server.banner_url.take());
             Ok(server)
         }
         Err(ureq::Error::Status(404, _)) => Err(msg_str!(
@@ -168,6 +236,10 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
             let mut page: Page = serde_json::from_slice(&body)
                 .map_err(|_| msg_str!("The server list could not be read.").to_owned())?;
             page.servers.retain(|s| s.port > 0 && !s.address.is_empty());
+            let base = crate::brand::portal_url();
+            for server in &mut page.servers {
+                server.icon_url = absolute(&base, server.icon_url.take());
+            }
             Ok(page)
         }
         Err(ureq::Error::Status(429, _)) => {
@@ -190,15 +262,15 @@ mod tests {
     fn queries_are_encoded_and_bounded() {
         assert_eq!(
             url("https://p", "", 0),
-            "https://p/api/v1/public/servers?limit=50&offset=0"
+            "https://p/api/v1/public/servers?limit=500&offset=0"
         );
         assert_eq!(
-            url("https://p", " Vice & co ", 50),
-            "https://p/api/v1/public/servers?limit=50&offset=50&q=Vice%20%26%20co"
+            url("https://p", " Vice & co ", 500),
+            "https://p/api/v1/public/servers?limit=500&offset=500&q=Vice%20%26%20co"
         );
         assert_eq!(
             url("https://p", &"x".repeat(200), 0).len(),
-            "https://p/api/v1/public/servers?limit=50&offset=0&q=".len() + MAX_QUERY
+            "https://p/api/v1/public/servers?limit=500&offset=0&q=".len() + MAX_QUERY
         );
     }
 
@@ -219,11 +291,39 @@ mod tests {
             (page.address.as_deref(), page.port),
             (Some("1.2.3.4"), Some(46060))
         );
+        // Offline: no address, and null players.
+        let page: Joinable = serde_json::from_str(r#"{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","name":"Vice","owner":"o","description":"","tags":["rp"],"region":"DE","details":[{"label":"Discord","value":"https://discord.gg/x"}],"upvotes":1,"online":false,"address":null,"port":null,"players":null,"max_players":null,"version":null,"online_since":null,"peak_24h":4,"icon_url":null,"banner_url":"/b"}"#).unwrap();
+        assert_eq!((page.players, page.max_players, page.online), (0, 0, false));
+        assert_eq!(page.details[0].label, "Discord");
     }
 
     #[test]
     fn the_portal_page_parses() {
         let page: Page = serde_json::from_str(r#"{"total":1,"servers":[{"id":"a","name":"Vice","description":"","tags":["rp"],"owner":"o","address":"1.2.3.4","port":46060,"players":3,"max_players":8,"game_mode":"free-roam","version":"10","upvotes":0,"online_since":"2026-12-11T00:00:00Z"}]}"#).unwrap();
         assert_eq!(page.servers[0].port, 46060);
+        // The fields the list shows since the portal's own page does.
+        let page: Page = serde_json::from_str(r#"{"total":1,"servers":[{"id":"a","name":"Vice","description":"","tags":[],"owner":"o","owner_id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","region":"DE","address":"1.2.3.4","port":46060,"players":3,"max_players":8,"game_mode":"free-roam","version":"10","upvotes":2,"online_since":"2026-12-11T00:00:00Z","icon_url":"/api/v1/public/servers/a/pictures/icon/t"}]}"#).unwrap();
+        let s = &page.servers[0];
+        assert_eq!((s.region.as_str(), s.upvotes), ("DE", 2));
+        assert_eq!(
+            s.icon_url.as_deref(),
+            Some("/api/v1/public/servers/a/pictures/icon/t")
+        );
+    }
+
+    #[test]
+    fn pictures_are_made_absolute_on_the_portal() {
+        let base = "https://portal.romevi.net";
+        assert_eq!(
+            absolute(base, Some("/api/v1/public/avatars/u/t".into())).as_deref(),
+            Some("https://portal.romevi.net/api/v1/public/avatars/u/t")
+        );
+        assert_eq!(
+            absolute(base, Some("https://cdn.example/x.png".into())).as_deref(),
+            Some("https://cdn.example/x.png")
+        );
+        assert_eq!(absolute(base, Some("//evil/x".into())), None);
+        assert_eq!(absolute(base, Some("javascript:alert(1)".into())), None);
+        assert_eq!(absolute(base, None), None);
     }
 }

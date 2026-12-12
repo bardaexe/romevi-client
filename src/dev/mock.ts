@@ -14,7 +14,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchSent, FoundBuild, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchSent, FoundBuild, Friends, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -1216,7 +1216,25 @@ async function act(a: Action): Promise<unknown> {
       const s = mockServers("", 0).servers.find((x) => x.id === a.id)
       if (!s) throw "This server is not on the server list: it may be private or gone."
       const offline = new URLSearchParams(location.search).get("link-offline") === "1"
-      return { id: s.id, name: s.name, owner: s.owner, players: s.players, max_players: s.max_players, address: offline ? null : s.address, port: offline ? null : s.port, icon_url: null } satisfies ServerJoinable
+      return {
+        id: s.id,
+        name: s.name,
+        owner: s.owner,
+        players: offline ? 0 : s.players,
+        max_players: offline ? 0 : s.max_players,
+        address: offline ? null : s.address,
+        port: offline ? null : s.port,
+        icon_url: s.icon_url,
+        banner_url: null,
+        description: s.description,
+        tags: s.tags,
+        region: s.region,
+        details: s.id === "1" ? [{ label: "Discord", value: "https://discord.gg/example" }, { label: "Rules", value: "No random violence." }] : [],
+        upvotes: s.upvotes,
+        online: !offline,
+        online_since: offline ? null : s.online_since,
+        peak_24h: s.max_players,
+      } satisfies ServerJoinable
     }
     case "join_server":
       return { next: "started" }
@@ -1242,14 +1260,42 @@ let mockLinkTaken = false
 function mockServers(query: string, offset: number): ServerPage {
   const mode = new URLSearchParams(location.search).get("servers")
   if (mode === "down") throw "Can't reach the server list. Check your connection."
+  const since = new Date(Date.now() - 3 * 3600_000).toISOString()
   const all: ServerListing[] = mode === "none" ? [] : [
-    { id: "1", name: "Vice Roleplay", description: "Serious roleplay, whitelisted jobs.", tags: ["roleplay", "english"], owner: "vicerp", address: "203.0.113.10", port: 46060, players: 7, max_players: 8, game_mode: "free-roam", version: "10" },
-    { id: "2", name: "Leonida Freeroam", description: "", tags: ["freeroam"], owner: "leo", address: "203.0.113.24", port: 46060, players: 3, max_players: 8, game_mode: "free-roam", version: "10" },
-    { id: "3", name: "Port Gellhorn Racing", description: "Races every hour.", tags: ["racing"], owner: "pg", address: "198.51.100.7", port: 46061, players: 0, max_players: 6, game_mode: "free-roam", version: "10" },
+    { id: "1", name: "Vice Roleplay", description: "Serious roleplay, whitelisted jobs.", tags: ["roleplay", "english"], owner: "vicerp", region: "US", address: "203.0.113.10", port: 46060, players: 7, max_players: 8, game_mode: "free-roam", upvotes: 12, online_since: since, icon_url: null },
+    { id: "2", name: "Leonida Freeroam", description: "", tags: ["freeroam"], owner: "leo", region: "DE", address: "203.0.113.24", port: 46060, players: 3, max_players: 8, game_mode: "free-roam", upvotes: 4, online_since: since, icon_url: null },
+    { id: "3", name: "Port Gellhorn Racing", description: "Races every hour.", tags: ["racing"], owner: "pg", region: "", address: "198.51.100.7", port: 46061, players: 0, max_players: 6, game_mode: "free-roam", upvotes: 0, online_since: since, icon_url: null },
   ]
   const q = query.trim().toLowerCase()
   const found = all.filter((s) => !q || s.name.toLowerCase().includes(q) || s.tags.some((t) => t.includes(q)))
-  return { total: found.length, servers: found.slice(offset, offset + 50) }
+  return { total: found.length, servers: found.slice(offset, offset + 500) }
+}
+
+/** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */
+let mockFriendList: Friends = {
+  friends: [
+    { id: "f1", username: "ana", nickname: "Ana", avatar_url: null, playing: true, server: { id: "1", name: "Vice Roleplay", icon_url: null } },
+    { id: "f2", username: "marco", nickname: "Marco", avatar_url: null, playing: true, server: null },
+    { id: "f3", username: "jules", nickname: "Jules", avatar_url: null, playing: false, server: null },
+  ],
+  incoming: [{ id: "f4", username: "kai", nickname: "Kai", avatar_url: null }],
+  outgoing: [{ id: "f5", username: "rin", nickname: "Rin", avatar_url: null }],
+}
+
+function mockFriends(): Friends | null {
+  if (!mockAccount) return null
+  const mode = new URLSearchParams(location.search).get("friends")
+  if (mode === "down") throw "Could not reach the ROME VI portal."
+  if (mode === "none") return { friends: [], incoming: [], outgoing: [] }
+  return mockFriendList
+}
+
+function mockDropPerson(id: string) {
+  mockFriendList = {
+    friends: mockFriendList.friends.filter((f) => f.id !== id),
+    incoming: mockFriendList.incoming.filter((p) => p.id !== id),
+    outgoing: mockFriendList.outgoing.filter((p) => p.id !== id),
+  }
 }
 
 export const mockBackend = {
@@ -1266,6 +1312,25 @@ export const mockBackend = {
     mockLinkTaken = true
     return id
   },
+  friendsList: async (): Promise<Friends | null> => mockFriends(),
+  friendsRequest: async (username: string): Promise<string> => {
+    const name = username.trim().replace(/^@/, "").toLowerCase()
+    if (name === "nobody") throw "No player has that username."
+    const asked = mockFriendList.incoming.find((p) => p.username === name)
+    if (asked) {
+      mockDropPerson(asked.id)
+      mockFriendList.friends.push({ ...asked, playing: false, server: null })
+      return "friends"
+    }
+    mockFriendList.outgoing.push({ id: `new-${name}`, username: name, nickname: name, avatar_url: null })
+    return "requested"
+  },
+  friendsAccept: async (id: string): Promise<void> => {
+    const person = mockFriendList.incoming.find((p) => p.id === id)
+    mockDropPerson(id)
+    if (person) mockFriendList.friends.push({ ...person, playing: false, server: null })
+  },
+  friendsRemove: async (id: string): Promise<void> => mockDropPerson(id),
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
   accountStatus: async (): Promise<Account | null> => mockAccount,
   accountSignIn: async (): Promise<Account> => {

@@ -1,176 +1,208 @@
 import { PAGE_COLUMN } from "@/lib/layout"
-import { Copy, RefreshCw, Search, ServerOff } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
+import { Search, Users } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { FlatGroups, Group } from "@/components/ui/group"
 import { Input } from "@/components/ui/input"
+import { Country, ServerIcon } from "@/components/ui/picture"
 import { Spinner } from "@/components/ui/spinner"
-import { Tooltip } from "@/components/ui/tooltip"
-import { useT } from "@/i18n"
-import { copyText, publicServers } from "@/lib/api"
-import { joinServer } from "./connect-link"
+import { formatNumber, useT } from "@/i18n"
+import { publicServers } from "@/lib/api"
+import { countryName } from "@/lib/regions"
 import type { ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { CopyButton, Empty, JoinButton } from "./parts"
+import { useOpenServer } from "./open-server"
+import { ServerPage } from "./server-page"
 
 /** Every page's column (lib/layout.ts). */
 const COLUMN = PAGE_COLUMN
+/** The list is read again this often while it is on screen, as the portal's page does. */
+const REFRESH_MS = 15_000
 
 /**
- * Servers: the portal's public list (romevi/servers.rs), busiest first. Servers are listed while
- * they run with a license key; the list refreshes when the page opens and on Refresh.
+ * Servers: the portal's public list (romevi/servers.rs), laid out as the portal's own server list
+ * (romevi-portal web/src/pages/browse.tsx): busiest first, searched and filtered by tag here. A
+ * row opens the server's page (server-page.tsx); Join starts the game into it.
  */
 export function ServersView() {
-  const t = useT()
-  const [query, setQuery] = useState("")
+  const open = useOpenServer((s) => s.id)
+  const list = useServerList()
+  return open ? <ServerPage id={open} /> : <ServerList {...list} />
+}
+
+type List = ReturnType<typeof useServerList>
+
+/** The whole list, read when Servers opens and every 15 seconds while it shows. */
+function useServerList() {
   const [servers, setServers] = useState<ServerListing[] | null>(null)
-  const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // Only the newest request may write: a slow answer for an older search is dropped.
   const latest = useRef(0)
-
-  const load = useCallback(async (text: string, offset: number) => {
+  const load = useCallback(async () => {
     const id = ++latest.current
     setBusy(true)
     try {
-      const page = await publicServers(text, offset)
+      const page = await publicServers("", 0)
       if (id !== latest.current) return
-      setServers((list) => (offset === 0 ? page.servers : [...(list ?? []), ...page.servers]))
-      setTotal(page.total)
+      setServers(page.servers)
       setError(null)
     } catch (reason) {
       if (id !== latest.current) return
-      setError(typeof reason === "string" ? reason : t("servers.failed"))
+      setError(typeof reason === "string" ? reason : String(reason))
     } finally {
       if (id === latest.current) setBusy(false)
     }
-  }, [t])
-
+  }, [])
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(query, 0), query ? 300 : 0)
-    return () => window.clearTimeout(timer)
-  }, [query, load])
+    void load()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load()
+    }, REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [load])
+  return { servers, error, busy, load }
+}
 
-  const players = servers?.reduce((n, s) => n + s.players, 0) ?? 0
+function ServerList({ servers, error, busy, load }: List) {
+  const t = useT()
+  const [q, setQ] = useState("")
+  const [tag, setTag] = useState<string | null>(null)
+
+  const tags = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const s of servers ?? []) for (const x of s.tags) counts.set(x, (counts.get(x) ?? 0) + 1)
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([x]) => x)
+  }, [servers])
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return (servers ?? []).filter(
+      (s) =>
+        (!tag || s.tags.includes(tag)) &&
+        (!needle ||
+          s.name.toLowerCase().includes(needle) ||
+          s.owner.toLowerCase().includes(needle) ||
+          s.description.toLowerCase().includes(needle) ||
+          (countryName(s.region) ?? "").toLowerCase().includes(needle)),
+    )
+  }, [servers, q, tag])
+  const players = (servers ?? []).reduce((n, s) => n + s.players, 0)
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6 shrink-0" />
-      <header className={cn(COLUMN, "flex items-start justify-between gap-6")}>
+      <header className={cn(COLUMN, "flex items-end justify-between gap-6")}>
         <div className="min-w-0">
           <h2 className="font-display text-section font-semibold text-fg">{t("servers.title")}</h2>
-          <p className="mt-1 text-secondary text-fg-3">{t("servers.description")}</p>
+          <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{t("servers.description")}</p>
         </div>
-        <Button size="sm" variant="ghost" className="mt-0.5" onClick={() => void load(query, 0)} disabled={busy}>
-          {busy ? <Spinner className="size-3.5" /> : <RefreshCw />}
-          {t("servers.refresh")}
-        </Button>
+        <div className="flex shrink-0 gap-6 text-right">
+          <Stat label={t("servers.stats.servers")} value={servers?.length ?? 0} />
+          <Stat label={t("servers.stats.players")} value={players} />
+        </div>
       </header>
-      <div className={cn(COLUMN, "space-y-6 pt-8 pb-12")}>
-        <div className="flex items-center gap-4">
-          <div className="relative w-[320px] max-w-full">
+      <div className={cn(COLUMN, "pt-8 pb-12")}>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("servers.search")}
-              aria-label={t("servers.search")}
-              maxLength={64}
-              className="pl-9"
-            />
+            <Input className="pl-9" placeholder={t("servers.search")} aria-label={t("servers.search")} value={q} onChange={(e) => setQ(e.target.value)} maxLength={64} />
           </div>
-          {servers && servers.length > 0 && (
-            <span className="text-secondary text-fg-3 tabular-nums">{t("servers.summary", { servers: String(total), players: String(players) })}</span>
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((x) => (
+                <button
+                  key={x}
+                  onClick={() => setTag(tag === x ? null : x)}
+                  aria-pressed={tag === x}
+                  className={cn(
+                    "h-7 cursor-pointer rounded-md border px-2.5 text-caption transition-colors duration-150 active:translate-y-px",
+                    tag === x ? "border-transparent bg-fill-4 text-fg" : "border-line text-fg-3 hover:bg-fill-2 hover:text-fg",
+                  )}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
           )}
         </div>
-        {error && !servers ? (
-          <Quiet title={t("servers.failed")} body={error} />
-        ) : !servers ? (
-          <Loading />
-        ) : servers.length === 0 ? (
-          query ? <Quiet title={t("servers.noMatch.title")} body={t("servers.noMatch.body")} /> : <Quiet title={t("servers.empty.title")} body={t("servers.empty.body")} />
-        ) : (
-          <FlatGroups>
-            <Group>
-              {servers.map((s) => (
-                <Row key={s.id} server={s} />
-              ))}
-            </Group>
-            {servers.length < total && (
-              <div className="flex justify-center">
-                <Button size="sm" onClick={() => void load(query, servers.length)} disabled={busy}>
-                  {t("servers.more")}
-                </Button>
-              </div>
-            )}
-          </FlatGroups>
-        )}
+        <div className="@container overflow-hidden rounded-lg border border-line bg-fill-1">
+          {!servers && error ? (
+            <Empty title={t("servers.failed")} body={error}>
+              <Button size="sm" onClick={() => void load()} disabled={busy}>
+                {busy && <Spinner className="size-3.5" />}
+                {t("servers.retry")}
+              </Button>
+            </Empty>
+          ) : !servers ? (
+            <Loading />
+          ) : shown.length ? (
+            shown.map((s) => <Row key={s.id} s={s} />)
+          ) : servers.length ? (
+            <Empty title={t("servers.noMatch.title")} body={t("servers.noMatch.body")} />
+          ) : (
+            <Empty title={t("servers.empty.title")} body={t("servers.empty.body")} />
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
-/** One server: name and its tags, then where it is and what it runs; players on the right. */
-function Row({ server }: { server: ServerListing }) {
-  const t = useT()
-  const address = `${server.address}:${server.port}`
-  const full = server.max_players > 0 && server.players >= server.max_players
-  const [joining, setJoining] = useState(false)
-  const join = async () => {
-    setJoining(true)
-    await joinServer(server.id, t("servers.joining"))
-    setJoining(false)
-  }
-  const copy = async () => {
-    try {
-      await copyText(address)
-      toast.success(t("servers.copied"))
-    } catch {
-      toast.error(t("servers.copyFailed"))
-    }
-  }
+function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex min-h-16 items-center gap-6 py-[14px]">
+    <div>
+      <div className="text-caption text-fg-3">{label}</div>
+      <div className="text-[20px] leading-[28px] font-semibold text-fg tabular-nums">{formatNumber(value)}</div>
+    </div>
+  )
+}
+
+/** One server, as a row of the portal's list; the whole row opens its page, Join starts the game. */
+function Row({ s }: { s: ServerListing }) {
+  const t = useT()
+  const show = useOpenServer((x) => x.show)
+  const full = s.max_players > 0 ? s.players / s.max_players : 0
+  const crowded = s.max_players > 0 && s.players >= s.max_players
+  return (
+    // [content-visibility:auto]: rows far off screen cost nothing, as the portal's virtual list.
+    <div className="group relative flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-150 [contain-intrinsic-size:auto_68px] [content-visibility:auto] last:border-b-0 hover:bg-fill-1">
+      <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={s.name} onClick={() => show(s.id)} />
+      <ServerIcon name={s.name} url={s.icon_url} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-lead font-semibold text-fg">{server.name}</span>
-          {server.tags.slice(0, 3).map((tag) => (
-            <span key={tag} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] text-fg-3 sm:inline-flex">
-              {tag}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-fg">{s.name}</span>
+          {/* The country by its flag alone; its name is in the tooltip and for screen readers. */}
+          {s.region && <Country code={s.region} nameless className="shrink-0" />}
+        </div>
+        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
+          <span className="min-w-0 truncate">{t("servers.by", { owner: s.owner })}</span>
+          {s.game_mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {s.game_mode}</span>}
+          {s.tags.slice(0, 3).map((x) => (
+            <span key={x} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
+              {x}
             </span>
           ))}
         </div>
-        <div className="mt-1 truncate text-secondary text-fg-3">
-          <span className="font-mono">{address}</span>
-          {server.description && <> · {server.description}</>}
+      </div>
+      <div className="hidden w-28 shrink-0 @lg:block">
+        <div className="mb-1 flex items-center justify-end gap-1.5 text-body tabular-nums">
+          <Users className="size-3.5 text-fg-3" />
+          {s.players}
+          <span className="text-fg-4">/ {s.max_players}</span>
+        </div>
+        <div className="h-1 overflow-hidden rounded-full bg-fill-2">
+          <div className={cn("h-full origin-left rounded-full", full >= 0.9 ? "bg-warn" : "bg-ok")} style={{ transform: `scaleX(${Math.min(1, full)})` }} />
         </div>
       </div>
-      <div className="shrink-0 text-right">
-        <div className={cn("text-lead font-semibold tabular-nums", full ? "text-warn" : "text-fg")}>
-          {t("servers.players", { players: String(server.players), max: String(server.max_players) })}
-        </div>
-        <div className="text-[12px] leading-[16px] text-fg-3">{t("servers.playersLabel")}</div>
+      <div className="relative z-10 hidden shrink-0 items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 @3xl:flex">
+        <code className="font-mono text-caption text-fg-3 tabular-nums">
+          {s.address}:{s.port}
+        </code>
+        <CopyButton value={`${s.address}:${s.port}`} label={t("servers.copyAddress")} className="size-7" />
       </div>
-      <Tooltip label={t("servers.copyAddress")}>
-        <Button size="icon-sm" variant="ghost" aria-label={t("servers.copyAddress")} onClick={() => void copy()}>
-          <Copy />
-        </Button>
-      </Tooltip>
-      <Button size="sm" variant="primary" onClick={() => void join()} disabled={joining || full} className="min-w-[72px]">
-        {joining ? <Spinner className="size-3.5" /> : t("servers.join")}
-      </Button>
-    </div>
-  )
-}
-
-/** Empty and error states: one quiet icon, a title, a line. */
-function Quiet({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="mx-auto flex max-w-[440px] flex-col items-center py-16 text-center">
-      <ServerOff className="mb-4 size-8 text-fg-4" strokeWidth={1.5} aria-hidden />
-      <h3 className="font-display text-section font-semibold text-fg">{title}</h3>
-      <p className="mt-1 text-body text-fg-3">{body}</p>
+      <JoinButton id={s.id} full={crowded} />
     </div>
   )
 }
@@ -178,15 +210,9 @@ function Quiet({ title, body }: { title: string; body: string }) {
 /** Skeleton rows shaped like the real ones. */
 function Loading() {
   return (
-    <div className="divide-y divide-line border-y border-line" aria-busy="true">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex h-16 items-center gap-6">
-          <div className="flex-1 space-y-2">
-            <div className="h-4 w-48 animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none" />
-            <div className="h-3 w-64 animate-pulse rounded-md bg-fill-2/60 motion-reduce:animate-none" />
-          </div>
-          <div className="h-5 w-10 animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none" />
-        </div>
+    <div className="flex flex-col gap-3 p-5" aria-busy="true">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="h-14 w-full animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none" />
       ))}
     </div>
   )

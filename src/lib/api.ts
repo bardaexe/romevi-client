@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Account, Action, AgentEventsView, BenchSent, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
+import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -94,6 +94,33 @@ export async function publicServers(query: string, offset = 0): Promise<ServerPa
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.publicServers(query, offset)
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<ServerPage>("public_servers", { query, offset })
+}
+
+/** The player's friends on the portal (main.rs friends_list); null when signed out. Errors are sentences. */
+export async function friendsList(): Promise<Friends | null> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.friendsList()
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<Friends | null>("friends_list")
+}
+
+/** Asks a player to be friends by username: "requested", or "friends" when they had asked first. */
+export async function friendsRequest(username: string): Promise<"requested" | "friends"> {
+  if (!inTauri) return (await (await import("@/dev/mock")).mockBackend.friendsRequest(username)) as "requested" | "friends"
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<"requested" | "friends">("friends_request", { username })
+}
+
+export async function friendsAccept(id: string): Promise<void> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.friendsAccept(id)
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("friends_accept", { id })
+}
+
+/** Removes a friend, declines their request or cancels the player's own. */
+export async function friendsRemove(id: string): Promise<void> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.friendsRemove(id)
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("friends_remove", { id })
 }
 
 /** The signed-in ROME VI account, refreshed from the portal (main.rs account_status); null when signed out. */

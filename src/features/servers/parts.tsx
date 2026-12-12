@@ -1,0 +1,83 @@
+import { Check, Copy, Globe } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { useT } from "@/i18n"
+import { copyText } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { joinServer } from "./connect-link"
+
+// The pieces Servers' list and a server's page share.
+
+/** Join: starts the build the player is on into the server (launcher/actions.rs join_channel). */
+export function JoinButton({ id, full, size = "sm", className }: { id: string; full: boolean; size?: "sm" | "lg"; className?: string }) {
+  const t = useT()
+  const [joining, setJoining] = useState(false)
+  return (
+    <Button
+      size={size}
+      variant="primary"
+      className={cn("relative z-10", size === "sm" && "min-w-[72px]", className)}
+      disabled={joining || full}
+      onClick={async () => {
+        setJoining(true)
+        await joinServer(id, t("servers.joining"))
+        setJoining(false)
+      }}
+    >
+      {joining ? <Spinner className="size-3.5 text-white" /> : full ? t("servers.full") : t("servers.join")}
+    </Button>
+  )
+}
+
+/** Copies a value; its icon turns to a tick for a moment, as the portal's copy buttons do. */
+export function CopyButton({ value, label, className }: { value: string; label: string; className?: string }) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1600)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn("grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-fill-2 hover:text-fg active:translate-y-px", className)}
+      onClick={async () => {
+        try {
+          await copyText(value)
+          setCopied(true)
+        } catch {
+          toast.error(t("servers.copyFailed"))
+        }
+      }}
+    >
+      <CopyIcon copied={copied} />
+    </button>
+  )
+}
+
+/** Cross-fade with a slight blur: the two icons never look like they overlap. */
+export function CopyIcon({ copied, icon: Icon = Copy }: { copied: boolean; icon?: typeof Copy }) {
+  return (
+    <span className="relative size-4">
+      <Icon className={cn("absolute inset-0 size-4 transition-[opacity,filter,scale] duration-200 ease-out", copied && "scale-75 opacity-0 blur-[2px]")} />
+      <Check className={cn("absolute inset-0 size-4 text-ok transition-[opacity,filter,scale] duration-200 ease-out", !copied && "scale-75 opacity-0 blur-[2px]")} />
+    </span>
+  )
+}
+
+/** Empty and error states: one quiet icon, a title, a line, at most a button. */
+export function Empty({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-[440px] flex-col items-center px-6 py-14 text-center">
+      <Globe className="mb-4 size-8 text-fg-4" strokeWidth={1.5} aria-hidden />
+      <h3 className="font-display text-section font-semibold text-fg">{title}</h3>
+      <p className="mt-1 text-body text-fg-3">{body}</p>
+      {children && <div className="mt-5 flex gap-2">{children}</div>}
+    </div>
+  )
+}
