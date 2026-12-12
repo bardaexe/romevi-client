@@ -294,6 +294,8 @@ export default {
     installedYes: "Yes",
     notYet: "Not yet",
     version: "Version {version}",
+    // The game client's builds are numbered 1, 2, 3, ...
+    build: "Build {version}",
     versionUnknown: "Version unknown",
     updated: "Updated",
     lastPlayed: "Last played",

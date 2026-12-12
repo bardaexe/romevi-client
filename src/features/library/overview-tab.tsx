@@ -10,6 +10,11 @@ import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, wi
 import { shortCommit } from "@/lib/format"
 import { ActivityFeedSection, ActivityGroup } from "./activity-feed"
 import { leadSentence } from "./hero"
+
+/** "Build 12" for the game client's numbered builds, "Version 0.1.18" for the rest. */
+function versionLine(t: ReturnType<typeof useT>, version: string) {
+  return /^\d+$/.test(version) ? t("library.details.build", { version }) : t("library.details.version", { version })
+}
 import { ProjectUpdateCard } from "./update-notes"
 import { OverviewMods } from "./vicemods"
 import { run, useAlias, useStore } from "@/lib/store"
@@ -94,10 +99,10 @@ export function OverviewTab({ project: p }: { project: Project }) {
               !p.installed
                 ? t("library.details.notYet")
                 : p.release && p.release.kind !== "repo" && !screenshot
-                  ? t("library.details.version", { version: p.release.tag })
+                  ? versionLine(t, p.release.tag)
                   : p.kind === "git" && !screenshot
                   ? built
-                    ? t("library.details.version", { version: built })
+                    ? versionLine(t, built)
                     : t("library.details.versionUnknown")
                   : t("library.details.installedYes")
             }

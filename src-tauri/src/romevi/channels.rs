@@ -134,9 +134,14 @@ pub(crate) fn purpose(channel: Channel) -> &'static str {
 /// the portal could not be read.
 pub(crate) fn status(channel: Channel) -> String {
     match super::client::latest(channel) {
+        // The game client's builds are numbered 1, 2, 3, ... (older ones X.Y.Z).
         Ok(Some(release)) => {
             let version = release.version;
-            msg!("Version {version}")
+            if version.bytes().all(|b| b.is_ascii_digit()) {
+                msg!("Build {version}")
+            } else {
+                msg!("Version {version}")
+            }
         }
         Ok(None) => msg_str!("Not published yet").to_owned(),
         Err(e) => e,
