@@ -103,8 +103,8 @@ Check a change like CI does: `node scripts/ci.mjs` (see [CLAUDE.md](CLAUDE.md)).
 
 ## Releases
 
-Every push to `main` is a release (`.github/workflows/build.yml`). CI builds Windows, macOS
-and Linux and gives the build the next version: `major.minor` comes from
+Every push to `main` is a release (`.github/workflows/build.yml`). CI builds Windows
+and Linux (macOS is no longer built or released) and gives the build the next version: `major.minor` comes from
 `src-tauri/tauri.conf.json`, and the patch counts up from the last `v*` tag. Bump `major.minor`
 there to start a new series. Each platform publishes on its own, on the same count: a version
 can have only the platforms that built, and **Run workflow** on GitHub can build just one. The files go on the portal's Downloads page, where players get

@@ -9,7 +9,7 @@ on:
       platforms:
         description: Which launchers to build and publish
         type: choice
-        options: [all, windows, macos, linux]
+        options: [all, windows, linux]
         default: all
 
 permissions:
@@ -402,147 +402,11 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage romevi.AppImage
           python3 scripts/publish-to-portal.py launcher release linux "${{ needs.version.outputs.version }}" romevi.AppImage --notes notes.md
 
-  build-macos:
-    name: Build for macOS
-    needs: version
-    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos'
-    runs-on: macos-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read the pnpm version
-        id: pnpm
-        run: |
-          version=$(node -p "((require('./package.json').packageManager || '').match(/^pnpm@([^+]+)/) || [])[1] || '10'")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: ${{ steps.pnpm.outputs.version }}
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      # One universal app for Apple silicon and Intel.
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-
-      - name: Install packages
-        run: pnpm install --frozen-lockfile
-
-      - name: Type-check the UI
-        run: pnpm exec tsc -b
-
-      - name: Test the UI logic
-        run: pnpm test:ui
-
-      - name: Build the UI
-        run: pnpm exec vite build
-
-      # Warnings fail the build, so new ones cannot come back.
-      - name: Check the Rust formatting
-        working-directory: src-tauri
-        run: cargo fmt --check
-
-      - name: Lint the launcher
-        working-directory: src-tauri
-        run: cargo clippy --all-targets --locked -- -D warnings
-
-      - name: Test the launcher
-        working-directory: src-tauri
-        run: cargo test --locked
-
-      # pad-bridge (the PS4/PS5 controller DLL) is its own crate: the launcher only builds it.
-      - name: Check pad-bridge's formatting
-        working-directory: pad-bridge
-        run: cargo fmt --check
-
-      - name: Lint pad-bridge
-        working-directory: pad-bridge
-        run: cargo clippy --all-targets --locked -- -D warnings
-
-      - name: Test pad-bridge
-        working-directory: pad-bridge
-        run: cargo test --locked
-
-      # Optional. Without the secrets the app is ad-hoc signed and not notarized, so forks
-      # and pull requests still build. Tauri reads these names itself (docs/MACOS.md).
-      - name: Set up signing and notarization
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -z "$APPLE_CERTIFICATE" ]; then
-            echo 'No Apple certificate is set: this build is ad-hoc signed and not notarized.'
-            exit 0
-          fi
-          {
-            echo "APPLE_CERTIFICATE=$(printf '%s' "$APPLE_CERTIFICATE" | tr -d '[:space:]')"
-            for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-              if [ -n "${!name}" ]; then echo "$name=${!name}"; fi
-            done
-          } >> "$GITHUB_ENV"
-
-      # The version the release gets, in the files the build reads (not committed: the tag
-      # records it).
-      - name: Set the version
-        run: |
-          node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version='${{ needs.version.outputs.version }}';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')"
-          node -e "const f='src-tauri/Cargo.toml',fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(/^version = \".*\"/m,'version = \"${{ needs.version.outputs.version }}\"'))"
-
-      - name: Build the app and disk image
-        run: pnpm tauri build --target universal-apple-darwin
-
-      # The in-app updater looks for an asset named exactly romevi-macos.app.tar.gz
-      # holding ROME VI.app, and checks it against the digest GitHub records.
-      - name: Pack the app for the updater
-        working-directory: src-tauri/target/universal-apple-darwin/release/bundle
-        run: |
-          out="$GITHUB_WORKSPACE/src-tauri/target/macos-release"
-          mkdir -p "$out"
-          tar -czf "$out/romevi-macos.app.tar.gz" -C macos "ROME VI.app"
-          cp dmg/*.dmg "$out/"
-
-      - name: Print the SHA-256 digests
-        run: shasum -a 256 src-tauri/target/macos-release/*
-
-      - name: Upload the macOS downloads
-        uses: actions/upload-artifact@v7
-        with:
-          name: romevi-macos
-          path: src-tauri/target/macos-release/*
-          if-no-files-found: error
-
-      - uses: actions/download-artifact@v8
-        if: needs.version.outputs.publish == 'true'
-        with:
-          name: launcher-notes
-      - name: Publish on the portal
-        if: needs.version.outputs.publish == 'true'
-        env:
-          PORTAL_RELEASE_TOKEN: ${{ secrets.PORTAL_RELEASE_TOKEN }}
-        run: |
-          python3 scripts/publish-to-portal.py launcher release macos "${{ needs.version.outputs.version }}" src-tauri/target/macos-release/romevi-macos.app.tar.gz --notes notes.md
-
   tag:
     name: Tag the version
-    needs: [version, build, build-linux, build-macos]
+    needs: [version, build, build-linux]
     # Once any platform is published, the version is taken.
-    if: always() && needs.version.outputs.publish == 'true' && (needs.build.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success')
+    if: always() && needs.version.outputs.publish == 'true' && (needs.build.result == 'success' || needs.build-linux.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write

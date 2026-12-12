@@ -8,7 +8,7 @@ Run the same checks as CI, locally, before you say a change works:
 - `node scripts/ci.mjs --only typecheck,vite,test --json` runs a subset and writes `.ci/last-run.json`.
 - `node scripts/ci.mjs --tauri --keep-going` also builds the bundle (the installer on Windows, the `.app` and `.dmg` on macOS, the AppImage and `.deb` on Linux), and runs every step.
 
-The tree must build and test on Windows, macOS and Linux; CI runs all three. What differs between them lives in `src-tauri/src/platform/` (`mod.rs` dispatches to `windows.rs`, `macos.rs` and `linux.rs`), so other modules need no `#[cfg]` for those jobs. `cfg!(windows)` is fine for a single branch; code that names a system's own symbol needs a real `#[cfg]`.
+The launcher ships for Windows and Linux only; CI builds, tests and releases those two. The macOS code paths are still in the tree but nothing builds or ships them. What differs between them lives in `src-tauri/src/platform/` (`mod.rs` dispatches to `windows.rs`, `macos.rs` and `linux.rs`), so other modules need no `#[cfg]` for those jobs. `cfg!(windows)` is fine for a single branch; code that names a system's own symbol needs a real `#[cfg]`.
 
 On a failure, each failing step prints its last 40 lines with colour codes removed. Read that output first; `.ci/last-run.json` has the same lines for the failing step. Fix the first error, then rerun only the failing step with `--only`.
 
