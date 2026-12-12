@@ -219,8 +219,6 @@ pub(crate) struct SignedIn {
     pub ticket: String,
     /// The player's name on that server.
     pub name: String,
-    /// The Story character the profile chose (`-`: none yet).
-    pub character: String,
 }
 
 /// The sentence for a server's `ERROR` word.
@@ -268,12 +266,13 @@ fn sign_in_with(
         .open(nonce, body)
         .and_then(|c| String::from_utf8(c).ok())
         .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
+    // Servers before ROME VI's free-roam-only release add a third field (a Story character);
+    // it means nothing now and is ignored.
     let mut parts = clear.split('\t');
     match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some(ticket), Some(name), Some(character), None) if !ticket.is_empty() => Ok(SignedIn {
+        (Some(ticket), Some(name), _, None) if !ticket.is_empty() => Ok(SignedIn {
             ticket: ticket.into(),
             name: name.into(),
-            character: character.into(),
         }),
         _ => Err(msg_str!("The server did not answer.").into()),
     }
@@ -288,27 +287,19 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
-    /// Opens the lease for `role` (`host` or `guest`), signed in with the server's `ticket`.
-    pub(crate) fn open(
-        address: SocketAddr,
-        server_key: &str,
-        role: &str,
-        ticket: &str,
-    ) -> Result<Self, String> {
-        Self::open_with(Sealed::new(server_key, LEASE_INFO)?, address, role, ticket)
+    /// Opens the lease, signed in with the server's `ticket`.
+    pub(crate) fn open(address: SocketAddr, server_key: &str, ticket: &str) -> Result<Self, String> {
+        Self::open_with(Sealed::new(server_key, LEASE_INFO)?, address, ticket)
     }
 
-    fn open_with(
-        sealed: Sealed,
-        address: SocketAddr,
-        role: &str,
-        ticket: &str,
-    ) -> Result<Self, String> {
+    fn open_with(sealed: Sealed, address: SocketAddr, ticket: &str) -> Result<Self, String> {
         let mut stream = connect(address)?;
+        // Every player is a `guest`: servers before the free-roam-only release still read
+        // the role.
         let reply = lease_call(
             &sealed,
             &mut stream,
-            &json!({ "op": "open", "role": role, "ticket": ticket }),
+            &json!({ "op": "open", "role": "guest", "ticket": ticket }),
         )?;
         let token = reply["lease"]
             .as_str()
@@ -393,7 +384,7 @@ fn lease_call(
 
 /// Everything step by step: sign in at `address` with the player's ROME VI account and open
 /// its lease when it wants one. Blocks on the network (the portal and the server).
-pub(crate) fn join(address: SocketAddr, role: &str) -> Result<(SignedIn, Option<Lease>), String> {
+pub(crate) fn join(address: SocketAddr) -> Result<(SignedIn, Option<Lease>), String> {
     let info = server_info(address)?;
     if !info.sign_in {
         return Err(msg_str!("This server does not take ROME VI accounts.").into());
@@ -405,7 +396,7 @@ pub(crate) fn join(address: SocketAddr, role: &str) -> Result<(SignedIn, Option<
     let join_ticket = super::account::join_ticket(key)?;
     let signed = sign_in(address, key, &join_ticket)?;
     let lease = if info.launcher {
-        Some(Lease::open(address, key, role, &signed.ticket)?)
+        Some(Lease::open(address, key, &signed.ticket)?)
     } else {
         None
     };
@@ -416,8 +407,7 @@ pub(crate) fn join(address: SocketAddr, role: &str) -> Result<(SignedIn, Option<
 
 type Mac = ring::hmac::Key;
 /// How a link joins a server ([`join`]; tests replace the network).
-type Joiner =
-    Box<dyn Fn(SocketAddr, &str) -> Result<(SignedIn, Option<Lease>), String> + Send + Sync>;
+type Joiner = Box<dyn Fn(SocketAddr) -> Result<(SignedIn, Option<Lease>), String> + Send + Sync>;
 
 fn mac(key: &Mac, text: &str) -> String {
     hex(ring::hmac::sign(key, text.as_bytes()).as_ref())
@@ -450,7 +440,8 @@ struct LinkShared {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 enum GameRequest {
-    Join { address: String, role: String },
+    /// Released games also send `"role": "guest"`, which is ignored.
+    Join { address: String },
     Leave { lease: String },
 }
 
@@ -657,7 +648,7 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
 
 fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, String> {
     match request {
-        GameRequest::Join { address, role } => {
+        GameRequest::Join { address } => {
             // The game joins only the server it was started for.
             if !address.eq_ignore_ascii_case(&shared.server) {
                 return Err(msg_str!(
@@ -665,10 +656,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, String> {
                 )
                 .into());
             }
-            if role != "host" && role != "guest" {
-                return Err(msg_str!("The launcher did not understand the game.").into());
-            }
-            let (signed, lease) = (shared.join)(resolve(&address)?, &role)?;
+            let (signed, lease) = (shared.join)(resolve(&address)?)?;
             let token = lease.as_ref().map(|l| l.token.clone());
             if let Some(lease) = lease {
                 let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
@@ -846,13 +834,12 @@ mod tests {
             SignedIn {
                 ticket: "t1.ab.cd.ef".into(),
                 name: "Autumn_Leaf".into(),
-                character: "-".into()
             }
         );
         assert!(sign_in(server.address, &server.key_hex, "someone-elses")
             .unwrap_err()
             .contains("could not check"));
-        let lease = Lease::open(server.address, &server.key_hex, "guest", &signed.ticket).unwrap();
+        let lease = Lease::open(server.address, &server.key_hex, &signed.ticket).unwrap();
         assert_eq!(lease.token, "l1.lease");
         std::thread::sleep(LEASE_PING + Duration::from_millis(500));
         assert!(!lease.lost(), "the lease was renewed");
@@ -874,9 +861,9 @@ mod tests {
         let key_hex = server.key_hex.clone();
         let link = GameLink::start_with(
             &address,
-            Box::new(move |addr, role| {
+            Box::new(move |addr| {
                 let signed = sign_in(addr, &key_hex, "portal-ticket")?;
-                let lease = Lease::open(addr, &key_hex, role, &signed.ticket)?;
+                let lease = Lease::open(addr, &key_hex, &signed.ticket)?;
                 Ok((signed, Some(lease)))
             }),
         )
@@ -965,7 +952,7 @@ mod tests {
                 .contains("already used"),
             "a ticket is taken once"
         );
-        let lease = Lease::open(address, &key, "guest", &signed.ticket).unwrap();
+        let lease = Lease::open(address, &key, &signed.ticket).unwrap();
         std::thread::sleep(Duration::from_secs(5));
         assert!(!lease.lost());
         // The game's join, with the server's ticket and the lease.

@@ -621,7 +621,7 @@ function DownloadsLine({ project: p }: { project: Project }) {
       >
         {t("library.downloads.change")}
       </button>
-      <button type="button" onClick={() => open({ kind: "import" })} className="cursor-pointer rounded-[2px] text-accent-art underline-offset-2 hover:underline">
+      <button type="button" onClick={() => open({ kind: "import", local: true })} className="cursor-pointer rounded-[2px] text-accent-art underline-offset-2 hover:underline">
         {t("library.downloads.have")}
       </button>
     </p>

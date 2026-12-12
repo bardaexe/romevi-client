@@ -1372,7 +1372,11 @@ impl App {
                 }
                 Value::Null
             }
+            // Only builds of the listed projects, already on this PC, can be added outside Developer mode.
             Action::AddRepoLink { link } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Adding your own build needs Developer mode.").into());
+                }
                 let parsed = parse_git_link(&link).ok_or(msg_str!(
                     "Enter an HTTPS, HTTP, SSH or Git clone link without a password in it."
                 ))?;
@@ -1381,6 +1385,9 @@ impl App {
                 json!(repo)
             }
             Action::AddDownload { link, file, name } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Adding your own build needs Developer mode.").into());
+                }
                 let repo = crate::download::checked(&link)?.to_string();
                 if self.job.lock().unwrap().running {
                     return Err(msg_str!("Wait for the current job to finish.").into());
@@ -1403,6 +1410,9 @@ impl App {
                 json!(repo)
             }
             Action::ImportBuildZip { path } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Adding your own build needs Developer mode.").into());
+                }
                 self.import_build_zip(&ctx, PathBuf::from(path));
                 Value::Null
             }

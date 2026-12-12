@@ -10,7 +10,7 @@ export type View = "library" | "servers" | "mods" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =
-  | { kind: "import"; folder?: string }
+  | { kind: "import"; folder?: string; /** Only builds already on this PC: no link or ZIP tabs. */ local?: boolean }
   | { kind: "uninstall"; repo: string }
   | { kind: "update"; repo: string }
   | { kind: "bulk"; action: BulkKind; repos: string[] }

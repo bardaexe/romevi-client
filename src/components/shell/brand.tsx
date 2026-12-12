@@ -20,7 +20,6 @@ export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <div className={cn("flex items-center", lg ? "gap-3 [-webkit-app-region:no-drag]" : "gap-2")} onClick={lg ? onLogo : undefined}>
       <img
-        hidden={lg}
         src="/logo.svg"
         alt=""
         onClick={onLogo}

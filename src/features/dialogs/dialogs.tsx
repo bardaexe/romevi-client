@@ -34,7 +34,7 @@ export function Dialogs() {
   if (!ready) return null
   return (
     <>
-      <ImportDialog open={dialog?.kind === "import"} folder={dialog?.kind === "import" ? dialog.folder : undefined} onClose={close} />
+      <ImportDialog open={dialog?.kind === "import"} folder={dialog?.kind === "import" ? dialog.folder : undefined} local={dialog?.kind === "import" && !!dialog.local} onClose={close} />
       {dialog?.kind === "uninstall" && <UninstallDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "update" && <UpdateWarningDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "bulk" && <BulkDialog action={dialog.action} repos={dialog.repos} onClose={close} />}
@@ -50,8 +50,11 @@ export function Dialogs() {
   )
 }
 
-function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: string; onClose(): void }) {
+function ImportDialog({ open, folder, local: onlyHere, onClose }: { open: boolean; folder?: string; local?: boolean; onClose(): void }) {
   const t = useT()
+  // Your own build (a link or a ZIP) needs Developer mode; otherwise only builds already on this PC.
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
+  const local = onlyHere || !developer
   const busy = useStore((s) => s.snap!.job.running)
   const [mode, setMode] = useState<"link" | "zip" | "found">("link")
   // On this PC: builds already here, found in a folder and used where they are.
@@ -59,9 +62,9 @@ function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: strin
   const [adopting, setAdopting] = useState(false)
   const [askAdopt, setAskAdopt] = useState(false)
   useEffect(() => {
-    if (open && folder) setMode("found")
+    if (open && (folder || local)) setMode("found")
     if (!open) setFound(emptyFound())
-  }, [open, folder])
+  }, [open, folder, local])
   useScanOnOpen(open, folder, setFound)
   // On this PC with no folder yet: look first beside the launcher's own install folder, where the
   // player keeps builds when they chose that folder themselves.
@@ -147,8 +150,8 @@ function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: strin
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={t("dialogs.import.title")}
-      description={t("dialogs.import.description")}
+      title={local ? t("dialogs.found.tab") : t("dialogs.import.title")}
+      description={local ? undefined : t("dialogs.import.description")}
       footer={
         mode === "found" ? (
           <>
@@ -200,13 +203,13 @@ function ImportDialog({ open, folder, onClose }: { open: boolean; folder?: strin
         )
       }
     >
-      <Segmented
+      {!local && <Segmented
         label={t("dialogs.import.what")}
         className="flex w-full"
         value={mode}
         options={[{ value: "link", label: t("dialogs.import.link") }, { value: "zip", label: t("dialogs.import.zip") }, { value: "found", label: t("dialogs.found.tab") }] as const}
         onChange={(v) => setMode(v)}
-      />
+      />}
       {mode === "link" ? (
         <div className="mt-5 space-y-2">
           <label className="relative block">
