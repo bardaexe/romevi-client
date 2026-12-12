@@ -98,8 +98,8 @@ pub(crate) enum Action {
     ServerInfo {
         id: String,
     },
-    /// Starts the game into a server: the installed channel build (`repo`, else the safest one
-    /// installed) with the server's address.
+    /// Starts the game into a server: the installed channel build (`repo`, else the one the
+    /// player is on: selected, else played last, else the safest installed) with its address.
     JoinServer {
         id: String,
         repo: Option<String>,
@@ -2491,8 +2491,8 @@ impl App {
         })
     }
 
-    /// Starts the install or update of `p` now, with its own checks.
-    /// The channel build Join starts: the one asked for, else the safest channel installed.
+    /// The channel build Join starts: the one asked for, else the one the player is on (see
+    /// [`join_channel`]).
     fn join_build(&self, repo: Option<&str>) -> Result<Project, String> {
         if let Some(repo) = repo {
             let p = self.project(repo)?;
@@ -2502,19 +2502,24 @@ impl App {
             return Ok(p);
         }
         let developer = self.saved.developer();
-        crate::romevi::channels::listed(developer)
+        let installed: Vec<(String, Option<u64>)> = crate::romevi::channels::listed(developer)
             .into_iter()
             .map(crate::romevi::channels::repo)
-            .find(|repo| project_installed(repo))
-            .map_or_else(
-                || {
-                    Err(msg_str!(
-                        "Install ROME VI first: open Builds, pick Release and press Install."
-                    )
-                    .into())
-                },
-                |repo| self.project(&repo),
-            )
+            .filter(|repo| project_installed(repo))
+            .map(|repo| {
+                let ran = super::autoplay::last_run(&repo);
+                (repo, ran)
+            })
+            .collect();
+        join_channel(self.saved.selected.as_deref(), &installed).map_or_else(
+            || {
+                Err(
+                    msg_str!("Install ROME VI first: open Builds, pick Release and press Install.")
+                        .into(),
+                )
+            },
+            |repo| self.project(&repo),
+        )
     }
 
     pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
@@ -2570,6 +2575,68 @@ impl App {
             },
         );
         self.saved.selected = Some(repo);
+    }
+}
+
+/// The channel Join starts when the window names none: the build the player is on. That is the
+/// one selected in the library when it is an installed channel; else the channel played last;
+/// else the safest one installed (Release first). `installed` are the installed channels, safest
+/// first, with when each last ran.
+fn join_channel(selected: Option<&str>, installed: &[(String, Option<u64>)]) -> Option<String> {
+    selected
+        .and_then(|repo| installed.iter().find(|(r, _)| r == repo))
+        .or_else(|| {
+            installed
+                .iter()
+                .filter(|(_, ran)| ran.is_some())
+                .max_by_key(|(_, ran)| *ran)
+        })
+        .or(installed.first())
+        .map(|(repo, _)| repo.clone())
+}
+
+#[cfg(test)]
+mod join_channel_tests {
+    use super::join_channel;
+
+    fn list(items: &[(&str, Option<u64>)]) -> Vec<(String, Option<u64>)> {
+        items.iter().map(|(r, t)| (r.to_string(), *t)).collect()
+    }
+
+    #[test]
+    fn join_uses_the_build_the_player_is_on() {
+        let both = list(&[("romevi://release", Some(9)), ("romevi://dev", Some(5))]);
+        // Dev picked in the library: Dev, even though Release ran later.
+        assert_eq!(
+            join_channel(Some("romevi://dev"), &both).as_deref(),
+            Some("romevi://dev")
+        );
+        // Nothing (or not a channel, or one not installed) picked: the one played last.
+        let dev_last = list(&[("romevi://release", Some(5)), ("romevi://dev", Some(9))]);
+        assert_eq!(
+            join_channel(None, &dev_last).as_deref(),
+            Some("romevi://dev")
+        );
+        assert_eq!(
+            join_channel(Some("owner/custom"), &dev_last).as_deref(),
+            Some("romevi://dev")
+        );
+        assert_eq!(
+            join_channel(Some("romevi://beta"), &dev_last).as_deref(),
+            Some("romevi://dev")
+        );
+        // Nothing known: the safest installed, Release first.
+        let never = list(&[("romevi://release", None), ("romevi://dev", None)]);
+        assert_eq!(
+            join_channel(None, &never).as_deref(),
+            Some("romevi://release")
+        );
+        let only_dev = list(&[("romevi://dev", None)]);
+        assert_eq!(
+            join_channel(None, &only_dev).as_deref(),
+            Some("romevi://dev")
+        );
+        assert_eq!(join_channel(Some("romevi://dev"), &[]), None);
     }
 }
 

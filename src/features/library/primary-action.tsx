@@ -60,7 +60,9 @@ const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
 
 export async function startPlay(repo: string) {
   // A ROME VI channel build starts only into a server: Join on the Servers page starts it.
+  // The build Join then starts is the selected one: this one.
   if (isChannel(repo)) {
+    await run({ type: "select", repo })
     useStore.getState().setView("servers")
     toast(t("servers.pickServer"))
     return
