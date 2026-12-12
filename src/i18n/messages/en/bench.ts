@@ -15,7 +15,7 @@ export default {
   /** Session reports in the Activity tab (session-report.tsx). */
   report: {
     title: "Recent sessions",
-    intro: "Measured on this PC from the build's own output. Nothing here leaves the PC unless you share a session.",
+    intro: "Measured on this PC from the game's own output, and kept on it. With Share play sessions on (Settings › Privacy), each session of a ROME VI build also goes to the community benchmark when it ends.",
     empty: "No sessions yet. Each time you play this build, its report shows here.",
     build: "Build {build}",
     buildUnknown: "Build not recorded",
@@ -118,17 +118,26 @@ export default {
     sentWaiting: "Your card's row needs another player before its numbers are published.",
     sentCounted: { one: "It counts in the {gpu} row, now with {count} player.", other: "It counts in the {gpu} row, now with {count} players." },
   },
-  /** The question when a session ends (share-prompt.tsx). */
-  prompt: {
-    title: "Share this session with other players?",
-    body: "{name}: your report is in the Activity tab. You can share it with the community benchmark after reading exactly what is sent.",
-    never: "Never ask",
-    neverDone: "You won't be asked again. Share any session from its report.",
-  },
   /** Settings › Privacy (never-ask-row.tsx). */
   settings: {
-    neverAsk: "Never ask to share sessions",
-    neverAskHint: "When a session ends, ROME VI can ask whether to share it. Sharing is always your click on a session's report; nothing is sent by itself.",
+    share: "Share play sessions",
+    shareHint: "When you finish playing a ROME VI build, its numbers go to the community benchmark under your account: frame rate, memory, the game settings and your PC's parts. No names, folders, logs or saves. Off: only sessions you share from their report.",
+  },
+  /** Every session of a build kept on this PC, summed up (session-report.tsx). */
+  mine: {
+    title: "All your sessions",
+    intro: "Every session of this build measured on this PC, kept on it.",
+    sessions: { one: "{count} session", other: "{count} sessions" },
+    played: "{time} played",
+    median: "Typical frame rate",
+    range: "Range {worst} to {best}",
+    low: "Typical 1 % low",
+    ram: "Most memory",
+    vram: "Most video memory",
+    crashes: "Crashes",
+    shared: "Shared",
+    sharedOf: "{shared} of {count}",
+    since: "Since {when}",
   },
   /** "Players with a card like yours" on the Overview tab (community-panel.tsx). */
   community: {

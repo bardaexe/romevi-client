@@ -255,6 +255,11 @@ pub(crate) struct Saved {
     launch_presets: Vec<LaunchPreset>,
     play_stats: crate::play_stats::History,
     include_exact_60_fps: bool,
+    /// Each measured session of a channel build goes to the ROME VI portal's benchmark when it
+    /// ends (bench.rs). None: never chosen, which is on unless the player had asked never to be
+    /// asked about sharing (`never_ask_share`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    share_sessions: Option<bool>,
     /// The version of the legal notice the player agreed to (0: not yet).
     notice_accepted: u32,
     /// Skip the warning shown before an update replaces a build (off: it is shown).
@@ -362,7 +367,7 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 2;
+pub(crate) const NOTICE_VERSION: u32 = 3;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {
@@ -587,6 +592,11 @@ fn the_memory_saver_sets_each_switch_under_both_names() {
 }
 
 impl Saved {
+    /// Whether sessions are shared with the portal when they end (Settings › Privacy).
+    pub(crate) fn sharing_sessions(&self) -> bool {
+        self.share_sessions.unwrap_or(!self.never_ask_share)
+    }
+
     fn default_graphics(&self) -> GraphicsSettings {
         GraphicsSettings {
             series_s: self.series_s,
@@ -1807,6 +1817,26 @@ fn installed_exe(repo: &str) -> PathBuf {
     }
 }
 
+/// A channel build's package: the folder above `bin\larp-multiplayer.exe` that holds
+/// `bin\launch.ps1` (romevi::client). None for another build, or one not installed.
+pub(crate) fn channel_package(repo: &str) -> Option<PathBuf> {
+    package_of(&installed_exe(repo))
+}
+
+/// The package a channel build's program is in: the folder above its `bin`, with `launch.ps1`.
+fn package_of(exe: &Path) -> Option<PathBuf> {
+    exe.parent()
+        .and_then(Path::parent)
+        .filter(|dir| dir.join("bin").join("launch.ps1").is_file())
+        .map(Path::to_path_buf)
+}
+
+/// Written once the launcher set a build's game settings up for this PC (pc_settings.rs), by
+/// the player's "Configure for my PC" or at a start: a start does not do it again.
+pub(crate) fn pc_settings_marker(repo: &str) -> PathBuf {
+    project_state(repo).join("pc-settings-applied.txt")
+}
+
 /// The newest commit of `p`'s branch online (`git ls-remote`, no download).
 fn remote_head(p: &Project) -> Option<String> {
     let url = p.clone_url();
@@ -2033,6 +2063,7 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             crate::romevi::client::latest(channel)
                 .ok()
                 .flatten()
+                .inspect(|build| remember_channel_hash(&p.repo, build))
                 .map(|build| build.version)
         } else if p.is_source_archive() || p.listing.nuked.is_some() || is_download(p) {
             None
@@ -2041,6 +2072,22 @@ fn repo_state_of_build(p: &Project) -> RepoState {
         },
         activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
         own_launcher: None,
+    }
+}
+
+/// A channel build installed before the launcher kept its package's hash: when the installed
+/// version is the portal's newest, the portal's hash of it is the build's identity.
+fn remember_channel_hash(repo: &str, newest: &crate::romevi::client::Build) {
+    let file = archive_hash_file(repo);
+    if file.exists() || !project_installed(repo) {
+        return;
+    }
+    let installed = std::fs::read_to_string(build_version_file(repo)).unwrap_or_default();
+    if installed.trim() == newest.version
+        && newest.sha256.len() == 64
+        && newest.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        let _ = std::fs::write(file, newest.sha256.to_ascii_lowercase());
     }
 }
 
@@ -3407,6 +3454,12 @@ impl App {
                 ..Default::default()
             };
         }
+        // A channel build whose game settings nobody has chosen yet: set up for this PC first.
+        if matches!(kind, Kind::Play(_)) {
+            if let Some(line) = self.auto_configure(&p) {
+                job.lock().unwrap().log.push(line);
+            }
+        }
         let settings = self.saved.project_launch.get(&project_key(&p.repo));
         let (args, extra) = self.saved.launch_overrides(&p.repo);
         let graphics = self.saved.graphics_for(&p.repo);
@@ -3472,6 +3525,7 @@ impl App {
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
         let system = self.system.lock().unwrap().clone();
+        let sharing = (self.saved.sharing_sessions(), self.private_text());
         let preset = settings
             .and_then(|settings| settings.selected_preset.as_deref())
             .map(|name| recorded_preset(&self.saved.launch_presets, name));
@@ -3497,7 +3551,11 @@ impl App {
                     .inspect(|()| restore_launcher_profile(&p)),
                 Kind::Play(choice) => {
                     let r = play(&job, &ctx, &p, &mut launch, choice);
-                    finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref());
+                    if let Some(record) =
+                        finish_session(&job, &p, &launch, system.as_ref(), preset.as_deref())
+                    {
+                        keep_and_share(&job, &p, record, sharing.0, &sharing.1);
+                    }
                     r
                 }
                 Kind::Uninstall => uninstall(&job, &ctx, &p),
@@ -4556,6 +4614,14 @@ fn install_channel(
     // The package is unpacked: its ZIP is not kept.
     let _ = std::fs::remove_file(&file);
     installed?;
+    // The package's SHA-256, checked against the portal's, is the build's identity
+    // (session_record.rs), as an imported ZIP's is: its sessions can be shared.
+    if let Err(error) = std::fs::write(archive_hash_file(&p.repo), &build.sha256) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("Could not record the package's hash: {error}"));
+    }
     if let Err(error) = std::fs::write(build_version_file(&p.repo), &build.version) {
         job.lock()
             .unwrap()
@@ -9971,15 +10037,9 @@ fn play_channel(
         .into());
     }
     // bin\larp-multiplayer.exe: the package's folder is the one above bin.
-    let exe = installed_exe(&p.repo);
-    let package = exe
-        .parent()
-        .and_then(Path::parent)
-        .filter(|dir| dir.join("bin").join("launch.ps1").is_file())
-        .ok_or(msg_str!(
-            "This build's files are incomplete: press Fix and verify, or install it again."
-        ))?
-        .to_path_buf();
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
     std::fs::write(
         package.join("game-dir.txt"),
         format!("{}\n", l.game_dir.display()),
@@ -10015,6 +10075,12 @@ fn play_channel(
     stage(job, ctx, msg_str!("Playing"));
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
+    // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
+    // followed while the game runs, so its frame-rate readings and telemetry reach the session.
+    // The last start's file goes first, so none of its lines count again.
+    let play_log = package.join("logs").join("play.log");
+    let _ = std::fs::remove_file(&play_log);
+    let follower = PlayLogFollower::start(job, ctx, play_log);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, p, pid);
         // Discord: the server rather than the build (the lease's answers keep it current).
@@ -10035,6 +10101,7 @@ fn play_channel(
                 .push(format!("Could not record the launch: {error}"));
         }
     });
+    follower.finish();
     {
         let mut j = job.lock().unwrap();
         j.stoppable = false;
@@ -10044,22 +10111,187 @@ fn play_channel(
                 .push("The server stopped answering the launcher, or ended this session.".into());
         }
     }
-    // The game's own log, written by launch.ps1, for Fix and the problem report.
-    if let Ok(text) = std::fs::read_to_string(package.join("logs").join("play.log")) {
-        let mut j = job.lock().unwrap();
-        for line in text
-            .lines()
-            .rev()
-            .take(200)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-        {
-            j.log.push(line.to_owned());
-        }
-    }
     drop(link);
     result
+}
+
+/// Follows a file a program writes its output to (a channel build's `logs\play.log`) while it
+/// runs: each new line goes to the job's log (for Fix and the problem report) and, during a
+/// Play, to its session (frame-rate readings, play_stats.rs) and telemetry, as a line of the
+/// program's own output does (`run_with_output`).
+struct PlayLogFollower {
+    done: Arc<std::sync::atomic::AtomicBool>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl PlayLogFollower {
+    /// How often the file is looked at.
+    const EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
+    fn start(job: &Arc<Mutex<Job>>, ctx: &Ctx, path: PathBuf) -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let done = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (job, ctx, done) = (job.clone(), ctx.clone(), done.clone());
+            std::thread::spawn(move || {
+                let mut tail = LogTail::default();
+                loop {
+                    // Once the program ended, one more read for its last lines.
+                    let last = done.load(Ordering::Relaxed);
+                    let lines = tail.read(&path, last);
+                    if !lines.is_empty() {
+                        let mut guard = job.lock().unwrap();
+                        let j = &mut *guard;
+                        for line in lines {
+                            if let Some(session) = &j.session {
+                                session.observe(&line);
+                                if let Some(telemetry) = j.telemetry.as_mut() {
+                                    telemetry.observe(&line);
+                                }
+                            }
+                            j.log.push(line);
+                        }
+                        if j.log.len() > 4000 {
+                            let extra = j.log.len() - 3000;
+                            j.log.drain(..extra);
+                            j.omitted_log_lines += extra;
+                        }
+                        drop(guard);
+                        ctx.request_repaint();
+                    }
+                    if last {
+                        break;
+                    }
+                    std::thread::sleep(Self::EVERY);
+                }
+            })
+        };
+        Self { done, thread }
+    }
+
+    /// The program ended: the file's last lines are read, then the following stops.
+    fn finish(self) {
+        self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.thread.join();
+    }
+}
+
+/// The lines added to a file since it was last read. A file written anew (shorter than what was
+/// read of it) is read from its start.
+#[derive(Default)]
+struct LogTail {
+    at: u64,
+    /// The start of a line not ended yet.
+    partial: Vec<u8>,
+}
+
+impl LogTail {
+    /// The most read at once, so a huge file does not hold the job's lock long.
+    const MOST: u64 = 8 << 20;
+
+    /// The whole lines added to `path` since the last read, without their line endings; with
+    /// `last`, also a final line without one.
+    fn read(&mut self, path: &Path, last: bool) -> Vec<String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut lines = Vec::new();
+        if let Ok(mut file) = std::fs::File::open(path) {
+            let len = file.metadata().map_or(0, |m| m.len());
+            if len < self.at {
+                self.at = 0;
+                self.partial.clear();
+            }
+            if len > self.at && file.seek(SeekFrom::Start(self.at)).is_ok() {
+                let mut buf = Vec::new();
+                let read = (&mut file)
+                    .take((len - self.at).min(Self::MOST))
+                    .read_to_end(&mut buf)
+                    .unwrap_or(0);
+                self.at += read as u64;
+                self.partial.extend_from_slice(&buf[..read]);
+            }
+            while let Some(end) = self.partial.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = self.partial.drain(..=end).collect();
+                let text = String::from_utf8_lossy(&line);
+                lines.push(text.trim_end_matches(['\r', '\n']).to_owned());
+            }
+        }
+        if last && !self.partial.is_empty() {
+            let text = String::from_utf8_lossy(&self.partial).into_owned();
+            self.partial.clear();
+            lines.push(text.trim_end_matches('\r').to_owned());
+        }
+        lines
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_followed_log_gives_each_line_once_and_starts_over_when_written_anew() {
+    let dir = std::env::temp_dir().join(format!("vil-log-tail-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("play.log");
+    let mut tail = LogTail::default();
+    // No file yet: launch.ps1 has not made it.
+    assert!(tail.read(&path, false).is_empty());
+    std::fs::write(&path, "game: x\r\n25.0 fps, 40.1 ms/frame\npart").unwrap();
+    assert_eq!(
+        tail.read(&path, false),
+        ["game: x", "25.0 fps, 40.1 ms/frame"]
+    );
+    // The line is finished later; nothing is read twice.
+    let mut more = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    std::io::Write::write_all(&mut more, b"ial line\n").unwrap();
+    drop(more);
+    assert_eq!(tail.read(&path, false), ["partial line"]);
+    assert!(tail.read(&path, false).is_empty());
+    // A new start writes the file anew; the last read takes a line without its ending.
+    std::fs::write(&path, "new\nlast").unwrap();
+    assert_eq!(tail.read(&path, false), ["new"]);
+    assert_eq!(tail.read(&path, true), ["last"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn a_channel_builds_game_settings_are_in_its_package() {
+    // A channel build as installed: target\<slug>\from-release\app, the game's settings
+    // in preferences\ (launch.ps1's ROMEVI_PREFERENCES_DIR), written by VODKA.
+    let root = std::env::temp_dir().join(format!("vil-channel-pkg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let app = root.join(release::FOLDER).join("app");
+    std::fs::create_dir_all(app.join("bin")).unwrap();
+    let exe = app.join("bin").join("larp-multiplayer.exe");
+    std::fs::write(&exe, b"MZ").unwrap();
+    // Without launch.ps1 it is no channel package.
+    assert_eq!(package_of(&exe), None);
+    std::fs::write(app.join("bin").join("launch.ps1"), "").unwrap();
+    let package = package_of(&exe).unwrap();
+    assert_eq!(package, app);
+    let file = crate::larp_settings::package_file(&package);
+    assert_eq!(
+        file,
+        app.join("preferences")
+            .join("7952987A")
+            .join("settings.ini")
+    );
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        "[picture]\r\n\r\n; Frame generation. Pictures generated between the title's frames.\r\n\
+; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\nframe_generation = 2x\r\n",
+    )
+    .unwrap();
+    let view = crate::larp_settings::view(std::fs::read_to_string(&file).ok().as_deref(), false);
+    assert!(view.exists && view.documented);
+    assert_eq!(view.options.len(), 1);
+    assert_eq!(view.options[0].value, "2x");
+    // The data folder the launcher gives other larp builds is not where this one writes.
+    assert!(!project_state("romevi://dev").starts_with(&app));
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 fn play(
@@ -10990,19 +11222,18 @@ fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_recor
     }
 }
 
-/// Ends the Play's session, if the game started: its record is kept with the project's last ones.
+/// Ends the Play's session, if the game started: its record is kept with the project's last
+/// ones, and returned.
 fn finish_session(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
     system: Option<&crate::system::SystemInfo>,
     preset: Option<&str>,
-) {
+) -> Option<crate::session_record::SessionRecord> {
     let mut j = job.lock().unwrap();
-    let Some(session) = j.session.take() else {
-        return;
-    };
-    let cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
+    let session = j.session.take()?;
+    let mut cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
         envs: &j.launch_env,
         args: &j.launch_args,
         native_menu: j.native_menu.as_deref(),
@@ -11010,6 +11241,13 @@ fn finish_session(
         preset,
         memory_saver: Some(memory_saver_name(l.graphics.memory)),
     });
+    // A channel build is set up in its own settings file, not by switches.
+    if p.is_channel() {
+        let settings = channel_package(&p.repo).and_then(|package| {
+            std::fs::read_to_string(crate::larp_settings::package_file(&package)).ok()
+        });
+        channel_cfg(&mut cfg, settings.as_deref(), l.series_s);
+    }
     let run = j
         .through_runner
         .then(crate::runner::current)
@@ -11041,6 +11279,98 @@ fn finish_session(
             .log
             .push(crate::telemetry::Observer::summary(tel, diag));
     }
+    Some(record)
+}
+
+/// A channel build's launch configuration, from its settings file (larp_settings.rs) and the
+/// console it started as: frame generation, and the upscaler with its mode where the file names
+/// them (`default` is the runtime's choice, which is not known here).
+fn channel_cfg(cfg: &mut crate::session_record::LaunchCfg, settings: Option<&str>, series_s: bool) {
+    cfg.ss = Some(series_s);
+    let Some(text) = settings else {
+        return;
+    };
+    let value = |key| crate::larp_settings::current(text, key).to_ascii_lowercase();
+    cfg.fg = match value("frame_generation").as_str() {
+        "off" | "default" => Some(false),
+        fg if fg.ends_with('x') => Some(true),
+        _ => None,
+    };
+    let mode = match value("upscaler_mode").as_str() {
+        "native" => Some("native"),
+        "ultra quality" => Some("uq"),
+        "quality" => Some("q"),
+        "balanced" => Some("b"),
+        "performance" => Some("p"),
+        "ultra performance" => Some("up"),
+        _ => None,
+    };
+    cfg.up = match (value("upscaler").as_str(), mode) {
+        ("off", _) => Some("off".into()),
+        ("dlss", Some("native")) => Some("dlaa".into()),
+        (up @ ("dlss" | "fsr" | "xess"), Some(mode)) => Some(format!("{up}-{mode}")),
+        _ => None,
+    };
+}
+
+#[cfg(test)]
+#[test]
+fn a_channel_session_names_its_frame_generation_and_upscaler() {
+    let mut cfg = crate::session_record::LaunchCfg::default();
+    channel_cfg(&mut cfg, None, true);
+    assert_eq!(
+        (cfg.ss, cfg.fg, cfg.up.as_deref()),
+        (Some(true), None, None)
+    );
+    let file = "[picture]\nupscaler = dlss\nupscaler_mode = balanced\nframe_generation = 2x\n";
+    channel_cfg(&mut cfg, Some(file), false);
+    assert_eq!(
+        (cfg.ss, cfg.fg, cfg.up.as_deref()),
+        (Some(false), Some(true), Some("dlss-b"))
+    );
+    // Left at default, the upscaler is the runtime's choice: not known.
+    channel_cfg(
+        &mut cfg,
+        Some("[picture]\nframe_generation = default\n"),
+        true,
+    );
+    assert_eq!((cfg.fg, cfg.up.as_deref()), (Some(false), None));
+}
+
+/// A finished session: kept on this PC with every other (bench.rs `keep`), and for a channel
+/// build, sent to the portal's benchmark when the player shares sessions and is signed in. The
+/// sending runs apart, so the job ends at once.
+fn keep_and_share(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    record: crate::session_record::SessionRecord,
+    sharing: bool,
+    private: &[String],
+) {
+    let key = project_key(&p.repo);
+    let channel = crate::romevi::channels::of(&p.repo);
+    let (job, private) = (job.clone(), private.to_vec());
+    std::thread::spawn(move || {
+        let outcome = match channel {
+            None => crate::bench::Shared::NotChannel,
+            Some(_) if !sharing => crate::bench::Shared::Off,
+            Some(channel) => crate::bench::share_record(&record, channel, &private),
+        };
+        if let Some(line) = outcome.log_line() {
+            job.lock().unwrap().log.push(line);
+        }
+        let kept = crate::bench::Kept {
+            key,
+            record,
+            shared: outcome,
+        };
+        if let Err(error) = crate::bench::keep(&workspace().join("bench"), &kept) {
+            job.lock()
+                .unwrap()
+                .log
+                .push(format!("Could not keep the session's numbers: {error}"));
+        }
+    });
 }
 
 fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {

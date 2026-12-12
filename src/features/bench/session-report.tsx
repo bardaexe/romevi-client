@@ -1,16 +1,19 @@
 import { AlertTriangle, ChevronDown, Share2 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatNumber, isRtl, Trans, useLocale, useT } from "@/i18n"
-import type { Project, SessionRecord } from "@/lib/types"
+import { run } from "@/lib/store"
+import type { BenchMine, Project, SessionRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { BANDS, buildShort, cacheHitRate, duration, fps, gb, percent, sessionWhen } from "./format"
+import { BANDS, buildShort, cacheHitRate, duration, fps, gb, num1, percent, sessionWhen } from "./format"
 import { useShare } from "./share-store"
 
 /**
- * The project's recent play sessions, newest first, each with its own report. Everything
- * here was measured on this PC and stays on it; sharing one is a click on its report.
+ * The project's recent play sessions, newest first, each with its own report, after the sum of
+ * every session kept on this PC. Everything here was measured on this PC and is kept on it; a
+ * ROME VI build's sessions also go to the community benchmark unless the player turned sharing
+ * off (Settings › Privacy), and any one can be shared from its report.
  */
 export function SessionReports({ project }: { project: Project }) {
   const t = useT()
@@ -22,6 +25,7 @@ export function SessionReports({ project }: { project: Project }) {
         <h3 className="text-body font-semibold text-fg">{t("bench.report.title")}</h3>
         <p className="mt-0.5 max-w-[72ch] text-secondary text-fg-3">{t("bench.report.intro")}</p>
       </div>
+      <MySessions project={project} />
       {sessions.length === 0 ? (
         <p className="rounded-lg border border-line bg-fill-1 px-4 py-3 text-body text-fg-3">{t("bench.report.empty")}</p>
       ) : (
@@ -309,6 +313,50 @@ function BuildComparison({ sessions }: { sessions: SessionRecord[] }) {
           )}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+/** Every session of the build kept on this PC (src-tauri/src/bench.rs `mine`), summed up; read again after each session. */
+function MySessions({ project }: { project: Project }) {
+  const t = useT()
+  const [mine, setMine] = useState<BenchMine | null>(null)
+  const latest = project.sessions.at(-1)?.at ?? 0
+  useEffect(() => {
+    void run<BenchMine>({ type: "bench_mine", repo: project.repo }).then((found) => found && setMine(found))
+  }, [project.repo, latest])
+  if (!mine || mine.sessions === 0) return null
+  const figures: { label: string; value: string; note?: string }[] = []
+  if (mine.fps_med != null)
+    figures.push({
+      label: t("bench.mine.median"),
+      value: fps(mine.fps_med),
+      note: mine.fps_worst != null && mine.fps_best != null && mine.measured > 1 ? t("bench.mine.range", { worst: num1(mine.fps_worst), best: num1(mine.fps_best) }) : undefined,
+    })
+  if (mine.fps_low != null) figures.push({ label: t("bench.mine.low"), value: fps(mine.fps_low) })
+  if (mine.ram_peak != null) figures.push({ label: t("bench.mine.ram"), value: gb(mine.ram_peak) })
+  if (mine.vram_peak != null) figures.push({ label: t("bench.mine.vram"), value: gb(mine.vram_peak) })
+  figures.push({ label: t("bench.mine.crashes"), value: formatNumber(mine.crashes) })
+  figures.push({ label: t("bench.mine.shared"), value: t("bench.mine.sharedOf", { shared: formatNumber(mine.shared), count: formatNumber(mine.sessions) }) })
+  return (
+    <div className="rounded-lg border border-line bg-fill-1 px-4 py-3.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h4 className="text-body font-medium text-fg">{t("bench.mine.title")}</h4>
+        <p className="text-caption text-fg-3 tabular-nums">
+          {t("bench.mine.sessions", { count: mine.sessions })} · {t("bench.mine.played", { time: duration(mine.played) })}
+          {mine.first != null && <> · {t("bench.mine.since", { when: sessionWhen(mine.first) })}</>}
+        </p>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+        {figures.map((f) => (
+          <div key={f.label} className="min-w-0">
+            <dt className="text-caption text-fg-3">{f.label}</dt>
+            <dd className="text-body font-medium text-fg tabular-nums">{f.value}</dd>
+            {f.note && <dd className="text-caption text-fg-4 tabular-nums">{f.note}</dd>}
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-caption text-fg-4">{t("bench.mine.intro")}</p>
     </div>
   )
 }

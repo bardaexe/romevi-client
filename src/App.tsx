@@ -11,7 +11,6 @@ import { TopNav } from "@/components/shell/top-nav"
 import { WindowControls } from "@/components/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ShareDialog } from "@/features/bench/share-dialog"
-import { useSharePrompt } from "@/features/bench/share-prompt"
 import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
 import { useForcedUpdate } from "@/features/shared/forced-update"
@@ -33,7 +32,6 @@ export function App() {
   const developer = useStore((s) => !!s.snap?.settings.developer.on)
   const chosen = useStore((s) => s.view)
   const view = chosen === "mods" && !developer ? "library" : chosen
-  useSharePrompt()
   useSupportPrompt()
   useAutoplay()
   useForcedUpdate()

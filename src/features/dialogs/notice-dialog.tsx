@@ -9,7 +9,7 @@ import { run, useStore } from "@/lib/store"
 /**
  * The notice's numbered points, in order: the notice in legal.ts, in the player's language from the `legal.notice` messages. The English one governs.
  */
-const POINTS = ["game", "responsibility", "code", "warranty", "affiliation", "licence", "takedowns", "data"] as const
+const POINTS = ["game", "builds", "devCode", "asIs", "affiliation", "ownership", "takedowns", "privacy"] as const
 
 function Point({ n, id }: { n: number; id: (typeof POINTS)[number] }) {
   // "<b>You must provide the game.</b> Rest…": the lead sentence carries the point.
@@ -51,7 +51,7 @@ export function NoticeDialog() {
       dismissable={accepted}
       onOpenChange={(o) => !o && accepted && open(null)}
       title={t("legal.notice.title")}
-      description={t("legal.notice.intro")}
+      description={t("legal.notice.summary")}
       className="w-[min(600px,calc(100vw-48px))] [&_footer]:flex-wrap"
       footer={
         accepted ? (

@@ -34,10 +34,10 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
       {p.playtime && (
         <>
           <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>
-            {t("library.hero.resetPersonalFps")}
+            {t("library.hero.startAverageOver")}
           </MenuItem>
           <MenuItem onSelect={() => void run({ type: "set_include_exact60_fps", include: !include60 })}>
-            {t(include60 ? "library.hero.exclude60Fps" : "library.hero.include60Fps")}
+            {t(include60 ? "library.hero.skip60Fps" : "library.hero.count60Fps")}
           </MenuItem>
         </>
       )}

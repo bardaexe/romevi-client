@@ -399,6 +399,8 @@ struct SettingsView {
     show_nuked: bool,
     list_sort: usize,
     include_exact_60_fps: bool,
+    /// Sessions go to the portal's benchmark when they end (Settings › Privacy).
+    share_sessions: bool,
     list_tier: usize,
     spec_ram_gb: Option<f64>,
     spec_vram_gb: Option<f64>,
@@ -798,6 +800,7 @@ impl App {
                 show_nuked: self.saved.show_nuked,
                 list_sort: self.saved.list_sort.min(5),
                 include_exact_60_fps: self.saved.include_exact_60_fps,
+                share_sessions: self.saved.sharing_sessions(),
                 list_tier: self.saved.list_tier.min(2),
                 spec_ram_gb: self.saved.spec_ram_gb,
                 spec_vram_gb: self.saved.spec_vram_gb,

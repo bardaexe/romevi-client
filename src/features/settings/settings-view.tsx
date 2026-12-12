@@ -288,13 +288,11 @@ export function SettingsView() {
             <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.support)}><ExternalLink /> {snap.brand.support_label}</Button>
           </Row>
         )}
-        <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.credits")}>
+        <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.madeBy")}>
           <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
         </Row>
-        <Row label={t("settings.about.basedOn")} hint={t("settings.about.license")}>
-          <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.source)}><ExternalLink /> {t("settings.about.source")}</Button>
-        </Row>
-        <Row label={t("settings.about.legal")} hint={t("settings.about.legalHint")}>
+        <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
+        <Row label={t("settings.about.legal")} hint={t("settings.about.legalNote")}>
           <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "notice" })}>{t("common.read")}</Button>
         </Row>
       </Group>

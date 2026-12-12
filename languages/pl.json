@@ -19,7 +19,6 @@
       },
       "report": {
         "title": "Ostatnie sesje",
-        "intro": "Zmierzone na tym PC na podstawie danych samej kompilacji. Nic stąd nie opuszcza PC, chyba że udostępnisz sesję.",
         "empty": "Brak sesji. Za każdym razem, gdy zagrasz w tę kompilację, pojawi się tu jej raport.",
         "build": "Kompilacja {build}",
         "buildUnknown": "Kompilacja nie została zapisana",
@@ -115,15 +114,6 @@
         "hidden": "Ukryte w trybie zrzutów ekranu",
         "copy": "Kopiuj",
         "copied": "Skopiowano"
-      },
-      "prompt": {
-        "title": "Udostępnić tę sesję innym graczom?",
-        "never": "Nie pytaj więcej",
-        "neverDone": "Nie będziemy już pytać. Każdą sesję możesz udostępnić z jej raportu."
-      },
-      "settings": {
-        "neverAsk": "Nigdy nie pytaj o udostępnianie sesji",
-        "neverAskHint": "Po zakończeniu sesji ROME VI może zapytać, czy ją udostępnić. Udostępnienie to zawsze twoje kliknięcie w raporcie sesji; nic nie jest wysyłane samo."
       },
       "community": {
         "title": "Gracze z kartą podobną do twojej",
@@ -731,16 +721,10 @@
     "legal": {
       "notice": {
         "title": "Zanim zaczniesz",
-        "intro": "ROME VI to menedżer projektów. Trzyma projekty społeczności w jednym miejscu, pobiera je, kompiluje i uruchamia, żebyś nie musiał robić tego ręcznie. To wszystko, co robi.",
         "points": {
           "game": "<b>Grę musisz zapewnić sam.</b> ROME VI nie zawiera, nie pobiera, nie udostępnia ani nie rozpowszechnia żadnej gry, kompilacji gry, pliku wykonywalnego gry, plików gry ani innych treści gry chronionych prawem autorskim. Działa wyłącznie z kopią gry, którą posiadasz i którą sam dostarczasz, z folderu na własnym PC. Bez niej nie uruchomi żadnego projektu, który tej gry wymaga.",
-          "responsibility": "<b>Odpowiadasz za to, co się dzieje.</b> Projekty, którymi zarządza, to oprogramowanie firm trzecich tworzone przez inne osoby. ROME VI pobiera ich kod źródłowy z miejsc, w których publikują go autorzy, kompiluje go i uruchamia na twoim PC na twoje żądanie. Nie sprawdza, nie certyfikuje ani nie gwarantuje żadnego projektu. Tylko ty decydujesz, co dodajesz, instalujesz, kompilujesz i uruchamiasz, i tylko ty ponosisz za to odpowiedzialność, a także za wszelkie skutki, w tym dla twojego PC, twoich danych, twoich kont i praw innych osób. Obejmuje to posiadanie prawa do używania dostarczanych plików gry oraz przestrzeganie przepisów, licencji i warunków, które cię obowiązują.",
-          "code": "<b>Uruchamianie kodu.</b> Kompilacja projektu uruchamia jego skrypty kompilacji i kompiluje jego kod. Uruchomienie projektu uruchamia jego program. Oba mogą odczytywać i zmieniać pliki, do których masz dostęp, korzystać z sieci i z twojego sprzętu. ROME VI pokazuje te ostrzeżenia przed pierwszym importem repozytorium lub ZIP-a, przed aktualizacją i zanim agent AI będzie mógł działać. Zaakceptowanie ostrzeżenia to twoja decyzja i twoja odpowiedzialność.",
-          "warranty": "<b>Brak gwarancji.</b> ROME VI jest wolnym oprogramowaniem, udostępnianym „tak jak jest”, bez jakiejkolwiek gwarancji, wyraźnej ani dorozumianej, zgodnie z sekcjami 15 i 16 Powszechnej Licencji Publicznej GNU w wersji 3. Jego autorzy i współtwórcy nie odpowiadają za żadne szkody ani straty wynikające z jego używania ani z używania jakiegokolwiek projektu, którym zarządza.",
           "affiliation": "<b>Brak powiązań.</b> ROME VI i zespół VIPortLive nie są powiązani z Rockstar Games, Take-Two Interactive ani żadnym innym wydawcą lub twórcą gier, nie są przez nich wspierani ani z nimi związani, w tym z wydawcą gry, na którą powstają te projekty społeczności. Tytuły, nazwy i znaki gier należą do ich właścicieli. Nazwy i opisy projektów należą do ich autorów.",
-          "licence": "<b>Licencja i forki.</b> ROME VI jest udostępniany na licencji GNU General Public License w wersji 3 lub nowszej (zob. LICENSE). Możesz go forkować, zmieniać i rozpowszechniać na warunkach tej licencji. Każda rozpowszechniana przez ciebie wersja musi pozostać na licencji GPL, zawierać kod źródłowy, zachować informacje o prawach autorskich i licencji, wymieniać autorów i opisywać, co zmieniono. Jest forkiem Mandyhub, a prawa autorskie i podziękowania Mandyhub zostały zachowane.",
-          "takedowns": "<b>Usunięcia.</b> Gdy projekt zostanie usunięty, VIPortLive go oznacza, a ROME VI domyślnie go ukrywa. Gracz może go pokazać, ale wtedy otwiera on stronę VIPortLive i nie można go zainstalować ani zaktualizować z launchera. Kopia, którą gracz już zainstalował, zostaje na jego PC: pozostaje na liście i nadal można w nią grać, a launcher nie sprawdza już aktualizacji w jej repozytorium ani nic z niego nie pobiera. ROME VI nie przechowuje kodu żadnego projektu, więc żądania usunięcia należy kierować do serwisu, w którym znajduje się kod, oraz do VIPortLive w sprawie listy.",
-          "data": "<b>Twoje dane.</b> Ustawienia, zapisy gry i projekty są przechowywane na twoim PC w folderach wymienionych w README. ROME VI nigdzie nie wysyła danych osobowych. Jego przycisk zgłaszania problemów tworzy tekst na twoim PC i otwiera dla ciebie stronę zgłoszenia na GitHubie; to ty decydujesz, czy je wysłać, i możesz je najpierw przeczytać. Nazwy i twoje foldery są usuwane ze zgłoszeń, zanim je zobaczysz."
+          "takedowns": "<b>Usunięcia.</b> Gdy projekt zostanie usunięty, VIPortLive go oznacza, a ROME VI domyślnie go ukrywa. Gracz może go pokazać, ale wtedy otwiera on stronę VIPortLive i nie można go zainstalować ani zaktualizować z launchera. Kopia, którą gracz już zainstalował, zostaje na jego PC: pozostaje na liście i nadal można w nią grać, a launcher nie sprawdza już aktualizacji w jej repozytorium ani nic z niego nie pobiera. ROME VI nie przechowuje kodu żadnego projektu, więc żądania usunięcia należy kierować do serwisu, w którym znajduje się kod, oraz do VIPortLive w sprawie listy."
         },
         "closing": "Korzystając z ROME VIa, potwierdzasz, że przeczytałeś tę informację i ją akceptujesz.",
         "translationNote": "To tłumaczenie ma wyłącznie charakter pomocniczy. Jeśli różni się od angielskiej wersji, obowiązuje wersja angielska.",
@@ -933,10 +917,6 @@
         "communityHint": "Dołącz do naszej społeczności na Fluxerze",
         "verifiedBy": "Zweryfikowany przez actiVIty",
         "playtime": "Czas gry",
-        "personalFps": "Osobisty FPS",
-        "resetPersonalFps": "Wyzeruj osobisty FPS",
-        "exclude60Fps": "Pomiń dokładnie 60 FPS",
-        "include60Fps": "Uwzględnij dokładnie 60 FPS",
         "imported": "Zaimportowana kompilacja",
         "addedByLink": "Dodano z linku",
         "verified": "Zweryfikowany",
@@ -2016,12 +1996,7 @@
       "about": {
         "title": "O programie",
         "by": "{name} — {team}",
-        "credits": "Biblioteka pochodzi z actiVIty, a usunięte projekty i wierność obrazu z VIPortLive, opartego na trackerze PortWatch. Projekty to dzieło ich autorów, oparte na VIctory autorstwa Marvisaka i współtwórców.",
-        "basedOn": "Na podstawie Mandyhub autorstwa Zettroksa",
-        "license": "Wolne oprogramowanie na licencji GNU General Public License v3 lub nowszej. Nowy wygląd oryginału: ellion369; wybór zapisów, punkty przywracania, presety i śledzenie kompilacji: TheGameOnAddict.",
-        "source": "Kod źródłowy",
         "legal": "Informacja prawna",
-        "legalHint": "Dostarczasz własną kopię gry i odpowiadasz za to, co instalujesz, kompilujesz i uruchamiasz. ROME VI tylko zarządza projektami.",
         "support": "Wesprzyj ROME VI",
         "supportHint": "Studiuję, ledwo wiążę koniec z końcem i tworzę ROME VI za darmo w wolnym czasie. Jeśli ci się przydaje, wystarczy nawet jeden dolar."
       },

@@ -1,7 +1,9 @@
 //! Who the launcher is and where it talks to: one place for the names, links and folders.
 //!
-//! ROME VI is a fork of VILauncher by the VIPortLive team, itself a fork of
-//! Mandyhub by Zettrox (GPL-3.0-or-later). The credits stay in Settings › About.
+//! ROME VI (its game client, framework, builds and servers) is not open source. Only this
+//! launcher started as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub
+//! by Zettrox (GPL-3.0-or-later), and has been heavily changed since. The credits stay in
+//! Settings › About.
 
 /// The launcher's name, in the title bar, the folders and the updater.
 pub const NAME: &str = "ROME VI";

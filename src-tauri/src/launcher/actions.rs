@@ -22,6 +22,14 @@ pub(crate) enum Action {
     SetIncludeExact60Fps {
         include: bool,
     },
+    /// Settings › Privacy: whether sessions go to the portal's benchmark when they end.
+    SetShareSessions {
+        value: bool,
+    },
+    /// Every session of a project kept on this PC (bench.rs `kept`), summed up.
+    BenchMine {
+        repo: String,
+    },
     SetGpuFilter {
         value: usize,
     },
@@ -380,6 +388,15 @@ pub(crate) enum Action {
         key: String,
         value: String,
     },
+    /// "Configure for my PC": the game settings that suit this PC (pc_settings.rs), against
+    /// the project's settings file and console. Nothing is changed.
+    LarpRecommendation {
+        repo: String,
+    },
+    /// Makes every change of the recommendation, and sets the console it names.
+    ApplyLarpRecommendation {
+        repo: String,
+    },
     /// The add-ons the player can turn on for a project, with whether each is on and
     /// whether its patches were made for this project.
     Addons {
@@ -709,6 +726,15 @@ impl App {
             Action::SetIncludeExact60Fps { include } => {
                 self.saved.include_exact_60_fps = include;
                 Value::Null
+            }
+            Action::SetShareSessions { value } => {
+                self.saved.share_sessions = Some(value);
+                Value::Null
+            }
+            Action::BenchMine { repo } => {
+                let p = self.project(&repo)?;
+                let kept = crate::bench::kept(&workspace().join("bench"), &project_key(&p.repo));
+                json!(crate::bench::mine(&kept))
             }
             Action::SetGpuFilter { value } => {
                 self.saved.gpu_filter = value.min(2);
@@ -1562,6 +1588,10 @@ impl App {
             Action::SetLarpSetting { repo, key, value } => {
                 json!(self.set_larp_setting(&repo, &key, &value)?)
             }
+            Action::LarpRecommendation { repo } => json!(self.larp_recommendation(&repo)?),
+            Action::ApplyLarpRecommendation { repo } => {
+                json!(self.apply_larp_recommendation(&repo)?)
+            }
             Action::Addons { repo } => json!(self.addons_for(&repo)?),
             Action::AddonSet {
                 repo,
@@ -2190,13 +2220,111 @@ impl App {
             .ok_or_else(|| msg_str!("That project is no longer in the list.").to_owned())
     }
 
-    /// Where larp keeps its game settings for a project: in the data folder it is given
-    /// (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
+    /// Where larp keeps its game settings for a project: for a channel build, in its package
+    /// (`<package>\preferences`, which its launch.ps1 gives the game); else in the data folder
+    /// it is given (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
     fn larp_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
         let p = self.project(repo)?;
+        if p.is_channel() {
+            return channel_package(&p.repo)
+                .map(|package| crate::larp_settings::package_file(&package))
+                .ok_or_else(|| {
+                    msg_str!("Install this build first: its game settings are in its folder.")
+                        .to_owned()
+                });
+        }
         saves::active_data(&project_data(&p.repo))
             .map(|data| data.join(crate::larp_settings::FILE))
             .map_err(|error| msg!("Could not find the game's settings: {error}"))
+    }
+
+    /// The PC the recommendation goes by: as detected, with the player's own RAM and video
+    /// memory where they gave them.
+    fn pc_for_settings(&self) -> crate::pc_settings::Pc {
+        let system = self.system.lock().unwrap().clone();
+        crate::pc_settings::Pc::of(
+            system.as_ref(),
+            self.saved.spec_ram_gb,
+            self.saved.spec_vram_gb,
+        )
+    }
+
+    /// "Configure for my PC" for a project: what would change, and why.
+    fn larp_recommendation(&self, repo: &str) -> Result<RecommendationView, String> {
+        let path = self.larp_settings_file(repo)?;
+        let text = std::fs::read_to_string(&path).ok();
+        let rec =
+            crate::pc_settings::recommend(&self.pc_for_settings(), text.as_deref().unwrap_or(""));
+        let series_s_now = self.saved.graphics_for(repo).series_s;
+        Ok(RecommendationView {
+            exists: text.is_some(),
+            console_change: rec.series_s.is_some_and(|s| s != series_s_now),
+            series_s_now,
+            rec,
+        })
+    }
+
+    /// Makes the recommendation's changes to the project's settings file and console.
+    fn apply_larp_recommendation(
+        &mut self,
+        repo: &str,
+    ) -> Result<crate::larp_settings::View, String> {
+        if self.larp_game_running(repo) {
+            return Err(msg_str!(
+                "Close the game first: its own menu saves the settings it started with, which would undo this change."
+            )
+            .into());
+        }
+        let path = self.larp_settings_file(repo)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(msg_str!(
+                    "The game's settings appear after its first start. Play once, then change them here."
+                )
+                .into())
+            }
+            Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
+        };
+        let rec = crate::pc_settings::recommend(&self.pc_for_settings(), &text);
+        let changed = crate::pc_settings::apply(&text, &rec);
+        if changed != text {
+            crate::larp_settings::write(&path, &changed)
+                .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
+        }
+        if let Some(series_s) = rec.series_s {
+            let mut graphics = self.saved.graphics_for(repo);
+            if graphics.series_s != series_s {
+                graphics.series_s = series_s;
+                self.launch_mut(repo).graphics = Some(graphics);
+                self.tidy_launch(repo);
+            }
+        }
+        let marker = pc_settings_marker(repo);
+        if let Some(dir) = marker.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(marker, "");
+        Ok(crate::larp_settings::view(Some(&changed), false))
+    }
+
+    /// Before a channel build's Play: when its game settings file exists with every option still
+    /// at `default` and the launcher has not set it up before, sets it up for this PC, as
+    /// "Configure for my PC" does. The line for the job's log, when it did something.
+    pub(super) fn auto_configure(&mut self, p: &Project) -> Option<String> {
+        if !p.is_channel() || pc_settings_marker(&p.repo).exists() {
+            return None;
+        }
+        let path = crate::larp_settings::package_file(&channel_package(&p.repo)?);
+        let text = std::fs::read_to_string(path).ok()?;
+        if !crate::pc_settings::untouched(&text) {
+            return None;
+        }
+        Some(match self.apply_larp_recommendation(&p.repo) {
+            Ok(_) => "Set the game's settings up for this PC (Graphics, Game settings shows them)."
+                .to_owned(),
+            Err(error) => format!("Could not set the game's settings up for this PC: {error}"),
+        })
     }
 
     /// Whether a project's game runs: its job plays, or a program runs from its folders.
@@ -2938,4 +3066,16 @@ fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// "Configure for my PC" as the window shows it.
+#[derive(Serialize)]
+pub(crate) struct RecommendationView {
+    /// Whether the settings file exists yet (the game writes it at its first start).
+    exists: bool,
+    /// The console the project starts as now, and whether the recommendation changes it.
+    series_s_now: bool,
+    console_change: bool,
+    #[serde(flatten)]
+    rec: crate::pc_settings::Recommendation,
 }

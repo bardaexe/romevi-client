@@ -12,10 +12,10 @@ export default {
   smoothShadersHint: "A frame waits a moment for a shader still being made instead of going on without it: fewer long hitches while driving, a few short ones instead.",
   /** The drill-in row and its page. */
   row: "Game settings",
-  rowHint: "larp's own settings for this build: resolution, upscaler, frame generation and the game's quality levels.",
+  rowHint: "The game's own settings for this build: upscaler, frame generation and the game's quality levels, and Configure for my PC.",
   title: "Game settings",
-  description: "larp's settings file for this build, read when the game starts. Default leaves the game's own value, or larp's own choice for larp's options.",
-  missing: "These appear after the game's first start, when larp writes its settings file. Play once, then come back here.",
+  description: "The game's settings file for this build, read when the game starts. Default leaves the game's own value, or the runtime's own choice for its options.",
+  missing: "These appear after the game's first start, when it writes its settings file. Play once, then come back here.",
   running: "Close the game to change these. While it runs, its own menu (F10) changes them.",
   saved: "Saved. The game uses it the next time it starts.",
   default: "Default",
@@ -24,6 +24,22 @@ export default {
     upscaling: "Upscaling",
     picture: "Picture",
     display: "Memory and display",
+    extra: "Other",
+  },
+  /** "Configure for my PC" (src-tauri/src/pc_settings.rs), at the top of the page. */
+  configure: {
+    title: "Configure for my PC",
+    hint: "Sets what runs best on this PC's graphics card, memory and processor. The launcher does this by itself at the first start, until you change a setting.",
+    afterFirstStart: "Available after the game's first start, when it writes its settings file. The launcher then sets them up for this PC by itself.",
+    none: "These settings already suit this PC.",
+    review: "Review",
+    hide: "Hide",
+    apply: "Apply",
+    applied: "Set up for this PC. The game uses it the next time it starts.",
+    /** One change: what the file has now, and what is recommended. */
+    change: "{now} → {value}",
+    console: "Console",
+    advice: "Good to know",
   },
   showMore: { one: "Show {count} more", other: "Show {count} more" },
   showLess: "Show fewer",
@@ -49,6 +65,8 @@ export default {
     twoLevelsDown: "2 levels down",
     centered: "Centered",
     screenEdges: "Screen edges",
+    borderless: "Borderless",
+    windowed: "Windowed",
   },
   /** The [picture] options: a name and a line on what each does. */
   picture: {
@@ -71,6 +89,17 @@ export default {
     hud_placement: { label: "HUD placement", hint: "Experimental: where the radar sits on an ultrawide screen." },
     hud_scale: { label: "HUD scale", hint: "Experimental: the radar's size, from its bottom left corner." },
     first_person: { label: "First-person view", hint: "The view from the character's eyes, on foot and driving. F7 switches it in the game. Game build 1.0.2.1 only." },
+    /** Options only ROME VI's runtime (VODKA) has; its file's own line on each shows as the hint where it has one. */
+    display_mode: { label: "Window mode", hint: "Borderless fills the whole screen with instant Alt+Tab; Windowed is a window with a frame. Alt+Enter switches while playing." },
+    hdr: { label: "HDR", hint: "HDR10 output. Needs Windows HDR turned on for the display. Read once, when the game starts." },
+    upscaler_sharpener: { label: "DLSS sharpener", hint: "The sharpening filter used with DLSS." },
+    ray_reconstruction: { label: "Ray Reconstruction", hint: "DLSS cleans up ray-traced reflections and shadows." },
+    depth_of_field: { label: "Depth of field", hint: "The game's blur of what is out of focus. Read once, when the game starts." },
+    vignette: { label: "Vignette", hint: "The darkened corners of the picture. Read once, when the game starts." },
+    aim_vignette: { label: "Aim and speed vignette", hint: "The darkened edges while aiming or moving fast. Read once, when the game starts." },
+    dark_edges: { label: "Dark screen edges", hint: "The game's darkened screen edges. Read once, when the game starts." },
+    heat_haze: { label: "Heat haze", hint: "The shimmer over hot surfaces. Read once, when the game starts." },
+    draw_scale: { label: "Draw distance", hint: "How far the game draws detail, as a part of its own distance." },
   },
   /** The [untested] options: a name each. */
   untestedOptions: {

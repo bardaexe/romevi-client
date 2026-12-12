@@ -46,6 +46,7 @@ mod notify;
 mod own_launcher;
 mod pad_bridge;
 mod patches;
+mod pc_settings;
 mod platform;
 mod play_stats;
 mod previous;

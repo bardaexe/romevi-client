@@ -3,13 +3,17 @@ import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 
-/** Settings › Privacy: no question when a session ends. Off by default. */
+/**
+ * Settings › Privacy: whether each session of a ROME VI build goes to the portal's benchmark
+ * when it ends (src-tauri/src/launcher.rs `keep_and_share`). On by default, unless the player
+ * had asked never to be asked about sharing. It took the place of that row, and its name.
+ */
 export function NeverAskShareRow() {
   const t = useT()
-  const on = useStore((s) => s.snap?.settings.never_ask_share ?? false)
+  const on = useStore((s) => s.snap?.settings.share_sessions ?? true)
   return (
-    <Row label={t("bench.settings.neverAsk")} hint={t("bench.settings.neverAskHint")}>
-      <Switch checked={on} onCheckedChange={(value) => void run({ type: "set_never_ask_share", value })} aria-label={t("bench.settings.neverAsk")} />
+    <Row label={t("bench.settings.share")} hint={t("bench.settings.shareHint")}>
+      <Switch checked={on} onCheckedChange={(value) => void run({ type: "set_share_sessions", value })} aria-label={t("bench.settings.share")} />
     </Row>
   )
 }

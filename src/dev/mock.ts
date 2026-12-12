@@ -7,13 +7,15 @@
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
+// ?devmode=1: Developer mode on (the Overview's Mods row, Source and Installed from show only then).
+// ?larp=vodka: its game settings as ROME VI's runtime (VODKA) writes them, each option documented in the file.
 
 import { isLocale, matchLocale } from "@/i18n/locales"
 import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchSent, FoundBuild, Friends, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -162,13 +164,14 @@ const state = {
   skipUpdateWarning: false,
   saveProtection: false,
   agentAccess: false,
-  developer: { on: false, keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
+  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
   // The agent runner: its switches, and a faked run (agentStart below).
   agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
   devInstalls: {} as Record<string, "running" | "done">,
   harnessOn: false,
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
+  shareSessions: true,
   discordPresence: true,
   ingameBar: false,
   quitHotkey: "Alt+F4",
@@ -408,6 +411,7 @@ function snapshot(): Snapshot {
       show_nuked: state.showNuked ?? false,
       list_sort: state.listSort ?? 0,
       include_exact_60_fps: state.includeExact60Fps,
+      share_sessions: state.shareSessions,
       list_tier: state.listTier ?? 0,
       spec_ram_gb: state.specRam ?? null,
       spec_vram_gb: state.specVram ?? null,
@@ -648,21 +652,83 @@ const LARP_SETTINGS: [string, "p" | "u", string[]][] = [
   ["texture_level_bias", "u", ["-2", "-1", "-0.5", "0", "0.5", "1"]],
 ]
 
-/** larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running previews those states. */
+/** VODKA's settings file, cut short: key, section, values, and its own name and line on each (larp_settings.rs `documented`). */
+const VODKA_SETTINGS: [string, "p" | "u", string[], string, string][] = [
+  ["display_mode", "p", ["borderless", "windowed"], "Window mode", "Borderless: fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed: standard movable window with a frame."],
+  ["hdr", "p", SWITCH, "HDR10", "HDR10 output (BT.2020 PQ). Requires Windows HDR turned on for your display."],
+  ["upscaler", "p", ["off", "dlss", "fsr", "xess"], "Upscaler", "What upscales the picture: NVIDIA DLSS, or AMD FSR, in place of the title's own."],
+  ["upscaler_mode", "p", ["native", "ultra quality", "quality", "balanced", "performance", "ultra performance"], "Upscaler mode", "Render size while DLSS or FSR upscales, each side as a part of the output's."],
+  ["frame_generation", "p", ["off", "2x", "3x", "4x"], "Frame generation", "Pictures generated between the title's frames. Needs DLSS, FSR or XeSS upscaling."],
+  ["frame_generator", "p", ["dlss", "fsr", "xess"], "Frame generator", "What generates the pictures between the title's frames."],
+  ["reflex", "p", ["off", "on", "boost"], "NVIDIA Reflex", "The driver starts each frame's game tick as late as the card can take the frame."],
+  ["texture_detail", "p", ["full", "1 level down", "2 levels down"], "Texture detail", "Streamed textures one or two levels coarser than the title asks for."],
+  ["depth_of_field", "p", SWITCH, "Depth of field", "The title's depth of field."],
+  ["vignette", "p", SWITCH, "Vignette", "The darkened corners of the picture."],
+  ["draw_scale", "p", ["20%", "50%", "100%", "150%"], "Draw distance scale", "How far the title draws detail."],
+  ["gamma", "p", ["14", "15", "16"], "Gamma", "The picture's gamma, 2.4 at the title's default of 15."],
+  ["global_illumination_quality", "u", QUALITY, "Global illumination quality", "Quality of the global illumination."],
+  ["water_quality", "u", QUALITY, "Water quality", "Quality of water."],
+]
+
+/** larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running previews those states, ?larp=vodka the runtime's own documented file. */
 function larpSettingsView(repo: string): LarpSettingsView {
   const mode = params.get("larp")
   const values = state.larpSettings.get(repo)
+  if (mode === "vodka") {
+    const file: Record<string, string> = { frame_generation: "2x" }
+    return {
+      exists: true,
+      running: false,
+      documented: true,
+      options: VODKA_SETTINGS.map(([key, section, choices, name, about]) => ({
+        key,
+        section: section === "p" ? "picture" : "untested",
+        choices,
+        value: values?.get(key) ?? file[key] ?? "default",
+        name,
+        about,
+      })),
+    }
+  }
   // A file larp made, with a few values changed, and a hand-edited resolution.
   const file: Record<string, string> = { upscaler: "dlss", upscaler_mode: "quality", reflex: "boost", resolution: "1440p" }
   return {
     exists: mode !== "missing",
     running: mode === "running",
+    documented: false,
     options: LARP_SETTINGS.map(([key, section, choices]) => {
       const value = values?.get(key) ?? (mode === "missing" ? "default" : (file[key] ?? "default"))
       const known = value === "default" || choices.includes(value)
-      return { key, section: section === "p" ? "picture" : "untested", choices: known ? choices : [...choices, value], value }
+      return { key, section: section === "p" ? "picture" : "untested", choices: known ? choices : [...choices, value], value, name: null, about: null }
     }),
   }
+}
+
+/** "Configure for my PC" for an 8 GB card, against the mock's settings (pc_settings.rs). */
+function larpRecommendation(repo: string): LarpRecommendation {
+  const view = larpSettingsView(repo)
+  const now = (key: string) => view.options.find((o) => o.key === key)?.value ?? "default"
+  const wanted: [string, string, string][] = [
+    ["texture_detail", "1 level down", "One level down takes about three quarters off the nearest textures' memory, so an 8 GB card does not fill over a long session."],
+    ["upscaler_mode", "balanced", "The processor limits the frame rate, so the mode barely changes it: balanced is the sharpest that keeps an 8 GB card's memory free."],
+    ["frame_generation", "2x", "The game runs at about 25 to 30 frames a second on any card; frame generation shows 50 to 60. Turn it off if you notice input delay."],
+  ]
+  return {
+    exists: view.exists,
+    changes: wanted.filter(([key, value]) => now(key) !== value).map(([key, value, why]) => ({ key, now: now(key), value, why })),
+    series_s: true,
+    series_s_why: "On a card with 12 GB or less, the Series S profile (1080p output, smaller memory pools) keeps card memory free; Series X fills it and the frame rate collapses.",
+    series_s_now: true,
+    console_change: false,
+    advice: ["The game is limited by the processor: with 8 threads or fewer expect 15 to 25 frames a second whatever the graphics settings."],
+  }
+}
+
+/** Every session of a project kept on this PC, summed up (bench.rs `mine`). */
+function mockBenchMine(repo: string): BenchMine {
+  const sessions = state.installed.has(repo) ? 14 : 0
+  if (!sessions) return { sessions: 0, measured: 0, played: 0, fps_med: null, fps_best: null, fps_worst: null, fps_low: null, ram_peak: null, vram_peak: null, crashes: 0, shared: 0, first: null, last: null }
+  return { sessions, measured: 12, played: 61_200, fps_med: 27.4, fps_best: 31.2, fps_worst: 21.8, fps_low: 18.9, ram_peak: 14.2, vram_peak: 7.6, crashes: 1, shared: state.shareSessions ? 11 : 0, first: 1_764_000_000, last: 1_765_500_000 }
 }
 
 /** Add a build › On this PC: what a Downloads folder could hold (find_builds.rs). */
@@ -924,6 +990,19 @@ async function act(a: Action): Promise<unknown> {
       break
     case "larp_settings":
       return larpSettingsView(a.repo)
+    case "larp_recommendation":
+      return larpRecommendation(a.repo)
+    case "apply_larp_recommendation": {
+      const values = state.larpSettings.get(a.repo) ?? new Map<string, string>()
+      for (const c of larpRecommendation(a.repo).changes) values.set(c.key, c.value)
+      state.larpSettings.set(a.repo, values)
+      return larpSettingsView(a.repo)
+    }
+    case "set_share_sessions":
+      state.shareSessions = a.value
+      break
+    case "bench_mine":
+      return mockBenchMine(a.repo)
     case "set_larp_setting": {
       // ?larp=missing: no settings.ini yet; ?larp=running: the game runs.
       if (params.get("larp") === "running") throw new Error("Close the game first: its own menu saves the settings it started with, which would undo this change.")

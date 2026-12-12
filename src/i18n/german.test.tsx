@@ -117,6 +117,8 @@ it("retains dynamic benchmark limits, a single FPS unit and complete privacy wor
   expect(t("bench.community.levelNote.early", { early: 2, accounts: 5, pcs: 3 })).toBe("Erste Ergebnisse ab 2 Spielern, vollständige Ergebnisse ab 5 Spielern auf 3 PCs.")
   expect(t("library.graphics.renderScale", { percent: 50 })).toBe("Render-Skalierung: 50 %.")
   expect(t("dialogs.presets.currentDetail")).toBe("Startargumente und Umgebungsvariablen beibehalten.")
-  expect(t("bench.report.intro")).toContain("Diese Daten verlassen den PC nur, wenn du eine Sitzung teilst.")
+  expect(t("bench.share.items.pc")).toBe("Deine Grafikkarte, dein Prozessor, RAM und Grafikspeicher in ganzen GB sowie Betriebssystem und Version")
+  // Sessions are shared by themselves now: the old "only when you share" line is gone, so English shows.
+  expect(t("bench.report.intro")).toContain("Settings › Privacy")
   expect(t("library.updateDialog.description")).toContain("Deine Spielstände werden nicht verändert.")
 })

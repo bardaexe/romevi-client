@@ -158,11 +158,11 @@ const SHOTS = [
       ;document.querySelector("button[aria-label='New preset']")?.click()`,
     wait: 800,
   },
-  // The build page's Mods row: the preset Play uses (None plays clean).
+  // The build page's Mods row: the preset Play uses (None plays clean). Developer mode only.
   {
     name: "builds-mods-row",
     platforms: ["windows"],
-    query: "vicemods=ready&select=Belobug/VIctory-Belobug-AMD",
+    query: "vicemods=ready&devmode=1&select=Belobug/VIctory-Belobug-AMD",
     run: `(await store()).setTab("overview"); await new Promise((r) => setTimeout(r, 600)); details()
       ;[...document.querySelectorAll("#library-details h3")].find((h) => h.textContent === "Mods")?.closest("section")?.scrollIntoView({ block: "center" })`,
     wait: 800,

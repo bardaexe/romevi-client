@@ -228,6 +228,13 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
 - Scrolling raises the details sheet (`#library-details`): it covers the art, its top corners go
   from 24 px to square, and a sticky 80 px bar fades in under the nav.
 - A "Details" hint with a nudging chevron shows when the pointer nears the bottom.
+- The Overview's Mods group and the Details rows Source, Installed from and Repository show only
+  in Developer mode (`?devmode=1` in the mock); players get ROME VI's own builds.
+- Graphics › Game settings (`src/features/library/larp-game-settings.tsx`) opens with a
+  **Configure for my PC** row: Review (ghost) lists each change as a row, "now → recommended"
+  in `text-secondary text-fg-2 tabular-nums` with the reason as its hint, then the console and a
+  "Good to know" list; Apply is the default button. Options the settings file documents use its
+  own line as the hint; ones no group names go under Other. Mock: `?profile=larp&larp=vodka`.
 
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)
@@ -261,6 +268,11 @@ how it ended (`text-bad` with an icon only for a crash), Share as a ghost button
 `h-2 rounded-full`. Details in three columns (`md:grid-cols-[repeat(3,minmax(0,20rem))]
 gap-x-10 gap-y-5`). Facts with no value are left out; the trouble counters show only when
 non-zero, else one "clean" line.
+
+Above the cards, **All your sessions** (`MySessions`, from `bench_mine`: every session kept on the
+PC in `<workspace>/bench/sessions.jsonl`) is one `rounded-lg border border-line bg-fill-1` card:
+title and "N sessions · time played · since" in `text-caption text-fg-3`, then figures in a
+`grid-cols-2 sm:grid-cols-3` list (label `text-caption text-fg-3`, value `text-body font-medium`).
 
 ![Session report](design/screens/builds-session-report-windows.png)
 
@@ -425,8 +437,12 @@ stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/f
 
 `src/features/settings/settings-view.tsx` draws one section at a time as flat rows; the sidebar
 chooses which (see above). Section title in `font-display text-section`, groups `space-y-10`.
-Changing section scrolls the pane to the top. General › Privacy ends with "Show what I'm playing
-on Discord" (on by default, `src-tauri/src/discord.rs`).
+Changing section scrolls the pane to the top. General › Privacy has "Share play sessions" (on by
+default: each session of a channel build goes to the portal's benchmark when it ends,
+`launcher.rs` `keep_and_share`; no question after a session) and ends with "Show what I'm playing
+on Discord" (on by default, `src-tauri/src/discord.rs`). About: the team's line (ROME VI is not
+open source), "This launcher" (only the launcher began as a VILauncher fork, heavily changed),
+and the legal notice.
 
 ![Settings, General](design/screens/settings-general-windows.png)
 ![Settings, General, macOS](design/screens/settings-general-macos.png)

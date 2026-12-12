@@ -19,7 +19,6 @@
       },
       "report": {
         "title": "Legutóbbi játékmenetek",
-        "intro": "Ezen a gépen mérve, a build saját kimenetéből. Semmi nem hagyja el a gépet, hacsak meg nem osztasz egy játékmenetet.",
         "empty": "Még nincs játékmenet. Valahányszor ezzel a builddel játszol, a jelentése itt jelenik meg.",
         "build": "Build: {build}",
         "buildUnknown": "A build nincs feljegyezve",
@@ -111,15 +110,6 @@
         "hidden": "Képernyőkép módban rejtve",
         "copy": "Másolás",
         "copied": "Másolva"
-      },
-      "prompt": {
-        "title": "Megosztod ezt a játékmenetet más játékosokkal?",
-        "never": "Ne kérdezze többet",
-        "neverDone": "Többet nem kérdezzük. Bármelyik játékmenetet megoszthatod a jelentéséből."
-      },
-      "settings": {
-        "neverAsk": "Soha ne kérdezze, megosztom-e a játékmeneteket",
-        "neverAskHint": "Egy játékmenet végén a ROME VI megkérdezheti, megosztod-e. A megosztás mindig a te kattintásod egy játékmenet jelentésén; magától semmi nem megy el."
       },
       "community": {
         "title": "Játékosok a tiédhez hasonló kártyával",
@@ -717,16 +707,10 @@
     "legal": {
       "notice": {
         "title": "Mielőtt elkezded",
-        "intro": "A ROME VI projektkezelő. Egy helyen gyűjti a közösségi projekteket, és elvégzi helyetted a letöltésüket, fordításukat és indításukat. A feladata erre korlátozódik.",
         "points": {
           "game": "<b>A játékról neked kell gondoskodnod.</b> A ROME VI semmilyen játékot, játékverziót, futtatható játékprogramot, játékfájlt vagy más, szerzői jogi védelem alatt álló játéktartalmat nem tartalmaz, nem tölt le, nem tárol és nem terjeszt. Kizárólag olyan játékpéldánnyal működik, amely a tulajdonodban van, és amelyet a saját gépeden lévő mappából te biztosítasz. Enélkül az adott játékot igénylő projektek nem futtathatók.",
-          "responsibility": "<b>A következményekért te felelsz.</b> A kezelt projektek mások által készített, külső szoftverek. A ROME VI a kérésedre letölti a forráskódjukat onnan, ahol a szerzőik közzéteszik, majd lefordítja és futtatja a gépeden. A projekteket nem vizsgálja felül, nem tanúsítja őket és nem vállal értük garanciát. Kizárólag te döntöd el, mit adsz hozzá, telepítesz, fordítasz le és futtatsz. Ezért és az ebből eredő következményekért egyedül te felelsz, beleértve a gépedet, az adataidat, a fiókjaidat és a mások jogait érintő következményeket is. Neked kell gondoskodnod arról is, hogy jogosult legyél a megadott játékfájlok használatára, és betartsd a rád vonatkozó jogszabályokat, licenceket és feltételeket.",
-          "code": "<b>Kód futtatása.</b> A projekt fordításakor lefutnak a fordítási parancsfájljai, és a forráskódból program készül. A projekt indításakor ez a program fut. Mindkét művelet során olvashatók és módosíthatók a számodra hozzáférhető fájlok, és használható a hálózat és a hardvered. A ROME VI az első tároló vagy ZIP-fájl importálása előtt, frissítés előtt és az MI-ügynökök műveleteinek engedélyezése előtt jeleníti meg ezeket a figyelmeztetéseket. A figyelmeztetés elfogadásáról te döntesz, és ezért te felelsz.",
-          "warranty": "<b>A garancia kizárása.</b> A ROME VI szabad szoftver, amely a GNU General Public License 3. verziójának 15. és 16. szakasza szerint „adott állapotban”, minden kifejezett vagy hallgatólagos garancia nélkül áll rendelkezésre. A szerzők és a közreműködők nem felelnek a ROME VI vagy az általa kezelt projektek használatából eredő károkért vagy veszteségekért.",
           "affiliation": "<b>Független projekt.</b> A ROME VI és a VIPortLive csapata sem a Rockstar Games, sem a Take-Two Interactive, sem más játékkiadó vagy játékfejlesztő támogatását nem élvezi, és egyikükkel sem áll kapcsolatban. Ez annak a játéknak a kiadójára is vonatkozik, amelyhez ezek a közösségi projektek készültek. A játékcímek, nevek és védjegyek a jogosultjaikat illetik. A projektnevek és leírások a szerzőikhez tartoznak.",
-          "licence": "<b>Licenc és származékos változatok.</b> A ROME VI a GNU General Public License 3. vagy későbbi verziója alatt érhető el (lásd a LICENSE fájlt). A licenc feltételeivel saját változatot készíthetsz, módosíthatod és továbbterjesztheted. Minden általad terjesztett verziónak a GPL hatálya alatt kell maradnia, tartalmaznia kell a forráskódot, meg kell őriznie a szerzői jogi és licencközleményeket, fel kell tüntetnie a szerzőket és az általad végzett módosításokat. A ROME VI a Mandyhub származékos változata, és megőrzi annak szerzői jogi közleményeit és a közreműködők névsorát.",
-          "takedowns": "<b>Projektek eltávolítása.</b> Az eltávolított projekteket a VIPortLive megjelöli, a ROME VI pedig alapértelmezés szerint elrejti. Megjelenítheted őket, de ekkor a VIPortLive oldala nyílik meg, és a launcherből már nem telepíthetők vagy frissíthetők. A korábban telepített példány a gépeden és a listában marad, és továbbra is játszhatsz vele. A launcher a tárolójában már nem keres frissítést, és nem tölt le belőle. A ROME VI nem tárolja a projektek kódját, ezért az eltávolítási kérelmeket a kódot tároló szolgáltatóhoz, a listát érintő kérelmeket pedig a VIPortLive-hoz kell eljuttatni.",
-          "data": "<b>Az adataid.</b> A beállításaid, mentéseid és projektjeid a saját gépeden, a README-ben felsorolt mappákban találhatók. A ROME VI sehová nem küld személyes adatokat. A hibajelentés gomb a gépeden összeállítja a szöveget, majd megnyitja a GitHub hibabejelentő oldalát. A jelentést elküldés előtt elolvashatod, és te döntesz a beküldéséről. A jelentésből a nevek és a saját mappáid elérési útjai már a megjelenítés előtt kikerülnek."
+          "takedowns": "<b>Projektek eltávolítása.</b> Az eltávolított projekteket a VIPortLive megjelöli, a ROME VI pedig alapértelmezés szerint elrejti. Megjelenítheted őket, de ekkor a VIPortLive oldala nyílik meg, és a launcherből már nem telepíthetők vagy frissíthetők. A korábban telepített példány a gépeden és a listában marad, és továbbra is játszhatsz vele. A launcher a tárolójában már nem keres frissítést, és nem tölt le belőle. A ROME VI nem tárolja a projektek kódját, ezért az eltávolítási kérelmeket a kódot tároló szolgáltatóhoz, a listát érintő kérelmeket pedig a VIPortLive-hoz kell eljuttatni."
         },
         "closing": "A ROME VI használatával megerősíted, hogy elolvastad és elfogadod ezt a tájékoztatót.",
         "translationNote": "Ez a fordítás a megértést segíti. Eltérés esetén az angol nyelvű tájékoztató az irányadó.",
@@ -917,10 +901,6 @@
         "communityHint": "Csatlakozz a közösségünkhöz a Fluxeren",
         "verifiedBy": "Az actiVIty ellenőrizte",
         "playtime": "Játékidő",
-        "personalFps": "Saját FPS",
-        "resetPersonalFps": "Saját FPS alaphelyzetbe állítása",
-        "exclude60Fps": "A pontosan 60 FPS-es értékek kihagyása",
-        "include60Fps": "A pontosan 60 FPS-es értékek figyelembevétele",
         "imported": "Importált verzió",
         "addedByLink": "Hivatkozással hozzáadva",
         "verified": "Ellenőrizve",
@@ -1972,12 +1952,7 @@
       "about": {
         "title": "Névjegy",
         "by": "{name} · Készítő: {team}",
-        "credits": "A könyvtár az actiVIty listája; a levett projekteket és a képhűséget a VIPortLive adja a PortWatch projektkövetője alapján. A projekteket saját szerzőik készítik a Marvisak és közreműködői által fejlesztett VIctory alapjain.",
-        "basedOn": "A Zettrox által készített Mandyhub alapján",
-        "license": "Szabad szoftver a GNU General Public License 3. vagy későbbi verziója alatt. Az eredeti felületet ellion369 tervezte át. A mentésválasztót, az ellenőrzőpontokat, a beállításprofilokat és a verziókövetést TheGameOnAddict készítette.",
-        "source": "Forráskód",
         "legal": "Jogi tájékoztató",
-        "legalHint": "A saját játékpéldányodat neked kell biztosítanod. Te felelsz azért, amit telepítesz, lefordítasz és futtatsz. A ROME VI a projekteket kezeli.",
         "support": "A ROME VI támogatása",
         "supportHint": "Egyetemista vagyok, szűkösen élek, és a ROME VIt ingyen, a szabadidőmben készítem. Ha hasznos neked, már egy dollár is elég."
       },

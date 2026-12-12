@@ -1,11 +1,13 @@
 import { ChevronDown, ChevronLeft } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
 import { run, useStore } from "@/lib/store"
-import type { LarpOption, LarpSettingsView, Project } from "@/lib/types"
+import type { LarpOption, LarpRecommendation, LarpSettingsView, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type PictureKey = keyof typeof larpMessages.picture
@@ -15,12 +17,23 @@ type ValueWord = keyof typeof larpMessages.values
 const isPicture = (key: string): key is PictureKey => key in larpMessages.picture
 const isUntested = (key: string): key is UntestedKey => key in larpMessages.untestedOptions
 
-/** larp's [picture] options in three groups, in the order the page shows them. */
-const GROUPS: { id: keyof typeof larpMessages.groups; keys: PictureKey[] }[] = [
-  { id: "upscaling", keys: ["resolution", "upscaler", "upscaler_mode", "upscaler_sharpening", "frame_generation", "frame_generator", "reflex"] },
-  { id: "picture", keys: ["exposure", "gamma", "taa", "scaling_mode", "motion_blur", "motion_blur_limit", "motion_blur_scale"] },
-  { id: "display", keys: ["texture_detail", "nvapi_cvv", "hud_placement", "hud_scale", "first_person"] },
+/**
+ * The [picture] options in three groups, in the order the page shows them: larp's, and those
+ * only ROME VI's runtime (VODKA) has. A [picture] option the file documents that no group
+ * names goes under Other, by the file's own name for it.
+ */
+const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey[] }[] = [
+  {
+    id: "upscaling",
+    keys: ["resolution", "upscaler", "upscaler_mode", "upscaler_sharpening", "upscaler_sharpener", "ray_reconstruction", "frame_generation", "frame_generator", "reflex"],
+  },
+  {
+    id: "picture",
+    keys: ["hdr", "exposure", "gamma", "taa", "scaling_mode", "motion_blur", "motion_blur_limit", "motion_blur_scale", "depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"],
+  },
+  { id: "display", keys: ["display_mode", "texture_detail", "draw_scale", "nvapi_cvv", "hud_placement", "hud_scale", "first_person"] },
 ]
+const GROUPED = new Set<string>(GROUPS.flatMap((g) => g.keys))
 
 /**
  * What Default gives where larp names it: its own options' defaults (larp-game's
@@ -63,6 +76,8 @@ const WORDS: Record<string, ValueWord> = {
   "2 levels down": "twoLevelsDown",
   centered: "centered",
   "screen edges": "screenEdges",
+  borderless: "borderless",
+  windowed: "windowed",
 }
 
 /** Upscalers and frame generators: product names, the same in every language. */
@@ -72,11 +87,16 @@ const PRODUCTS: Record<string, string> = {
   dittosr: "DittoSR", // i18n-ignore: product name
   ditto: "DittoSR", // i18n-ignore: product name
   mvfg: "MVFG", // i18n-ignore: product name
+  xess: "XeSS", // i18n-ignore: product name
+  rcas: "RCAS", // i18n-ignore: product name
+  cas: "CAS", // i18n-ignore: product name
 }
 
 /**
- * larp's own game settings for a larp build (its `<data>\7952987A\settings.ini`, read when the
- * game starts): the [picture] options as rows, the [untested] ones behind a row. Locked while
+ * The game settings of a larp build (its `<data>\7952987A\settings.ini`) or a ROME VI channel
+ * build (`<package>\preferences\7952987A\settings.ini`), read when the game starts: "Configure
+ * for my PC" first, then the [picture] options as rows, the [untested] ones behind a row. A file
+ * that documents its own options (VODKA's) gives their values and the line on each. Locked while
  * the game runs, whose own menu saves the file as it read it.
  */
 export function LarpGameSettings({ project: p, back }: { project: Project; back(): void }) {
@@ -99,6 +119,7 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   }
 
   const valueLabel = (key: string, value: string): string => {
+    if (value.toLowerCase() === "default") return t("larp.default")
     const word = WORDS[value.toLowerCase()]
     if (word) return t(`larp.values.${word}`)
     const product = PRODUCTS[value.toLowerCase()]
@@ -109,7 +130,8 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   }
   const select = (o: LarpOption, label: string) => {
     const current = o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
-    const fallback = isPicture(o.key) ? DEFAULTS[o.key] : undefined
+    // What Default gives is larp's; a documented file's runtime may choose otherwise.
+    const fallback = isPicture(o.key) && !view?.documented ? DEFAULTS[o.key] : undefined
     const options = [
       { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(o.key, fallback) }) : t("larp.default") },
       ...o.choices.map((c) => ({ value: c, label: valueLabel(o.key, c) })),
@@ -118,7 +140,13 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   }
 
   const byKey = new Map((view?.options ?? []).map((o) => [o.key, o]))
-  const untested = (view?.options ?? []).filter((o) => o.section === "untested" && isUntested(o.key))
+  // larp's list shows the [untested] options it names; a documented file, every one it has.
+  const untested = (view?.options ?? []).filter((o) => o.section === "untested" && (view?.documented || isUntested(o.key)))
+  const other = (view?.options ?? []).filter((o) => o.section === "picture" && !GROUPED.has(o.key))
+  /** An option's name: the window's own, else the file's. */
+  const label = (o: LarpOption) => (isPicture(o.key) ? t(`larp.picture.${o.key}.label`) : isUntested(o.key) ? t(`larp.untestedOptions.${o.key}`) : (o.name ?? o.key))
+  /** The line under it: the file's own where it documents its options, else the window's. */
+  const hint = (o: LarpOption) => (view?.documented && o.about) || (isPicture(o.key) ? t(`larp.picture.${o.key}.hint`) : undefined)
   const note = !view ? null : running ? t("larp.running") : !view.exists ? t("larp.missing") : null
 
   return (
@@ -131,22 +159,31 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
         <p className="mt-1 text-secondary text-fg-3">{t("larp.description")}</p>
         {note && <p className="mt-3 text-body text-fg-2">{note}</p>}
       </div>
+      <ConfigureForPc project={p} locked={running} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
       {view && (
         <>
-          {GROUPS.map((group) => (
-            <Group key={group.id} title={t(`larp.groups.${group.id}`)}>
-              {group.keys.map((key) => {
-                const o = byKey.get(key)
-                if (!o) return null
-                const label = t(`larp.picture.${key}.label`)
-                return (
-                  <Row key={key} label={label} hint={t(`larp.picture.${key}.hint`)}>
-                    {select(o, label)}
+          {GROUPS.map((group) => {
+            const rows = group.keys.flatMap((key) => byKey.get(key) ?? [])
+            if (!rows.length) return null
+            return (
+              <Group key={group.id} title={t(`larp.groups.${group.id}`)}>
+                {rows.map((o) => (
+                  <Row key={o.key} label={label(o)} hint={hint(o)}>
+                    {select(o, label(o))}
                   </Row>
-                )
-              })}
+                ))}
+              </Group>
+            )
+          })}
+          {other.length > 0 && (
+            <Group title={t("larp.groups.extra")}>
+              {other.map((o) => (
+                <Row key={o.key} label={label(o)} hint={hint(o)}>
+                  {select(o, label(o))}
+                </Row>
+              ))}
             </Group>
-          ))}
+          )}
           {untested.length > 0 && (
             <Group title={more ? t("larp.untested") : undefined}>
               <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">
@@ -155,19 +192,87 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
                 </Row>
               </button>
               {more &&
-                untested.map((o) => {
-                  if (!isUntested(o.key)) return null
-                  const label = t(`larp.untestedOptions.${o.key}`)
-                  return (
-                    <Row key={o.key} label={label}>
-                      {select(o, label)}
-                    </Row>
-                  )
-                })}
+                untested.map((o) => (
+                  <Row key={o.key} label={label(o)}>
+                    {select(o, label(o))}
+                  </Row>
+                ))}
             </Group>
           )}
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * "Configure for my PC" (src-tauri/src/pc_settings.rs): what the launcher would set for this
+ * PC's card, memory and processor, each with its reason, behind Review; Apply makes the changes.
+ * The launcher also does it by itself at a channel build's first start after the game wrote
+ * the file, while every option is still at Default.
+ */
+function ConfigureForPc({
+  project: p,
+  locked,
+  valueLabel,
+  labelOf,
+  onApplied,
+}: {
+  project: Project
+  locked: boolean
+  valueLabel(key: string, value: string): string
+  labelOf(key: string): string
+  onApplied(view: LarpSettingsView): void
+}) {
+  const t = useT()
+  const [rec, setRec] = useState<LarpRecommendation | null>(null)
+  const [open, setOpen] = useState(false)
+  const load = useCallback(() => {
+    void run<LarpRecommendation>({ type: "larp_recommendation", repo: p.repo }).then((found) => found && setRec(found))
+  }, [p.repo])
+  useEffect(load, [load])
+  const consoleName = (seriesS: boolean) => (seriesS ? "Series S" : "Series X") // i18n-ignore: product names
+  const nothing = !!rec && rec.changes.length === 0 && !rec.console_change
+  const apply = async () => {
+    const view = await run<LarpSettingsView>({ type: "apply_larp_recommendation", repo: p.repo })
+    if (view) {
+      onApplied(view)
+      toast.success(t("larp.configure.applied"))
+      load()
+    }
+  }
+  const hintText = !rec ? t("larp.configure.hint") : !rec.exists ? t("larp.configure.afterFirstStart") : nothing ? t("larp.configure.none") : t("larp.configure.hint")
+  return (
+    <Group>
+      <Row label={t("larp.configure.title")} hint={hintText}>
+        {rec?.exists && !nothing && (
+          <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? t("larp.configure.hide") : t("larp.configure.review")}
+          </Button>
+        )}
+        {rec?.exists && !nothing && (
+          <Button size="sm" disabled={locked} onClick={() => void apply()}>
+            {t("larp.configure.apply")}
+          </Button>
+        )}
+      </Row>
+      {open && rec && !nothing && (
+        <>
+          {rec.changes.map((c) => (
+            <Row key={c.key} label={labelOf(c.key)} hint={c.why}>
+              <span className="text-secondary text-fg-2 tabular-nums">{t("larp.configure.change", { now: valueLabel(c.key, c.now), value: valueLabel(c.key, c.value) })}</span>
+            </Row>
+          ))}
+          {rec.console_change && rec.series_s !== null && (
+            <Row label={t("larp.configure.console")} hint={rec.series_s_why ?? undefined}>
+              <span className="text-secondary text-fg-2">{t("larp.configure.change", { now: consoleName(rec.series_s_now), value: consoleName(rec.series_s) })}</span>
+            </Row>
+          )}
+          {rec.advice.length > 0 && (
+            <Row label={t("larp.configure.advice")} hint={<ul className="list-disc space-y-1 ps-4">{rec.advice.map((a) => <li key={a}>{a}</li>)}</ul>} />
+          )}
+        </>
+      )}
+    </Group>
   )
 }

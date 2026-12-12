@@ -40,9 +40,13 @@ account. The portal's Account page lists signed-in launchers and can sign them o
 
 ## Community benchmark
 
-After a session, **Share this session** shows exactly what would be sent: the channel and build,
-your PC's parts in whole numbers, the launch settings and the session's measurements, with
-names and folders removed. Nothing is sent until you press Share, signed in. The ROME VI portal
+Every play session is measured from the game's own output and kept on the PC
+(`<workspace>\bench\sessions.jsonl`); the Activity tab sums them up under **All your sessions**.
+When a session of a channel build ends, the launcher sends it to the portal's benchmark under the
+player's account: the channel and build, the PC's parts in whole numbers, the game settings and
+the session's measurements, with names and folders removed. Settings › Privacy › **Share play
+sessions** turns that off (it starts off for a player who had chosen "Never ask to share"); a
+session can still be shared by hand from its report, which shows the exact text. The ROME VI portal
 publishes the numbers without names, once several players have shared for a card, and the
 launcher shows them as "Players with a card like yours". You can remove what you shared from the
 portal's Account page. The rules are in the portal's `docs/bench.md`; the checks run here too, on
@@ -113,9 +117,11 @@ repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
 
 ## Where it came from
 
-ROME VI is a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive
-team, itself a fork of [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by
-Zettrox. Their copyright notices and credits are kept, as the GPL requires.
+ROME VI is not open source: its game client, framework, builds and servers are the ROME VI
+team's own. Only this launcher started from free software: it began as a fork of
+[VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive team, itself a fork of
+[Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox, and has been
+heavily changed since. Their copyright notices and credits are kept, as the GPL requires.
 
 ## Credits
 
@@ -140,4 +146,6 @@ From VILauncher and Mandyhub:
 
 ## License
 
-GPL-3.0-or-later. The licence file is being rewritten and comes back with the new legal text.
+The launcher's code that comes from VILauncher and Mandyhub is GPL-3.0-or-later, and players
+who get the launcher are offered its source on request. The licence file is being rewritten and
+comes back with the new legal text. The rest of ROME VI is not open source.

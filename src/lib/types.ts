@@ -42,6 +42,8 @@ export interface LarpSettingsView {
   exists: boolean
   /** The project's game runs: nothing can be changed then. */
   running: boolean
+  /** The options are the ones the file documents (ROME VI's runtime, VODKA), not larp's list. */
+  documented: boolean
   options: LarpOption[]
 }
 
@@ -51,6 +53,42 @@ export interface LarpOption {
   section: "picture" | "untested"
   choices: string[]
   value: string
+  /** The option's name and what it does, as the file's own comment gives them (English); null where the file does not document its options. */
+  name: string | null
+  about: string | null
+}
+
+/** "Configure for my PC" (src-tauri/src/pc_settings.rs, Recommendation; actions.rs RecommendationView). */
+export interface LarpRecommendation {
+  /** The settings file exists yet (the game writes it at its first start). */
+  exists: boolean
+  /** The settings to change, each with its reason; empty when the file already matches. */
+  changes: { key: string; now: string; value: string; why: string }[]
+  /** The console the game should see (true: Series S), and why; null when the card's memory is not known. */
+  series_s: boolean | null
+  series_s_why: string | null
+  series_s_now: boolean
+  console_change: boolean
+  /** What the launcher does not change but the player should know. */
+  advice: string[]
+}
+
+/** Every session of a project kept on this PC, summed up (src-tauri/src/bench.rs, Mine). */
+export interface BenchMine {
+  sessions: number
+  measured: number
+  /** Seconds played. */
+  played: number
+  fps_med: number | null
+  fps_best: number | null
+  fps_worst: number | null
+  fps_low: number | null
+  ram_peak: number | null
+  vram_peak: number | null
+  crashes: number
+  shared: number
+  first: number | null
+  last: number | null
 }
 export type RuntimeControls = "auto" | "keyboard" | "xbox" | "playstation"
 
@@ -462,6 +500,8 @@ export interface Snapshot {
     /** 0 VIPortLive's order, 1 name, 2 frame rate, 3 stars, 4 recent commits. */
     list_sort: number
     include_exact_60_fps: boolean
+    /** Sessions go to the portal's benchmark when they end (Settings › Privacy). */
+    share_sessions: boolean
     /** 0 all, 1 tracked, 2 watchlist. */
     list_tier: number
     spec_ram_gb: number | null
@@ -920,6 +960,8 @@ export type Action =
   | { type: "refresh_projects" }
   | { type: "reset_personal_fps"; repo: string }
   | { type: "set_include_exact60_fps"; include: boolean }
+  | { type: "set_share_sessions"; value: boolean }
+  | { type: "bench_mine"; repo: string }
   | { type: "set_gpu_filter"; value: number }
   | { type: "set_list_options"; show_nuked: boolean; sort: number; tier: number }
   | { type: "report"; repo: string }
@@ -997,6 +1039,8 @@ export type Action =
   | { type: "set_script_option"; repo: string; option: keyof ScriptOptions; enabled: boolean }
   | { type: "larp_settings"; repo: string }
   | { type: "set_larp_setting"; repo: string; key: string; value: string }
+  | { type: "larp_recommendation"; repo: string }
+  | { type: "apply_larp_recommendation"; repo: string }
   | { type: "addons"; repo: string }
   | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }

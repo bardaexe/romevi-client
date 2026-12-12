@@ -137,10 +137,13 @@ export default {
     communityHint: "Join our community on Fluxer",
     verifiedBy: "Verified by actiVIty",
     playtime: "Playtime",
-    personalFps: "Personal FPS",
-    resetPersonalFps: "Reset personal FPS",
-    exclude60Fps: "Exclude exactly 60 FPS",
-    include60Fps: "Include exactly 60 FPS",
+    /** The average of every frame-rate reading the build printed on this PC, over all its sessions (play_stats.rs). */
+    personalFps: "Your average FPS",
+    /** Clears that average; playtime and session reports stay. */
+    startAverageOver: "Start your average FPS over",
+    /** Whether readings of exactly 60 FPS (the frame cap's value) count in the average; left out by default. */
+    count60Fps: "Count readings of exactly 60 FPS in your average",
+    skip60Fps: "Leave readings of exactly 60 FPS out of your average",
     imported: "Imported build",
     addedByLink: "Added by link",
     verified: "Verified",

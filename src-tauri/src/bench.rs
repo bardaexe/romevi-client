@@ -1,12 +1,14 @@
-//! The community benchmark: one play session as a "bench-v2" payload the player can share
-//! with the ROME VI portal, and the published aggregate of everyone's shared sessions, matched to
-//! this PC.
+//! The community benchmark: one play session as a "bench-v2" payload for the ROME VI portal,
+//! the published aggregate of everyone's shared sessions, matched to this PC, and this PC's own
+//! record of every session it measured.
 //!
-//! Nothing is sent unless the player presses Share on a session, signed in with their ROME VI
-//! account (romevi/account.rs). The payload is shown first, exactly as sent. The aggregate is
-//! public, read at most every 6 hours and kept on disk. The portal's docs/bench.md has the rules;
-//! the checks here are the portal's, run on the same shared fixtures (`bench/`), so a session the
-//! launcher offers is one the portal takes.
+//! Each session of a channel build is kept on this PC (`<workspace>\bench\sessions.jsonl`,
+//! [`keep`]) and, when it ends, sent to the portal under the player's signed-in ROME VI account
+//! (romevi/account.rs), unless they turned Share play sessions off in Settings › Privacy
+//! (launcher.rs `keep_and_share`). A session can also be shared from its report, which shows the
+//! payload first, exactly as sent. The aggregate is public, read at most every 6 hours and kept
+//! on disk. The portal's docs/bench.md has the rules; the checks here are the portal's, run on
+//! the same shared fixtures (`bench/`), so a session the launcher sends is one the portal takes.
 
 use crate::system::Vendor;
 use serde::{Deserialize, Serialize};
@@ -877,6 +879,173 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
             Err(refusal_text(&code, message))
         }
         Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+    }
+}
+
+// --- This PC's own sessions -------------------------------------------------------------
+
+/// Every measured session, one JSON line each, in the order they ended.
+const HISTORY: &str = "sessions.jsonl";
+/// The file stops growing at this size (about 20,000 sessions).
+const HISTORY_LIMIT: u64 = 40 << 20;
+
+/// What became of a session's sending, as kept with it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Shared {
+    /// The portal took it.
+    Sent,
+    /// The player turned sharing off.
+    Off,
+    /// Not a channel build: nothing to share it with.
+    NotChannel,
+    /// No ROME VI sign-in in the launcher.
+    NotSignedIn,
+    /// The build was not recorded, so the session has no identity.
+    NoBuild,
+    /// The portal (or its rules, checked here first) refused it, or could not be reached.
+    Refused(String),
+}
+
+impl Shared {
+    /// The line the job's log gets, when there is something to say.
+    pub(crate) fn log_line(&self) -> Option<String> {
+        match self {
+            Shared::Sent => Some("Session shared with the ROME VI portal's benchmark.".into()),
+            Shared::NotSignedIn => Some(
+                "Session kept on this PC; not shared: the launcher is not signed in to ROME VI."
+                    .into(),
+            ),
+            Shared::Refused(why) => Some(format!("Session kept on this PC; not shared: {why}")),
+            Shared::Off | Shared::NotChannel | Shared::NoBuild => None,
+        }
+    }
+}
+
+/// Sends `record` of a `channel` build to the portal, for the signed-in account.
+pub(crate) fn share_record(
+    record: &crate::session_record::SessionRecord,
+    channel: crate::romevi::feed::Channel,
+    private: &[String],
+) -> Shared {
+    let Some((session, pc)) = from_record(record) else {
+        return Shared::NoBuild;
+    };
+    if crate::romevi::account::token().is_none() {
+        return Shared::NotSignedIn;
+    }
+    let text = match serde_json::to_string(&payload(&session, &pc, channel, private)) {
+        Ok(text) => text,
+        Err(error) => return Shared::Refused(error.to_string()),
+    };
+    match send(&text) {
+        Ok(_) => Shared::Sent,
+        Err(why) => Shared::Refused(why),
+    }
+}
+
+/// One kept session: the project it was played with (launcher.rs `project_key`), its record,
+/// and whether it was shared.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Kept {
+    pub key: String,
+    pub record: crate::session_record::SessionRecord,
+    pub shared: Shared,
+}
+
+/// Adds `kept` to the history in `dir`.
+pub(crate) fn keep(dir: &Path, kept: &Kept) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(HISTORY);
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > HISTORY_LIMIT) {
+        return Ok(());
+    }
+    let mut line = serde_json::to_string(kept).map_err(std::io::Error::other)?;
+    line.push('\n');
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(line.as_bytes())
+}
+
+/// The kept sessions of the project `key`, oldest first. A line that does not read is passed over.
+pub(crate) fn kept(dir: &Path, key: &str) -> Vec<Kept> {
+    std::fs::read_to_string(dir.join(HISTORY))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Kept>(line).ok())
+        .filter(|k| k.key == key)
+        .collect()
+}
+
+/// Every kept session of a project, summed up for the player.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub(crate) struct Mine {
+    pub sessions: usize,
+    /// Sessions with frame-rate readings.
+    pub measured: usize,
+    /// Seconds played over all of them.
+    pub played: u64,
+    /// The median of the sessions' median frame rates, and the highest and lowest of them.
+    pub fps_med: Option<f64>,
+    pub fps_best: Option<f64>,
+    pub fps_worst: Option<f64>,
+    /// The median of the sessions' 1 % lows.
+    pub fps_low: Option<f64>,
+    /// The most memory and video memory a session used.
+    pub ram_peak: Option<f64>,
+    pub vram_peak: Option<f64>,
+    pub crashes: usize,
+    pub shared: usize,
+    /// When the first and the last kept session started (seconds since 1970).
+    pub first: Option<u64>,
+    pub last: Option<u64>,
+}
+
+fn median(values: &mut [f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    let mid = values.len() / 2;
+    Some(if values.len() % 2 == 0 {
+        round1((values[mid - 1] + values[mid]) / 2.0)
+    } else {
+        round1(values[mid])
+    })
+}
+
+/// The summary of `kept`.
+pub(crate) fn mine(kept: &[Kept]) -> Mine {
+    use crate::session_record::ExitKind;
+    let mut meds: Vec<f64> = kept
+        .iter()
+        .filter_map(|k| k.record.fps.as_ref().map(|f| f.med))
+        .collect();
+    let mut lows: Vec<f64> = kept
+        .iter()
+        .filter_map(|k| k.record.fps.as_ref().map(|f| f.p1))
+        .collect();
+    let most = |values: Vec<f64>| values.into_iter().reduce(f64::max);
+    Mine {
+        sessions: kept.len(),
+        measured: meds.len(),
+        played: kept.iter().map(|k| k.record.len).sum(),
+        fps_best: most(meds.clone()).map(round1),
+        fps_worst: meds.iter().copied().reduce(f64::min).map(round1),
+        fps_med: median(&mut meds),
+        fps_low: median(&mut lows),
+        ram_peak: most(kept.iter().filter_map(|k| k.record.mem.ram).collect()),
+        vram_peak: most(kept.iter().filter_map(|k| k.record.mem.vram).collect()),
+        crashes: kept
+            .iter()
+            .filter(|k| k.record.exit == ExitKind::Crash)
+            .count(),
+        shared: kept.iter().filter(|k| k.shared == Shared::Sent).count(),
+        first: kept.iter().map(|k| k.record.at).min(),
+        last: kept.iter().map(|k| k.record.at).max(),
     }
 }
 
@@ -1889,5 +2058,66 @@ mod tests {
             v.classes[0].rows[0].version.as_deref(),
             Some("0.1.16-beta.2")
         );
+    }
+
+    #[test]
+    fn every_session_is_kept_and_summed_up() {
+        use crate::session_record::{ExitKind, FpsStats, MemPeak, SessionRecord};
+        let dir = std::env::temp_dir().join(format!("vil-bench-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let session = |at: u64, med: Option<f64>, exit: ExitKind| SessionRecord {
+            at,
+            len: 600,
+            exit,
+            fps: med.map(|med| FpsStats {
+                med,
+                p1: med - 10.0,
+                ..Default::default()
+            }),
+            mem: MemPeak {
+                ram: Some(at as f64),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let keep_one = |key: &str, record, shared| {
+            keep(
+                &dir,
+                &Kept {
+                    key: key.into(),
+                    record,
+                    shared,
+                },
+            )
+            .unwrap()
+        };
+        keep_one("a", session(1, Some(30.0), ExitKind::Ok), Shared::Sent);
+        keep_one("b", session(2, Some(99.0), ExitKind::Ok), Shared::Off);
+        keep_one(
+            "a",
+            session(3, Some(20.0), ExitKind::Crash),
+            Shared::Refused("x".into()),
+        );
+        keep_one("a", session(4, None, ExitKind::Ok), Shared::NotSignedIn);
+        // A torn line (a crash mid-write) does not lose the others.
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(dir.join(HISTORY))
+            .and_then(|mut f| std::io::Write::write_all(&mut f, b"{\"key\":\"a\",\n"))
+            .unwrap();
+        keep_one("a", session(5, Some(26.0), ExitKind::Ok), Shared::Sent);
+        let a = kept(&dir, "a");
+        assert_eq!(a.len(), 4);
+        let m = mine(&a);
+        assert_eq!((m.sessions, m.measured, m.played), (4, 3, 2400));
+        assert_eq!(
+            (m.fps_med, m.fps_best, m.fps_worst),
+            (Some(26.0), Some(30.0), Some(20.0))
+        );
+        assert_eq!(m.fps_low, Some(16.0));
+        assert_eq!((m.crashes, m.shared), (1, 2));
+        assert_eq!((m.first, m.last, m.ram_peak), (Some(1), Some(5), Some(5.0)));
+        assert_eq!(mine(&[]), Mine::default());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -20,6 +20,8 @@ export function OverviewTab({ project: p }: { project: Project }) {
   const t = useT()
   const screenshot = useStore((s) => s.screenshot)
   const busy = useStore((s) => s.snap?.job.running) || !!p.build_job?.running
+  // Mods and where a build came from are for developers: players get ROME VI's own builds.
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
   const alias = useAlias()(p)
   const built = shortCommit(p.built)
   return (
@@ -51,19 +53,21 @@ export function OverviewTab({ project: p }: { project: Project }) {
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
         <ActivityGroup project={p} />
-        <OverviewMods project={p} />
+        {developer && <OverviewMods project={p} />}
         <Group title={t("library.details.title")}>
-          <Row
-            label={t("library.details.source")}
-            hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
-          >
-            {p.listing.url && !screenshot && (
-              <Button size="icon-sm" variant="ghost" aria-label={t("library.details.openActivity")} onClick={() => openLink(p.listing.url!)}>
-                <ExternalLink />
-              </Button>
-            )}
-          </Row>
-          {p.release && (
+          {developer && (
+            <Row
+              label={t("library.details.source")}
+              hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
+            >
+              {p.listing.url && !screenshot && (
+                <Button size="icon-sm" variant="ghost" aria-label={t("library.details.openActivity")} onClick={() => openLink(p.listing.url!)}>
+                  <ExternalLink />
+                </Button>
+              )}
+            </Row>
+          )}
+          {developer && p.release && (
             <Row
               label={t("library.details.installedFrom")}
               hint={
@@ -75,7 +79,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
               }
             />
           )}
-          {p.kind === "git" && (
+          {developer && p.kind === "git" && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
                 <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => openLink(p.web_url!)}>

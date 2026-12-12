@@ -455,13 +455,12 @@ export default {
   about: {
     title: "About",
     by: "{name} by the {team}",
-    credits: "ROME VI (Rage Online Modding Engine VI) is a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox.",
-    basedOn: "Based on Mandyhub by Zettrox",
-    license:
-      "Free software under the GNU General Public License v3 or later. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
-    source: "Source code",
+    madeBy: "ROME VI (Rage Online Modding Engine VI) is made by the ROME VI team. Its game client, framework, builds and servers are its own and are not open source.",
+    launcherOrigin: "This launcher",
+    launcherLicense:
+      "Only the launcher started from free software: it began as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox, and has been heavily changed since. Those parts stay under the GNU General Public License v3 or later; the launcher's source code is available from ROME VI support on request. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
     legal: "Legal notice",
-    legalHint: "You provide your own copy of the game, and you are responsible for what you install, build and run. ROME VI only manages the projects.",
+    legalNote: "You provide your own copy of the game. ROME VI's builds are its own, downloaded from ROME VI's servers for your account, and are not to be shared.",
     support: "Support ROME VI",
     supportHint: "ROME VI is free. If it helps you, you can support the people who make it.",
   },

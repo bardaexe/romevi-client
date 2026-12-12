@@ -4,26 +4,51 @@
 //! own); its `[untested]` ones are the game's quality settings larp passes on without knowing
 //! what each changes.
 //!
+//! ROME VI's channel builds run VODKA, a larp fork, through their package's `bin\launch.ps1`,
+//! which keeps the file in the package: `<package>\preferences\7952987A\settings.ini`
+//! (`ROMEVI_PREFERENCES_DIR`), not in a data folder the launcher gives ([`package_file`]).
+//! VODKA writes each option with its own comment above it (`; Name. What it does.` and
+//! `; Values: default, a, b.`), and has options larp lacks and larp's older key names: the
+//! options shown are then the ones the file documents ([`documented`]), with its values.
+//!
 //! The options and the file's rules are larp's (larpcity/larp, GPL-3.0-or-later:
 //! `crates/larp-game/src/settings.rs`, `crates/larp-hle/src/settings/file.rs`): `key = value`
 //! lines under `[section]` headers, `;` or `#` comments, a key's last line wins, a renamed
-//! option's old key still counts. Changing one value rewrites only that value's line, keeping
-//! its inline comment; every other byte of the file stays as it was. The editor itself is
-//! adapted from Ignition (zro-zro-zro-zro/Ignition, MIT: `LarpSettings.cs`,
-//! `MainForm.Graphics.cs`).
+//! option's old key still counts. Changing one value rewrites only that value's line, under the
+//! key the line already has (VODKA knows only the old names), keeping its inline comment; every
+//! other byte of the file stays as it was. The editor itself is adapted from Ignition
+//! (zro-zro-zro-zro/Ignition, MIT: `LarpSettings.cs`, `MainForm.Graphics.cs`).
 //!
 //! larp's own menu over the game (F10) saves the file as it read it at start, so a change made
 //! here while the game runs would be lost: the launcher refuses then.
 //!
 //! Left out: `frame_rate` (the launcher always sets `LARP_FRAME_RATE`, which wins over the
 //! file), `sync_interval` (larp says it only counts while there is no frame rate cap, and the
-//! launcher always sets one) and `language` (larp's menu language, not a graphics setting).
+//! launcher always sets one), `language` (larp's menu language, not a graphics setting), and
+//! VODKA's `crowd_density` and `traffic_density` (ROME VI's client turns them off online).
 
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The file, inside the data folder larp is given (`LARP_DATA_DIR`).
 pub(crate) const FILE: &str = "7952987A/settings.ini";
+
+/// The file of a channel build, in its package (the folder holding `bin\launch.ps1`), which
+/// gives the game `ROMEVI_PREFERENCES_DIR=<package>\preferences`.
+pub(crate) fn package_file(package: &Path) -> PathBuf {
+    package.join("preferences").join(FILE)
+}
+
+/// Options in the file the window does not offer: the launcher sets the frame rate itself, the
+/// sync interval only counts without a cap, the language is the menu's, and ROME VI's client
+/// turns the crowd and traffic density off online, so every player's world is the game's own.
+const HIDDEN: &[&str] = &[
+    "frame_rate",
+    "sync_interval",
+    "language",
+    "crowd_density",
+    "traffic_density",
+];
 
 /// The value that leaves the game's own (larp's own, for larp's options).
 pub(crate) const DEFAULT: &str = "default";
@@ -343,6 +368,9 @@ pub(crate) fn set(text: &str, key: &str, value: &str, section: Section) -> Strin
         .rposition(|l| entry(split_end(l).0).is_some_and(|(k, _)| current_key(k) == key))
     {
         let (body, end) = split_end(&out[i]);
+        // The line keeps its own key: an old name is the only one VODKA knows.
+        let own = entry(body).map_or(key, |(k, _)| k);
+        let fresh = format!("{own} = {value}");
         let bom = if body.starts_with('\u{FEFF}') {
             "\u{FEFF}"
         } else {
@@ -396,13 +424,18 @@ pub(crate) fn set(text: &str, key: &str, value: &str, section: Section) -> Strin
 /// One option as the window shows it.
 #[derive(Debug, Serialize)]
 pub(crate) struct OptionView {
-    pub key: &'static str,
+    /// The option's current key (an old key the file uses is shown under its new name).
+    pub key: String,
     pub section: Section,
     /// The values offered, without `default`; a value the file has that larp doesn't offer
     /// (a hand-edited one) is added at the end, so it shows.
     pub choices: Vec<String>,
     /// The file's value, `default` when it has none.
     pub value: String,
+    /// The option's name and what it does, as the file's own comment gives them (English);
+    /// None where the file does not document its options.
+    pub name: Option<String>,
+    pub about: Option<String>,
 }
 
 /// larp's settings for a project, as the window shows them.
@@ -412,6 +445,8 @@ pub(crate) struct View {
     pub exists: bool,
     /// Whether the project's game runs (nothing can be changed then).
     pub running: bool,
+    /// Whether the options are the ones the file documents (VODKA's), not larp's list.
+    pub documented: bool,
     pub options: Vec<OptionView>,
 }
 
@@ -420,31 +455,168 @@ pub(crate) fn setting(key: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.key == key)
 }
 
-/// The view of `text` (None: no file yet).
+/// One option as the file documents it: the comment lines just above its `key = value` line
+/// give its name and what it does (`; Name. What it does.`) and its values
+/// (`; Values: default, a, b. Takes effect ...`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Documented {
+    /// The key as the file names it (maybe an old name: see [`current_key`]).
+    pub key: String,
+    pub section: Section,
+    pub name: Option<String>,
+    pub about: Option<String>,
+    /// The values offered, without `default`.
+    pub choices: Vec<String>,
+}
+
+/// A `Values:` comment's values, without `default`: the list ends at the first sentence's end
+/// (". " or a last "."), and "0 to 30" stands for each whole number between.
+fn documented_values(list: &str) -> Vec<String> {
+    let list = list.trim();
+    let list = match list.find(". ") {
+        Some(at) => &list[..at],
+        None => list.strip_suffix('.').unwrap_or(list),
+    };
+    let mut values = Vec::new();
+    for item in list.split(',').map(str::trim).filter(|v| !v.is_empty()) {
+        let range = item.split_once(" to ").and_then(|(from, to)| {
+            let (from, to) = (
+                from.trim().parse::<i64>().ok()?,
+                to.trim().parse::<i64>().ok()?,
+            );
+            (from <= to && to - from <= 1000).then_some((from, to))
+        });
+        match range {
+            Some((from, to)) => values.extend((from..=to).map(|n| n.to_string())),
+            None if item.eq_ignore_ascii_case(DEFAULT) => {}
+            None => values.push(item.to_owned()),
+        }
+    }
+    values
+}
+
+/// The options the file documents in its `[picture]` and `[untested]` sections, in its order
+/// (each key once); empty for a file without `Values:` comments (larp's own, or none yet).
+pub(crate) fn documented(text: &str) -> Vec<Documented> {
+    let mut out: Vec<Documented> = Vec::new();
+    let mut section = None;
+    let mut comments: Vec<&str> = Vec::new();
+    for line in lines(text) {
+        let t = split_end(line).0.trim_start_matches('\u{FEFF}').trim();
+        if t.is_empty() {
+            comments.clear();
+        } else if t.starts_with('[') {
+            section = match t {
+                "[picture]" => Some(Section::Picture),
+                "[untested]" => Some(Section::Untested),
+                _ => None,
+            };
+            comments.clear();
+        } else if let Some(comment) = t.strip_prefix([';', '#']) {
+            comments.push(comment.trim());
+        } else if let (Some(section), Some((key, _))) = (section, entry(t)) {
+            let values = comments
+                .iter()
+                .find_map(|c| c.strip_prefix("Values:"))
+                .map(documented_values)
+                .unwrap_or_default();
+            let described = comments.iter().find(|c| !c.starts_with("Values:"));
+            let (name, about) = match described.map(|c| c.split_once(". ")) {
+                Some(Some((name, about))) => (Some(name.trim()), Some(about.trim())),
+                Some(None) => (described.map(|c| c.trim_end_matches('.').trim()), None),
+                None => (None, None),
+            };
+            if !values.is_empty() && !out.iter().any(|d| current_key(&d.key) == current_key(key)) {
+                out.push(Documented {
+                    key: key.to_owned(),
+                    section,
+                    name: name.filter(|n| !n.is_empty()).map(str::to_owned),
+                    about: about.filter(|a| !a.is_empty()).map(str::to_owned),
+                    choices: values,
+                });
+            }
+            comments.clear();
+        } else {
+            comments.clear();
+        }
+    }
+    out
+}
+
+/// `choices` with the file's own value added at the end when it is not one of them (a
+/// hand-edited value), so it shows.
+fn with_value(mut choices: Vec<String>, value: &str) -> Vec<String> {
+    let known = value.eq_ignore_ascii_case(DEFAULT)
+        || choices.iter().any(|c| c.eq_ignore_ascii_case(value));
+    if !known && !value.is_empty() {
+        choices.push(value.to_owned());
+    }
+    choices
+}
+
+/// The view of `text` (None: no file yet): the options the file documents, else larp's.
 pub(crate) fn view(text: Option<&str>, running: bool) -> View {
-    let options = SETTINGS
-        .iter()
-        .map(|s| {
-            let value = text.map_or_else(|| DEFAULT.to_owned(), |text| current(text, s.key));
-            let mut choices: Vec<String> = s.choices.iter().map(|c| (*c).to_owned()).collect();
-            let known = value.eq_ignore_ascii_case(DEFAULT)
-                || s.choices.iter().any(|c| c.eq_ignore_ascii_case(&value));
-            if !known && !value.is_empty() {
-                choices.push(value.clone());
-            }
-            OptionView {
-                key: s.key,
-                section: s.section,
-                choices,
-                value,
-            }
-        })
-        .collect();
+    let docs = text.map(documented).unwrap_or_default();
+    let is_documented = !docs.is_empty();
+    let options = if docs.is_empty() {
+        SETTINGS
+            .iter()
+            .map(|s| {
+                let value = text.map_or_else(|| DEFAULT.to_owned(), |text| current(text, s.key));
+                let choices = s.choices.iter().map(|c| (*c).to_owned()).collect();
+                OptionView {
+                    key: s.key.to_owned(),
+                    section: s.section,
+                    choices: with_value(choices, &value),
+                    value,
+                    name: None,
+                    about: None,
+                }
+            })
+            .collect()
+    } else {
+        let text = text.unwrap_or_default();
+        docs.into_iter()
+            .filter(|d| !HIDDEN.contains(&current_key(&d.key)))
+            .map(|d| {
+                let key = current_key(&d.key).to_owned();
+                let value = current(text, &key);
+                OptionView {
+                    choices: with_value(d.choices, &value),
+                    key,
+                    section: d.section,
+                    value,
+                    name: d.name,
+                    about: d.about,
+                }
+            })
+            .collect()
+    };
     View {
         exists: text.is_some(),
         running,
+        documented: is_documented,
         options,
     }
+}
+
+/// The section and the values offered for an option of `text`: the ones the file documents,
+/// else larp's. None: no option the window offers.
+pub(crate) fn offered(text: &str, key: &str) -> Option<(Section, Vec<String>)> {
+    if HIDDEN.contains(&key) {
+        return None;
+    }
+    let docs = documented(text);
+    if docs.is_empty() {
+        let s = setting(key)?;
+        return Some((
+            s.section,
+            s.choices.iter().map(|c| (*c).to_owned()).collect(),
+        ));
+    }
+    docs.into_iter()
+        .find(|d| current_key(&d.key) == key)
+        .map(|d| (d.section, d.choices))
 }
 
 /// Why a change is refused.
@@ -455,15 +627,16 @@ pub(crate) enum Refused {
 }
 
 /// `text` with one option changed, after checking the option and its value: `default`, a
-/// value larp offers, or the value the file already has.
+/// value offered (the file's own list where it documents one, else larp's), or the value the
+/// file already has.
 pub(crate) fn change(text: &str, key: &str, value: &str) -> Result<String, Refused> {
-    let s = setting(key).ok_or(Refused::UnknownKey)?;
+    let (section, choices) = offered(text, key).ok_or(Refused::UnknownKey)?;
     let value = value.trim();
-    let offered = value == DEFAULT || s.choices.contains(&value);
+    let offered = value == DEFAULT || choices.iter().any(|c| c == value);
     if !offered && current(text, key) != value {
         return Err(Refused::UnknownValue);
     }
-    Ok(set(text, key, value, s.section))
+    Ok(set(text, key, value, section))
 }
 
 /// Writes `text` to `path` through a file beside it, so a failed write leaves the old file.
@@ -524,19 +697,16 @@ keep_graphics_pipelines = default\r\n";
         assert!(changed.contains("\r\nreflex = boost # boost stutters\r\n"));
         let changed = change(&changed, "upscaler_mode", "default").unwrap();
         assert!(changed.contains("\r\nupscaler_mode = default ; mine\r\n"));
-        // An old key's line is rewritten under the current key, as larp saves it.
+        // An old key's line keeps its old key: VODKA knows only that one, and larp reads both.
         let changed = change(&changed, "object_detail_distance", "1").unwrap();
-        assert!(changed.contains("\r\nobject_detail_distance = 1\r\n"));
-        assert!(!changed.contains("lod_scale"));
-        // Back to where it started, but for the renamed key: every other byte is the same.
+        assert!(changed.contains("\r\nlod_scale = 1\r\n"));
+        assert!(!changed.contains("object_detail_distance"));
+        // Back to where it started: every byte is the same.
         let back = change(&changed, "upscaler", "default").unwrap();
         let back = change(&back, "reflex", "on").unwrap();
         let back = change(&back, "upscaler_mode", "quality").unwrap();
         let back = change(&back, "object_detail_distance", "2").unwrap();
-        assert_eq!(
-            back,
-            FILE_TEXT.replace("lod_scale = 2", "object_detail_distance = 2")
-        );
+        assert_eq!(back, FILE_TEXT);
     }
 
     #[test]
@@ -636,5 +806,148 @@ keep_graphics_pipelines = default\r\n";
         assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
         assert!(!path.with_extension("ini.part").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file as ROME VI's runtime (VODKA) writes it, cut short: every option with its own
+    /// comment, options larp lacks, and larp's older key names.
+    const VODKA_TEXT: &str = "; The compatibility layer's settings for this title.\r\n\
+\r\n\
+; Settings whose effect was read in the title's code.\r\n\
+[picture]\r\n\
+\r\n\
+; Window mode. Borderless: fills the whole monitor. Windowed: a frame.\r\n\
+; Values: default, borderless, windowed. Takes effect at once. LARP_DISPLAY_MODE wins over it.\r\n\
+display_mode = default\r\n\
+\r\n\
+; Frame-rate cap. Frames a second the title aims for.\r\n\
+; Values: default, 20, 30, 40, 60. Takes effect at once. LARP_FRAME_RATE wins over it.\r\n\
+frame_rate = default\r\n\
+\r\n\
+; Upscaler. What upscales the picture: NVIDIA DLSS, or AMD FSR.\r\n\
+; Values: default, off, dlss, fsr, xess. Takes effect at once: the title makes its renderer's resources again. LARP_UPSCALER wins over it.\r\n\
+upscaler = default\r\n\
+\r\n\
+; Frame generation. Pictures generated between the title's frames.\r\n\
+; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\n\
+frame_generation = 2x\r\n\
+\r\n\
+; Gamma. The picture's gamma, 2.4 at the title's default of 15 (gamma x 0.0533 + 1.6).\r\n\
+; Values: default, 0 to 30. Takes effect at once.\r\n\
+gamma = default\r\n\
+\r\n\
+; Untested: settings the title reads whose effect on this host is not known.\r\n\
+[untested]\r\n\
+\r\n\
+; Object detail distance. Distance scale of object detail.\r\n\
+; Values: default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4. Takes effect at once.\r\n\
+lod_scale = default\r\n\
+\r\n\
+; Texture level bias. Texture level bias added by hand (below 0 sharper, above 0 blurrier).\r\n\
+; Values: default, -2, -1, -0.5, 0, 0.5, 1. Takes effect at once.\r\n\
+manual_mip_bias = default\r\n";
+
+    #[test]
+    fn a_vodka_file_offers_the_options_and_values_it_documents() {
+        let docs = documented(VODKA_TEXT);
+        let keys: Vec<&str> = docs.iter().map(|d| d.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "display_mode",
+                "frame_rate",
+                "upscaler",
+                "frame_generation",
+                "gamma",
+                "lod_scale",
+                "manual_mip_bias"
+            ]
+        );
+        assert_eq!(docs[0].name.as_deref(), Some("Window mode"));
+        assert_eq!(
+            docs[0].about.as_deref(),
+            Some("Borderless: fills the whole monitor. Windowed: a frame.")
+        );
+        assert_eq!(docs[2].choices, ["off", "dlss", "fsr", "xess"]);
+        assert_eq!(docs[4].choices.len(), 31, "0 to 30");
+        assert_eq!(docs[6].choices, ["-2", "-1", "-0.5", "0", "0.5", "1"]);
+
+        let v = view(Some(VODKA_TEXT), false);
+        assert!(v.exists && v.documented);
+        let keys: Vec<&str> = v.options.iter().map(|o| o.key.as_str()).collect();
+        // The frame rate is the launcher's; old keys show under their current names.
+        assert_eq!(
+            keys,
+            [
+                "display_mode",
+                "upscaler",
+                "frame_generation",
+                "gamma",
+                "object_detail_distance",
+                "texture_level_bias"
+            ]
+        );
+        let fg = v
+            .options
+            .iter()
+            .find(|o| o.key == "frame_generation")
+            .unwrap();
+        assert_eq!(fg.value, "2x");
+        assert_eq!(fg.choices, ["off", "2x", "3x", "4x"]);
+        assert_eq!(fg.section, Section::Picture);
+        assert_eq!(
+            v.options
+                .iter()
+                .find(|o| o.key == "texture_level_bias")
+                .unwrap()
+                .section,
+            Section::Untested
+        );
+    }
+
+    #[test]
+    fn a_vodka_file_is_changed_by_its_own_rules_and_keys() {
+        // XeSS is VODKA's, DittoSR larp's: the file's own list decides.
+        let changed = change(VODKA_TEXT, "upscaler", "xess").unwrap();
+        assert_eq!(current(&changed, "upscaler"), "xess");
+        assert!(changed.contains("\r\nupscaler = xess\r\n"));
+        assert_eq!(
+            change(VODKA_TEXT, "upscaler", "dittosr"),
+            Err(Refused::UnknownValue)
+        );
+        assert_eq!(
+            change(VODKA_TEXT, "frame_generation", "6x"),
+            Err(Refused::UnknownValue)
+        );
+        // An option larp has but this file does not, and the launcher's frame rate, are refused.
+        assert_eq!(
+            change(VODKA_TEXT, "resolution", "1920x1080"),
+            Err(Refused::UnknownKey)
+        );
+        assert_eq!(
+            change(VODKA_TEXT, "frame_rate", "30"),
+            Err(Refused::UnknownKey)
+        );
+        // An old key is changed under its old name, which is the one VODKA reads.
+        let changed = change(VODKA_TEXT, "object_detail_distance", "1.5").unwrap();
+        assert!(changed.contains("\r\nlod_scale = 1.5\r\n"));
+        assert!(!changed.contains("object_detail_distance"));
+        assert_eq!(
+            changed,
+            VODKA_TEXT.replace("lod_scale = default", "lod_scale = 1.5")
+        );
+        let changed = change(VODKA_TEXT, "display_mode", "windowed").unwrap();
+        assert_eq!(current(&changed, "display_mode"), "windowed");
+    }
+
+    #[test]
+    fn a_channel_builds_file_is_in_its_packages_preferences() {
+        let package = Path::new(r"C:\Games\romevi\target\x\from-release\app");
+        assert_eq!(
+            package_file(package),
+            package
+                .join("preferences")
+                .join("7952987A")
+                .join("settings.ini")
+        );
     }
 }
