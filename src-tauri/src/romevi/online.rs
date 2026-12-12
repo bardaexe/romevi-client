@@ -288,7 +288,11 @@ pub(crate) struct Lease {
 
 impl Lease {
     /// Opens the lease, signed in with the server's `ticket`.
-    pub(crate) fn open(address: SocketAddr, server_key: &str, ticket: &str) -> Result<Self, String> {
+    pub(crate) fn open(
+        address: SocketAddr,
+        server_key: &str,
+        ticket: &str,
+    ) -> Result<Self, String> {
         Self::open_with(Sealed::new(server_key, LEASE_INFO)?, address, ticket)
     }
 
@@ -441,8 +445,12 @@ struct LinkShared {
 #[serde(tag = "op", rename_all = "kebab-case")]
 enum GameRequest {
     /// Released games also send `"role": "guest"`, which is ignored.
-    Join { address: String },
-    Leave { lease: String },
+    Join {
+        address: String,
+    },
+    Leave {
+        lease: String,
+    },
 }
 
 impl GameLink {
