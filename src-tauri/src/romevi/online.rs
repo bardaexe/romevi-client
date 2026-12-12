@@ -884,7 +884,11 @@ mod tests {
             .unwrap()
         };
         assert_eq!(lease.token, "l1.lease");
-        std::thread::sleep(LEASE_PING + Duration::from_millis(500));
+        // Wait for the first ping's answer; a slow runner may take longer than one interval.
+        let until = std::time::Instant::now() + LEASE_PING + Duration::from_secs(10);
+        while heard.lock().unwrap().len() < 2 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         assert!(!lease.lost(), "the lease was renewed");
         drop(lease);
         // The open answer, a ping's answer with the server's presence, then the end.
