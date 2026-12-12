@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Aurora } from "@/components/art/aurora"
@@ -22,6 +22,7 @@ import { ProjectTabs } from "./project-tabs"
 import { buildSystem, otherSystem, ScoreDelta, shortGpu, systemName } from "./activity-feed"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { askUpdate } from "./update-button"
+import { CUSTOM_BUILD, chooseCustomBuild } from "./custom-build"
 
 /**
  * The library: the selected project over the art, with the one action that matters, and the
@@ -651,6 +652,17 @@ function Kebab({ project: p }: { project: Project }) {
         </button>
       </MenuTrigger>
       <MenuContent className="font-sans">
+        {p.repo === CUSTOM_BUILD && (
+          <>
+            <MenuItem onSelect={() => void chooseCustomBuild(t("shell.list.pickCustom"))}>
+              <FolderSync /> {t("library.menu.customFolder")}
+            </MenuItem>
+            <MenuItem onSelect={() => void run({ type: "set_custom_build", path: null })}>
+              <X /> {t("library.menu.customRemove")}
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
         {p.playtime && (
           <>
             <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>

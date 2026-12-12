@@ -57,6 +57,10 @@ const SHOTS = [
   { name: "dialog-saves", platforms: ["windows"], query: "", run: `(await store()).open({ kind: "saves", repo: "Belobug/VIctory-Belobug-AMD" })`, wait: 600 },
   // The folded rail and the first of the hero: the rail grid is what this one guards.
   { name: "builds-rail", platforms: ["windows", "macos"], query: "", run: "(await store()).setCollapsed(true)", clip: [0, 0, 400, 800] },
+  // Developer mode: Dev, then the placeholder that adds the developer's own build from a package folder.
+  { name: "builds-devmode", platforms: ["windows"], query: "devmode=1&developer=1", clip: [0, 0, 400, 800] },
+  // That own build chosen and opened: it plays from its folder.
+  { name: "builds-custom", platforms: ["windows"], query: "devmode=1&developer=1&custom=1&select=romevi://custom" },
   {
     name: "builds-whats-new",
     platforms: ["windows"],

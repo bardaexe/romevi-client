@@ -112,9 +112,11 @@ impl Project {
     }
 
     /// One of ROME VI's channels (`romevi://<channel>`): installed from its signed feed,
-    /// never cloned or asked about with Git.
+    /// never cloned or asked about with Git. Developer mode's custom build counts too: it is a
+    /// channel's package, played the same way, from a folder the developer chose.
     fn is_channel(&self) -> bool {
         crate::romevi::channels::of(&self.repo).is_some()
+            || crate::romevi::channels::is_custom(&self.repo)
     }
 
     /// A source tree imported from a ZIP: built in its folder, with no git remote.
@@ -316,6 +318,10 @@ pub(crate) struct Saved {
     /// plays where they are, by project key: its `local_exe`. Never deleted by the launcher.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     found_programs: std::collections::BTreeMap<String, String>,
+    /// Developer mode's own build (romevi::channels::CUSTOM): the game client package folder it
+    /// plays from. Listed only in Developer mode; the folder is never changed by the launcher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    custom_build: Option<String>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
     /// Projects (repo) the player said they trust before their first install: the launcher
@@ -1494,6 +1500,9 @@ fn rust_install(repo: &str) -> Option<RustInstall> {
 }
 
 fn project_installed(repo: &str) -> bool {
+    if crate::romevi::channels::is_custom(repo) {
+        return crate::romevi::channels::custom_package().is_some();
+    }
     match rust_install(repo) {
         Some(install) => install
             .executable
@@ -1818,6 +1827,9 @@ fn installed_exe(repo: &str) -> PathBuf {
 /// A channel build's package: the folder above `bin\larp-multiplayer.exe` that holds
 /// `bin\launch.ps1` (romevi::client). None for another build, or one not installed.
 pub(crate) fn channel_package(repo: &str) -> Option<PathBuf> {
+    if crate::romevi::channels::is_custom(repo) {
+        return crate::romevi::channels::custom_package();
+    }
     package_of(&installed_exe(repo))
 }
 
@@ -2908,6 +2920,34 @@ fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
         .collect())
 }
 
+/// Developer mode's own build, as the list shows it: the package in `dir`, played where it is
+/// (its `local_exe`, so nothing installs, compiles or uninstalls it).
+fn custom_build_project(dir: &Path) -> Project {
+    let folder = dir.display();
+    Project {
+        listing: Listing::default(),
+        name: msg_str!("Custom build").to_owned(),
+        repo: crate::romevi::channels::CUSTOM.to_owned(),
+        branch: None,
+        gpu: Vec::new(),
+        fps: None,
+        render: None,
+        verified: false,
+        summary: msg!("Your own build, played from {folder}."),
+        custom: false,
+        local_exe: Some(
+            dir.join("bin")
+                .join(format!("{}.exe", crate::romevi::client::PROGRAM))
+                .display()
+                .to_string(),
+        ),
+        archive_exe: None,
+        download: None,
+        highlights: Vec::new(),
+        blockers: Vec::new(),
+    }
+}
+
 fn channel_project(channel: crate::romevi::feed::Channel, line: String) -> Project {
     use crate::romevi::channels;
     Project {
@@ -3206,6 +3246,7 @@ impl App {
         // Only ROME VI's channels: no repos added by link, ZIPs or builds found on the PC.
         let mut v: Vec<Project> = list.to_vec();
         self.use_found_programs(&mut v);
+        v.extend(self.custom_build());
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {
             if let Some(chosen) = self.chosen_branch(&p.repo) {
@@ -3213,6 +3254,19 @@ impl App {
             }
         }
         v
+    }
+
+    /// Developer mode's own build, when one is chosen and its folder still holds a package. Keeps
+    /// `romevi::channels`' copy of the folder current for the free functions (play, settings).
+    pub(crate) fn custom_build(&self) -> Option<Project> {
+        let dir = self
+            .saved
+            .custom_build
+            .as_deref()
+            .filter(|_| self.saved.developer())
+            .map(PathBuf::from);
+        crate::romevi::channels::set_custom_package(dir);
+        crate::romevi::channels::custom_package().map(|dir| custom_build_project(&dir))
     }
 
     /// Takes the installs the list has now into `saved.kept`, as the list has them.
@@ -3798,6 +3852,12 @@ fn install(
 ) -> Result<(), String> {
     if let Some(channel) = crate::romevi::channels::of(&p.repo) {
         return install_channel(job, ctx, p, updating, channel);
+    }
+    if crate::romevi::channels::is_custom(&p.repo) {
+        return Err(msg_str!(
+            "Your custom build plays from its own folder: there is nothing to install. If the folder no longer holds a package, choose it again."
+        )
+        .into());
     }
     // A version picked in the Changes tab is for this install only (versions.rs).
     let _picked = crate::versions::hold(&p.repo);

@@ -21,6 +21,11 @@ export default {
     sections: {
       builds: "Builds",
     },
+    /** Developer mode: the button below Dev that adds the developer's own build (a package folder). */
+    addCustom: "Add your own build",
+    addCustomLine: "A package folder on this PC",
+    /** The folder picker's title. */
+    pickCustom: "Choose your build's package folder (the one with bin and framework)",
   },
   /** The second line of a project's row in the sidebar. */
   /** The rare notice that the launcher's maker can be supported (features/shared/support-prompt.tsx). */
@@ -37,6 +42,8 @@ export default {
     keptCopy: "Taken down · installed copy kept",
     update: "Update available",
     imported: "Imported build",
+    /** Developer mode's own build, played from its folder. */
+    customBuild: "Your own build · from its folder",
     installedByLink: "Installed · added by link",
     byLink: "Added by link",
     notMeasured: "Not measured yet",

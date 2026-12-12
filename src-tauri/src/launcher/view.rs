@@ -727,6 +727,8 @@ impl App {
         listed.extend(kept);
         // A build added from a folder on this PC shows as installed, as the actions see it.
         self.use_found_programs(&mut listed);
+        // Developer mode's own build, below Dev.
+        listed.extend(self.custom_build());
         let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
         // Vice Mods VI reads the installed builds from the launcher's list (vicemods.json).
         self.sync_vicemods_list_now_and_then();

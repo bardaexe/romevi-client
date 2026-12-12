@@ -1,0 +1,11 @@
+import { pickFolder } from "@/lib/api"
+import { run } from "@/lib/store"
+
+/** Developer mode's own build (src-tauri/src/romevi/channels.rs `CUSTOM`): a game client package on this PC, played from its folder. */
+export const CUSTOM_BUILD = "romevi://custom"
+
+/** Asks for the package folder and makes it the custom build; the launcher says what a wrong folder lacks. */
+export async function chooseCustomBuild(title: string) {
+  const path = await pickFolder(title)
+  if (path) await run({ type: "set_custom_build", path })
+}

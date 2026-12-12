@@ -1,4 +1,4 @@
-import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen } from "lucide-react"
+import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,7 @@ import { useShallow } from "zustand/react/shallow"
 import type { Project, SystemInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ProjectMenuItems } from "@/features/library/project-menu"
+import { CUSTOM_BUILD, chooseCustomBuild } from "@/features/library/custom-build"
 import { SettingsNav } from "@/features/settings/sections"
 import { Brand } from "./brand"
 import { BulkCard, PickBar, SelectionMenuItems, UpdateAll } from "./bulk"
@@ -168,6 +169,12 @@ export function Sidebar() {
                   />
                 </li>
               ))}
+              {/* Developer mode: the developer's own build goes below Dev, added from a package folder. */}
+              {s.id === "builds" && snap.settings.developer.on && !s.rows.some((p) => p.repo === CUSTOM_BUILD) && (
+                <li>
+                  <AddCustomBuild collapsed={collapsed} />
+                </li>
+              )}
             </Section>
           ))}
       </div>
@@ -291,6 +298,8 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
   } else if (p.listing.nuked) {
     line = t(p.installed ? "shell.row.keptCopy" : "shell.row.takenDown")
     tone = "text-warn"
+  } else if (p.repo === CUSTOM_BUILD) {
+    line = t("shell.row.customBuild")
   } else if (p.kind === "zip") {
     line = t("shell.row.imported")
   } else if (p.custom) {
@@ -425,6 +434,46 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
     </ContextMenuOn>
   )
 })
+
+/** Developer mode's placeholder below Dev: a row-shaped button that picks a package folder as the custom build. */
+function AddCustomBuild({ collapsed }: { collapsed: boolean }) {
+  const t = useT()
+  const label = t("shell.list.addCustom")
+  return (
+    <Tooltip label={label} side="right" disabled={!collapsed}>
+      <button
+        type="button"
+        data-row
+        tabIndex={-1}
+        dir={collapsed ? "ltr" : undefined}
+        aria-label={collapsed ? label : undefined}
+        onClick={() => void chooseCustomBuild(t("shell.list.pickCustom"))}
+        className={cn(
+          "group relative flex h-[52px] cursor-pointer items-center gap-[12px] pe-[20px] ps-(--edge) text-start outline-none",
+          collapsed ? "w-(--rail)" : "w-full",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute inset-y-[4px] transition-[width,background-color] duration-[250ms] ease-out group-hover:bg-fill-1 motion-reduce:transition-none",
+            "group-focus-visible:bg-fill-2 group-focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)]",
+            collapsed ? "left-[calc(var(--edge)-6px)] w-[44px] rounded-[14px]" : "start-[calc(var(--edge)-6px)] w-[calc(100%-var(--edge)-4px)] rounded-lg",
+          )}
+        />
+        {/* Dashed, where a build's avatar would be: a place to fill rather than a build. */}
+        <span className="relative grid size-[32px] shrink-0 place-items-center rounded-[7.7px] border border-dashed border-line-2 text-fg-3 transition-colors group-hover:border-fg-3 group-hover:text-fg-2">
+          <Plus className="size-4" />
+        </span>
+        {!collapsed && (
+          <span className="relative min-w-0 flex-1 animate-[fade-in_250ms_ease-out]">
+            <span className="block truncate text-body font-medium text-fg-2 group-hover:text-fg">{label}</span>
+            <span className="mt-[3px] block truncate text-[12px] leading-[16px] text-fg-4">{t("shell.list.addCustomLine")}</span>
+          </span>
+        )}
+      </button>
+    </Tooltip>
+  )
+}
 
 /** A project name that shows itself whole in a tooltip when the row cuts it short. */
 function Name({ text, className }: { text: string; className?: string }) {

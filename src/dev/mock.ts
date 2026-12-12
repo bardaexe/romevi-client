@@ -163,6 +163,8 @@ const state = {
   skipUpdateWarning: false,
   saveProtection: false,
   agentAccess: false,
+  // ?custom=1: Developer mode's own build (a package folder) is chosen.
+  customBuild: params.get("custom") === "1" ? "C:\\romevi\\romevi-client-artifacts\\package" : (null as string | null),
   developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
   // The agent runner: its switches, and a faked run (agentStart below).
   agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
@@ -262,6 +264,12 @@ function reshadeView(repo: string): ReshadeView | null {
     error: null,
     package_list: RESHADE_PACKAGES.map((p) => ({ ...p, installed: !!r?.packages.includes(p.name) })),
   }
+}
+
+/** Developer mode's own build, as the launcher lists it (launcher.rs custom_build_project). */
+function customBuild(folder: string): Project {
+  const p = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, played from ${folder}.` }, SAMPLE.length)
+  return { ...p, kind: "local", installed: true, update: null, listing: { ...p.listing, activity: null, nuked: null } }
 }
 
 function project(s: (typeof SAMPLE)[number], index: number): Project {
@@ -381,7 +389,14 @@ function snapshot(): Snapshot {
     languages: PACK_INFO,
     notice_accepted: state.notice,
     brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
-    list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "romevi://dev" || state.developer.on || state.agentAccess).map(project) },
+    list: {
+      status: "ready",
+      error: null,
+      items: [
+        ...SAMPLE.filter((p) => p.repo !== "romevi://dev" || state.developer.on || state.agentAccess).map(project),
+        ...(state.customBuild && (state.developer.on || state.agentAccess) ? [customBuild(state.customBuild)] : []),
+      ],
+    },
     custom: [],
     selected: state.selected,
     settings: {
@@ -871,6 +886,11 @@ async function act(a: Action): Promise<unknown> {
       state.bulk = { ...bulk, total: bulk.total - 1, waiting: bulk.waiting.filter((r) => r !== a.repo) }
       break
     }
+    case "set_custom_build":
+      state.customBuild = a.path
+      if (a.path) state.selected = "romevi://custom"
+      else if (state.selected === "romevi://custom") state.selected = SAMPLE[0]?.repo ?? null
+      break
     case "set_favorite":
       if (a.on) state.favorites.add(a.repo)
       else state.favorites.delete(a.repo)

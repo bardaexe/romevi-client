@@ -957,6 +957,7 @@ export type Action =
   | { type: "select"; repo: string | null }
   | { type: "refresh_projects" }
   | { type: "reset_personal_fps"; repo: string }
+  | { type: "set_custom_build"; path: string | null }
   | { type: "set_include_exact60_fps"; include: boolean }
   | { type: "set_share_sessions"; value: boolean }
   | { type: "bench_mine"; repo: string }

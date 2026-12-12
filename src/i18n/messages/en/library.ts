@@ -145,6 +145,8 @@ export default {
     count60Fps: "Count readings of exactly 60 FPS in your average",
     skip60Fps: "Leave readings of exactly 60 FPS out of your average",
     imported: "Imported build",
+    /** Where Developer mode's own build comes from. */
+    customBuild: "Your own build",
     addedByLink: "Added by link",
     verified: "Verified",
     openRepo: "Open repository",
@@ -157,6 +159,9 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     devRun: "Run in console",
+    /** Developer mode's own build: pick its package folder again, or take it off the list (the folder stays). */
+    customFolder: "Choose another folder…",
+    customRemove: "Remove from the list",
     checkUpdates: "Check for updates",
     warm: "Warm up shaders",
     openOwnLauncher: "Open {name}",

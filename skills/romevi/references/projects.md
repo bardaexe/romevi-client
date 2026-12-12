@@ -1,5 +1,15 @@
 # Projects
 
+## ROME VI's builds
+
+The library lists ROME VI's channels as `romevi://release`, `romevi://beta`, `romevi://alpha` and,
+in Developer mode, `romevi://dev`: each installs its newest game client package from the portal.
+Developer mode also lists `romevi://custom`, the developer's own package folder (Builds › Add your
+own build; docs/DEVELOPER.md › Your own build), played where it is. To test a game client or
+framework change without a release: `romevi-client-artifacts\scripts\package-local.ps1` builds
+the package into its `package\` folder, then Play the custom build. Never write to that folder's
+program files from the launcher; rebuild with the script instead.
+
 ## VIctory-NVIDIA and its forks
 
 A family of VIctory builds for Windows with Direct3D 12 and NVIDIA RTX features.

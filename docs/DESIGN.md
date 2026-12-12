@@ -55,6 +55,12 @@ hairline only (`border-e border-line`), as in the portal, so the page stays the 
   tiles. Search folded: a 60 px block, `pt-[16px]`, 44 px tile, icon 20 px `strokeWidth={1.75}`.
   Fold button: 44 px tile `rounded-[14px]`, `-m-[6px]` so it keeps a 32 px slot, icon 24 px
   `strokeWidth={1.5}`. Folded rows show their name in a tooltip on the right.
+- Developer mode adds a placeholder under Dev (`builds-devmode` shot): **Add your own build**, a
+  row-shaped button with the project row's tile, height and spacing, where the avatar is a 32 px
+  dashed square (`border-dashed border-line-2`, `Plus` 16 px, `text-fg-3`), the name in `text-fg-2`
+  and the line in `text-fg-4`. It picks a package folder; the build then lists as **Custom build**
+  ("Your own build · from its folder", `builds-custom` shot), and the placeholder goes. The
+  build's menus add "Choose another folder…" and "Remove from the list" at the top.
 - Row tags: the outlined `UPDATE` / `DOWN` tag is `h-[18px] rounded-[4px] border text-[9px]
   font-bold tracking-[0.1em]` in `warn` / `bad`. The personal fps chip is `rounded-md bg-fill-2
   text-[11px]`.

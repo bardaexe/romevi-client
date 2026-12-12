@@ -13,6 +13,7 @@ import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ActionNote, PrimaryAction } from "./primary-action"
 import { ProjectMenuItems } from "./project-menu"
+import { CUSTOM_BUILD } from "./custom-build"
 
 /**
  * The summary's first sentence, whole, or nothing: never cut mid-word. Too
@@ -33,7 +34,7 @@ export function Hero({ project: p }: { project: Project }) {
   const backgrounds = useStore((s) => s.snap!.backgrounds)
   const alias = useAlias()(p)
   const playing = useStore((s) => s.snap!.job.running && s.snap!.job.stage_kind === "playing")
-  const source = p.kind === "zip" ? t("library.hero.imported") : p.custom ? t("library.hero.addedByLink") : "VIPortLive"
+  const source = p.repo === CUSTOM_BUILD ? t("library.hero.customBuild") : p.kind === "zip" ? t("library.hero.imported") : p.custom ? t("library.hero.addedByLink") : "VIPortLive"
   const lead = screenshot ? null : leadSentence(p.summary)
   return (
     <section className="relative isolate shrink-0" style={{ minHeight: "clamp(360px, 50vh, 520px)" }}>

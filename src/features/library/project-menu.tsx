@@ -1,10 +1,11 @@
-import { Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
+import { Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
 import { toast } from "sonner"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { useT } from "@/i18n"
 import { copyText } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { CUSTOM_BUILD, chooseCustomBuild } from "./custom-build"
 import { askUpdate } from "./update-button"
 
 /**
@@ -22,6 +23,17 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
   const building = jobRunning || !!p.build_job?.running
   return (
     <>
+      {p.repo === CUSTOM_BUILD && (
+        <>
+          <MenuItem onSelect={() => void chooseCustomBuild(t("shell.list.pickCustom"))}>
+            <FolderSync /> {t("library.menu.customFolder")}
+          </MenuItem>
+          <MenuItem onSelect={() => void run({ type: "set_custom_build", path: null })}>
+            <X /> {t("library.menu.customRemove")}
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       {withUpdate && p.installed && p.update && (
         <MenuItem disabled={building} onSelect={() => askUpdate(p.repo)}>
           <RefreshCw /> {t("library.action.update")}

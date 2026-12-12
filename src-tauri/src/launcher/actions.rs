@@ -87,6 +87,11 @@ pub(crate) enum Action {
     },
     /// Play on open is done with: its countdown was cancelled, or the game was started.
     CancelAutoplay,
+    /// Developer mode's own build: the game client package folder to play (romevi::channels::CUSTOM),
+    /// or none to take it off the list. The folder itself is left as it is.
+    SetCustomBuild {
+        path: Option<String>,
+    },
     /// Adds a project to the favourites, or takes it off.
     SetFavorite {
         repo: String,
@@ -850,6 +855,29 @@ impl App {
             }
             Action::CancelAutoplay => {
                 self.autoplay = super::autoplay::Autoplay::Off;
+                Value::Null
+            }
+            Action::SetCustomBuild { path } => {
+                let custom = crate::romevi::channels::CUSTOM;
+                match path {
+                    Some(path) => {
+                        if !self.saved.developer() {
+                            return Err(msg_str!("Turn on Developer mode first.").into());
+                        }
+                        let dir = crate::romevi::channels::custom_package_at(Path::new(&path))?;
+                        self.saved.custom_build = Some(dir.display().to_string());
+                        self.saved.selected = Some(custom.to_owned());
+                    }
+                    None => {
+                        self.saved.custom_build = None;
+                        if self.saved.selected.as_deref() == Some(custom) {
+                            self.saved.selected = None;
+                        }
+                    }
+                }
+                // The window's short-lived answer from disk is stale now.
+                self.installed_cache.lock().unwrap().remove(custom);
+                let _ = self.custom_build();
                 Value::Null
             }
             Action::SetFavorite { repo, on } => {
@@ -2625,9 +2653,11 @@ impl App {
             return Ok(p);
         }
         let developer = self.saved.developer();
+        // Developer mode's own build is one of them, once chosen.
         let installed: Vec<(String, Option<u64>)> = crate::romevi::channels::listed(developer)
             .into_iter()
             .map(crate::romevi::channels::repo)
+            .chain(self.custom_build().map(|p| p.repo))
             .filter(|repo| project_installed(repo))
             .map(|repo| {
                 let ran = super::autoplay::last_run(&repo);

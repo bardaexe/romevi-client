@@ -3,7 +3,9 @@
 //! installs its channel's newest game client from the portal ([`super::client`]).
 
 use super::feed::Channel;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 /// A channel's id in the library, where other launchers had a repo.
 pub(crate) const SCHEME: &str = "romevi://";
@@ -34,6 +36,65 @@ pub(crate) const NEEDS_ROLE: &str =
 
 pub(crate) fn repo(channel: Channel) -> String {
     format!("{SCHEME}{}", channel.id())
+}
+
+/// Developer mode's own build: a game client package on this PC (as a channel's, `bin\launch.ps1`
+/// starting `bin\larp-multiplayer.exe` with `framework\romevi-client.dll`), played from its folder.
+/// Nothing is installed, updated or shared for it; it is listed below Dev.
+pub(crate) const CUSTOM: &str = "romevi://custom";
+
+/// The custom build's package folder, as the saved settings have it while Developer mode is on.
+static CUSTOM_PACKAGE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub(crate) fn is_custom(repo: &str) -> bool {
+    repo == CUSTOM
+}
+
+pub(crate) fn set_custom_package(dir: Option<PathBuf>) {
+    *CUSTOM_PACKAGE.lock().unwrap() = dir;
+}
+
+/// The custom build's package folder, while it still holds a package.
+pub(crate) fn custom_package() -> Option<PathBuf> {
+    CUSTOM_PACKAGE
+        .lock()
+        .unwrap()
+        .clone()
+        .filter(|dir| missing_from_package(dir).is_none())
+}
+
+/// What a package folder lacks to be played: the first file missing, or None.
+fn missing_from_package(dir: &Path) -> Option<&'static str> {
+    [
+        "bin/launch.ps1",
+        "bin/larp-multiplayer.exe",
+        "framework/romevi-client.dll",
+    ]
+    .into_iter()
+    .find(|file| !dir.join(file).is_file())
+}
+
+/// The package a folder the developer picked is: the folder itself, or the one above it when
+/// they picked its `bin`. An error says what is missing.
+pub(crate) fn custom_package_at(picked: &Path) -> Result<PathBuf, String> {
+    let dir = if picked
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("bin"))
+        && missing_from_package(picked).is_some()
+    {
+        picked.parent().unwrap_or(picked)
+    } else {
+        picked
+    };
+    match missing_from_package(dir) {
+        None => Ok(dir.to_path_buf()),
+        Some(file) => {
+            let file = file.replace('/', std::path::MAIN_SEPARATOR_STR);
+            Err(msg!(
+                "That folder is not a game client package: it has no {file}. Pick the folder that holds bin and framework (romevi-client-artifacts: scripts\\package-local.ps1 makes one)."
+            ))
+        }
+    }
 }
 
 /// The channel a library entry is, if it is one.
@@ -85,6 +146,34 @@ pub(crate) fn status(channel: Channel) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_custom_build_is_a_whole_package_picked_by_its_folder_or_its_bin() {
+        let root = std::env::temp_dir().join(format!("rv-custom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::create_dir_all(root.join("framework")).unwrap();
+        std::fs::write(root.join("bin/launch.ps1"), "").unwrap();
+        std::fs::write(root.join("bin/larp-multiplayer.exe"), b"MZ").unwrap();
+        // No framework DLL: not a package, and the error names what is missing.
+        let error = custom_package_at(&root).unwrap_err();
+        assert!(error.contains("romevi-client.dll"), "{error}");
+        std::fs::write(root.join("framework/romevi-client.dll"), b"MZ").unwrap();
+        assert_eq!(custom_package_at(&root).unwrap(), root);
+        assert_eq!(custom_package_at(&root.join("bin")).unwrap(), root);
+        assert!(custom_package_at(&root.join("framework")).is_err());
+        set_custom_package(Some(root.clone()));
+        assert_eq!(custom_package(), Some(root.clone()));
+        std::fs::remove_file(root.join("bin/larp-multiplayer.exe")).unwrap();
+        assert_eq!(
+            custom_package(),
+            None,
+            "a package that lost its program is gone"
+        );
+        set_custom_package(None);
+        assert!(is_custom(CUSTOM) && of(CUSTOM).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn dev_is_listed_only_for_developers() {

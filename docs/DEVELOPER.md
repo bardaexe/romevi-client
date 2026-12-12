@@ -72,7 +72,19 @@ their own installers; and agents you connect act on this PC, can be wrong, and w
 change is your responsibility.
 
 With Developer mode on, the launcher writes the agent kit, shows the settings below, and adds
-**Run in console** to each installed project's menu. Turning Developer mode off also turns
+**Run in console** to each installed project's menu.
+
+### Your own build
+
+Under Dev, **Add your own build** picks a game client package on this PC: a folder with
+`bin\launch.ps1`, `bin\larp-multiplayer.exe` and `framework\romevi-client.dll`, as a channel's
+ZIP holds (choosing its `bin` works too). It lists as **Custom build** and plays like a channel
+build (choose a server and Join; its game settings are in the folder's `preferences\`), but from
+the folder where it is: nothing is downloaded, installed, updated or uninstalled, and its sessions
+are kept on this PC only, never shared. Build again, press Play again. `romevi-client-artifacts`'
+`scripts\package-local.ps1` builds such a folder (`package\`) from your checkouts of it and
+romevi-server. The build's menu has **Choose another folder…** and **Remove from the list** (the
+folder stays). It is listed only while Developer mode is on; the folder is remembered. Turning Developer mode off also turns
 agent access off. Agent access saved from before Developer mode existed counts as Developer
 mode on.
 
