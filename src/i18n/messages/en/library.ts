@@ -157,8 +157,6 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     devRun: "Run in console",
-    watch: "Watch",
-    unwatch: "Stop watching",
     checkUpdates: "Check for updates",
     warm: "Warm up shaders",
     openOwnLauncher: "Open {name}",

@@ -328,8 +328,6 @@ export interface Project {
   verified: boolean
   /** The player marked it as a favourite. */
   favorite: boolean
-  /** The player watches it. */
-  watched: boolean
   summary: string
   /** What works, from the tracker. */
   highlights: string[]
@@ -973,7 +971,6 @@ export type Action =
   | { type: "install"; repo: string }
   | { type: "later"; repo: string; remote: string }
   | { type: "set_favorite"; repo: string; on: boolean }
-  | { type: "set_watched"; repo: string; on: boolean }
   | { type: "start_bulk"; kind: BulkKind; repos: string[] }
   | { type: "stop_bulk" }
   | { type: "move_queued"; repo: string; up: boolean }

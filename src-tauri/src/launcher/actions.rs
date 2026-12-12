@@ -92,11 +92,6 @@ pub(crate) enum Action {
         repo: String,
         on: bool,
     },
-    /// Adds a project to the watched ones, or takes it off.
-    SetWatched {
-        repo: String,
-        on: bool,
-    },
     /// The first step of Play: answers what to ask before the game starts.
     Play {
         repo: String,
@@ -862,11 +857,6 @@ impl App {
                 mark(&mut self.saved.favorites, &repo, on);
                 Value::Null
             }
-            Action::SetWatched { repo, on } => {
-                self.project(&repo)?;
-                mark(&mut self.saved.watched, &repo, on);
-                Value::Null
-            }
             Action::ServerInfo { id } => {
                 let server = crate::romevi::servers::by_id(&id)?;
                 serde_json::to_value(server).map_err(|error| error.to_string())?
@@ -1427,7 +1417,6 @@ impl App {
                 );
                 self.saved.custom.retain(|q| q.repo != repo);
                 mark(&mut self.saved.favorites, &repo, false);
-                mark(&mut self.saved.watched, &repo, false);
                 if self.saved.selected.as_deref() == Some(repo.as_str()) {
                     self.saved.selected = None;
                 }

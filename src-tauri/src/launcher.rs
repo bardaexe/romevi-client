@@ -217,10 +217,6 @@ pub(crate) struct Saved {
     /// Favourite projects, by `project_key`: a group at the top of the sidebar.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     favorites: Vec<String>,
-    /// Projects the player watches (to install later, say), by `project_key`: a group
-    /// under the favourites.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    watched: Vec<String>,
     custom: Vec<Project>,
     /// Installed projects as the list last had them, kept after VIPortLive drops or takes them down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1399,7 +1395,7 @@ pub(crate) fn valid_branch(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
 }
 
-/// Adds `repo` to a list of projects (favourites, watched) or takes it off; adding twice keeps one.
+/// Adds `repo` to a list of projects (the favourites) or takes it off; adding twice keeps one.
 fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
     let key = project_key(repo);
     list.retain(|marked| *marked != key);
@@ -1418,10 +1414,12 @@ fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
     mark(&mut favorites, "OWNER/build", false);
     mark(&mut favorites, "owner/unknown", false);
     assert_eq!(favorites, ["https://example.com/A.git"]);
-    // Settings written before favourites and watched existed still load, and an
-    // empty list is not written.
+    // Settings written before favourites existed still load, and an empty list is not
+    // written. Those that list watched projects (no longer a feature) load too.
     let saved: Saved = serde_json::from_str("{}").unwrap();
-    assert!(saved.favorites.is_empty() && saved.watched.is_empty());
+    assert!(saved.favorites.is_empty());
+    let old: Saved = serde_json::from_str(r#"{"watched":["owner/build"]}"#).unwrap();
+    assert!(old.favorites.is_empty());
     // Settings written before the quit hotkey existed have it on, as Alt+F4.
     assert_eq!(saved.quit_hotkey.to_string(), "Alt+F4");
     let json = serde_json::to_string(&saved).unwrap();

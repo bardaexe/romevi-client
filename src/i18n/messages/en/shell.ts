@@ -69,8 +69,6 @@ export default {
       warm: "Warm up shaders ({count})",
       uninstall: "Uninstall selected ({count})",
     },
-    watchAll: "Watch all",
-    unwatchAll: "Stop watching all",
     running: {
       install: "Installing {at} of {total}",
       update: "Updating {at} of {total}",

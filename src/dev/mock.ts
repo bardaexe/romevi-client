@@ -153,7 +153,6 @@ const state = {
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
-  watched: new Set<string>(params.get("watched")?.split(",")),
   bulk: (params.get("queue")
     ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[0]?.repo ?? null, failed: [] }
     : null) as Snapshot["bulk"],
@@ -272,7 +271,6 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
   return {
     ...s,
     favorite: state.favorites.has(s.repo),
-    watched: state.watched.has(s.repo),
     personal_fps: installed && !state.resetPersonalFps.has(s.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
     build_job: null,
@@ -876,10 +874,6 @@ async function act(a: Action): Promise<unknown> {
     case "set_favorite":
       if (a.on) state.favorites.add(a.repo)
       else state.favorites.delete(a.repo)
-      break
-    case "set_watched":
-      if (a.on) state.watched.add(a.repo)
-      else state.watched.delete(a.repo)
       break
     case "play":
       // A build with a Vice Mods VI preset while signed out: the sign-in step.

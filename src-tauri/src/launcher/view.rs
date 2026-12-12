@@ -200,8 +200,6 @@ pub(crate) struct ProjectView {
     verified: bool,
     /// The player marked it as a favourite.
     favorite: bool,
-    /// The player watches it.
-    watched: bool,
     summary: String,
     /// What works, from the tracker.
     highlights: Vec<String>,
@@ -1072,7 +1070,6 @@ impl App {
             render: p.render,
             verified: p.verified,
             favorite: self.saved.favorites.contains(&key),
-            watched: self.saved.watched.contains(&key),
             summary: p.summary.clone(),
             highlights: p.highlights.clone(),
             blockers: p.blockers.clone(),
