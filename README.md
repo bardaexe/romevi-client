@@ -90,6 +90,10 @@ upstream launcher shipped are in [languages/](languages/).
 Needs Node.js 22, pnpm 10 and Rust stable (on Windows the MSVC toolchain). The UI also runs
 in a plain browser with a mock backend during development.
 
+On Windows, if Rust's default is the GNU toolchain (`rustup show` says `windows-gnu`), the
+build fails in `tauri-winres` (`windres: preprocessing failed`, worse in a folder with a space).
+Use MSVC for this folder only: `rustup override set stable-x86_64-pc-windows-msvc`.
+
 ```sh
 pnpm install
 pnpm tauri dev     # run with hot reload
