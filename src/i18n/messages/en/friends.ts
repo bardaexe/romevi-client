@@ -24,6 +24,7 @@ export default {
   playing: "Playing",
   playingLabel: "Playing now",
   notPlaying: "Not playing",
+  online: "Online",
   privateServer: "On a private server",
   join: "Join {server}",
   sentLabel: "Sent",

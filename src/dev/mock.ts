@@ -1274,9 +1274,9 @@ function mockServers(query: string, offset: number): ServerPage {
 /** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */
 let mockFriendList: Friends = {
   friends: [
-    { id: "f1", username: "ana", nickname: "Ana", avatar_url: null, playing: true, server: { id: "1", name: "Vice Roleplay", icon_url: null } },
-    { id: "f2", username: "marco", nickname: "Marco", avatar_url: null, playing: true, server: null },
-    { id: "f3", username: "jules", nickname: "Jules", avatar_url: null, playing: false, server: null },
+    { id: "f1", username: "ana", nickname: "Ana", avatar_url: null, online: true, playing: true, server: { id: "1", name: "Vice Roleplay", icon_url: null } },
+    { id: "f2", username: "marco", nickname: "Marco", avatar_url: null, online: true, playing: true, server: null },
+    { id: "f3", username: "jules", nickname: "Jules", avatar_url: null, online: true, playing: false, server: null },
   ],
   incoming: [{ id: "f4", username: "kai", nickname: "Kai", avatar_url: null }],
   outgoing: [{ id: "f5", username: "rin", nickname: "Rin", avatar_url: null }],
@@ -1319,7 +1319,7 @@ export const mockBackend = {
     const asked = mockFriendList.incoming.find((p) => p.username === name)
     if (asked) {
       mockDropPerson(asked.id)
-      mockFriendList.friends.push({ ...asked, playing: false, server: null })
+      mockFriendList.friends.push({ ...asked, online: false, playing: false, server: null })
       return "friends"
     }
     mockFriendList.outgoing.push({ id: `new-${name}`, username: name, nickname: name, avatar_url: null })
@@ -1328,7 +1328,7 @@ export const mockBackend = {
   friendsAccept: async (id: string): Promise<void> => {
     const person = mockFriendList.incoming.find((p) => p.id === id)
     mockDropPerson(id)
-    if (person) mockFriendList.friends.push({ ...person, playing: false, server: null })
+    if (person) mockFriendList.friends.push({ ...person, online: false, playing: false, server: null })
   },
   friendsRemove: async (id: string): Promise<void> => mockDropPerson(id),
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.

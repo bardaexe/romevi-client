@@ -398,8 +398,10 @@ focus; mock `?friends=none` or `?friends=down`.
 - Rows are the sidebar's project row: `h-[52px]`, 32 px avatar (its initial when none), name in
   `text-body font-semibold`, a 12/16 line under it. Sections with group labels and counts:
   Requests (accept in `ok`, decline), Playing (the server's 14 px icon and name, opening its page,
-  and a Join button; "On a private server" for an unlisted one), Not playing (dimmed), Sent
-  (cancel). A friend's `…` menu removes them, after a confirm dialog.
+  and a Join button; "On a private server" for an unlisted one), Not playing (online ones first,
+  reading "Online"; offline ones dimmed), Sent (cancel). Online friends (playing, or the portal or
+  launcher open in the last three minutes) carry an 11 px `bg-ok` dot with a `ring-page` ring on
+  the avatar's bottom-end corner. A friend's `…` menu removes them, after a confirm dialog.
 - Signed out: an icon, "See where your friends play", one line and *Sign in* (primary `sm`).
 
 ![Friends signed out](design/screens/friends-signedout-windows.png)

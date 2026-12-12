@@ -1333,6 +1333,8 @@ export interface FriendPerson {
 
 /** A friend, and the listed server they play on (romevi/friends.rs `Friend`). */
 export interface Friend extends FriendPerson {
+  /** Has the portal or the launcher open, or plays. */
+  online: boolean
   playing: boolean
   server: { id: string; name: string; icon_url: string | null } | null
 }

@@ -37,11 +37,15 @@ function Label({ children, count }: { children: ReactNode; count?: number }) {
 }
 
 /** One person: the sidebar's row, with actions at its end. */
-function Row({ person, below, actions, dim }: { person: FriendPerson; below?: ReactNode; actions?: ReactNode; dim?: boolean }) {
+function Row({ person, below, actions, dim, online }: { person: FriendPerson; below?: ReactNode; actions?: ReactNode; dim?: boolean; online?: boolean }) {
+  const t = useT()
   return (
     <li className="group/row relative flex h-[52px] items-center gap-3 ps-4 pe-[14px]">
       <span aria-hidden className="absolute inset-y-[4px] start-[10px] end-[10px] rounded-lg transition-colors duration-150 group-focus-within/row:bg-fill-1 group-hover/row:bg-fill-1" />
-      <Avatar name={person.nickname} url={person.avatar_url} className={cn("relative ms-[2px]", dim && "opacity-60")} />
+      <span className="relative ms-[2px] shrink-0">
+        <Avatar name={person.nickname} url={person.avatar_url} className={cn(dim && "opacity-60")} />
+        {online && <span role="img" aria-label={t("friends.online")} className="absolute -end-[3px] -bottom-[3px] size-[11px] rounded-full bg-ok ring-[2.5px] ring-page" />}
+      </span>
       <span className="relative min-w-0 flex-1">
         <span className={cn("block truncate text-body font-semibold", dim ? "text-fg-2" : "text-fg")}>{person.nickname}</span>
         <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
@@ -133,7 +137,8 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
   const everyone = all ? all.friends.length + all.incoming.length + all.outgoing.length : 0
   const found = data ? data.friends.length + data.incoming.length + data.outgoing.length : 0
   const playing = data?.friends.filter((f) => f.playing) ?? []
-  const resting = data?.friends.filter((f) => !f.playing) ?? []
+  // Online first; the portal's order (by name) within each.
+  const resting = (data?.friends.filter((f) => !f.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online))
 
   const friendMenu = (f: Friend) => (
     <Menu>
@@ -304,6 +309,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
                         <Row
                           key={f.id}
                           person={f}
+                          online
                           below={<Where friend={f} />}
                           actions={
                             <>
@@ -322,7 +328,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
                     <Label count={resting.length}>{playing.length ? t("friends.notPlaying") : t("friends.title")}</Label>
                     <ul>
                       {resting.map((f) => (
-                        <Row key={f.id} person={f} dim actions={friendMenu(f)} />
+                        <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? t("friends.online") : undefined} actions={friendMenu(f)} />
                       ))}
                     </ul>
                   </section>

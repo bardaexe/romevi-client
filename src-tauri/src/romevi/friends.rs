@@ -32,6 +32,9 @@ pub struct Playing {
 pub struct Friend {
     #[serde(flatten)]
     pub person: Person,
+    /// Has the portal or the launcher open, or plays (the portal's `online`).
+    #[serde(default)]
+    pub online: bool,
     /// On a server now.
     #[serde(default)]
     pub playing: bool,
@@ -200,7 +203,7 @@ mod tests {
     #[test]
     fn the_portal_list_parses_with_absolute_pictures() {
         let list: Friends = serde_json::from_str(
-            r#"{"friends":[{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","username":"ana","nickname":"Ana","avatar_url":"/api/v1/public/avatars/u/t","playing":true,"server":{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ac","name":"Vice","icon_url":"/api/v1/public/servers/s/pictures/icon/t"}},{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ad","username":"bo","nickname":"Bo","avatar_url":null,"playing":false,"server":null}],"incoming":[{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ae","username":"cy","nickname":"Cy","avatar_url":null}],"outgoing":[],"blocked":[]}"#,
+            r#"{"friends":[{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","username":"ana","nickname":"Ana","avatar_url":"/api/v1/public/avatars/u/t","online":true,"playing":true,"server":{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ac","name":"Vice","icon_url":"/api/v1/public/servers/s/pictures/icon/t"}},{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ad","username":"bo","nickname":"Bo","avatar_url":null,"playing":false,"server":null}],"incoming":[{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ae","username":"cy","nickname":"Cy","avatar_url":null}],"outgoing":[],"blocked":[]}"#,
         )
         .unwrap();
         let list = list.absolute("https://portal.romevi.net");
@@ -214,6 +217,7 @@ mod tests {
             ana.server.as_ref().and_then(|s| s.icon_url.as_deref()),
             Some("https://portal.romevi.net/api/v1/public/servers/s/pictures/icon/t")
         );
+        assert!(list.friends[0].online && !list.friends[1].online);
         assert!(!list.friends[1].playing && list.friends[1].server.is_none());
         assert_eq!(list.incoming[0].username, "cy");
         // The window gets the person's fields flat, as the portal sends them.
