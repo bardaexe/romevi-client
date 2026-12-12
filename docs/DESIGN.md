@@ -425,7 +425,8 @@ stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/f
 
 `src/features/settings/settings-view.tsx` draws one section at a time as flat rows; the sidebar
 chooses which (see above). Section title in `font-display text-section`, groups `space-y-10`.
-Changing section scrolls the pane to the top.
+Changing section scrolls the pane to the top. General › Privacy ends with "Show what I'm playing
+on Discord" (on by default, `src-tauri/src/discord.rs`).
 
 ![Settings, General](design/screens/settings-general-windows.png)
 ![Settings, General, macOS](design/screens/settings-general-macos.png)

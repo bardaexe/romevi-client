@@ -292,9 +292,11 @@ pub(crate) struct Saved {
     /// by default; the CLI and the agent tools refuse while it is off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     harness_on: bool,
-    /// Discord shows what the player is doing in the launcher (discord.rs). Off by default.
+    /// Discord does not show what the player is doing (discord.rs): its setting turned off. On
+    /// by default, so the saved value is the "off" (`discord_presence`, off by default, was never
+    /// shown before ROME VI had an application, and is no longer read).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) discord_presence: bool,
+    pub(crate) discord_off: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -1249,9 +1251,15 @@ pub(crate) struct App {
 pub(crate) struct OnlineServer {
     /// `host:port`.
     pub address: String,
+    /// The portal's id for it (a UUID), for its page.
+    pub id: String,
     /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits.
     pub world: String,
     pub name: String,
+    /// What the server list said when Join was pressed (Discord shows them until the server's
+    /// own answers come).
+    pub players: u32,
+    pub max_players: u32,
 }
 
 #[derive(Default)]
@@ -10009,6 +10017,17 @@ fn play_channel(
     job.lock().unwrap().last_log.clear();
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, p, pid);
+        // Discord: the server rather than the build (the lease's answers keep it current).
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        crate::discord::on_server(
+            &server.id,
+            &server.name,
+            server.players,
+            server.max_players,
+            since,
+        );
         if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
             job.lock()
                 .unwrap()

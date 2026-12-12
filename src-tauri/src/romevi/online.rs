@@ -280,6 +280,10 @@ fn sign_in_with(
     }
 }
 
+/// Who hears a lease's answers (romevi-server sends `players`, `capacity` and the server's own
+/// Discord `presence` in them); none when the lease ended.
+type Heard = Box<dyn Fn(Option<&Value>) + Send>;
+
 /// The server's launcher lease, kept alive on its own thread until dropped (then closed).
 pub(crate) struct Lease {
     pub token: String,
@@ -289,16 +293,28 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
-    /// Opens the lease, signed in with the server's `ticket`.
+    /// Opens the lease, signed in with the server's `ticket`. Its answers (the player count, the
+    /// server's own presence) go to Discord (discord.rs).
     pub(crate) fn open(
         address: SocketAddr,
         server_key: &str,
         ticket: &str,
     ) -> Result<Self, String> {
-        Self::open_with(Sealed::new(server_key, LEASE_INFO)?, address, ticket)
+        Self::open_with(
+            Sealed::new(server_key, LEASE_INFO)?,
+            address,
+            ticket,
+            Box::new(crate::discord::server_said),
+        )
     }
 
-    fn open_with(sealed: Sealed, address: SocketAddr, ticket: &str) -> Result<Self, String> {
+    /// As [`Lease::open`], with `heard` told each answer, and none when the lease ends.
+    fn open_with(
+        sealed: Sealed,
+        address: SocketAddr,
+        ticket: &str,
+        heard: Heard,
+    ) -> Result<Self, String> {
         let mut stream = connect(address)?;
         // Every player is a `guest`: servers before the free-roam-only release still read
         // the role.
@@ -312,6 +328,7 @@ impl Lease {
             .filter(|t| !t.is_empty())
             .ok_or_else(|| msg_str!("The server did not answer.").to_string())?
             .to_owned();
+        heard(Some(&reply));
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -330,11 +347,16 @@ impl Lease {
                         waited = Duration::ZERO;
                         sequence += 1;
                         let ping = json!({ "op": "ping", "sequence": sequence });
-                        if lease_call(&sealed, &mut stream, &ping).is_err() {
-                            lost.store(true, Ordering::Release);
-                            return;
+                        match lease_call(&sealed, &mut stream, &ping) {
+                            Ok(reply) => heard(Some(&reply)),
+                            Err(_) => {
+                                lost.store(true, Ordering::Release);
+                                heard(None);
+                                return;
+                            }
                         }
                     }
+                    heard(None);
                     let _ = lease_call(&sealed, &mut stream, &json!({ "op": "close" }));
                 })
                 .map_err(|e| e.to_string())?
@@ -783,7 +805,8 @@ mod tests {
                                             json!({ "lease": "l1.lease", "ttl_ms": 8000, "protocol": 10 })
                                         }
                                         Some("ping") => {
-                                            json!({ "sequence": request["sequence"], "ttl_ms": 8000 })
+                                            json!({ "sequence": request["sequence"], "ttl_ms": 8000,
+                                                "players": 2, "capacity": 8, "presence": { "state": "Downtown" } })
                                         }
                                         _ => json!({ "closed": true }),
                                     };
@@ -849,11 +872,32 @@ mod tests {
         assert!(sign_in(server.address, &server.key_hex, "someone-elses")
             .unwrap_err()
             .contains("could not check"));
-        let lease = Lease::open(server.address, &server.key_hex, &signed.ticket).unwrap();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let lease = {
+            let heard = heard.clone();
+            Lease::open_with(
+                Sealed::new(&server.key_hex, LEASE_INFO).unwrap(),
+                server.address,
+                &signed.ticket,
+                Box::new(move |reply| heard.lock().unwrap().push(reply.cloned())),
+            )
+            .unwrap()
+        };
         assert_eq!(lease.token, "l1.lease");
         std::thread::sleep(LEASE_PING + Duration::from_millis(500));
         assert!(!lease.lost(), "the lease was renewed");
         drop(lease);
+        // The open answer, a ping's answer with the server's presence, then the end.
+        let heard = heard.lock().unwrap();
+        assert_eq!(heard.len(), 3, "{heard:?}");
+        assert_eq!(heard[0].as_ref().unwrap()["lease"], "l1.lease");
+        let ping = heard[1].as_ref().unwrap();
+        assert_eq!(
+            (ping["players"].as_u64(), ping["capacity"].as_u64()),
+            (Some(2), Some(8))
+        );
+        assert_eq!(ping["presence"]["state"], "Downtown");
+        assert!(heard[2].is_none());
     }
 
     /// The game's side of the pipe, as romevi-client's launcher.rs speaks it.
@@ -873,7 +917,13 @@ mod tests {
             &address,
             Box::new(move |addr| {
                 let signed = sign_in(addr, &key_hex, "portal-ticket")?;
-                let lease = Lease::open(addr, &key_hex, &signed.ticket)?;
+                // Not Lease::open: the shared Discord state stays out of this test.
+                let lease = Lease::open_with(
+                    Sealed::new(&key_hex, LEASE_INFO)?,
+                    addr,
+                    &signed.ticket,
+                    Box::new(|_| {}),
+                )?;
                 Ok((signed, Some(lease)))
             }),
         )

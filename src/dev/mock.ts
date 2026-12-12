@@ -6,7 +6,6 @@
 // ?builds=none: no installed builds (with ?offline, their drive unplugged), as the Mods tab's setup panel shows it.
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
-// ?discord=1: a build with a Discord application ID, so Settings › General shows the Discord row.
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 
 import { isLocale, matchLocale } from "@/i18n/locales"
@@ -170,7 +169,7 @@ const state = {
   harnessOn: false,
   harnessVerdicts: MOCK_HARNESS_VERDICTS,
   neverAskShare: false,
-  discordPresence: false,
+  discordPresence: true,
   ingameBar: false,
   quitHotkey: "Alt+F4",
   controllerKeysOn: false,
@@ -380,7 +379,7 @@ function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, discord: params.get("discord") === "1", portal: "https://portal.romevi.net" },
+    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
     list: { status: "ready", error: null, items: SAMPLE.filter((p) => p.repo !== "romevi://dev" || state.developer.on || state.agentAccess).map(project) },
     custom: [],
     selected: state.selected,

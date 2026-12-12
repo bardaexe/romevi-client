@@ -105,7 +105,7 @@ export default {
     screenshot: "Screenshot mode",
     screenshotHint: "Shows example names and hides paths, notes and logs, for sharing pictures of the launcher.",
     discord: "Show what I'm playing on Discord",
-    discordHint: "Your Discord profile shows that the launcher is open, or the build you're playing and for how long. A build you added yourself shows as a custom build. Only the Discord app on this PC is told.",
+    discordHint: "Your Discord profile shows that the launcher is open, or the server you play on, how many play there and for how long. A server may add its own text, pictures and links. Only the Discord app on this PC is told.",
     othersHidden: "The other settings are hidden in Screenshot mode.",
   },
   gameFiles: {

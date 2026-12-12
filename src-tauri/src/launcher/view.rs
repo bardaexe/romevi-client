@@ -54,8 +54,6 @@ struct BrandView {
     /// "windows", "macos" or the system's own name: the UI follows it for
     /// labels, shortcuts and window chrome.
     platform: &'static str,
-    /// The build has a Discord application ID: the Discord setting shows.
-    discord: bool,
     /// The ROME VI portal's address (accounts, the server list, the benchmark).
     portal: String,
 }
@@ -759,7 +757,6 @@ impl App {
                 support_label: brand::SUPPORT_LABEL,
                 source: brand::SOURCE_URL,
                 platform: std::env::consts::OS,
-                discord: crate::discord::available(),
                 portal: brand::portal_url(),
             },
             list: ListView {
@@ -810,7 +807,7 @@ impl App {
                 agent_access: self.saved.agent_access,
                 developer: self.developer_view(),
                 never_ask_share: self.saved.never_ask_share,
-                discord_presence: self.saved.discord_presence,
+                discord_presence: !self.saved.discord_off,
                 controller_keys: controller_keys_view(&self.saved),
                 mods: mods_view(),
                 ps_pads: PsPadsView {

@@ -411,7 +411,7 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings_store::load());
-            discord::configure(app.saved.discord_presence);
+            discord::configure(!app.saved.discord_off);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(launcher::plain_start(std::env::args()));
             tauri_app.manage(Shared {

@@ -856,8 +856,11 @@ impl App {
                 let p = self.join_build(repo.as_deref())?;
                 self.join = Some(super::OnlineServer {
                     address: format!("{address}:{port}"),
+                    id: server.id.clone(),
                     world: crate::romevi::servers::world_of(&server.id),
                     name: server.name.clone(),
+                    players: server.players,
+                    max_players: server.max_players,
                 });
                 self.saved.selected = Some(p.repo.clone());
                 let ctx = self.ctx.clone();
@@ -1273,7 +1276,7 @@ impl App {
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             Action::SetDiscordPresence { value } => {
-                self.saved.discord_presence = value;
+                self.saved.discord_off = !value;
                 crate::discord::configure(value);
                 Value::Null
             }
