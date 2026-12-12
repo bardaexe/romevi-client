@@ -1,8 +1,7 @@
-import { X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { formatBytes, formatNumber, useT } from "@/i18n"
-import { act, getBackend } from "@/lib/api"
+import { act, getBackend, openLink } from "@/lib/api"
 import { scheduleRefresh, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { phaseOf, shareOf, shouldDownload, shouldRestart, troubleOf, type Phase } from "./screen"
@@ -14,8 +13,8 @@ const FULL_BEAT_MS = 900
  * The update screen, in its own small borderless window while the launcher's is hidden (src-tauri/
  * src/update_screen.rs): the ROME VI mark and name, one line saying what happens, and a thin bar
  * with the download's real bytes, kept together in the middle over a faint Vice City texture. When the download is in, it installs and restarts on its own.
- * A failure says why, with Try again and Not now; Not now (or the small close button while it
- * downloads) brings the launcher back, and the download goes on there.
+ * The update is required (features/shared/forced-update.ts): there is no Not now. A failure says
+ * why, with Try again and the website's Downloads page, where the new launcher can be fetched.
  */
 export function UpdateScreen() {
   const t = useT()
@@ -58,7 +57,6 @@ export function UpdateScreen() {
     return () => clearTimeout(timer)
   }, [restart])
 
-  const leave = () => void act({ type: "leave_update" }).catch(() => undefined)
   const retry = () => {
     asked.current = false
     setProblem(null)
@@ -81,30 +79,18 @@ export function UpdateScreen() {
     >
       <Pattern />
 
-      {/* Leaving is open while it downloads; once it installs, the launcher is about to restart. */}
-      {(phase === "preparing" || phase === "downloading") && (
-        <button
-          type="button"
-          onClick={leave}
-          aria-label={t("shell.update.notNow")}
-          className="no-drag absolute top-2 right-2 z-10 grid size-7 place-items-center rounded-md text-white/35 transition-colors hover:bg-white/8 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-white/50"
-        >
-          <X className="size-4" strokeWidth={2} />
-        </button>
-      )}
-
       {/* One group, centred at any window size: mark, name, the line, then the bar or the way out. */}
       <div className="pointer-events-none relative flex w-full max-w-[340px] flex-col items-center animate-[fade-in_400ms_ease-out]">
         <img
-          src="/logo.svg"
+          src="/logo.png"
           alt=""
           draggable={false}
-          className="size-16 rounded-[16px] shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_10px_32px_-8px_rgb(255_61_154/0.4)]"
+          className="h-16 w-auto"
         />
         <span dir="ltr" className="mt-3 flex h-7 items-baseline leading-none" aria-label="ROME VI">
-          <span className="font-display text-[21px] font-extrabold tracking-[-0.02em] text-[#fff3f6]">VI</span>
+          <span className="font-display text-[21px] font-extrabold tracking-[-0.02em] text-[#fff3f6]">ROME VI</span>
           {/* i18n-ignore: the name "ROME VI", in two styles */}
-          <span className="ml-px font-script text-[26px] text-[#ff8cc4]">Launcher</span>
+          <span className="ml-1 font-script text-[26px] text-[#ff8cc4]">Launcher</span>
         </span>
 
         <p
@@ -119,7 +105,7 @@ export function UpdateScreen() {
             {detail && <p className="line-clamp-2 max-w-[340px] text-[12px] leading-4 text-white/45">{detail}</p>}
             <div className="mt-3.5 flex gap-2">
               <Button size="sm" variant="primary" onClick={retry}>{t("common.retry")}</Button>
-              <Button size="sm" variant="ghost" onClick={leave}>{t("shell.update.notNow")}</Button>
+              {u?.releases && <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>}
             </div>
           </div>
         ) : (

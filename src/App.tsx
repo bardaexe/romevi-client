@@ -1,4 +1,5 @@
 import { ServersView } from "@/features/servers/servers-view"
+import { ConnectLink } from "@/features/servers/connect-link"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
@@ -11,6 +12,7 @@ import { ShareDialog } from "@/features/bench/share-dialog"
 import { useSharePrompt } from "@/features/bench/share-prompt"
 import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
+import { useForcedUpdate } from "@/features/shared/forced-update"
 import { Dialogs } from "@/features/dialogs/dialogs"
 import { isRtl, useLocale, useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
@@ -32,6 +34,7 @@ export function App() {
   useSharePrompt()
   useSupportPrompt()
   useAutoplay()
+  useForcedUpdate()
   useEffect(() => {
     let off: (() => void) | undefined
     void getBackend().then(async (b) => {
@@ -71,6 +74,7 @@ export function App() {
         </div>
         <Dialogs />
         <ShareDialog />
+        {ready && <ConnectLink />}
         <Toaster
           position="bottom-right"
           theme="dark"

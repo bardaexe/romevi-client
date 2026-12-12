@@ -56,7 +56,19 @@
       },
       "signCommand": {
         "cmd": "node",
-        "args": ["../scripts/sign-windows.mjs", "%1"]
+        "args": [
+          "../scripts/sign-windows.mjs",
+          "%1"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "romevi"
+        ]
       }
     }
   }

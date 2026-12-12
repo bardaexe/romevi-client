@@ -14,7 +14,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchSent, FoundBuild, LarpSettingsView, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchSent, FoundBuild, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -1209,6 +1209,14 @@ async function act(a: Action): Promise<unknown> {
     case "check_update":
       update.state = "available"
       break
+    case "server_info": {
+      const s = mockServers("", 0).servers.find((x) => x.id === a.id)
+      if (!s) throw "This server is not on the server list: it may be private or gone."
+      const offline = new URLSearchParams(location.search).get("link-offline") === "1"
+      return { id: s.id, name: s.name, owner: s.owner, players: s.players, max_players: s.max_players, address: offline ? null : s.address, port: offline ? null : s.port, icon_url: null } satisfies ServerJoinable
+    }
+    case "join_server":
+      return { next: "started" }
     case "download_update":
       mockDownload()
       break
@@ -1226,6 +1234,8 @@ async function act(a: Action): Promise<unknown> {
 }
 
 /** The portal's server list in the mock: `?servers=none` for an empty list, `?servers=down` for an error. */
+let mockLinkTaken = false
+
 function mockServers(query: string, offset: number): ServerPage {
   const mode = new URLSearchParams(location.search).get("servers")
   if (mode === "down") throw "Can't reach the server list. Check your connection."
@@ -1246,6 +1256,13 @@ export const mockBackend = {
   buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
+  // ?link=<id> previews a romevi://connect link that started the launcher.
+  takeLink: async (): Promise<string | null> => {
+    const id = new URLSearchParams(location.search).get("link")
+    if (!id || mockLinkTaken) return null
+    mockLinkTaken = true
+    return id
+  },
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
   accountStatus: async (): Promise<Account | null> => mockAccount,
   accountSignIn: async (): Promise<Account> => {

@@ -41,8 +41,10 @@ const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
 /// How often a lease is renewed; the server lets one lapse after 8 seconds.
 const LEASE_PING: Duration = Duration::from_secs(2);
 
-/// What a server says about itself to anyone (`PUBLIC 1`).
+/// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
+/// facts, and the rest stays for the log and the tests.
 #[derive(Clone, Debug, Deserialize)]
+#[allow(dead_code)]
 pub(crate) struct ServerInfo {
     pub name: String,
     pub mode: String,

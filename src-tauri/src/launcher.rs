@@ -984,6 +984,8 @@ struct Launch {
     /// The program of a build found on this PC (found_programs), which Install updates where
     /// it is from its release (found_update.rs).
     found_exe: Option<PathBuf>,
+    /// A channel build's Play: the server it joins (Join), without which it does not start.
+    server: Option<OnlineServer>,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1238,6 +1240,18 @@ pub(crate) struct App {
     taken_down: std::collections::BTreeSet<String>,
     /// Play on open, for this start (autoplay.rs).
     pub(crate) autoplay: autoplay::Autoplay,
+    /// The server Join asked for, taken by the Play it starts.
+    join: Option<OnlineServer>,
+}
+
+/// The server a channel build starts into (Join, or a `romevi://connect/<id>` link).
+#[derive(Clone, Debug)]
+pub(crate) struct OnlineServer {
+    /// `host:port`.
+    pub address: String,
+    /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits.
+    pub world: String,
+    pub name: String,
 }
 
 #[derive(Default)]
@@ -2006,11 +2020,13 @@ fn repo_state_of_build(p: &Project) -> RepoState {
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
-        remote: if p.is_channel()
-            || p.is_source_archive()
-            || p.listing.nuked.is_some()
-            || is_download(p)
-        {
+        // A channel's newest client version on the portal (romevi::client).
+        remote: if let Some(channel) = crate::romevi::channels::of(&p.repo) {
+            crate::romevi::client::latest(channel)
+                .ok()
+                .flatten()
+                .map(|build| build.version)
+        } else if p.is_source_archive() || p.listing.nuked.is_some() || is_download(p) {
             None
         } else {
             remote_head(p)
@@ -2817,14 +2833,11 @@ fn parse_repo(link: &str) -> Option<String> {
 /// Developer mode (`romevi::channels`).
 fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
     use crate::romevi::channels;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
     let listed = channels::listed(developer);
     let lines: Vec<String> = std::thread::scope(|scope| {
         let asked: Vec<_> = listed
             .iter()
-            .map(|&channel| scope.spawn(move || channels::status(channel, now)))
+            .map(|&channel| scope.spawn(move || channels::status(channel)))
             .collect();
         asked
             .into_iter()
@@ -2993,6 +3006,7 @@ impl App {
             job: Arc::new(Mutex::new(Job::default())),
             builds: ProjectBuilds::default(),
             next_generation: 0,
+            join: None,
             bulk: None,
             files: Vec::new(),
             files_for: String::new(),
@@ -3441,6 +3455,11 @@ impl App {
             verbose: self.saved.developer() && self.saved.verbose_builds,
             diagnostics: self.saved.developer() && self.saved.diagnostics_builds,
             found_exe,
+            server: if matches!(kind, Kind::Play(_)) {
+                self.join.take()
+            } else {
+                None
+            },
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
@@ -3713,11 +3732,8 @@ fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
-    if p.is_channel() {
-        return Err(msg_str!(
-            "Installing a channel is not ready yet: it comes with ROME VI's update server."
-        )
-        .into());
+    if let Some(channel) = crate::romevi::channels::of(&p.repo) {
+        return install_channel(job, ctx, p, updating, channel);
     }
     // A version picked in the Changes tab is for this install only (versions.rs).
     let _picked = crate::versions::hold(&p.repo);
@@ -4487,6 +4503,60 @@ fn is_download(p: &Project) -> bool {
         || (p.repo.contains("://") && crate::download::looks_like_download(&p.repo))
 }
 
+/// Installs a channel's newest game client from the portal (romevi::client): downloads the
+/// package, checks it against the portal's size and SHA-256, and installs it as a release's ZIP,
+/// with the version as what is installed (so a newer one on the portal is an update).
+fn install_channel(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    updating: bool,
+    channel: crate::romevi::feed::Channel,
+) -> Result<(), String> {
+    use crate::romevi::client;
+    stage(job, ctx, msg_str!("Looking for the newest build"));
+    let build = client::latest(channel)?.ok_or_else(|| {
+        String::from(msg_str!("No game client is published on this channel yet."))
+    })?;
+    job.lock().unwrap().log.push(format!(
+        "{} {}: {} ({} bytes).",
+        p.name,
+        build.version,
+        client::FILE,
+        build.size
+    ));
+    let downloads = target_dir(&p.repo).join(release::FOLDER).join("download");
+    std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+    let file = downloads.join(client::FILE);
+    stage(job, ctx, msg_str!("Downloading the game client"));
+    client::download(&build, &file, &|line| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    })?;
+    stage(job, ctx, msg_str!("Installing the game client"));
+    let installed = install_file(
+        job,
+        ctx,
+        p,
+        updating,
+        &file,
+        (client::FILE, "the portal's Downloads"),
+        release::Kind::Zip,
+        &build.version,
+        None,
+    );
+    // The package is unpacked: its ZIP is not kept.
+    let _ = std::fs::remove_file(&file);
+    installed?;
+    if let Err(error) = std::fs::write(build_version_file(&p.repo), &build.version) {
+        job.lock()
+            .unwrap()
+            .log
+            .push(format!("Could not record the version: {error}"));
+    }
+    Ok(())
+}
+
 /// Installs `p` from its download link: asks the link for its files, takes the one chosen in
 /// Add a build (or the one for this PC's card), downloads and checks it, and installs it as a
 /// release's file. A ZIP of source is moved to the project's folder and its version returned,
@@ -4818,7 +4888,11 @@ fn install_file(
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
             }
             let repo_name = repo_name(p);
-            let names = [repo_name.as_str(), p.name.as_str(), asset_name];
+            let mut names = vec![repo_name.as_str(), p.name.as_str(), asset_name];
+            // A channel's package: its program is the game client's.
+            if p.is_channel() {
+                names.insert(0, crate::romevi::client::PROGRAM);
+            }
             match build_zip::extract(file, &app, &names)? {
                 build_zip::Extracted::Program(exe) => exe,
                 build_zip::Extracted::Source if source.is_some() => return Ok(false),
@@ -6261,6 +6335,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         verbose: false,
         diagnostics: false,
         found_exe: None,
+        server: None,
     }
 }
 
@@ -9864,6 +9939,107 @@ fn runs_without_game(p: &Project, l: &Launch) -> bool {
 }
 
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
+/// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
+/// with the game folder written beside it (`game-dir.txt`) and the private link to this
+/// launcher in its environment (romevi::online::GameLink), which stays open, with the server's
+/// lease, until the game ends. The client starts only from the launcher, and only into a server.
+fn play_channel(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &mut Launch,
+) -> Result<(), String> {
+    let server = l.server.clone().ok_or(msg_str!(
+        "ROME VI plays online only: choose a server on the Servers page and press Join."
+    ))?;
+    if !cfg!(windows) {
+        return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
+    }
+    let title = l.game_dir.join("game_scarlett_master.exe");
+    if !title.is_file() {
+        return Err(msg_str!(
+            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
+        )
+        .into());
+    }
+    // bin\larp-multiplayer.exe: the package's folder is the one above bin.
+    let exe = installed_exe(&p.repo);
+    let package = exe
+        .parent()
+        .and_then(Path::parent)
+        .filter(|dir| dir.join("bin").join("launch.ps1").is_file())
+        .ok_or(msg_str!(
+            "This build's files are incomplete: press Fix and verify, or install it again."
+        ))?
+        .to_path_buf();
+    std::fs::write(
+        package.join("game-dir.txt"),
+        format!("{}\n", l.game_dir.display()),
+    )
+    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    let link = crate::romevi::online::GameLink::start(&server.address)?;
+    let mut command = Command::new("powershell.exe");
+    command
+        .current_dir(&package)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(package.join("bin").join("launch.ps1"));
+    if l.series_s {
+        command.arg("-SeriesS");
+    }
+    for (key, value) in link.env() {
+        command.env(key, value);
+    }
+    command.env("ROMEVI_SERVER_WORLD", &server.world);
+    hide_window(&mut command);
+    job.lock()
+        .unwrap()
+        .log
+        .push(format!("Joining {} ({}).", server.name, server.address));
+    stage(job, ctx, msg_str!("Playing"));
+    job.lock().unwrap().stoppable = true;
+    job.lock().unwrap().last_log.clear();
+    let result = run_with(job, ctx, &mut command, |pid| {
+        record_play_spawn(job, p, pid);
+        if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
+            job.lock()
+                .unwrap()
+                .log
+                .push(format!("Could not record the launch: {error}"));
+        }
+    });
+    {
+        let mut j = job.lock().unwrap();
+        j.stoppable = false;
+        j.pid = None;
+        if link.lease_lost() {
+            j.log
+                .push("The server stopped answering the launcher, or ended this session.".into());
+        }
+    }
+    // The game's own log, written by launch.ps1, for Fix and the problem report.
+    if let Ok(text) = std::fs::read_to_string(package.join("logs").join("play.log")) {
+        let mut j = job.lock().unwrap();
+        for line in text
+            .lines()
+            .rev()
+            .take(200)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            j.log.push(line.to_owned());
+        }
+    }
+    drop(link);
+    result
+}
+
 fn play(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
@@ -9878,6 +10054,9 @@ fn play(
             switches: l.extra.clone(),
             agility: None,
         }));
+    if p.is_channel() {
+        return play_channel(job, ctx, p, l);
+    }
     place_build_outputs(job, p);
     let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);

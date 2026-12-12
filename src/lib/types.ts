@@ -1010,6 +1010,10 @@ export type Action =
   | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness" | "build_saves"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
+  /** One server by its portal id (Join, a romevi://connect link): its page, for the player to confirm. */
+  | { type: "server_info"; id: string }
+  /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
+  | { type: "join_server"; id: string; repo?: string | null }
   | { type: "download_update" }
   | { type: "restart_to_update" }
   /** Swaps the launcher's window for the update screen, which downloads the update and restarts. */
@@ -1271,6 +1275,20 @@ export interface ServerListing {
   max_players: number
   game_mode: string
   version: string
+}
+
+/** One server as Join and romevi://connect links see it (romevi/servers.rs `Joinable`). */
+export interface ServerJoinable {
+  id: string
+  name: string
+  owner: string
+  players: number
+  max_players: number
+  /** Null while the server is not running. */
+  address: string | null
+  port: number | null
+  /** A path on the portal. */
+  icon_url: string | null
 }
 
 export interface ServerPage {

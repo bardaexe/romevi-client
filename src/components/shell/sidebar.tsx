@@ -114,7 +114,7 @@ export function Sidebar() {
       >
       <div data-tauri-drag-region="deep" dir="ltr" className="drag flex h-[76px] shrink-0 items-end pl-(--edge)">
         {folded ? (
-          <img src="/logo.svg" alt="ROME VI" className="ml-[2px] size-[28px] animate-[fade-in_200ms_ease-out] rounded-[7px]" draggable={false} />
+          <img src="/logo.png" alt="ROME VI" className="h-[26px] w-auto animate-[fade-in_200ms_ease-out] select-none" draggable={false} />
         ) : (
           <span className="animate-[fade-in_250ms_ease-out]">
             <Brand size="lg" />

@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { copyText, publicServers } from "@/lib/api"
+import { joinServer } from "./connect-link"
 import type { ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -115,6 +116,12 @@ function Row({ server }: { server: ServerListing }) {
   const t = useT()
   const address = `${server.address}:${server.port}`
   const full = server.max_players > 0 && server.players >= server.max_players
+  const [joining, setJoining] = useState(false)
+  const join = async () => {
+    setJoining(true)
+    await joinServer(server.id, t("servers.joining"))
+    setJoining(false)
+  }
   const copy = async () => {
     try {
       await copyText(address)
@@ -150,6 +157,9 @@ function Row({ server }: { server: ServerListing }) {
           <Copy />
         </Button>
       </Tooltip>
+      <Button size="sm" variant="primary" onClick={() => void join()} disabled={joining || full} className="min-w-[72px]">
+        {joining ? <Spinner className="size-3.5" /> : t("servers.join")}
+      </Button>
     </div>
   )
 }

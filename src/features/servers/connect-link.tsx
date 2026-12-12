@@ -1,0 +1,130 @@
+import { Users } from "lucide-react"
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
+import { useT } from "@/i18n"
+import { act, onLink, takeLink } from "@/lib/api"
+import { run, useStore } from "@/lib/store"
+import type { ServerJoinable } from "@/lib/types"
+
+/** Starts the game into a server, with the safest installed channel build; says so in a toast. */
+export async function joinServer(id: string, starting: string): Promise<boolean> {
+  const next = await run<{ next: string }>({ type: "join_server", id })
+  if (next?.next !== "started") return false
+  toast(starting)
+  // The job shows on the build's page.
+  useStore.getState().setView("library")
+  return true
+}
+
+type Shown = { id: string; server: ServerJoinable | null; error: string | null }
+
+/** One take of the waiting link at a time, shared: a take is the link's only copy, so two
+ * effects asking at once (React's development double run) both see it rather than one losing it. */
+let taking: Promise<string | null> | null = null
+function nextLink(): Promise<string | null> {
+  taking ??= takeLink()
+    .catch(() => null)
+    .finally(() => {
+      taking = null
+    })
+  return taking
+}
+
+/**
+ * A `romevi://connect/<id>` link from the website (src-tauri/src/links.rs): the launcher comes
+ * forward on Servers and asks before anything starts, since any page can open such a link. The
+ * server is looked up on the portal again here, never taken from the link.
+ */
+export function ConnectLink() {
+  const t = useT()
+  const [shown, setShown] = useState<Shown | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    let live = true
+    const take = async () => {
+      const id = await nextLink()
+      if (!id || !live) return
+      useStore.getState().setView("servers")
+      setShown({ id, server: null, error: null })
+      try {
+        const server = await act<ServerJoinable>({ type: "server_info", id })
+        if (live) setShown((s) => (s?.id === id ? { id, server, error: null } : s))
+      } catch (error) {
+        if (live) setShown((s) => (s?.id === id ? { id, server: null, error: String(error) } : s))
+      }
+    }
+    void take()
+    void onLink(() => void take()).then((off) => {
+      if (live) stop = off
+      else off()
+    })
+    return () => {
+      live = false
+      stop?.()
+    }
+  }, [])
+
+  const server = shown?.server ?? null
+  const running = !!server?.address && !!server.port
+  const close = () => setShown(null)
+  const join = async () => {
+    if (!shown) return
+    setBusy(true)
+    const started = await joinServer(shown.id, t("servers.joining"))
+    setBusy(false)
+    if (started) close()
+  }
+
+  return (
+    <Dialog
+      open={shown !== null}
+      onOpenChange={(open) => !open && close()}
+      eyebrow={t("servers.link.eyebrow")}
+      title={server ? t("servers.link.title", { name: server.name }) : t("servers.link.loading")}
+      description={server && running ? t("servers.link.body") : undefined}
+      footer={
+        <>
+          {running && (
+            <Button variant="primary" onClick={() => void join()} disabled={busy}>
+              {busy && <Spinner className="size-3.5" />}
+              {t("servers.join")}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={close}>
+            {running ? t("servers.link.cancel") : t("common.close")}
+          </Button>
+        </>
+      }
+    >
+      {!server && !shown?.error ? (
+        <div className="flex items-center gap-2 pb-2 text-secondary text-fg-3">
+          <Spinner className="size-3.5" />
+          {t("servers.link.loading")}
+        </div>
+      ) : shown?.error ? (
+        <p className="pb-2 text-secondary text-fg-2">{shown.error}</p>
+      ) : server ? (
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-fill-1 px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-lead font-semibold text-fg">{server.name}</p>
+            <p className="mt-0.5 truncate text-secondary text-fg-3">
+              {server.owner ? t("servers.link.by", { owner: server.owner }) : null}
+              {!running && <span className="text-warn"> · {t("servers.link.offline")}</span>}
+            </p>
+          </div>
+          {running && (
+            <span className="flex shrink-0 items-center gap-1.5 text-secondary text-fg-2 tabular-nums">
+              <Users className="size-3.5 text-fg-3" />
+              {t("servers.players", { players: String(server.players), max: String(server.max_players) })}
+            </span>
+          )}
+        </div>
+      ) : null}
+    </Dialog>
+  )
+}

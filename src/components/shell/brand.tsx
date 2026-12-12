@@ -5,7 +5,7 @@ import { t } from "@/i18n"
 import { pawsUnlocked, unlockPaws, useTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-/** The VIL logo and "ROME VI" set as VIPortLive sets its name: VI heavy, the rest in pink script. */
+/** The ROME VI mark (public/logo.png, the portal's, with room for its glow) and the name: "ROME VI" heavy, "Launcher" in pink script, as the portal sets "ROME VI Portal". */
 export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
   const lg = size === "lg"
   const theme = useTheme()
@@ -20,17 +20,17 @@ export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <div className={cn("flex items-center", lg ? "gap-3 [-webkit-app-region:no-drag]" : "gap-2")} onClick={lg ? onLogo : undefined}>
       <img
-        src="/logo.svg"
+        src="/logo.png"
         alt=""
         onClick={onLogo}
         data-tauri-drag-region="false"
-        className={cn("[-webkit-app-region:no-drag]", lg ? "size-10 rounded-[10px] shadow-[0_0_24px_rgb(255_61_154/0.35)]" : "size-6 rounded-[6px]")}
+        className={cn("w-auto select-none [-webkit-app-region:no-drag]", lg ? "h-9" : "h-6")}
         draggable={false}
       />
       <span className="flex items-baseline leading-none">
-        <span className={cn("font-display font-extrabold tracking-[-0.02em] text-fg", lg ? "text-[24px]" : "text-[17px]")}>VI</span>
+        <span className={cn("font-display font-extrabold tracking-[-0.02em] text-fg", lg ? "text-[22px]" : "text-[16px]")}>ROME VI</span>
         {/* i18n-ignore: the name "ROME VI", in two styles */}
-        <span className={cn("ml-px font-script text-accent-fg", lg ? "text-[29px]" : "text-[21px]")}>Launcher</span>
+        <span className={cn("ml-1 font-script text-accent-fg", lg ? "text-[26px]" : "text-[19px]")}>Launcher</span>
       </span>
       {theme === "paws" && <PawPrint aria-hidden className="ml-1 size-3.5 text-accent-fg" />}
     </div>

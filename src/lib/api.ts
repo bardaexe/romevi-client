@@ -75,6 +75,20 @@ export async function agentEvents(from: number): Promise<AgentEventsView> {
   return invoke<AgentEventsView>("agent_events", { from })
 }
 
+/** The server the last romevi://connect link named, once (links.rs take_link); null when none. */
+export async function takeLink(): Promise<string | null> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.takeLink()
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string | null>("take_link")
+}
+
+/** Calls `listener` when a romevi:// link arrives (links.rs EVENT); returns the way to stop. */
+export async function onLink(listener: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen("launcher://link", () => listener())
+}
+
 /** A page of the portal's public server list (main.rs public_servers); errors are sentences. */
 export async function publicServers(query: string, offset = 0): Promise<ServerPage> {
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.publicServers(query, offset)

@@ -37,8 +37,8 @@ One panel for every page, `bg-sidebar` (black in the dark look).
 - The inside always keeps the open width; folding animates only the `<aside>` width
   (`transition-[width] duration-[250ms] ease-out`), so the panel slides over its contents and
   nothing reflows.
-- Brand row: `h-[76px] items-end pl-(--edge)`; open shows `<Brand size="lg" />`, folded the 28 px
-  `/logo.svg` (`rounded-[7px]`).
+- Brand row: `h-[76px] items-end pl-(--edge)`; open shows `<Brand size="lg" />` (the ROME VI mark,
+  `/logo.png`, 36 px tall, then "ROME VI" and "Launcher" in script), folded the mark alone, 26 px tall.
 - Search (open): `pt-[24px] pr-[20px]`, field `h-9 rounded-md bg-fill-2`, hover/focus
   `bg-fill-3`, focus ring `ring-2 ring-accent/30`. The list filter sits inside the same field.
 - Group labels: `text-[11px] leading-[16px] font-semibold tracking-[0.12em] uppercase text-fg-4`.
@@ -394,12 +394,12 @@ or `&update=fail`.
 - `bg-ground` with the Vice City pattern (`public/patterns/vice.svg`, eight 24 px line icons on
   a 240 px tile) at `opacity-[0.075]`, masked clear in the middle
   (`radial-gradient(ellipse_at_center,transparent_22%,...)`), drifting diagonally over 120 s.
-- One centred group, `max-w-[340px]`: logo `size-16 rounded-[16px]`, the wordmark (VI 21 px,
-  Launcher 26 px script), one status line `text-[13px] leading-[18px] font-medium text-white/78`,
+- One centred group, `max-w-[340px]`: the ROME VI mark (`/logo.png`, `h-16`), the wordmark
+  ("ROME VI" 21 px, Launcher 26 px script), one status line `text-[13px] leading-[18px] font-medium text-white/78`,
   then a `h-[3px]` bar (`max-w-[280px]`, track `bg-white/10`, fill `#e0338a`) with percent and
   bytes in `text-[11px] text-white/42` under it. The numbers keep their row so nothing jumps.
-- While downloading, a small close button top right (`size-7`, `text-white/35`). On failure:
-  the reason (two lines at most), Try again (primary `sm`) and Not now (ghost `sm`).
+- The update is required: no close button and no Not now. On failure: the reason (two lines at
+  most), Try again (primary `sm`) and the website's Downloads page (ghost `sm`).
 - Downloaded: 900 ms on the full bar, then restart. No other copy, no changelog here.
 
 ![Update screen, downloading](design/screens/updater-downloading-windows.png)

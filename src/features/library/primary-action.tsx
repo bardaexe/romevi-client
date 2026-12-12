@@ -58,6 +58,12 @@ function busy(job: Snapshot["job"]): ActionState {
 const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
 
 export async function startPlay(repo: string) {
+  // A ROME VI channel build starts only into a server: Join on the Servers page starts it.
+  if (repo.startsWith("romevi://")) {
+    useStore.getState().setView("servers")
+    toast(t("servers.pickServer"))
+    return
+  }
   const next = await run<PlayNext>({ type: "play", repo })
   if (!next) return
   const open = useStore.getState().open

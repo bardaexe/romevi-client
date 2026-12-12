@@ -20,4 +20,16 @@ export default {
     body: "Try another name or tag.",
   },
   failed: "The server list could not load.",
+  join: "Join",
+  joining: "Starting ROME VI…",
+  pickServer: "ROME VI plays online: pick a server and press Join.",
+  link: {
+    eyebrow: "Server link",
+    title: "Join {name}?",
+    body: "A link from the website asked to open this server. Nothing starts until you press Join.",
+    by: "by {owner}",
+    offline: "This server is not running right now.",
+    loading: "Looking up the server…",
+    cancel: "Not now",
+  },
 } as const

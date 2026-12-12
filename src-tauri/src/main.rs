@@ -40,6 +40,7 @@ mod language_pack;
 mod larp_settings;
 mod launch_profile;
 mod launcher;
+mod links;
 mod mods;
 mod notify;
 mod own_launcher;
@@ -327,6 +328,16 @@ fn main() {
     cli::run_if_asked();
     launcher::migrate_old_folders();
     tauri::Builder::default()
+        // First: a second start (a romevi:// link while the launcher runs) hands its link to
+        // this one and ends.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
@@ -338,6 +349,21 @@ fn main() {
         .register_uri_scheme_protocol(splash::SCHEME, |_, request| splash::serve(request))
         .setup(|tauri_app| {
             splash::init(tauri_app.handle().clone());
+            // romevi:// links (links.rs): registered for this program, then heard.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                #[cfg(any(windows, target_os = "linux"))]
+                if let Err(error) = tauri_app.deep_link().register_all() {
+                    eprintln!("romevi:// links are not registered: {error}");
+                }
+                let handle = tauri_app.handle().clone();
+                tauri_app.deep_link().on_open_url(move |event| {
+                    links::open(&handle, event.urls().iter().map(|u| u.to_string()));
+                });
+                if let Ok(Some(started)) = tauri_app.deep_link().get_current() {
+                    links::open(tauri_app.handle(), started.iter().map(|u| u.to_string()));
+                }
+            }
             ingame_bar::init(tauri_app.handle().clone());
             // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
             // Cmd+Q/H/W only work through a native menu with these items.
@@ -377,6 +403,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            links::take_link,
             snapshot,
             act,
             public_servers,

@@ -87,6 +87,17 @@ pub(crate) enum Action {
     Play {
         repo: String,
     },
+    /// Looks up one server on the portal by its id (Join, or a `romevi://connect/<id>` link):
+    /// its name, players and whether it is running, for the window to confirm.
+    ServerInfo {
+        id: String,
+    },
+    /// Starts the game into a server: the installed channel build (`repo`, else the safest one
+    /// installed) with the server's address.
+    JoinServer {
+        id: String,
+        repo: Option<String>,
+    },
     /// A launch preset picked (or none: the current settings), then on to the saves.
     ConfirmPreset {
         repo: String,
@@ -659,6 +670,7 @@ impl App {
             Action::Install { .. }
                 | Action::StartBulk { .. }
                 | Action::Play { .. }
+                | Action::JoinServer { .. }
                 | Action::ConfirmPreset { .. }
                 | Action::StartWithSave { .. }
                 | Action::Warm { .. }
@@ -833,6 +845,31 @@ impl App {
                 self.project(&repo)?;
                 mark(&mut self.saved.watched, &repo, on);
                 Value::Null
+            }
+            Action::ServerInfo { id } => {
+                let server = crate::romevi::servers::by_id(&id)?;
+                serde_json::to_value(server).map_err(|error| error.to_string())?
+            }
+            Action::JoinServer { id, repo } => {
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                let server = crate::romevi::servers::by_id(&id)?;
+                let (Some(address), Some(port)) = (server.address.as_deref(), server.port) else {
+                    return Err(msg_str!("This server is not running right now.").into());
+                };
+                let p = self.join_build(repo.as_deref())?;
+                self.join = Some(super::OnlineServer {
+                    address: format!("{address}:{port}"),
+                    world: crate::romevi::servers::world_of(&server.id),
+                    name: server.name.clone(),
+                });
+                self.saved.selected = Some(p.repo.clone());
+                let ctx = self.ctx.clone();
+                self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
+                // A start refused (another job began meanwhile) leaves nothing behind.
+                self.join = None;
+                json!({ "next": "started" })
             }
             Action::Play { repo } => {
                 let p = self.project(&repo)?;
@@ -2437,6 +2474,31 @@ impl App {
     }
 
     /// Starts the install or update of `p` now, with its own checks.
+    /// The channel build Join starts: the one asked for, else the safest channel installed.
+    fn join_build(&self, repo: Option<&str>) -> Result<Project, String> {
+        if let Some(repo) = repo {
+            let p = self.project(repo)?;
+            if !p.is_channel() || !project_installed(&p.repo) {
+                return Err(msg_str!("Install that build first, on the Builds page.").into());
+            }
+            return Ok(p);
+        }
+        let developer = self.saved.developer();
+        crate::romevi::channels::listed(developer)
+            .into_iter()
+            .map(crate::romevi::channels::repo)
+            .find(|repo| project_installed(repo))
+            .map_or_else(
+                || {
+                    Err(msg_str!(
+                        "Install ROME VI first: open Builds, pick Release and press Install."
+                    )
+                    .into())
+                },
+                |repo| self.project(&repo),
+            )
+    }
+
     pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
         install_allowed(&self.saved, &p)?;
         if self.job.lock().unwrap().running

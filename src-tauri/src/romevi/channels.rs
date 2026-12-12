@@ -1,7 +1,8 @@
 //! The library: ROME VI's build channels, one entry each, as `romevi://<channel>`. Nothing
-//! else is listed. Dev is listed only in Developer mode, which needs the developer role.
+//! else is listed. Dev is listed only in Developer mode, which needs the developer role. Each
+//! installs its channel's newest game client from the portal ([`super::client`]).
 
-use super::feed::{self, Channel, Product};
+use super::feed::Channel;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A channel's id in the library, where other launchers had a repo.
@@ -68,14 +69,10 @@ pub(crate) fn purpose(channel: Channel) -> &'static str {
     }
 }
 
-/// One line on what the channel's feed offers now: its version, that nothing is published yet,
-/// or why the feed could not be read.
-pub(crate) fn status(channel: Channel, now: u64) -> String {
-    let config = match crate::brand::feed_config() {
-        Ok(config) => config,
-        Err(e) => return e,
-    };
-    match feed::fetch(&config, Product::Build(channel), None, now) {
+/// One line on what the channel offers now: its version, that nothing is published yet, or why
+/// the portal could not be read.
+pub(crate) fn status(channel: Channel) -> String {
+    match super::client::latest(channel) {
         Ok(Some(release)) => {
             let version = release.version;
             msg!("Version {version}")
