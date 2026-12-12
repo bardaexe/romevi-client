@@ -1866,11 +1866,14 @@ impl App {
                 Value::Null
             }
             Action::DownloadUpdate => {
-                self.updater.download(&ctx);
+                if updater::INSTALLS_UPDATES {
+                    self.updater.download(&ctx);
+                }
                 Value::Null
             }
-            // Linux updates from the portal's Downloads page (updater::SELF_UPDATE).
-            Action::UpdateNow if !updater::SELF_UPDATE => {
+            // Linux, and a development build, update from the portal's Downloads page
+            // (updater::INSTALLS_UPDATES).
+            Action::UpdateNow if !updater::INSTALLS_UPDATES => {
                 crate::platform::open_url(updater::RELEASES)?;
                 Value::Null
             }

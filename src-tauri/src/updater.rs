@@ -22,6 +22,13 @@ const PLATFORM: &str = std::env::consts::OS;
 /// macOS. Linux (AppImage or .deb) is told of a new release the same way, and its Update opens
 /// the release's page instead of downloading.
 pub const SELF_UPDATE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// Whether this launcher installs a newer release over itself. Not a development build
+/// (`pnpm tauri dev`, or cargo without Tauri's `custom-protocol` feature: Tauri's `dev` cfg):
+/// that one would be replaced by the published launcher. It still checks and tells of a new
+/// release; its Update opens the release's page, as on Linux. `pnpm tauri build` (CI) is not
+/// a development build.
+pub const INSTALLS_UPDATES: bool = SELF_UPDATE && !cfg!(dev);
 /// The largest answer from the portal read.
 const MAX_ANSWER: u64 = 1024 * 1024;
 /// The largest download accepted: the portable exe on Windows, the app bundle's tarball on

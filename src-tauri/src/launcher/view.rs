@@ -979,7 +979,7 @@ impl App {
             error,
             restart_error: localize_opt(self.updater.restart_error.as_deref()),
             releases: updater::RELEASES,
-            self_update: updater::SELF_UPDATE,
+            self_update: updater::INSTALLS_UPDATES,
             got,
             total,
             limited_until,
