@@ -512,6 +512,8 @@ struct LinkShared {
     stop: AtomicBool,
     last_request: AtomicU64,
     leases: Mutex<BTreeMap<String, Lease>>,
+    /// Why the game left the server, when it said so before closing.
+    offline: Mutex<Option<String>>,
     /// Joins the game asks for; tests replace the network.
     join: Joiner,
     /// Telemetry tokens the game asks for; tests replace the portal.
@@ -534,6 +536,10 @@ enum GameRequest {
     Telemetry,
     /// Whether the player allows gameplay telemetry now.
     TelemetryConsent,
+    /// The game is not on the server and closes: why, for the launcher to show.
+    Offline {
+        reason: String,
+    },
 }
 
 impl GameLink {
@@ -567,6 +573,7 @@ impl GameLink {
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
             leases: Mutex::default(),
+            offline: Mutex::default(),
             join,
             telemetry,
             consent,
@@ -613,6 +620,11 @@ impl GameLink {
                 if (self.shared.consent)() { "1" } else { "0" }.to_owned(),
             ),
         ]
+    }
+
+    /// Why the game left the server, when it said so before closing (its last request).
+    pub(crate) fn offline_reason(&self) -> Option<String> {
+        self.shared.offline.lock().ok()?.clone()
     }
 
     /// Whether any lease the game holds was lost (the server stopped answering or banned).
@@ -787,6 +799,18 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             Ok(Value::Null)
         }
         GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
+        GameRequest::Offline { reason } => {
+            // The game's own words for the player, kept short and on one line.
+            let reason: String = reason
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(300)
+                .collect();
+            if let Ok(mut offline) = shared.offline.lock() {
+                *offline = Some(reason.trim().to_owned());
+            }
+            Ok(Value::Null)
+        }
         GameRequest::Telemetry => {
             use super::account::TelemetryRefused;
             // The player turned it off: no token, and the portal is not asked. The game stops
@@ -1119,6 +1143,30 @@ mod tests {
         let got = game_request(&link, 1, json!({ "op": "telemetry" }));
         assert_eq!(got["ok"], false, "{got}");
         assert!(got.get("code").is_none(), "{got}");
+    }
+
+    #[test]
+    fn the_game_says_why_it_left_the_server() {
+        let link = GameLink::start_with(
+            "127.0.0.1:46060",
+            SERVER_ID,
+            Box::new(|_| panic!("no join asked for")),
+            Box::new(|_| panic!("no token asked for")),
+            Box::new(|| true),
+        )
+        .unwrap();
+        assert_eq!(link.offline_reason(), None);
+        // The game's last request carries the highest number there is.
+        let got = game_request(
+            &link,
+            u64::MAX,
+            json!({ "op": "offline", "reason": "Could not reach the server at 203.0.113.9:46060\n(timed out)." }),
+        );
+        assert_eq!(got, json!({ "ok": true, "value": null }));
+        assert_eq!(
+            link.offline_reason().as_deref(),
+            Some("Could not reach the server at 203.0.113.9:46060(timed out).")
+        );
     }
 
     #[test]

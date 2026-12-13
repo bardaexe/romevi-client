@@ -2136,6 +2136,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "已與伺服器中斷連線：{reason}",
     "Unknown language: {tag}": "不支援的語言：{tag}",
     "Installed {when}": "{when}安裝",
     "Updated {when}": "{when}更新",

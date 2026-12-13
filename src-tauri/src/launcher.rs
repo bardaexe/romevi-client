@@ -10175,8 +10175,14 @@ fn play_channel(
                 .push("The server stopped answering the launcher, or ended this session.".into());
         }
     }
+    // The game closes itself when it is not on the server, and says why first: that is what
+    // the player sees, not its exit code.
+    let offline = link.offline_reason();
     drop(link);
-    result
+    match offline {
+        Some(reason) => Err(msg!("Disconnected from the server: {reason}")),
+        None => result,
+    }
 }
 
 /// Follows a file a program writes its output to (a channel build's `logs\play.log`) while it

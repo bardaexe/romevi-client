@@ -2206,6 +2206,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "Отключено от сервера: {reason}",
     "Unknown language: {tag}": "Неизвестный язык: {tag}",
     "Installed {when}": "Установлено {when}",
     "Updated {when}": "Обновлено {when}",

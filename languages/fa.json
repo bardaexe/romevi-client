@@ -2158,6 +2158,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "اتصال از سرور قطع شد: {reason}",
     "Unknown language: {tag}": "زبان ناشناخته: {tag}",
     "Installed {when}": "{when} نصب شد",
     "Updated {when}": "{when} به‌روزرسانی شد",

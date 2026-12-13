@@ -2158,6 +2158,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "Sunucuyla bağlantı kesildi: {reason}",
     "Unknown language: {tag}": "Bilinmeyen dil: {tag}",
     "Installed {when}": "Yüklendi: {when}",
     "Updated {when}": "Güncellendi: {when}",

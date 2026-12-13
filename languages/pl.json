@@ -2206,6 +2206,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "Rozłączono z serwerem: {reason}",
     "Unknown language: {tag}": "Nieobsługiwany język: {tag}",
     "Installed {when}": "Zainstalowano {when}",
     "Updated {when}": "Zaktualizowano {when}",

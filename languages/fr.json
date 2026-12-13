@@ -2158,6 +2158,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "Déconnecté du serveur : {reason}",
     "Unknown language: {tag}": "Langue non prise en charge : {tag}",
     "Installed {when}": "Installé {when}",
     "Updated {when}": "Mis à jour {when}",

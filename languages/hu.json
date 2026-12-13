@@ -2158,6 +2158,7 @@
     }
   },
   "launcher": {
+    "Disconnected from the server: {reason}": "Megszakadt a kapcsolat a szerverrel: {reason}",
     "Unknown language: {tag}": "Ismeretlen nyelv: {tag}",
     "Installed {when}": "Telepítve {when}",
     "Updated {when}": "Frissítve {when}",
