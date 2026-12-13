@@ -369,7 +369,7 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 3;
+pub(crate) const NOTICE_VERSION: u32 = 4;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {
@@ -1263,7 +1263,7 @@ pub(crate) struct App {
 pub(crate) struct OnlineServer {
     /// `host:port`.
     pub address: String,
-    /// The portal's id for it (a UUID), for its page.
+    /// The portal's id for it (a UUID), for its page and the game's telemetry token.
     pub id: String,
     /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits.
     pub world: String,
@@ -10103,7 +10103,7 @@ fn play_channel(
         format!("{}\n", l.game_dir.display()),
     )
     .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
-    let link = crate::romevi::online::GameLink::start(&server.address)?;
+    let link = crate::romevi::online::GameLink::start(&server.address, &server.id)?;
     let mut command = Command::new("powershell.exe");
     command
         .current_dir(&package)

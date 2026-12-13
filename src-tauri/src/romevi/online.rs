@@ -16,7 +16,10 @@
 //! the server's own construction (`romevi-server` `auth.rs` and `launcher.rs`).
 //!
 //! The game's pipe (`romevi-client` `launcher.rs` in the server repository): every line carries
-//! HMAC-SHA256 under a secret only the launcher and the game hold, and counters only go up.
+//! HMAC-SHA256 under a secret only the launcher and the game hold, and counters only go up. Its
+//! requests are `join`, `leave` and `telemetry`: a telemetry token from the portal for the
+//! signed-in player on the server the game was started for ([`super::account::telemetry_token`];
+//! romevi-portal `docs/telemetry.md`). The launcher never sees the telemetry itself.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -436,6 +439,29 @@ pub(crate) fn join(address: SocketAddr) -> Result<(SignedIn, Option<Lease>), Str
 type Mac = ring::hmac::Key;
 /// How a link joins a server ([`join`]; tests replace the network).
 type Joiner = Box<dyn Fn(SocketAddr) -> Result<(SignedIn, Option<Lease>), String> + Send + Sync>;
+/// How a link gets a telemetry token for a server's portal id
+/// ([`super::account::telemetry_token`]; tests replace the portal).
+type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
+
+/// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
+/// on, a code (`telemetry_disabled`).
+#[derive(Debug)]
+struct Refusal {
+    error: String,
+    code: Option<&'static str>,
+}
+
+impl From<String> for Refusal {
+    fn from(error: String) -> Self {
+        Self { error, code: None }
+    }
+}
+
+impl From<&str> for Refusal {
+    fn from(error: &str) -> Self {
+        error.to_owned().into()
+    }
+}
 
 fn mac(key: &Mac, text: &str) -> String {
     hex(ring::hmac::sign(key, text.as_bytes()).as_ref())
@@ -445,8 +471,8 @@ fn verify(key: &Mac, text: &str, proof: &str) -> bool {
     unhex(proof).is_some_and(|p| ring::hmac::verify(key, text.as_bytes(), &p).is_ok())
 }
 
-/// The link to one running game: its pipe, its secret, the server it may join, and the leases
-/// it holds. Dropping it closes the pipe and the leases.
+/// The link to one running game: its pipe, its secret, the server it may join (and that server's
+/// portal id), and the leases it holds. Dropping it closes the pipe and the leases.
 pub(crate) struct GameLink {
     endpoint: String,
     secret_hex: String,
@@ -458,11 +484,15 @@ pub(crate) struct GameLink {
 struct LinkShared {
     key: Mac,
     server: String,
+    /// The server's portal id (a UUID), for telemetry tokens.
+    server_id: String,
     stop: AtomicBool,
     last_request: AtomicU64,
     leases: Mutex<BTreeMap<String, Lease>>,
     /// Joins the game asks for; tests replace the network.
     join: Joiner,
+    /// Telemetry tokens the game asks for; tests replace the portal.
+    telemetry: Teller,
 }
 
 #[derive(Deserialize)]
@@ -475,15 +505,28 @@ enum GameRequest {
     Leave {
         lease: String,
     },
+    /// A telemetry token for the player on this server.
+    Telemetry,
 }
 
 impl GameLink {
-    /// Opens the pipe for a game that will play on `server` (`host:port`).
-    pub(crate) fn start(server: &str) -> Result<Self, String> {
-        Self::start_with(server, Box::new(join))
+    /// Opens the pipe for a game that will play on `server` (`host:port`), whose portal id is
+    /// `server_id`.
+    pub(crate) fn start(server: &str, server_id: &str) -> Result<Self, String> {
+        Self::start_with(
+            server,
+            server_id,
+            Box::new(join),
+            Box::new(super::account::telemetry_token),
+        )
     }
 
-    fn start_with(server: &str, join: Joiner) -> Result<Self, String> {
+    fn start_with(
+        server: &str,
+        server_id: &str,
+        join: Joiner,
+        telemetry: Teller,
+    ) -> Result<Self, String> {
         let secret = random::<32>()?;
         let listener = crate::platform::LocalListener::bind()
             .map_err(|e| msg!("Could not prepare online play: {e}"))?;
@@ -491,10 +534,12 @@ impl GameLink {
         let shared = Arc::new(LinkShared {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret),
             server: server.to_owned(),
+            server_id: server_id.to_owned(),
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
             leases: Mutex::default(),
             join,
+            telemetry,
         });
         let thread = {
             let shared = shared.clone();
@@ -664,7 +709,11 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     {
         Some(request) => match handle(shared, request) {
             Ok(value) => json!({ "ok": true, "value": value }),
-            Err(error) => json!({ "ok": false, "error": error }),
+            Err(Refusal { error, code: None }) => json!({ "ok": false, "error": error }),
+            Err(Refusal {
+                error,
+                code: Some(code),
+            }) => json!({ "ok": false, "error": error, "code": code }),
         },
         None => {
             json!({ "ok": false, "error": msg_str!("The launcher did not understand the game.") })
@@ -678,7 +727,7 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     Some(format!("RESPONSE {counter} {encoded} {proof}"))
 }
 
-fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, String> {
+fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
     match request {
         GameRequest::Join { address } => {
             // The game joins only the server it was started for.
@@ -701,6 +750,26 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, String> {
                 leases.remove(&lease);
             }
             Ok(Value::Null)
+        }
+        GameRequest::Telemetry => {
+            use super::account::TelemetryRefused;
+            // Only the server the game was started for; the token names it.
+            if shared.server_id.is_empty() {
+                return Err(
+                    msg_str!("The launcher does not know this server's ROME VI id.").into(),
+                );
+            }
+            match (shared.telemetry)(&shared.server_id) {
+                Ok(value) => Ok(value),
+                Err(TelemetryRefused::Disabled(error)) => Err(Refusal {
+                    error,
+                    code: Some("telemetry_disabled"),
+                }),
+                Err(TelemetryRefused::SignedOut) => {
+                    Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
+                }
+                Err(TelemetryRefused::Failed(error)) => Err(error.into()),
+            }
         }
     }
 }
@@ -912,6 +981,100 @@ mod tests {
         read_game_line(&mut reader).unwrap_or_default()
     }
 
+    const SERVER_ID: &str = "0193b7d2-4c1e-7a00-8f00-00000000beef";
+
+    /// The game's signed request `n` on `link`'s pipe, and the launcher's checked answer.
+    fn game_request(link: &GameLink, n: u64, value: Value) -> Value {
+        let env: BTreeMap<_, _> = link.env().into_iter().collect();
+        let key = ring::hmac::Key::new(
+            ring::hmac::HMAC_SHA256,
+            &unhex(&env["ROMEVI_LAUNCHER_SECRET"]).unwrap(),
+        );
+        let payload = URL_SAFE_NO_PAD.encode(value.to_string());
+        let proof = mac(&key, &format!("request:{n}:cc:{payload}"));
+        let line = game_line(
+            &env["ROMEVI_LAUNCHER_PIPE"],
+            &format!("REQUEST {n} cc {proof} {payload}"),
+        );
+        let fields: Vec<&str> = line.split(' ').collect();
+        assert_eq!(fields[0], "RESPONSE", "{line}");
+        assert!(verify(
+            &key,
+            &format!("response:{n}:cc:{}", fields[2]),
+            fields[3]
+        ));
+        serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_game_pipe_hands_out_telemetry_tokens_for_its_server() {
+        use super::super::account::TelemetryRefused;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        // The portal's answers, in turn.
+        let answers = Arc::new(Mutex::new(vec![
+            Ok(json!({ "token": "tt.1", "expires_in": 3600,
+                "url": "https://api.romevi.net/api/v1/telemetry/batches" })),
+            Err(TelemetryRefused::Disabled(
+                "telemetry is turned off on this portal".into(),
+            )),
+            Err(TelemetryRefused::SignedOut),
+            Err(TelemetryRefused::Failed("no server has this id".into())),
+        ]));
+        let link = {
+            let (asked, answers) = (asked.clone(), answers.clone());
+            GameLink::start_with(
+                "127.0.0.1:46060",
+                SERVER_ID,
+                Box::new(|_| panic!("no join asked for")),
+                Box::new(move |server| {
+                    asked.lock().unwrap().push(server.to_owned());
+                    answers.lock().unwrap().remove(0)
+                }),
+            )
+            .unwrap()
+        };
+
+        // The token, as the portal gave it.
+        let got = game_request(&link, 1, json!({ "op": "telemetry" }));
+        assert_eq!(
+            got,
+            json!({ "ok": true, "value": { "token": "tt.1", "expires_in": 3600,
+                "url": "https://api.romevi.net/api/v1/telemetry/batches" } })
+        );
+        // Telemetry turned off on the portal: the one answer with a code.
+        let got = game_request(&link, 2, json!({ "op": "telemetry" }));
+        assert_eq!(
+            got,
+            json!({ "ok": false, "error": "telemetry is turned off on this portal",
+                "code": "telemetry_disabled" })
+        );
+        // The sign-in ended, or anything else: an error without a code.
+        let got = game_request(&link, 3, json!({ "op": "telemetry", "extra": 1 }));
+        assert_eq!(got["ok"], false, "{got}");
+        assert!(got["error"].as_str().unwrap().contains("sign-in has ended"));
+        assert!(got.get("code").is_none(), "{got}");
+        let got = game_request(&link, 4, json!({ "op": "telemetry" }));
+        assert_eq!(
+            got,
+            json!({ "ok": false, "error": "no server has this id" })
+        );
+        // Always for the server the game was started for.
+        assert_eq!(*asked.lock().unwrap(), vec![SERVER_ID; 4]);
+        drop(link);
+
+        // A game started without the server's id gets no token, and the portal is not asked.
+        let link = GameLink::start_with(
+            "127.0.0.1:46060",
+            "",
+            Box::new(|_| panic!("no join asked for")),
+            Box::new(|_| panic!("the portal must not be asked")),
+        )
+        .unwrap();
+        let got = game_request(&link, 1, json!({ "op": "telemetry" }));
+        assert_eq!(got["ok"], false, "{got}");
+        assert!(got.get("code").is_none(), "{got}");
+    }
+
     #[test]
     fn the_game_pipe_answers_pings_and_joins_only_its_server() {
         let server = FakeServer::start(true);
@@ -919,6 +1082,7 @@ mod tests {
         let key_hex = server.key_hex.clone();
         let link = GameLink::start_with(
             &address,
+            SERVER_ID,
             Box::new(move |addr| {
                 let signed = sign_in(addr, &key_hex, "portal-ticket")?;
                 // Not Lease::open: the shared Discord state stays out of this test.
@@ -930,6 +1094,7 @@ mod tests {
                 )?;
                 Ok((signed, Some(lease)))
             }),
+            Box::new(|_| panic!("no telemetry asked for")),
         )
         .unwrap();
         let env: BTreeMap<_, _> = link.env().into_iter().collect();

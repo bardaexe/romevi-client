@@ -11,8 +11,8 @@
 //! [`token`] hands out a live access token, refreshing it first when it is about to run out; the
 //! refresh token rotates on every use. Both are kept in `%APPDATA%\romevi\account.json` (readable
 //! by this user only on Linux and macOS), like a browser keeps its cookies. They work only on the
-//! portal's launcher endpoints: sharing benchmark sessions, reading Dev numbers, and later joining
-//! servers. They never reach the window.
+//! portal's launcher endpoints: sharing benchmark sessions, reading Dev numbers, joining servers
+//! and getting the game its telemetry token. They never reach the window or the game.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -534,6 +534,78 @@ pub(crate) fn send_report(subject: &str, body: &str) -> Result<(i64, String), St
     }
 }
 
+/// Why the portal gave no telemetry token ([`telemetry_token`]).
+#[derive(Debug, PartialEq)]
+pub(crate) enum TelemetryRefused {
+    /// `503 telemetry_disabled`: this portal records no telemetry (the portal's message).
+    Disabled(String),
+    /// The portal no longer takes the sign-in (`401`); it is forgotten here.
+    SignedOut,
+    /// Not signed in, the portal said no, or it could not be reached: a sentence.
+    Failed(String),
+}
+
+/// A telemetry token for the signed-in player on the game server whose portal id is `server`
+/// (romevi-portal `docs/telemetry.md`): the portal's `{token, expires_in, url}`, unchanged, for
+/// the game to send its telemetry with. It is good for nothing else; the launcher passes it to
+/// the game and neither keeps nor logs it. Blocks on the network.
+pub(crate) fn telemetry_token(server: &str) -> Result<serde_json::Value, TelemetryRefused> {
+    let token = token().ok_or_else(|| {
+        TelemetryRefused::Failed(msg_str!("Sign in to your ROME VI account to play online.").into())
+    })?;
+    let answer = ask_telemetry(&agent(), &crate::brand::portal_url(), &token, server);
+    if answer == Err(TelemetryRefused::SignedOut) {
+        forget();
+    }
+    answer
+}
+
+/// `POST {portal}/api/v1/launcher/telemetry {server}` with the access token `access`.
+fn ask_telemetry(
+    agent: &ureq::Agent,
+    portal: &str,
+    access: &str,
+    server: &str,
+) -> Result<serde_json::Value, TelemetryRefused> {
+    let response = agent
+        .post(&format!("{portal}/api/v1/launcher/telemetry"))
+        .set("Authorization", &format!("Bearer {access}"))
+        .send_json(serde_json::json!({ "server": server }));
+    match response {
+        Ok(r) => {
+            let value: serde_json::Value = r
+                .into_json()
+                .map_err(|e| TelemetryRefused::Failed(e.to_string()))?;
+            let complete = value["token"].as_str().is_some_and(|t| !t.is_empty())
+                && value["expires_in"].as_u64().is_some()
+                && value["url"].as_str().is_some_and(|u| !u.is_empty());
+            if complete {
+                Ok(value)
+            } else {
+                Err(TelemetryRefused::Failed(
+                    msg_str!("The ROME VI portal gave no telemetry token.").into(),
+                ))
+            }
+        }
+        Err(ureq::Error::Status(401, _)) => Err(TelemetryRefused::SignedOut),
+        Err(ureq::Error::Status(status, r)) => {
+            let body = r.into_json::<serde_json::Value>().unwrap_or_default();
+            let message = body["error"]["message"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| msg!("The ROME VI portal answered {status}."));
+            if status == 503 && body["error"]["code"] == "telemetry_disabled" {
+                Err(TelemetryRefused::Disabled(message))
+            } else {
+                Err(TelemetryRefused::Failed(message))
+            }
+        }
+        Err(e) => Err(TelemetryRefused::Failed(msg!(
+            "Could not reach the ROME VI portal: {e}"
+        ))),
+    }
+}
+
 /// Signs out here and on the portal, revoking the refresh token (RFC 7009), which ends the
 /// access token with it. Best effort: offline, the sign-in lapses on its own.
 pub(crate) fn sign_out() {
@@ -623,5 +695,134 @@ mod tests {
             Some(Err(e)) if e.contains("declined")
         ));
         assert_eq!(check("/favicon.ico"), None);
+    }
+
+    /// A portal that answers one request with `status` and `body`; the thread returns the
+    /// request it read (head and body).
+    fn one_answer(
+        status: &'static str,
+        body: &'static str,
+    ) -> (String, std::thread::JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let portal = format!("http://{}", listener.local_addr().unwrap());
+        let thread = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut request = String::new();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                request.push_str(&line);
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+            }
+            let mut content = vec![0; length];
+            reader.read_exact(&mut content).unwrap();
+            request.push_str(&String::from_utf8(content).unwrap());
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            request
+        });
+        (portal, thread)
+    }
+
+    #[test]
+    fn a_telemetry_token_is_asked_for_with_the_access_token_and_passed_on() {
+        const SERVER: &str = "0193b7d2-4c1e-7a00-8f00-00000000beef";
+        let agent = ureq::AgentBuilder::new().build();
+        let (portal, heard) = one_answer(
+            "200 OK",
+            r#"{"token":"tt.1","expires_in":3600,"url":"https://api.romevi.net/api/v1/telemetry/batches"}"#,
+        );
+        let got = ask_telemetry(&agent, &portal, "romevi_at_abc", SERVER).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({ "token": "tt.1", "expires_in": 3600,
+                "url": "https://api.romevi.net/api/v1/telemetry/batches" })
+        );
+        let request = heard.join().unwrap();
+        assert!(
+            request.starts_with("POST /api/v1/launcher/telemetry HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert!(
+            request
+                .lines()
+                .any(|l| l.eq_ignore_ascii_case("authorization: Bearer romevi_at_abc")),
+            "{request}"
+        );
+        let body = request.rsplit("\r\n\r\n").next().unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            serde_json::json!({ "server": SERVER })
+        );
+
+        // An answer without a token is no token.
+        let (portal, heard) = one_answer("200 OK", r#"{"expires_in":3600}"#);
+        assert!(matches!(
+            ask_telemetry(&agent, &portal, "romevi_at_abc", SERVER),
+            Err(TelemetryRefused::Failed(_))
+        ));
+        heard.join().unwrap();
+    }
+
+    #[test]
+    fn the_portals_telemetry_refusals() {
+        let agent = ureq::AgentBuilder::new().build();
+        let ask = |status: &'static str, body: &'static str| {
+            let (portal, heard) = one_answer(status, body);
+            let got = ask_telemetry(&agent, &portal, "romevi_at_abc", "s");
+            heard.join().unwrap();
+            got
+        };
+        assert_eq!(
+            ask(
+                "503 Service Unavailable",
+                r#"{"error":{"code":"telemetry_disabled","message":"telemetry is turned off on this portal"}}"#
+            ),
+            Err(TelemetryRefused::Disabled(
+                "telemetry is turned off on this portal".into()
+            ))
+        );
+        assert_eq!(
+            ask(
+                "401 Unauthorized",
+                r#"{"error":{"code":"unauthorized","message":"sign in"}}"#
+            ),
+            Err(TelemetryRefused::SignedOut)
+        );
+        assert_eq!(
+            ask(
+                "400 Bad Request",
+                r#"{"error":{"code":"unknown_server","message":"no server has this id"}}"#
+            ),
+            Err(TelemetryRefused::Failed("no server has this id".into()))
+        );
+        // Another 503 is not "turned off".
+        assert_eq!(
+            ask("503 Service Unavailable", "{}"),
+            Err(TelemetryRefused::Failed(
+                "The ROME VI portal answered 503.".into()
+            ))
+        );
+        // Nobody listening.
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        let portal = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        assert!(matches!(
+            ask_telemetry(&agent, &portal, "romevi_at_abc", "s"),
+            Err(TelemetryRefused::Failed(e)) if e.starts_with("Could not reach")
+        ));
     }
 }
