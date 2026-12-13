@@ -1066,6 +1066,8 @@ export type Action =
   | { type: "server_info"; id: string }
   /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
   | { type: "join_server"; id: string; repo?: string | null }
+  /** Starts the installed channel build into the server running on this PC; refused when none answers. */
+  | { type: "join_local"; repo?: string | null }
   | { type: "download_update" }
   | { type: "restart_to_update" }
   /** Swaps the launcher's window for the update screen, which downloads the update and restarts. */
@@ -1365,6 +1367,19 @@ export interface ServerJoinable {
   online_since: string | null
   /** The most players at once in the last 24 hours. */
   peak_24h: number
+}
+
+/** A ROME VI server running on this PC, found without the portal (romevi/local.rs `LocalServer`). */
+export interface LocalServer {
+  /** `local-<world>`: never a portal id. */
+  id: string
+  /** `127.0.0.1:<port>`. */
+  address: string
+  port: number
+  name: string
+  mode: string
+  players: number
+  capacity: number
 }
 
 /** A player on the portal (romevi/friends.rs `Person`). */

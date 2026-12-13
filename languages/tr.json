@@ -2155,6 +2155,12 @@
         "replaced": "Bu, şu anki sürümünüzün yerine geçer.",
         "action": "Kur"
       }
+    },
+    "servers": {
+      "local": {
+        "title": "Bu bilgisayarda",
+        "line": "Bu bilgisayarda çalışıyor"
+      }
     }
   },
   "launcher": {
@@ -2660,6 +2666,7 @@
     "GitHub answered the update check with an error (HTTP {status}).": "GitHub güncelleme denetimine bir hatayla yanıt verdi (HTTP {status}).",
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub ağından gelen istekleri sınırlıyordu. Şimdi tekrar dene ya da güncellemeyi sürümler sayfasından indir.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub şu anda ağından gelen istekleri sınırlıyor. {minutes} dk sonra tekrar dene ya da güncellemeyi sürümler sayfasından indir.",
-    "GitHub’s answer to the update check was too large.": "GitHub’ın güncelleme denetimine verdiği yanıt çok büyük."
+    "GitHub’s answer to the update check was too large.": "GitHub’ın güncelleme denetimine verdiği yanıt çok büyük.",
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Şu anda bu bilgisayarda çalışan bir ROME VI sunucusu yok. Sunucuyu başlat, ardından yeniden katılmayı dene."
   }
 }

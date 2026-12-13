@@ -2133,6 +2133,12 @@
         "replaced": "這會取代你目前的版本。",
         "action": "安裝"
       }
+    },
+    "servers": {
+      "local": {
+        "title": "本機",
+        "line": "正在本機執行"
+      }
     }
   },
   "launcher": {
@@ -2638,6 +2644,7 @@
     "GitHub answered the update check with an error (HTTP {status}).": "GitHub 回應更新檢查時發生錯誤（HTTP {status}）。",
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub 先前限制了來自你網路的請求。現在可以再試一次，或從下載頁面下載更新。",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub 目前正在限制來自你網路的請求。請在 {minutes} 分鐘後再試，或從下載頁面下載更新。",
-    "GitHub’s answer to the update check was too large.": "GitHub 對更新檢查的回應過大。"
+    "GitHub’s answer to the update check was too large.": "GitHub 對更新檢查的回應過大。",
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "本機目前沒有執行中的 ROME VI 伺服器。請先啟動它，再試著加入。"
   }
 }

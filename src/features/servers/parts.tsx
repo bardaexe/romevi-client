@@ -6,12 +6,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { copyText } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { joinServer } from "./connect-link"
+import { joinLocal, joinServer } from "./connect-link"
 
 // The pieces Servers' list and a server's page share.
 
-/** Join: starts the build the player is on into the server (launcher/actions.rs join_channel). */
-export function JoinButton({ id, full, size = "sm", className }: { id: string; full: boolean; size?: "sm" | "lg"; className?: string }) {
+/** Join: starts the build the player is on into the server (launcher/actions.rs join_channel);
+ * `id` null: the server on this PC (join_local). */
+export function JoinButton({ id, full, size = "sm", className }: { id: string | null; full: boolean; size?: "sm" | "lg"; className?: string }) {
   const t = useT()
   const [joining, setJoining] = useState(false)
   return (
@@ -22,7 +23,7 @@ export function JoinButton({ id, full, size = "sm", className }: { id: string; f
       disabled={joining || full}
       onClick={async () => {
         setJoining(true)
-        await joinServer(id, t("servers.joining"))
+        await (id === null ? joinLocal(t("servers.joining")) : joinServer(id, t("servers.joining")))
         setJoining(false)
       }}
     >

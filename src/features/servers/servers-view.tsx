@@ -8,9 +8,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { formatNumber, useT } from "@/i18n"
 import { publicServers } from "@/lib/api"
 import { countryName } from "@/lib/regions"
-import type { ServerListing } from "@/lib/types"
+import type { LocalServer, ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CopyButton, Empty, JoinButton } from "./parts"
+import { useLocalServer, useLocalServerPolling } from "./local-server"
 import { useOpenServer } from "./open-server"
 import { ServerPage } from "./server-page"
 
@@ -27,7 +28,9 @@ const REFRESH_MS = 15_000
 export function ServersView() {
   const open = useOpenServer((s) => s.id)
   const list = useServerList()
-  return open ? <ServerPage id={open} /> : <ServerList {...list} />
+  useLocalServerPolling()
+  const local = useLocalServer((s) => s.server)
+  return open ? <ServerPage id={open} /> : <ServerList {...list} local={local} />
 }
 
 type List = ReturnType<typeof useServerList>
@@ -63,7 +66,8 @@ function useServerList() {
   return { servers, error, busy, load }
 }
 
-function ServerList({ servers, error, busy, load }: List) {
+/** The page: the server on this PC (`local`) when one answers, then the portal's list. */
+export function ServerList({ servers, error, busy, load, local }: List & { local: LocalServer | null }) {
   const t = useT()
   const [q, setQ] = useState("")
   const [tag, setTag] = useState<string | null>(null)
@@ -104,6 +108,7 @@ function ServerList({ servers, error, busy, load }: List) {
         </div>
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
+        {local && <LocalEntry s={local} />}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />
@@ -163,7 +168,6 @@ function Stat({ label, value }: { label: string; value: number }) {
 function Row({ s }: { s: ServerListing }) {
   const t = useT()
   const show = useOpenServer((x) => x.show)
-  const full = s.max_players > 0 ? s.players / s.max_players : 0
   const crowded = s.max_players > 0 && s.players >= s.max_players
   return (
     // [content-visibility:auto]: rows far off screen cost nothing, as the portal's virtual list.
@@ -186,23 +190,69 @@ function Row({ s }: { s: ServerListing }) {
           ))}
         </div>
       </div>
-      <div className="hidden w-28 shrink-0 @lg:block">
-        <div className="mb-1 flex items-center justify-end gap-1.5 text-body tabular-nums">
-          <Users className="size-3.5 text-fg-3" />
-          {s.players}
-          <span className="text-fg-4">/ {s.max_players}</span>
-        </div>
-        <div className="h-1 overflow-hidden rounded-full bg-fill-2">
-          <div className={cn("h-full origin-left rounded-full", full >= 0.9 ? "bg-warn" : "bg-ok")} style={{ transform: `scaleX(${Math.min(1, full)})` }} />
-        </div>
-      </div>
-      <div className="relative z-10 hidden shrink-0 items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 @3xl:flex">
-        <code className="font-mono text-caption text-fg-3 tabular-nums">
-          {s.address}:{s.port}
-        </code>
-        <CopyButton value={`${s.address}:${s.port}`} label={t("servers.copyAddress")} className="size-7" />
-      </div>
+      <Players players={s.players} max={s.max_players} />
+      <Address value={`${s.address}:${s.port}`} />
       <JoinButton id={s.id} full={crowded} />
+    </div>
+  )
+}
+
+/**
+ * The server running on this PC (local-server.ts), above the list in a card of its own: a row
+ * like the list's, from the server's own answer rather than the portal's. It has no page, so the
+ * row opens nothing; it goes when the server stops answering.
+ */
+function LocalEntry({ s }: { s: LocalServer }) {
+  const t = useT()
+  const crowded = s.capacity > 0 && s.players >= s.capacity
+  return (
+    <section className="mb-8" aria-labelledby="servers-local">
+      <h3 id="servers-local" className="mb-2 text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">
+        {t("servers.local.title")}
+      </h3>
+      <div className="@container overflow-hidden rounded-lg border border-line bg-fill-1">
+        <div className="flex items-center gap-4 px-5 py-3.5">
+          <ServerIcon name={s.name} url={null} />
+          <div className="min-w-0 flex-1">
+            <span className="block truncate font-medium text-fg">{s.name}</span>
+            <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
+              <span className="min-w-0 truncate">{t("servers.local.line")}</span>
+              {s.mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {s.mode}</span>}
+            </div>
+          </div>
+          <Players players={s.players} max={s.capacity} />
+          <Address value={s.address} />
+          <JoinButton id={null} full={crowded} />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Players over capacity with a 4 px bar, `warn` from 90 %; drops out on a narrow list. */
+function Players({ players, max }: { players: number; max: number }) {
+  const full = max > 0 ? players / max : 0
+  return (
+    <div className="hidden w-28 shrink-0 @lg:block">
+      <div className="mb-1 flex items-center justify-end gap-1.5 text-body tabular-nums">
+        <Users className="size-3.5 text-fg-3" />
+        {players}
+        <span className="text-fg-4">/ {max}</span>
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-fill-2">
+        <div className={cn("h-full origin-left rounded-full", full >= 0.9 ? "bg-warn" : "bg-ok")} style={{ transform: `scaleX(${Math.min(1, full)})` }} />
+      </div>
+    </div>
+  )
+}
+
+/** The address in a mono pill with a copy button; drops out on a narrower list. */
+function Address({ value }: { value: string }) {
+  const t = useT()
+  return (
+    <div className="relative z-10 hidden shrink-0 items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 @3xl:flex">
+      <code className="font-mono text-caption text-fg-3 tabular-nums">{value}</code>
+      <CopyButton value={value} label={t("servers.copyAddress")} className="size-7" />
     </div>
   )
 }

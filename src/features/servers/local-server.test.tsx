@@ -1,0 +1,92 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
+import { setLocale } from "@/i18n"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import type { LocalServer } from "@/lib/types"
+import { LOCAL_POLL_MS, useLocalServer, watchLocalServer } from "./local-server"
+import { ServerList } from "./servers-view"
+
+const localServer = vi.hoisted(() => vi.fn<() => Promise<unknown>>())
+// The launcher's store reads the browser's storage; the list needs none of it here.
+vi.mock("@/lib/store", () => ({ useStore: Object.assign(() => null, { getState: () => ({ setView: () => undefined }) }), run: vi.fn() }))
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), localServer }))
+
+const mine: LocalServer = {
+  id: "local-0f3c9a1e5b7d42c8086e1f2a3b4c5d6e",
+  address: "127.0.0.1:46060",
+  port: 46060,
+  name: "My test server",
+  mode: "free-roam",
+  players: 1,
+  capacity: 8,
+}
+
+beforeAll(() => setLocale("en"))
+afterEach(() => {
+  useLocalServer.setState({ server: null })
+  localServer.mockReset()
+  vi.useRealTimers()
+})
+
+const list = () =>
+  renderToStaticMarkup(
+    <TooltipProvider>
+      <ServerList servers={[]} error={null} busy={false} load={async () => undefined} local={useLocalServer.getState().server} />
+    </TooltipProvider>,
+  )
+
+it("shows the server on this PC above the list while it answers, and hides it when it stops", async () => {
+  localServer.mockResolvedValueOnce(mine)
+  await useLocalServer.getState().probe()
+  let html = list()
+  expect(html).toContain("On this PC")
+  expect(html).toContain("My test server")
+  expect(html).toContain("Running on this PC")
+  expect(html).toContain("free-roam")
+  expect(html).toContain("127.0.0.1:46060")
+  expect(html).toContain(">Join<")
+  // Above the list's own empty state.
+  expect(html.indexOf("My test server")).toBeLessThan(html.indexOf("No servers online"))
+
+  localServer.mockResolvedValueOnce(null)
+  await useLocalServer.getState().probe()
+  html = list()
+  expect(html).not.toContain("On this PC")
+  expect(html).not.toContain("My test server")
+  expect(html).toContain("No servers online")
+})
+
+it("hides the entry when the look fails", async () => {
+  useLocalServer.setState({ server: mine })
+  localServer.mockRejectedValueOnce("ipc failed")
+  await useLocalServer.getState().probe()
+  expect(useLocalServer.getState().server).toBeNull()
+})
+
+it("says Full when the server on this PC is full", () => {
+  useLocalServer.setState({ server: { ...mine, players: 8 } })
+  expect(list()).toContain(">Full<")
+})
+
+it("looks at once, then every few seconds until stopped", () => {
+  vi.useFakeTimers()
+  const probe = vi.fn(async () => undefined)
+  const stop = watchLocalServer(probe)
+  expect(probe).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(LOCAL_POLL_MS * 2)
+  expect(probe).toHaveBeenCalledTimes(3)
+  stop()
+  vi.advanceTimersByTime(LOCAL_POLL_MS * 5)
+  expect(probe).toHaveBeenCalledTimes(3)
+})
+
+it("asks once when two looks overlap", async () => {
+  let answer: (value: unknown) => void = () => undefined
+  localServer.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const first = useLocalServer.getState().probe()
+  const second = useLocalServer.getState().probe()
+  answer(mine)
+  await Promise.all([first, second])
+  expect(localServer).toHaveBeenCalledTimes(1)
+  expect(useLocalServer.getState().server).toEqual(mine)
+})

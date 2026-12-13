@@ -25,6 +25,10 @@ export default {
   join: "Join",
   full: "Full",
   joining: "Starting ROME VI…",
+  local: {
+    title: "On this PC",
+    line: "Running on this PC",
+  },
   pickServer: "ROME VI plays online: pick a server and press Join.",
   page: {
     back: "Server list",

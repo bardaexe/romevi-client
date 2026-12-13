@@ -15,7 +15,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LocalServer, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -1335,6 +1335,9 @@ async function act(a: Action): Promise<unknown> {
     }
     case "join_server":
       return { next: "started" }
+    case "join_local":
+      if (!mockLocal()) throw "No ROME VI server is running on this PC right now. Start it, then press Join again."
+      return { next: "started" }
     case "download_update":
       mockDownload()
       break
@@ -1366,6 +1369,12 @@ function mockServers(query: string, offset: number): ServerPage {
   const q = query.trim().toLowerCase()
   const found = all.filter((s) => !q || s.name.toLowerCase().includes(q) || s.tags.some((t) => t.includes(q)))
   return { total: found.length, servers: found.slice(offset, offset + 500) }
+}
+
+/** A server on this PC in the mock (romevi/local.rs): only with `?local=1`. */
+function mockLocal(): LocalServer | null {
+  if (new URLSearchParams(location.search).get("local") !== "1") return null
+  return { id: "local-0f3c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "127.0.0.1:46060", port: 46060, name: "My test server", mode: "free-roam", players: 1, capacity: 8 }
 }
 
 /** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */
@@ -1402,6 +1411,7 @@ export const mockBackend = {
   buildActivityFeed: async (id: string): Promise<ActivityFeed> => mockActivityFeed(id),
   probeLink: async (link: string): Promise<LinkProbe> => mockProbe(link),
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
+  localServer: async (): Promise<LocalServer | null> => mockLocal(),
   // ?link=<id> previews a romevi://connect link that started the launcher.
   takeLink: async (): Promise<string | null> => {
     const id = new URLSearchParams(location.search).get("link")

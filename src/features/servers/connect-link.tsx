@@ -7,12 +7,21 @@ import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { act, onLink, takeLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
-import type { ServerJoinable } from "@/lib/types"
+import type { Action, ServerJoinable } from "@/lib/types"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
  * the one played last; join_channel in launcher/actions.rs); says so in a toast. */
 export async function joinServer(id: string, starting: string): Promise<boolean> {
-  const next = await run<{ next: string }>({ type: "join_server", id })
+  return startJoin({ type: "join_server", id }, starting)
+}
+
+/** The same for the server running on this PC (join_local in launcher/actions.rs). */
+export async function joinLocal(starting: string): Promise<boolean> {
+  return startJoin({ type: "join_local" }, starting)
+}
+
+async function startJoin(action: Action, starting: string): Promise<boolean> {
+  const next = await run<{ next: string }>(action)
   if (next?.next !== "started") return false
   toast(starting)
   // The job shows on the build's page.

@@ -112,6 +112,12 @@ pub(crate) enum Action {
         id: String,
         repo: Option<String>,
     },
+    /// Joins the server running on this PC (romevi/local.rs) the way [`Action::JoinServer`]
+    /// joins a listed one; refused when none answers now.
+    JoinLocal {
+        #[serde(default)]
+        repo: Option<String>,
+    },
     /// A launch preset picked (or none: the current settings), then on to the saves.
     ConfirmPreset {
         repo: String,
@@ -698,6 +704,7 @@ impl App {
                 | Action::StartBulk { .. }
                 | Action::Play { .. }
                 | Action::JoinServer { .. }
+                | Action::JoinLocal { .. }
                 | Action::ConfirmPreset { .. }
                 | Action::StartWithSave { .. }
                 | Action::Warm { .. }
@@ -902,20 +909,20 @@ impl App {
                     return Err(msg_str!("This server is not running right now.").into());
                 };
                 let p = self.join_build(repo.as_deref())?;
-                self.join = Some(super::OnlineServer {
-                    address: format!("{address}:{port}"),
-                    id: server.id.clone(),
-                    world: crate::romevi::servers::world_of(&server.id),
-                    name: server.name.clone(),
-                    players: server.players,
-                    max_players: server.max_players,
-                });
-                self.saved.selected = Some(p.repo.clone());
-                let ctx = self.ctx.clone();
-                self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
-                // A start refused (another job began meanwhile) leaves nothing behind.
-                self.join = None;
-                json!({ "next": "started" })
+                self.start_join(
+                    p,
+                    super::OnlineServer {
+                        address: format!("{address}:{port}"),
+                        id: server.id.clone(),
+                        world: crate::romevi::servers::world_of(&server.id),
+                        name: server.name.clone(),
+                        players: server.players,
+                        max_players: server.max_players,
+                    },
+                )
+            }
+            Action::JoinLocal { repo } => {
+                self.join_local(crate::romevi::local::PORTS, repo.as_deref())?
             }
             Action::Play { repo } => {
                 let p = self.project(&repo)?;
@@ -2652,6 +2659,34 @@ impl App {
         })
     }
 
+    /// Starts `p` into `server`: Join's last step, for a listed server and one on this PC.
+    fn start_join(&mut self, p: Project, server: super::OnlineServer) -> Value {
+        self.join = Some(server);
+        self.saved.selected = Some(p.repo.clone());
+        let ctx = self.ctx.clone();
+        self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
+        // A start refused (another job began meanwhile) leaves nothing behind.
+        self.join = None;
+        json!({ "next": "started" })
+    }
+
+    /// Join for the server on this PC: the first of `ports` that answers now, asked again here
+    /// rather than trusted from the window.
+    pub(super) fn join_local(
+        &mut self,
+        ports: &[u16],
+        repo: Option<&str>,
+    ) -> Result<Value, String> {
+        if self.job_running().0 {
+            return Err(msg_str!("Wait for the current job to finish.").into());
+        }
+        let server = crate::romevi::local::find(ports).ok_or(msg_str!(
+            "No ROME VI server is running on this PC right now. Start it, then press Join again."
+        ))?;
+        let p = self.join_build(repo)?;
+        Ok(self.start_join(p, local_online(server)))
+    }
+
     /// The channel build Join starts: the one asked for, else the one the player is on (see
     /// [`join_channel`]).
     fn join_build(&self, repo: Option<&str>) -> Result<Project, String> {
@@ -2741,6 +2776,18 @@ impl App {
     }
 }
 
+/// Where the game goes for a server on this PC: its own id and world, never a portal id's.
+fn local_online(server: crate::romevi::local::LocalServer) -> super::OnlineServer {
+    super::OnlineServer {
+        address: server.address,
+        id: server.id,
+        world: server.world,
+        name: server.name,
+        players: server.players,
+        max_players: server.capacity,
+    }
+}
+
 /// The channel Join starts when the window names none: the build the player is on. That is the
 /// one selected in the library when it is an installed channel; else the channel played last;
 /// else the safest one installed (Release first). `installed` are the installed channels, safest
@@ -2756,6 +2803,54 @@ fn join_channel(selected: Option<&str>, installed: &[(String, Option<u64>)]) -> 
         })
         .or(installed.first())
         .map(|(repo, _)| repo.clone())
+}
+
+#[cfg(test)]
+mod join_local_tests {
+    use super::*;
+
+    #[test]
+    fn join_local_refuses_when_no_server_answers() {
+        let free = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut app = App::without_background(Ctx::new(|| {}), Saved::default());
+        let error = app.join_local(&[free], None).unwrap_err();
+        assert!(
+            error.starts_with("No ROME VI server is running on this PC"),
+            "{error}"
+        );
+        assert!(app.join.is_none());
+    }
+
+    #[test]
+    fn a_local_server_has_its_own_world_and_no_portal_id() {
+        let key = "8f3a4c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc";
+        let world = crate::romevi::local::world_of_key(key);
+        let server = local_online(crate::romevi::local::LocalServer {
+            id: crate::romevi::local::local_id(&world),
+            address: "127.0.0.1:46060".into(),
+            port: 46060,
+            name: "Mine".into(),
+            mode: "free-roam".into(),
+            players: 0,
+            capacity: 8,
+            world: world.clone(),
+        });
+        assert_eq!(server.address, "127.0.0.1:46060");
+        assert_eq!(server.world, world);
+        assert_eq!(server.max_players, 8);
+        // No telemetry token, Discord party or page link for it.
+        assert_eq!(server.portal_id(), "");
+        // A listed server keeps its portal id.
+        let listed = super::super::OnlineServer {
+            id: "0193b3f2-7c1a-7d2e-9f00-1234567890ab".into(),
+            ..server
+        };
+        assert_eq!(listed.portal_id(), "0193b3f2-7c1a-7d2e-9f00-1234567890ab");
+    }
 }
 
 #[cfg(test)]

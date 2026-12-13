@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LogView, ServerPage, Snapshot } from "./types"
+import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LocalServer, LogView, ServerPage, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -94,6 +94,13 @@ export async function publicServers(query: string, offset = 0): Promise<ServerPa
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.publicServers(query, offset)
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<ServerPage>("public_servers", { query, offset })
+}
+
+/** The ROME VI server running on this PC (main.rs local_server), or null: a quick look, off the window's thread. */
+export async function localServer(): Promise<LocalServer | null> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.localServer()
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<LocalServer | null>("local_server")
 }
 
 /** The player's friends on the portal (main.rs friends_list); null when signed out. Errors are sentences. */

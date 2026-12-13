@@ -6,6 +6,7 @@
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
+//! - [`local`]: a server running on this PC, found without the portal.
 //! - [`online`]: joining a server: the portal join ticket, the server sign-in and lease, and
 //!   the game's private pipe.
 
@@ -13,6 +14,7 @@ pub(crate) mod account;
 pub(crate) mod channels;
 pub(crate) mod client;
 pub(crate) mod friends;
+pub(crate) mod local;
 pub(crate) mod online;
 pub(crate) mod servers;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.

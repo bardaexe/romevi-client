@@ -1,5 +1,6 @@
 import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink } from "@/features/servers/connect-link"
+import { useLocalServer } from "@/features/servers/local-server"
 import { FriendsButton, FriendsRail } from "@/features/friends/friends-rail"
 import { useFriendsPolling } from "@/features/friends/friends-store"
 import { useEffect } from "react"
@@ -39,6 +40,9 @@ export function App() {
   useAutoplay()
   useForcedUpdate()
   useFriendsPolling()
+  // A server on this PC is looked for when the window opens, so Servers shows it at once; Servers
+  // keeps looking while it shows (local-server.ts).
+  useEffect(() => void useLocalServer.getState().probe(), [])
   useEffect(() => {
     let off: (() => void) | undefined
     void getBackend().then(async (b) => {

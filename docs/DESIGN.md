@@ -391,6 +391,15 @@ opens and every 15 s while it shows; search and tags filter it here.
   order as it narrows. The whole row opens the server's page.
 - Empty, no match and unreachable: the centred quiet state (`Globe` icon, title, one line; *Try
   again* when unreachable). The server's version is never shown.
+- *On this PC* (`LocalEntry`; `src/features/servers/local-server.ts`, `src-tauri/src/romevi/local.rs`):
+  a ROME VI server running on this PC, which the portal may not list (no open ports). The
+  launcher asks `127.0.0.1:46060` for its public facts (`PUBLIC 1`, 500 ms timeout, off the
+  window's thread) when the window opens and every 3 s while Servers shows. When one answers,
+  above the search field: "ON THIS PC" in the group-label style (`mb-2`), then a card like the
+  list's (`mb-8`) with one row in the list's row layout: icon (its initial), the name, "Running on
+  this PC · mode", players over capacity with the bar, `127.0.0.1:46060` in the mono pill, and
+  *Join* (`join_local`). It has no page, so the row opens nothing; search and tags don't filter
+  it; it goes when the server stops answering. Mock: `?local=1`.
 
 A server's page (`server-page.tsx`, the portal's `server-page.tsx`): *Server list* back link; the
 banner at 5:1 (`max-h-[300px] rounded-xl`, an accent-soft wash when there is none); the icon
@@ -402,6 +411,7 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 
 ![Servers](design/screens/servers-windows.png)
 ![Servers, none online](design/screens/servers-empty-windows.png)
+![Servers, a server on this PC](design/screens/servers-local-windows.png)
 ![A server's page](design/screens/servers-page-windows.png)
 
 ### Friends
@@ -534,7 +544,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
 | `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
-| `servers`, `servers-empty` | `/` (`/?servers=none`) | SERVERS |
+| `servers`, `servers-empty`, `servers-local` | `/` (`/?servers=none`, `/?local=1`) | SERVERS |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |

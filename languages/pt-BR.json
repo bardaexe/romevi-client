@@ -2163,6 +2163,12 @@
         "replaced": "Isso substitui a versão que você tem agora.",
         "action": "Instalar"
       }
+    },
+    "servers": {
+      "local": {
+        "title": "Neste PC",
+        "line": "Rodando neste PC"
+      }
     }
   },
   "launcher": {
@@ -2668,6 +2674,7 @@
     "GitHub answered the update check with an error (HTTP {status}).": "O GitHub respondeu à verificação de atualizações com um erro (HTTP {status}).",
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "O GitHub estava limitando as solicitações da sua rede. Tente de novo agora ou baixe a atualização na página de versões.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "O GitHub está limitando as solicitações da sua rede agora. Tente de novo em {minutes} min ou baixe a atualização na página de versões.",
-    "GitHub’s answer to the update check was too large.": "A resposta do GitHub à verificação de atualizações é grande demais."
+    "GitHub’s answer to the update check was too large.": "A resposta do GitHub à verificação de atualizações é grande demais.",
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Nenhum servidor do ROME VI está rodando neste PC agora. Inicie-o e tente entrar de novo."
   }
 }

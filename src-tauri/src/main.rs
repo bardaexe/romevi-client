@@ -140,6 +140,15 @@ async fn public_servers(
     .map_err(|error| error.to_string())?
 }
 
+/// The ROME VI server running on this PC (romevi/local.rs), or null. A quick look (half a
+/// second at most per step), off the window's thread and not under the launcher's lock.
+#[tauri::command]
+async fn local_server() -> Result<Option<romevi::local::LocalServer>, String> {
+    tauri::async_runtime::spawn_blocking(|| romevi::local::find(romevi::local::PORTS))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// The player's friends on the portal (romevi/friends.rs); null when signed out.
 #[tauri::command]
 async fn friends_list() -> Result<Option<romevi::friends::Friends>, String> {
@@ -445,6 +454,7 @@ fn main() {
             snapshot,
             act,
             public_servers,
+            local_server,
             friends_list,
             friends_request,
             friends_accept,

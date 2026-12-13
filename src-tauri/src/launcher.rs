@@ -1263,20 +1263,35 @@ pub(crate) struct App {
     join: Option<OnlineServer>,
 }
 
-/// The server a channel build starts into (Join, or a `romevi://connect/<id>` link).
+/// The server a channel build starts into (Join, a `romevi://connect/<id>` link, or a server on
+/// this PC).
 #[derive(Clone, Debug)]
 pub(crate) struct OnlineServer {
     /// `host:port`.
     pub address: String,
-    /// The portal's id for it (a UUID), for its page and the game's telemetry token.
+    /// The portal's id for it (a UUID), for its page and the game's telemetry token; a server on
+    /// this PC's is `local-<world>` (romevi/local.rs), which [`Self::portal_id`] leaves out.
     pub id: String,
-    /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits.
+    /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits; a server on this PC's comes
+    /// from its sign-in key (romevi/local.rs `world_of_key`).
     pub world: String,
     pub name: String,
     /// What the server list said when Join was pressed (Discord shows them until the server's
     /// own answers come).
     pub players: u32,
     pub max_players: u32,
+}
+
+impl OnlineServer {
+    /// The id the portal knows the server by, or empty for one it does not list (a server on
+    /// this PC): then the game gets no telemetry token and Discord no party or page link.
+    pub(crate) fn portal_id(&self) -> &str {
+        if crate::romevi::servers::server_id(&self.id).as_deref() == Some(self.id.as_str()) {
+            &self.id
+        } else {
+            ""
+        }
+    }
 }
 
 #[derive(Default)]
@@ -10146,7 +10161,7 @@ fn play_channel(
         format!("{}\n", l.game_dir.display()),
     )
     .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
-    let link = crate::romevi::online::GameLink::start(&server.address, &server.id)?;
+    let link = crate::romevi::online::GameLink::start(&server.address, server.portal_id())?;
     let mut command = Command::new("powershell.exe");
     command
         .current_dir(&package)
@@ -10189,7 +10204,7 @@ fn play_channel(
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         crate::discord::on_server(
-            &server.id,
+            server.portal_id(),
             &server.name,
             server.players,
             server.max_players,

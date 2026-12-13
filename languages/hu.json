@@ -2155,6 +2155,12 @@
         "replaced": "Ez lecseréli a mostani verziót.",
         "action": "Telepítés"
       }
+    },
+    "servers": {
+      "local": {
+        "title": "Ezen a gépen",
+        "line": "Ezen a gépen fut"
+      }
     }
   },
   "launcher": {
@@ -2660,6 +2666,7 @@
     "GitHub answered the update check with an error (HTTP {status}).": "A GitHub hibával válaszolt a frissítéskeresésre (HTTP {status}).",
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "A GitHub korlátozta a hálózatodról érkező kéréseket. Próbáld újra most, vagy töltsd le a frissítést a kiadások oldaláról.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "A GitHub jelenleg korlátozza a hálózatodról érkező kéréseket. Próbáld újra {minutes} perc múlva, vagy töltsd le a frissítést a kiadások oldaláról.",
-    "GitHub’s answer to the update check was too large.": "A GitHub válasza a frissítéskeresésre túl nagy."
+    "GitHub’s answer to the update check was too large.": "A GitHub válasza a frissítéskeresésre túl nagy.",
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Jelenleg nem fut ROME VI-szerver ezen a gépen. Indítsd el, majd próbálj meg újra csatlakozni."
   }
 }

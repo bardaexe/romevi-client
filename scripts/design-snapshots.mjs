@@ -181,6 +181,7 @@ const SHOTS = [
   },
   { name: "servers", platforms: ["windows"], query: "", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "servers-empty", platforms: ["windows"], query: "servers=none", run: `(await store()).setView("servers")`, wait: 600 },
+  { name: "servers-local", platforms: ["windows"], query: "local=1", run: `(await store()).setView("servers")`, wait: 600 },
   // A server's page (server-page.tsx): a row of the list opens it.
   {
     name: "servers-page",

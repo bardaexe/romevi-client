@@ -109,12 +109,17 @@ fn unreachable_server(error: std::io::Error) -> String {
 }
 
 fn connect(address: SocketAddr) -> Result<BufReader<TcpStream>, String> {
-    let stream = TcpStream::connect_timeout(&address, TIMEOUT).map_err(unreachable_server)?;
+    connect_within(address, TIMEOUT)
+}
+
+/// A connection whose connect, reads and writes each give up after `timeout`.
+fn connect_within(address: SocketAddr, timeout: Duration) -> Result<BufReader<TcpStream>, String> {
+    let stream = TcpStream::connect_timeout(&address, timeout).map_err(unreachable_server)?;
     stream
-        .set_read_timeout(Some(TIMEOUT))
+        .set_read_timeout(Some(timeout))
         .map_err(unreachable_server)?;
     stream
-        .set_write_timeout(Some(TIMEOUT))
+        .set_write_timeout(Some(timeout))
         .map_err(unreachable_server)?;
     let _ = stream.set_nodelay(true);
     Ok(BufReader::new(stream))
@@ -131,7 +136,16 @@ pub(crate) fn resolve(address: &str) -> Result<SocketAddr, String> {
 
 /// The server's public facts and sign-in key.
 pub(crate) fn server_info(address: SocketAddr) -> Result<ServerInfo, String> {
-    let answer = exchange(&mut connect(address)?, "PUBLIC 1")?;
+    server_info_within(address, TIMEOUT)
+}
+
+/// [`server_info`], giving up after `timeout` at each step (a quick look for a server on this
+/// PC, [`super::local`]).
+pub(crate) fn server_info_within(
+    address: SocketAddr,
+    timeout: Duration,
+) -> Result<ServerInfo, String> {
+    let answer = exchange(&mut connect_within(address, timeout)?, "PUBLIC 1")?;
     let encoded = answer
         .strip_prefix("SERVER 1 ")
         .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
