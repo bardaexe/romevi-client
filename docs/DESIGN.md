@@ -398,8 +398,21 @@ opens and every 15 s while it shows; search and tags filter it here.
   above the search field: "ON THIS PC" in the group-label style (`mb-2`), then a card like the
   list's (`mb-8`) with one row in the list's row layout: icon (its initial), the name, "Running on
   this PC · mode", players over capacity with the bar, `127.0.0.1:46060` in the mono pill, and
-  *Join* (`join_local`). It has no page, so the row opens nothing; search and tags don't filter
-  it; it goes when the server stops answering. Mock: `?local=1`.
+  *Join* (`join_local`). Search and tags don't filter it; it goes when the server stops answering.
+  Mock: `?local=1`.
+  - With its portal page: a server that holds its license lease names its portal id in that
+    answer (`id`), and when the portal lists it the launcher reads its page
+    (`/api/v1/public/servers/{id}/page`, on a thread of its own, kept 5 minutes; a miss 1
+    minute). Then the row is a listed row: the logo, the portal's name with its country's flag,
+    "Running on this PC · mode" and up to three tags, and the whole row opens the
+    server's page. The players, slots and address stay the server's own (`127.0.0.1:46060`),
+    never the portal's. The same server's row leaves the list below (it shows once, here, where
+    Join reaches it); the header's numbers still count it. On its page the status reads "Running
+    on this PC" with the live dot, Players are this PC's server's, and *Join* is `join_local`;
+    the rest (banner, About, Details, peak, upvotes, links) is the portal's. Mock: `?local=page`.
+  - Without one (no portal id, not listed, the portal unreachable, or a page that contradicts
+    the server: the portal reaching that id on another port): the bare row, with the server's
+    initial; it opens nothing. No error is shown.
 
 A server's page (`server-page.tsx`, the portal's `server-page.tsx`): *Server list* back link; the
 banner at 5:1 (`max-h-[300px] rounded-xl`, an accent-soft wash when there is none); the icon
@@ -412,6 +425,8 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 ![Servers](design/screens/servers-windows.png)
 ![Servers, none online](design/screens/servers-empty-windows.png)
 ![Servers, a server on this PC](design/screens/servers-local-windows.png)
+![Servers, a server on this PC with its portal page](design/screens/servers-local-page-windows.png)
+![The page of the server on this PC](design/screens/servers-local-page-open-windows.png)
 ![A server's page](design/screens/servers-page-windows.png)
 
 ### Friends
@@ -544,7 +559,8 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `builds-update-limited` | `/?update=limited` | keep the sidebar (272 px) |
 | `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
-| `servers`, `servers-empty`, `servers-local` | `/` (`/?servers=none`, `/?local=1`) | SERVERS |
+| `servers`, `servers-empty`, `servers-local`, `servers-local-page` | `/` (`/?servers=none`, `/?local=1`, `/?local=page`) | SERVERS |
+| `servers-local-page-open` | `/?local=page` | SERVERS, then the On this PC row |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |

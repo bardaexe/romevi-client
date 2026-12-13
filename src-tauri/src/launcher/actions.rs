@@ -2837,7 +2837,9 @@ mod join_local_tests {
             mode: "free-roam".into(),
             players: 0,
             capacity: 8,
+            page: None,
             world: world.clone(),
+            claimed: None,
         });
         assert_eq!(server.address, "127.0.0.1:46060");
         assert_eq!(server.world, world);
@@ -2850,6 +2852,33 @@ mod join_local_tests {
             ..server
         };
         assert_eq!(listed.portal_id(), "0193b3f2-7c1a-7d2e-9f00-1234567890ab");
+    }
+
+    #[test]
+    fn a_local_server_with_a_portal_id_joins_as_that_server() {
+        let id = "0193b3f2-7c1a-7d2e-9f00-1234567890ab";
+        let key = "8f3a4c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc";
+        let world = crate::romevi::local::world_of_key(key);
+        let server = local_online(crate::romevi::local::with_page(
+            crate::romevi::local::LocalServer {
+                id: crate::romevi::local::local_id(&world),
+                address: "127.0.0.1:46060".into(),
+                port: 46060,
+                name: "Mine".into(),
+                mode: "free-roam".into(),
+                players: 1,
+                capacity: 8,
+                page: None,
+                world,
+                claimed: Some(id.into()),
+            },
+            None,
+        ));
+        // Its saves, telemetry token and Discord party are the listed server's; the game still
+        // goes to this PC.
+        assert_eq!(server.portal_id(), id);
+        assert_eq!(server.world, crate::romevi::servers::world_of(id));
+        assert_eq!(server.address, "127.0.0.1:46060");
     }
 }
 

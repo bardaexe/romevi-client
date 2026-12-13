@@ -76,7 +76,7 @@ fn urlencoding(text: &str) -> String {
 /// One server as a `romevi://connect/<id>` link or Join names it, and as its page in the window
 /// shows it (`GET /api/v1/public/servers/{id}/page`): what the window shows before joining, and
 /// where the game goes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Joinable {
     pub id: String,
     pub name: String,
@@ -111,7 +111,7 @@ pub struct Joinable {
     pub peak_24h: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Detail {
     pub label: String,
     pub value: String,

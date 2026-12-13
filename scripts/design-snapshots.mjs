@@ -182,6 +182,17 @@ const SHOTS = [
   { name: "servers", platforms: ["windows"], query: "", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "servers-empty", platforms: ["windows"], query: "servers=none", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "servers-local", platforms: ["windows"], query: "local=1", run: `(await store()).setView("servers")`, wait: 600 },
+  // The server on this PC with its portal page (the same server's list row leaves the list), and that page.
+  { name: "servers-local-page", platforms: ["windows"], query: "local=page", run: `(await store()).setView("servers")`, wait: 800 },
+  {
+    name: "servers-local-page-open",
+    platforms: ["windows"],
+    query: "local=page",
+    run: `(await store()).setView("servers")
+      for (let i = 0; i < 40 && !document.querySelector("#servers-local ~ div button[aria-label='Vice Roleplay']"); i++) await new Promise((r) => setTimeout(r, 100))
+      ;document.querySelector("#servers-local ~ div button[aria-label='Vice Roleplay']")?.click()`,
+    wait: 800,
+  },
   // A server's page (server-page.tsx): a row of the list opens it.
   {
     name: "servers-page",

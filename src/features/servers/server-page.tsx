@@ -20,11 +20,16 @@ type Loaded = { id: string; server: ServerJoinable | null; error: string | null 
  * (romevi-portal web/src/pages/server-page.tsx): the banner (5:1) on top, the icon over its foot,
  * About and Details, then Join and the numbers. Everything the owner wrote is shown as text; only
  * https details become links, opened in the browser.
+ *
+ * `local`: the page of the server running on this PC when this is it (local-server.ts), with its
+ * own players and slots; Join starts the game into this PC, and the portal is not asked again.
  */
-export function ServerPage({ id }: { id: string }) {
+export function ServerPage({ id, local = null }: { id: string; local?: ServerJoinable | null }) {
   const t = useT()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const isLocal = local !== null
   useEffect(() => {
+    if (isLocal) return
     let live = true
     const load = () =>
       act<ServerJoinable>({ type: "server_info", id })
@@ -37,8 +42,8 @@ export function ServerPage({ id }: { id: string }) {
       live = false
       window.clearInterval(timer)
     }
-  }, [id])
-  const current = loaded?.id === id ? loaded : null
+  }, [id, isLocal])
+  const current = local ? { id, server: local, error: null } : loaded?.id === id ? loaded : null
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -56,7 +61,7 @@ export function ServerPage({ id }: { id: string }) {
             <Empty title={t("servers.page.notFound.title")} body={current.error ?? t("servers.page.notFound.body")} />
           </Card>
         ) : (
-          <View server={current.server} />
+          <View server={current.server} local={local !== null} />
         )}
       </div>
     </div>
@@ -73,7 +78,8 @@ function Back() {
   )
 }
 
-function View({ server }: { server: ServerJoinable }) {
+/** `local`: the server running on this PC, joined there (join_local). */
+function View({ server, local = false }: { server: ServerJoinable; local?: boolean }) {
   const t = useT()
   const portal = useStore((s) => s.snap?.brand.portal ?? null)
   const country = countryName(server.region)
@@ -97,7 +103,7 @@ function View({ server }: { server: ServerJoinable }) {
           <h1 className="font-display text-title font-semibold tracking-[-0.02em] break-words text-fg">{server.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-secondary text-fg-3">
             <span className="inline-flex items-center gap-1.5">
-              <LiveDot live={server.online} /> {server.online ? t("servers.page.online") : t("servers.page.offline")}
+              <LiveDot live={server.online} /> {local ? t("servers.local.line") : server.online ? t("servers.page.online") : t("servers.page.offline")}
             </span>
             <span>{t("servers.by", { owner: server.owner })}</span>
             {country && <Country code={server.region} />}
@@ -140,7 +146,7 @@ function View({ server }: { server: ServerJoinable }) {
         <div className="order-first flex flex-col gap-6 @3xl:order-none">
           <Card className="flex flex-col gap-2 p-4">
             {running ? (
-              <JoinButton id={server.id} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
+              <JoinButton id={local ? null : server.id} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
             ) : (
               <Button variant="primary" size="lg" className="w-full" disabled>
                 {t("servers.page.offline")}

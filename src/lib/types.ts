@@ -1371,15 +1371,19 @@ export interface ServerJoinable {
 
 /** A ROME VI server running on this PC, found without the portal (romevi/local.rs `LocalServer`). */
 export interface LocalServer {
-  /** `local-<world>`: never a portal id. */
+  /** Its portal id when it names one (romevi/local.rs `with_page`); else `local-<world>`, never a portal id. */
   id: string
   /** `127.0.0.1:<port>`. */
   address: string
   port: number
+  /** The portal's name for it when it has a page there; else its own. */
   name: string
   mode: string
   players: number
   capacity: number
+  /** Its page on the portal when the portal lists it: what the owner set there, with this
+   * server's own players, slots and address (`127.0.0.1`), and online. */
+  page: ServerJoinable | null
 }
 
 /** A player on the portal (romevi/friends.rs `Person`). */

@@ -1270,10 +1270,11 @@ pub(crate) struct OnlineServer {
     /// `host:port`.
     pub address: String,
     /// The portal's id for it (a UUID), for its page and the game's telemetry token; a server on
-    /// this PC's is `local-<world>` (romevi/local.rs), which [`Self::portal_id`] leaves out.
+    /// this PC that names none is `local-<world>` (romevi/local.rs), which [`Self::portal_id`]
+    /// leaves out.
     pub id: String,
-    /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits; a server on this PC's comes
-    /// from its sign-in key (romevi/local.rs `world_of_key`).
+    /// `ROMEVI_SERVER_WORLD`: the portal server id's 32 hex digits; a server on this PC with no
+    /// portal id's comes from its sign-in key (romevi/local.rs `world_of_key`).
     pub world: String,
     pub name: String,
     /// What the server list said when Join was pressed (Discord shows them until the server's
@@ -1283,8 +1284,8 @@ pub(crate) struct OnlineServer {
 }
 
 impl OnlineServer {
-    /// The id the portal knows the server by, or empty for one it does not list (a server on
-    /// this PC): then the game gets no telemetry token and Discord no party or page link.
+    /// The id the portal knows the server by, or empty for a server on this PC that names none:
+    /// then the game gets no telemetry token and Discord no party or page link.
     pub(crate) fn portal_id(&self) -> &str {
         if crate::romevi::servers::server_id(&self.id).as_deref() == Some(self.id.as_str()) {
             &self.id

@@ -1309,30 +1309,8 @@ async function act(a: Action): Promise<unknown> {
     case "check_update":
       update.state = "available"
       break
-    case "server_info": {
-      const s = mockServers("", 0).servers.find((x) => x.id === a.id)
-      if (!s) throw "This server is not on the server list: it may be private or gone."
-      const offline = new URLSearchParams(location.search).get("link-offline") === "1"
-      return {
-        id: s.id,
-        name: s.name,
-        owner: s.owner,
-        players: offline ? 0 : s.players,
-        max_players: offline ? 0 : s.max_players,
-        address: offline ? null : s.address,
-        port: offline ? null : s.port,
-        icon_url: s.icon_url,
-        banner_url: null,
-        description: s.description,
-        tags: s.tags,
-        region: s.region,
-        details: s.id === "1" ? [{ label: "Discord", value: "https://discord.gg/example" }, { label: "Rules", value: "No random violence." }] : [],
-        upvotes: s.upvotes,
-        online: !offline,
-        online_since: offline ? null : s.online_since,
-        peak_24h: s.max_players,
-      } satisfies ServerJoinable
-    }
+    case "server_info":
+      return mockServerPage(a.id)
     case "join_server":
       return { next: "started" }
     case "join_local":
@@ -1371,10 +1349,46 @@ function mockServers(query: string, offset: number): ServerPage {
   return { total: found.length, servers: found.slice(offset, offset + 500) }
 }
 
-/** A server on this PC in the mock (romevi/local.rs): only with `?local=1`. */
+/** A server's page in the mock (romevi/servers.rs `by_id`); `?link-offline=1` shows it offline. */
+function mockServerPage(id: string): ServerJoinable {
+  const s = mockServers("", 0).servers.find((x) => x.id === id)
+  if (!s) throw "This server is not on the server list: it may be private or gone."
+  const offline = new URLSearchParams(location.search).get("link-offline") === "1"
+  return {
+    id: s.id,
+    name: s.name,
+    owner: s.owner,
+    players: offline ? 0 : s.players,
+    max_players: offline ? 0 : s.max_players,
+    address: offline ? null : s.address,
+    port: offline ? null : s.port,
+    icon_url: s.icon_url,
+    banner_url: null,
+    description: s.description,
+    tags: s.tags,
+    region: s.region,
+    details: s.id === "1" ? [{ label: "Discord", value: "https://discord.gg/example" }, { label: "Rules", value: "No random violence." }] : [],
+    upvotes: s.upvotes,
+    online: !offline,
+    online_since: offline ? null : s.online_since,
+    peak_24h: s.max_players,
+  }
+}
+
+/** A logo and a banner for the mock's server on this PC (flat samples, as data addresses). */
+const svg = (w: number, h: number, body: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`)}`
+const MOCK_LOCAL_ICON = svg(96, 96, '<rect width="96" height="96" fill="#e0457b"/><circle cx="48" cy="48" r="26" fill="#ffd166"/><rect y="60" width="96" height="36" fill="#3a1d5c"/>')
+const MOCK_LOCAL_BANNER = svg(1500, 300, '<rect width="1500" height="300" fill="#3a1d5c"/><rect y="200" width="1500" height="100" fill="#e0457b"/><circle cx="1100" cy="190" r="90" fill="#ffd166"/>')
+
+/** A server on this PC in the mock (romevi/local.rs): `?local=1` one with no portal page (no
+ * portal id, not listed, or the portal unreachable); `?local=page` Vice Roleplay running here,
+ * with its portal page and this PC's own numbers and address (its row leaves the list). */
 function mockLocal(): LocalServer | null {
-  if (new URLSearchParams(location.search).get("local") !== "1") return null
-  return { id: "local-0f3c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "127.0.0.1:46060", port: 46060, name: "My test server", mode: "free-roam", players: 1, capacity: 8 }
+  const mode = new URLSearchParams(location.search).get("local")
+  if (mode === "1") return { id: "local-0f3c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "127.0.0.1:46060", port: 46060, name: "My test server", mode: "free-roam", players: 1, capacity: 8, page: null }
+  if (mode !== "page") return null
+  const page: ServerJoinable = { ...mockServerPage("1"), icon_url: MOCK_LOCAL_ICON, banner_url: MOCK_LOCAL_BANNER, players: 1, max_players: 8, address: "127.0.0.1", port: 46060, online: true }
+  return { id: page.id, address: "127.0.0.1:46060", port: 46060, name: page.name, mode: "free-roam", players: 1, capacity: 8, page }
 }
 
 /** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */

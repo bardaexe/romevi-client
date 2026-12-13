@@ -80,6 +80,10 @@ pub(crate) struct ServerInfo {
     pub launcher: bool,
     /// The server's sign-in key (64 hex).
     pub public_key: Option<String>,
+    /// Its portal id, once it holds its license lease (newer servers); only read for a server on
+    /// this PC (romevi/local.rs).
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// The server's frame exchange: one line out, one line back.

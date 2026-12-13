@@ -30,7 +30,7 @@ export function ServersView() {
   const list = useServerList()
   useLocalServerPolling()
   const local = useLocalServer((s) => s.server)
-  return open ? <ServerPage id={open} /> : <ServerList {...list} local={local} />
+  return open ? <ServerPage id={open} local={local?.page && local.id === open ? local.page : null} /> : <ServerList {...list} local={local} />
 }
 
 type List = ReturnType<typeof useServerList>
@@ -67,10 +67,13 @@ function useServerList() {
 }
 
 /** The page: the server on this PC (`local`) when one answers, then the portal's list. */
-export function ServerList({ servers, error, busy, load, local }: List & { local: LocalServer | null }) {
+export function ServerList({ servers: all, error, busy, load, local }: List & { local: LocalServer | null }) {
   const t = useT()
   const [q, setQ] = useState("")
   const [tag, setTag] = useState<string | null>(null)
+  // The server on this PC with its portal page is shown once, under On this PC, where Join goes to
+  // this PC; the header's numbers still count it.
+  const servers = useMemo(() => (local?.page ? (all?.filter((s) => s.id !== local.id) ?? null) : all), [all, local?.page, local?.id])
 
   const tags = useMemo(() => {
     const counts = new Map<string, number>()
@@ -92,7 +95,7 @@ export function ServerList({ servers, error, busy, load, local }: List & { local
           (countryName(s.region) ?? "").toLowerCase().includes(needle)),
     )
   }, [servers, q, tag])
-  const players = (servers ?? []).reduce((n, s) => n + s.players, 0)
+  const players = (all ?? []).reduce((n, s) => n + s.players, 0)
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -103,7 +106,7 @@ export function ServerList({ servers, error, busy, load, local }: List & { local
           <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{t("servers.description")}</p>
         </div>
         <div className="flex shrink-0 gap-6 text-right">
-          <Stat label={t("servers.stats.servers")} value={servers?.length ?? 0} />
+          <Stat label={t("servers.stats.servers")} value={all?.length ?? 0} />
           <Stat label={t("servers.stats.players")} value={players} />
         </div>
       </header>
@@ -199,11 +202,15 @@ function Row({ s }: { s: ServerListing }) {
 
 /**
  * The server running on this PC (local-server.ts), above the list in a card of its own: a row
- * like the list's, from the server's own answer rather than the portal's. It has no page, so the
- * row opens nothing; it goes when the server stops answering.
+ * like the list's. The players, slots and address are the server's own answer; when it names a
+ * portal id the portal lists, its logo, name, country and tags come from its portal page,
+ * and the row opens that page like a listed row. Without one it opens nothing. It goes when the
+ * server stops answering.
  */
 function LocalEntry({ s }: { s: LocalServer }) {
   const t = useT()
+  const show = useOpenServer((x) => x.show)
+  const page = s.page
   const crowded = s.capacity > 0 && s.players >= s.capacity
   return (
     <section className="mb-8" aria-labelledby="servers-local">
@@ -211,13 +218,22 @@ function LocalEntry({ s }: { s: LocalServer }) {
         {t("servers.local.title")}
       </h3>
       <div className="@container overflow-hidden rounded-lg border border-line bg-fill-1">
-        <div className="flex items-center gap-4 px-5 py-3.5">
-          <ServerIcon name={s.name} url={null} />
+        <div className={cn("relative flex items-center gap-4 px-5 py-3.5", page && "transition-colors duration-150 hover:bg-fill-1")}>
+          {page && <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={s.name} onClick={() => show(s.id)} />}
+          <ServerIcon name={s.name} url={page?.icon_url ?? null} />
           <div className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-fg">{s.name}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium text-fg">{s.name}</span>
+              {page?.region && <Country code={page.region} nameless className="shrink-0" />}
+            </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
               <span className="min-w-0 truncate">{t("servers.local.line")}</span>
               {s.mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {s.mode}</span>}
+              {page?.tags.slice(0, 3).map((x) => (
+                <span key={x} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
+                  {x}
+                </span>
+              ))}
             </div>
           </div>
           <Players players={s.players} max={s.capacity} />

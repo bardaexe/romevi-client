@@ -141,10 +141,12 @@ async fn public_servers(
 }
 
 /// The ROME VI server running on this PC (romevi/local.rs), or null. A quick look (half a
-/// second at most per step), off the window's thread and not under the launcher's lock.
+/// second at most per step), off the window's thread and not under the launcher's lock; its
+/// portal page, when it names a portal id, is looked up on a thread of its own and shows from the
+/// next look on.
 #[tauri::command]
 async fn local_server() -> Result<Option<romevi::local::LocalServer>, String> {
-    tauri::async_runtime::spawn_blocking(|| romevi::local::find(romevi::local::PORTS))
+    tauri::async_runtime::spawn_blocking(|| romevi::local::find_for_list(romevi::local::PORTS))
         .await
         .map_err(|error| error.to_string())
 }
