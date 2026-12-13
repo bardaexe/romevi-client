@@ -2012,6 +2012,16 @@ fn start_elevated_detached(command: Command, name: String) -> Result<(), String>
 }
 
 /// What is installed of `p`, and the newest version online.
+/// How `p` was installed when it came from a release or a download link, for its update check.
+/// Not for a ROME VI channel: its package is a zip too, and so leaves the same record, but its
+/// newest version is the portal's, never a GitHub release's (else no update was ever found).
+fn installed_release(p: &Project, target: &Path) -> Option<release::Record> {
+    if p.is_channel() {
+        return None;
+    }
+    release::read(target).filter(|r| r.kind != release::Kind::Repo)
+}
+
 fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(exe) = p.archive_program() {
         return RepoState {
@@ -2043,9 +2053,7 @@ fn repo_state_of_build(p: &Project) -> RepoState {
     // Installed from its release: the version is the release's tag, and the newest is the latest
     // release's (an answer GitHub has not changed costs nothing from the hourly limit).
     // From a download link: the newest is what the link offers now (download.rs).
-    if let Some(record) =
-        release::read(&target_dir(&p.repo)).filter(|r| r.kind != release::Kind::Repo)
-    {
+    if let Some(record) = installed_release(p, &target_dir(&p.repo)) {
         let built = std::fs::read_to_string(built_file(&p.repo))
             .ok()
             .map(|s| s.trim().to_string());
@@ -6325,6 +6333,35 @@ fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
     // Uninstalled: nothing is kept any more.
     let gone = keep_installed(&dropped, &[], |_| false);
     assert!(gone.is_empty());
+}
+
+#[test]
+fn a_channel_build_is_checked_on_the_portal_not_as_a_release() {
+    // A channel's package is a zip, so its install leaves the same record a GitHub release's
+    // zip does; read as one, its update check never asked the portal and found nothing.
+    let target = std::env::temp_dir().join(format!("romevi-channel-record-{}", std::process::id()));
+    std::fs::create_dir_all(&target).unwrap();
+    let record = release::Record {
+        tag: "0.1.0".into(),
+        asset: crate::romevi::client::FILE.into(),
+        kind: release::Kind::Zip,
+        source: None,
+    };
+    release::write(&target, &record).unwrap();
+    let from_github = Project {
+        repo: "owner/project".into(),
+        ..test_project()
+    };
+    assert_eq!(installed_release(&from_github, &target), Some(record));
+    for channel in ["romevi://dev", "romevi://release"] {
+        let p = Project {
+            repo: channel.into(),
+            ..test_project()
+        };
+        assert!(p.is_channel());
+        assert_eq!(installed_release(&p, &target), None, "{channel}");
+    }
+    std::fs::remove_dir_all(&target).unwrap();
 }
 
 #[cfg(test)]
