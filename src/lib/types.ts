@@ -527,6 +527,8 @@ export interface Snapshot {
     never_ask_share?: boolean
     /** On by default: Discord shows that the launcher is open, the listed build being played, or the server played on with its player count, for how long, and what the server's scripts set (src-tauri/src/discord.rs). */
     discord_presence?: boolean
+    /** On by default: the game may record gameplay telemetry; it records it only when the server's owner allows it too (src-tauri/src/romevi/online.rs). */
+    gameplay_telemetry?: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
   offline: OfflineFolder[]
@@ -1117,6 +1119,7 @@ export type Action =
   | { type: "bench_community"; repo: string }
   | { type: "set_never_ask_share"; value: boolean }
   | { type: "set_discord_presence"; value: boolean }
+  | { type: "set_gameplay_telemetry"; value: boolean }
 
 export interface UpdateNotes {
   base: string

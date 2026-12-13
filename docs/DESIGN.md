@@ -452,8 +452,11 @@ stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/f
 chooses which (see above). Section title in `font-display text-section`, groups `space-y-10`.
 Changing section scrolls the pane to the top. General › Privacy has "Share play sessions" (on by
 default: each session of a channel build goes to the portal's benchmark when it ends,
-`launcher.rs` `keep_and_share`; no question after a session) and ends with "Show what I'm playing
-on Discord" (on by default, `src-tauri/src/discord.rs`). About: the team's line (ROME VI is not
+`launcher.rs` `keep_and_share`; no question after a session), then "Send gameplay telemetry" (on
+by default; off, the game records and sends no telemetry on any server and joining is never
+blocked; it needs the server's owner too; applies at once, even in play,
+`src-tauri/src/romevi/online.rs`), and ends with "Show what I'm playing on Discord" (on by
+default, `src-tauri/src/discord.rs`). About: the team's line (ROME VI is not
 open source), "This launcher" (only the launcher began as a VILauncher fork, heavily changed),
 and the legal notice.
 

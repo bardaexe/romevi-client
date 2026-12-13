@@ -300,6 +300,11 @@ pub(crate) struct Saved {
     /// shown before ROME VI had an application, and is no longer read).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) discord_off: bool,
+    /// The player turned gameplay telemetry off (Settings › Privacy): the game records and sends
+    /// none (romevi/online.rs `set_gameplay_telemetry`). On by default, so the saved value is the
+    /// "off". The server's owner can turn it off too; it needs both.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) gameplay_telemetry_off: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -3140,6 +3145,7 @@ impl App {
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
+        crate::romevi::online::set_gameplay_telemetry(!saved.gameplay_telemetry_off);
         crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
         crate::pad_bridge::configure(saved.ps_pads_on);
         if saved.render_scale <= 0.0 {

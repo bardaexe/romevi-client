@@ -62,6 +62,13 @@ export function SettingsView() {
             <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
           </Row>
           <NeverAskShareRow />
+          <Row label={t("settings.privacy.telemetry")} hint={t("settings.privacy.telemetryHint")}>
+            <Switch
+              checked={s.gameplay_telemetry ?? true}
+              onCheckedChange={(value) => void run({ type: "set_gameplay_telemetry", value })}
+              aria-label={t("settings.privacy.telemetry")}
+            />
+          </Row>
           <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
             <Switch
               checked={s.discord_presence ?? true}

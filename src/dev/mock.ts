@@ -174,6 +174,7 @@ const state = {
   neverAskShare: false,
   shareSessions: true,
   discordPresence: true,
+  gameplayTelemetry: true,
   ingameBar: false,
   quitHotkey: "Alt+F4",
   controllerKeysOn: false,
@@ -470,6 +471,7 @@ function snapshot(): Snapshot {
       },
       never_ask_share: state.neverAskShare,
       discord_presence: state.discordPresence,
+      gameplay_telemetry: state.gameplayTelemetry,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),
@@ -822,6 +824,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_discord_presence":
       state.discordPresence = a.value
+      break
+    case "set_gameplay_telemetry":
+      state.gameplayTelemetry = a.value
       break
     case "install_tools":
       state.toolsReady = true

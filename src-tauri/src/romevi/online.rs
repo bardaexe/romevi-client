@@ -20,6 +20,14 @@
 //! requests are `join`, `leave` and `telemetry`: a telemetry token from the portal for the
 //! signed-in player on the server the game was started for ([`super::account::telemetry_token`];
 //! romevi-portal `docs/telemetry.md`). The launcher never sees the telemetry itself.
+//!
+//! Gameplay telemetry needs both the server's owner (`telemetry` in server.cfg, which the server
+//! tells the game) and the player (Settings › Privacy, [`set_gameplay_telemetry`]). The player's
+//! choice reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it starts, and live
+//! through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every few seconds and
+//! before each batch, so a change while playing applies at once. While it is off the launcher
+//! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
+//! a game that ignored the choice gets no token, and nothing it recorded can be sent.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -43,6 +51,19 @@ const AUTH_INFO: &[u8] = b"romevi-auth-1";
 const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
 /// How often a lease is renewed; the server lets one lapse after 8 seconds.
 const LEASE_PING: Duration = Duration::from_secs(2);
+
+/// Whether the player allows gameplay telemetry (Settings › Privacy; on by default).
+static GAMEPLAY_TELEMETRY: AtomicBool = AtomicBool::new(true);
+
+/// The player's choice, from the saved settings at start and from Settings › Privacy: games
+/// started later get it in their environment, and a game playing now on its pipe.
+pub(crate) fn set_gameplay_telemetry(on: bool) {
+    GAMEPLAY_TELEMETRY.store(on, Ordering::Release);
+}
+
+fn gameplay_telemetry() -> bool {
+    GAMEPLAY_TELEMETRY.load(Ordering::Acquire)
+}
 
 /// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
 /// facts, and the rest stays for the log and the tests.
@@ -442,6 +463,8 @@ type Joiner = Box<dyn Fn(SocketAddr) -> Result<(SignedIn, Option<Lease>), String
 /// How a link gets a telemetry token for a server's portal id
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
+/// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
+type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
 /// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
 /// on, a code (`telemetry_disabled`).
@@ -493,6 +516,8 @@ struct LinkShared {
     join: Joiner,
     /// Telemetry tokens the game asks for; tests replace the portal.
     telemetry: Teller,
+    /// The player's choice, read at each request; tests replace the setting.
+    consent: Consent,
 }
 
 #[derive(Deserialize)]
@@ -507,6 +532,8 @@ enum GameRequest {
     },
     /// A telemetry token for the player on this server.
     Telemetry,
+    /// Whether the player allows gameplay telemetry now.
+    TelemetryConsent,
 }
 
 impl GameLink {
@@ -518,6 +545,7 @@ impl GameLink {
             server_id,
             Box::new(join),
             Box::new(super::account::telemetry_token),
+            Box::new(gameplay_telemetry),
         )
     }
 
@@ -526,6 +554,7 @@ impl GameLink {
         server_id: &str,
         join: Joiner,
         telemetry: Teller,
+        consent: Consent,
     ) -> Result<Self, String> {
         let secret = random::<32>()?;
         let listener = crate::platform::LocalListener::bind()
@@ -540,6 +569,7 @@ impl GameLink {
             leases: Mutex::default(),
             join,
             telemetry,
+            consent,
         });
         let thread = {
             let shared = shared.clone();
@@ -571,12 +601,17 @@ impl GameLink {
         })
     }
 
-    /// The environment the game starts with.
+    /// The environment the game starts with. `ROMEVI_TELEMETRY` is the player's choice now:
+    /// `0` and the game records nothing from its first frame.
     pub(crate) fn env(&self) -> Vec<(&'static str, String)> {
         vec![
             ("ROMEVI_SERVER", self.server.clone()),
             ("ROMEVI_LAUNCHER_PIPE", self.endpoint.clone()),
             ("ROMEVI_LAUNCHER_SECRET", self.secret_hex.clone()),
+            (
+                "ROMEVI_TELEMETRY",
+                if (self.shared.consent)() { "1" } else { "0" }.to_owned(),
+            ),
         ]
     }
 
@@ -751,8 +786,17 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             }
             Ok(Value::Null)
         }
+        GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
         GameRequest::Telemetry => {
             use super::account::TelemetryRefused;
+            // The player turned it off: no token, and the portal is not asked. The game stops
+            // for the session and drops what it holds, as when the portal says it is off.
+            if !(shared.consent)() {
+                return Err(Refusal {
+                    error: msg_str!("You turned gameplay telemetry off in the launcher.").into(),
+                    code: Some("telemetry_disabled"),
+                });
+            }
             // Only the server the game was started for; the token names it.
             if shared.server_id.is_empty() {
                 return Err(
@@ -1030,6 +1074,7 @@ mod tests {
                     asked.lock().unwrap().push(server.to_owned());
                     answers.lock().unwrap().remove(0)
                 }),
+                Box::new(|| true),
             )
             .unwrap()
         };
@@ -1068,11 +1113,68 @@ mod tests {
             "",
             Box::new(|_| panic!("no join asked for")),
             Box::new(|_| panic!("the portal must not be asked")),
+            Box::new(|| true),
         )
         .unwrap();
         let got = game_request(&link, 1, json!({ "op": "telemetry" }));
         assert_eq!(got["ok"], false, "{got}");
         assert!(got.get("code").is_none(), "{got}");
+    }
+
+    #[test]
+    fn the_players_choice_reaches_the_game_and_off_no_token_is_given() {
+        // The player's switch in Settings › Privacy, turned while the game plays.
+        let allowed = Arc::new(AtomicBool::new(true));
+        let asked = Arc::new(AtomicU64::new(0));
+        let link = {
+            let (allowed, asked) = (allowed.clone(), asked.clone());
+            GameLink::start_with(
+                "127.0.0.1:46060",
+                SERVER_ID,
+                Box::new(|_| panic!("no join asked for")),
+                Box::new(move |_| {
+                    asked.fetch_add(1, Ordering::AcqRel);
+                    Ok(json!({ "token": "tt.1", "expires_in": 3600,
+                        "url": "https://api.romevi.net/api/v1/telemetry/batches" }))
+                }),
+                Box::new(move || allowed.load(Ordering::Acquire)),
+            )
+            .unwrap()
+        };
+        // On: the game starts with it on, hears it is on, and gets its token.
+        let env: BTreeMap<_, _> = link.env().into_iter().collect();
+        assert_eq!(env["ROMEVI_TELEMETRY"], "1");
+        let got = game_request(&link, 1, json!({ "op": "telemetry-consent" }));
+        assert_eq!(got, json!({ "ok": true, "value": { "telemetry": true } }));
+        let got = game_request(&link, 2, json!({ "op": "telemetry" }));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(asked.load(Ordering::Acquire), 1);
+
+        // Turned off while playing: the game hears it at its next question, and a token request
+        // is refused as the portal's own "off" is, without asking the portal.
+        allowed.store(false, Ordering::Release);
+        let got = game_request(&link, 3, json!({ "op": "telemetry-consent" }));
+        assert_eq!(got, json!({ "ok": true, "value": { "telemetry": false } }));
+        let got = game_request(&link, 4, json!({ "op": "telemetry" }));
+        assert_eq!(got["ok"], false, "{got}");
+        assert_eq!(got["code"], "telemetry_disabled", "{got}");
+        assert!(got["error"]
+            .as_str()
+            .unwrap()
+            .contains("turned gameplay telemetry off"));
+        assert_eq!(
+            asked.load(Ordering::Acquire),
+            1,
+            "the portal must not be asked"
+        );
+        // A game started now starts with it off.
+        let env: BTreeMap<_, _> = link.env().into_iter().collect();
+        assert_eq!(env["ROMEVI_TELEMETRY"], "0");
+
+        // And on again.
+        allowed.store(true, Ordering::Release);
+        let got = game_request(&link, 5, json!({ "op": "telemetry-consent" }));
+        assert_eq!(got, json!({ "ok": true, "value": { "telemetry": true } }));
     }
 
     #[test]
@@ -1095,6 +1197,7 @@ mod tests {
                 Ok((signed, Some(lease)))
             }),
             Box::new(|_| panic!("no telemetry asked for")),
+            Box::new(|| true),
         )
         .unwrap();
         let env: BTreeMap<_, _> = link.env().into_iter().collect();

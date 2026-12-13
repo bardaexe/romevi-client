@@ -276,6 +276,10 @@ pub(crate) enum Action {
     SetDiscordPresence {
         value: bool,
     },
+    /// Settings › Privacy: whether the game may record gameplay telemetry (romevi/online.rs).
+    SetGameplayTelemetry {
+        value: bool,
+    },
     /// No question when a session ends.
     SetNeverAskShare {
         value: bool,
@@ -1322,6 +1326,12 @@ impl App {
             Action::SetDiscordPresence { value } => {
                 self.saved.discord_off = !value;
                 crate::discord::configure(value);
+                Value::Null
+            }
+            Action::SetGameplayTelemetry { value } => {
+                self.saved.gameplay_telemetry_off = !value;
+                // A game playing now hears it within seconds, on its pipe.
+                crate::romevi::online::set_gameplay_telemetry(value);
                 Value::Null
             }
             Action::SetNeverAskShare { value } => {
