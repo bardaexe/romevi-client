@@ -2208,6 +2208,25 @@
       "local": {
         "title": "На этом ПК",
         "line": "Запущен на этом ПК"
+      },
+      "profile": {
+        "eyebrow": "Также показано в игре",
+        "title": "Поделиться профилем ROME VI?",
+        "asks": "<b>{server}</b> запрашивает:",
+        "fields": {
+          "avatar": "Ваше изображение",
+          "username": "Ваше имя пользователя",
+          "nickname": "Ваш никнейм",
+          "email": "Ваш адрес электронной почты",
+          "about": "О вас"
+        },
+        "emailWarning": "По адресу электронной почты владелец сервера сможет связаться с вами вне игры. Делитесь им только с сервером, которому доверяете.",
+        "neverAsk": "Больше не спрашивать для этого сервера",
+        "later": "Это можно изменить в любой момент на портале ROME VI.",
+        "timeLeft": "Осталось {seconds} с",
+        "share": "Поделиться",
+        "refuse": "Не делиться",
+        "failed": "Ваш ответ не дошёл до портала ROME VI: {error}"
       }
     }
   },
@@ -2715,6 +2734,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub ограничивал запросы из вашей сети. Попробуйте снова сейчас или скачайте обновление со страницы релизов.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub сейчас ограничивает запросы из вашей сети. Попробуйте снова через {minutes} мин. или скачайте обновление со страницы релизов.",
     "GitHub’s answer to the update check was too large.": "Ответ GitHub на проверку обновлений слишком большой.",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Сейчас на этом ПК не запущен сервер ROME VI. Запустите его и попробуйте подключиться снова."
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Сейчас на этом ПК не запущен сервер ROME VI. Запустите его и попробуйте подключиться снова.",
+    "Share your ROME VI profile?": "Поделиться профилем ROME VI?",
+    "{server} asks to see:": "{server} запрашивает:",
+    "Your picture": "Ваше изображение",
+    "Your username": "Ваше имя пользователя",
+    "Your nickname": "Ваш никнейм",
+    "Your email address": "Ваш адрес электронной почты",
+    "About you": "О вас",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "По адресу электронной почты владелец сервера сможет связаться с вами вне игры. Делитесь им только с сервером, которому доверяете.",
+    "Don't ask again for this server": "Больше не спрашивать для этого сервера",
+    "Share": "Поделиться",
+    "Don't share": "Не делиться",
+    "You can change this at any time on the ROME VI portal.": "Это можно изменить в любой момент на портале ROME VI.",
+    "{seconds} s left": "Осталось {seconds} с",
+    "Close": "Закрыть"
   }
 }

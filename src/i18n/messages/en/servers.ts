@@ -50,6 +50,26 @@ export default {
       body: "It may be unlisted or deleted.",
     },
   },
+  // A server asks for some of the player's ROME VI profile (profile-prompt.tsx); the game shows the same.
+  profile: {
+    eyebrow: "Also shown in the game",
+    title: "Share your ROME VI profile?",
+    asks: "<b>{server}</b> asks to see:",
+    fields: {
+      avatar: "Your picture",
+      username: "Your username",
+      nickname: "Your nickname",
+      email: "Your email address",
+      about: "About you",
+    },
+    emailWarning: "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.",
+    neverAsk: "Don't ask again for this server",
+    later: "You can change this at any time on the ROME VI portal.",
+    timeLeft: "{seconds} s left",
+    share: "Share",
+    refuse: "Don't share",
+    failed: "Your answer did not reach the ROME VI portal: {error}",
+  },
   link: {
     eyebrow: "Server link",
     title: "Join {name}?",

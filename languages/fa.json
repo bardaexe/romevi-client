@@ -2160,6 +2160,25 @@
       "local": {
         "title": "روی این رایانه",
         "line": "در حال اجرا روی این رایانه"
+      },
+      "profile": {
+        "eyebrow": "در بازی هم نشان داده می‌شود",
+        "title": "نمایهٔ ROME VI خود را به اشتراک می‌گذاری؟",
+        "asks": "<b>{server}</b> می‌خواهد این‌ها را ببیند:",
+        "fields": {
+          "avatar": "تصویرت",
+          "username": "نام کاربری‌ات",
+          "nickname": "نام مستعارت",
+          "email": "نشانی ایمیلت",
+          "about": "دربارهٔ تو"
+        },
+        "emailWarning": "با نشانی ایمیلت، صاحب سرور می‌تواند بیرون از بازی با تو تماس بگیرد. آن را فقط با سروری به اشتراک بگذار که به آن اعتماد داری.",
+        "neverAsk": "برای این سرور دیگر نپرس",
+        "later": "هر وقت بخواهی می‌توانی این را در پورتال ROME VI تغییر دهی.",
+        "timeLeft": "{seconds} ثانیه مانده",
+        "share": "اشتراک‌گذاری",
+        "refuse": "اشتراک نگذار",
+        "failed": "پاسخت به پورتال ROME VI نرسید: {error}"
       }
     }
   },
@@ -2667,6 +2686,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub درخواست‌های شبکهٔ شما را محدود می‌کرد. همین حالا دوباره تلاش کنید، یا به‌روزرسانی را از صفحهٔ انتشارها دانلود کنید.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub همین حالا درخواست‌های شبکهٔ شما را محدود می‌کند. {minutes} دقیقه دیگر دوباره تلاش کنید، یا به‌روزرسانی را از صفحهٔ انتشارها دانلود کنید.",
     "GitHub’s answer to the update check was too large.": "پاسخ GitHub به بررسی به‌روزرسانی بیش از حد بزرگ بود.",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "در حال حاضر هیچ سرور ROME VI روی این رایانه اجرا نمی‌شود. آن را اجرا کنید و سپس دوباره برای پیوستن تلاش کنید."
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "در حال حاضر هیچ سرور ROME VI روی این رایانه اجرا نمی‌شود. آن را اجرا کنید و سپس دوباره برای پیوستن تلاش کنید.",
+    "Share your ROME VI profile?": "نمایهٔ ROME VI خود را به اشتراک می‌گذاری؟",
+    "{server} asks to see:": "{server} می‌خواهد این‌ها را ببیند:",
+    "Your picture": "تصویرت",
+    "Your username": "نام کاربری‌ات",
+    "Your nickname": "نام مستعارت",
+    "Your email address": "نشانی ایمیلت",
+    "About you": "دربارهٔ تو",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "با نشانی ایمیلت، صاحب سرور می‌تواند بیرون از بازی با تو تماس بگیرد. آن را فقط با سروری به اشتراک بگذار که به آن اعتماد داری.",
+    "Don't ask again for this server": "برای این سرور دیگر نپرس",
+    "Share": "اشتراک‌گذاری",
+    "Don't share": "اشتراک نگذار",
+    "You can change this at any time on the ROME VI portal.": "هر وقت بخواهی می‌توانی این را در پورتال ROME VI تغییر دهی.",
+    "{seconds} s left": "{seconds} ثانیه مانده",
+    "Close": "بستن"
   }
 }

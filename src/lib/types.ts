@@ -592,6 +592,31 @@ export interface Snapshot {
   system: SystemInfo | null
   /** Play on open (#313): the game to count down to, once, at the launcher's start; null otherwise. */
   autoplay: string | null
+  /** A server asks for some of the player's ROME VI profile (src-tauri/src/romevi/profiles.rs); null when nothing is asked. */
+  profile_prompt: ProfilePrompt | null
+}
+
+/** A profile field a server may ask for, in the order they are shown. */
+export type ProfileField = "avatar" | "username" | "nickname" | "email" | "about"
+
+/** A server's profile prompt: the game shows the same one, and an answer in either settles both. */
+export interface ProfilePrompt {
+  /** The portal's request id. */
+  id: string
+  /** The server's name as the portal lists it. */
+  server: string
+  fields: ProfileField[]
+  email_verified: boolean
+  /** Seconds left to answer when the snapshot was taken. */
+  expires_in: number
+}
+
+/** The player's answer (main.rs profile_answer): the fields shared, "Don't ask again", or closed (`dismiss`). */
+export interface ProfileAnswer {
+  id: string
+  share: ProfileField[]
+  never_ask: boolean
+  dismiss: boolean
 }
 
 export type BulkKind = "install" | "update" | "warm" | "uninstall"

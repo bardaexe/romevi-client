@@ -212,6 +212,17 @@ async fn account_sign_out() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// The player's answer to a server's profile prompt (romevi/profiles.rs): the fields shared,
+/// "Don't ask again for this server", or closed without an answer. Sent to the portal; the game's
+/// own prompt closes with it.
+#[tauri::command]
+async fn profile_answer(answer: romevi::profiles::Answer) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || romevi::profiles::answer(&answer))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| i18n::localize(&error))
+}
+
 /// Shares a benchmark payload, exactly as the share dialog showed it (bench.rs `send`).
 #[tauri::command]
 async fn bench_send(payload: String) -> Result<bench::Sent, String> {
@@ -414,6 +425,8 @@ fn main() {
                 }
             }
             ingame_bar::init(tauri_app.handle().clone());
+            // A server's profile prompts bring the window to the front (romevi/profiles.rs).
+            romevi::profiles::init(tauri_app.handle().clone());
             // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
             // Cmd+Q/H/W only work through a native menu with these items.
             #[cfg(target_os = "macos")]
@@ -464,6 +477,7 @@ fn main() {
             account_status,
             account_sign_in,
             account_sign_out,
+            profile_answer,
             bench_send,
             log,
             agent_events,

@@ -2160,6 +2160,25 @@
       "local": {
         "title": "Ezen a gépen",
         "line": "Ezen a gépen fut"
+      },
+      "profile": {
+        "eyebrow": "A játékban is megjelenik",
+        "title": "Megosztod a ROME VI-profilodat?",
+        "asks": "A(z) <b>{server}</b> ezeket szeretné látni:",
+        "fields": {
+          "avatar": "A képed",
+          "username": "A felhasználóneved",
+          "nickname": "A beceneved",
+          "email": "Az e-mail-címed",
+          "about": "Rólad"
+        },
+        "emailWarning": "Az e-mail-címeddel a szerver tulajdonosa a játékon kívül is kapcsolatba léphet veled. Csak olyan szerverrel oszd meg, amelyben megbízol.",
+        "neverAsk": "Ennél a szervernél ne kérdezze többé",
+        "later": "Ezt bármikor megváltoztathatod a ROME VI portálon.",
+        "timeLeft": "Még {seconds} mp",
+        "share": "Megosztás",
+        "refuse": "Nem osztom meg",
+        "failed": "A válaszod nem jutott el a ROME VI portálra: {error}"
       }
     }
   },
@@ -2667,6 +2686,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "A GitHub korlátozta a hálózatodról érkező kéréseket. Próbáld újra most, vagy töltsd le a frissítést a kiadások oldaláról.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "A GitHub jelenleg korlátozza a hálózatodról érkező kéréseket. Próbáld újra {minutes} perc múlva, vagy töltsd le a frissítést a kiadások oldaláról.",
     "GitHub’s answer to the update check was too large.": "A GitHub válasza a frissítéskeresésre túl nagy.",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Jelenleg nem fut ROME VI-szerver ezen a gépen. Indítsd el, majd próbálj meg újra csatlakozni."
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Jelenleg nem fut ROME VI-szerver ezen a gépen. Indítsd el, majd próbálj meg újra csatlakozni.",
+    "Share your ROME VI profile?": "Megosztod a ROME VI-profilodat?",
+    "{server} asks to see:": "A(z) {server} ezeket szeretné látni:",
+    "Your picture": "A képed",
+    "Your username": "A felhasználóneved",
+    "Your nickname": "A beceneved",
+    "Your email address": "Az e-mail-címed",
+    "About you": "Rólad",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "Az e-mail-címeddel a szerver tulajdonosa a játékon kívül is kapcsolatba léphet veled. Csak olyan szerverrel oszd meg, amelyben megbízol.",
+    "Don't ask again for this server": "Ennél a szervernél ne kérdezze többé",
+    "Share": "Megosztás",
+    "Don't share": "Nem osztom meg",
+    "You can change this at any time on the ROME VI portal.": "Ezt bármikor megváltoztathatod a ROME VI portálon.",
+    "{seconds} s left": "Még {seconds} mp",
+    "Close": "Bezárás"
   }
 }

@@ -2160,6 +2160,25 @@
       "local": {
         "title": "En este PC",
         "line": "Funcionando en este PC"
+      },
+      "profile": {
+        "eyebrow": "También se muestra en el juego",
+        "title": "¿Compartir tu perfil de ROME VI?",
+        "asks": "<b>{server}</b> quiere ver:",
+        "fields": {
+          "avatar": "Tu imagen",
+          "username": "Tu nombre de usuario",
+          "nickname": "Tu apodo",
+          "email": "Tu correo electrónico",
+          "about": "Sobre ti"
+        },
+        "emailWarning": "Tu correo electrónico permite al dueño del servidor contactarte fuera del juego. Compártelo solo con un servidor en el que confíes.",
+        "neverAsk": "No volver a preguntar en este servidor",
+        "later": "Puedes cambiarlo cuando quieras en el portal de ROME VI.",
+        "timeLeft": "Quedan {seconds} s",
+        "share": "Compartir",
+        "refuse": "No compartir",
+        "failed": "Tu respuesta no llegó al portal de ROME VI: {error}"
       }
     }
   },
@@ -2667,6 +2686,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub estaba limitando las solicitudes de tu red. Vuelve a intentarlo ahora o descarga la actualización desde la página de versiones.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub está limitando ahora las solicitudes de tu red. Vuelve a intentarlo en {minutes} min o descarga la actualización desde la página de versiones.",
     "GitHub’s answer to the update check was too large.": "La respuesta de GitHub a la búsqueda de actualizaciones es demasiado grande.",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Ahora mismo no hay ningún servidor de ROME VI funcionando en este PC. Inícialo y vuelve a intentar unirte."
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Ahora mismo no hay ningún servidor de ROME VI funcionando en este PC. Inícialo y vuelve a intentar unirte.",
+    "Share your ROME VI profile?": "¿Compartir tu perfil de ROME VI?",
+    "{server} asks to see:": "{server} quiere ver:",
+    "Your picture": "Tu imagen",
+    "Your username": "Tu nombre de usuario",
+    "Your nickname": "Tu apodo",
+    "Your email address": "Tu correo electrónico",
+    "About you": "Sobre ti",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "Tu correo electrónico permite al dueño del servidor contactarte fuera del juego. Compártelo solo con un servidor en el que confíes.",
+    "Don't ask again for this server": "No volver a preguntar en este servidor",
+    "Share": "Compartir",
+    "Don't share": "No compartir",
+    "You can change this at any time on the ROME VI portal.": "Puedes cambiarlo cuando quieras en el portal de ROME VI.",
+    "{seconds} s left": "Quedan {seconds} s",
+    "Close": "Cerrar"
   }
 }

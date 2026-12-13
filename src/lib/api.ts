@@ -1,5 +1,5 @@
 import { t } from "@/i18n"
-import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LocalServer, LogView, ServerPage, Snapshot } from "./types"
+import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LocalServer, LogView, ProfileAnswer, ServerPage, Snapshot } from "./types"
 
 /**
  * The system this runs on, from the browser or webview's own description. The
@@ -148,6 +148,13 @@ export async function accountSignOut(): Promise<void> {
   if (!inTauri) return (await import("@/dev/mock")).mockBackend.accountSignOut()
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("account_sign_out")
+}
+
+/** The player's answer to a server's profile prompt (main.rs profile_answer): it goes to the portal, and the game's prompt closes. Errors are sentences. */
+export async function profileAnswer(answer: ProfileAnswer): Promise<void> {
+  if (!inTauri) return (await import("@/dev/mock")).mockBackend.profileAnswer(answer)
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("profile_answer", { answer })
 }
 
 /** Shares a benchmark payload exactly as shown (main.rs bench_send); errors are sentences. */

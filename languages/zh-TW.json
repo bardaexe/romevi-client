@@ -2138,6 +2138,25 @@
       "local": {
         "title": "本機",
         "line": "正在本機執行"
+      },
+      "profile": {
+        "eyebrow": "遊戲中也會顯示",
+        "title": "要分享你的 ROME VI 個人檔案嗎？",
+        "asks": "<b>{server}</b> 想查看：",
+        "fields": {
+          "avatar": "你的頭像",
+          "username": "你的使用者名稱",
+          "nickname": "你的暱稱",
+          "email": "你的電子郵件地址",
+          "about": "關於你"
+        },
+        "emailWarning": "伺服器擁有者可以透過你的電子郵件地址在遊戲之外聯絡你。只與你信任的伺服器分享。",
+        "neverAsk": "不再為這個伺服器詢問",
+        "later": "你可以隨時在 ROME VI 入口網站中變更。",
+        "timeLeft": "剩餘 {seconds} 秒",
+        "share": "分享",
+        "refuse": "不分享",
+        "failed": "你的回答未能送達 ROME VI 入口網站：{error}"
       }
     }
   },
@@ -2645,6 +2664,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub 先前限制了來自你網路的請求。現在可以再試一次，或從下載頁面下載更新。",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub 目前正在限制來自你網路的請求。請在 {minutes} 分鐘後再試，或從下載頁面下載更新。",
     "GitHub’s answer to the update check was too large.": "GitHub 對更新檢查的回應過大。",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "本機目前沒有執行中的 ROME VI 伺服器。請先啟動它，再試著加入。"
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "本機目前沒有執行中的 ROME VI 伺服器。請先啟動它，再試著加入。",
+    "Share your ROME VI profile?": "要分享你的 ROME VI 個人檔案嗎？",
+    "{server} asks to see:": "{server} 想查看：",
+    "Your picture": "你的頭像",
+    "Your username": "你的使用者名稱",
+    "Your nickname": "你的暱稱",
+    "Your email address": "你的電子郵件地址",
+    "About you": "關於你",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "伺服器擁有者可以透過你的電子郵件地址在遊戲之外聯絡你。只與你信任的伺服器分享。",
+    "Don't ask again for this server": "不再為這個伺服器詢問",
+    "Share": "分享",
+    "Don't share": "不分享",
+    "You can change this at any time on the ROME VI portal.": "你可以隨時在 ROME VI 入口網站中變更。",
+    "{seconds} s left": "剩餘 {seconds} 秒",
+    "Close": "關閉"
   }
 }

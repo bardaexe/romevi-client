@@ -9,6 +9,8 @@
 //! - [`local`]: a server running on this PC, found without the portal.
 //! - [`online`]: joining a server: the portal join ticket, the server sign-in and lease, and
 //!   the game's private pipe.
+//! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
+//!   game.
 
 pub(crate) mod account;
 pub(crate) mod channels;
@@ -16,6 +18,7 @@ pub(crate) mod client;
 pub(crate) mod friends;
 pub(crate) mod local;
 pub(crate) mod online;
+pub(crate) mod profiles;
 pub(crate) mod servers;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]

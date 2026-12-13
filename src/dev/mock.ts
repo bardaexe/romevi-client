@@ -6,6 +6,7 @@
 // ?builds=none: no installed builds (with ?offline, their drive unplugged), as the Mods tab's setup panel shows it.
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
+// ?profileask=1: a server asks for the player's picture, nickname and email (romevi/profiles.rs).
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 // ?devmode=1: Developer mode on (the Overview's Mods row, Source and Installed from show only then).
 // ?larp=vodka: its game settings as ROME VI's runtime (VODKA) writes them, each option documented in the file.
@@ -15,7 +16,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LocalServer, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -159,6 +160,10 @@ const state = {
   warm: false,
   playOnOpen: !!params.get("autoplay"),
   autoplay: (params.get("autoplay") ? SAMPLE[1]?.repo ?? null : null) as string | null,
+  // A server's profile prompt (romevi/profiles.rs): two minutes from when the mock opened.
+  profilePrompt: (params.get("profileask")
+    ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email"], email_verified: true, until: Date.now() + 120_000 }
+    : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
@@ -539,6 +544,9 @@ function snapshot(): Snapshot {
     backgrounds: [],
     system,
     autoplay: state.autoplay,
+    profile_prompt: state.profilePrompt && state.profilePrompt.until > Date.now()
+      ? { id: state.profilePrompt.id, server: state.profilePrompt.server, fields: state.profilePrompt.fields, email_verified: state.profilePrompt.email_verified, expires_in: Math.ceil((state.profilePrompt.until - Date.now()) / 1000) }
+      : null,
   }
 }
 
@@ -1461,6 +1469,11 @@ export const mockBackend = {
   },
   accountSignOut: async (): Promise<void> => {
     mockAccount = null
+  },
+  profileAnswer: async (answer: ProfileAnswer): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 400))
+    if (state.profilePrompt?.id === answer.id) state.profilePrompt = null
+    changed()
   },
   benchSend: async (_payload: string): Promise<BenchSent> => {
     await new Promise((r) => setTimeout(r, 600))

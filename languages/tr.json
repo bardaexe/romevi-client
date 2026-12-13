@@ -2160,6 +2160,25 @@
       "local": {
         "title": "Bu bilgisayarda",
         "line": "Bu bilgisayarda çalışıyor"
+      },
+      "profile": {
+        "eyebrow": "Oyunda da gösterilir",
+        "title": "ROME VI profilini paylaşmak ister misin?",
+        "asks": "<b>{server}</b> şunları görmek istiyor:",
+        "fields": {
+          "avatar": "Resmin",
+          "username": "Kullanıcı adın",
+          "nickname": "Takma adın",
+          "email": "E-posta adresin",
+          "about": "Hakkında"
+        },
+        "emailWarning": "E-posta adresin, sunucunun sahibinin seninle oyun dışında iletişim kurmasını sağlar. Onu yalnızca güvendiğin bir sunucuyla paylaş.",
+        "neverAsk": "Bu sunucu için bir daha sorma",
+        "later": "Bunu istediğin zaman ROME VI portalından değiştirebilirsin.",
+        "timeLeft": "{seconds} sn kaldı",
+        "share": "Paylaş",
+        "refuse": "Paylaşma",
+        "failed": "Yanıtın ROME VI portalına ulaşmadı: {error}"
       }
     }
   },
@@ -2667,6 +2686,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub ağından gelen istekleri sınırlıyordu. Şimdi tekrar dene ya da güncellemeyi sürümler sayfasından indir.",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub şu anda ağından gelen istekleri sınırlıyor. {minutes} dk sonra tekrar dene ya da güncellemeyi sürümler sayfasından indir.",
     "GitHub’s answer to the update check was too large.": "GitHub’ın güncelleme denetimine verdiği yanıt çok büyük.",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Şu anda bu bilgisayarda çalışan bir ROME VI sunucusu yok. Sunucuyu başlat, ardından yeniden katılmayı dene."
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "Şu anda bu bilgisayarda çalışan bir ROME VI sunucusu yok. Sunucuyu başlat, ardından yeniden katılmayı dene.",
+    "Share your ROME VI profile?": "ROME VI profilini paylaşmak ister misin?",
+    "{server} asks to see:": "{server} şunları görmek istiyor:",
+    "Your picture": "Resmin",
+    "Your username": "Kullanıcı adın",
+    "Your nickname": "Takma adın",
+    "Your email address": "E-posta adresin",
+    "About you": "Hakkında",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "E-posta adresin, sunucunun sahibinin seninle oyun dışında iletişim kurmasını sağlar. Onu yalnızca güvendiğin bir sunucuyla paylaş.",
+    "Don't ask again for this server": "Bu sunucu için bir daha sorma",
+    "Share": "Paylaş",
+    "Don't share": "Paylaşma",
+    "You can change this at any time on the ROME VI portal.": "Bunu istediğin zaman ROME VI portalından değiştirebilirsin.",
+    "{seconds} s left": "{seconds} sn kaldı",
+    "Close": "Kapat"
   }
 }

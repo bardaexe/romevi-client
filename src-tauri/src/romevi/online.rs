@@ -5,10 +5,15 @@
 //! ([`GameLink::env`]); when the game asks to join, the launcher:
 //!
 //! 1. reads the server's public facts and sign-in key (`PUBLIC 1`);
-//! 2. asks the portal for a join ticket naming that key ([`super::account::join_ticket`]);
+//! 2. asks the portal for a join ticket naming that key ([`super::account::join_ticket`]), and
+//!    the server's portal id when it is a listed one (where the player plays, for profile
+//!    sharing);
 //! 3. signs in (`AUTH`): the ticket goes encrypted to the server's key, and a ticket of the
 //!    server's own comes back, which the game shows when it joins;
 //! 4. opens the server's launcher lease (`LAUNCHER`) and keeps it alive while the game plays.
+//!    Opening it, the launcher says it shows profile prompts (`"features": ["profile-ask"]`); the
+//!    server then names the requests its player is asked about in its answers
+//!    (`profile_asks`, [`super::profiles`]).
 //!
 //! Both server requests use a fresh X25519 key per sign-in or lease: X25519 with the server's
 //! key through HKDF-SHA256 (salt: our public key, then the server's; info `romevi-auth-1` or
@@ -20,6 +25,12 @@
 //! requests are `join`, `leave` and `telemetry`: a telemetry token from the portal for the
 //! signed-in player on the server the game was started for ([`super::account::telemetry_token`];
 //! romevi-portal `docs/telemetry.md`). The launcher never sees the telemetry itself.
+//!
+//! The game shows profile prompts too: it asks `profile-prompt` about once a second (answered
+//! `{prompt: null}` or the prompt with its words in the player's language) and sends the
+//! player's answer with `profile-answer` (`{id, share, never_ask, dismiss}`), which closes the
+//! launcher's own prompt ([`super::profiles`]). An older game asks neither; an older launcher
+//! refuses both as requests it does not understand, and the game stops asking.
 //!
 //! Gameplay telemetry needs both the server's owner (`telemetry` in server.cfg, which the server
 //! tells the game) and the player (Settings › Privacy, [`set_gameplay_telemetry`]). The player's
@@ -336,7 +347,8 @@ pub(crate) struct Lease {
 
 impl Lease {
     /// Opens the lease, signed in with the server's `ticket`. Its answers (the player count, the
-    /// server's own presence) go to Discord (discord.rs).
+    /// server's own presence) go to Discord (discord.rs), and the profile requests they name to
+    /// the prompts (profiles.rs).
     pub(crate) fn open(
         address: SocketAddr,
         server_key: &str,
@@ -346,7 +358,10 @@ impl Lease {
             Sealed::new(server_key, LEASE_INFO)?,
             address,
             ticket,
-            Box::new(crate::discord::server_said),
+            Box::new(|reply| {
+                crate::discord::server_said(reply);
+                super::profiles::lease_said(reply);
+            }),
         )
     }
 
@@ -359,11 +374,12 @@ impl Lease {
     ) -> Result<Self, String> {
         let mut stream = connect(address)?;
         // Every player is a `guest`: servers before the free-roam-only release still read
-        // the role.
+        // the role. Servers before profile sharing ignore `features`.
         let reply = lease_call(
             &sealed,
             &mut stream,
-            &json!({ "op": "open", "role": "guest", "ticket": ticket }),
+            &json!({ "op": "open", "role": "guest", "ticket": ticket,
+                "features": [super::profiles::FEATURE] }),
         )?;
         let token = reply["lease"]
             .as_str()
@@ -453,8 +469,12 @@ fn lease_call(
 }
 
 /// Everything step by step: sign in at `address` with the player's ROME VI account and open
-/// its lease when it wants one. Blocks on the network (the portal and the server).
-pub(crate) fn join(address: SocketAddr) -> Result<(SignedIn, Option<Lease>), String> {
+/// its lease when it wants one. `server_id` is its portal id, empty for a server on this PC.
+/// Blocks on the network (the portal and the server).
+pub(crate) fn join(
+    address: SocketAddr,
+    server_id: &str,
+) -> Result<(SignedIn, Option<Lease>), String> {
     let info = server_info(address)?;
     if !info.sign_in {
         return Err(msg_str!("This server does not take ROME VI accounts.").into());
@@ -463,7 +483,7 @@ pub(crate) fn join(address: SocketAddr) -> Result<(SignedIn, Option<Lease>), Str
         .public_key
         .as_deref()
         .ok_or_else(|| msg_str!("This server does not take ROME VI accounts.").to_string())?;
-    let join_ticket = super::account::join_ticket(key)?;
+    let join_ticket = super::account::join_ticket(key, server_id)?;
     let signed = sign_in(address, key, &join_ticket)?;
     let lease = if info.launcher {
         Some(Lease::open(address, key, &signed.ticket)?)
@@ -476,13 +496,34 @@ pub(crate) fn join(address: SocketAddr) -> Result<(SignedIn, Option<Lease>), Str
 // ---- The game's pipe -----------------------------------------------------------------------
 
 type Mac = ring::hmac::Key;
-/// How a link joins a server ([`join`]; tests replace the network).
-type Joiner = Box<dyn Fn(SocketAddr) -> Result<(SignedIn, Option<Lease>), String> + Send + Sync>;
+/// How a link joins a server, with its portal id ([`join`]; tests replace the network).
+type Joiner =
+    Box<dyn Fn(SocketAddr, &str) -> Result<(SignedIn, Option<Lease>), String> + Send + Sync>;
 /// How a link gets a telemetry token for a server's portal id
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
 /// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
 type Consent = Box<dyn Fn() -> bool + Send + Sync>;
+
+/// How the player's answer from the game is taken ([`super::profiles::answer`]).
+type Answerer = Box<dyn Fn(&super::profiles::Answer) -> Result<(), String> + Send + Sync>;
+
+/// The profile prompts the game shows and answers ([`super::profiles`]; tests replace them).
+pub(crate) struct Prompts {
+    /// What `profile-prompt` is answered.
+    pub prompt: Box<dyn Fn() -> Value + Send + Sync>,
+    /// The player's answer, given in the game.
+    pub answer: Answerer,
+}
+
+impl Prompts {
+    fn launchers() -> Self {
+        Self {
+            prompt: Box::new(super::profiles::game_prompt),
+            answer: Box::new(super::profiles::answer),
+        }
+    }
+}
 
 /// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
 /// on, a code (`telemetry_disabled`).
@@ -538,6 +579,8 @@ struct LinkShared {
     telemetry: Teller,
     /// The player's choice, read at each request; tests replace the setting.
     consent: Consent,
+    /// The profile prompts; tests replace them.
+    prompts: Prompts,
 }
 
 #[derive(Deserialize)]
@@ -558,6 +601,10 @@ enum GameRequest {
     Offline {
         reason: String,
     },
+    /// The profile prompt the player is asked now, with its words.
+    ProfilePrompt,
+    /// The player's answer to a profile prompt, given in the game.
+    ProfileAnswer(super::profiles::Answer),
 }
 
 impl GameLink {
@@ -570,6 +617,7 @@ impl GameLink {
             Box::new(join),
             Box::new(super::account::telemetry_token),
             Box::new(gameplay_telemetry),
+            Prompts::launchers(),
         )
     }
 
@@ -579,6 +627,7 @@ impl GameLink {
         join: Joiner,
         telemetry: Teller,
         consent: Consent,
+        prompts: Prompts,
     ) -> Result<Self, String> {
         let secret = random::<32>()?;
         let listener = crate::platform::LocalListener::bind()
@@ -595,6 +644,7 @@ impl GameLink {
             join,
             telemetry,
             consent,
+            prompts,
         });
         let thread = {
             let shared = shared.clone();
@@ -802,7 +852,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 )
                 .into());
             }
-            let (signed, lease) = (shared.join)(resolve(&address)?)?;
+            let (signed, lease) = (shared.join)(resolve(&address)?, &shared.server_id)?;
             let token = lease.as_ref().map(|l| l.token.clone());
             if let Some(lease) = lease {
                 let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
@@ -817,6 +867,11 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             Ok(Value::Null)
         }
         GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
+        GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
+        GameRequest::ProfileAnswer(answer) => {
+            (shared.prompts.answer)(&answer)?;
+            Ok(Value::Null)
+        }
         GameRequest::Offline { reason } => {
             // The game's own words for the player, kept short and on one line.
             let reason: String = reason
@@ -957,11 +1012,13 @@ mod tests {
                                     let reply = match request["op"].as_str() {
                                         Some("open") => {
                                             assert_eq!(request["ticket"], "t1.ab.cd.ef");
+                                            assert_eq!(request["features"], json!(["profile-ask"]));
                                             json!({ "lease": "l1.lease", "ttl_ms": 8000, "protocol": 10 })
                                         }
                                         Some("ping") => {
                                             json!({ "sequence": request["sequence"], "ttl_ms": 8000,
-                                                "players": 2, "capacity": 8, "presence": { "state": "Downtown" } })
+                                                "players": 2, "capacity": 8, "presence": { "state": "Downtown" },
+                                                "profile_asks": ["0193b7d2-aaaa-7000-8000-000000000001"] })
                                         }
                                         _ => json!({ "closed": true }),
                                     };
@@ -1056,6 +1113,11 @@ mod tests {
             (Some(2), Some(8))
         );
         assert_eq!(ping["presence"]["state"], "Downtown");
+        // The profile request the player is asked about, for the prompts (profiles.rs).
+        assert_eq!(
+            ping["profile_asks"],
+            json!(["0193b7d2-aaaa-7000-8000-000000000001"])
+        );
         assert!(heard[2].is_none());
     }
 
@@ -1068,6 +1130,94 @@ mod tests {
     }
 
     const SERVER_ID: &str = "0193b7d2-4c1e-7a00-8f00-00000000beef";
+
+    /// Prompts for a test that asks for none.
+    fn no_prompts() -> Prompts {
+        Prompts {
+            prompt: Box::new(|| panic!("no prompt asked for")),
+            answer: Box::new(|_| panic!("no answer given")),
+        }
+    }
+
+    #[test]
+    fn the_game_shows_the_prompt_and_answers_it_on_its_pipe() {
+        use super::super::profiles::Answer;
+        let open = Arc::new(Mutex::new(true));
+        let answers = Arc::new(Mutex::new(Vec::new()));
+        let link = {
+            let (open, answers) = (open.clone(), answers.clone());
+            let open_too = open.clone();
+            GameLink::start_with(
+                "127.0.0.1:46060",
+                SERVER_ID,
+                Box::new(|_, _| panic!("no join asked for")),
+                Box::new(|_| panic!("no token asked for")),
+                Box::new(|| true),
+                Prompts {
+                    prompt: Box::new(move || {
+                        if *open.lock().unwrap() {
+                            json!({ "prompt": { "id": "0193b7d2-aaaa-7000-8000-000000000001",
+                                "server": "Vice Roleplay", "fields": ["nickname"], "expires_in": 90,
+                                "text": { "title": "Share your ROME VI profile?" }, "rtl": false } })
+                        } else {
+                            json!({ "prompt": null })
+                        }
+                    }),
+                    answer: Box::new(move |answer: &Answer| {
+                        answers.lock().unwrap().push(answer.clone());
+                        *open_too.lock().unwrap() = false;
+                        Ok(())
+                    }),
+                },
+            )
+            .unwrap()
+        };
+        let got = game_request(&link, 1, json!({ "op": "profile-prompt" }));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["value"]["prompt"]["server"], "Vice Roleplay");
+        // The player answers in the game: the launcher takes it, and the prompt is gone.
+        let got = game_request(
+            &link,
+            2,
+            json!({ "op": "profile-answer", "id": "0193b7d2-aaaa-7000-8000-000000000001",
+                "share": ["nickname"], "never_ask": false, "dismiss": false }),
+        );
+        assert_eq!(got, json!({ "ok": true, "value": null }));
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [Answer {
+                id: "0193b7d2-aaaa-7000-8000-000000000001".into(),
+                share: vec!["nickname".into()],
+                never_ask: false,
+                dismiss: false,
+            }]
+        );
+        let got = game_request(&link, 3, json!({ "op": "profile-prompt" }));
+        assert_eq!(got, json!({ "ok": true, "value": { "prompt": null } }));
+        // An answer the portal did not take is the game's to hear.
+        drop(link);
+        let link = GameLink::start_with(
+            "127.0.0.1:46060",
+            SERVER_ID,
+            Box::new(|_, _| panic!("no join asked for")),
+            Box::new(|_| panic!("no token asked for")),
+            Box::new(|| true),
+            Prompts {
+                prompt: Box::new(|| json!({ "prompt": null })),
+                answer: Box::new(|_| Err("Could not reach the ROME VI portal.".into())),
+            },
+        )
+        .unwrap();
+        let got = game_request(
+            &link,
+            1,
+            json!({ "op": "profile-answer", "id": "ab-1", "dismiss": true }),
+        );
+        assert_eq!(
+            got,
+            json!({ "ok": false, "error": "Could not reach the ROME VI portal." })
+        );
+    }
 
     /// The game's signed request `n` on `link`'s pipe, and the launcher's checked answer.
     fn game_request(link: &GameLink, n: u64, value: Value) -> Value {
@@ -1111,12 +1261,13 @@ mod tests {
             GameLink::start_with(
                 "127.0.0.1:46060",
                 SERVER_ID,
-                Box::new(|_| panic!("no join asked for")),
+                Box::new(|_, _| panic!("no join asked for")),
                 Box::new(move |server| {
                     asked.lock().unwrap().push(server.to_owned());
                     answers.lock().unwrap().remove(0)
                 }),
                 Box::new(|| true),
+                no_prompts(),
             )
             .unwrap()
         };
@@ -1153,9 +1304,10 @@ mod tests {
         let link = GameLink::start_with(
             "127.0.0.1:46060",
             "",
-            Box::new(|_| panic!("no join asked for")),
+            Box::new(|_, _| panic!("no join asked for")),
             Box::new(|_| panic!("the portal must not be asked")),
             Box::new(|| true),
+            no_prompts(),
         )
         .unwrap();
         let got = game_request(&link, 1, json!({ "op": "telemetry" }));
@@ -1168,9 +1320,10 @@ mod tests {
         let link = GameLink::start_with(
             "127.0.0.1:46060",
             SERVER_ID,
-            Box::new(|_| panic!("no join asked for")),
+            Box::new(|_, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
+            no_prompts(),
         )
         .unwrap();
         assert_eq!(link.offline_reason(), None);
@@ -1197,13 +1350,14 @@ mod tests {
             GameLink::start_with(
                 "127.0.0.1:46060",
                 SERVER_ID,
-                Box::new(|_| panic!("no join asked for")),
+                Box::new(|_, _| panic!("no join asked for")),
                 Box::new(move |_| {
                     asked.fetch_add(1, Ordering::AcqRel);
                     Ok(json!({ "token": "tt.1", "expires_in": 3600,
                         "url": "https://api.romevi.net/api/v1/telemetry/batches" }))
                 }),
                 Box::new(move || allowed.load(Ordering::Acquire)),
+                no_prompts(),
             )
             .unwrap()
         };
@@ -1251,7 +1405,8 @@ mod tests {
         let link = GameLink::start_with(
             &address,
             SERVER_ID,
-            Box::new(move |addr| {
+            Box::new(move |addr, server_id| {
+                assert_eq!(server_id, SERVER_ID, "the portal hears which listed server");
                 let signed = sign_in(addr, &key_hex, "portal-ticket")?;
                 // Not Lease::open: the shared Discord state stays out of this test.
                 let lease = Lease::open_with(
@@ -1264,6 +1419,7 @@ mod tests {
             }),
             Box::new(|_| panic!("no telemetry asked for")),
             Box::new(|| true),
+            no_prompts(),
         )
         .unwrap();
         let env: BTreeMap<_, _> = link.env().into_iter().collect();

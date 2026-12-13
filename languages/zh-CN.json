@@ -2138,6 +2138,25 @@
       "local": {
         "title": "本机",
         "line": "正在本机运行"
+      },
+      "profile": {
+        "eyebrow": "游戏中也会显示",
+        "title": "要分享你的 ROME VI 个人资料吗？",
+        "asks": "<b>{server}</b> 想查看：",
+        "fields": {
+          "avatar": "你的头像",
+          "username": "你的用户名",
+          "nickname": "你的昵称",
+          "email": "你的电子邮箱地址",
+          "about": "关于你"
+        },
+        "emailWarning": "服务器所有者可以通过你的电子邮箱地址在游戏之外联系你。只与你信任的服务器分享。",
+        "neverAsk": "不再为此服务器询问",
+        "later": "你可以随时在 ROME VI 门户中更改。",
+        "timeLeft": "剩余 {seconds} 秒",
+        "share": "分享",
+        "refuse": "不分享",
+        "failed": "你的回答未能送达 ROME VI 门户：{error}"
       }
     }
   },
@@ -2645,6 +2664,20 @@
     "GitHub was limiting requests from your network. Try again now, or download the update from the releases page.": "GitHub 之前限制了来自你网络的请求。现在可以重试，或从下载页面下载更新。",
     "GitHub is limiting requests from your network right now. Try again in {minutes} min, or download the update from the releases page.": "GitHub 目前正在限制来自你网络的请求。请在 {minutes} 分钟后重试，或从下载页面下载更新。",
     "GitHub’s answer to the update check was too large.": "GitHub 对更新检查的响应过大。",
-    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "本机目前没有运行 ROME VI 服务器。请先启动它，然后再试着加入。"
+    "No ROME VI server is running on this PC right now. Start it, then press Join again.": "本机目前没有运行 ROME VI 服务器。请先启动它，然后再试着加入。",
+    "Share your ROME VI profile?": "要分享你的 ROME VI 个人资料吗？",
+    "{server} asks to see:": "{server} 想查看：",
+    "Your picture": "你的头像",
+    "Your username": "你的用户名",
+    "Your nickname": "你的昵称",
+    "Your email address": "你的电子邮箱地址",
+    "About you": "关于你",
+    "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust.": "服务器所有者可以通过你的电子邮箱地址在游戏之外联系你。只与你信任的服务器分享。",
+    "Don't ask again for this server": "不再为此服务器询问",
+    "Share": "分享",
+    "Don't share": "不分享",
+    "You can change this at any time on the ROME VI portal.": "你可以随时在 ROME VI 门户中更改。",
+    "{seconds} s left": "剩余 {seconds} 秒",
+    "Close": "关闭"
   }
 }

@@ -38,6 +38,9 @@ pub(crate) struct Snapshot {
     system: Option<crate::system::SystemInfo>,
     /// Play on open (#313): the game the window counts down to, once, at the launcher's start.
     autoplay: Option<String>,
+    /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
+    /// window shows, above everything, until it is answered or closed.
+    profile_prompt: Option<crate::romevi::profiles::PromptView>,
 }
 
 #[derive(Serialize)]
@@ -856,6 +859,7 @@ impl App {
                 super::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
                 _ => None,
             },
+            profile_prompt: crate::romevi::profiles::current(),
         }
     }
 

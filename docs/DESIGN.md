@@ -429,6 +429,23 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 ![The page of the server on this PC](design/screens/servers-local-page-open-windows.png)
 ![A server's page](design/screens/servers-page-windows.png)
 
+**Profile prompt** (`src/features/servers/profile-prompt.tsx`, `src-tauri/src/romevi/profiles.rs`):
+a server the player is on asks for some of their ROME VI profile (`GetPlayerProfile`). It is the
+standard dialog, wherever the window is: eyebrow "Also shown in the game" (the game draws the same
+prompt on its own page, and an answer in either settles both), "Share your ROME VI profile?", then
+"**Server name** asks to see:" with the name as the portal lists it, semibold. One checkbox row per
+field asked (`text-body`, a `hover:bg-fill-2` row), in the order picture, username, nickname, email,
+about; all ticked but the email address, which needs the player's own tick (and is disabled while
+their address is unverified). When the email address is asked, a `warn` note under the rows
+(`border-warn/35 bg-warn/10 text-secondary`, triangle icon) says what sharing it means. Then "Don't
+ask again for this server" and a quiet `text-fg-3` line that the portal can change it later.
+Footer: *Share* (primary, disabled with nothing ticked), *Don't share* (ghost), and the seconds left
+(`text-caption text-fg-3`, at the start). Closing it (×, Escape, outside) answers nothing. While it
+shows, the window stays above every other window and flashes in the taskbar; it goes back among
+the others once answered, closed or expired (two minutes). Mock: `?profileask=1`.
+
+![Servers, a profile prompt](design/screens/servers-profile-prompt-windows.png)
+
 ### Friends
 
 `src/features/friends/friends-panel.tsx`, as the portal's friends list (romevi-portal
@@ -562,6 +579,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `servers`, `servers-empty`, `servers-local`, `servers-local-page` | `/` (`/?servers=none`, `/?local=1`, `/?local=page`) | SERVERS |
 | `servers-local-page-open` | `/?local=page` | SERVERS, then the On this PC row |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
+| `servers-profile-prompt` | `/?profileask=1` | SERVERS |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |
 | `settings-*` | `/` | SETTINGS, then the section |
