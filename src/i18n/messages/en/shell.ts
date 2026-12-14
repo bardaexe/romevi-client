@@ -8,6 +8,7 @@ export default {
     builds: "Builds",
     servers: "Servers",
     mods: "Mods",
+    system: "System",
     label: "Pages",
     library: "Library",
     settings: "Settings",

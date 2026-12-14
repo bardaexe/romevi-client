@@ -16,7 +16,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, BindingsView, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LaunchOption, LaunchOptionsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, BindingsView, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LaunchOption, LaunchOptionsView, LocalServer, RuntimeComponent, RuntimesView, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -148,6 +148,8 @@ const state = {
   keepGame: new Set<string>(),
   /** Builds whose shaders are prepared before each Play, and with their pipelines (set_project_shaders). */
   prepareShaders: new Map<string, { before_play: boolean; pipelines: boolean }>(),
+  /** Each ROME VI build's runtimes (client_runtimes.rs), once the System page asked for them. */
+  runtimes: new Map<string, RuntimeComponent[]>(),
   // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
   reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
     params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
@@ -803,14 +805,55 @@ const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[], string | null, {
 ]
 
 /** A channel build's launch options (actions.rs launch_options): ?larp=vodka is a package that lists them; with ?playing=1 the game started with the file before the changes. */
+/**
+ * A ROME VI build's runtimes (actions.rs runtimes): ?larp=vodka is a package that lists them, every
+ * required one verified and Ray Reconstruction not installed; ?runtimes=broken has a Streamline file
+ * changed and one missing. Another package lists none.
+ */
+const MOCK_RUNTIMES: [string, string, string, boolean, boolean][] = [
+  ["D3D12", "Microsoft Direct3D 12 Agility SDK", "1.620.2", true, false],
+  ["DLSS", "NVIDIA DLSS", "310.9.16", true, true],
+  ["Streamline", "NVIDIA Streamline", "2.14.16", true, true],
+  ["FSR", "AMD FidelityFX SDK", "2.4.0", true, false],
+  ["XeSS", "Intel XeSS SDK", "3.0.2", true, false],
+  ["SDL3", "SDL3", "3.4.20", true, false],
+  ["DLSSRR", "NVIDIA DLSS Ray Reconstruction", "310.9.16", false, true],
+]
+function runtimesOf(repo: string): RuntimeComponent[] {
+  const known = state.runtimes.get(repo)
+  if (known) return known
+  const broken = params.get("runtimes") === "broken"
+  const list = MOCK_RUNTIMES.map(([name, label, version, required, nvidia]): RuntimeComponent => {
+    const sick = broken && name === "Streamline"
+    return {
+      name,
+      label,
+      version,
+      required,
+      nvidia,
+      state: !required ? "not_installed" : sick ? "needs_repair" : "verified",
+      missing: !required ? ["dlss/nvngx_dlssd.dll"] : sick ? ["streamline/sl.pcl.dll"] : [],
+      changed: sick ? ["streamline/sl.interposer.dll"] : [],
+    }
+  })
+  state.runtimes.set(repo, list)
+  return list
+}
+function runtimesView(repo: string): RuntimesView {
+  const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
+  if (params.get("larp") !== "vodka" || !repo.startsWith("romevi://")) return { listed: false, running: playing, components: [] }
+  return { listed: true, running: playing, components: runtimesOf(repo) }
+}
+
 function launchOptionsView(repo: string): LaunchOptionsView {
   const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
-  if (params.get("larp") !== "vodka") return { running: playing, prepare_shaders: false, options: [] }
+  if (params.get("larp") !== "vodka") return { running: playing, prepare_shaders: false, ray_reconstruction: null, options: [] }
   const values = state.launchOptions.get(repo)
   const file: Record<string, string> = { resolution: "2560x1440", stream_budget: "2000" }
   return {
     running: playing,
     prepare_shaders: true,
+    ray_reconstruction: runtimesOf(repo).find((c) => c.name === "DLSSRR")?.state === "verified",
     options: LAUNCH_OPTIONS.map(([key, group, choices, defaultIs, number]) => ({
       key,
       group,
@@ -1155,8 +1198,23 @@ async function act(a: Action): Promise<unknown> {
       else if (!a.value) state.branches.delete(a.repo)
       else throw new Error("That is not a branch name.")
       break
-    case "set_project_shaders":
-      state.prepareShaders.set(a.repo, { before_play: a.before_play, pipelines: a.pipelines })
+    case "runtimes":
+      return runtimesView(a.repo)
+    case "repair_runtimes": {
+      const list = runtimesOf(a.repo)
+      const stage = "Downloading the game's runtimes"
+      state.log = [`== ${stage}`]
+      mockProgress(a.repo, [{ stage, phase: "receiving", total: 100, ticks: 10, line: (n) => `  ${n * 10}% of 68 MB` }], () => {
+        state.runtimes.set(
+          a.repo,
+          list.map((c) => (a.name ? c.name === a.name : c.required) ? { ...c, state: "verified", missing: [], changed: [] } : c),
+        )
+        state.job = null
+        changed()
+      })
+      break
+    }
+    case "set_project_shaders":      state.prepareShaders.set(a.repo, { before_play: a.before_play, pipelines: a.pipelines })
       break
     case "prepare_shaders": {
       if (!a.repo.startsWith("romevi://")) throw new Error("This build cannot prepare its shaders ahead: update it to a newer version.")

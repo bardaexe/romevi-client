@@ -164,6 +164,13 @@ const SHOTS = [
     ["missing-nobuilds", "vicemods=missing&builds=none"],
   ].map(([name, query]) => ({ name: `mods-${name}`, platforms: ["windows"], query, run: `(await store()).setView("mods")`, wait: 1500 })),
   { name: "mods", platforms: ["macos"], query: "vicemods=ready", run: `(await store()).setView("mods")`, wait: 1500 },
+  // System: a ROME VI build's runtimes, all verified with the optional one to install; then one
+  // needing repair; then a build too old to list them.
+  ...[
+    ["system", "larp=vodka"],
+    ["system-repair", "larp=vodka&runtimes=broken"],
+    ["system-unlisted", ""],
+  ].map(([name, query]) => ({ name, platforms: ["windows"], query, run: `(await store()).setView("system")`, wait: 1200 })),
   // A build's ›: its preset's mods, read only.
   {
     name: "mods-clean",

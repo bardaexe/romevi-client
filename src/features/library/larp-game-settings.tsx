@@ -266,6 +266,7 @@ export function LarpGameSettings({
   // A channel build's launch options (its package's options.ini), read at each start.
   const channel = isChannel(p.repo)
   const launch = useLaunchOptions(p.repo, playing)
+  const openSystem = useStore((s) => s.openSystem)
   /** One settings.ini option as a row. */
   const fileRow = (o: LarpOption) => (
     <Row key={o.key} label={label(o)} hint={hint(o)}>
@@ -279,6 +280,28 @@ export function LarpGameSettings({
     const started = launch.view?.options.find((o) => o.key === key)
     if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} set={(k, value) => void launch.set(k, value)} />
     const o = view ? byKey.get(key) : undefined
+    // Ray Reconstruction needs its optional runtime: where the build lists it uninstalled, the
+    // row says so and links to the System page, which installs it.
+    if (o && key === "ray_reconstruction" && launch.view?.ray_reconstruction === false)
+      return (
+        <Row
+          key={key}
+          label={label(o)}
+          hint={
+            <>
+              {hint(o)}
+              <span className="mt-1 block">
+                {t("larp.rayReconstructionMissing")}{" "}
+                <button type="button" onClick={() => openSystem(p.repo)} className="cursor-pointer text-accent-fg underline-offset-2 hover:underline">
+                  {t("larp.rayReconstructionInstall")}
+                </button>
+              </span>
+            </>
+          }
+        >
+          {select(o, label(o))}
+        </Row>
+      )
     return o ? fileRow(o) : null
   }
   const untestedGroup = untested.length > 0 && (

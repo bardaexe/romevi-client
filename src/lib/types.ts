@@ -75,12 +75,38 @@ export interface LarpOption {
   title: string | null
 }
 
+/** A ROME VI build's runtimes (src-tauri/src/romevi/client_runtimes.rs; actions.rs RuntimesView): its package's bin\\runtimes.json, checked. */
+export interface RuntimesView {
+  /** The package lists them; an older one does not. */
+  listed: boolean
+  /** The build's game runs: its runtimes' files are in use. */
+  running: boolean
+  components: RuntimeComponent[]
+}
+
+/** One runtime (its files share a name: DLSS, Streamline, DLSSRR...). */
+export interface RuntimeComponent {
+  name: string
+  label: string
+  version: string | null
+  /** Installed with the build; an optional one is offered. */
+  required: boolean
+  /** For NVIDIA cards only. */
+  nvidia: boolean
+  state: "verified" | "needs_repair" | "not_installed"
+  /** Files (relative to bin) not there, and there but not the pinned ones. */
+  missing: string[]
+  changed: string[]
+}
+
 /** A channel build's launch options (src-tauri/src/launch_options.rs; actions.rs LaunchOptionsView): its package's options.ini, read at each start. */
 export interface LaunchOptionsView {
   /** The build's game runs: a change applies at its next start. */
   running: boolean
   /** Its package prepares its shaders ahead (bin\\prepare-shaders.ps1). */
   prepare_shaders: boolean
+  /** DLSS Ray Reconstruction, an optional runtime: installed or not; null where the package does not list it. */
+  ray_reconstruction: boolean | null
   /** Only the ones the package lists (bin\features.json); none for an older package. */
   options: LaunchOption[]
 }
@@ -1087,6 +1113,8 @@ export type Action =
   | { type: "start_with_save"; repo: string; choice: SaveChoice }
   | { type: "warm"; repo: string }
   | { type: "prepare_shaders"; repo: string }
+  | { type: "runtimes"; repo: string }
+  | { type: "repair_runtimes"; repo: string; name?: string | null }
   | { type: "set_project_shaders"; repo: string; before_play: boolean; pipelines: boolean }
   | { type: "open_own_launcher"; repo: string }
   | { type: "fix"; repo: string }
@@ -1170,7 +1198,7 @@ export type Action =
   | { type: "choose_saves_dir"; path: string }
   | { type: "use_default_saves_dir" }
   | { type: "confirm_move"; answer: "move" | "keep" | "cancel" }
-  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness" | "build_saves"; repo?: string }
+  | { type: "open"; what: "project_folder" | "backgrounds" | "workspace" | "update" | "cache" | "saves" | "mods" | "bindings" | "logs" | "agent_kit" | "dev_runs" | "harness" | "build_saves" | "runtimes"; repo?: string }
   | { type: "export_log"; path: string; repo?: string }
   | { type: "check_update" }
   /** One server by its portal id (Join, a romevi://connect link): its page, for the player to confirm. */

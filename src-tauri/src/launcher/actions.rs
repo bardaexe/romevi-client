@@ -134,6 +134,17 @@ pub(crate) enum Action {
     PrepareShaders {
         repo: String,
     },
+    /// A ROME VI build's runtimes (`bin\runtimes.json`), each checked against its pinned SHA-256.
+    Runtimes {
+        repo: String,
+    },
+    /// Repair a ROME VI build's runtimes from their publishers: the required ones, or the
+    /// component named (an optional one is installed so).
+    RepairRuntimes {
+        repo: String,
+        #[serde(default)]
+        name: Option<String>,
+    },
     /// A ROME VI build's shader preparation: before each Play, and with the pipelines.
     SetProjectShaders {
         repo: String,
@@ -751,6 +762,7 @@ impl App {
                 | Action::StartWithSave { .. }
                 | Action::Warm { .. }
                 | Action::PrepareShaders { .. }
+                | Action::RepairRuntimes { .. }
                 | Action::Fix { .. }
                 | Action::ClearShaderCache { .. }
                 | Action::Rollback { .. }
@@ -1677,6 +1689,28 @@ impl App {
                 self.start(&ctx, p, Kind::PrepareShaders);
                 Value::Null
             }
+            Action::Runtimes { repo } => serde_json::to_value(self.runtimes_view(&repo)?)
+                .map_err(|error| error.to_string())?,
+            Action::RepairRuntimes { repo, name } => {
+                let p = self.project(&repo)?;
+                if !p.is_channel() {
+                    return Err(msg_str!(
+                        "This build does not list its runtimes. Fix and verify checks its files."
+                    )
+                    .to_owned());
+                }
+                if self.larp_game_running(&repo) {
+                    return Err(
+                        msg_str!("Close the game first: it has the runtimes' files open.")
+                            .to_owned(),
+                    );
+                }
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                self.start(&ctx, p, Kind::Runtimes(name));
+                Value::Null
+            }
             Action::SetProjectArgs { repo, value } => {
                 self.launch_mut(&repo).args = value;
                 self.tidy_launch(&repo);
@@ -1941,6 +1975,16 @@ impl App {
                         saves::active_save_folder(&data)
                             .filter(|folder| folder.is_dir())
                             .unwrap_or(data)
+                    }
+                    // The System page: a ROME VI build's runtimes, in its package's bin folder.
+                    ("runtimes", Some(repo)) => {
+                        let p = self.project(repo)?;
+                        channel_package(&p.repo)
+                            .filter(|_| p.is_channel())
+                            .map(|package| package.join("bin"))
+                            .ok_or(msg_str!(
+                                "This build's files are incomplete: press Fix and verify, or install it again."
+                            ))?
                     }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
@@ -2532,6 +2576,31 @@ impl App {
         Ok(settings_view(&path, Some(&changed), running, live))
     }
 
+    /// A ROME VI build's runtimes, as the System page shows them: each component of its
+    /// package's `runtimes.json`, its files checked against their pinned SHA-256. `listed` is
+    /// false for a package without the list (an older build).
+    fn runtimes_view(&self, repo: &str) -> Result<RuntimesView, String> {
+        let p = self.project(repo)?;
+        let running = self.larp_game_running(repo);
+        let listed = p
+            .is_channel()
+            .then(|| channel_package(&p.repo))
+            .flatten()
+            .and_then(|package| crate::launcher::channel_runtimes(&package));
+        Ok(match listed {
+            Some((bin, manifest)) => RuntimesView {
+                listed: true,
+                running,
+                components: crate::romevi::client_runtimes::check(&bin, &manifest.runtimes),
+            },
+            None => RuntimesView {
+                listed: false,
+                running,
+                components: Vec::new(),
+            },
+        })
+    }
+
     /// A channel build's launch options, as its Game settings show them: none for another build
     /// or a package that lists none (one made before `features.json`).
     fn launch_options(&self, repo: &str) -> Result<LaunchOptionsView, String> {
@@ -2541,6 +2610,7 @@ impl App {
             return Ok(LaunchOptionsView {
                 running,
                 prepare_shaders: false,
+                ray_reconstruction: None,
                 options: Vec::new(),
             });
         };
@@ -2555,9 +2625,21 @@ impl App {
                 .ok()
             })
             .flatten();
+        // DLSS Ray Reconstruction, an optional runtime: whether its files are there (the System
+        // page checks them; here only the Upscaling row's line).
+        let ray_reconstruction =
+            crate::launcher::channel_runtimes(&package).and_then(|(bin, manifest)| {
+                let files: Vec<_> = manifest
+                    .runtimes
+                    .iter()
+                    .filter(|r| r.name == "DLSSRR")
+                    .collect();
+                (!files.is_empty()).then(|| files.iter().all(|r| bin.join(&r.path).is_file()))
+            });
         Ok(LaunchOptionsView {
             running,
             prepare_shaders: features.as_ref().is_some_and(|f| f.prepare_shaders),
+            ray_reconstruction,
             options: crate::launch_options::view(&text, features.as_ref(), started.as_deref()),
         })
     }
@@ -3478,7 +3560,20 @@ pub(crate) struct LaunchOptionsView {
     running: bool,
     /// Whether its package prepares its shaders ahead (the Shaders sub-section).
     prepare_shaders: bool,
+    /// Whether DLSS Ray Reconstruction, an optional runtime, is installed; None where the
+    /// package does not list it.
+    ray_reconstruction: Option<bool>,
     options: Vec<crate::launch_options::OptionView>,
+}
+
+/// A ROME VI build's runtimes as the System page shows them (client_runtimes.rs).
+#[derive(Serialize)]
+pub(crate) struct RuntimesView {
+    /// The package lists them (`bin\runtimes.json`); an older one does not.
+    listed: bool,
+    /// The build's game runs: its runtimes' files are in use.
+    running: bool,
+    components: Vec<crate::romevi::client_runtimes::Component>,
 }
 
 /// "Configure for my PC" as the window shows it.

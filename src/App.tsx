@@ -24,6 +24,7 @@ import { isRtl, useLocale, useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { ModsView } from "@/features/library/mods-view"
 import { SettingsView } from "@/features/settings/settings-view"
+import { SystemView } from "@/features/system/system-view"
 import { act, getBackend, platformName } from "@/lib/api"
 import { scheduleRefresh, useStore } from "@/lib/store"
 
@@ -89,7 +90,7 @@ export function App() {
               {view === "library" ? (
                 ready ? <LibraryView /> : <LibrarySkeleton />
               ) : (
-                <div className="h-full">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : <SettingsView />}</div>
+                <div className="h-full">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : view === "system" ? <SystemView /> : <SettingsView />}</div>
               )}
               {ready && <OfflineStrip />}
             </main>

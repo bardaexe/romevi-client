@@ -1408,6 +1408,9 @@ pub(crate) enum Kind {
     Warm,
     /// A ROME VI build's shaders prepared by its package (`bin\prepare-shaders.ps1`).
     PrepareShaders,
+    /// A ROME VI build's runtimes (`bin\runtimes.json`) repaired: the required ones, or the one
+    /// component named (an optional one is installed).
+    Runtimes(Option<String>),
     /// Known problems: fix and verify them without playing.
     Fix,
     /// The player's "Clear shader cache" (opt-in), through the same fix step as Fix.
@@ -3668,6 +3671,7 @@ impl App {
                 Kind::PrepareShaders => {
                     prepare_channel_shaders(&job, &ctx, &p, &launch).and_then(|r| r)
                 }
+                Kind::Runtimes(name) => runtimes_job(&job, &ctx, &p, name.as_deref()),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
                 Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection)
@@ -3708,6 +3712,7 @@ impl App {
                             Kind::PrepareShaders => {
                                 msg_str!("Shaders prepared: ready to play").into()
                             }
+                            Kind::Runtimes(_) => msg_str!("Runtimes checked and in place").into(),
                             Kind::Fix => {
                                 msg_str!("Checked: everything a known fix covers is in place")
                                     .into()
@@ -3735,6 +3740,9 @@ impl App {
                             Kind::Warm => msg_str!("Warm-up failed (see the log)").into(),
                             Kind::PrepareShaders => {
                                 msg_str!("Preparing the shaders failed (see the log)").into()
+                            }
+                            Kind::Runtimes(_) => {
+                                msg_str!("Repairing the runtimes failed (see the log)").into()
                             }
                             Kind::Fix => msg_str!("Fix and verify failed (see the log)").into(),
                             Kind::Rollback => msg_str!("Restore failed (see the log)").into(),
@@ -10263,6 +10271,68 @@ fn prepare_channel_shaders(
     let ran = run_stoppable(job, ctx, &mut command);
     shader_prep_took(job, began);
     ran
+}
+
+/// A ROME VI package's list of its runtimes (`bin\runtimes.json`, or where its features.json
+/// says), read; `None` for a package that lists none.
+pub(crate) fn channel_runtimes(
+    package: &Path,
+) -> Option<(PathBuf, crate::romevi::client_runtimes::Manifest)> {
+    let file = crate::package_features::read(package).map_or_else(
+        || package.join("bin").join("runtimes.json"),
+        |features| features.file(package, features.runtimes.as_ref(), "bin/runtimes.json"),
+    );
+    let manifest = crate::romevi::client_runtimes::read(&file)?;
+    Some((package.join("bin"), manifest))
+}
+
+/// Where downloaded runtimes are kept, by their SHA-256, for every build.
+pub(crate) fn client_runtimes_cache() -> PathBuf {
+    workspace().join("cache").join("client-runtimes")
+}
+
+/// Repairs a ROME VI build's runtimes from their publishers (client_runtimes.rs): every required
+/// one, or the component `name` (an optional one is installed so). The game must not run (its
+/// files are in use).
+fn runtimes_job(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    name: Option<&str>,
+) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Checking the game's runtimes"));
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    let (bin, manifest) = channel_runtimes(&package).ok_or(msg_str!(
+        "This build does not list its runtimes. Fix and verify checks its files."
+    ))?;
+    let chosen: Vec<_> = manifest
+        .runtimes
+        .into_iter()
+        .filter(|runtime| name.map_or(runtime.required, |name| runtime.name == name))
+        .collect();
+    if chosen.is_empty() {
+        return Err(msg_str!("This build does not list that runtime.").into());
+    }
+    let say = |line: String| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    };
+    let downloading = || stage(job, ctx, msg_str!("Downloading the game's runtimes"));
+    let laid = crate::romevi::client_runtimes::lay(
+        &bin,
+        &chosen,
+        &client_runtimes_cache(),
+        &crate::romevi::client_runtimes::Http::new(),
+        &say,
+        &downloading,
+    )?;
+    say(format!(
+        "Runtimes: {} file(s) already right, {} put in place, {} download(s).",
+        laid.kept, laid.copied, laid.downloaded
+    ));
+    Ok(())
 }
 
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.

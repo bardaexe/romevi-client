@@ -3,6 +3,8 @@
 //! - [`account`]: signing in to the portal (PKCE over loopback) and the account's roles.
 //! - [`channels`]: the library, the four build channels, and who may see Dev.
 //! - [`client`]: each channel's game client build, from the portal's Downloads.
+//! - [`client_runtimes`]: the third-party runtimes a game client package lists, checked and
+//!   repaired from their publishers (the System page).
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
@@ -15,6 +17,7 @@
 pub(crate) mod account;
 pub(crate) mod channels;
 pub(crate) mod client;
+pub(crate) mod client_runtimes;
 pub(crate) mod friends;
 pub(crate) mod local;
 pub(crate) mod online;
