@@ -45,18 +45,18 @@ const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey[] }[] 
  * sub-section left empty. "resolution" is the launch option where the package takes one.
  */
 type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "advanced" | "experimental"
-const SECTIONS: { id: SectionId; groups: { title?: "overlay" | "controller" | "extra"; keys: string[] }[] }[] = [
+const SECTIONS: { id: SectionId; groups: { group?: "overlay" | "controller" | "extra"; keys: string[] }[] }[] = [
   {
     id: "display",
     groups: [
       { keys: ["console", "display_mode", "resolution", "ultrawide", "hdr", "frame_rate", "vsync", "tearing", "gamma", "exposure", "hud_placement", "hud_scale"] },
-      { title: "overlay", keys: ["perf_overlay", "hide_pipeline_banner"] },
+      { group: "overlay", keys: ["perf_overlay", "hide_pipeline_banner"] },
     ],
   },
   { id: "upscaling", groups: [{ keys: ["upscaler", "upscaler_mode", "upscaler_sharpening", "ray_reconstruction", "frame_generation", "frame_generator", "reflex"] }] },
   { id: "quality", groups: [{ keys: ["texture_detail", "draw_scale", "motion_blur"] }] },
   { id: "effects", groups: [{ keys: ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze", "first_person"] }] },
-  { id: "controls", groups: [{ title: "controller", keys: ["ds_input", "ds_triggers", "ds_trigger_strength", "ds_lightbar", "ds_haptics"] }] },
+  { id: "controls", groups: [{ group: "controller", keys: ["ds_input", "ds_triggers", "ds_trigger_strength", "ds_lightbar", "ds_haptics"] }] },
   {
     id: "advanced",
     groups: [
@@ -301,8 +301,8 @@ export function LarpGameSettings({
     const unnamed = (view?.options ?? []).filter((o) => o.section === "picture" && !SECTIONED.has(o.key))
     const groupsOf = (id: SectionId) =>
       (SECTIONS.find((s) => s.id === id)?.groups ?? [])
-        .map((g) => ({ title: g.title, rows: g.keys.map(rowFor).filter(Boolean) }))
-        .concat(id === "advanced" && unnamed.length ? [{ title: "extra" as const, rows: unnamed.map(fileRow) }] : [])
+        .map((g) => ({ group: g.group, rows: g.keys.map(rowFor).filter(Boolean) }))
+        .concat(id === "advanced" && unnamed.length ? [{ group: "extra" as const, rows: unnamed.map(fileRow) }] : [])
         .filter((g) => g.rows.length > 0)
     const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
     const current = shown.some((s) => s.id === section) ? section : "display"
@@ -325,7 +325,7 @@ export function LarpGameSettings({
         {current === "display" && configure}
         {current === "controls" && <ControlsSettings repo={p.repo} playing={playing} />}
         {groupsOf(current).map((g, i) => (
-          <Group key={g.title ?? i} title={g.title ? t(`larp.groups.${g.title}`) : undefined}>
+          <Group key={g.group ?? i} title={g.group ? t(`larp.groups.${g.group}`) : undefined}>
             {g.rows}
           </Group>
         ))}
