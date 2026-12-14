@@ -44,6 +44,7 @@ mod links;
 mod mods;
 mod notify;
 mod own_launcher;
+mod package_features;
 mod pad_bridge;
 mod patches;
 mod pc_settings;

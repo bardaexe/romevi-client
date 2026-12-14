@@ -1377,7 +1377,7 @@ fn larp_crash(offset: &str) -> Option<(&'static str, &'static str)> {
         ),
         "2219650" => (
             msg_str!("Series S cannot run the upscaler at full size."),
-            msg_str!("The game stopped during its boot screens because the upscaler scale is 1.0 (native 1080p, DLAA), which Series S does not support. Set upscaler_scale to quality or performance in the F10 menu or in the game's settings.ini (in the project's data folder, under 7952987A), or set Console profile to Series X."),
+            msg_str!("The game stopped during its boot screens because the upscaler scale is 1.0 (native 1080p, DLAA), which Series S does not support. Set the upscaler mode to quality or performance in the build's Game settings, or set Console profile to Series X."),
         ),
         "2237178" | "2237320" => (
             msg_str!("The game could not open its packages."),

@@ -16,7 +16,11 @@ export default {
   title: "Game settings",
   description: "The game's settings file for this build, read when the game starts. Default leaves the game's own value, or the runtime's own choice for its options.",
   missing: "These appear after the game's first start, when it writes its settings file. Play once, then come back here.",
-  running: "Close the game to change these. While it runs, its own menu (F10) changes them.",
+  running: "Close the game to change these: this build keeps the settings it started with while it runs, and would undo a change made now.",
+  /** A build whose runtime applies changes while it runs (its package's features.json). */
+  runningLive: "The game is running: changes apply at once unless a row says otherwise.",
+  /** Under a row whose change waits for the next start, while the game runs with another value. */
+  nextStart: "Applies the next time the game starts.",
   saved: "Saved. The game uses it the next time it starts.",
   default: "Default",
   defaultIs: "Default ({value})",
@@ -67,6 +71,8 @@ export default {
     screenEdges: "Screen edges",
     borderless: "Borderless",
     windowed: "Windowed",
+    simple: "Simple",
+    advanced: "Advanced",
   },
   /** The [picture] options: a name and a line on what each does. */
   picture: {
@@ -100,6 +106,12 @@ export default {
     dark_edges: { label: "Dark screen edges", hint: "The game's darkened screen edges. Read once, when the game starts." },
     heat_haze: { label: "Heat haze", hint: "The shimmer over hot surfaces. Read once, when the game starts." },
     draw_scale: { label: "Draw distance", hint: "How far the game draws detail, as a part of its own distance." },
+    frame_rate: { label: "Frame-rate cap", hint: "The frames a second the game aims for. Frame generation shows more pictures on top." },
+    sync_interval: { label: "Sync interval", hint: "How many screen refreshes each frame waits for. Counts only while the frame-rate cap leaves room for it." },
+    perf_overlay: {
+      label: "Performance overlay",
+      hint: "In the top-left corner of the game. Simple: frames a second, frame time and 1% low. Advanced adds the frame-time graph, 0.1% low, the longest frame, the graphics card and processor load, memory, video memory, and shaders being compiled.",
+    },
   },
   /** The [untested] options: a name each. */
   untestedOptions: {

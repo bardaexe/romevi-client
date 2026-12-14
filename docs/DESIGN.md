@@ -248,6 +248,11 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   in `text-secondary text-fg-2 tabular-nums` with the reason as its hint, then the console and a
   "Good to know" list; Apply is the default button. Options the settings file documents use its
   own line as the hint; ones no group names go under Other. Mock: `?profile=larp&larp=vodka`.
+  A build whose package says its runtime applies changes live stays editable while the game
+  runs: one plain line at the top ("The game is running: changes apply at once unless a row
+  says otherwise"), and under a start-only row whose value is not the one the game runs with,
+  "Applies the next time the game starts" as a plain line in the hint (no badge, no colour).
+  The performance overlay is a `Segmented` Off / Simple / Advanced. Mock: add `&playing=1`.
 
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)

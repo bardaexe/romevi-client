@@ -150,7 +150,7 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
     let changes = wanted
         .into_iter()
         .filter_map(|(key, value, why)| {
-            let (_, choices) = larp_settings::offered(text, key)?;
+            let (_, choices) = larp_settings::offered(text, key, false)?;
             if !choices.iter().any(|c| c == value) {
                 return None;
             }
@@ -201,14 +201,14 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
 /// `text` with every change of `rec` made.
 pub(crate) fn apply(text: &str, rec: &Recommendation) -> String {
     rec.changes.iter().fold(text.to_owned(), |text, change| {
-        larp_settings::change(&text, &change.key, &change.value).unwrap_or(text)
+        larp_settings::change(&text, &change.key, &change.value, false).unwrap_or(text)
     })
 }
 
 /// Whether every option the file offers is still at `default`: nobody has chosen anything yet,
 /// so the first start may set it up for this PC.
 pub(crate) fn untouched(text: &str) -> bool {
-    larp_settings::view(Some(text), false)
+    larp_settings::view(Some(text), false, false)
         .options
         .iter()
         .all(|o| o.value.eq_ignore_ascii_case(larp_settings::DEFAULT))

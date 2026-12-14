@@ -16,7 +16,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -136,9 +136,12 @@ const state = {
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
   // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
+  // ?playing=1: the selected sample's game runs (a channel build's Game settings while playing).
   job: (mode === "job" || params.get("queue")
     ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
-    : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
+    : params.get("playing")
+      ? { repo: SAMPLE[1]?.repo ?? "", stage: "Playing", progress: null }
+      : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -677,42 +680,77 @@ const LARP_SETTINGS: [string, "p" | "u", string[]][] = [
   ["texture_level_bias", "u", ["-2", "-1", "-0.5", "0", "0.5", "1"]],
 ]
 
-/** VODKA's settings file, cut short: key, section, values, and its own name and line on each (larp_settings.rs `documented`). */
-const VODKA_SETTINGS: [string, "p" | "u", string[], string, string][] = [
-  ["display_mode", "p", ["borderless", "windowed"], "Window mode", "Borderless: fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed: standard movable window with a frame."],
-  ["hdr", "p", SWITCH, "HDR10", "HDR10 output (BT.2020 PQ). Requires Windows HDR turned on for your display."],
-  ["upscaler", "p", ["off", "dlss", "fsr", "xess"], "Upscaler", "What upscales the picture: NVIDIA DLSS, or AMD FSR, in place of the title's own."],
-  ["upscaler_mode", "p", ["native", "ultra quality", "quality", "balanced", "performance", "ultra performance"], "Upscaler mode", "Render size while DLSS or FSR upscales, each side as a part of the output's."],
-  ["frame_generation", "p", ["off", "2x", "3x", "4x"], "Frame generation", "Pictures generated between the title's frames. Needs DLSS, FSR or XeSS upscaling."],
-  ["frame_generator", "p", ["dlss", "fsr", "xess"], "Frame generator", "What generates the pictures between the title's frames."],
-  ["reflex", "p", ["off", "on", "boost"], "NVIDIA Reflex", "The driver starts each frame's game tick as late as the card can take the frame."],
-  ["texture_detail", "p", ["full", "1 level down", "2 levels down"], "Texture detail", "Streamed textures one or two levels coarser than the title asks for."],
-  ["depth_of_field", "p", SWITCH, "Depth of field", "The title's depth of field."],
-  ["vignette", "p", SWITCH, "Vignette", "The darkened corners of the picture."],
-  ["draw_scale", "p", ["20%", "50%", "100%", "150%"], "Draw distance scale", "How far the title draws detail."],
-  ["gamma", "p", ["14", "15", "16"], "Gamma", "The picture's gamma, 2.4 at the title's default of 15."],
-  ["global_illumination_quality", "u", QUALITY, "Global illumination quality", "Quality of the global illumination."],
-  ["water_quality", "u", QUALITY, "Water quality", "Quality of water."],
+const SHADERS_ONCE = "the title's shaders are translated with it once, at start"
+/** VODKA's settings file, cut short: key, section, values, its own name and line on each, and when a change lands (larp_settings.rs `documented`). */
+const VODKA_SETTINGS: [string, "p" | "u", string[], string, string, LarpWhen, string?][] = [
+  ["resolution", "p", ["3840x2160", "2560x1440", "1920x1080", "1280x720"], "Resolution", "The window's and the back buffers' size.", "start", "the title makes its window and back buffers at this size once, at start"],
+  ["display_mode", "p", ["borderless", "windowed"], "Window mode", "Borderless: fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed: standard movable window with a frame.", "now"],
+  ["hdr", "p", SWITCH, "HDR10", "HDR10 output (BT.2020 PQ). Requires Windows HDR turned on for your display.", "start", "the title queries HDR capability once at startup"],
+  ["frame_rate", "p", ["20", "30", "40", "60"], "Frame-rate cap", "Frames a second the title aims for.", "now"],
+  ["perf_overlay", "p", ["off", "simple", "advanced"], "Performance overlay", "The overlay in the top-left corner.", "now"],
+  ["upscaler", "p", ["off", "dlss", "fsr", "xess"], "Upscaler", "What upscales the picture: NVIDIA DLSS, or AMD FSR, in place of the title's own.", "reset"],
+  ["upscaler_mode", "p", ["native", "ultra quality", "quality", "balanced", "performance", "ultra performance"], "Upscaler mode", "Render size while DLSS or FSR upscales, each side as a part of the output's.", "reset"],
+  ["upscaler_sharpening", "p", ["off", "0.1", "0.2", "0.3", "0.5", "1"], "Upscaler sharpening", "Sharpening after the upscaler.", "now"],
+  ["upscaler_sharpener", "p", ["rcas", "cas"], "DLSS sharpener", "The filter that sharpens under DLSS.", "now"],
+  ["ray_reconstruction", "p", SWITCH, "Ray Reconstruction", "DLSS cleans up ray-traced reflections and shadows.", "now"],
+  ["frame_generation", "p", ["off", "2x", "3x", "4x"], "Frame generation", "Pictures generated between the title's frames. Needs DLSS, FSR or XeSS upscaling.", "now"],
+  ["frame_generator", "p", ["dlss", "fsr", "xess"], "Frame generator", "What generates the pictures between the title's frames.", "now"],
+  ["reflex", "p", ["off", "on", "boost"], "NVIDIA Reflex", "The driver starts each frame's game tick as late as the card can take the frame.", "now"],
+  ["texture_detail", "p", ["full", "1 level down", "2 levels down"], "Texture detail", "Streamed textures one or two levels coarser than the title asks for.", "now"],
+  ["depth_of_field", "p", SWITCH, "Depth of field", "The title's depth of field.", "start", SHADERS_ONCE],
+  ["first_person", "p", SWITCH, "First-person view", "The view from the character's eyes. F7 switches it.", "now"],
+  ["vignette", "p", SWITCH, "Vignette", "The darkened corners of the picture.", "start", SHADERS_ONCE],
+  ["aim_vignette", "p", SWITCH, "Aim and speed vignette", "The darkened edges while aiming or moving fast.", "start", "the title's code is patched for it once, before it runs"],
+  ["dark_edges", "p", SWITCH, "Dark screen edges", "The darkened screen edges.", "start", SHADERS_ONCE],
+  ["heat_haze", "p", SWITCH, "Heat haze", "The shimmer over hot surfaces.", "start", SHADERS_ONCE],
+  ["draw_scale", "p", ["20%", "50%", "100%", "150%"], "Draw distance scale", "How far the title draws detail.", "now"],
+  ["scaling_mode", "p", ["1/1", "1/2", "2/3", "3/4"], "Render scale", "The title's own render size.", "reset"],
+  ["taa", "p", ["0", "1", "2"], "Temporal anti-aliasing", "The title's own edge smoothing.", "reset"],
+  ["motion_blur", "p", SWITCH, "Motion blur", "The title's motion blur.", "reset"],
+  ["motion_blur_limit", "p", ["4", "8", "16", "32"], "Motion blur limit", "The longest a blur gets.", "now"],
+  ["motion_blur_scale", "p", ["0.25", "0.5", "1", "2"], "Motion blur strength", "How strong the blur is.", "now"],
+  ["gamma", "p", ["14", "15", "16"], "Gamma", "The picture's gamma, 2.4 at the title's default of 15.", "now"],
+  ["sync_interval", "p", ["1", "2", "3", "4"], "Sync interval", "Vertical blanks a frame waits for.", "reset"],
+  ["global_illumination_quality", "u", QUALITY, "Global illumination quality", "Quality of the global illumination.", "reset"],
+  ["water_quality", "u", QUALITY, "Water quality", "Quality of water.", "now"],
 ]
 
-/** larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running previews those states, ?larp=vodka the runtime's own documented file. */
+/**
+ * larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running
+ * previews those states, ?larp=vodka the runtime's own documented file from a package with live
+ * settings (with ?playing=1 the game runs and says what it runs with).
+ */
 function larpSettingsView(repo: string): LarpSettingsView {
   const mode = params.get("larp")
   const values = state.larpSettings.get(repo)
   if (mode === "vodka") {
-    const file: Record<string, string> = { frame_generation: "2x" }
+    const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
+    const file: Record<string, string> = { frame_generation: "2x", frame_rate: "60", hdr: "on" }
+    // What the running game applied: the start-only HDR still runs off.
+    const running: Record<string, string> = { hdr: "off" }
+    const titles: Record<string, string> = { taa: "1", scaling_mode: "2/3", motion_blur: "on", sync_interval: "1" }
     return {
       exists: true,
-      running: false,
+      running: playing,
       documented: true,
-      options: VODKA_SETTINGS.map(([key, section, choices, name, about]) => ({
-        key,
-        section: section === "p" ? "picture" : "untested",
-        choices,
-        value: values?.get(key) ?? file[key] ?? "default",
-        name,
-        about,
-      })),
+      live: true,
+      status: playing,
+      options: VODKA_SETTINGS.map(([key, section, choices, name, about, when, reason]) => {
+        const value = values?.get(key) ?? file[key] ?? "default"
+        return {
+          key,
+          section: section === "p" ? "picture" : "untested",
+          choices,
+          value,
+          name,
+          about,
+          when,
+          reason: reason ?? null,
+          running: playing ? (when === "start" ? (running[key] ?? file[key] ?? "default") : value) : null,
+          status: playing && key === "upscaler" ? "DLSS 310.9.16" : null, // i18n-ignore: the runtime's own line
+          title: playing ? (titles[key] ?? null) : null,
+        }
+      }),
     }
   }
   // A file larp made, with a few values changed, and a hand-edited resolution.
@@ -721,10 +759,12 @@ function larpSettingsView(repo: string): LarpSettingsView {
     exists: mode !== "missing",
     running: mode === "running",
     documented: false,
+    live: false,
+    status: false,
     options: LARP_SETTINGS.map(([key, section, choices]) => {
       const value = values?.get(key) ?? (mode === "missing" ? "default" : (file[key] ?? "default"))
       const known = value === "default" || choices.includes(value)
-      return { key, section: section === "p" ? "picture" : "untested", choices: known ? choices : [...choices, value], value, name: null, about: null }
+      return { key, section: section === "p" ? "picture" : "untested", choices: known ? choices : [...choices, value], value, name: null, about: null, when: null, reason: null, running: null, status: null, title: null }
     }),
   }
 }

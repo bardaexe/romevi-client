@@ -19,15 +19,21 @@
 //! other byte of the file stays as it was. The editor itself is adapted from Ignition
 //! (zro-zro-zro-zro/Ignition, MIT: `LarpSettings.cs`, `MainForm.Graphics.cs`).
 //!
-//! larp's own menu over the game (F10) saves the file as it read it at start, so a change made
-//! here while the game runs would be lost: the launcher refuses then.
+//! larp's own menu over the game saves the file as it read it at start, so a change made here
+//! while the game runs would be lost: the launcher refuses then. A ROME VI package whose
+//! `bin\features.json` says `settings_live` (package_features.rs) has a runtime that watches
+//! the file and applies each change at once where it can: the launcher changes it while the
+//! game runs, and reads what the game runs with from `settings.status.json` beside it
+//! ([`Status`]), which the runtime writes after each change.
 //!
-//! Left out: `frame_rate` (the launcher always sets `LARP_FRAME_RATE`, which wins over the
-//! file), `sync_interval` (larp says it only counts while there is no frame rate cap, and the
-//! launcher always sets one), `language` (larp's menu language, not a graphics setting), and
-//! VODKA's `crowd_density` and `traffic_density` (ROME VI's client turns them off online).
+//! Left out: `language` (larp's menu language, not a graphics setting) and VODKA's
+//! `crowd_density` and `traffic_density` (ROME VI's client turns them off online). Without live
+//! settings also `frame_rate` (the package's `launch.ps1` sets `LARP_FRAME_RATE`, which wins
+//! over the file) and `sync_interval` (larp says it only counts while there is no frame rate
+//! cap, and one is always set then).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The file, inside the data folder larp is given (`LARP_DATA_DIR`).
@@ -39,16 +45,66 @@ pub(crate) fn package_file(package: &Path) -> PathBuf {
     package.join("preferences").join(FILE)
 }
 
-/// Options in the file the window does not offer: the launcher sets the frame rate itself, the
-/// sync interval only counts without a cap, the language is the menu's, and ROME VI's client
-/// turns the crowd and traffic density off online, so every player's world is the game's own.
-const HIDDEN: &[&str] = &[
-    "frame_rate",
-    "sync_interval",
-    "language",
-    "crowd_density",
-    "traffic_density",
-];
+/// Options in the file the window never offers: the language is the menu's, and ROME VI's
+/// client turns the crowd and traffic density off online, so every player's world is the
+/// game's own.
+const HIDDEN: &[&str] = &["language", "crowd_density", "traffic_density"];
+
+/// Options offered only where the runtime takes the file's frame rate (live settings): an older
+/// package's `launch.ps1` pins the frame rate, which wins over the file, and the sync interval
+/// only counts without a cap.
+const PINNED: &[&str] = &["frame_rate", "sync_interval"];
+
+/// Whether the window leaves an option out; `live`: the package has live settings.
+fn hidden(key: &str, live: bool) -> bool {
+    HIDDEN.contains(&key) || (!live && PINNED.contains(&key))
+}
+
+/// When a change of an option reaches a running game, as the runtime says (its `When`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum When {
+    /// At once.
+    Now,
+    /// At once, by a short reset of the title's renderer.
+    Reset,
+    /// At the game's next start.
+    Start,
+}
+
+impl When {
+    /// The runtime's word for it (`settings.status.json`).
+    fn of(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "now" => Some(When::Now),
+            "reset" => Some(When::Reset),
+            "start" => Some(When::Start),
+            _ => None,
+        }
+    }
+
+    /// From the rest of a `Values:` comment: `Takes effect at once.`, `Takes effect at once:
+    /// the title makes its renderer's resources again.` or `Takes effect at the next start
+    /// (why).`; with the reason in brackets for the last.
+    fn from_comment(text: &str) -> Option<(Self, Option<String>)> {
+        let at = text.find("Takes effect ")?;
+        let rest = &text[at + "Takes effect ".len()..];
+        if let Some(start) = rest.strip_prefix("at the next start") {
+            let reason = start
+                .trim_start()
+                .strip_prefix('(')
+                .and_then(|r| r.find(')').map(|end| r[..end].trim().to_owned()))
+                .filter(|r| !r.is_empty());
+            return Some((When::Start, reason));
+        }
+        let once = rest.strip_prefix("at once")?;
+        Some(if once.starts_with(':') {
+            (When::Reset, None)
+        } else {
+            (When::Now, None)
+        })
+    }
+}
 
 /// The value that leaves the game's own (larp's own, for larp's options).
 pub(crate) const DEFAULT: &str = "default";
@@ -436,6 +492,18 @@ pub(crate) struct OptionView {
     /// None where the file does not document its options.
     pub name: Option<String>,
     pub about: Option<String>,
+    /// When a change reaches the running game: the running game's word ([`Status`]), else the
+    /// file's comment; None where neither says.
+    pub when: Option<When>,
+    /// Why it waits for the next start, in the runtime's words (English).
+    pub reason: Option<String>,
+    /// The value the running game uses ([`Status`]); None when the game does not run or did
+    /// not say.
+    pub running: Option<String>,
+    /// The runtime's own line on its state (which DLSS, a hook missing), English.
+    pub status: Option<String>,
+    /// The title's own value, which Default leaves.
+    pub title: Option<String>,
 }
 
 /// larp's settings for a project, as the window shows them.
@@ -443,11 +511,110 @@ pub(crate) struct OptionView {
 pub(crate) struct View {
     /// Whether the file exists: larp writes it at the game's first start.
     pub exists: bool,
-    /// Whether the project's game runs (nothing can be changed then).
+    /// Whether the project's game runs (nothing can be changed then, unless `live`).
     pub running: bool,
     /// Whether the options are the ones the file documents (VODKA's), not larp's list.
     pub documented: bool,
+    /// Whether the runtime applies a change while it runs (package_features.rs).
+    pub live: bool,
+    /// Whether the running game said what it runs with ([`Status`]).
+    pub status: bool,
     pub options: Vec<OptionView>,
+}
+
+impl View {
+    /// What the running game says it runs with, on each option it names.
+    pub(crate) fn with_status(mut self, status: &Status) -> Self {
+        self.status = true;
+        for o in &mut self.options {
+            let Some(s) = status
+                .options
+                .iter()
+                .find(|(key, _)| current_key(key) == o.key)
+                .map(|(_, s)| s)
+            else {
+                continue;
+            };
+            if let Some(when) = s.when.as_deref().and_then(When::of) {
+                o.when = Some(when);
+                o.reason = s.reason.clone().or(o.reason.take());
+            }
+            o.running = s.running.clone();
+            o.status = s.status.clone();
+            o.title = s.title.clone();
+        }
+        self
+    }
+}
+
+/// `settings.status.json`, beside the settings file: what the running game applied, written by
+/// the runtime after each change it read (the status lines larp's menu showed, for the launcher).
+///
+/// ```json
+/// { "pid": 1234, "rev": 7,
+///   "options": { "upscaler": { "running": "dlss", "when": "reset", "status": "DLSS 310.x", "title": "0" },
+///                "hdr": { "running": "off", "when": "start", "reason": "..." } } }
+/// ```
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub(crate) struct Status {
+    #[serde(default)]
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub rev: Option<u64>,
+    #[serde(default)]
+    pub options: BTreeMap<String, OptionStatus>,
+}
+
+/// One option in [`Status`]. Values are taken as text, whatever JSON type the runtime wrote.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub(crate) struct OptionStatus {
+    #[serde(default, deserialize_with = "text")]
+    pub running: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub when: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub status: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub reason: Option<String>,
+}
+
+/// A JSON string, number or bool as text; null or anything else as None.
+fn text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => Some(s).filter(|s| !s.trim().is_empty()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::Bool(b) => Some(if b { "on" } else { "off" }.to_owned()),
+        _ => None,
+    })
+}
+
+/// The status file's name, beside `settings.ini`.
+pub(crate) const STATUS_FILE: &str = "settings.status.json";
+
+/// The status file beside a settings file.
+pub(crate) fn status_file(settings: &Path) -> PathBuf {
+    settings.with_file_name(STATUS_FILE)
+}
+
+/// The status file's text read; None when it is not one.
+pub(crate) fn parse_status(text: &str) -> Option<Status> {
+    let value: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{FEFF}')).ok()?;
+    value
+        .is_object()
+        .then(|| serde_json::from_value(value).ok())
+        .flatten()
+}
+
+/// The status beside a settings file, when there is one (at most 1 MiB read).
+pub(crate) fn read_status(settings: &Path) -> Option<Status> {
+    use std::io::Read;
+    let file = std::fs::File::open(status_file(settings)).ok()?;
+    let mut text = String::new();
+    file.take(1 << 20).read_to_string(&mut text).ok()?;
+    parse_status(&text)
 }
 
 /// The option a key names.
@@ -467,6 +634,9 @@ pub(crate) struct Documented {
     pub about: Option<String>,
     /// The values offered, without `default`.
     pub choices: Vec<String>,
+    /// When a change takes effect, and why it waits, from the `Values:` comment's rest.
+    pub when: Option<When>,
+    pub reason: Option<String>,
 }
 
 /// A `Values:` comment's values, without `default`: the list ends at the first sentence's end
@@ -515,11 +685,11 @@ pub(crate) fn documented(text: &str) -> Vec<Documented> {
         } else if let Some(comment) = t.strip_prefix([';', '#']) {
             comments.push(comment.trim());
         } else if let (Some(section), Some((key, _))) = (section, entry(t)) {
-            let values = comments
-                .iter()
-                .find_map(|c| c.strip_prefix("Values:"))
-                .map(documented_values)
-                .unwrap_or_default();
+            let values_comment = comments.iter().find_map(|c| c.strip_prefix("Values:"));
+            let values = values_comment.map(documented_values).unwrap_or_default();
+            let (when, reason) = values_comment
+                .and_then(When::from_comment)
+                .map_or((None, None), |(w, r)| (Some(w), r));
             let described = comments.iter().find(|c| !c.starts_with("Values:"));
             let (name, about) = match described.map(|c| c.split_once(". ")) {
                 Some(Some((name, about))) => (Some(name.trim()), Some(about.trim())),
@@ -533,6 +703,8 @@ pub(crate) fn documented(text: &str) -> Vec<Documented> {
                     name: name.filter(|n| !n.is_empty()).map(str::to_owned),
                     about: about.filter(|a| !a.is_empty()).map(str::to_owned),
                     choices: values,
+                    when,
+                    reason,
                 });
             }
             comments.clear();
@@ -555,7 +727,8 @@ fn with_value(mut choices: Vec<String>, value: &str) -> Vec<String> {
 }
 
 /// The view of `text` (None: no file yet): the options the file documents, else larp's.
-pub(crate) fn view(text: Option<&str>, running: bool) -> View {
+/// `live`: the package's runtime applies changes while it runs.
+pub(crate) fn view(text: Option<&str>, running: bool, live: bool) -> View {
     let docs = text.map(documented).unwrap_or_default();
     let is_documented = !docs.is_empty();
     let options = if docs.is_empty() {
@@ -571,13 +744,18 @@ pub(crate) fn view(text: Option<&str>, running: bool) -> View {
                     value,
                     name: None,
                     about: None,
+                    when: None,
+                    reason: None,
+                    running: None,
+                    status: None,
+                    title: None,
                 }
             })
             .collect()
     } else {
         let text = text.unwrap_or_default();
         docs.into_iter()
-            .filter(|d| !HIDDEN.contains(&current_key(&d.key)))
+            .filter(|d| !hidden(current_key(&d.key), live))
             .map(|d| {
                 let key = current_key(&d.key).to_owned();
                 let value = current(text, &key);
@@ -588,6 +766,11 @@ pub(crate) fn view(text: Option<&str>, running: bool) -> View {
                     value,
                     name: d.name,
                     about: d.about,
+                    when: d.when,
+                    reason: d.reason,
+                    running: None,
+                    status: None,
+                    title: None,
                 }
             })
             .collect()
@@ -596,14 +779,16 @@ pub(crate) fn view(text: Option<&str>, running: bool) -> View {
         exists: text.is_some(),
         running,
         documented: is_documented,
+        live,
+        status: false,
         options,
     }
 }
 
 /// The section and the values offered for an option of `text`: the ones the file documents,
-/// else larp's. None: no option the window offers.
-pub(crate) fn offered(text: &str, key: &str) -> Option<(Section, Vec<String>)> {
-    if HIDDEN.contains(&key) {
+/// else larp's. None: no option the window offers. `live` as for [`view`].
+pub(crate) fn offered(text: &str, key: &str, live: bool) -> Option<(Section, Vec<String>)> {
+    if hidden(key, live) {
         return None;
     }
     let docs = documented(text);
@@ -628,9 +813,9 @@ pub(crate) enum Refused {
 
 /// `text` with one option changed, after checking the option and its value: `default`, a
 /// value offered (the file's own list where it documents one, else larp's), or the value the
-/// file already has.
-pub(crate) fn change(text: &str, key: &str, value: &str) -> Result<String, Refused> {
-    let (section, choices) = offered(text, key).ok_or(Refused::UnknownKey)?;
+/// file already has. `live` as for [`view`].
+pub(crate) fn change(text: &str, key: &str, value: &str, live: bool) -> Result<String, Refused> {
+    let (section, choices) = offered(text, key, live).ok_or(Refused::UnknownKey)?;
     let value = value.trim();
     let offered = value == DEFAULT || choices.iter().any(|c| c == value);
     if !offered && current(text, key) != value {
@@ -639,13 +824,40 @@ pub(crate) fn change(text: &str, key: &str, value: &str) -> Result<String, Refus
     Ok(set(text, key, value, section))
 }
 
-/// Writes `text` to `path` through a file beside it, so a failed write leaves the old file.
+/// How often a rename the running game's read of the file is in the way of is tried, and the
+/// wait between tries.
+const RENAME_TRIES: u32 = 3;
+const RENAME_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Writes `text` to `path` through a file beside it, so a failed write leaves the old file. The
+/// rename is tried again a few times: a running game may have the file open for a moment, as
+/// it reads it for changes.
 pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
-    let part = path.with_extension("ini.part");
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
     std::fs::write(&part, text)?;
-    std::fs::rename(&part, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&part);
-    })
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&part, path) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                tries += 1;
+                if tries >= RENAME_TRIES || !in_use(&error) {
+                    let _ = std::fs::remove_file(&part);
+                    return Err(error);
+                }
+                std::thread::sleep(RENAME_WAIT);
+            }
+        }
+    }
+}
+
+/// Whether an error is another program having the file open (Windows' sharing violation, or
+/// access denied while it is opened without sharing deletes).
+fn in_use(error: &std::io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+        || error.kind() == std::io::ErrorKind::PermissionDenied
 }
 
 #[cfg(test)]
@@ -687,33 +899,33 @@ keep_graphics_pipelines = default\r\n";
 
     #[test]
     fn a_change_rewrites_only_its_own_line() {
-        let changed = change(FILE_TEXT, "upscaler", "dlss").unwrap();
+        let changed = change(FILE_TEXT, "upscaler", "dlss", false).unwrap();
         assert_eq!(
             changed,
             FILE_TEXT.replace("upscaler = default\r\n", "upscaler = dlss\r\n")
         );
         // The line's inline comment and line ending stay.
-        let changed = change(&changed, "reflex", "boost").unwrap();
+        let changed = change(&changed, "reflex", "boost", false).unwrap();
         assert!(changed.contains("\r\nreflex = boost # boost stutters\r\n"));
-        let changed = change(&changed, "upscaler_mode", "default").unwrap();
+        let changed = change(&changed, "upscaler_mode", "default", false).unwrap();
         assert!(changed.contains("\r\nupscaler_mode = default ; mine\r\n"));
         // An old key's line keeps its old key: VODKA knows only that one, and larp reads both.
-        let changed = change(&changed, "object_detail_distance", "1").unwrap();
+        let changed = change(&changed, "object_detail_distance", "1", false).unwrap();
         assert!(changed.contains("\r\nlod_scale = 1\r\n"));
         assert!(!changed.contains("object_detail_distance"));
         // Back to where it started: every byte is the same.
-        let back = change(&changed, "upscaler", "default").unwrap();
-        let back = change(&back, "reflex", "on").unwrap();
-        let back = change(&back, "upscaler_mode", "quality").unwrap();
-        let back = change(&back, "object_detail_distance", "2").unwrap();
+        let back = change(&changed, "upscaler", "default", false).unwrap();
+        let back = change(&back, "reflex", "on", false).unwrap();
+        let back = change(&back, "upscaler_mode", "quality", false).unwrap();
+        let back = change(&back, "object_detail_distance", "2", false).unwrap();
         assert_eq!(back, FILE_TEXT);
     }
 
     #[test]
     fn a_missing_key_goes_after_its_sections_last_entry() {
-        let changed = change(FILE_TEXT, "gamma", "15").unwrap();
+        let changed = change(FILE_TEXT, "gamma", "15", false).unwrap();
         assert!(changed.contains("reflex = on # boost stutters\r\ngamma = 15\r\n\r\n[untested]"));
-        let changed = change(&changed, "map_msaa", "on").unwrap();
+        let changed = change(&changed, "map_msaa", "on", false).unwrap();
         assert!(changed.contains("water_quality = default\r\nmap_msaa = on\r\n\r\n[layer]"));
         assert!(changed.ends_with("[layer]\r\nkeep_graphics_pipelines = default\r\n"));
         assert_eq!(current(&changed, "gamma"), "15");
@@ -722,50 +934,60 @@ keep_graphics_pipelines = default\r\n";
     #[test]
     fn a_missing_section_goes_at_the_end() {
         assert_eq!(
-            change("; mine\nupscaler = fsr", "map_msaa", "off").unwrap(),
+            change("; mine\nupscaler = fsr", "map_msaa", "off", false).unwrap(),
             "; mine\nupscaler = fsr\n\n[untested]\nmap_msaa = off\n"
         );
-        assert_eq!(change("", "taa", "0").unwrap(), "[picture]\ntaa = 0\n");
+        assert_eq!(
+            change("", "taa", "0", false).unwrap(),
+            "[picture]\ntaa = 0\n"
+        );
         // A section whose last line has no line ending gets one before the new key.
         assert_eq!(
-            change("[picture]\ntaa = 1", "gamma", "15").unwrap(),
+            change("[picture]\ntaa = 1", "gamma", "15", false).unwrap(),
             "[picture]\ntaa = 1\ngamma = 15\n"
         );
     }
 
     #[test]
     fn a_byte_order_mark_stays() {
-        let changed = change("\u{FEFF}taa = 1\r\n", "taa", "2").unwrap();
+        let changed = change("\u{FEFF}taa = 1\r\n", "taa", "2", false).unwrap();
         assert_eq!(changed, "\u{FEFF}taa = 2\r\n");
     }
 
     #[test]
     fn only_larps_options_and_values_are_written() {
         assert_eq!(
-            change(FILE_TEXT, "frame_rate", "60"),
+            change(FILE_TEXT, "frame_rate", "60", false),
             Err(Refused::UnknownKey)
         );
         assert_eq!(
-            change(FILE_TEXT, "keep_graphics_pipelines", "on"),
+            change(FILE_TEXT, "keep_graphics_pipelines", "on", false),
             Err(Refused::UnknownKey)
         );
         assert_eq!(
-            change(FILE_TEXT, "upscaler", "xess"),
+            change(FILE_TEXT, "upscaler", "xess", false),
             Err(Refused::UnknownValue)
         );
         // A hand-edited value the file has already may be chosen again.
-        let edited = change("[picture]\nresolution = 1440p\n", "resolution", "1440p").unwrap();
+        let edited = change(
+            "[picture]\nresolution = 1440p\n",
+            "resolution",
+            "1440p",
+            false,
+        )
+        .unwrap();
         assert_eq!(edited, "[picture]\nresolution = 1440p\n");
     }
 
     #[test]
     fn the_view_lists_every_option_and_a_hand_edited_value() {
-        let missing = view(None, false);
+        let missing = view(None, false, false);
         assert!(!missing.exists);
         assert!(missing.options.iter().all(|o| o.value == DEFAULT));
         let v = view(
             Some("[picture]\nresolution = 1440p\nupscaler = DLSS\n"),
             true,
+            false,
         );
         assert!(v.exists && v.running);
         assert_eq!(v.options.len(), SETTINGS.len());
@@ -801,7 +1023,7 @@ keep_graphics_pipelines = default\r\n";
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.ini");
         std::fs::write(&path, FILE_TEXT).unwrap();
-        let changed = change(FILE_TEXT, "taa", "0").unwrap();
+        let changed = change(FILE_TEXT, "taa", "0", false).unwrap();
         write(&path, &changed).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
         assert!(!path.with_extension("ini.part").exists());
@@ -871,7 +1093,7 @@ manual_mip_bias = default\r\n";
         assert_eq!(docs[4].choices.len(), 31, "0 to 30");
         assert_eq!(docs[6].choices, ["-2", "-1", "-0.5", "0", "0.5", "1"]);
 
-        let v = view(Some(VODKA_TEXT), false);
+        let v = view(Some(VODKA_TEXT), false, false);
         assert!(v.exists && v.documented);
         let keys: Vec<&str> = v.options.iter().map(|o| o.key.as_str()).collect();
         // The frame rate is the launcher's; old keys show under their current names.
@@ -907,36 +1129,139 @@ manual_mip_bias = default\r\n";
     #[test]
     fn a_vodka_file_is_changed_by_its_own_rules_and_keys() {
         // XeSS is VODKA's, DittoSR larp's: the file's own list decides.
-        let changed = change(VODKA_TEXT, "upscaler", "xess").unwrap();
+        let changed = change(VODKA_TEXT, "upscaler", "xess", false).unwrap();
         assert_eq!(current(&changed, "upscaler"), "xess");
         assert!(changed.contains("\r\nupscaler = xess\r\n"));
         assert_eq!(
-            change(VODKA_TEXT, "upscaler", "dittosr"),
+            change(VODKA_TEXT, "upscaler", "dittosr", false),
             Err(Refused::UnknownValue)
         );
         assert_eq!(
-            change(VODKA_TEXT, "frame_generation", "6x"),
+            change(VODKA_TEXT, "frame_generation", "6x", false),
             Err(Refused::UnknownValue)
         );
         // An option larp has but this file does not, and the launcher's frame rate, are refused.
         assert_eq!(
-            change(VODKA_TEXT, "resolution", "1920x1080"),
+            change(VODKA_TEXT, "resolution", "1920x1080", false),
             Err(Refused::UnknownKey)
         );
         assert_eq!(
-            change(VODKA_TEXT, "frame_rate", "30"),
+            change(VODKA_TEXT, "frame_rate", "30", false),
             Err(Refused::UnknownKey)
         );
         // An old key is changed under its old name, which is the one VODKA reads.
-        let changed = change(VODKA_TEXT, "object_detail_distance", "1.5").unwrap();
+        let changed = change(VODKA_TEXT, "object_detail_distance", "1.5", false).unwrap();
         assert!(changed.contains("\r\nlod_scale = 1.5\r\n"));
         assert!(!changed.contains("object_detail_distance"));
         assert_eq!(
             changed,
             VODKA_TEXT.replace("lod_scale = default", "lod_scale = 1.5")
         );
-        let changed = change(VODKA_TEXT, "display_mode", "windowed").unwrap();
+        let changed = change(VODKA_TEXT, "display_mode", "windowed", false).unwrap();
         assert_eq!(current(&changed, "display_mode"), "windowed");
+    }
+
+    #[test]
+    fn a_live_package_offers_the_frame_rate_and_says_when_each_change_lands() {
+        let v = view(Some(VODKA_TEXT), true, true);
+        assert!(v.live && v.running && !v.status);
+        let keys: Vec<&str> = v.options.iter().map(|o| o.key.as_str()).collect();
+        assert!(keys.contains(&"frame_rate"), "{keys:?}");
+        let fr = v.options.iter().find(|o| o.key == "frame_rate").unwrap();
+        assert_eq!(fr.when, Some(When::Now));
+        let up = v.options.iter().find(|o| o.key == "upscaler").unwrap();
+        assert_eq!(up.when, Some(When::Reset));
+        // Only a live package lets the frame rate be written.
+        let changed = change(VODKA_TEXT, "frame_rate", "30", true).unwrap();
+        assert_eq!(current(&changed, "frame_rate"), "30");
+        assert_eq!(
+            change(VODKA_TEXT, "language", "en", true),
+            Err(Refused::UnknownKey)
+        );
+    }
+
+    #[test]
+    fn the_comment_says_when_a_change_takes_effect() {
+        assert_eq!(
+            When::from_comment("default, off, on. Takes effect at once."),
+            Some((When::Now, None))
+        );
+        assert_eq!(
+            When::from_comment(
+                "default, off, dlss. Takes effect at once: the title makes its renderer's resources again. LARP_UPSCALER wins over it."
+            ),
+            Some((When::Reset, None))
+        );
+        assert_eq!(
+            When::from_comment(
+                "default, off, on. Takes effect at the next start (the title queries HDR capability once at startup)."
+            ),
+            Some((
+                When::Start,
+                Some("the title queries HDR capability once at startup".into())
+            ))
+        );
+        assert_eq!(When::from_comment("default, off, on."), None);
+    }
+
+    #[test]
+    fn the_running_games_status_shows_on_each_option() {
+        let status = parse_status(
+            r#"{ "pid": 1234, "rev": 7,
+                 "options": { "upscaler": { "running": "dlss", "when": "reset", "status": "DLSS 310.x", "title": 0 },
+                              "lod_scale": { "running": "1", "when": "start", "reason": "read once" },
+                              "gamma": { "running": 15, "when": "later" } } }"#,
+        )
+        .unwrap();
+        assert_eq!(status.pid, Some(1234));
+        let v = view(Some(VODKA_TEXT), true, true).with_status(&status);
+        assert!(v.status);
+        let up = v.options.iter().find(|o| o.key == "upscaler").unwrap();
+        assert_eq!(up.running.as_deref(), Some("dlss"));
+        assert_eq!(up.status.as_deref(), Some("DLSS 310.x"));
+        assert_eq!(up.title.as_deref(), Some("0"));
+        // An old key in the status counts for the option's current one.
+        let lod = v
+            .options
+            .iter()
+            .find(|o| o.key == "object_detail_distance")
+            .unwrap();
+        assert_eq!(lod.when, Some(When::Start));
+        assert_eq!(lod.reason.as_deref(), Some("read once"));
+        // A word the launcher does not know keeps the file's own.
+        let gamma = v.options.iter().find(|o| o.key == "gamma").unwrap();
+        assert_eq!(gamma.when, Some(When::Now));
+        assert_eq!(gamma.running.as_deref(), Some("15"));
+        assert_eq!(parse_status("[1]"), None);
+        assert_eq!(
+            status_file(Path::new(r"C:\p\preferences\7952987A\settings.ini")),
+            Path::new(r"C:\p\preferences\7952987A\settings.status.json")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_write_waits_a_moment_for_a_game_reading_the_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("vil-larp-busy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.ini");
+        std::fs::write(&path, "taa = 1\n").unwrap();
+        // Opened without sharing, as a reader may: the rename fails until it is closed.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let reader = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            drop(held);
+        });
+        write(&path, "taa = 2\n").unwrap();
+        reader.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "taa = 2\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

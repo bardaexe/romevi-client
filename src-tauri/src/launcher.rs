@@ -1877,6 +1877,12 @@ pub(crate) fn pc_settings_marker(repo: &str) -> PathBuf {
     project_state(repo).join("pc-settings-applied.txt")
 }
 
+/// Written once the launcher moved a build's frame-rate cap into its settings file, when its
+/// package first said its runtime reads it there (actions.rs `frame_rate_once`).
+pub(crate) fn frame_rate_marker(repo: &str) -> PathBuf {
+    project_state(repo).join("frame-rate-in-settings.txt")
+}
+
 /// The newest commit of `p`'s branch online (`git ls-remote`, no download).
 fn remote_head(p: &Project) -> Option<String> {
     let url = p.clone_url();
@@ -10200,6 +10206,10 @@ fn play_channel(
         format!("{}\n", l.game_dir.display()),
     )
     .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    // What the last run applied is not this one's: the runtime writes its own once it starts.
+    let _ = std::fs::remove_file(crate::larp_settings::status_file(
+        &crate::larp_settings::package_file(&package),
+    ));
     let link = crate::romevi::online::GameLink::start(&server.address, server.portal_id())?;
     let mut command = Command::new("powershell.exe");
     command
@@ -10450,7 +10460,8 @@ fn a_channel_builds_game_settings_are_in_its_package() {
 ; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\nframe_generation = 2x\r\n",
     )
     .unwrap();
-    let view = crate::larp_settings::view(std::fs::read_to_string(&file).ok().as_deref(), false);
+    let view =
+        crate::larp_settings::view(std::fs::read_to_string(&file).ok().as_deref(), false, false);
     assert!(view.exists && view.documented);
     assert_eq!(view.options.len(), 1);
     assert_eq!(view.options[0].value, "2x");

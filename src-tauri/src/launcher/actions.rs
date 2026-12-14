@@ -2306,17 +2306,31 @@ impl App {
         })
     }
 
+    /// What a channel build's package says its runtime can do (package_features.rs); None for
+    /// another build, one not installed, or a package made before the file.
+    pub(super) fn package_features(&self, repo: &str) -> Option<crate::package_features::Features> {
+        let p = self.project(repo).ok()?;
+        if !p.is_channel() {
+            return None;
+        }
+        crate::package_features::read(&channel_package(&p.repo)?)
+    }
+
+    /// Whether the project's runtime applies a change of its settings file while it runs.
+    fn settings_live(&self, repo: &str) -> bool {
+        self.package_features(repo)
+            .is_some_and(|features| features.settings_live)
+    }
+
     /// Makes the recommendation's changes to the project's settings file and console.
     fn apply_larp_recommendation(
         &mut self,
         repo: &str,
     ) -> Result<crate::larp_settings::View, String> {
-        if self.larp_game_running(repo) {
-            return Err(msg_str!(
-                "Close the game first: its own menu saves the settings it started with, which would undo this change."
-            )
-            .into());
-        }
+        let live = self.settings_live(repo);
+        let running = self.larp_game_running(repo);
+        refuse_while_playing(running, live)?;
+
         let path = self.larp_settings_file(repo)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -2347,17 +2361,23 @@ impl App {
             let _ = std::fs::create_dir_all(dir);
         }
         let _ = std::fs::write(marker, "");
-        Ok(crate::larp_settings::view(Some(&changed), false))
+        Ok(settings_view(&path, Some(&changed), running, live))
     }
 
     /// Before a channel build's Play: when its game settings file exists with every option still
     /// at `default` and the launcher has not set it up before, sets it up for this PC, as
     /// "Configure for my PC" does. The line for the job's log, when it did something.
     pub(super) fn auto_configure(&mut self, p: &Project) -> Option<String> {
-        if !p.is_channel() || pc_settings_marker(&p.repo).exists() {
+        if !p.is_channel() {
             return None;
         }
         let path = crate::larp_settings::package_file(&channel_package(&p.repo)?);
+        if self.package_features(&p.repo).is_some() {
+            frame_rate_once(&p.repo, &path);
+        }
+        if pc_settings_marker(&p.repo).exists() {
+            return None;
+        }
         let text = std::fs::read_to_string(path).ok()?;
         if !crate::pc_settings::untouched(&text) {
             return None;
@@ -2380,31 +2400,37 @@ impl App {
     /// larp's game settings for a project, as the Graphics tab shows them.
     fn larp_settings(&self, repo: &str) -> Result<crate::larp_settings::View, String> {
         let path = self.larp_settings_file(repo)?;
+        let features = self.package_features(repo);
+        if features.is_some() {
+            frame_rate_once(repo, &path);
+        }
+        let live = features.is_some_and(|f| f.settings_live);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => Some(text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
         };
-        Ok(crate::larp_settings::view(
+        Ok(settings_view(
+            &path,
             text.as_deref(),
             self.larp_game_running(repo),
+            live,
         ))
     }
 
     /// Sets one of larp's game settings for a project, keeping the rest of its file as it is.
-    /// Refused while the game runs: larp's own menu saves the file as it read it at start.
+    /// Refused while the game runs, unless its runtime applies changes live: larp's own menu
+    /// saves the file as it read it at start.
     fn set_larp_setting(
         &self,
         repo: &str,
         key: &str,
         value: &str,
     ) -> Result<crate::larp_settings::View, String> {
-        if self.larp_game_running(repo) {
-            return Err(msg_str!(
-                "Close the game first: its own menu saves the settings it started with, which would undo this change."
-            )
-            .into());
-        }
+        let live = self.settings_live(repo);
+        let running = self.larp_game_running(repo);
+        refuse_while_playing(running, live)?;
+
         let path = self.larp_settings_file(repo)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -2416,12 +2442,12 @@ impl App {
             }
             Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
         };
-        let changed = crate::larp_settings::change(&text, key, value).map_err(|_| {
+        let changed = crate::larp_settings::change(&text, key, value, live).map_err(|_| {
             msg_str!("That is not a value larp offers for this setting.").to_owned()
         })?;
         crate::larp_settings::write(&path, &changed)
             .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
-        Ok(crate::larp_settings::view(Some(&changed), false))
+        Ok(settings_view(&path, Some(&changed), running, live))
     }
 
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts
@@ -3239,4 +3265,88 @@ pub(crate) struct RecommendationView {
     console_change: bool,
     #[serde(flatten)]
     rec: crate::pc_settings::Recommendation,
+}
+
+/// The settings view of a project's file, with what its running game says it runs with when
+/// the runtime applies changes live and wrote its status (larp_settings.rs `Status`).
+fn settings_view(
+    path: &Path,
+    text: Option<&str>,
+    running: bool,
+    live: bool,
+) -> crate::larp_settings::View {
+    let view = crate::larp_settings::view(text, running, live);
+    match (running && live)
+        .then(|| crate::larp_settings::read_status(path))
+        .flatten()
+    {
+        Some(status) => view.with_status(&status),
+        None => view,
+    }
+}
+
+/// Once for a channel build whose package has `bin\features.json`: its runtime takes the frame
+/// rate from the settings file, where the package's `launch.ps1` set 60 before, so a file still
+/// at `default` gets `frame_rate = 60`, which keeps the rate it had. Nothing happens before the
+/// game wrote the file; a file whose frame rate was chosen keeps it.
+fn frame_rate_once(repo: &str, settings: &Path) {
+    let marker = frame_rate_marker(repo);
+    if marker.exists() {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(settings) else {
+        return;
+    };
+    if crate::larp_settings::current(&text, "frame_rate")
+        .eq_ignore_ascii_case(crate::larp_settings::DEFAULT)
+    {
+        if let Ok(changed) = crate::larp_settings::change(&text, "frame_rate", "60", true) {
+            if crate::larp_settings::write(settings, &changed).is_err() {
+                return;
+            }
+        }
+    }
+    if let Some(dir) = marker.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(marker, "");
+}
+
+/// A change of a project's game settings while its game runs: refused unless its runtime
+/// applies changes live, since another runtime keeps the settings it started with and saves
+/// them over the change.
+fn refuse_while_playing(running: bool, live: bool) -> Result<(), String> {
+    if running && !live {
+        return Err(msg_str!(
+            "Close the game first: its own menu saves the settings it started with, which would undo this change."
+        )
+        .into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn an_old_package_refuses_changes_while_playing_and_a_live_one_shows_its_status() {
+    assert!(refuse_while_playing(true, false).is_err());
+    assert!(refuse_while_playing(true, true).is_ok());
+    assert!(refuse_while_playing(false, false).is_ok());
+    let dir = std::env::temp_dir().join(format!("vil-settings-view-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.ini");
+    let text = "[picture]\r\n; HDR10. Output.\r\n; Values: default, off, on. Takes effect at the next start (once).\r\nhdr = on\r\n";
+    std::fs::write(&path, text).unwrap();
+    std::fs::write(
+        crate::larp_settings::status_file(&path),
+        r#"{"pid": 1, "options": {"hdr": {"running": "off", "when": "start"}}}"#,
+    )
+    .unwrap();
+    let live = settings_view(&path, Some(text), true, true);
+    assert!(live.status);
+    assert_eq!(live.options[0].running.as_deref(), Some("off"));
+    // Not live, or not running: the status file is not the game's now.
+    assert!(!settings_view(&path, Some(text), true, false).status);
+    assert!(!settings_view(&path, Some(text), false, true).status);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

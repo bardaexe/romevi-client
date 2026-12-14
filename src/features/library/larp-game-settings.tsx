@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
+import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
 import { run, useStore } from "@/lib/store"
 import type { LarpOption, LarpRecommendation, LarpSettingsView, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { waitsForStart } from "./game-settings-rules"
 
 type PictureKey = keyof typeof larpMessages.picture
 type UntestedKey = keyof typeof larpMessages.untestedOptions
@@ -29,10 +31,13 @@ const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey[] }[] 
   },
   {
     id: "picture",
-    keys: ["hdr", "exposure", "gamma", "taa", "scaling_mode", "motion_blur", "motion_blur_limit", "motion_blur_scale", "depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"],
+    keys: ["hdr", "exposure", "gamma", "taa", "scaling_mode", "motion_blur", "motion_blur_limit", "motion_blur_scale", "sync_interval", "depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"],
   },
-  { id: "display", keys: ["display_mode", "texture_detail", "draw_scale", "nvapi_cvv", "hud_placement", "hud_scale", "first_person"] },
+  { id: "display", keys: ["display_mode", "frame_rate", "perf_overlay", "texture_detail", "draw_scale", "nvapi_cvv", "hud_placement", "hud_scale", "first_person"] },
 ]
+
+/** The performance overlay's modes, as a segmented control: Default is Off. */
+const OVERLAY_MODES = ["off", "simple", "advanced"] as const
 const GROUPED = new Set<string>(GROUPS.flatMap((g) => g.keys))
 
 /**
@@ -78,6 +83,8 @@ const WORDS: Record<string, ValueWord> = {
   "screen edges": "screenEdges",
   borderless: "borderless",
   windowed: "windowed",
+  simple: "simple",
+  advanced: "advanced",
 }
 
 /** Upscalers and frame generators: product names, the same in every language. */
@@ -96,27 +103,48 @@ const PRODUCTS: Record<string, string> = {
  * The game settings of a larp build (its `<data>\7952987A\settings.ini`) or a ROME VI channel
  * build (`<package>\preferences\7952987A\settings.ini`), read when the game starts: "Configure
  * for my PC" first, then the [picture] options as rows, the [untested] ones behind a row. A file
- * that documents its own options (VODKA's) gives their values and the line on each. Locked while
- * the game runs, whose own menu saves the file as it read it.
+ * that documents its own options (VODKA's) gives their values and the line on each. A build
+ * whose runtime applies changes live (its package's features.json) stays open while the game
+ * runs, each row saying when its change lands; another build is locked then, as its game saves
+ * the file as it read it.
  */
 export function LarpGameSettings({ project: p, back }: { project: Project; back(): void }) {
   const t = useT()
   const [view, setView] = useState<LarpSettingsView | null>(null)
   const [more, setMore] = useState(false)
+  // Start-only options changed while this game runs, where it does not say what it runs with.
+  const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const playing = useStore((s) => !!s.snap && s.snap.job.running && s.snap.job.repo === p.repo && s.snap.job.stage_kind === "playing")
   const load = useCallback(() => {
     void run<LarpSettingsView>({ type: "larp_settings", repo: p.repo }).then((found) => found && setView(found))
   }, [p.repo])
-  // Read again when the game ends: its own menu may have changed the file.
+  // Read again when the game starts or ends: the game itself may have changed the file.
   useEffect(load, [load, playing])
+  useEffect(() => {
+    if (!playing) setLater(new Set())
+  }, [playing])
 
   const running = playing || !!view?.running
-  const locked = !view || !view.exists || running
+  const live = !!view?.live
+  // While a live game runs, its own changes (F7, the sensitivity keys) show within seconds, and
+  // whenever the window comes back.
+  useEffect(() => {
+    if (!running || !live) return
+    const timer = setInterval(load, 2000)
+    window.addEventListener("focus", load)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener("focus", load)
+    }
+  }, [running, live, load])
+  const locked = !view || !view.exists || (running && !live)
   const set = async (key: string, value: string) => {
     const next = await run<LarpSettingsView>({ type: "set_larp_setting", repo: p.repo, key, value })
     if (next) setView(next)
     else load()
+    if (running && live) setLater((s) => new Set(s).add(key))
   }
+  const waits = (o: LarpOption) => waitsForStart(o, running, live, later)
 
   const valueLabel = (key: string, value: string): string => {
     if (value.toLowerCase() === "default") return t("larp.default")
@@ -130,8 +158,20 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   }
   const select = (o: LarpOption, label: string) => {
     const current = o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
-    // What Default gives is larp's; a documented file's runtime may choose otherwise.
-    const fallback = isPicture(o.key) && !view?.documented ? DEFAULTS[o.key] : undefined
+    if (o.key === "perf_overlay") {
+      const modes = OVERLAY_MODES.filter((m) => o.choices.includes(m))
+      return (
+        <Segmented
+          label={label}
+          value={current === "default" ? "off" : current}
+          options={modes.map((m) => ({ value: m, label: t(`larp.values.${m}`) }))}
+          onChange={(value) => !locked && void set(o.key, value)}
+        />
+      )
+    }
+    // What Default gives: the title's own value where the running game said it, else larp's
+    // where it names one (a documented file's runtime may choose otherwise).
+    const fallback = o.title ?? (isPicture(o.key) && !view?.documented ? DEFAULTS[o.key] : undefined)
     const options = [
       { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(o.key, fallback) }) : t("larp.default") },
       ...o.choices.map((c) => ({ value: c, label: valueLabel(o.key, c) })),
@@ -145,9 +185,25 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   const other = (view?.options ?? []).filter((o) => o.section === "picture" && !GROUPED.has(o.key))
   /** An option's name: the window's own, else the file's. */
   const label = (o: LarpOption) => (isPicture(o.key) ? t(`larp.picture.${o.key}.label`) : isUntested(o.key) ? t(`larp.untestedOptions.${o.key}`) : (o.name ?? o.key))
-  /** The line under it: the file's own where it documents its options, else the window's. */
-  const hint = (o: LarpOption) => (view?.documented && o.about) || (isPicture(o.key) ? t(`larp.picture.${o.key}.hint`) : undefined)
-  const note = !view ? null : running ? t("larp.running") : !view.exists ? t("larp.missing") : null
+  /** What the running game says of it, and whether the change waits for the next start: plain lines under the hint. */
+  const lines = (o: LarpOption) => [o.status, waits(o) ? t("larp.nextStart") : null].filter((l): l is string => !!l)
+  /** The line under it: the file's own where it documents its options, else the window's; then the lines above. */
+  const hint = (o: LarpOption, own = true) => {
+    const base = own ? (view?.documented && o.about) || (isPicture(o.key) ? t(`larp.picture.${o.key}.hint`) : undefined) : undefined
+    const extra = lines(o)
+    if (!extra.length) return base
+    return (
+      <>
+        {base}
+        {extra.map((line) => (
+          <span key={line} className={cn("block", base && "mt-1")}>
+            {line}
+          </span>
+        ))}
+      </>
+    )
+  }
+  const note = !view ? null : running ? (live ? t("larp.runningLive") : t("larp.running")) : !view.exists ? t("larp.missing") : null
 
   return (
     <div className="space-y-8">
@@ -159,7 +215,7 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
         <p className="mt-1 text-secondary text-fg-3">{t("larp.description")}</p>
         {note && <p className="mt-3 text-body text-fg-2">{note}</p>}
       </div>
-      <ConfigureForPc project={p} locked={running} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
+      <ConfigureForPc project={p} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
       {view && (
         <>
           {GROUPS.map((group) => {
@@ -193,7 +249,7 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
               </button>
               {more &&
                 untested.map((o) => (
-                  <Row key={o.key} label={label(o)}>
+                  <Row key={o.key} label={label(o)} hint={hint(o, false)}>
                     {select(o, label(o))}
                   </Row>
                 ))}

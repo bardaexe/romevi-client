@@ -40,12 +40,19 @@ export type DlssModel = "J" | "K" | "L" | "M"
 export interface LarpSettingsView {
   /** larp writes its settings file at the game's first start. */
   exists: boolean
-  /** The project's game runs: nothing can be changed then. */
+  /** The project's game runs: nothing can be changed then, unless `live`. */
   running: boolean
   /** The options are the ones the file documents (ROME VI's runtime, VODKA), not larp's list. */
   documented: boolean
+  /** The build's runtime applies a change while it runs (its package's bin\features.json, package_features.rs). */
+  live: boolean
+  /** The running game said what it runs with (settings.status.json beside the file). */
+  status: boolean
   options: LarpOption[]
 }
+
+/** When a change reaches the running game: at once, at once by a short renderer reset, or at the next start. */
+export type LarpWhen = "now" | "reset" | "start"
 
 /** One of larp's game settings: its key in the file, its section, the values offered (without "default") and the file's value. */
 export interface LarpOption {
@@ -56,6 +63,16 @@ export interface LarpOption {
   /** The option's name and what it does, as the file's own comment gives them (English); null where the file does not document its options. */
   name: string | null
   about: string | null
+  /** When a change reaches the running game (the game's status, else the file's comment); null where neither says. */
+  when: LarpWhen | null
+  /** Why it waits for the next start, in the runtime's words (English). */
+  reason: string | null
+  /** The value the running game uses; null when it does not run or did not say. */
+  running: string | null
+  /** The runtime's own line on its state (which DLSS, a hook missing), English. */
+  status: string | null
+  /** The title's own value, which Default leaves. */
+  title: string | null
 }
 
 /** "Configure for my PC" (src-tauri/src/pc_settings.rs, Recommendation; actions.rs RecommendationView). */

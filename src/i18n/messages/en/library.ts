@@ -358,7 +358,7 @@ export default {
     runtime: "Game start",
     runtimeHint: "How this build starts the game, as its own launch script does.",
     frameRate: "Frame rate",
-    frameRateHint: "The frames a second the game aims for. It wins over the frame cap in the build's own F10 menu.",
+    frameRateHint: "The frames a second the game aims for. It wins over the frame cap in the game's own settings.",
     frameRateDefault: "Default ({fps})",
     streamBudget: "Lower stream budget",
     streamBudgetHint: "Keeps streamed textures and geometry within a budget picked from the card's video memory (1500 MB on 6 GB, 2500 MB on 8–10 GB, 3000 MB on 12 GB or more), for a card whose memory fills up. Texture detail drops to fit.",
