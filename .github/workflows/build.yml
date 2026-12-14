@@ -1,9 +1,17 @@
 name: Build
 
 on:
+  # A push and a pull request are checked, on Linux only; nothing is built for players.
+  # Pushes that change only the design notes, their screenshots or the README run nothing.
   push:
     branches: [main]
+    paths-ignore:
+      - docs/design/**
+      - docs/DESIGN.md
+      - README.md
+      - CLAUDE.md
   pull_request:
+  # A release is run by hand (Run workflow, or `gh workflow run build.yml --ref main`).
   workflow_dispatch:
     inputs:
       platforms:
@@ -15,18 +23,102 @@ on:
 permissions:
   contents: read
 
-# One run at a time per branch: on main, two pushes never take the same version.
+# Releases one at a time per branch, so two never take the same version. Checks of an older
+# push are cancelled by a newer one; a release is never cancelled by a push.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'checks' }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
-  # Every push to main (and every run by hand on main) is a release: the next version
-  # (scripts/next-version.sh: major.minor from tauri.conf.json, the patch counts up from the
-  # last v* tag). Each platform publishes its file on the portal's Downloads page on its own,
+  # The checks of a push or a pull request: the UI, the translations, and the launcher and
+  # pad-bridge (format, lint, tests), on Linux, where a minute costs half a Windows one. A
+  # release runs them again on both systems before it builds.
+  checks:
+    name: Check
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the pnpm version
+        id: pnpm
+        run: |
+          version=$(node -p "((require('./package.json').packageManager || '').match(/^pnpm@([^+]+)/) || [])[1] || '10'")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm.outputs.version }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # The WebView and GTK libraries Tauri links against on Linux.
+      - name: Install the Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libssl-dev
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check the UI
+        run: pnpm exec tsc -b
+
+      - name: Test the UI logic
+        run: pnpm test:ui
+
+      # Every language has every message, and no English is left in the UI code (docs/I18N.md).
+      - name: Check the translations
+        run: pnpm i18n:check
+
+      # The Rust crate embeds dist/ at compile time, so the UI is built before the tests.
+      - name: Build the UI
+        run: pnpm exec vite build
+
+      # Warnings fail the build, so new ones cannot come back.
+      - name: Check the Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Lint the launcher
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test the launcher
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Check pad-bridge's formatting
+        working-directory: pad-bridge
+        run: cargo fmt --check
+
+      - name: Lint pad-bridge
+        working-directory: pad-bridge
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test pad-bridge
+        working-directory: pad-bridge
+        run: cargo test --locked
+
+  # A run by hand is a release (on main; elsewhere it builds without publishing): the next
+  # version (scripts/next-version.sh: major.minor from tauri.conf.json, the patch counts up from
+  # the last v* tag). Each platform publishes its file on the portal's Downloads page on its own,
   # where the launcher's updater finds it: a version can have only the platforms that built.
   version:
     name: Pick the version
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -111,25 +203,14 @@ jobs:
       - name: Install packages
         run: pnpm install --frozen-lockfile
 
-      - name: Type-check the UI
-        run: pnpm exec tsc -b
-
-      - name: Test the UI logic
-        run: pnpm test:ui
-
-      # Every language has every message, and no English is left in the UI code (docs/I18N.md).
-      - name: Check the translations
-        run: pnpm i18n:check
-
+      # The UI's type check, tests and translations, and the formatting, are the same on every
+      # system: the Linux build checks them. Windows checks what is its own: the Rust code as it
+      # compiles there (lint and tests).
       # The Rust crate embeds dist/ at compile time, so the UI is built before the tests.
       - name: Build the UI
         run: pnpm exec vite build
 
       # Warnings fail the build, so new ones cannot come back.
-      - name: Check the Rust formatting
-        working-directory: src-tauri
-        run: cargo fmt --check
-
       - name: Lint the launcher
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -139,10 +220,6 @@ jobs:
         run: cargo test --locked
 
       # pad-bridge (the PS4/PS5 controller DLL) is its own crate: the launcher only builds it.
-      - name: Check pad-bridge's formatting
-        working-directory: pad-bridge
-        run: cargo fmt --check
-
       - name: Lint pad-bridge
         working-directory: pad-bridge
         run: cargo clippy --all-targets --locked -- -D warnings
