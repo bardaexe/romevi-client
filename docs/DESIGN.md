@@ -260,6 +260,15 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   the default, saved on blur or Enter, empty for Default. Only the options the package lists
   show; an older package shows the console and intro rows only. While the game runs these stay
   editable, and a changed one says "Applies the next time the game starts" in its hint.
+  Controls (a ROME VI build's `bindings.ini`): Mouse (two sliders over the game's own steps with
+  the value at the right in tabular figures, three switches), Keyboard (lists and switches), then
+  the keys in groups (Actions, Vehicles and aircraft, Movement, Combat, Menus and D-pad; the
+  minigame keys behind a "Show" row like the untested options). A key is a rectangular chip
+  (`h-7`, `rounded-md`, 1px line, no fill); clicking one shows "Press a key…" with the accent
+  border and takes the next key, mouse button or wheel turn (Delete removes, Esc cancels); a `+`
+  chip adds one; a ghost reset icon shows on a row not at its default. "Reset controls to
+  defaults" asks for a second click (danger tint) before it resets. Locked while a game that
+  does not take changes runs.
 
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)

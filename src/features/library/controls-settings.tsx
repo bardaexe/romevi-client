@@ -1,0 +1,266 @@
+import { ChevronDown, RotateCcw } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Group, Row } from "@/components/ui/group"
+import { Select } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { Tooltip } from "@/components/ui/tooltip"
+import { useT } from "@/i18n"
+import larpMessages from "@/i18n/messages/en/larp"
+import { run } from "@/lib/store"
+import type { BindingControl, BindingOption, BindingsView } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { fromKey, fromMouse, fromWheel, withKey, withoutKey } from "./key-capture"
+
+type ControlKey = keyof typeof larpMessages.controls.keys
+type OptionKey = keyof typeof larpMessages.controls.options
+type ValueKey = keyof typeof larpMessages.controls.values
+type GroupKey = keyof typeof larpMessages.controls.groups
+
+/** The mouse options, then the keyboard ones, as the game's own menu had them. */
+const MOUSE: OptionKey[] = ["AimSensitivity", "Sensitivity", "InvertY", "MenuMouse", "NativeAim"]
+const KEYBOARD: OptionKey[] = ["SprintMode", "KeyboardDriving", "VehicleAutoCenter", "NativeActions", "WheelWeaponSwitch", "Prompts"]
+
+/** The keys in groups, as the game's own menu had them; the minigame keys fold away. */
+const KEY_GROUPS: { id: GroupKey; keys: ControlKey[] }[] = [
+  { id: "actions", keys: ["Headlights", "QuickThrow", "SwitchShoulder", "Dive", "VehicleAim", "Focus"] },
+  { id: "vehicles", keys: ["Handbrake", "AircraftYawLeft", "AircraftYawRight"] },
+  { id: "movement", keys: ["MoveUp", "MoveDown", "MoveLeft", "MoveRight", "Sprint"] },
+  { id: "combat", keys: ["RT", "LT", "A", "B", "X", "Y", "LB", "RB", "LS", "RS"] },
+  { id: "menus", keys: ["Menu", "View", "DpadUp", "DpadDown", "DpadLeft", "DpadRight"] },
+]
+const MINIGAMES: ControlKey[] = ["RightStickMouse", "LookUp", "LookDown", "LookLeft", "LookRight"]
+
+const isControl = (key: string): key is ControlKey => key in larpMessages.controls.keys
+
+/**
+ * A channel build's mouse and keyboard controls (its package's bindings.ini): the mouse and
+ * keyboard options, then every key in groups. Locked while a game that does not take changes runs.
+ */
+export function ControlsSettings({ repo, playing }: { repo: string; playing: boolean }) {
+  const t = useT()
+  const [view, setView] = useState<BindingsView | null>(null)
+  const [minigames, setMinigames] = useState(false)
+  const load = useCallback(() => {
+    void run<BindingsView>({ type: "bindings", repo }).then((found) => found && setView(found))
+  }, [repo])
+  useEffect(load, [load, playing])
+  if (!view) return null
+  const locked = view.running && !view.live
+  const apply = async (action: Parameters<typeof run>[0]) => {
+    const next = await run<BindingsView>(action)
+    if (next) setView(next)
+    else load()
+  }
+  const option = (key: OptionKey) => view.options.find((o) => o.key === key)
+  const control = (key: ControlKey) => view.controls.find((c) => c.key === key)
+  const note = view.running ? (view.live ? t("larp.controls.runningLive") : t("larp.controls.running")) : !view.exists ? t("larp.controls.missing") : null
+  const setKeys = (c: BindingControl, keys: string[]) => void apply({ type: "set_binding", repo, key: c.key, keys })
+  const keyRows = (keys: ControlKey[]) =>
+    keys.flatMap((key) => control(key) ?? []).map((c) => <KeyRow key={c.key} control={c} locked={locked} onChange={(keys) => setKeys(c, keys)} />)
+
+  return (
+    <div className="space-y-8">
+      {note && <p className="text-body text-fg-2">{note}</p>}
+      {[
+        { title: t("larp.controls.mouse"), keys: MOUSE },
+        { title: t("larp.controls.keyboard"), keys: KEYBOARD },
+      ].map((g) => (
+        <Group key={g.title} title={g.title}>
+          {g.keys.flatMap((key) => option(key) ?? []).map((o) => (
+            <OptionRow key={o.key} option={o} locked={locked} onChange={(value) => void apply({ type: "set_binding_option", repo, key: o.key, value })} />
+          ))}
+        </Group>
+      ))}
+      {KEY_GROUPS.map((g) => (
+        <Group key={g.id} title={t(`larp.controls.groups.${g.id}`)}>
+          {keyRows(g.keys)}
+        </Group>
+      ))}
+      <Group title={minigames ? t("larp.controls.groups.minigames") : undefined}>
+        <button type="button" onClick={() => setMinigames((v) => !v)} aria-expanded={minigames} className="group block w-full cursor-pointer text-start">
+          <Row label={minigames ? t("larp.controls.hideMinigames") : t("larp.controls.showMinigames")} hint={t("larp.controls.minigamesHint")}>
+            <ChevronDown className={cn("size-4 text-fg-4 transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none", minigames && "rotate-180")} aria-hidden />
+          </Row>
+        </button>
+        {minigames && keyRows(MINIGAMES)}
+      </Group>
+      <Group>
+        <Row label={t("larp.controls.reset")} hint={t("larp.controls.resetHint")}>
+          <ResetButton disabled={locked} onReset={() => void apply({ type: "reset_bindings", repo })} />
+        </Row>
+      </Group>
+    </div>
+  )
+}
+
+/** A mouse or keyboard option: a slider over its steps, a switch, or a list. */
+function OptionRow({ option: o, locked, onChange }: { option: BindingOption; locked: boolean; onChange(value: string): void }) {
+  const t = useT()
+  const key = o.key as OptionKey
+  const label = t(`larp.controls.options.${key}.label`)
+  const hint = t(`larp.controls.options.${key}.hint`)
+  if (o.steps.length > 0) {
+    const value = Number(o.value)
+    // The nearest step: a file's own value between two shows on the closer one.
+    const at = o.steps.reduce((best, step, i) => (Math.abs(step - value) < Math.abs(o.steps[best] - value) ? i : best), 0)
+    const places = key === "AimSensitivity" ? 4 : 3
+    return (
+      <Row label={label} hint={hint}>
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0}
+            max={o.steps.length - 1}
+            value={at}
+            disabled={locked}
+            aria-label={label}
+            aria-valuetext={o.value}
+            onChange={(e) => onChange(o.steps[Number(e.target.value)].toFixed(places))}
+            className="w-40 cursor-pointer accent-accent disabled:cursor-default disabled:opacity-45"
+          />
+          <span className="w-14 text-right text-secondary text-fg-2 tabular-nums">{o.value}</span>
+        </div>
+      </Row>
+    )
+  }
+  if (o.choices.length === 0) {
+    return (
+      <Row label={label} hint={hint}>
+        <Switch checked={o.value === "on"} disabled={locked} onCheckedChange={(on) => onChange(on ? "on" : "off")} aria-label={label} />
+      </Row>
+    )
+  }
+  const options = o.choices.map((c) => ({ value: c, label: c in larpMessages.controls.values ? t(`larp.controls.values.${c as ValueKey}`) : c }))
+  return (
+    <Row label={label} hint={hint}>
+      <Select label={label} value={o.value} options={options} disabled={locked} onChange={onChange} />
+    </Row>
+  )
+}
+
+/**
+ * One control: its keys as chips, each a button that waits for a new key (a key, a mouse button
+ * or the wheel; Delete removes it, Esc cancels), and a chip to add one.
+ */
+function KeyRow({ control: c, locked, onChange }: { control: BindingControl; locked: boolean; onChange(keys: string[]): void }) {
+  const t = useT()
+  const [waiting, setWaiting] = useState<number | null>(null)
+  if (!isControl(c.key)) return null
+  const label = t(`larp.controls.keys.${c.key}`)
+  const isDefault = c.keys.length === c.default.length && c.keys.every((k, i) => k === c.default[i])
+  const addAt = c.single && c.keys.length > 0 ? null : c.keys.length
+  const finish = (name: string | null, clear = false) => {
+    const at = waiting
+    setWaiting(null)
+    if (at === null) return
+    if (clear) {
+      if (at < c.keys.length) onChange(withoutKey(c.keys, at))
+    } else if (name) onChange(withKey(c.keys, at, name, c.single))
+  }
+  return (
+    <Row label={label} hint={waiting !== null ? t("larp.controls.pressHint") : undefined}>
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {c.keys.length === 0 && waiting === null && <span className="text-secondary text-fg-4">{t("larp.controls.none")}</span>}
+        {c.keys.map((key, i) => (
+          <KeyChip key={key} label={key} title={t("larp.controls.changeKey", { key })} waiting={waiting === i} locked={locked} onStart={() => setWaiting(i)} onDone={finish} />
+        ))}
+        {addAt !== null && (
+          <KeyChip label="+" title={t("larp.controls.add")} waiting={waiting === addAt} locked={locked} onStart={() => setWaiting(addAt)} onDone={finish} />
+        )}
+        {!isDefault && (
+          <Tooltip label={t("larp.controls.toDefault")}>
+            <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={t("larp.controls.toDefault")} onClick={() => onChange(c.default)}>
+              <RotateCcw />
+            </Button>
+          </Tooltip>
+        )}
+      </div>
+    </Row>
+  )
+}
+
+/** A key as a rectangular chip; while it waits, it takes the next key, mouse button or wheel turn. */
+function KeyChip({ label, title, waiting, locked, onStart, onDone }: { label: string; title: string; waiting: boolean; locked: boolean; onStart(): void; onDone(name: string | null, clear?: boolean): void }) {
+  const t = useT()
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!waiting) return
+    const node = ref.current
+    node?.focus()
+    const key = (e: KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const got = fromKey(e.code)
+      if (got.kind === "key") onDone(got.name)
+      else if (got.kind === "cancel") onDone(null)
+      else if (got.kind === "clear") onDone(null, true)
+    }
+    const mouse = (e: MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      onDone(fromMouse(e.button))
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const name = fromWheel(e.deltaY)
+      if (name) onDone(name)
+    }
+    const menu = (e: Event) => e.preventDefault()
+    // Pressed after this click: the click that started waiting is not a key.
+    const start = window.setTimeout(() => {
+      window.addEventListener("keydown", key, true)
+      window.addEventListener("mousedown", mouse, true)
+      window.addEventListener("wheel", wheel, { capture: true, passive: false })
+      window.addEventListener("contextmenu", menu, true)
+    }, 0)
+    return () => {
+      window.clearTimeout(start)
+      window.removeEventListener("keydown", key, true)
+      window.removeEventListener("mousedown", mouse, true)
+      window.removeEventListener("wheel", wheel, true)
+      window.removeEventListener("contextmenu", menu, true)
+    }
+  }, [waiting, onDone])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      disabled={locked}
+      title={title}
+      aria-label={waiting ? t("larp.controls.press") : title}
+      onClick={() => !waiting && onStart()}
+      className={cn(
+        "h-7 min-w-8 cursor-pointer rounded-md border border-line px-2 text-secondary text-fg tabular-nums transition-colors duration-150 hover:bg-fill-2 disabled:cursor-default disabled:opacity-45",
+        waiting && "border-accent bg-accent/12 text-fg",
+      )}
+    >
+      {waiting ? t("larp.controls.press") : label}
+    </button>
+  )
+}
+
+/** Resets every key; the first click asks for a second within a few seconds. */
+function ResetButton({ disabled, onReset }: { disabled: boolean; onReset(): void }) {
+  const t = useT()
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const off = window.setTimeout(() => setArmed(false), 4000)
+    return () => window.clearTimeout(off)
+  }, [armed])
+  return (
+    <Button
+      size="sm"
+      variant={armed ? "danger" : "secondary"}
+      disabled={disabled}
+      onClick={() => {
+        if (!armed) return setArmed(true)
+        setArmed(false)
+        onReset()
+      }}
+    >
+      {armed ? t("larp.controls.resetConfirm") : t("larp.controls.reset")}
+    </Button>
+  )
+}

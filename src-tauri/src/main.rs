@@ -42,6 +42,7 @@ mod launch_options;
 mod launch_profile;
 mod launcher;
 mod links;
+mod mnk_bindings;
 mod mods;
 mod notify;
 mod own_launcher;

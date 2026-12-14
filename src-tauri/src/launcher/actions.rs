@@ -417,6 +417,26 @@ pub(crate) enum Action {
         key: String,
         value: String,
     },
+    /// A channel build's mouse and keyboard controls (mnk_bindings.rs).
+    Bindings {
+        repo: String,
+    },
+    /// Sets the keys of one control (none: unbound).
+    SetBinding {
+        repo: String,
+        key: String,
+        keys: Vec<String>,
+    },
+    /// Sets one mouse or keyboard option (a sensitivity, a switch, a mode).
+    SetBindingOption {
+        repo: String,
+        key: String,
+        value: String,
+    },
+    /// Writes the runtime's default controls over the build's own.
+    ResetBindings {
+        repo: String,
+    },
     /// The add-ons the player can turn on for a project, with whether each is on and
     /// whether its patches were made for this project.
     Addons {
@@ -1642,6 +1662,19 @@ impl App {
                 json!(self.apply_larp_recommendation(&repo)?)
             }
             Action::LaunchOptions { repo } => json!(self.launch_options(&repo)?),
+            Action::Bindings { repo } => json!(self.bindings(&repo)?),
+            Action::SetBinding { repo, key, keys } => json!(self
+                .change_bindings(&repo, |text| crate::mnk_bindings::set_keys(
+                    text, &key, &keys
+                ))?),
+            Action::SetBindingOption { repo, key, value } => json!(self
+                .change_bindings(&repo, |text| crate::mnk_bindings::set_option(
+                    text, &key, &value
+                ))?),
+            Action::ResetBindings { repo } => {
+                json!(self
+                    .change_bindings(&repo, |_| Ok(crate::mnk_bindings::DEFAULT_TEXT.to_owned()))?)
+            }
             Action::SetLaunchOption { repo, key, value } => {
                 json!(self.set_launch_option(&repo, &key, &value)?)
             }
@@ -2531,6 +2564,67 @@ impl App {
                 .map_err(|error| msg!("Could not save the build's launch options: {error}"))?;
         }
         self.launch_options(repo)
+    }
+
+    /// A channel build's package and its controls file, or why it has none.
+    fn bindings_file(&self, repo: &str) -> Result<(PathBuf, bool, bool), String> {
+        let p = self.project(repo)?;
+        let package = p
+            .is_channel()
+            .then(|| channel_package(&p.repo))
+            .flatten()
+            .ok_or_else(|| {
+                msg_str!("Install this build first: its controls are in its folder.").to_owned()
+            })?;
+        let live = crate::package_features::read(&package).is_some_and(|f| f.bindings_live);
+        Ok((
+            crate::mnk_bindings::path(&package),
+            self.larp_game_running(repo),
+            live,
+        ))
+    }
+
+    /// A channel build's mouse and keyboard controls, as its Game settings show them.
+    fn bindings(&self, repo: &str) -> Result<crate::mnk_bindings::View, String> {
+        let (path, running, live) = self.bindings_file(repo)?;
+        let text = std::fs::read_to_string(&path).ok();
+        Ok(crate::mnk_bindings::view(text.as_deref(), running, live))
+    }
+
+    /// Changes a channel build's controls file (the runtime's defaults when it has none yet),
+    /// keeping every line the change does not touch. Refused while a runtime that does not
+    /// apply changes runs: it would save its own keys over them.
+    fn change_bindings(
+        &self,
+        repo: &str,
+        change: impl FnOnce(&str) -> Result<String, crate::mnk_bindings::Refused>,
+    ) -> Result<crate::mnk_bindings::View, String> {
+        let (path, running, live) = self.bindings_file(repo)?;
+        if running && !live {
+            return Err(msg_str!(
+                "Close the game first: it reads its controls when it starts, and may save its own over this change."
+            )
+            .to_owned());
+        }
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(msg!("Could not read the build's controls: {error}")),
+        };
+        let base = text.as_deref().unwrap_or(crate::mnk_bindings::DEFAULT_TEXT);
+        let changed = change(base).map_err(|refused| match refused {
+            crate::mnk_bindings::Refused::UnknownName => {
+                msg_str!("This build's game has no such control.").to_owned()
+            }
+            crate::mnk_bindings::Refused::UnknownValue => {
+                msg_str!("The game cannot read that key or value.").to_owned()
+            }
+        })?;
+        if text.as_deref() != Some(changed.as_str()) {
+            crate::larp_settings::write(&path, &changed)
+                .map_err(|error| msg!("Could not save the build's controls: {error}"))?;
+        }
+        Ok(crate::mnk_bindings::view(Some(&changed), running, live))
     }
 
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts

@@ -16,7 +16,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LaunchOption, LaunchOptionsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, BindingsView, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LaunchOption, LaunchOptionsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -156,6 +156,8 @@ const state = {
   larpSettings: new Map<string, Map<string, string>>(),
   /** A channel build's launch options by project (options.ini): the values set. */
   launchOptions: new Map<string, Map<string, string>>(),
+  /** A channel build's controls by project (bindings.ini): the keys and options set. */
+  bindings: new Map<string, Map<string, string[] | string>>(),
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
@@ -821,6 +823,51 @@ function launchOptionsView(repo: string): LaunchOptionsView {
   }
 }
 
+/** The controls the runtime reads (mnk_bindings.rs CONTROLS): key, default keys, one key only. */
+const CONTROLS: [string, string[], boolean?][] = [
+  ["MoveUp", ["W"]], ["MoveDown", ["S"]], ["MoveLeft", ["A"]], ["MoveRight", ["D"]], ["Sprint", []],
+  ["RT", ["Mouse1"]], ["LT", ["Mouse2"]], ["A", ["Shift", "Enter"]], ["B", ["R", "Backspace"]], ["X", ["Space", "X"]], ["Y", ["F"]],
+  ["LB", ["Tab"]], ["RB", ["Q", "Mouse5"]], ["LS", ["Ctrl"]], ["RS", ["C", "Mouse3"]], ["Focus", ["CapsLock", "Mouse4"]],
+  ["Menu", ["Esc"]], ["View", ["V"]], ["DpadUp", ["Up"]], ["DpadDown", ["Down"]], ["DpadLeft", ["Left"]], ["DpadRight", ["E", "Right"]],
+  ["Handbrake", ["Space"], true], ["AircraftYawLeft", ["Q"], true], ["AircraftYawRight", ["E"], true], ["Headlights", ["H"], true],
+  ["QuickThrow", ["G"], true], ["SwitchShoulder", ["X"], true], ["Dive", ["Ctrl"], true], ["VehicleAim", ["Mouse2"], true],
+  ["RightStickMouse", ["Alt"], true], ["LookUp", ["I"]], ["LookDown", ["K"]], ["LookLeft", ["J"]], ["LookRight", ["L"]],
+]
+
+/** The mouse and keyboard options (mnk_bindings.rs OPTIONS) and their values in the runtime's default file. */
+const BINDING_OPTIONS: [string, string[] | number[] | null, string][] = [
+  ["AimSensitivity", [0.0004, 0.0006, 0.0008, 0.001, 0.0012, 0.0015, 0.0018, 0.0022, 0.0026, 0.003, 0.004, 0.005, 0.006], "0.0015"],
+  ["Sensitivity", [0.045, 0.075, 0.1, 0.135, 0.175, 0.22, 0.28, 0.35], "0.135"],
+  ["InvertY", null, "off"],
+  ["MenuMouse", null, "on"],
+  ["NativeAim", null, "on"],
+  ["SprintMode", ["tap", "holda", "click", "hold"], "tap"],
+  ["KeyboardDriving", null, "on"],
+  ["VehicleAutoCenter", ["auto", "off", "on"], "auto"],
+  ["NativeActions", null, "on"],
+  ["WheelWeaponSwitch", null, "on"],
+  ["Prompts", ["auto", "keys", "xbox", "playstation"], "auto"],
+]
+
+/** A channel build's controls (actions.rs bindings): ?larp=vodka has the runtime's file with a key changed; live with ?playing=1. */
+function bindingsView(repo: string): BindingsView {
+  const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
+  const set = state.bindings.get(repo) ?? new Map<string, string[] | string>([["Headlights", ["J"]]])
+  state.bindings.set(repo, set)
+  return {
+    exists: params.get("larp") === "vodka",
+    running: playing,
+    live: params.get("larp") === "vodka",
+    options: BINDING_OPTIONS.map(([key, kind, value]) => ({
+      key,
+      choices: kind && typeof kind[0] === "string" ? (kind as string[]) : [],
+      steps: kind && typeof kind[0] === "number" ? (kind as number[]) : [],
+      value: (set.get(key) as string | undefined) ?? value,
+    })),
+    controls: CONTROLS.map(([key, keys, single]) => ({ key, keys: (set.get(key) as string[] | undefined) ?? keys, default: keys, single: !!single })),
+  }
+}
+
 /** "Configure for my PC" for an 8 GB card, against the mock's settings (pc_settings.rs). */
 function larpRecommendation(repo: string): LarpRecommendation {
   const view = larpSettingsView(repo)
@@ -1126,6 +1173,16 @@ async function act(a: Action): Promise<unknown> {
       return mockBenchMine(a.repo)
     case "launch_options":
       return launchOptionsView(a.repo)
+    case "bindings":
+      return bindingsView(a.repo)
+    case "set_binding":
+    case "set_binding_option":
+    case "reset_bindings": {
+      if (!a.repo.startsWith("romevi://")) throw new Error("Install this build first: its controls are in its folder.")
+      if (a.type === "reset_bindings") state.bindings.set(a.repo, new Map())
+      else state.bindings.get(a.repo)?.set(a.key, a.type === "set_binding" ? a.keys : a.value)
+      return bindingsView(a.repo)
+    }
     case "set_launch_option": {
       if (params.get("larp") !== "vodka") throw new Error("This build does not take that option.")
       const values = state.launchOptions.get(a.repo) ?? new Map<string, string>()

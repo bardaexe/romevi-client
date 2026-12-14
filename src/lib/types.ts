@@ -96,6 +96,34 @@ export interface LaunchOption {
   started: string | null
 }
 
+/** A channel build's mouse and keyboard controls (src-tauri/src/mnk_bindings.rs View): its package's bindings.ini. */
+export interface BindingsView {
+  /** The file exists (the game writes it at its first start; until then the defaults show). */
+  exists: boolean
+  running: boolean
+  /** The build's runtime applies a change while it runs. */
+  live: boolean
+  options: BindingOption[]
+  controls: BindingControl[]
+}
+
+/** A mouse or keyboard option: a word of `choices`, one of `steps`, or "on" / "off" when both are empty. */
+export interface BindingOption {
+  key: string
+  choices: string[]
+  steps: number[]
+  value: string
+}
+
+/** One control and its keys, by the names the game writes (`Mouse1`, `Shift`, `F`). */
+export interface BindingControl {
+  key: string
+  keys: string[]
+  default: string[]
+  /** Takes one key only. */
+  single: boolean
+}
+
 /** "Configure for my PC" (src-tauri/src/pc_settings.rs, Recommendation; actions.rs RecommendationView). */
 export interface LarpRecommendation {
   /** The settings file exists yet (the game writes it at its first start). */
@@ -1108,6 +1136,10 @@ export type Action =
   | { type: "apply_larp_recommendation"; repo: string }
   | { type: "launch_options"; repo: string }
   | { type: "set_launch_option"; repo: string; key: string; value: string }
+  | { type: "bindings"; repo: string }
+  | { type: "set_binding"; repo: string; key: string; keys: string[] }
+  | { type: "set_binding_option"; repo: string; key: string; value: string }
+  | { type: "reset_bindings"; repo: string }
   | { type: "addons"; repo: string }
   | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }

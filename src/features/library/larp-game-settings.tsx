@@ -10,6 +10,7 @@ import larpMessages from "@/i18n/messages/en/larp"
 import { run, useStore } from "@/lib/store"
 import type { LarpOption, LarpRecommendation, LarpSettingsView, LaunchOption, Project } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
+import { ControlsSettings } from "./controls-settings"
 import { waitsForStart } from "./game-settings-rules"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
 
@@ -259,6 +260,7 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
             const rows = launchRows(g)
             return rows.length > 0 && <Group key={g} title={t(`larp.groups.${g}`)}>{rows}</Group>
           })}
+          {channel && <ControlsSettings repo={p.repo} playing={playing} />}
           {untested.length > 0 && (
             <Group title={more ? t("larp.untested") : undefined}>
               <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">
