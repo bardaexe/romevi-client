@@ -477,11 +477,12 @@ pub(crate) fn refresh() -> Option<Account> {
 /// never sees the launcher's own tokens. `server` is the server's portal id when the player chose
 /// a listed server (empty for one on this PC): the portal starts the player's play session there,
 /// which lets that server ask for their profile (profiles.rs). Blocks on the network.
-pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<String, String> {
-    #[derive(Deserialize)]
-    struct Ticket {
-        ticket: String,
-    }
+///
+/// With `server`, the answer also names that server's key (64 hex, `key`), read from its live
+/// lease at that moment: the launcher and the game connect with it pinned, and the ticket carries
+/// it too, so only the server with that key takes it. It is null without `server`, while the
+/// server is not running, and for a server too old to speak QUIC.
+pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, String> {
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
     let response = agent()
@@ -492,10 +493,7 @@ pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<String, String
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(join_body(audience, server));
     match response {
-        Ok(r) => r
-            .into_json::<Ticket>()
-            .map(|t| t.ticket)
-            .map_err(|e| e.to_string()),
+        Ok(r) => r.into_json::<JoinTicket>().map_err(|e| e.to_string()),
         Err(ureq::Error::Status(401, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
@@ -503,6 +501,15 @@ pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<String, String
         Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
         Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
     }
+}
+
+/// The portal's answer to `POST /launcher/join`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct JoinTicket {
+    pub ticket: String,
+    /// The server's key (64 hex) when the portal vouches for one ([`join_ticket`]).
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 /// `POST /launcher/join`'s body: the server's id only when it is one the portal lists (portals
@@ -700,6 +707,28 @@ mod tests {
             join_body(&key, "local-abcdef"),
             serde_json::json!({ "audience": key })
         );
+    }
+
+    #[test]
+    fn the_join_answer_names_the_server_key_or_null() {
+        let key = "3f".repeat(32);
+        let answer: JoinTicket = serde_json::from_value(
+            serde_json::json!({ "ticket": "j.1", "expires_in": 60, "key": key }),
+        )
+        .unwrap();
+        assert_eq!(answer.ticket, "j.1");
+        assert_eq!(answer.key.as_deref(), Some(key.as_str()));
+        // No server named, not running, or too old for QUIC: null.
+        let answer: JoinTicket = serde_json::from_value(
+            serde_json::json!({ "ticket": "j.2", "expires_in": 60, "key": null }),
+        )
+        .unwrap();
+        assert_eq!(answer.key, None);
+        // A portal from before server keys.
+        let answer: JoinTicket =
+            serde_json::from_value(serde_json::json!({ "ticket": "j.3", "expires_in": 60 }))
+                .unwrap();
+        assert_eq!(answer.key, None);
     }
 
     #[test]

@@ -13,6 +13,7 @@
 //!   the game's private pipe.
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
+//! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
 
 pub(crate) mod account;
 pub(crate) mod channels;
@@ -22,6 +23,7 @@ pub(crate) mod friends;
 pub(crate) mod local;
 pub(crate) mod online;
 pub(crate) mod profiles;
+pub(crate) mod quic;
 pub(crate) mod servers;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]

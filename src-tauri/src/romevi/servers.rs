@@ -109,6 +109,10 @@ pub struct Joinable {
     /// The most players at once in the last 24 hours.
     #[serde(default, deserialize_with = "nullable")]
     pub peak_24h: u32,
+    /// The server key the portal vouches for (64 hex), while it is online; null for a server too
+    /// old to speak QUIC. Join pins it (romevi/online.rs). Not sent to the window.
+    #[serde(default, skip_serializing)]
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -291,6 +295,14 @@ mod tests {
             (page.address.as_deref(), page.port),
             (Some("1.2.3.4"), Some(46060))
         );
+        assert_eq!(page.key, None, "a page from before server keys");
+        let page: Joinable = serde_json::from_str(r#"{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","name":"Vice","owner":"o","online":true,"address":"1.2.3.4","port":46060,"players":3,"max_players":8,"key":"3fa9c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc0","icon_url":null}"#).unwrap();
+        assert_eq!(
+            page.key.as_deref(),
+            Some("3fa9c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc0")
+        );
+        // The window never gets it.
+        assert!(serde_json::to_value(&page).unwrap().get("key").is_none());
         // Offline: no address, and null players.
         let page: Joinable = serde_json::from_str(r#"{"id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","name":"Vice","owner":"o","description":"","tags":["rp"],"region":"DE","details":[{"label":"Discord","value":"https://discord.gg/x"}],"upvotes":1,"online":false,"address":null,"port":null,"players":null,"max_players":null,"version":null,"online_since":null,"peak_24h":4,"icon_url":null,"banner_url":"/b"}"#).unwrap();
         assert_eq!((page.players, page.max_players, page.online), (0, 0, false));

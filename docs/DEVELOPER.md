@@ -653,6 +653,7 @@ memory capture or `nvidia-smi --query-gpu=memory.used --format=csv -l 1` while p
 | `RUST_LOG=debug` | More output from crates that use `log` or `tracing`. |
 | sccache | `RUSTC_WRAPPER=sccache` keeps compiled code between builds, so rebuilding a large fork is much faster. |
 | `cargo build --timings` | Where build time goes. |
+| `ROMEVI_KEYLOGFILE=<file>` | Set before starting the launcher: it appends the TLS secrets of its QUIC connections to ROME VI servers to that file (NSS key log format), which Wireshark reads to decrypt them. Anyone with the file can read that traffic; leave it unset otherwise. |
 
 ## Reverse engineering: REA and Ghidra
 

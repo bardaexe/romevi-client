@@ -1299,6 +1299,9 @@ pub(crate) struct OnlineServer {
     /// own answers come).
     pub players: u32,
     pub max_players: u32,
+    /// The server key the portal lists for it (64 hex), pinned when the game joins; none for a
+    /// server on this PC, which is looked at with loopback trust (romevi/online.rs).
+    pub key: Option<String>,
 }
 
 impl OnlineServer {
@@ -10502,7 +10505,11 @@ fn play_channel(
             ));
         }
     }
-    let link = crate::romevi::online::GameLink::start(&server.address, server.portal_id())?;
+    let link = crate::romevi::online::GameLink::start(
+        &server.address,
+        server.portal_id(),
+        server.key.as_deref(),
+    )?;
     let mut command = Command::new("powershell.exe");
     command
         .current_dir(&package)

@@ -467,7 +467,7 @@ opens and every 15 s while it shows; search and tags filter it here.
   again* when unreachable). The server's version is never shown.
 - *On this PC* (`LocalEntry`; `src/features/servers/local-server.ts`, `src-tauri/src/romevi/local.rs`):
   a ROME VI server running on this PC, which the portal may not list (no open ports). The
-  launcher asks `127.0.0.1:46060` for its public facts (`PUBLIC 1`, 500 ms timeout, off the
+  launcher asks `127.0.0.1:46060` for its public facts (`PUBLIC 1` over QUIC, 500 ms timeout, off the
   window's thread) when the window opens and every 3 s while Servers shows. When one answers,
   above the search field: "ON THIS PC" in the group-label style (`mb-2`), then a card like the
   list's (`mb-8`) with one row in the list's row layout: icon (its initial), the name, "Running on

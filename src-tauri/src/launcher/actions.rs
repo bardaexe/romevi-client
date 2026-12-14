@@ -973,6 +973,7 @@ impl App {
                         name: server.name.clone(),
                         players: server.players,
                         max_players: server.max_players,
+                        key: server.key.clone(),
                     },
                 )
             }
@@ -3114,6 +3115,7 @@ fn local_online(server: crate::romevi::local::LocalServer) -> super::OnlineServe
         name: server.name,
         players: server.players,
         max_players: server.capacity,
+        key: None,
     }
 }
 

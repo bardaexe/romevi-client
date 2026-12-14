@@ -1,12 +1,15 @@
 //! A ROME VI server running on this PC: found by asking `127.0.0.1` for its public facts
-//! (`PUBLIC 1`, [`super::online::server_info_within`]), not through the portal.
+//! (`PUBLIC 1` over QUIC, [`super::online::look_local`]), not through the portal. The look trusts
+//! whatever server key the server shows: only on loopback, where there is no network to attack
+//! ([`super::quic::Trust::Loopback`]). Join looks the same way and checks the key it saw against
+//! the one the portal names for the server's portal id, if it names one ([`super::online`]).
 //!
 //! The portal lists only the servers it can reach from the internet. An owner testing on their
 //! own PC, with no ports open, still plays on it: Servers shows it as "On this PC" and Join
 //! starts the game into `127.0.0.1:<port>` like any listed server.
 //!
 //! Only the default port is asked: the launcher does not know where the server's `server.cfg`
-//! is, so other `endpoint_add_tcp` ports are not looked for.
+//! is, so other `endpoint_add_udp` ports are not looked for.
 //!
 //! **Its portal id.** A server that holds its license lease names its portal id in its answer
 //! (`id`). Then it goes by that id ([`with_page`]): its online saves are the listed server's
@@ -14,9 +17,11 @@
 //! link are the listed server's, as when it is joined from the list. When the portal lists it,
 //! its page there ([`super::servers::by_id`], public, looked up off the probe and kept for a
 //! while: [`Pages`]) gives the entry its logo, name, description and tags and a page to open;
-//! the players, the slots and the address stay the server's own. Nothing ties a server's sign-in
-//! key to a portal id, so the claim is only checked for plausibility: a page that says the
-//! portal reaches that server on another port is someone else's, and the server stays local.
+//! the players, the slots and the address stay the server's own. The look only checks the claim
+//! for plausibility: a page that says the portal reaches that server on another port is someone
+//! else's, and the server stays local. Join checks it for real: the portal's join answer names
+//! the key of the server with that id, and another key than the one this server showed stops
+//! the join.
 //!
 //! A server with no portal id (older, or before its lease), or one whose claim does not hold,
 //! goes by `local-<world>`, which is never a UUID, so the portal is never asked about it: no
@@ -33,7 +38,7 @@ use serde::Serialize;
 
 use super::servers::Joinable;
 
-/// The server's default port (`endpoint_add_tcp "0.0.0.0:46060"`).
+/// The server's default port (`endpoint_add_udp "0.0.0.0:46060"`).
 pub(crate) const DEFAULT_PORT: u16 = 46060;
 /// The ports looked at, in order.
 pub(crate) const PORTS: &[u16] = &[DEFAULT_PORT];
@@ -120,9 +125,9 @@ fn joinable(port: u16, info: super::online::ServerInfo) -> Option<LocalServer> {
     })
 }
 
-/// Whether the portal's page for the id a server on this PC names can be that server. Nothing
-/// public ties a server's sign-in key to its portal id, so this only catches a contradiction:
-/// the portal reaching the server with that id on another port.
+/// Whether the portal's page for the id a server on this PC names can be that server. This only
+/// catches a contradiction: the portal reaching the server with that id on another port. (Join
+/// checks the server key itself.)
 fn plausible(server: &LocalServer, page: &Joinable) -> bool {
     !(page.online && page.port.is_some_and(|port| port != server.port))
 }
@@ -233,7 +238,7 @@ fn pages() -> &'static Pages {
 /// [`PROBE_TIMEOUT`]; by its local id ([`with_page`] decides about its portal id).
 pub(crate) fn probe(port: u16) -> Option<LocalServer> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let info = super::online::server_info_within(address, PROBE_TIMEOUT).ok()?;
+    let (info, _key) = super::online::look_local(address, PROBE_TIMEOUT).ok()?;
     joinable(port, info)
 }
 
@@ -278,43 +283,30 @@ fn spawn_lookup(id: String) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::quic::tests::Fake;
     use super::*;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
     use base64::Engine as _;
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
+    use std::sync::Arc;
     use std::time::Instant;
 
     const KEY: &str = "8f3a4c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc";
 
-    /// A listener on a free port that answers each connection with `reply` (none: reads the
-    /// request and never answers).
+    /// A QUIC server on a free loopback port, with a key of its own, that answers `PUBLIC 1`
+    /// with `reply` (none: never answers). Kept running until the test ends.
     fn fake(reply: Option<String>) -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(stream) = stream else { return };
-                let reply = reply.clone();
-                std::thread::spawn(move || {
-                    let mut reader = BufReader::new(stream);
-                    let mut line = String::new();
-                    let _ = reader.read_line(&mut line);
-                    match reply {
-                        Some(reply) if line == "PUBLIC 1\n" => {
-                            let _ = reader.get_mut().write_all(reply.as_bytes());
-                        }
-                        Some(_) => {}
-                        None => std::thread::sleep(Duration::from_secs(5)),
-                    }
-                });
-            }
-        });
+        let server = Fake::start(Arc::new(move |line: &str| match &reply {
+            Some(reply) if line == "PUBLIC 1" => Some(reply.clone()),
+            Some(_) => Some("ERROR frame".into()),
+            None => None,
+        }));
+        let port = server.address.port();
+        std::mem::forget(server);
         port
     }
 
     fn public(info: serde_json::Value) -> String {
-        format!("SERVER 1 {}\n", STANDARD_NO_PAD.encode(info.to_string()))
+        format!("SERVER 1 {}", STANDARD_NO_PAD.encode(info.to_string()))
     }
 
     fn server(sign_in: bool, key: Option<&str>) -> serde_json::Value {
@@ -323,10 +315,10 @@ mod tests {
             "public_key": key })
     }
 
-    /// A port nothing listens on: one that was free a moment ago.
+    /// A UDP port nothing listens on: one that was free a moment ago.
     fn closed_port() -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.local_addr().unwrap().port()
     }
 
     #[test]
@@ -356,8 +348,8 @@ mod tests {
     #[test]
     fn a_wrong_answer_is_no_server() {
         for reply in [
-            "HTTP/1.1 400 Bad Request\r\n\r\n".to_owned(),
-            "SERVER 1 not-base64!\n".to_owned(),
+            "HTTP/1.1 400 Bad Request".to_owned(),
+            "SERVER 1 not-base64!".to_owned(),
             public(serde_json::json!({ "hello": "world" })),
             // Not ROME VI accounts, or no usable sign-in key: it can't be joined.
             public(server(false, Some(KEY))),
