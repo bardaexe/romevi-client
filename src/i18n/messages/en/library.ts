@@ -219,6 +219,8 @@ export default {
     label: "Project",
     overview: "Overview",
     graphics: "Graphics",
+    /** A ROME VI build's Graphics tab. */
+    gameSettings: "Game settings",
     launch: "Launch options",
     notes: "Notes",
     activity: "Activity",

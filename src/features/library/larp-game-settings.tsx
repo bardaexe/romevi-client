@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronLeft } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
 import { run, useStore } from "@/lib/store"
-import type { LarpOption, LarpRecommendation, LarpSettingsView, LaunchOption, Project } from "@/lib/types"
+import type { LarpOption, LarpRecommendation, LarpSettingsView, Project } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
 import { ControlsSettings } from "./controls-settings"
 import { waitsForStart } from "./game-settings-rules"
@@ -37,6 +37,44 @@ const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey[] }[] 
   },
   { id: "display", keys: ["display_mode", "frame_rate", "perf_overlay", "texture_detail", "draw_scale", "nvapi_cvv", "hud_placement", "hud_scale", "first_person"] },
 ]
+
+/**
+ * A ROME VI build's Game settings, in sub-sections: each a list of groups of rows, by key. A key
+ * is a settings.ini option, a launch option (options.ini) or one of the build's own rows
+ * ("console", "skip_intro"); one the build does not have is left out, and so is a group or
+ * sub-section left empty. "resolution" is the launch option where the package takes one.
+ */
+type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "advanced" | "experimental"
+const SECTIONS: { id: SectionId; groups: { title?: "overlay" | "controller" | "extra"; keys: string[] }[] }[] = [
+  {
+    id: "display",
+    groups: [
+      { keys: ["console", "display_mode", "resolution", "ultrawide", "hdr", "frame_rate", "vsync", "tearing", "gamma", "exposure", "hud_placement", "hud_scale"] },
+      { title: "overlay", keys: ["perf_overlay", "hide_pipeline_banner"] },
+    ],
+  },
+  { id: "upscaling", groups: [{ keys: ["upscaler", "upscaler_mode", "upscaler_sharpening", "ray_reconstruction", "frame_generation", "frame_generator", "reflex"] }] },
+  { id: "quality", groups: [{ keys: ["texture_detail", "draw_scale", "motion_blur"] }] },
+  { id: "effects", groups: [{ keys: ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze", "first_person"] }] },
+  { id: "controls", groups: [{ title: "controller", keys: ["ds_input", "ds_triggers", "ds_trigger_strength", "ds_lightbar", "ds_haptics"] }] },
+  {
+    id: "advanced",
+    groups: [
+      {
+        keys: [
+          "game_language", "skip_intro", "dlss_preset", "upscaler_sharpener", "scaling_mode", "taa", "motion_blur_limit", "motion_blur_scale", "sync_interval",
+          "async_compute", "lazy_pipelines", "rendering_threads", "mip_bias", "stream_budget", "card_budget", "texture_cache_mb", "dstorage_cache_gb",
+          "gpu_crash_details", "nvapi_cvv",
+        ],
+      },
+    ],
+  },
+  { id: "experimental", groups: [] },
+]
+const SECTIONED = new Set(SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.keys)))
+
+/** The sub-section each build showed last, while the window is open. */
+const lastSection = new Map<string, SectionId>()
 
 /** The performance overlay's modes, as a segmented control: Default is Off. */
 const OVERLAY_MODES = ["off", "simple", "advanced"] as const
@@ -110,10 +148,27 @@ const PRODUCTS: Record<string, string> = {
  * runs, each row saying when its change lands; another build is locked then, as its game saves
  * the file as it read it.
  */
-export function LarpGameSettings({ project: p, back }: { project: Project; back(): void }) {
+export function LarpGameSettings({
+  project: p,
+  back,
+  effects,
+  advanced,
+}: {
+  project: Project
+  /** Back to the Graphics tab, for a larp build; a ROME VI build's tab is this page, in sub-sections. */
+  back?(): void
+  /** More groups under Effects and camera and under Advanced (a ROME VI build's ReShade, its Developer mode rows). */
+  effects?: ReactNode
+  advanced?: ReactNode
+}) {
   const t = useT()
   const [view, setView] = useState<LarpSettingsView | null>(null)
   const [more, setMore] = useState(false)
+  const [section, setSection] = useState<SectionId>(() => lastSection.get(p.repo) ?? "display")
+  const open = (id: SectionId) => {
+    lastSection.set(p.repo, id)
+    setSection(id)
+  }
   // Start-only options changed while this game runs, where it does not say what it runs with.
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const playing = useStore((s) => !!s.snap && s.snap.job.running && s.snap.job.repo === p.repo && s.snap.job.stage_kind === "playing")
@@ -209,9 +264,77 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
   // A channel build's launch options (its package's options.ini), read at each start.
   const channel = isChannel(p.repo)
   const launch = useLaunchOptions(p.repo, playing)
-  const launchKeys = new Set((launch.view?.options ?? []).map((o) => o.key))
-  const launchRows = (group: LaunchOption["group"]) =>
-    launch.view ? launch.view.options.filter((o) => o.group === group).map((o) => <LaunchOptionRow key={o.key} option={o} view={launch.view!} set={(key, value) => void launch.set(key, value)} />) : []
+  /** One settings.ini option as a row. */
+  const fileRow = (o: LarpOption) => (
+    <Row key={o.key} label={label(o)} hint={hint(o)}>
+      {select(o, label(o))}
+    </Row>
+  )
+  /** A row by its key in SECTIONS: the build's own, a launch option, or a settings.ini option; null where the build has none. */
+  const rowFor = (key: string): ReactNode => {
+    if (key === "console") return <ConsoleRow key={key} project={p} />
+    if (key === "skip_intro") return <SkipIntroRow key={key} project={p} />
+    const started = launch.view?.options.find((o) => o.key === key)
+    if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} set={(k, value) => void launch.set(k, value)} />
+    const o = view ? byKey.get(key) : undefined
+    return o ? fileRow(o) : null
+  }
+  const untestedGroup = untested.length > 0 && (
+    <Group title={more ? t("larp.untested") : undefined}>
+      <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">
+        <Row label={more ? t("larp.showLess") : t("larp.showMore", { count: untested.length })} hint={t("larp.untestedHint")}>
+          <ChevronDown className={cn("size-4 text-fg-4 transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none", more && "rotate-180")} aria-hidden />
+        </Row>
+      </button>
+      {more &&
+        untested.map((o) => (
+          <Row key={o.key} label={label(o)} hint={hint(o, false)}>
+            {select(o, label(o))}
+          </Row>
+        ))}
+    </Group>
+  )
+  const configure = <ConfigureForPc project={p} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
+
+  if (channel && !back) {
+    // A documented file's options no sub-section names go under Advanced, by the file's own names.
+    const unnamed = (view?.options ?? []).filter((o) => o.section === "picture" && !SECTIONED.has(o.key))
+    const groupsOf = (id: SectionId) =>
+      (SECTIONS.find((s) => s.id === id)?.groups ?? [])
+        .map((g) => ({ title: g.title, rows: g.keys.map(rowFor).filter(Boolean) }))
+        .concat(id === "advanced" && unnamed.length ? [{ title: "extra" as const, rows: unnamed.map(fileRow) }] : [])
+        .filter((g) => g.rows.length > 0)
+    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
+    const current = shown.some((s) => s.id === section) ? section : "display"
+    return (
+      <div className="space-y-8">
+        <nav aria-label={t("larp.sections.label")} className="-mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          {shown.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-current={s.id === current ? "true" : undefined}
+              onClick={() => open(s.id)}
+              className={cn("h-8 cursor-pointer text-secondary font-medium transition-colors duration-150", s.id === current ? "text-fg" : "text-fg-3 hover:text-fg-2")}
+            >
+              {t(`larp.sections.${s.id}`)}
+            </button>
+          ))}
+        </nav>
+        {note && <p className="text-body text-fg-2">{note}</p>}
+        {current === "display" && configure}
+        {current === "controls" && <ControlsSettings repo={p.repo} playing={playing} />}
+        {groupsOf(current).map((g, i) => (
+          <Group key={g.title ?? i} title={g.title ? t(`larp.groups.${g.title}`) : undefined}>
+            {g.rows}
+          </Group>
+        ))}
+        {current === "effects" && effects}
+        {current === "advanced" && advanced}
+        {current === "experimental" && untestedGroup}
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-8">
@@ -223,59 +346,20 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
         <p className="mt-1 text-secondary text-fg-3">{t("larp.description")}</p>
         {note && <p className="mt-3 text-body text-fg-2">{note}</p>}
       </div>
-      <ConfigureForPc project={p} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
+      {configure}
       {view && (
         <>
           {GROUPS.map((group) => {
-            // A package that takes the resolution at start (options.ini) leaves the file's row out.
-            const rows = group.keys.filter((key) => !(key === "resolution" && launchKeys.has("resolution"))).flatMap((key) => byKey.get(key) ?? [])
+            const rows = group.keys.flatMap((key) => byKey.get(key) ?? [])
             if (!rows.length) return null
             return (
               <Group key={group.id} title={t(`larp.groups.${group.id}`)}>
-                {rows.map((o) => (
-                  <Row key={o.key} label={label(o)} hint={hint(o)}>
-                    {select(o, label(o))}
-                  </Row>
-                ))}
+                {rows.map(fileRow)}
               </Group>
             )
           })}
-          {other.length > 0 && (
-            <Group title={t("larp.groups.extra")}>
-              {other.map((o) => (
-                <Row key={o.key} label={label(o)} hint={hint(o)}>
-                  {select(o, label(o))}
-                </Row>
-              ))}
-            </Group>
-          )}
-          {channel && (
-            <Group title={t("larp.groups.start")}>
-              <ConsoleRow project={p} />
-              <SkipIntroRow project={p} />
-              {launchRows("display")}
-            </Group>
-          )}
-          {(["advanced", "controller"] as const).map((g) => {
-            const rows = launchRows(g)
-            return rows.length > 0 && <Group key={g} title={t(`larp.groups.${g}`)}>{rows}</Group>
-          })}
-          {channel && <ControlsSettings repo={p.repo} playing={playing} />}
-          {untested.length > 0 && (
-            <Group title={more ? t("larp.untested") : undefined}>
-              <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">
-                <Row label={more ? t("larp.showLess") : t("larp.showMore", { count: untested.length })} hint={t("larp.untestedHint")}>
-                  <ChevronDown className={cn("size-4 text-fg-4 transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none", more && "rotate-180")} aria-hidden />
-                </Row>
-              </button>
-              {more &&
-                untested.map((o) => (
-                  <Row key={o.key} label={label(o)} hint={hint(o, false)}>
-                    {select(o, label(o))}
-                  </Row>
-                ))}
-            </Group>
-          )}
+          {other.length > 0 && <Group title={t("larp.groups.extra")}>{other.map(fileRow)}</Group>}
+          {untestedGroup}
         </>
       )}
     </div>

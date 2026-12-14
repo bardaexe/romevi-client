@@ -23,6 +23,7 @@ import {
   withMode,
 } from "@/lib/format"
 import { run, useStore } from "@/lib/store"
+import { isChannel } from "@/lib/utils"
 import type { Graphics, Project, RuntimeControls } from "@/lib/types"
 
 /** The console profiles: product names, the same in every language. */
@@ -71,10 +72,37 @@ function ProfileGraphics({ project: p }: { project: Project }) {
   const t = useT()
   const [packages, setPackages] = useState(false)
   const [gameSettings, setGameSettings] = useState(false)
+  const developer = useStore((s) => !!s.snap?.settings.developer.on)
   const g = p.launch.graphics
   const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
-  if (gameSettings) return <LarpGameSettings project={p} back={() => setGameSettings(false)} />
   if (packages && p.reshade) return <ReshadePackages project={p} back={() => setPackages(false)} />
+  // A ROME VI build: this tab is its Game settings, in sub-sections. The launch profile's own
+  // options (larp's start) do not reach its launch.ps1: Developer mode only.
+  if (isChannel(p.repo)) {
+    return (
+      <LarpGameSettings
+        project={p}
+        effects={p.reshade && <ReshadeGroup project={p} openPackages={() => setPackages(true)} />}
+        advanced={
+          developer && (
+            <>
+              <Group>
+                <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+                  <Switch
+                    checked={!p.launch.graphics_override}
+                    onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+                    aria-label={t("library.graphics.useDefaults")}
+                  />
+                </Row>
+              </Group>
+              <RuntimeGroup graphics={g} onChange={set} repo={p.installed ? p.repo : undefined} />
+            </>
+          )
+        }
+      />
+    )
+  }
+  if (gameSettings) return <LarpGameSettings project={p} back={() => setGameSettings(false)} />
   return (
     <div className="space-y-8">
       <Group>

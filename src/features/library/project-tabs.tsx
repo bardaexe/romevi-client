@@ -4,7 +4,7 @@ import { useRef } from "react"
 import { type Key, useT } from "@/i18n"
 import { useStore, type ProjectTab } from "@/lib/store"
 import type { Project } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { cn, isChannel } from "@/lib/utils"
 import { ActivityTab } from "./activity-tab"
 import { GraphicsTab } from "./graphics-tab"
 import { ChangesTab } from "./changes-tab"
@@ -62,7 +62,8 @@ export function ProjectTabs({ project }: { project: Project }) {
               tab === x.id ? "text-fg" : "text-fg-3 hover:text-fg-2",
             )}
           >
-            {t(x.labelKey)}
+            {/* A ROME VI build's Graphics tab is its Game settings. */}
+            {x.id === "graphics" && isChannel(project.repo) && project.launch_profile ? t("library.tabs.gameSettings") : t(x.labelKey)}
             {x.id === "activity" && running && <span className="size-1.5 rounded-full bg-accent" aria-label={t("library.tabs.running")} />}
             {tab === x.id && <motion.span layoutId="tab-line" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" transition={{ type: "spring", duration: 0.3, bounce: 0.1 }} />}
           </button>

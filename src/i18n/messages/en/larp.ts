@@ -29,9 +29,20 @@ export default {
     picture: "Picture",
     display: "Memory and display",
     extra: "Other",
-    start: "When the game starts",
-    advanced: "Advanced",
+    overlay: "Performance overlay",
     controller: "Controller",
+  },
+  /** A ROME VI build's Game settings tab: its sub-sections, in order. */
+  sections: {
+    label: "Game settings sections",
+    display: "Display",
+    upscaling: "Upscaling",
+    quality: "Quality",
+    effects: "Effects",
+    controls: "Controls",
+    shaders: "Shaders",
+    advanced: "Advanced",
+    experimental: "Experimental",
   },
   /** "Configure for my PC" (src-tauri/src/pc_settings.rs), at the top of the page. */
   configure: {

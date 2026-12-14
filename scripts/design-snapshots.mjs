@@ -127,6 +127,25 @@ const SHOTS = [
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   // A build at work with three projects waiting in the queue (#334); the selected one is queued.
   { name: "builds-queue", platforms: ["windows"], query: "queue=1&select=DexNom/VIctory" },
+  // A ROME VI build's Game settings tab (larp-game-settings.tsx): its package lists every option
+  // (?larp=vodka); a sub-section each, scrolled to a heading. With ?playing=1 its game runs and
+  // takes changes live.
+  ...[
+    ["builds-game-settings", "", "Display", null],
+    ["builds-game-settings-controls", "", "Controls", null],
+    ["builds-game-settings-keys", "", "Controls", "Actions"],
+    ["builds-game-settings-advanced", "", "Advanced", null],
+    ["builds-game-settings-playing", "&playing=1", "Display", null],
+  ].map(([name, extra, section, heading]) => ({
+    name,
+    platforms: ["windows"],
+    query: `profile=larp&larp=vodka&select=romevi://beta${extra}`,
+    run: `(await store()).setTab("graphics"); await new Promise((r) => setTimeout(r, 600)); details()
+      ;[...document.querySelectorAll("#library-details nav button")].find((b) => b.textContent === ${JSON.stringify(section)})?.click()
+      await new Promise((r) => setTimeout(r, 600)); details()
+      ${heading ? `;[...document.querySelectorAll("#library-details h3")].find((h) => h.textContent === ${JSON.stringify(heading)})?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96` : ""}`,
+    wait: 1000,
+  })),
   // The Mods tab, a preset manager, with Vice Mods VI in each state (?vicemods=, mock-vicemods.ts).
   // Belobug and AvatarManz are the mock's larp builds; DexNom is one no loader starts. On macOS the
   // tab only says Vice Mods VI runs on Windows.
