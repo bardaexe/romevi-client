@@ -130,6 +130,16 @@ pub(crate) enum Action {
     Warm {
         repo: String,
     },
+    /// A ROME VI build's shaders prepared ahead (its package's `prepare-shaders.ps1`).
+    PrepareShaders {
+        repo: String,
+    },
+    /// A ROME VI build's shader preparation: before each Play, and with the pipelines.
+    SetProjectShaders {
+        repo: String,
+        before_play: bool,
+        pipelines: bool,
+    },
     /// Open the project's own launcher (Vesper's VesperLauncher), fetching it first if needed.
     OpenOwnLauncher {
         repo: String,
@@ -740,6 +750,7 @@ impl App {
                 | Action::ConfirmPreset { .. }
                 | Action::StartWithSave { .. }
                 | Action::Warm { .. }
+                | Action::PrepareShaders { .. }
                 | Action::Fix { .. }
                 | Action::ClearShaderCache { .. }
                 | Action::Rollback { .. }
@@ -1635,6 +1646,37 @@ impl App {
                 self.tidy_launch(&repo);
                 Value::Null
             }
+            Action::SetProjectShaders {
+                repo,
+                before_play,
+                pipelines,
+            } => {
+                let launch = self.launch_mut(&repo);
+                launch.prepare_shaders = before_play;
+                launch.prepare_pipelines = pipelines;
+                self.tidy_launch(&repo);
+                Value::Null
+            }
+            Action::PrepareShaders { repo } => {
+                let p = self.project(&repo)?;
+                if self
+                    .package_features(&p.repo)
+                    .is_none_or(|f| !f.prepare_shaders)
+                {
+                    return Err(msg_str!(
+                        "This build cannot prepare its shaders ahead: update it to a newer version."
+                    )
+                    .to_owned());
+                }
+                if self.larp_game_running(&repo) {
+                    return Err(msg_str!(
+                        "Close the game first: it uses the shaders being prepared."
+                    )
+                    .to_owned());
+                }
+                self.start(&ctx, p, Kind::PrepareShaders);
+                Value::Null
+            }
             Action::SetProjectArgs { repo, value } => {
                 self.launch_mut(&repo).args = value;
                 self.tidy_launch(&repo);
@@ -2498,6 +2540,7 @@ impl App {
         let Some(package) = p.is_channel().then(|| channel_package(&p.repo)).flatten() else {
             return Ok(LaunchOptionsView {
                 running,
+                prepare_shaders: false,
                 options: Vec::new(),
             });
         };
@@ -2514,6 +2557,7 @@ impl App {
             .flatten();
         Ok(LaunchOptionsView {
             running,
+            prepare_shaders: features.as_ref().is_some_and(|f| f.prepare_shaders),
             options: crate::launch_options::view(&text, features.as_ref(), started.as_deref()),
         })
     }
@@ -2799,6 +2843,8 @@ impl App {
                 && launch.notes.is_empty()
                 && launch.addons.is_empty()
                 && !launch.keep_game_settings
+                && !launch.prepare_shaders
+                && !launch.prepare_pipelines
                 && !launch.has_confirmed_preset()
         }) {
             self.saved.project_launch.remove(&key);
@@ -3430,6 +3476,8 @@ fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
 pub(crate) struct LaunchOptionsView {
     /// Whether the build's game runs: a change waits for its next start.
     running: bool,
+    /// Whether its package prepares its shaders ahead (the Shaders sub-section).
+    prepare_shaders: bool,
     options: Vec<crate::launch_options::OptionView>,
 }
 

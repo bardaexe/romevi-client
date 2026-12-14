@@ -267,6 +267,17 @@ export default {
       LookRight: "Right stick right",
     },
   },
+  /** A ROME VI build's Shaders sub-section: its package prepares the game's shaders ahead (bin\prepare-shaders.ps1). */
+  shaders: {
+    intro: "The game prepares its shaders while it plays, which can stutter the first minutes in new places. Preparing them ahead does that work before Play, into this build's shader cache.",
+    now: { label: "Prepare shaders now", hint: "Runs with the launch options set now. The first time takes minutes; after an update only what changed." },
+    prepare: "Prepare",
+    beforePlay: { label: "Prepare before each Play", hint: "Checks the cache before the game starts; only new shaders take time. If it fails, the game starts anyway." },
+    pipelines: { label: "Also build the pipelines", hint: "Builds the graphics card's pipelines too, for the smoothest start. The first time can take long." },
+    running: "Close the game first: it uses the shaders being prepared.",
+    busy: "Another task is running. Wait for it to finish.",
+    unsupported: "This build cannot prepare its shaders ahead: update it to a newer version.",
+  },
   /** The [untested] options: a name each. */
   untestedOptions: {
     desired_fps: "Desired frame rate",

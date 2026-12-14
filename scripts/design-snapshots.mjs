@@ -134,6 +134,7 @@ const SHOTS = [
     ["builds-game-settings", "", "Display", null],
     ["builds-game-settings-controls", "", "Controls", null],
     ["builds-game-settings-keys", "", "Controls", "Actions"],
+    ["builds-game-settings-shaders", "", "Shaders", null],
     ["builds-game-settings-advanced", "", "Advanced", null],
     ["builds-game-settings-playing", "&playing=1", "Display", null],
   ].map(([name, extra, section, heading]) => ({

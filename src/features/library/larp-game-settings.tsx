@@ -13,6 +13,7 @@ import { cn, isChannel } from "@/lib/utils"
 import { ControlsSettings } from "./controls-settings"
 import { waitsForStart } from "./game-settings-rules"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
+import { ShadersSettings } from "./shaders-settings"
 
 type PictureKey = keyof typeof larpMessages.picture
 type UntestedKey = keyof typeof larpMessages.untestedOptions
@@ -44,7 +45,7 @@ const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey[] }[] 
  * ("console", "skip_intro"); one the build does not have is left out, and so is a group or
  * sub-section left empty. "resolution" is the launch option where the package takes one.
  */
-type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "advanced" | "experimental"
+type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "shaders" | "advanced" | "experimental"
 const SECTIONS: { id: SectionId; groups: { group?: "overlay" | "controller" | "extra"; keys: string[] }[] }[] = [
   {
     id: "display",
@@ -57,6 +58,7 @@ const SECTIONS: { id: SectionId; groups: { group?: "overlay" | "controller" | "e
   { id: "quality", groups: [{ keys: ["texture_detail", "draw_scale", "motion_blur"] }] },
   { id: "effects", groups: [{ keys: ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze", "first_person"] }] },
   { id: "controls", groups: [{ group: "controller", keys: ["ds_input", "ds_triggers", "ds_trigger_strength", "ds_lightbar", "ds_haptics"] }] },
+  { id: "shaders", groups: [] },
   {
     id: "advanced",
     groups: [
@@ -304,7 +306,7 @@ export function LarpGameSettings({
         .map((g) => ({ group: g.group, rows: g.keys.map(rowFor).filter(Boolean) }))
         .concat(id === "advanced" && unnamed.length ? [{ group: "extra" as const, rows: unnamed.map(fileRow) }] : [])
         .filter((g) => g.rows.length > 0)
-    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
+    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "shaders" ? !!launch.view?.prepare_shaders : s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
     const current = shown.some((s) => s.id === section) ? section : "display"
     return (
       <div className="space-y-8">
@@ -324,6 +326,7 @@ export function LarpGameSettings({
         {note && <p className="text-body text-fg-2">{note}</p>}
         {current === "display" && configure}
         {current === "controls" && <ControlsSettings repo={p.repo} playing={playing} />}
+        {current === "shaders" && <ShadersSettings project={p} playing={running} />}
         {groupsOf(current).map((g, i) => (
           <Group key={g.group ?? i} title={g.group ? t(`larp.groups.${g.group}`) : undefined}>
             {g.rows}

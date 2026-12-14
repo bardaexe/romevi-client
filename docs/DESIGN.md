@@ -278,12 +278,19 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   chip adds one; a ghost reset icon shows on a row not at its default. "Reset controls to
   defaults" asks for a second click (danger tint) before it resets. Locked while a game that
   does not take changes runs.
+  Shaders (only for a package that prepares its shaders ahead, its `features.json`): a plain
+  `text-body text-fg-2` line on what preparing does, then a Group: "Prepare shaders now" with a
+  small secondary Prepare button (disabled, its hint saying why, while the game or another job
+  runs), "Prepare before each Play" and "Also build the pipelines" (switches, saved per build).
+  Preparing is a job like a warm-up: its stage and `PROGRESS done/total` count show in the
+  job bar, and Stop stops it.
 
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)
 ![Game settings, Display](design/screens/builds-game-settings-windows.png)
 ![Game settings, Controls](design/screens/builds-game-settings-controls-windows.png)
 ![Game settings, keys](design/screens/builds-game-settings-keys-windows.png)
+![Game settings, Shaders](design/screens/builds-game-settings-shaders-windows.png)
 ![Game settings, Advanced](design/screens/builds-game-settings-advanced-windows.png)
 ![Game settings while the game runs](design/screens/builds-game-settings-playing-windows.png)
 
@@ -537,7 +544,7 @@ blocked; it needs the server's owner too; applies at once, even in play,
 default, `src-tauri/src/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
-fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). About: the team's line (ROME VI is not
+fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI is not
 open source), "This launcher" (only the launcher began as a VILauncher fork, heavily changed),
 and the legal notice.
 

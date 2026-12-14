@@ -357,6 +357,9 @@ struct LaunchView {
     graphics: GraphicsSettings,
     graphics_override: bool,
     keep_game_settings: bool,
+    /// A ROME VI build's shader preparation: before each Play, and with the pipelines.
+    prepare_shaders: bool,
+    prepare_pipelines: bool,
     notes: String,
 }
 
@@ -621,6 +624,8 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
 fn shader_preparation_uses_the_compact_stage_without_changing_the_detail() {
     for detail in [
         "Preparing the game's shaders for this build (once per build)",
+        "Preparing the game's shaders (the first time takes minutes)",
+        "Preparing the game's shaders and pipelines (the first time can take long)",
         "Preparing the pipelines of earlier runs (only new ones)",
         "Warming up shaders and pipelines (this can take hours)",
         "Warming up shaders (the first time takes minutes)",
@@ -1132,6 +1137,8 @@ impl App {
                 graphics: self.saved.graphics_for(&p.repo),
                 graphics_override: launch.is_some_and(|l| l.graphics.is_some()),
                 keep_game_settings: launch.is_some_and(|l| l.keep_game_settings),
+                prepare_shaders: launch.is_some_and(|l| l.prepare_shaders),
+                prepare_pipelines: launch.is_some_and(|l| l.prepare_pipelines),
                 notes: launch.map(|l| l.notes.clone()).unwrap_or_default(),
             },
         }

@@ -421,6 +421,12 @@ pub(crate) struct ProjectLaunch {
     /// launcher then does not send those settings on each start (they would overwrite F1).
     #[serde(default)]
     keep_game_settings: bool,
+    /// A ROME VI build: prepare its shaders (its package's `prepare-shaders.ps1`) before each
+    /// Play, and build their pipelines too when preparing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    prepare_shaders: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    prepare_pipelines: bool,
     /// Add-ons turned on for this project, with what turning them off puts back (addons.rs).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     addons: std::collections::BTreeMap<String, crate::addons::Applied>,
@@ -980,6 +986,9 @@ struct Launch {
     /// The switches are the project's own play script's, unchanged ([`Saved::script_switches`]).
     script_switches: bool,
     keep_game_settings: bool,
+    /// A ROME VI build: prepare its shaders before Play; build the pipelines when preparing.
+    prepare_shaders: bool,
+    prepare_pipelines: bool,
     fullscreen: bool,
     warm_first: bool,
     pipelines: bool,
@@ -1397,6 +1406,8 @@ pub(crate) enum Kind {
     Uninstall,
     /// Shaders into the cache ahead of time, without playing.
     Warm,
+    /// A ROME VI build's shaders prepared by its package (`bin\prepare-shaders.ps1`).
+    PrepareShaders,
     /// Known problems: fix and verify them without playing.
     Fix,
     /// The player's "Clear shader cache" (opt-in), through the same fix step as Fix.
@@ -3574,6 +3585,8 @@ impl App {
                 .project_launch
                 .get(&project_key(&p.repo))
                 .is_some_and(|launch| launch.keep_game_settings),
+            prepare_shaders: settings.is_some_and(|settings| settings.prepare_shaders),
+            prepare_pipelines: settings.is_some_and(|settings| settings.prepare_pipelines),
             fullscreen: graphics.fullscreen,
             warm_first: self.saved.warm_before_play,
             pipelines: self.saved.warm_pipelines,
@@ -3652,6 +3665,9 @@ impl App {
                 }
                 Kind::Uninstall => uninstall(&job, &ctx, &p),
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
+                Kind::PrepareShaders => {
+                    prepare_channel_shaders(&job, &ctx, &p, &launch).and_then(|r| r)
+                }
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
                 Kind::ClearCache => clear_shader_cache_job(&job, &ctx, &p, &mut launch),
                 Kind::Rollback => rollback(&job, &ctx, &p, launch.save_protection)
@@ -3689,6 +3705,9 @@ impl App {
                             }
                             Kind::Uninstall => msg_str!("Uninstalled").into(),
                             Kind::Warm => msg_str!("Shaders warmed up: ready to play").into(),
+                            Kind::PrepareShaders => {
+                                msg_str!("Shaders prepared: ready to play").into()
+                            }
                             Kind::Fix => {
                                 msg_str!("Checked: everything a known fix covers is in place")
                                     .into()
@@ -3714,6 +3733,9 @@ impl App {
                             .into(),
                             Kind::Install => msg_str!("Install failed (see the log)").into(),
                             Kind::Warm => msg_str!("Warm-up failed (see the log)").into(),
+                            Kind::PrepareShaders => {
+                                msg_str!("Preparing the shaders failed (see the log)").into()
+                            }
                             Kind::Fix => msg_str!("Fix and verify failed (see the log)").into(),
                             Kind::Rollback => msg_str!("Restore failed (see the log)").into(),
                             Kind::DevRun => msg_str!("Developer run failed (see the log)").into(),
@@ -6502,6 +6524,8 @@ fn test_launch(dir: PathBuf) -> Launch {
         save_protection: false,
         game_dir: dir,
         keep_game_settings: false,
+        prepare_shaders: false,
+        prepare_pipelines: false,
         series_s: true,
         scale: 0.5,
         output: OutputResolution::Default,
@@ -10167,6 +10191,80 @@ fn pages_strict_handles_stay_on_unless_turned_off() {
     assert!(!json.contains("pages_strict_handles_off"));
 }
 
+/// A ROME VI build's shaders prepared ahead by its package (`bin\prepare-shaders.ps1`, which runs
+/// the game client's `prepare-shaders` with the same folders and launch options as a start),
+/// and their pipelines too when the build says so. The game must not run (same cache). The outer
+/// error is the player's Stop; the inner one the preparation's own failure.
+fn prepare_channel_shaders(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+) -> Result<Result<(), String>, String> {
+    if !cfg!(windows) {
+        return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
+    }
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    let features = crate::package_features::read(&package)
+        .filter(|f| f.prepare_shaders)
+        .ok_or(msg_str!(
+            "This build cannot prepare its shaders ahead: update it to a newer version."
+        ))?;
+    if !l.game_dir.join("game_scarlett_master.exe").is_file() {
+        return Err(msg_str!(
+            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
+        )
+        .into());
+    }
+    let script = features.file(
+        &package,
+        features.prepare_shaders_script.as_ref(),
+        "bin/prepare-shaders.ps1",
+    );
+    if !script.is_file() {
+        return Err(msg_str!(
+            "This build's files are incomplete: press Fix and verify, or install it again."
+        )
+        .into());
+    }
+    // The package's scripts take the game's folder from here, as at a start.
+    std::fs::write(
+        package.join("game-dir.txt"),
+        format!("{}\n", l.game_dir.display()),
+    )
+    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    let mut command = Command::new("powershell.exe");
+    command
+        .current_dir(&package)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(&script);
+    if l.prepare_pipelines {
+        command.arg("-Pipelines");
+    }
+    hide_window(&mut command);
+    stage(
+        job,
+        ctx,
+        if l.prepare_pipelines {
+            msg_str!("Preparing the game's shaders and pipelines (the first time can take long)")
+        } else {
+            msg_str!("Preparing the game's shaders (the first time takes minutes)")
+        },
+    );
+    let began = std::time::Instant::now();
+    let ran = run_stoppable(job, ctx, &mut command);
+    shader_prep_took(job, began);
+    ran
+}
+
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 /// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
 /// with the game folder written beside it (`game-dir.txt`) and the private link to this
@@ -10222,6 +10320,15 @@ fn play_channel(
     let state = project_state(&p.repo);
     let _ = std::fs::create_dir_all(&state);
     let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    // The build's "Prepare before each Play": its package prepares the shaders first. A failure
+    // is logged and Play goes on (the game prepares them while it plays); Stop stops Play.
+    if l.prepare_shaders && features.as_ref().is_some_and(|f| f.prepare_shaders) {
+        if let Err(error) = prepare_channel_shaders(job, ctx, p, l)? {
+            job.lock().unwrap().log.push(format!(
+                "Preparing the shaders failed ({error}); the game prepares them while it plays."
+            ));
+        }
+    }
     let link = crate::romevi::online::GameLink::start(&server.address, server.portal_id())?;
     let mut command = Command::new("powershell.exe");
     command

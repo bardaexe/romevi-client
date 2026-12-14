@@ -146,6 +146,8 @@ const state = {
   graphics,
   overrides: new Map<string, Graphics>(),
   keepGame: new Set<string>(),
+  /** Builds whose shaders are prepared before each Play, and with their pipelines (set_project_shaders). */
+  prepareShaders: new Map<string, { before_play: boolean; pipelines: boolean }>(),
   // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
   reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
     params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
@@ -358,6 +360,8 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
       graphics: state.overrides.get(s.repo) ?? state.graphics,
       graphics_override: state.overrides.has(s.repo),
       keep_game_settings: state.keepGame.has(s.repo),
+      prepare_shaders: state.prepareShaders.get(s.repo)?.before_play ?? false,
+      prepare_pipelines: state.prepareShaders.get(s.repo)?.pipelines ?? false,
       notes: state.notes.get(s.repo) ?? "",
     },
     sessions: installed ? mockSessions(index, platform) : [],
@@ -801,11 +805,12 @@ const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[], string | null, {
 /** A channel build's launch options (actions.rs launch_options): ?larp=vodka is a package that lists them; with ?playing=1 the game started with the file before the changes. */
 function launchOptionsView(repo: string): LaunchOptionsView {
   const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
-  if (params.get("larp") !== "vodka") return { running: playing, options: [] }
+  if (params.get("larp") !== "vodka") return { running: playing, prepare_shaders: false, options: [] }
   const values = state.launchOptions.get(repo)
   const file: Record<string, string> = { resolution: "2560x1440", stream_budget: "2000" }
   return {
     running: playing,
+    prepare_shaders: true,
     options: LAUNCH_OPTIONS.map(([key, group, choices, defaultIs, number]) => ({
       key,
       group,
@@ -1150,6 +1155,23 @@ async function act(a: Action): Promise<unknown> {
       else if (!a.value) state.branches.delete(a.repo)
       else throw new Error("That is not a branch name.")
       break
+    case "set_project_shaders":
+      state.prepareShaders.set(a.repo, { before_play: a.before_play, pipelines: a.pipelines })
+      break
+    case "prepare_shaders": {
+      if (!a.repo.startsWith("romevi://")) throw new Error("This build cannot prepare its shaders ahead: update it to a newer version.")
+      const stage = state.prepareShaders.get(a.repo)?.pipelines
+        ? "Preparing the game's shaders and pipelines (the first time can take long)"
+        : "Preparing the game's shaders (the first time takes minutes)"
+      state.log = [`== ${stage}`]
+      mockProgress(a.repo, [
+        { stage, phase: "translating", total: 3400, ticks: 24, line: (n) => `PROGRESS ${n * 142}/3400` },
+      ], () => {
+        state.job = null
+        changed()
+      })
+      break
+    }
     case "set_project_keep_game_settings":
       if (a.value) state.keepGame.add(a.repo)
       else state.keepGame.delete(a.repo)

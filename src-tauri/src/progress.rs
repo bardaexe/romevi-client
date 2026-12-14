@@ -123,8 +123,20 @@ fn parse(line: &str) -> Option<Update> {
     }
     git(t)
         .or_else(|| cargo(t))
+        .or_else(|| prepared(t))
         .or_else(|| shaders(t, &line))
         .or_else(|| pipelines(t))
+}
+
+/// A ROME VI package's shader preparation (`prepare-shaders.ps1`): "PROGRESS 120/3400".
+fn prepared(t: &str) -> Option<Update> {
+    let m = pattern!(r"^PROGRESS (\d+)/(\d+)$").captures(t)?;
+    let total = num(&m[2]);
+    Some(Update::count(
+        Phase::Translating,
+        num(&m[1]),
+        (total > 0).then_some(total),
+    ))
 }
 
 /// "Receiving objects:  42% (420/1000), 1.2 MiB | 2 MiB/s", "Resolving deltas: 30% (3/10)",
@@ -460,6 +472,18 @@ mod tests {
             total,
             failed,
         })
+    }
+
+    #[test]
+    fn a_rome_vi_packages_shader_preparation() {
+        assert_eq!(
+            seen(&[
+                "Preparing shaders for D:\\Game into D:\\pkg\\cache\\shaders",
+                "PROGRESS 120/3400"
+            ]),
+            at(Phase::Translating, 120, Some(3400), 0)
+        );
+        assert_eq!(seen(&["PROGRESS 0/0"]), at(Phase::Translating, 0, None, 0));
     }
 
     #[test]

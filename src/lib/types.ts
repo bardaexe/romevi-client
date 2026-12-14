@@ -79,6 +79,8 @@ export interface LarpOption {
 export interface LaunchOptionsView {
   /** The build's game runs: a change applies at its next start. */
   running: boolean
+  /** Its package prepares its shaders ahead (bin\\prepare-shaders.ps1). */
+  prepare_shaders: boolean
   /** Only the ones the package lists (bin\features.json); none for an older package. */
   options: LaunchOption[]
 }
@@ -477,6 +479,9 @@ export interface Project {
     graphics: Graphics
     graphics_override: boolean
     keep_game_settings: boolean
+    /** A ROME VI build: prepare its shaders before each Play, and build their pipelines when preparing. */
+    prepare_shaders: boolean
+    prepare_pipelines: boolean
     notes: string
   }
 }
@@ -1081,6 +1086,8 @@ export type Action =
   | { type: "confirm_preset"; repo: string; index: number | null }
   | { type: "start_with_save"; repo: string; choice: SaveChoice }
   | { type: "warm"; repo: string }
+  | { type: "prepare_shaders"; repo: string }
+  | { type: "set_project_shaders"; repo: string; before_play: boolean; pipelines: boolean }
   | { type: "open_own_launcher"; repo: string }
   | { type: "fix"; repo: string }
   | { type: "clear_shader_cache"; repo: string }
