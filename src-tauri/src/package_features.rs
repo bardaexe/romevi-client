@@ -6,6 +6,7 @@
 //!   "frame_rate_in_settings": true, "perf_overlay": ["off", "simple", "advanced"],
 //!   "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
 //!   "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "bin/runtimes.json",
+//!   "cache_from_launcher": true,
 //!   "options": {
 //!     "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
 //!     "mip_bias": { "values": ["default", "auto", "auto-soft", "off"], "default_is": "auto",
@@ -24,6 +25,9 @@
 //! - `menu_keys`: the runtime still opens its own menus over the game.
 //! - `prepare_shaders`: the package prepares its shaders without starting the game, through
 //!   `prepare_shaders_script`. `runtimes`: the list of its runtime files (client_runtimes.rs).
+//! - `cache_from_launcher`: its shader and pipeline cache is the folder the launcher names in
+//!   `ROMEVI_CACHE_DIR` (one for each channel, shared by its builds); without it, the package
+//!   keeps its own `cache` folder.
 //! - `options`: exactly the keys its `launch.ps1` reads from `options.ini` (it stops a launch on
 //!   any other), each with its `values` (the first is `default`), what `default` behaves as
 //!   (`default_is`), a `number` range it also takes, and a `theme`'s presets. An older form, a
@@ -51,6 +55,8 @@ pub(crate) struct Features {
     pub perf_overlay: Vec<String>,
     pub menu_keys: bool,
     pub prepare_shaders: bool,
+    /// The shader cache is the folder `ROMEVI_CACHE_DIR` names, not the package's `cache`.
+    pub cache_from_launcher: bool,
     /// Paths in the package, `/`-separated and checked to stay inside it.
     pub status_file: Option<String>,
     pub prepare_shaders_script: Option<String>,
@@ -212,6 +218,7 @@ pub(crate) fn parse(text_in: &str) -> Option<Features> {
         perf_overlay: values(raw.get("perf_overlay")),
         menu_keys: yes(raw.get("menu_keys")),
         prepare_shaders: yes(raw.get("prepare_shaders")),
+        cache_from_launcher: yes(raw.get("cache_from_launcher")),
         status_file: path("status_file"),
         prepare_shaders_script: path("prepare_shaders_script"),
         runtimes: path("runtimes"),
@@ -251,6 +258,7 @@ mod tests {
                  "frame_rate_in_settings": true, "perf_overlay": ["off","simple","advanced"],
                  "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
                  "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "../outside.json",
+                 "cache_from_launcher": true,
                  "options": {
                    "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
                    "game_language": { "values": ["default", "auto", "en-US"], "default_is": "auto" },
@@ -266,6 +274,7 @@ mod tests {
                 && f.bindings_live
                 && f.prepare_shaders
                 && f.frame_rate_in_settings
+                && f.cache_from_launcher
                 && !f.menu_keys
         );
         assert_eq!(f.perf_overlay, ["off", "simple", "advanced"]);

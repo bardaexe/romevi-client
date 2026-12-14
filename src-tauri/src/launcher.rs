@@ -8607,15 +8607,25 @@ fn clear_shader_cache_job(
     apply_finding(job, ctx, p, l, &exe, &finding).map(|_| ())
 }
 
-/// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names) and checks it.
+/// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names, a channel's
+/// shared one for a ROME VI build) and checks it. A ROME VI build's package may keep a cache of
+/// its own too (one made before the channel's folder, or by a start by hand): it is cleared too.
 fn clear_shader_cache(p: &Project) -> Result<String, String> {
     let root = cache_root();
     let dir = project_cache(&p.repo);
-    let bytes = crate::shader_cache::clear(&root, &dir)?;
+    let mut bytes = crate::shader_cache::clear(&root, &dir)?;
+    let mut cleared = vec![dir.display().to_string()];
+    if let Some(package) = channel_package(&p.repo) {
+        let own = package.join("cache");
+        if own.is_dir() {
+            bytes += crate::shader_cache::clear(&package, &own)?;
+            cleared.push(own.display().to_string());
+        }
+    }
     Ok(format!(
         "Cleared {:.1} MB from {} and checked it is empty; the next Play fills it again.",
         bytes as f64 / 1_000_000.0,
-        dir.display()
+        cleared.join(" and ")
     ))
 }
 
@@ -10257,6 +10267,9 @@ fn prepare_channel_shaders(
     if l.prepare_pipelines {
         command.arg("-Pipelines");
     }
+    if let Some(cache) = channel_cache(job, p, l, &package, Some(&features)) {
+        command.env(CHANNEL_CACHE_VAR, cache);
+    }
     hide_window(&mut command);
     stage(
         job,
@@ -10271,6 +10284,94 @@ fn prepare_channel_shaders(
     let ran = run_stoppable(job, ctx, &mut command);
     shader_prep_took(job, began);
     ran
+}
+
+/// The variable that names a channel build's shader cache to its package's `launch.ps1`.
+const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
+
+/// The shader and pipeline cache a channel build's package is given, where its features.json
+/// says it takes one (`cache_from_launcher`): the launcher's folder for the channel
+/// ([`run_cache`]: the channel's own folder in the shader cache folder, named as its other
+/// folders are), one each for Dev, Custom, Alpha, Beta and Release, shared by every build the
+/// channel installs, so an update keeps its pipelines (the runtime keys what it keeps, and
+/// makes again what a new version cannot use). The first time, the cache the installed package
+/// kept itself is moved there. None for a package that keeps its own (`<package>\cache`).
+fn channel_cache(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    package: &Path,
+    features: Option<&crate::package_features::Features>,
+) -> Option<PathBuf> {
+    if !features.is_some_and(|f| f.cache_from_launcher) {
+        return None;
+    }
+    let shared = run_cache(&p.repo, &l.game_dir);
+    adopt_package_cache(&package.join("cache"), &shared, &|line| {
+        job.lock().unwrap().log.push(line)
+    });
+    Some(shared)
+}
+
+/// Moves a package's own cache folder (`own`) to its channel's shared one when that is missing
+/// or empty, so none of its shaders and pipelines are lost: a rename on the same drive, else a
+/// copy and a delete. A shared folder that already holds something is kept as it is, and so is
+/// the package's (an update removes it with the package). Whether it moved.
+fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String)) -> bool {
+    let holds = |dir: &Path| std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
+    if !holds(own) || holds(shared) {
+        return false;
+    }
+    // An empty shared folder goes, so the package's can be renamed into its place.
+    let _ = std::fs::remove_dir(shared);
+    match move_dir(own, shared, log) {
+        Ok(()) => {
+            log(format!(
+                "Moved the build's shader cache from {} to {}, shared by the channel's builds.",
+                own.display(),
+                shared.display()
+            ));
+            true
+        }
+        Err(error) => {
+            log(format!(
+                "Could not move the build's shader cache from {} to {}: {error}",
+                own.display(),
+                shared.display()
+            ));
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_packages_own_cache_moves_to_its_channels_once() {
+    let root = std::env::temp_dir().join(format!("rv-channel-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (own, shared) = (
+        root.join("package").join("cache"),
+        root.join("shader-cache").join("dev"),
+    );
+    let log = |_: String| {};
+    // Nothing kept by the package: nothing moves.
+    assert!(!adopt_package_cache(&own, &shared, &log));
+    std::fs::create_dir_all(own.join("pipelines")).unwrap();
+    std::fs::write(own.join("pipelines").join("blob"), b"pipeline").unwrap();
+    // An empty shared folder (made by an earlier start) takes the package's cache.
+    std::fs::create_dir_all(&shared).unwrap();
+    assert!(adopt_package_cache(&own, &shared, &log));
+    assert_eq!(
+        std::fs::read(shared.join("pipelines").join("blob")).unwrap(),
+        b"pipeline"
+    );
+    assert!(!own.exists(), "moved, not copied");
+    // A shared folder that holds a cache is never replaced, and the package's stays.
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("older"), b"x").unwrap();
+    assert!(!adopt_package_cache(&own, &shared, &log));
+    assert!(own.join("older").exists() && !shared.join("older").exists());
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 /// A ROME VI package's list of its runtimes (`bin\runtimes.json`, or where its features.json
@@ -10390,6 +10491,8 @@ fn play_channel(
     let state = project_state(&p.repo);
     let _ = std::fs::create_dir_all(&state);
     let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    // The channel's shader cache, shared by its builds, where the package takes it.
+    let cache = channel_cache(job, p, l, &package, features.as_ref());
     // The build's "Prepare before each Play": its package prepares the shaders first. A failure
     // is logged and Play goes on (the game prepares them while it plays); Stop stops Play.
     if l.prepare_shaders && features.as_ref().is_some_and(|f| f.prepare_shaders) {
@@ -10422,6 +10525,9 @@ fn play_channel(
     }
     for (key, value) in link.env() {
         command.env(key, value);
+    }
+    if let Some(cache) = &cache {
+        command.env(CHANNEL_CACHE_VAR, cache);
     }
     command.env("ROMEVI_GAME_MODE", "free-roam");
     command.env("ROMEVI_SERVER_WORLD", &server.world);
