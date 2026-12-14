@@ -773,29 +773,29 @@ function larpSettingsView(repo: string): LarpSettingsView {
   }
 }
 
-/** The launch options a package with features.json lists (launch_options.rs OPTIONS): key, group, values, or a number's range. */
-const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[] | { min: number; max: number; decimal?: boolean }][] = [
-  ["resolution", "display", ["auto", "3840x2160", "2560x1440", "1920x1080", "1280x720"]],
-  ["ultrawide", "display", SWITCH],
-  ["vsync", "display", SWITCH],
-  ["tearing", "display", SWITCH],
-  ["hide_pipeline_banner", "display", SWITCH],
-  ["game_language", "advanced", ["auto", "en-us", "fr-fr", "de-de", "it-it", "es-es", "es-mx", "pt-br", "pt-pt", "ru-ru", "pl-pl", "ko-kr", "zh-cn", "zh-tw"]],
-  ["dlss_preset", "advanced", ["m", "l", "k", "j", "e", "d", "c", "b", "a"]],
-  ["async_compute", "advanced", SWITCH],
-  ["lazy_pipelines", "advanced", SWITCH],
-  ["rendering_threads", "advanced", ["5", "6", "7", "8"]],
-  ["mip_bias", "advanced", { min: -4, max: 4, decimal: true }],
-  ["stream_budget", "advanced", { min: 1, max: 9_999_999 }],
-  ["card_budget", "advanced", { min: 1, max: 9_999_999 }],
-  ["texture_cache_mb", "advanced", { min: 1, max: 9_999_999 }],
-  ["dstorage_cache_gb", "advanced", { min: 0, max: 4096 }],
-  ["gpu_crash_details", "advanced", SWITCH],
-  ["ds_input", "controller", ["auto", "native", "sdl"]],
-  ["ds_triggers", "controller", SWITCH],
-  ["ds_trigger_strength", "controller", ["strong", "medium", "weak", "off"]],
-  ["ds_lightbar", "controller", ["dynamic", "off", "blue", "red", "amber", "magenta"]],
-  ["ds_haptics", "controller", SWITCH],
+/** The launch options the package's features.json lists (as built): key, group, values without "default", what default is, a number. */
+const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[], string | null, { min: number; max: number; decimals?: number; unit?: string }?][] = [
+  ["resolution", "display", ["3840x2400", "3840x2160", "2560x1600", "2560x1440", "1920x1200", "1920x1080", "1680x1050", "1664x936", "1280x800", "1280x720"], null],
+  ["ultrawide", "display", SWITCH, "off"],
+  ["vsync", "display", SWITCH, "off"],
+  ["tearing", "display", SWITCH, "on"],
+  ["hide_pipeline_banner", "display", SWITCH, "off"],
+  ["game_language", "advanced", ["auto", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "es-MX", "pt-BR", "pt-PT", "ru-RU", "pl-PL", "ko-KR", "zh-CN", "zh-TW"], "auto"],
+  ["dlss_preset", "advanced", ["M", "L", "K", "J", "E", "D", "C", "B", "A"], "K"],
+  ["async_compute", "advanced", SWITCH, "on"],
+  ["lazy_pipelines", "advanced", SWITCH, "off"],
+  ["rendering_threads", "advanced", ["5", "6", "7", "8"], "8"],
+  ["mip_bias", "advanced", ["auto", "auto-soft", "off"], "auto", { min: -4, max: 4, decimals: 2 }],
+  ["stream_budget", "advanced", [], null, { min: 1, max: 9_999_999, unit: "MB" }],
+  ["card_budget", "advanced", [], null, { min: 1, max: 9_999_999, unit: "MB" }],
+  ["texture_cache_mb", "advanced", [], null, { min: 1, max: 9_999_999, unit: "MiB" }],
+  ["dstorage_cache_gb", "advanced", [], null, { min: 0, max: 9999, unit: "GB" }],
+  ["gpu_crash_details", "advanced", SWITCH, "off"],
+  ["ds_input", "controller", ["auto", "native", "sdl"], "auto"],
+  ["ds_triggers", "controller", SWITCH, "on"],
+  ["ds_trigger_strength", "controller", ["strong", "medium", "weak", "off"], "strong"],
+  ["ds_lightbar", "controller", ["dynamic", "off", "blue", "red", "amber", "magenta", "white"], "dynamic"],
+  ["ds_haptics", "controller", SWITCH, "on"],
 ]
 
 /** A channel build's launch options (actions.rs launch_options): ?larp=vodka is a package that lists them; with ?playing=1 the game started with the file before the changes. */
@@ -806,20 +806,18 @@ function launchOptionsView(repo: string): LaunchOptionsView {
   const file: Record<string, string> = { resolution: "2560x1440", stream_budget: "2000" }
   return {
     running: playing,
-    options: LAUNCH_OPTIONS.map(([key, group, kind]) => {
-      const value = values?.get(key) ?? file[key] ?? "default"
-      const number = Array.isArray(kind) ? null : kind
-      return {
-        key,
-        group,
-        choices: Array.isArray(kind) ? kind : [],
-        min: number?.min ?? null,
-        max: number?.max ?? null,
-        decimal: !!number?.decimal,
-        value,
-        started: playing ? (file[key] ?? "default") : null,
-      }
-    }),
+    options: LAUNCH_OPTIONS.map(([key, group, choices, defaultIs, number]) => ({
+      key,
+      group,
+      choices,
+      min: number?.min ?? null,
+      max: number?.max ?? null,
+      decimals: number?.decimals ?? 0,
+      unit: number?.unit ?? null,
+      default_is: defaultIs,
+      value: values?.get(key) ?? file[key] ?? "default",
+      started: playing ? (file[key] ?? "default") : null,
+    })),
   }
 }
 

@@ -266,7 +266,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   shown is kept per build while the window is open. Mock: `?profile=larp&larp=vodka&select=romevi://beta`.
   The launch options (the package's `options.ini`, read when the game starts). Lists open on
   "Default (value)" where the default is known; numbers are a narrow `Input` whose placeholder is
-  the default, saved on blur or Enter, empty for Default. Only the options the package lists
+  the default, saved on blur or Enter, empty for Default, with the unit after it in `text-fg-3`; an option that takes a word or a number (texture mip bias) is a list whose last entry, Number, puts the field before it. Only the options the package lists
   show; an older package shows the console and intro rows only. While the game runs these stay
   editable, and a changed one says "Applies the next time the game starts" in its hint.
   Controls (a ROME VI build's `bindings.ini`): Mouse (two sliders over the game's own steps with

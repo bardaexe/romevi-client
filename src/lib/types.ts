@@ -83,14 +83,19 @@ export interface LaunchOptionsView {
   options: LaunchOption[]
 }
 
-/** One launch option: a choice (`choices`), or a number in `min`..`max` (`decimal` with a decimal part); "default" leaves the package's own. */
+/** One launch option: one of `choices`, or a number in `min`..`max` (with up to `decimals` places), or both; "default" leaves the package's own. */
 export interface LaunchOption {
   key: string
   group: "display" | "advanced" | "controller"
+  /** The words offered, in the package's case, without "default". */
   choices: string[]
   min: number | null
   max: number | null
-  decimal: boolean
+  decimals: number
+  /** The number's unit ("MB"), as the package names it. */
+  unit: string | null
+  /** The listed value "default" behaves as, where the package says. */
+  default_is: string | null
   value: string
   /** The value the running game started with; null when it does not run. */
   started: string | null

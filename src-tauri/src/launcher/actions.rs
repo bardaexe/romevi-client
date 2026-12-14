@@ -2419,9 +2419,6 @@ impl App {
             return None;
         }
         let path = crate::larp_settings::package_file(&channel_package(&p.repo)?);
-        if self.package_features(&p.repo).is_some() {
-            frame_rate_once(&p.repo, &path);
-        }
         if pc_settings_marker(&p.repo).exists() {
             return None;
         }
@@ -2447,11 +2444,7 @@ impl App {
     /// larp's game settings for a project, as the Graphics tab shows them.
     fn larp_settings(&self, repo: &str) -> Result<crate::larp_settings::View, String> {
         let path = self.larp_settings_file(repo)?;
-        let features = self.package_features(repo);
-        if features.is_some() {
-            frame_rate_once(repo, &path);
-        }
-        let live = features.is_some_and(|f| f.settings_live);
+        let live = self.package_features(repo).is_some_and(|f| f.settings_live);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => Some(text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -3468,33 +3461,6 @@ fn settings_view(
         Some(status) => view.with_status(&status),
         None => view,
     }
-}
-
-/// Once for a channel build whose package has `bin\features.json`: its runtime takes the frame
-/// rate from the settings file, where the package's `launch.ps1` set 60 before, so a file still
-/// at `default` gets `frame_rate = 60`, which keeps the rate it had. Nothing happens before the
-/// game wrote the file; a file whose frame rate was chosen keeps it.
-fn frame_rate_once(repo: &str, settings: &Path) {
-    let marker = frame_rate_marker(repo);
-    if marker.exists() {
-        return;
-    }
-    let Ok(text) = std::fs::read_to_string(settings) else {
-        return;
-    };
-    if crate::larp_settings::current(&text, "frame_rate")
-        .eq_ignore_ascii_case(crate::larp_settings::DEFAULT)
-    {
-        if let Ok(changed) = crate::larp_settings::change(&text, "frame_rate", "60", true) {
-            if crate::larp_settings::write(settings, &changed).is_err() {
-                return;
-            }
-        }
-    }
-    if let Some(dir) = marker.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(marker, "");
 }
 
 /// A change of a project's game settings while its game runs: refused unless its runtime

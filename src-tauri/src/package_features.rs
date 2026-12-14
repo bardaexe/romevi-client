@@ -2,25 +2,36 @@
 //! the package's own scripts.
 //!
 //! ```json
-//! { "settings_live": true, "bindings_live": true, "perf_overlay": ["off","simple","advanced"],
-//!   "menu_keys": false, "prepare_shaders": true,
-//!   "options": { "resolution": ["auto","3840x2160"], "vsync": ["off","on"], "mip_bias": [] } }
+//! { "format": 1, "settings_live": true, "status_file": "preferences/7952987A/settings.status.json",
+//!   "frame_rate_in_settings": true, "perf_overlay": ["off", "simple", "advanced"],
+//!   "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
+//!   "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "bin/runtimes.json",
+//!   "options": {
+//!     "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
+//!     "mip_bias": { "values": ["default", "auto", "auto-soft", "off"], "default_is": "auto",
+//!                   "number": { "min": -4, "max": 4, "decimals": 2 } },
+//!     "stream_budget": { "values": ["default"], "number": { "min": 1, "max": 9999999, "unit": "MB" } },
+//!     "overlay_theme": { "values": ["default"], "theme": { "presets": ["ember", "zinc"] } } } }
 //! ```
 //!
 //! - `settings_live`: the runtime watches its `settings.ini` and applies a change while it runs,
-//!   so the launcher may change the file then (larp_settings.rs).
+//!   so the launcher may change the file then (larp_settings.rs); `status_file` is where it says
+//!   what it runs with.
+//! - `frame_rate_in_settings`: the frame-rate cap is `settings.ini`'s `frame_rate` (the package's
+//!   `launch.ps1` moved it there once); `options.ini` no longer sets it.
 //! - `bindings_live`: the same for `bindings.ini` (mnk_bindings.rs).
 //! - `perf_overlay`: the performance overlay's modes (`perf_overlay` in `settings.ini`).
 //! - `menu_keys`: the runtime still opens its own menus over the game.
-//! - `prepare_shaders`: the package has `bin\prepare-shaders.ps1`.
-//! - `options`: the keys its `launch.ps1` reads from `options.ini`, each with its values; an
-//!   empty list, or one that is not a list of values, leaves them to the launcher's own table
-//!   (launch_options.rs: numbers).
+//! - `prepare_shaders`: the package prepares its shaders without starting the game, through
+//!   `prepare_shaders_script`. `runtimes`: the list of its runtime files (client_runtimes.rs).
+//! - `options`: exactly the keys its `launch.ps1` reads from `options.ini` (it stops a launch on
+//!   any other), each with its `values` (the first is `default`), what `default` behaves as
+//!   (`default_is`), a `number` range it also takes, and a `theme`'s presets. An older form, a
+//!   plain list of values per key, is read too.
 //!
 //! No file (a package made before it): the launcher behaves as it did, refusing changes while
 //! the game runs and writing no `options.ini` key, which an older `launch.ps1` would refuse.
 
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -36,27 +47,62 @@ const MOST: u64 = 1 << 20;
 pub(crate) struct Features {
     pub settings_live: bool,
     pub bindings_live: bool,
+    pub frame_rate_in_settings: bool,
     pub perf_overlay: Vec<String>,
     pub menu_keys: bool,
     pub prepare_shaders: bool,
-    /// `options.ini`'s keys, each with the values `launch.ps1` takes (empty: see the module).
-    pub options: BTreeMap<String, Vec<String>>,
+    /// Paths in the package, `/`-separated and checked to stay inside it.
+    pub status_file: Option<String>,
+    pub prepare_shaders_script: Option<String>,
+    pub runtimes: Option<String>,
+    /// `options.ini`'s keys (lower case), each with what `launch.ps1` takes for it.
+    pub options: BTreeMap<String, OptionSpec>,
 }
 
-#[derive(Deserialize)]
-struct Raw {
-    #[serde(default)]
-    settings_live: Option<Value>,
-    #[serde(default)]
-    bindings_live: Option<Value>,
-    #[serde(default)]
-    perf_overlay: Option<Value>,
-    #[serde(default)]
-    menu_keys: Option<Value>,
-    #[serde(default)]
-    prepare_shaders: Option<Value>,
-    #[serde(default)]
-    options: Option<Value>,
+/// What `launch.ps1` takes for one `options.ini` key.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct OptionSpec {
+    /// The listed values, in the listed case, without `default` (which every key takes).
+    pub values: Vec<String>,
+    /// The listed value `default` behaves as.
+    pub default_is: Option<String>,
+    /// A number it also takes.
+    pub number: Option<NumberSpec>,
+    /// A colour theme's presets.
+    pub presets: Vec<String>,
+}
+
+/// A number range an option takes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct NumberSpec {
+    pub min: f64,
+    pub max: f64,
+    /// Decimal places; 0 is a whole number.
+    pub decimals: u32,
+    pub unit: Option<String>,
+}
+
+impl Features {
+    /// The package's file at a relative path it names, else at `fallback`.
+    pub(crate) fn file(&self, package: &Path, named: Option<&String>, fallback: &str) -> PathBuf {
+        let relative = named
+            .map(String::as_str)
+            .filter(|p| inside(p))
+            .unwrap_or(fallback);
+        relative
+            .split('/')
+            .fold(package.to_path_buf(), |path, part| path.join(part))
+    }
+}
+
+/// A relative path that stays inside the package: no root, no drive, no `..`.
+fn inside(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with(['/', '\\'])
+        && !path.contains(':')
+        && path
+            .split(['/', '\\'])
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// A value that is true, or a non-empty list or text: the file's way of saying yes.
@@ -70,9 +116,9 @@ fn yes(value: Option<&Value>) -> bool {
 }
 
 /// A list of values as text (numbers written as the file has them); anything else is empty.
-fn values(value: &Value) -> Vec<String> {
+fn values(value: Option<&Value>) -> Vec<String> {
     match value {
-        Value::Array(items) => items
+        Some(Value::Array(items)) => items
             .iter()
             .filter_map(|item| match item {
                 Value::String(s) => Some(s.trim().to_owned()),
@@ -86,37 +132,92 @@ fn values(value: &Value) -> Vec<String> {
     }
 }
 
-/// The file's text read; None when it is not a JSON object.
-pub(crate) fn parse(text: &str) -> Option<Features> {
-    let value: Value = serde_json::from_str(text.trim_start_matches('\u{FEFF}')).ok()?;
-    if !value.is_object() {
-        return None;
+/// Text, trimmed, when the value is a non-empty string.
+fn text(value: Option<&Value>) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// One option's entry: an object as built, or an older plain list of values.
+fn spec(value: &Value) -> OptionSpec {
+    let listed = |v: Option<&Value>| -> Vec<String> {
+        values(v)
+            .into_iter()
+            .filter(|v| !v.eq_ignore_ascii_case("default"))
+            .collect()
+    };
+    let Value::Object(map) = value else {
+        return OptionSpec {
+            values: listed(Some(value)),
+            ..OptionSpec::default()
+        };
+    };
+    let number = map.get("number").and_then(Value::as_object).and_then(|n| {
+        let min = n.get("min")?.as_f64()?;
+        let max = n.get("max")?.as_f64()?;
+        (min.is_finite() && max.is_finite() && min <= max).then(|| NumberSpec {
+            min,
+            max,
+            decimals: n
+                .get("decimals")
+                .and_then(Value::as_u64)
+                .map_or(0, |d| d.min(6) as u32),
+            unit: text(n.get("unit")),
+        })
+    });
+    let words = listed(map.get("values"));
+    let default_is = text(map.get("default_is"))
+        .and_then(|d| words.iter().find(|v| v.eq_ignore_ascii_case(&d)).cloned());
+    let presets = map
+        .get("theme")
+        .and_then(Value::as_object)
+        .map(|theme| values(theme.get("presets")))
+        .unwrap_or_default();
+    OptionSpec {
+        values: words,
+        default_is,
+        number,
+        presets,
     }
-    let raw: Raw = serde_json::from_value(value).ok()?;
-    let options = match &raw.options {
+}
+
+/// The file's text read; None when it is not a JSON object.
+pub(crate) fn parse(text_in: &str) -> Option<Features> {
+    let value: Value = serde_json::from_str(text_in.trim_start_matches('\u{FEFF}')).ok()?;
+    let Value::Object(raw) = value else {
+        return None;
+    };
+    let options = match raw.get("options") {
         Some(Value::Object(map)) => map
             .iter()
             .filter(|(key, _)| safe_key(key))
-            .map(|(key, value)| (key.to_ascii_lowercase(), values(value)))
+            .map(|(key, value)| (key.to_ascii_lowercase(), spec(value)))
             .collect(),
         Some(Value::Array(keys)) => keys
             .iter()
             .filter_map(Value::as_str)
             .filter(|key| safe_key(key))
-            .map(|key| (key.to_ascii_lowercase(), Vec::new()))
+            .map(|key| (key.to_ascii_lowercase(), OptionSpec::default()))
             .collect(),
         _ => BTreeMap::new(),
     };
+    let path = |key: &str| text(raw.get(key)).filter(|p| inside(p));
     Some(Features {
-        settings_live: yes(raw.settings_live.as_ref()),
-        bindings_live: yes(raw.bindings_live.as_ref()),
-        perf_overlay: raw.perf_overlay.as_ref().map(values).unwrap_or_default(),
-        menu_keys: yes(raw.menu_keys.as_ref()),
-        prepare_shaders: yes(raw.prepare_shaders.as_ref()),
+        settings_live: yes(raw.get("settings_live")),
+        bindings_live: yes(raw.get("bindings_live")),
+        frame_rate_in_settings: yes(raw.get("frame_rate_in_settings")),
+        perf_overlay: values(raw.get("perf_overlay")),
+        menu_keys: yes(raw.get("menu_keys")),
+        prepare_shaders: yes(raw.get("prepare_shaders")),
+        status_file: path("status_file"),
+        prepare_shaders_script: path("prepare_shaders_script"),
+        runtimes: path("runtimes"),
         options,
     })
 }
-
 /// A key `options.ini` may hold: letters, digits and `_`, as `launch.ps1` reads them.
 fn safe_key(key: &str) -> bool {
     !key.is_empty()
@@ -144,21 +245,69 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_plans_file_reads_as_written() {
+    fn the_packages_file_reads_as_built() {
         let f = parse(
-            r#"{ "settings_live": true, "bindings_live": true, "perf_overlay": ["off","simple","advanced"],
-                 "menu_keys": false, "prepare_shaders": true,
-                 "options": { "resolution": ["auto","3840x2160"], "vsync": ["off","on"],
-                              "mip_bias": [], "rendering_threads": [5, 6, 7, 8], "card_budget": {"min": 1} } }"#,
+            r#"{ "format": 1, "settings_live": true, "status_file": "preferences/7952987A/settings.status.json",
+                 "frame_rate_in_settings": true, "perf_overlay": ["off","simple","advanced"],
+                 "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
+                 "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "../outside.json",
+                 "options": {
+                   "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
+                   "game_language": { "values": ["default", "auto", "en-US"], "default_is": "auto" },
+                   "mip_bias": { "values": ["default","auto","auto-soft","off"], "default_is": "auto",
+                                 "number": { "min": -4, "max": 4, "decimals": 2 } },
+                   "stream_budget": { "values": ["default"], "number": { "min": 1, "max": 9999999, "unit": "MB" } },
+                   "overlay_theme": { "values": ["default"], "theme": { "presets": ["ember", "zinc"], "colours": ["bg"] } },
+                   "a=b": { "values": ["x"] } } }"#,
         )
         .unwrap();
-        assert!(f.settings_live && f.bindings_live && f.prepare_shaders && !f.menu_keys);
+        assert!(
+            f.settings_live
+                && f.bindings_live
+                && f.prepare_shaders
+                && f.frame_rate_in_settings
+                && !f.menu_keys
+        );
         assert_eq!(f.perf_overlay, ["off", "simple", "advanced"]);
-        assert_eq!(f.options["resolution"], ["auto", "3840x2160"]);
-        assert_eq!(f.options["rendering_threads"], ["5", "6", "7", "8"]);
-        // Listed, values left to the launcher.
-        assert!(f.options["mip_bias"].is_empty());
-        assert!(f.options["card_budget"].is_empty());
+        assert_eq!(
+            f.prepare_shaders_script.as_deref(),
+            Some("bin/prepare-shaders.ps1")
+        );
+        // A path out of the package is not taken.
+        assert_eq!(f.runtimes, None);
+        assert_eq!(
+            f.file(Path::new("pkg"), f.runtimes.as_ref(), "bin/runtimes.json"),
+            Path::new("pkg").join("bin").join("runtimes.json")
+        );
+        assert_eq!(
+            f.options.keys().collect::<Vec<_>>(),
+            [
+                "game_language",
+                "mip_bias",
+                "overlay_theme",
+                "stream_budget",
+                "vsync"
+            ]
+        );
+        assert_eq!(f.options["vsync"].values, ["off", "on"]);
+        assert_eq!(f.options["vsync"].default_is.as_deref(), Some("off"));
+        assert_eq!(f.options["game_language"].values, ["auto", "en-US"]);
+        let mip = &f.options["mip_bias"];
+        assert_eq!(mip.values, ["auto", "auto-soft", "off"]);
+        let n = mip.number.as_ref().unwrap();
+        assert_eq!((n.min, n.max, n.decimals), (-4.0, 4.0, 2));
+        let budget = f.options["stream_budget"].number.as_ref().unwrap();
+        assert_eq!((budget.decimals, budget.unit.as_deref()), (0, Some("MB")));
+        assert!(f.options["stream_budget"].values.is_empty());
+        assert_eq!(f.options["overlay_theme"].presets, ["ember", "zinc"]);
+    }
+
+    #[test]
+    fn the_older_list_form_reads_too() {
+        let f = parse(r#"{ "options": { "resolution": ["auto","3840x2160"], "rendering_threads": [5, 6], "mip_bias": [] } }"#).unwrap();
+        assert_eq!(f.options["resolution"].values, ["auto", "3840x2160"]);
+        assert_eq!(f.options["rendering_threads"].values, ["5", "6"]);
+        assert!(f.options["mip_bias"].values.is_empty());
     }
 
     #[test]
@@ -175,7 +324,7 @@ mod tests {
         assert_eq!(read(&dir), Some(Features::default()));
         std::fs::write(
             path(&dir),
-            r#"{"settings_live": 1, "options": ["vsync", "a=b"]}"#,
+            "{\r\n\"settings_live\": 1, \"options\": [\"vsync\", \"a=b\"]}",
         )
         .unwrap();
         let f = read(&dir).unwrap();

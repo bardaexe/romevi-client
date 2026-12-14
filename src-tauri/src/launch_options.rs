@@ -9,6 +9,7 @@
 //! table's range. A package without that file gets no key at all. Default removes the key's
 //! line, so `launch.ps1` keeps its own default. Every other line stays as it was.
 
+use crate::package_features::{Features, NumberSpec, OptionSpec};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -32,15 +33,14 @@ pub(crate) enum Group {
     Controller,
 }
 
-/// The values an option takes.
+/// The values an option takes where the package's `features.json` does not say (an older form
+/// of the file): the package's own `values` and `number` always win.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
-    /// One of these (the package's own list wins where it gives one).
+    /// One of these, in the case `launch.ps1` lists them.
     Choice(&'static [&'static str]),
-    /// A whole number in this range.
-    Whole { min: u64, max: u64 },
-    /// A number with a decimal part, in this range.
-    Decimal { min: f64, max: f64 },
+    /// A number in this range with this many decimal places (0: whole).
+    Number { min: f64, max: f64, decimals: u32 },
 }
 
 /// One option `launch.ps1` may read.
@@ -56,14 +56,22 @@ const fn option(key: &'static str, group: Group, kind: Kind) -> LaunchOption {
     LaunchOption { key, group, kind }
 }
 
-/// Every option the launcher knows, in the order the window shows them in their group. A key
-/// the package lists that is not here is not offered.
+const fn whole(min: f64, max: f64) -> Kind {
+    Kind::Number {
+        min,
+        max,
+        decimals: 0,
+    }
+}
+
+/// Every option the window offers, in the order it shows them. A key the package lists that is
+/// not here (`intro`, which the build's Skip intro row covers; `overlay_theme`, the launcher's
+/// own) is not offered.
 pub(crate) const OPTIONS: &[LaunchOption] = &[
     option(
         "resolution",
         Group::Display,
         Kind::Choice(&[
-            "auto",
             "3840x2400",
             "3840x2160",
             "2560x1600",
@@ -84,14 +92,14 @@ pub(crate) const OPTIONS: &[LaunchOption] = &[
         "game_language",
         Group::Advanced,
         Kind::Choice(&[
-            "auto", "en-us", "fr-fr", "de-de", "it-it", "es-es", "es-mx", "pt-br", "pt-pt",
-            "ru-ru", "pl-pl", "ko-kr", "zh-cn", "zh-tw",
+            "auto", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "es-MX", "pt-BR", "pt-PT",
+            "ru-RU", "pl-PL", "ko-KR", "zh-CN", "zh-TW",
         ]),
     ),
     option(
         "dlss_preset",
         Group::Advanced,
-        Kind::Choice(&["m", "l", "k", "j", "e", "d", "c", "b", "a"]),
+        Kind::Choice(&["M", "L", "K", "J", "E", "D", "C", "B", "A"]),
     ),
     option("async_compute", Group::Advanced, Kind::Choice(SWITCH)),
     option("lazy_pipelines", Group::Advanced, Kind::Choice(SWITCH)),
@@ -103,40 +111,16 @@ pub(crate) const OPTIONS: &[LaunchOption] = &[
     option(
         "mip_bias",
         Group::Advanced,
-        Kind::Decimal {
+        Kind::Number {
             min: -4.0,
             max: 4.0,
+            decimals: 2,
         },
     ),
-    option(
-        "stream_budget",
-        Group::Advanced,
-        Kind::Whole {
-            min: 1,
-            max: 9_999_999,
-        },
-    ),
-    option(
-        "card_budget",
-        Group::Advanced,
-        Kind::Whole {
-            min: 1,
-            max: 9_999_999,
-        },
-    ),
-    option(
-        "texture_cache_mb",
-        Group::Advanced,
-        Kind::Whole {
-            min: 1,
-            max: 9_999_999,
-        },
-    ),
-    option(
-        "dstorage_cache_gb",
-        Group::Advanced,
-        Kind::Whole { min: 0, max: 4096 },
-    ),
+    option("stream_budget", Group::Advanced, whole(1.0, 9_999_999.0)),
+    option("card_budget", Group::Advanced, whole(1.0, 9_999_999.0)),
+    option("texture_cache_mb", Group::Advanced, whole(1.0, 9_999_999.0)),
+    option("dstorage_cache_gb", Group::Advanced, whole(0.0, 9999.0)),
     option("gpu_crash_details", Group::Advanced, Kind::Choice(SWITCH)),
     option(
         "ds_input",
@@ -152,7 +136,7 @@ pub(crate) const OPTIONS: &[LaunchOption] = &[
     option(
         "ds_lightbar",
         Group::Controller,
-        Kind::Choice(&["dynamic", "off", "blue", "red", "amber", "magenta"]),
+        Kind::Choice(&["dynamic", "off", "blue", "red", "amber", "magenta", "white"]),
     ),
     option("ds_haptics", Group::Controller, Kind::Choice(SWITCH)),
 ];
@@ -162,7 +146,7 @@ pub(crate) fn option_of(key: &str) -> Option<&'static LaunchOption> {
     OPTIONS.iter().find(|o| o.key.eq_ignore_ascii_case(key))
 }
 
-/// A line's key and value as `launch.ps1` reads them: comments cut, both trimmed, lower case.
+/// A line's key (lower case) and value as `launch.ps1` reads them: comments cut, both trimmed.
 fn entry(line: &str) -> Option<(String, String)> {
     let t = line.trim_start_matches('\u{FEFF}');
     let t = t.split([';', '#']).next().unwrap_or("").trim();
@@ -170,13 +154,10 @@ fn entry(line: &str) -> Option<(String, String)> {
         return None;
     }
     let (key, value) = t.split_once('=')?;
-    Some((
-        key.trim().to_ascii_lowercase(),
-        value.trim().to_ascii_lowercase(),
-    ))
+    Some((key.trim().to_ascii_lowercase(), value.trim().to_owned()))
 }
 
-/// The value the file gives a key (its last line), else [`DEFAULT`].
+/// The value the file gives a key (its last line), as written, else [`DEFAULT`].
 pub(crate) fn current(text: &str, key: &str) -> String {
     let key = key.to_ascii_lowercase();
     text.lines()
@@ -224,67 +205,86 @@ pub(crate) fn set(text: &str, key: &str, value: &str) -> String {
 /// Why a change is refused.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
-    /// The package does not list the key (or has no `features.json`), or the launcher does not
-    /// know it.
+    /// The package does not list the key (or has no `features.json`), or the window does not
+    /// offer it.
     NotOffered,
     UnknownValue,
 }
 
-/// The values a choice option offers for a package: its own list (without `default`) where it
-/// gives one, else the table's.
-fn choices(o: &LaunchOption, listed: &[String]) -> Vec<String> {
-    let Kind::Choice(table) = o.kind else {
-        return Vec::new();
+/// What an option takes in a package: its words and its number range.
+struct Takes {
+    choices: Vec<String>,
+    number: Option<NumberSpec>,
+}
+
+/// The package's own values and number where it gives them, else the table's.
+fn takes(o: &LaunchOption, spec: &OptionSpec) -> Takes {
+    let (table_choices, table_number) = match o.kind {
+        Kind::Choice(values) => (values.iter().map(|v| (*v).to_owned()).collect(), None),
+        Kind::Number { min, max, decimals } => (
+            Vec::new(),
+            Some(NumberSpec {
+                min,
+                max,
+                decimals,
+                unit: None,
+            }),
+        ),
     };
-    let own: Vec<String> = listed
-        .iter()
-        .map(|v| v.trim().to_ascii_lowercase())
-        .filter(|v| !v.is_empty() && v != DEFAULT)
-        .collect();
-    if own.is_empty() {
-        table.iter().map(|v| (*v).to_owned()).collect()
-    } else {
-        own
+    let listed = !spec.values.is_empty() || spec.number.is_some();
+    Takes {
+        choices: if listed {
+            spec.values.clone()
+        } else {
+            table_choices
+        },
+        number: if listed {
+            spec.number.clone()
+        } else {
+            table_number
+        },
     }
 }
 
-/// A value checked against an option's values; the value as written (lower case, numbers
-/// tidied), or None.
-fn checked(o: &LaunchOption, listed: &[String], value: &str) -> Option<String> {
-    let value = value.trim().to_ascii_lowercase();
-    if value == DEFAULT || value.is_empty() {
+/// A number written as `launch.ps1` takes it: within the range, at most `decimals` places.
+fn number(n: &NumberSpec, value: &str) -> Option<String> {
+    let parsed = value.parse::<f64>().ok().filter(|v| v.is_finite())?;
+    if parsed < n.min || parsed > n.max {
+        return None;
+    }
+    if n.decimals == 0 {
+        return (parsed.fract() == 0.0).then(|| format!("{}", parsed as i64));
+    }
+    let places = n.decimals as usize;
+    let text = format!("{parsed:.places$}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    Some(if text == "-0" { "0" } else { text }.to_owned())
+}
+
+/// A value checked against what an option takes: a listed word, in its listed case, or a
+/// number; None when it takes neither.
+fn checked(takes: &Takes, value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty() || value.eq_ignore_ascii_case(DEFAULT) {
         return Some(DEFAULT.to_owned());
     }
-    match o.kind {
-        Kind::Choice(_) => choices(o, listed).contains(&value).then_some(value),
-        Kind::Whole { min, max } => value
-            .parse::<u64>()
-            .ok()
-            .filter(|n| (min..=max).contains(n))
-            .map(|n| n.to_string()),
-        Kind::Decimal { min, max } => value
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite() && (min..=max).contains(n))
-            .map(|n| {
-                let text = format!("{n:.3}");
-                text.trim_end_matches('0').trim_end_matches('.').to_owned()
-            })
-            .map(|t| if t == "-0" { "0".to_owned() } else { t }),
+    if let Some(word) = takes.choices.iter().find(|c| c.eq_ignore_ascii_case(value)) {
+        return Some(word.clone());
     }
+    takes.number.as_ref().and_then(|n| number(n, value))
 }
 
 /// `text` with one option changed, after checking it against what the package lists.
 pub(crate) fn change(
     text: &str,
-    features: Option<&crate::package_features::Features>,
+    features: Option<&Features>,
     key: &str,
     value: &str,
 ) -> Result<String, Refused> {
     let features = features.ok_or(Refused::NotOffered)?;
     let o = option_of(key).ok_or(Refused::NotOffered)?;
-    let listed = features.options.get(o.key).ok_or(Refused::NotOffered)?;
-    let value = checked(o, listed, value).ok_or(Refused::UnknownValue)?;
+    let spec = features.options.get(o.key).ok_or(Refused::NotOffered)?;
+    let value = checked(&takes(o, spec), value).ok_or(Refused::UnknownValue)?;
     Ok(set(text, o.key, &value))
 }
 
@@ -293,13 +293,16 @@ pub(crate) fn change(
 pub(crate) struct OptionView {
     pub key: &'static str,
     pub group: Group,
-    /// The values offered, without `default`; empty for a number.
+    /// The words offered, without `default`, in the package's case.
     pub choices: Vec<String>,
-    /// For a number: its range, and whether it takes a decimal part.
+    /// A number it also takes: its range, decimal places and unit.
     pub min: Option<f64>,
     pub max: Option<f64>,
-    pub decimal: bool,
-    /// The file's value, `default` when it has none.
+    pub decimals: u32,
+    pub unit: Option<String>,
+    /// The listed value `default` behaves as, where the package says.
+    pub default_is: Option<String>,
+    /// The file's value (a listed word in its listed case), `default` when it has none.
     pub value: String,
     /// The value the running game started with; None when it does not run.
     pub started: Option<String>,
@@ -309,7 +312,7 @@ pub(crate) struct OptionView {
 /// file as it was when the running game started (None when it does not run).
 pub(crate) fn view(
     text: &str,
-    features: Option<&crate::package_features::Features>,
+    features: Option<&Features>,
     started: Option<&str>,
 ) -> Vec<OptionView> {
     let Some(features) = features else {
@@ -318,21 +321,27 @@ pub(crate) fn view(
     OPTIONS
         .iter()
         .filter_map(|o| {
-            let listed = features.options.get(o.key)?;
-            let (min, max, decimal) = match o.kind {
-                Kind::Choice(_) => (None, None, false),
-                Kind::Whole { min, max } => (Some(min as f64), Some(max as f64), false),
-                Kind::Decimal { min, max } => (Some(min), Some(max), true),
+            let spec = features.options.get(o.key)?;
+            let takes = takes(o, spec);
+            let shown = |value: String| {
+                takes
+                    .choices
+                    .iter()
+                    .find(|c| c.eq_ignore_ascii_case(&value))
+                    .cloned()
+                    .unwrap_or(value)
             };
             Some(OptionView {
                 key: o.key,
                 group: o.group,
-                choices: choices(o, listed),
-                min,
-                max,
-                decimal,
-                value: current(text, o.key),
-                started: started.map(|s| current(s, o.key)),
+                min: takes.number.as_ref().map(|n| n.min),
+                max: takes.number.as_ref().map(|n| n.max),
+                decimals: takes.number.as_ref().map_or(0, |n| n.decimals),
+                unit: takes.number.as_ref().and_then(|n| n.unit.clone()),
+                default_is: spec.default_is.clone(),
+                value: shown(current(text, o.key)),
+                started: started.map(|s| shown(current(s, o.key))),
+                choices: takes.choices,
             })
         })
         .collect()
@@ -344,59 +353,67 @@ pub(crate) fn started_file(state: &Path) -> PathBuf {
 }
 
 /// The overlays' colours (`overlay_theme`): not a choice of the player's, but the launcher's own
-/// neutral dark look, where the package lists a preset for it. None: the package takes none.
-pub(crate) fn overlay_theme(features: &crate::package_features::Features) -> Option<&'static str> {
-    let listed = features.options.get("overlay_theme")?;
+/// neutral dark look (`preset=<name>`), where the package offers such a preset. None: the
+/// package takes none.
+pub(crate) fn overlay_theme(features: &Features) -> Option<String> {
+    let spec = features.options.get("overlay_theme")?;
+    let offered = if spec.presets.is_empty() {
+        &spec.values
+    } else {
+        &spec.presets
+    };
     ["zinc", "ink"]
         .into_iter()
-        .find(|preset| listed.iter().any(|v| v.eq_ignore_ascii_case(preset)))
+        .find(|preset| offered.iter().any(|v| v.eq_ignore_ascii_case(preset)))
+        .map(|preset| format!("preset={preset}"))
 }
 
 /// `text` with the launcher's own keys set for a start (the overlay theme), when the package
-/// takes them.
-pub(crate) fn for_start(
-    text: &str,
-    features: Option<&crate::package_features::Features>,
-) -> String {
+/// takes them. A theme the player wrote in the file by hand is kept.
+pub(crate) fn for_start(text: &str, features: Option<&Features>) -> String {
     match features.and_then(overlay_theme) {
-        Some(theme) if current(text, "overlay_theme") != theme => set(text, "overlay_theme", theme),
+        Some(theme) if current(text, "overlay_theme") == DEFAULT => {
+            set(text, "overlay_theme", &theme)
+        }
         _ => text.to_owned(),
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::package_features::Features;
 
-    fn features(keys: &[(&str, &[&str])]) -> Features {
-        Features {
-            settings_live: true,
-            options: keys
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), v.iter().map(|s| (*s).to_owned()).collect()))
-                .collect(),
-            ..Features::default()
-        }
+    /// The package's file as built (the real one lists every key).
+    const FEATURES: &str = r#"{ "settings_live": true, "options": {
+        "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
+        "resolution": { "values": ["default", "1920x1080", "1280x720"] },
+        "game_language": { "values": ["default", "auto", "en-US", "fr-FR"], "default_is": "auto" },
+        "intro": { "values": ["default", "skip", "play"], "default_is": "skip" },
+        "mip_bias": { "values": ["default", "auto", "auto-soft", "off"], "default_is": "auto",
+                      "number": { "min": -4, "max": 4, "decimals": 2 } },
+        "stream_budget": { "values": ["default"], "number": { "min": 1, "max": 9999999, "unit": "MB" } },
+        "card_budget": { "values": ["default"], "number": { "min": 1, "max": 9999999, "unit": "MB" } },
+        "overlay_theme": { "values": ["default"], "theme": { "presets": ["ember", "zinc", "ink"] } } } }"#;
+
+    fn features() -> Features {
+        crate::package_features::parse(FEATURES).unwrap()
     }
 
     const TEXT: &str = "; mine\r\nstream_budget = 2000 ; MB\r\nvsync = on\r\n";
 
     #[test]
     fn only_listed_keys_and_values_are_written() {
-        let f = features(&[
-            ("vsync", &["off", "on"]),
-            ("stream_budget", &[]),
-            ("mip_bias", &[]),
-            ("resolution", &["auto", "1920x1080"]),
-        ]);
-        // A key the package does not list, one the launcher does not know.
+        let f = features();
+        // A key the package does not list, one the window does not offer.
         assert_eq!(
             change(TEXT, Some(&f), "ultrawide", "on"),
             Err(Refused::NotOffered)
         );
         assert_eq!(
             change(TEXT, Some(&f), "frame_rate", "30"),
+            Err(Refused::NotOffered)
+        );
+        assert_eq!(
+            change(TEXT, Some(&f), "intro", "play"),
             Err(Refused::NotOffered)
         );
         // The package's own list wins over the table.
@@ -406,7 +423,10 @@ mod tests {
         );
         let changed = change(TEXT, Some(&f), "resolution", "1920X1080").unwrap();
         assert!(changed.ends_with("vsync = on\r\nresolution = 1920x1080\r\n"));
-        // Numbers in range only, tidied.
+        // Words go back in the listed case.
+        let changed = change(TEXT, Some(&f), "game_language", "fr-fr").unwrap();
+        assert_eq!(current(&changed, "game_language"), "fr-FR");
+        // Numbers in range only, whole where the package says so.
         assert_eq!(
             change(TEXT, Some(&f), "stream_budget", "0"),
             Err(Refused::UnknownValue)
@@ -415,10 +435,17 @@ mod tests {
             change(TEXT, Some(&f), "stream_budget", "lots"),
             Err(Refused::UnknownValue)
         );
+        assert_eq!(
+            change(TEXT, Some(&f), "stream_budget", "2.5"),
+            Err(Refused::UnknownValue)
+        );
         let changed = change(TEXT, Some(&f), "stream_budget", "3000").unwrap();
         assert_eq!(changed, TEXT.replace("2000 ; MB", "3000"));
-        let changed = change(TEXT, Some(&f), "mip_bias", "-0.50").unwrap();
+        // A word or a number, with at most its decimal places.
+        let changed = change(TEXT, Some(&f), "mip_bias", "-0.504").unwrap();
         assert_eq!(current(&changed, "mip_bias"), "-0.5");
+        let changed = change(TEXT, Some(&f), "mip_bias", "AUTO-SOFT").unwrap();
+        assert_eq!(current(&changed, "mip_bias"), "auto-soft");
         assert_eq!(
             change(TEXT, Some(&f), "mip_bias", "9"),
             Err(Refused::UnknownValue)
@@ -429,11 +456,12 @@ mod tests {
     fn an_old_package_gets_no_key() {
         assert_eq!(change("", None, "vsync", "on"), Err(Refused::NotOffered));
         assert!(view(TEXT, None, None).is_empty());
+        assert_eq!(for_start(TEXT, None), TEXT);
     }
 
     #[test]
     fn default_removes_the_line_and_every_other_byte_stays() {
-        let f = features(&[("vsync", &[]), ("stream_budget", &[])]);
+        let f = features();
         let changed = change(TEXT, Some(&f), "vsync", "default").unwrap();
         assert_eq!(changed, "; mine\r\nstream_budget = 2000 ; MB\r\n");
         assert_eq!(current(&changed, "vsync"), DEFAULT);
@@ -447,56 +475,82 @@ mod tests {
 
     #[test]
     fn the_view_lists_what_the_package_offers_with_what_the_game_started_with() {
-        let f = features(&[
-            ("vsync", &[]),
-            ("card_budget", &[]),
-            ("unknown_key", &["a"]),
-        ]);
-        let v = view(TEXT, Some(&f), Some("vsync = off\n"));
+        let f = features();
+        let v = view(
+            "vsync = ON\ngame_language = en-us\n",
+            Some(&f),
+            Some("vsync = off\n"),
+        );
         let keys: Vec<&str> = v.iter().map(|o| o.key).collect();
-        assert_eq!(keys, ["vsync", "card_budget"]);
-        assert_eq!(v[0].choices, ["off", "on"]);
-        assert_eq!(v[0].value, "on");
-        assert_eq!(v[0].started.as_deref(), Some("off"));
-        assert_eq!(v[1].value, DEFAULT);
-        assert_eq!(v[1].min, Some(1.0));
-        assert!(!v[1].decimal);
+        assert_eq!(
+            keys,
+            [
+                "resolution",
+                "vsync",
+                "game_language",
+                "mip_bias",
+                "stream_budget",
+                "card_budget"
+            ]
+        );
+        let vsync = &v[1];
+        assert_eq!(vsync.choices, ["off", "on"]);
+        assert_eq!(
+            (vsync.value.as_str(), vsync.started.as_deref()),
+            ("on", Some("off"))
+        );
+        assert_eq!(vsync.default_is.as_deref(), Some("off"));
+        assert_eq!(v[2].value, "en-US");
+        let mip = &v[3];
+        assert_eq!(mip.choices, ["auto", "auto-soft", "off"]);
+        assert_eq!((mip.min, mip.max, mip.decimals), (Some(-4.0), Some(4.0), 2));
+        let card = &v[5];
+        assert!(card.choices.is_empty());
+        assert_eq!(
+            (card.value.as_str(), card.unit.as_deref()),
+            (DEFAULT, Some("MB"))
+        );
     }
 
     #[test]
     fn the_overlay_theme_is_the_launchers_where_the_package_takes_one() {
-        assert_eq!(for_start(TEXT, None), TEXT);
-        let none = features(&[("vsync", &[])]);
-        assert_eq!(for_start(TEXT, Some(&none)), TEXT);
-        let other = features(&[("overlay_theme", &["ember", "paper"])]);
-        assert_eq!(for_start(TEXT, Some(&other)), TEXT);
-        let f = features(&[("overlay_theme", &["ember", "zinc", "ink"])]);
+        let f = features();
         let text = for_start(TEXT, Some(&f));
-        assert_eq!(current(&text, "overlay_theme"), "zinc");
+        assert_eq!(current(&text, "overlay_theme"), "preset=zinc");
         assert_eq!(for_start(&text, Some(&f)), text);
+        // The player's own theme stays.
+        let own = "overlay_theme = preset=paper,accent=ff0000\n";
+        assert_eq!(for_start(own, Some(&f)), own);
+        let other = crate::package_features::parse(
+            r#"{"options":{"overlay_theme":{"theme":{"presets":["ember"]}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(for_start(TEXT, Some(&other)), TEXT);
         // Not a player's option.
         assert_eq!(
-            change(TEXT, Some(&f), "overlay_theme", "ink"),
+            change(TEXT, Some(&f), "overlay_theme", "preset=ink"),
             Err(Refused::NotOffered)
         );
     }
 
     #[test]
-    fn every_option_is_known_once() {
-        for (i, o) in OPTIONS.iter().enumerate() {
+    fn the_real_packages_file_offers_every_option() {
+        // The keys the package's launch.ps1 takes (the runtime's contract), each offered but
+        // `intro` and `overlay_theme`.
+        for o in OPTIONS {
             assert!(
-                OPTIONS[i + 1..].iter().all(|other| other.key != o.key),
+                o.key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+                "{}",
+                o.key
+            );
+            assert!(
+                OPTIONS.iter().filter(|other| other.key == o.key).count() == 1,
                 "{}",
                 o.key
             );
             if let Kind::Choice(values) = o.kind {
                 assert!(
                     !values.is_empty() && !values.contains(&DEFAULT),
-                    "{}",
-                    o.key
-                );
-                assert!(
-                    values.iter().all(|v| *v == v.to_ascii_lowercase()),
                     "{}",
                     o.key
                 );

@@ -539,6 +539,11 @@ impl View {
                 o.when = Some(when);
                 o.reason = s.reason.clone().or(o.reason.take());
             }
+            // Set for this run by a start variable, or a title whose settings the runtime
+            // cannot reach while it runs: the file's value waits for the next start.
+            if s.fixed.is_some() || status.live == Some(false) {
+                o.when = Some(When::Start);
+            }
             o.running = s.running.clone();
             o.status = s.status.clone();
             o.title = s.title.clone();
@@ -551,16 +556,23 @@ impl View {
 /// the runtime after each change it read (the status lines larp's menu showed, for the launcher).
 ///
 /// ```json
-/// { "pid": 1234, "rev": 7,
-///   "options": { "upscaler": { "running": "dlss", "when": "reset", "status": "DLSS 310.x", "title": "0" },
-///                "hdr": { "running": "off", "when": "start", "reason": "..." } } }
+/// { "format": 1, "pid": 1234, "rev": 7, "live": true,
+///   "options": { "upscaler": { "wanted": "dlss", "running": "dlss", "when": "reset", "status": "DLSS 310.x" },
+///                "hdr": { "wanted": "on", "running": "default", "when": "start", "reason": "..." },
+///                "frame_rate": { "wanted": "60", "running": "60", "when": "now", "fixed": "LARP_FRAME_RATE" } } }
 /// ```
+///
+/// `live`: the title's settings are reached while it runs (false: every change waits for the
+/// next start). `fixed`: a start variable sets the option for this run, and the file's value is
+/// kept for the next one.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Status {
     #[serde(default)]
     pub pid: Option<u32>,
     #[serde(default)]
     pub rev: Option<u64>,
+    #[serde(default)]
+    pub live: Option<bool>,
     #[serde(default)]
     pub options: BTreeMap<String, OptionStatus>,
 }
@@ -578,6 +590,10 @@ pub(crate) struct OptionStatus {
     pub title: Option<String>,
     #[serde(default, deserialize_with = "text")]
     pub reason: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub wanted: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub fixed: Option<String>,
 }
 
 /// A JSON string, number or bool as text; null or anything else as None.
@@ -1233,6 +1249,27 @@ manual_mip_bias = default\r\n";
         assert_eq!(gamma.when, Some(When::Now));
         assert_eq!(gamma.running.as_deref(), Some("15"));
         assert_eq!(parse_status("[1]"), None);
+        // The runtime's file as built: a value a start variable fixes for this run waits for
+        // the next start, and so does every change when the title's settings are not reached.
+        let built = parse_status(
+            r#"{"format":1,"pid":1234,"rev":7,"live":true,"options":{
+                 "gamma":{"wanted":"20","running":"15","when":"now","fixed":"LARP_GAMMA"},
+                 "upscaler":{"wanted":"dlss","running":"dlss","when":"reset"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(built.live, Some(true));
+        assert_eq!(built.options["gamma"].wanted.as_deref(), Some("20"));
+        let v = view(Some(VODKA_TEXT), true, true).with_status(&built);
+        let when = |key: &str| v.options.iter().find(|o| o.key == key).unwrap().when;
+        assert_eq!(when("gamma"), Some(When::Start));
+        assert_eq!(when("upscaler"), Some(When::Reset));
+        let unreached =
+            parse_status(r#"{"live":false,"options":{"upscaler":{"when":"reset"}}}"#).unwrap();
+        let v = view(Some(VODKA_TEXT), true, true).with_status(&unreached);
+        assert_eq!(
+            v.options.iter().find(|o| o.key == "upscaler").unwrap().when,
+            Some(When::Start)
+        );
         assert_eq!(
             status_file(Path::new(r"C:\p\preferences\7952987A\settings.ini")),
             Path::new(r"C:\p\preferences\7952987A\settings.status.json")

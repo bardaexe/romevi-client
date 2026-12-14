@@ -134,7 +134,7 @@ export default {
   launch: {
     auto: "Auto",
     console: { label: "Console profile", hint: "Series S uses less video memory; Series X shows more detail. Read when the game starts." },
-    resolution: { label: "Resolution", hint: "The size of the game's window and picture. Auto takes the screen's. Read when the game starts." },
+    resolution: { label: "Resolution", hint: "The size of the game's window and picture. Default takes the screen's. Read when the game starts." },
     ultrawide: { label: "Ultrawide", hint: "Fills a screen wider than 16:9 instead of adding bars at the sides." },
     vsync: { label: "VSync", hint: "Waits for the screen's refresh: no tearing, a little more input delay." },
     tearing: { label: "Allow tearing", hint: "Less input delay with VSync off. Turn it off if you see horizontal lines." },
@@ -145,7 +145,7 @@ export default {
     async_compute: { label: "Async compute", hint: "Can make the game smoother. Turn it off if your graphics driver crashes." },
     lazy_pipelines: { label: "Lazy pipeline compilation", hint: "Starts faster, but new places may stutter the first time." },
     rendering_threads: { label: "Rendering threads", hint: "Processor threads that build the frame's drawing work." },
-    mip_bias: { label: "Texture mip bias", hint: "Below 0 sharpens textures, but may shimmer. Empty is automatic." },
+    mip_bias: { label: "Texture mip bias", hint: "Auto follows the upscaler. A number below 0 sharpens textures, but may shimmer." },
     stream_budget: { label: "Stream budget", hint: "The memory, in MB, the game streams the world into. Empty is the game's own." },
     card_budget: { label: "Video memory limit", hint: "The video memory, in MB, the game may use. Empty is the card's own." },
     texture_cache_mb: { label: "Texture cache", hint: "Video memory, in MiB, kept for textures so they load less often. Empty is automatic." },
@@ -156,8 +156,10 @@ export default {
     ds_trigger_strength: { label: "Trigger strength", hint: "How hard the adaptive triggers push back." },
     ds_lightbar: { label: "Light bar", hint: "The DualSense light bar's colour. Dynamic follows the game." },
     ds_haptics: { label: "Haptics", hint: "Detailed DualSense vibration. Needs the pad on a USB cable." },
-    /** A number left empty. */
-    empty: "Default",
+    /** The list entry that shows a number field, where an option takes a word or a number. */
+    number: "Number",
+    /** A number field's tooltip. */
+    range: "{min} to {max}",
     values: {
       native: "Native",
       sdl: "SDL", // i18n-ignore: product name
@@ -168,6 +170,8 @@ export default {
       red: "Red",
       amber: "Amber",
       magenta: "Magenta",
+      white: "White",
+      autoSoft: "Auto (soft)",
     },
   },
   /**

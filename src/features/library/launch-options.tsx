@@ -8,31 +8,11 @@ import larpMessages from "@/i18n/messages/en/larp"
 import { run } from "@/lib/store"
 import type { Graphics, LaunchOption, LaunchOptionsView, Project } from "@/lib/types"
 
-type LaunchKey = Exclude<keyof typeof larpMessages.launch, "auto" | "empty" | "values" | "console" | "skip_intro">
+type LaunchKey = Exclude<keyof typeof larpMessages.launch, "auto" | "number" | "range" | "values" | "console" | "skip_intro">
 type LaunchWord = keyof typeof larpMessages.launch.values
 type ValueWord = keyof typeof larpMessages.values
 
-const isLaunchKey = (key: string): key is LaunchKey => key in larpMessages.launch && !["auto", "empty", "values", "console", "skip_intro"].includes(key)
-
-/** What Default leaves, where the package's launch.ps1 has a known default (launch_options.rs). */
-const LAUNCH_DEFAULTS: Partial<Record<LaunchKey, string>> = {
-  ultrawide: "off",
-  vsync: "off",
-  tearing: "on",
-  hide_pipeline_banner: "off",
-  game_language: "auto",
-  dlss_preset: "k",
-  async_compute: "on",
-  lazy_pipelines: "off",
-  rendering_threads: "8",
-  gpu_crash_details: "off",
-  dstorage_cache_gb: "256",
-  ds_input: "auto",
-  ds_triggers: "on",
-  ds_trigger_strength: "strong",
-  ds_lightbar: "dynamic",
-  ds_haptics: "on",
-}
+const isLaunchKey = (key: string): key is LaunchKey => key in larpMessages.launch && !["auto", "number", "range", "values", "console", "skip_intro"].includes(key)
 
 /** The game's languages, each by its own name: the same in every language. */
 const LANGUAGES: Record<string, string> = {
@@ -76,6 +56,7 @@ export function useLaunchValue() {
     if (key === "game_language") return LANGUAGES[v] ?? value
     if (key === "dlss_preset") return value.toUpperCase()
     if (key === "resolution") return value.replace("x", " × ")
+    if (v === "auto-soft") return t("larp.launch.values.autoSoft")
     if (v in larpMessages.launch.values) return t(`larp.launch.values.${v as LaunchWord}`)
     if (v in larpMessages.values) return t(`larp.values.${v as ValueWord}`)
     return value
@@ -83,12 +64,16 @@ export function useLaunchValue() {
 }
 
 /**
- * One launch option as a row: a list starting with Default, or a number field (empty is
- * Default). While the game runs, a value it did not start with says it applies at the next start.
+ * One launch option as a row: a list starting with Default (with what Default behaves as, where
+ * the package says), a number field (empty is Default), or both, where an option takes a word
+ * or a number (the list's Number shows the field). While the game runs, a value it did not start
+ * with says it applies at the next start.
  */
 export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption; view: LaunchOptionsView; set(key: string, value: string): void }) {
   const t = useT()
   const valueLabel = useLaunchValue()
+  const isNumber = o.min !== null && o.value.toLowerCase() !== "default" && !o.choices.some((c) => c.toLowerCase() === o.value.toLowerCase())
+  const [typing, setTyping] = useState(isNumber)
   if (!isLaunchKey(o.key)) return null
   const label = t(`larp.launch.${o.key}.label`)
   const waits = view.running && o.started !== null && o.started.toLowerCase() !== o.value.toLowerCase()
@@ -98,44 +83,66 @@ export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption
       {waits && <span className="mt-1 block">{t("larp.nextStart")}</span>}
     </>
   )
-  const fallback = LAUNCH_DEFAULTS[o.key]
+  const defaultLabel = o.default_is ? t("larp.defaultIs", { value: valueLabel(o.key, o.default_is) }) : t("larp.default")
+  const field = o.min !== null && (
+    <NumberField key={o.value} option={o} label={label} placeholder={o.choices.length ? "" : defaultLabel} onCommit={(value) => set(o.key, value)} />
+  )
   if (o.choices.length === 0) {
     return (
       <Row label={label} hint={hint}>
-        <NumberField key={o.value} option={o} label={label} placeholder={fallback ?? t("larp.launch.empty")} onCommit={(value) => set(o.key, value)} />
+        {field}
       </Row>
     )
   }
   const options = [
-    { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(o.key, fallback) }) : t("larp.default") },
+    { value: "default", label: defaultLabel },
     ...o.choices.map((c) => ({ value: c, label: valueLabel(o.key, c) })),
+    ...(o.min !== null ? [{ value: NUMBER, label: t("larp.launch.number") }] : []),
   ]
-  const current = o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
+  const current = typing || isNumber ? NUMBER : o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
   return (
     <Row label={label} hint={hint}>
-      <Select label={label} value={current} options={options} onChange={(value) => set(o.key, value)} />
+      {(typing || isNumber) && field}
+      <Select
+        label={label}
+        value={current}
+        options={options}
+        onChange={(value) => {
+          setTyping(value === NUMBER)
+          if (value !== NUMBER) set(o.key, value)
+        }}
+      />
     </Row>
   )
 }
 
+/** The list's entry that shows the number field. */
+const NUMBER = "__number"
+
 /** A number launch option: saved when the field is left or Enter is pressed; empty is Default. */
 function NumberField({ option: o, label, placeholder, onCommit }: { option: LaunchOption; label: string; placeholder: string; onCommit(value: string): void }) {
-  const [text, setText] = useState(o.value.toLowerCase() === "default" ? "" : o.value)
+  const t = useT()
+  const numeric = o.value.toLowerCase() !== "default" && !o.choices.some((c) => c.toLowerCase() === o.value.toLowerCase())
+  const [text, setText] = useState(numeric ? o.value : "")
   const commit = () => {
     const value = text.trim() === "" ? "default" : text.trim()
-    if (value !== o.value) onCommit(value)
+    if (value !== o.value && !(value === "default" && o.choices.length)) onCommit(value)
   }
   return (
-    <Input
-      aria-label={label}
-      inputMode={o.decimal ? "decimal" : "numeric"}
-      value={text}
-      placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-      className="h-8 w-32 text-secondary tabular-nums"
-    />
+    <div className="flex items-center gap-2">
+      <Input
+        aria-label={label}
+        inputMode={o.decimals > 0 ? "decimal" : "numeric"}
+        value={text}
+        placeholder={placeholder}
+        title={o.min !== null && o.max !== null ? t("larp.launch.range", { min: o.min, max: o.max }) : undefined}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+        className="h-8 w-28 text-secondary tabular-nums"
+      />
+      {o.unit && <span className="text-secondary text-fg-3">{o.unit}</span>}
+    </div>
   )
 }
 
