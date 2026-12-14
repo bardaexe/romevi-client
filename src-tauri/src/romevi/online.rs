@@ -437,13 +437,19 @@ pub(crate) struct Joined {
     pub key: String,
 }
 
+/// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`.
+pub(crate) type AskTicket =
+    Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
+/// Asks the portal for the key it lists for the server with this portal id now.
+pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 /// What [`join`] asks the portal; tests replace it.
 pub(crate) struct Portal {
     /// A join ticket for the server with sign-in key `audience` and portal id `server`
     /// ([`super::account::join_ticket`]).
-    pub ticket: Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>,
+    pub ticket: AskTicket,
     /// The key the portal lists for the server with this portal id now (its page), if any.
-    pub key: Box<dyn Fn(&str) -> Option<String> + Send + Sync>,
+    pub key: AskKey,
 }
 
 impl Portal {
