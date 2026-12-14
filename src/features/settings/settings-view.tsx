@@ -210,6 +210,11 @@ export function SettingsView() {
         </Row>
         <IngameBarRow />
         <QuitHotkeyRow />
+        {snap.brand.platform === "windows" && (
+          <Row label={t("settings.shaders.strictHandles")} hint={t("settings.shaders.strictHandlesHint")}>
+            <Switch checked={s.pages_strict_handles} onCheckedChange={(v) => void run({ type: "set_settings", patch: { pages_strict_handles: v } })} aria-label={t("settings.shaders.strictHandles")} />
+          </Row>
+        )}
         <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
           <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
         </Row>

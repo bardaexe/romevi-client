@@ -499,7 +499,10 @@ default: each session of a channel build goes to the portal's benchmark when it 
 by default; off, the game records and sends no telemetry on any server and joining is never
 blocked; it needs the server's owner too; applies at once, even in play,
 `src-tauri/src/romevi/online.rs`), and ends with "Show what I'm playing on Discord" (on by
-default, `src-tauri/src/discord.rs`). About: the team's line (ROME VI is not
+default, `src-tauri/src/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
+for server pages" after the quit keys (on by default; off, the game starts with
+`ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
+fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). About: the team's line (ROME VI is not
 open source), "This launcher" (only the launcher began as a VILauncher fork, heavily changed),
 and the legal notice.
 

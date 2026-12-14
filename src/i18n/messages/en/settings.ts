@@ -211,6 +211,8 @@ export default {
     playOnOpenHint: "Starts the game you played last, or the only one installed, a few seconds after the launcher opens, with a moment to cancel. Not after the launcher updates itself.",
     pipelines: "Also build the GPU pipelines",
     pipelinesHint: "Slow: about 20 minutes on 16 threads, hours after a translator update.",
+    strictHandles: "Strict handle checks for server pages",
+    strictHandlesHint: "Keeps an extra protection on the sandbox that draws server pages. Turn it off if server pages keep crashing (some NVIDIA drivers). The rest of the sandbox stays. Takes effect the next time the game starts.",
     args: "Default launch arguments",
     argsHint: "Added to victory run, for example --strict. Arguments for the game go after --.",
     switches: "Default launch switches",

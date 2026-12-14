@@ -182,6 +182,7 @@ const state = {
   gameplayTelemetry: true,
   ingameBar: false,
   quitHotkey: "Alt+F4",
+  pagesStrictHandles: true,
   controllerKeysOn: false,
   psPadsOn: false,
   controllerBindings: {} as Record<string, number>,
@@ -418,6 +419,7 @@ function snapshot(): Snapshot {
       play_on_open: state.playOnOpen,
       ingame_bar: state.ingameBar,
       quit_hotkey: state.quitHotkey,
+      pages_strict_handles: state.pagesStrictHandles,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
@@ -1079,6 +1081,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
       if (a.patch.ingame_bar != null) state.ingameBar = a.patch.ingame_bar
       if (a.patch.quit_hotkey != null) state.quitHotkey = a.patch.quit_hotkey
+      if (a.patch.pages_strict_handles != null) state.pagesStrictHandles = a.patch.pages_strict_handles
       if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "cancel_autoplay":

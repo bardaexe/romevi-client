@@ -305,6 +305,12 @@ pub(crate) struct Saved {
     /// "off". The server's owner can turn it off too; it needs both.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) gameplay_telemetry_off: bool,
+    /// The player turned strict handle checks off for the sandbox that draws server pages
+    /// (Settings › Shaders and launch): the game starts with `ROMEVI_PAGES_STRICT_HANDLES=0`, for
+    /// graphics drivers that crash the page host with them. On by default, so the saved value is
+    /// the "off".
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pages_strict_handles_off: bool,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     never_ask_share: bool,
@@ -981,6 +987,9 @@ struct Launch {
     ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs).
     quit_hotkey: crate::quit_hotkey::Setting,
+    /// A channel build's Play: strict handle checks in the sandbox that draws server pages
+    /// (`ROMEVI_PAGES_STRICT_HANDLES`); on unless the player turned them off.
+    pages_strict_handles: bool,
     /// The Vice Mods VI preset Play starts the build with, through the app; None plays clean.
     vicemods_preset: Option<String>,
     args: Vec<String>,
@@ -3570,6 +3579,7 @@ impl App {
             pipelines: self.saved.warm_pipelines,
             ingame_bar: self.saved.ingame_bar,
             quit_hotkey: self.saved.quit_hotkey,
+            pages_strict_handles: !self.saved.pages_strict_handles_off,
             vicemods_preset: matches!(kind, Kind::Play(_))
                 .then(|| self.vicemods_play_preset(&p))
                 .flatten(),
@@ -6504,6 +6514,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         pipelines: false,
         ingame_bar: false,
         quit_hotkey: crate::quit_hotkey::Setting::default(),
+        pages_strict_handles: true,
         vicemods_preset: None,
         args: Vec::new(),
         program_args: Vec::new(),
@@ -10129,6 +10140,33 @@ fn runs_without_game(p: &Project, l: &Launch) -> bool {
     p.runs_standalone() && standalone_start(p, l) == (false, None)
 }
 
+/// The framework's switch for strict handle checks in the sandbox that draws server pages
+/// (Settings › Shaders and launch). `1` keeps them, as the sandbox has them; `0` turns them off,
+/// for graphics drivers that crash the page host with them (some of NVIDIA's).
+const PAGES_STRICT_HANDLES: &str = "ROMEVI_PAGES_STRICT_HANDLES";
+
+/// [`PAGES_STRICT_HANDLES`]'s value for the player's choice.
+fn pages_strict_handles_value(on: bool) -> &'static str {
+    if on {
+        "1"
+    } else {
+        "0"
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pages_strict_handles_stay_on_unless_turned_off() {
+    assert!(!Saved::default().pages_strict_handles_off);
+    assert_eq!(pages_strict_handles_value(true), "1");
+    assert_eq!(pages_strict_handles_value(false), "0");
+    // Saved only when off: a settings file without it keeps them on.
+    let saved: Saved = serde_json::from_str("{}").unwrap();
+    assert!(!saved.pages_strict_handles_off);
+    let json = serde_json::to_string(&saved).unwrap();
+    assert!(!json.contains("pages_strict_handles_off"));
+}
+
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 /// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
 /// with the game folder written beside it (`game-dir.txt`) and the private link to this
@@ -10184,6 +10222,10 @@ fn play_channel(
     }
     command.env("ROMEVI_GAME_MODE", "free-roam");
     command.env("ROMEVI_SERVER_WORLD", &server.world);
+    command.env(
+        PAGES_STRICT_HANDLES,
+        pages_strict_handles_value(l.pages_strict_handles),
+    );
     hide_window(&mut command);
     job.lock()
         .unwrap()

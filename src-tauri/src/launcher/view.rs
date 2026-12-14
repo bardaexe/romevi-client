@@ -386,6 +386,8 @@ struct SettingsView {
     ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs): "Alt+F4", or "off".
     quit_hotkey: String,
+    /// Strict handle checks in the sandbox that draws server pages (`ROMEVI_PAGES_STRICT_HANDLES`).
+    pages_strict_handles: bool,
     launch_args: String,
     extra_env: String,
     graphics: GraphicsSettings,
@@ -797,6 +799,7 @@ impl App {
                 play_on_open: self.saved.play_on_open,
                 ingame_bar: self.saved.ingame_bar,
                 quit_hotkey: self.saved.quit_hotkey.to_string(),
+                pages_strict_handles: !self.saved.pages_strict_handles_off,
                 warm_pipelines: self.saved.warm_pipelines,
                 launch_args: self.saved.launch_args.clone(),
                 extra_env: self.saved.extra_env.clone(),

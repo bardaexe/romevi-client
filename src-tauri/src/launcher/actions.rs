@@ -678,6 +678,8 @@ pub(crate) struct SettingsPatch {
     ingame_bar: Option<bool>,
     /// "Alt+F4", "Ctrl+Shift+Q" or "off" (quit_hotkey.rs).
     quit_hotkey: Option<String>,
+    /// Strict handle checks in the sandbox that draws server pages; the next game start uses it.
+    pages_strict_handles: Option<bool>,
     launch_args: Option<String>,
     extra_env: Option<String>,
 }
@@ -1562,6 +1564,9 @@ impl App {
                     self.saved.quit_hotkey = keys;
                     // A game running now follows the new keys.
                     crate::quit_hotkey::set_current(keys);
+                }
+                if let Some(v) = patch.pages_strict_handles {
+                    self.saved.pages_strict_handles_off = !v;
                 }
                 if let Some(v) = patch.launch_args {
                     self.saved.launch_args = v;
