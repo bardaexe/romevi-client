@@ -1270,9 +1270,10 @@ manual_mip_bias = default\r\n";
             v.options.iter().find(|o| o.key == "upscaler").unwrap().when,
             Some(When::Start)
         );
+        let folder = Path::new("p").join("preferences").join("7952987A");
         assert_eq!(
-            status_file(Path::new(r"C:\p\preferences\7952987A\settings.ini")),
-            Path::new(r"C:\p\preferences\7952987A\settings.status.json")
+            status_file(&folder.join("settings.ini")),
+            folder.join("settings.status.json")
         );
     }
 
