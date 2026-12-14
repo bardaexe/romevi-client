@@ -10210,6 +10210,24 @@ fn play_channel(
     let _ = std::fs::remove_file(crate::larp_settings::status_file(
         &crate::larp_settings::package_file(&package),
     ));
+    // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
+    // start, then the file as the game starts with it, so the build's Game settings can tell
+    // a change made while it runs.
+    let features = crate::package_features::read(&package);
+    let options = crate::launch_options::path(&package);
+    let options_text = std::fs::read_to_string(&options).unwrap_or_default();
+    let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
+    if for_start != options_text {
+        if let Err(error) = crate::larp_settings::write(&options, &for_start) {
+            job.lock()
+                .unwrap()
+                .log
+                .push(format!("Could not write options.ini: {error}"));
+        }
+    }
+    let state = project_state(&p.repo);
+    let _ = std::fs::create_dir_all(&state);
+    let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
     let link = crate::romevi::online::GameLink::start(&server.address, server.portal_id())?;
     let mut command = Command::new("powershell.exe");
     command
@@ -10226,6 +10244,10 @@ fn play_channel(
         .arg("-Multiplayer");
     if l.series_s {
         command.arg("-SeriesS");
+    }
+    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
+    if !l.graphics.runtime.skip_intro {
+        command.arg("-Intro");
     }
     for (key, value) in link.env() {
         command.env(key, value);

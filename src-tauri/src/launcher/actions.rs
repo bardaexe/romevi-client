@@ -407,6 +407,16 @@ pub(crate) enum Action {
     ApplyLarpRecommendation {
         repo: String,
     },
+    /// A channel build's launch options (launch_options.rs): the ones its package lists.
+    LaunchOptions {
+        repo: String,
+    },
+    /// Sets one launch option of a channel build; it applies at the game's next start.
+    SetLaunchOption {
+        repo: String,
+        key: String,
+        value: String,
+    },
     /// The add-ons the player can turn on for a project, with whether each is on and
     /// whether its patches were made for this project.
     Addons {
@@ -1631,6 +1641,10 @@ impl App {
             Action::ApplyLarpRecommendation { repo } => {
                 json!(self.apply_larp_recommendation(&repo)?)
             }
+            Action::LaunchOptions { repo } => json!(self.launch_options(&repo)?),
+            Action::SetLaunchOption { repo, key, value } => {
+                json!(self.set_launch_option(&repo, &key, &value)?)
+            }
             Action::Addons { repo } => json!(self.addons_for(&repo)?),
             Action::AddonSet {
                 repo,
@@ -2450,6 +2464,75 @@ impl App {
         Ok(settings_view(&path, Some(&changed), running, live))
     }
 
+    /// A channel build's launch options, as its Game settings show them: none for another build
+    /// or a package that lists none (one made before `features.json`).
+    fn launch_options(&self, repo: &str) -> Result<LaunchOptionsView, String> {
+        let p = self.project(repo)?;
+        let running = self.larp_game_running(repo);
+        let Some(package) = p.is_channel().then(|| channel_package(&p.repo)).flatten() else {
+            return Ok(LaunchOptionsView {
+                running,
+                options: Vec::new(),
+            });
+        };
+        let features = crate::package_features::read(&package);
+        let text =
+            std::fs::read_to_string(crate::launch_options::path(&package)).unwrap_or_default();
+        let started = running
+            .then(|| {
+                std::fs::read_to_string(crate::launch_options::started_file(&project_state(
+                    &p.repo,
+                )))
+                .ok()
+            })
+            .flatten();
+        Ok(LaunchOptionsView {
+            running,
+            options: crate::launch_options::view(&text, features.as_ref(), started.as_deref()),
+        })
+    }
+
+    /// Sets one launch option of a channel build (its package's `options.ini`), keeping the
+    /// rest of the file as it is. Allowed while the game runs: the file is read at each start.
+    fn set_launch_option(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<LaunchOptionsView, String> {
+        let p = self.project(repo)?;
+        let package = p
+            .is_channel()
+            .then(|| channel_package(&p.repo))
+            .flatten()
+            .ok_or_else(|| {
+                msg_str!("Install this build first: its launch options are in its folder.")
+                    .to_owned()
+            })?;
+        let features = crate::package_features::read(&package);
+        let path = crate::launch_options::path(&package);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(msg!("Could not read the build's launch options: {error}")),
+        };
+        let changed = crate::launch_options::change(&text, features.as_ref(), key, value).map_err(
+            |refused| match refused {
+                crate::launch_options::Refused::NotOffered => {
+                    msg_str!("This build does not take that option.").to_owned()
+                }
+                crate::launch_options::Refused::UnknownValue => {
+                    msg_str!("That is not a value this build takes for this option.").to_owned()
+                }
+            },
+        )?;
+        if changed != text {
+            crate::larp_settings::write(&path, &changed)
+                .map_err(|error| msg!("Could not save the build's launch options: {error}"))?;
+        }
+        self.launch_options(repo)
+    }
+
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts
     /// are translated; a player's own manifest shows as its author wrote it.
     fn addons_for(&self, repo: &str) -> Result<Vec<AddonView>, String> {
@@ -3253,6 +3336,14 @@ fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// A channel build's launch options as the window shows them (launch_options.rs).
+#[derive(Serialize)]
+pub(crate) struct LaunchOptionsView {
+    /// Whether the build's game runs: a change waits for its next start.
+    running: bool,
+    options: Vec<crate::launch_options::OptionView>,
 }
 
 /// "Configure for my PC" as the window shows it.

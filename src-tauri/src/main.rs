@@ -38,6 +38,7 @@ mod job_log;
 mod known_problems;
 mod language_pack;
 mod larp_settings;
+mod launch_options;
 mod launch_profile;
 mod launcher;
 mod links;

@@ -75,6 +75,27 @@ export interface LarpOption {
   title: string | null
 }
 
+/** A channel build's launch options (src-tauri/src/launch_options.rs; actions.rs LaunchOptionsView): its package's options.ini, read at each start. */
+export interface LaunchOptionsView {
+  /** The build's game runs: a change applies at its next start. */
+  running: boolean
+  /** Only the ones the package lists (bin\features.json); none for an older package. */
+  options: LaunchOption[]
+}
+
+/** One launch option: a choice (`choices`), or a number in `min`..`max` (`decimal` with a decimal part); "default" leaves the package's own. */
+export interface LaunchOption {
+  key: string
+  group: "display" | "advanced" | "controller"
+  choices: string[]
+  min: number | null
+  max: number | null
+  decimal: boolean
+  value: string
+  /** The value the running game started with; null when it does not run. */
+  started: string | null
+}
+
 /** "Configure for my PC" (src-tauri/src/pc_settings.rs, Recommendation; actions.rs RecommendationView). */
 export interface LarpRecommendation {
   /** The settings file exists yet (the game writes it at its first start). */
@@ -1085,6 +1106,8 @@ export type Action =
   | { type: "set_larp_setting"; repo: string; key: string; value: string }
   | { type: "larp_recommendation"; repo: string }
   | { type: "apply_larp_recommendation"; repo: string }
+  | { type: "launch_options"; repo: string }
+  | { type: "set_launch_option"; repo: string; key: string; value: string }
   | { type: "addons"; repo: string }
   | { type: "addon_set"; repo: string; id: string; on: boolean; confirmed?: boolean }
   | { type: "set_project_notes"; repo: string; notes: string }

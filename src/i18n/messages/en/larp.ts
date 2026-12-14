@@ -29,6 +29,9 @@ export default {
     picture: "Picture",
     display: "Memory and display",
     extra: "Other",
+    start: "When the game starts",
+    advanced: "Advanced",
+    controller: "Controller",
   },
   /** "Configure for my PC" (src-tauri/src/pc_settings.rs), at the top of the page. */
   configure: {
@@ -111,6 +114,49 @@ export default {
     perf_overlay: {
       label: "Performance overlay",
       hint: "In the top-left corner of the game. Simple: frames a second, frame time and 1% low. Advanced adds the frame-time graph, 0.1% low, the longest frame, the graphics card and processor load, memory, video memory, and shaders being compiled.",
+    },
+  },
+  /**
+   * A channel build's launch options (src-tauri/src/launch_options.rs): its package's options.ini,
+   * read when the game starts. Only the ones the package lists show.
+   */
+  launch: {
+    auto: "Auto",
+    console: { label: "Console profile", hint: "Series S uses less video memory; Series X shows more detail. Read when the game starts." },
+    resolution: { label: "Resolution", hint: "The size of the game's window and picture. Auto takes the screen's. Read when the game starts." },
+    ultrawide: { label: "Ultrawide", hint: "Fills a screen wider than 16:9 instead of adding bars at the sides." },
+    vsync: { label: "VSync", hint: "Waits for the screen's refresh: no tearing, a little more input delay." },
+    tearing: { label: "Allow tearing", hint: "Less input delay with VSync off. Turn it off if you see horizontal lines." },
+    hide_pipeline_banner: { label: "Hide compilation progress", hint: "Hides the bar that shows shaders being compiled. Compiling goes on." },
+    game_language: { label: "Game language", hint: "The language of the game's text and menus. Auto follows Windows." },
+    skip_intro: { label: "Skip intro movies", hint: "Starts at the loading screen instead of the logos and the intro video." },
+    dlss_preset: { label: "DLSS model", hint: "How DLSS rebuilds the picture. Leave it at Default if unsure." },
+    async_compute: { label: "Async compute", hint: "Can make the game smoother. Turn it off if your graphics driver crashes." },
+    lazy_pipelines: { label: "Lazy pipeline compilation", hint: "Starts faster, but new places may stutter the first time." },
+    rendering_threads: { label: "Rendering threads", hint: "Processor threads that build the frame's drawing work." },
+    mip_bias: { label: "Texture mip bias", hint: "Below 0 sharpens textures, but may shimmer. Empty is automatic." },
+    stream_budget: { label: "Stream budget", hint: "The memory, in MB, the game streams the world into. Empty is the game's own." },
+    card_budget: { label: "Video memory limit", hint: "The video memory, in MB, the game may use. Empty is the card's own." },
+    texture_cache_mb: { label: "Texture cache", hint: "Video memory, in MiB, kept for textures so they load less often. Empty is automatic." },
+    dstorage_cache_gb: { label: "DirectStorage cache", hint: "The most the DirectStorage cache may take on disk, in GB." },
+    gpu_crash_details: { label: "GPU crash details", hint: "Keeps more detail in the log after a graphics card crash. May cost some speed." },
+    ds_input: { label: "PlayStation input", hint: "How a PlayStation pad is read. Try SDL if the pad does not respond." },
+    ds_triggers: { label: "Adaptive triggers", hint: "The DualSense triggers push back as the game asks." },
+    ds_trigger_strength: { label: "Trigger strength", hint: "How hard the adaptive triggers push back." },
+    ds_lightbar: { label: "Light bar", hint: "The DualSense light bar's colour. Dynamic follows the game." },
+    ds_haptics: { label: "Haptics", hint: "Detailed DualSense vibration. Needs the pad on a USB cable." },
+    /** A number left empty. */
+    empty: "Default",
+    values: {
+      native: "Native",
+      sdl: "SDL", // i18n-ignore: product name
+      strong: "Strong",
+      weak: "Weak",
+      dynamic: "Dynamic",
+      blue: "Blue",
+      red: "Red",
+      amber: "Amber",
+      magenta: "Magenta",
     },
   },
   /** The [untested] options: a name each. */

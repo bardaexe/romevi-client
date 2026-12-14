@@ -253,6 +253,13 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   says otherwise"), and under a start-only row whose value is not the one the game runs with,
   "Applies the next time the game starts" as a plain line in the hint (no badge, no colour).
   The performance overlay is a `Segmented` Off / Simple / Advanced. Mock: add `&playing=1`.
+  A ROME VI build adds the options its game reads when it starts (its package's `options.ini`):
+  "When the game starts" (console profile, skip intro movies, resolution, ultrawide, VSync,
+  tearing, the compilation bar), Advanced and Controller, each a `Group` of `Row`s. Lists open on
+  "Default (value)" where the default is known; numbers are a narrow `Input` whose placeholder is
+  the default, saved on blur or Enter, empty for Default. Only the options the package lists
+  show; an older package shows the console and intro rows only. While the game runs these stay
+  editable, and a changed one says "Applies the next time the game starts" in its hint.
 
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)

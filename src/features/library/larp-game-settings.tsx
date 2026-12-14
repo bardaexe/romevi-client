@@ -8,9 +8,10 @@ import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
 import { run, useStore } from "@/lib/store"
-import type { LarpOption, LarpRecommendation, LarpSettingsView, Project } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import type { LarpOption, LarpRecommendation, LarpSettingsView, LaunchOption, Project } from "@/lib/types"
+import { cn, isChannel } from "@/lib/utils"
 import { waitsForStart } from "./game-settings-rules"
+import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
 
 type PictureKey = keyof typeof larpMessages.picture
 type UntestedKey = keyof typeof larpMessages.untestedOptions
@@ -204,6 +205,12 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
     )
   }
   const note = !view ? null : running ? (live ? t("larp.runningLive") : t("larp.running")) : !view.exists ? t("larp.missing") : null
+  // A channel build's launch options (its package's options.ini), read at each start.
+  const channel = isChannel(p.repo)
+  const launch = useLaunchOptions(p.repo, playing)
+  const launchKeys = new Set((launch.view?.options ?? []).map((o) => o.key))
+  const launchRows = (group: LaunchOption["group"]) =>
+    launch.view ? launch.view.options.filter((o) => o.group === group).map((o) => <LaunchOptionRow key={o.key} option={o} view={launch.view!} set={(key, value) => void launch.set(key, value)} />) : []
 
   return (
     <div className="space-y-8">
@@ -219,7 +226,8 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
       {view && (
         <>
           {GROUPS.map((group) => {
-            const rows = group.keys.flatMap((key) => byKey.get(key) ?? [])
+            // A package that takes the resolution at start (options.ini) leaves the file's row out.
+            const rows = group.keys.filter((key) => !(key === "resolution" && launchKeys.has("resolution"))).flatMap((key) => byKey.get(key) ?? [])
             if (!rows.length) return null
             return (
               <Group key={group.id} title={t(`larp.groups.${group.id}`)}>
@@ -240,6 +248,17 @@ export function LarpGameSettings({ project: p, back }: { project: Project; back(
               ))}
             </Group>
           )}
+          {channel && (
+            <Group title={t("larp.groups.start")}>
+              <ConsoleRow project={p} />
+              <SkipIntroRow project={p} />
+              {launchRows("display")}
+            </Group>
+          )}
+          {(["advanced", "controller"] as const).map((g) => {
+            const rows = launchRows(g)
+            return rows.length > 0 && <Group key={g} title={t(`larp.groups.${g}`)}>{rows}</Group>
+          })}
           {untested.length > 0 && (
             <Group title={more ? t("larp.untested") : undefined}>
               <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">

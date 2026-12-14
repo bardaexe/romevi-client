@@ -16,7 +16,7 @@ import type { LanguageInfo } from "@/lib/types"
 import { BUILD_NOW, mockCommunity, mockSessions, mockShare } from "./mock-bench"
 import { MOCK_NO_LOADER, mockChoosePreset, mockViceMods, mockViceModsBuild } from "./mock-vicemods"
 import { mockSaveBackups, mockSavePicture, mockSaveRename, mockSaveRestore, mockSaveSlots, mockTransferImport, mockTransferScan, mockWgsImport, mockWgsScan } from "./mock-saves"
-import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, BenchMine, BenchSent, FoundBuild, Friends, LarpRecommendation, LarpSettingsView, LarpWhen, LaunchOption, LaunchOptionsView, LocalServer, ProfileAnswer, ProfileField, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -154,6 +154,8 @@ const state = {
   addons: new Map<string, Set<string>>(),
   /** larp's game settings by project: the values set (others are at default). */
   larpSettings: new Map<string, Map<string, string>>(),
+  /** A channel build's launch options by project (options.ini): the values set. */
+  launchOptions: new Map<string, Map<string, string>>(),
   branches: new Map<string, string>(),
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
@@ -769,6 +771,56 @@ function larpSettingsView(repo: string): LarpSettingsView {
   }
 }
 
+/** The launch options a package with features.json lists (launch_options.rs OPTIONS): key, group, values, or a number's range. */
+const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[] | { min: number; max: number; decimal?: boolean }][] = [
+  ["resolution", "display", ["auto", "3840x2160", "2560x1440", "1920x1080", "1280x720"]],
+  ["ultrawide", "display", SWITCH],
+  ["vsync", "display", SWITCH],
+  ["tearing", "display", SWITCH],
+  ["hide_pipeline_banner", "display", SWITCH],
+  ["game_language", "advanced", ["auto", "en-us", "fr-fr", "de-de", "it-it", "es-es", "es-mx", "pt-br", "pt-pt", "ru-ru", "pl-pl", "ko-kr", "zh-cn", "zh-tw"]],
+  ["dlss_preset", "advanced", ["m", "l", "k", "j", "e", "d", "c", "b", "a"]],
+  ["async_compute", "advanced", SWITCH],
+  ["lazy_pipelines", "advanced", SWITCH],
+  ["rendering_threads", "advanced", ["5", "6", "7", "8"]],
+  ["mip_bias", "advanced", { min: -4, max: 4, decimal: true }],
+  ["stream_budget", "advanced", { min: 1, max: 9_999_999 }],
+  ["card_budget", "advanced", { min: 1, max: 9_999_999 }],
+  ["texture_cache_mb", "advanced", { min: 1, max: 9_999_999 }],
+  ["dstorage_cache_gb", "advanced", { min: 0, max: 4096 }],
+  ["gpu_crash_details", "advanced", SWITCH],
+  ["ds_input", "controller", ["auto", "native", "sdl"]],
+  ["ds_triggers", "controller", SWITCH],
+  ["ds_trigger_strength", "controller", ["strong", "medium", "weak", "off"]],
+  ["ds_lightbar", "controller", ["dynamic", "off", "blue", "red", "amber", "magenta"]],
+  ["ds_haptics", "controller", SWITCH],
+]
+
+/** A channel build's launch options (actions.rs launch_options): ?larp=vodka is a package that lists them; with ?playing=1 the game started with the file before the changes. */
+function launchOptionsView(repo: string): LaunchOptionsView {
+  const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
+  if (params.get("larp") !== "vodka") return { running: playing, options: [] }
+  const values = state.launchOptions.get(repo)
+  const file: Record<string, string> = { resolution: "2560x1440", stream_budget: "2000" }
+  return {
+    running: playing,
+    options: LAUNCH_OPTIONS.map(([key, group, kind]) => {
+      const value = values?.get(key) ?? file[key] ?? "default"
+      const number = Array.isArray(kind) ? null : kind
+      return {
+        key,
+        group,
+        choices: Array.isArray(kind) ? kind : [],
+        min: number?.min ?? null,
+        max: number?.max ?? null,
+        decimal: !!number?.decimal,
+        value,
+        started: playing ? (file[key] ?? "default") : null,
+      }
+    }),
+  }
+}
+
 /** "Configure for my PC" for an 8 GB card, against the mock's settings (pc_settings.rs). */
 function larpRecommendation(repo: string): LarpRecommendation {
   const view = larpSettingsView(repo)
@@ -1072,6 +1124,15 @@ async function act(a: Action): Promise<unknown> {
       break
     case "bench_mine":
       return mockBenchMine(a.repo)
+    case "launch_options":
+      return launchOptionsView(a.repo)
+    case "set_launch_option": {
+      if (params.get("larp") !== "vodka") throw new Error("This build does not take that option.")
+      const values = state.launchOptions.get(a.repo) ?? new Map<string, string>()
+      values.set(a.key, a.value)
+      state.launchOptions.set(a.repo, values)
+      return launchOptionsView(a.repo)
+    }
     case "set_larp_setting": {
       // ?larp=missing: no settings.ini yet; ?larp=running: the game runs.
       if (params.get("larp") === "running") throw new Error("Close the game first: its own menu saves the settings it started with, which would undo this change.")
