@@ -462,7 +462,8 @@ focus; mock `?friends=none` or `?friends=down`.
 - Header: the label, then an add button (`UserPlus`) that opens an `@username` field with a send
   button and a hint line (`text-bad` for the portal's answer). A search field (`h-8 bg-fill-1`)
   narrows every section.
-- Rows are the sidebar's project row: `h-[52px]`, 32 px avatar (its initial when none), name in
+- Rows are the sidebar's project row: `h-[52px]`, 32 px avatar (the portal's default picture, `public/default-avatar.jpg`, when they have none, as
+  on the portal; their initial only if that fails), name in
   `text-body font-semibold`, a 12/16 line under it. Sections with group labels and counts:
   Requests (accept in `ok`, decline), Playing (the server's 14 px icon and name, opening its page,
   and a Join button; "On a private server" for an unlisted one), Not playing (online ones first,

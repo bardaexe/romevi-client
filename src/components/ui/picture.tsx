@@ -101,15 +101,22 @@ export function LiveDot({ live }: { live: boolean }) {
 }
 
 /** A person's profile picture, or their initial on a tile when they have none. */
+/** Everyone without a picture of their own, as on the portal (public/default-avatar.jpg). */
+const DEFAULT_AVATAR = "/default-avatar.jpg"
+
+/**
+ * A person's profile picture, or the ROME VI default when they have none, as the portal draws it
+ * (romevi-portal web/src/components/ui/avatar.tsx). Their initial only if even the default fails.
+ */
 export function Avatar({ name, url, className }: { name: string; url: string | null; className?: string }) {
   const [broken, setBroken] = useState<string | null>(null)
-  const shown = url && broken !== url
+  const shown = url && broken !== url ? url : DEFAULT_AVATAR
   return (
     <span className={cn("grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-fill-3 font-display text-body font-bold text-fg", className)}>
-      {shown ? (
-        <img src={url} alt="" width={64} height={64} loading="lazy" decoding="async" draggable={false} className="size-full object-cover" onError={() => setBroken(url)} />
-      ) : (
+      {broken === DEFAULT_AVATAR ? (
         <span aria-hidden>{(name.trim()[0] ?? "?").toUpperCase()}</span>
+      ) : (
+        <img src={shown} alt="" width={64} height={64} loading="lazy" decoding="async" draggable={false} className="size-full object-cover" onError={() => setBroken(shown)} />
       )}
     </span>
   )
