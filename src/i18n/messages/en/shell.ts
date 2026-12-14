@@ -5,7 +5,8 @@ export default {
   /** The toasts' region, for screen readers. */
   notifications: "Notifications",
   nav: {
-    builds: "Builds",
+    /** The top nav's label for the Builds page (the page keeps its name). */
+    builds: "Play",
     servers: "Servers",
     mods: "Mods",
     system: "System",

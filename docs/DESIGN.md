@@ -97,7 +97,7 @@ On Settings the same sidebar shows the sections (`src/features/settings/sections
 
 ## Top nav
 
-`src/components/shell/top-nav.tsx`, in the bar on the right: BUILDS · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only).
+`src/components/shell/top-nav.tsx`, in the bar on the right: PLAY · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only). PLAY opens the Builds page (`library` view); only the nav's label says Play.
 
 - `font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase`, `gap-[42px]`.
 - No underline, no pill, no accent. The current page is told by brightness only:

@@ -10,7 +10,7 @@ const ITEMS = [
   { view: "settings", key: "shell.nav.settings" },
 ] as const satisfies readonly { view: View; key: string }[]
 
-/** BUILDS · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only), top right over every page; the current one is underlined in VIPortLive pink. */
+/** PLAY (the Builds page) · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only), top right over every page; the current one is underlined in VIPortLive pink. */
 export function TopNav({ onArt }: { onArt: boolean }) {
   const t = useT()
   const view = useStore((s) => s.view)
