@@ -194,7 +194,7 @@ export default {
     hideMinigames: "Hide minigame keys",
     missing: "The game writes its controls file at its first start. A change now starts it with these keys.",
     running: "The game is running: it reads its controls when it starts, and may save its own over a change. Close it to change them.",
-    runningLive: "The game is running: changes apply at once.",
+    runningLive: "The game is running: changes apply at once, and the keys the game shows follow them.",
     press: "Press a key…",
     pressHint: "Press a key, mouse button or turn the wheel. Delete removes the key; Esc cancels.",
     add: "Add a key",
@@ -215,7 +215,7 @@ export default {
       VehicleAutoCenter: { label: "Steering auto-centre", hint: "Whether the camera turns back behind a vehicle by itself." },
       NativeActions: { label: "PC actions", hint: "The game's own PC keys: headlights, quick throw, switch shoulder, dive and vehicle aim." },
       WheelWeaponSwitch: { label: "Wheel switches weapons", hint: "The mouse wheel picks the next or previous weapon." },
-      Prompts: { label: "Button prompts", hint: "The buttons the game shows on screen." },
+      Prompts: { label: "Button prompts", hint: "The keys or buttons the game shows. Automatic follows the device you used last and your keys on this page, while you play." },
     },
     values: {
       tap: "Tap",

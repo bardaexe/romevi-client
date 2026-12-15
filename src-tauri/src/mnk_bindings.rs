@@ -12,6 +12,10 @@
 //! names and every other line stay as they are. A package whose `bin\features.json` says
 //! `bindings_live` has a runtime that applies a change while it runs; another reads the file at
 //! its start only, and may save its own keys over a change made while it runs.
+//!
+//! The ROME VI framework reads the same file for the keys the game's prompts show:
+//! romevi-server's `crates/romevi-prompts/src/bindings.rs` carries a copy of `CONTROLS`, `entry`,
+//! `keys`, `key_code` and `key_name`, and a test there compares it with this file. Change both.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
