@@ -329,9 +329,9 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
           togglePick(p.repo)
           return
         }
-        // A taken-down project has nothing to install: its page on VIPortLive explains it. An installed copy still plays.
+        // A taken-down project has nothing to install: the website says why. An installed copy still plays.
         if (p.listing.nuked && !p.installed) {
-          openLink(p.listing.id ? `${site}/projects/${p.listing.id}` : site)
+          openLink(site)
           return
         }
         setView("library")

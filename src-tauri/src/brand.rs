@@ -9,9 +9,10 @@
 pub const NAME: &str = "ROME VI";
 /// Who makes it.
 pub const TEAM: &str = msg_str!("ROME VI team");
-/// The community the launcher belongs to: the old launcher's Community link.
-pub const SITE: &str = "https://fluxer.gg/MuJHg9H3";
-pub const SITE_LABEL: &str = "Community";
+/// ROME VI's website: the Website button in Settings. The community on Fluxer is the
+/// library's Fluxer button (`FLUXER_INVITE` in library-view.tsx).
+pub const SITE: &str = "https://romevi.net";
+pub const SITE_LABEL: &str = msg_str!("Website");
 /// Where players can support the launcher's maker. Empty: Settings › About and the support
 /// notice show nothing.
 pub const SUPPORT: &str = "";

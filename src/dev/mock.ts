@@ -409,7 +409,7 @@ function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "ROME VI", team: "ROME VI team", site: "https://fluxer.gg/MuJHg9H3", site_label: "Community", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
+    brand: { name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
     list: {
       status: "ready",
       error: null,
