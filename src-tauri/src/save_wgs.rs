@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Reads a copy of an Xbox connected-storage folder (`containers.index`, one GUID folder per
 //! container, `container.<N>` in each, and the blob files named by GUID) that the player already
 //! has on this PC, and writes its slots as VIctory saves.

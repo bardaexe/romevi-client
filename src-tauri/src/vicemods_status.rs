@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Vice Mods VI's status file (contract schema 1, §4): what the app says about itself, read and
 //! never written here. `%LOCALAPPDATA%\ViceMods\integration\status.json` (the app's data folder,
 //! or `VICEMODS_DATA_DIR`, followed to where the app moved it: [`data_dir`]), rewritten by the app on sign-in or out, a deploy, install-list

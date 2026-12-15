@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! A ROME VI server running on this PC: found by asking `127.0.0.1` for its public facts
 //! (`PUBLIC 1` over QUIC, [`super::online::look_local`]), not through the portal. The look trusts
 //! whatever server key the server shows: only on loopback, where there is no network to attack

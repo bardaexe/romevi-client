@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { fileSrc } from "@/lib/api"

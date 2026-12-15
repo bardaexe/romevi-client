@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Windows: what the in-game bar (ingame_bar.rs) needs of the system: whether the game has
 //! the keyboard, a bar window that never takes it, and Ctrl+Shift+H for the whole system.
 //! The quit hotkey (quit_hotkey.rs) uses the same registration for its keys.

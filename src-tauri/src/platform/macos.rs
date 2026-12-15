@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! macOS: the `PATH` a GUI app does not get, Finder (`open`), `kill`,
 //! `df`, `/Volumes`, and the quarantine flag.
 

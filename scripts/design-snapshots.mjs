@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Design baselines: screenshots of the key screens from the browser mock, saved as PNGs in
 // docs/design/screens/ (see docs/DESIGN.md). No dependencies: it drives a Chrome or Edge already
 // installed on this PC through the DevTools protocol (Node 22+ has WebSocket built in).

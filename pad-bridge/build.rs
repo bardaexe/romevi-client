@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! XInput's unnamed exports, by ordinal, as games that read the Guide button look for them.
 
 fn main() {

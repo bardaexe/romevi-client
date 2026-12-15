@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ProjectAvatar } from "@/components/art/project-avatar"

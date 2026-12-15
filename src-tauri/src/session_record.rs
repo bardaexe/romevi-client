@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! One Play, measured: what the launcher keeps of a session once the game closed. The last
 //! [`KEPT`] records of each project are saved with the play statistics (play_stats.rs, in the
 //! launcher's settings, never in the saves) and shown in the window (`SessionRecord` in

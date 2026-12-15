@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { inTauri } from "@/lib/api"
 
 /** What the in-game bar shows (src-tauri/src/ingame_bar.rs `Info`); null once the game has ended. */

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { HardDrive } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useSettingsSection } from "@/features/settings/sections"

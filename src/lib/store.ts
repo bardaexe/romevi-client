@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { toast } from "sonner"
 import { create } from "zustand"
 import { useShallow } from "zustand/react/shallow"
@@ -20,6 +23,7 @@ export type Dialog =
   | { kind: "presets"; repo: string; choice: PlayChoice }
   | { kind: "vicemods_signin"; repo: string }
   | { kind: "notice" }
+  | { kind: "licenses" }
   | null
 
 /** Whether the library panel is folded to its icons; remembered on this PC. */

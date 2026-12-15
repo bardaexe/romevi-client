@@ -1,3 +1,6 @@
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Builds the screenshot backgrounds in public/gta6/shots from Rockstar's official screenshot pack
 (rockstargames.com/VI/media, GTAVI_Screenshots.zip), and the list of them in src/lib/backdrop-shots.ts.

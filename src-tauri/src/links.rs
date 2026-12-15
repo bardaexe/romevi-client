@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! `romevi://` links from the website: `romevi://connect/<server id>` (a server page's Connect)
 //! brings the launcher forward on the Servers page, where the player sees the server and presses
 //! Join. A link never starts anything by itself: a page anyone can make opens it.

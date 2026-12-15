@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The window's Vice Mods VI actions (vicemods_bridge.rs): each build's preset, the links the
 //! Mods tab and the Overview's Mods row send, and the build list Vice Mods VI reads.
 

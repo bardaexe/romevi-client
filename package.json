@@ -1,6 +1,7 @@
 {
   "name": "romevi",
   "private": true,
+  "license": "GPL-3.0-or-later AND LicenseRef-ROMEVI-1.0",
   "version": "2.5.0",
   "type": "module",
   "scripts": {

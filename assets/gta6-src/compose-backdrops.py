@@ -1,3 +1,6 @@
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Builds the library backgrounds in public/gta6/art from Rockstar's official
 "Artwork & Wallpapers" pack (rockstargames.com/VI/media, GTAVI_Artwork_Wallpapers.zip).

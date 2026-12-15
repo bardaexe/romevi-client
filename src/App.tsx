@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink } from "@/features/servers/connect-link"
 import { useLocalServer } from "@/features/servers/local-server"

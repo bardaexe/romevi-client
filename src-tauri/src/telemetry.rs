@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Build telemetry for the community benchmark (bench-v2 `tel` and `diag`): the game's own
 //! output, read line by line while it plays, and what the launcher did before it started,
 //! turned into a few counts and ids. No line, path, name or hash leaves this module: only

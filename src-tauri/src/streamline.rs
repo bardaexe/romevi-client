@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! NVIDIA's Streamline files, which DLSS upscaling and DLSS frame generation run on. They are not ours to
 //! ship. The player asks for them with "Get NVIDIA's files" (Settings › Graphics): the launcher downloads
 //! NVIDIA's Streamline SDK release from NVIDIA's GitHub, checks its size and SHA-256, keeps only the DLLs

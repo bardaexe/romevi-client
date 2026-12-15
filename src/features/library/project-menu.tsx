@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
 import { toast } from "sonner"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { X } from "lucide-react"
 import { motion } from "motion/react"
 import { Dialog as D } from "radix-ui"

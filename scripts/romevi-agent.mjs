@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // ROME VI agent tool. Lets an AI agent (Claude Code, opencode, or similar)
 // look at the launcher's projects and builds, read failure output, run the
 // launcher's own Fix and verify, and turn an agent-written fix into a patch the

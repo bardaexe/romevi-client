@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { BulkKind, Project } from "@/lib/types"
 
 /** Whether a project can be picked for a bulk action: any but a build already on the PC or a taken-down one not installed. */

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Windows: what Direct3D 12 offers on the main graphics card, asked once in the
 //! background when the launcher looks at the PC (system.rs `detect`).
 //!

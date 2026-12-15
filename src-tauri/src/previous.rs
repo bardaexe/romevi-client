@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The build an update replaced, kept so the player can go back to it once.
 //!
 //! Everything lives in one folder (workspace\previous\<slug>\): the old exe under

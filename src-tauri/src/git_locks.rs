@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Lock files a stopped git run left in a project's `.git` folder (#362, #372).
 //!
 //! Git makes `shallow.lock`, `index.lock` and the like while it works and removes them when it

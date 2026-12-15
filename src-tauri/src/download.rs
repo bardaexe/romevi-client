@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Adding a build from a download link: a direct file, a GitHub release, a folder listing, a
 //! Google Drive or Dropbox share, or a JSON manifest (`{name, versions: [{version, files: {…}}]}`).
 //!

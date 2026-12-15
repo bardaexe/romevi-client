@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Makes the WebKitGTK helper processes in an AppImage load the AppImage's own libraries.
 #
 # Tauri bundles webkit2gtk and its helpers (WebKitWebProcess, WebKitNetworkProcess and the

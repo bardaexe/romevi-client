@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { ArrowUpRight, ChevronDown, Info } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 import { Button } from "@/components/ui/button"

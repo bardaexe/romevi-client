@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! actiVIty (activity.wtf): what its API says about a build beyond the list, and a build's
 //! recent repository activity.
 //! The key goes in a header, never in a link, so no error message or log carries it.

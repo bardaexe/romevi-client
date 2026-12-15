@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How far a long job is (src/components/shell/job-progress.tsx, src-tauri/src/progress.rs).
 export default {
   /** What the job is doing, by progress.rs's phase. */

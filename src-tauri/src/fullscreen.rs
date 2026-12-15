@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Borderless fullscreen for a game's window: the projects open a normal
 //! window with a title bar; once it shows, its frame goes and it covers its
 //! whole monitor. Done again for a minute in case the game remakes it.

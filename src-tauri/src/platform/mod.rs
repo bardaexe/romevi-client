@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! What differs between the systems the launcher runs on: hiding consoles,
 //! finding the tools on a GUI's short `PATH`, opening links and folders,
 //! ending programs, reading free space, and finding the game on other drives

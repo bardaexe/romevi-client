@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! PS4 and PS5 HID reports, read into an Xbox pad and written for rumble. No system calls:
 //! the same on every system, so the tests run everywhere.
 

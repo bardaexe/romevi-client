@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! What a channel build's runtime can do, as its package says: `bin\features.json`, written by
 //! the package's own scripts.
 //!

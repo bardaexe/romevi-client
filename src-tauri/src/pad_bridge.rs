@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! PS4 and PS5 pads as Xbox pads, for every project, with no Steam Input or DS4Windows.
 //!
 //! The launcher carries an `xinput1_4.dll` of its own (built from `pad-bridge/`, inside

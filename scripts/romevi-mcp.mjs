@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // ROME VI MCP server. Puts the agent tool (romevi-agent.mjs, beside this file) in front of any
 // MCP client (Claude Code, Codex, Cursor, Gemini CLI, opencode) over stdio. Plain Node ESM, no
 // dependencies: newline-delimited JSON-RPC 2.0, the MCP stdio transport.

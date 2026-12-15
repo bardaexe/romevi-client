@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Discord Rich Presence: what the player is doing, on their Discord profile, while Settings ›
 //! General › "Show what I'm playing on Discord" is on (the default).
 //!

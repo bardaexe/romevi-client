@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The shape of the window's messages. English (messages/en) is the source:
 // every other language is a `Translation` of it, so a missing or extra key is
 // a type error. See docs/I18N.md.

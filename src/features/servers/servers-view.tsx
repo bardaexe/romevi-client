@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { PAGE_COLUMN } from "@/lib/layout"
 import { Search, Users } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 // Inside the Tauri window every link goes through the launcher's own open_link action, never

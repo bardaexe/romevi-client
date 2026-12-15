@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! The third-party runtimes a ROME VI game client package lists in `bin\runtimes.json` (the
 //! Direct3D 12 Agility SDK, DLSS, Streamline, FSR, XeSS, SDL3, and the optional DLSS Ray
 //! Reconstruction): checked against the SHA-256 the package pins, and repaired or installed

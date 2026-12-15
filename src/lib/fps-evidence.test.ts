@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { expect, it } from "vitest"
 import { fpsEvidence } from "./fps-evidence"
 import type { SessionRecord } from "./types"

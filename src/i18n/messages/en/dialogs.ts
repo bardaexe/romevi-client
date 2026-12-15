@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Dialogs (src/features/dialogs).
 export default {
   /** Add a build › On this PC (found-builds.tsx). */

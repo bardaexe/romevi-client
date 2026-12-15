@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { formatList, formatNumber, t } from "@/i18n"
 import { featuresCheck } from "./hardware"
 import type { Project, SystemInfo } from "./types"

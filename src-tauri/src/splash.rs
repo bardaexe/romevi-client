@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The game's own splash picture over the screen while it starts. Its
 //! `MicrosoftGame.Config` names the picture (`SplashScreenImage`) and the colour
 //! around it (`BackgroundColor`), as the console shows them. The picture fades in

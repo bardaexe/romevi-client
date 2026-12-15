@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The browser mock's community-benchmark data (src-tauri/src/bench.rs): recent sessions,
 // a share payload and an aggregate with full, early and not-enough-data buckets.
 // ?bench=missing previews the panel before any aggregate was downloaded.

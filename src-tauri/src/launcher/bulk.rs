@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The same job for several projects, one after another: install, update, warm up shaders
 //! or uninstall. A project that cannot be done is noted and the next one goes on; Stop on a
 //! project's job, or on the queue itself, drops the ones still waiting.

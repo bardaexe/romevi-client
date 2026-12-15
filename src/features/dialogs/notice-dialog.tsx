@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Languages } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
@@ -9,7 +12,7 @@ import { run, useStore } from "@/lib/store"
 /**
  * The notice's numbered points, in order: the notice in legal.ts, in the player's language from the `legal.notice` messages. The English one governs.
  */
-const POINTS = ["game", "builds", "devCode", "asIs", "affiliation", "ownership", "takedowns", "yourData"] as const
+const POINTS = ["game", "buildsLicense", "devCode", "asIs", "affiliation", "licenses", "takedowns", "yourData"] as const
 
 function Point({ n, id }: { n: number; id: (typeof POINTS)[number] }) {
   // "<b>You must provide the game.</b> Rest…": the lead sentence carries the point.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 // The System page (src/features/system/system-view.tsx): a ROME VI build's runtimes and this PC.
 export default {
   title: "System",

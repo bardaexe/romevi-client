@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A project's own launcher: the app some projects ship beside their game program (Vesper's
 //! `VesperLauncher.exe`, XSEmu's `XSEmuLauncher`) for what ROME VI does not offer, such as
 //! the project's performance overlay, a cutscene skip or more graphics settings. It is found

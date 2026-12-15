@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The window's words in the player's language. See docs/I18N.md.
 //
 // - `useT()` in components: `const t = useT()`, then `t("settings.language.label")`.

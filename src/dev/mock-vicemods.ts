@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Vice Mods VI for the mock launcher (src-tauri/src/vice_mods.rs `vice_mods`, vicemods_bridge.rs).
 // ?vicemods=missing (the default: not installed) · signedout · notlinked (signed in, no build set
 // up there) · ready (signed in, the builds set up, two presets) · problems (ready, but Vice Mods VI

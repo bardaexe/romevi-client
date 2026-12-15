@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, Gamepad2, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"

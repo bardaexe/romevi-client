@@ -13,3 +13,4 @@
 .DS_Store
 .ci/
 tsconfig.tsbuildinfo
+public/THIRD-PARTY-LICENSES.txt

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { create } from "zustand"
 
 /** The session the share dialog is open for: a project and the session's start time. */

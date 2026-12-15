@@ -83,6 +83,20 @@ jobs:
       - name: Check the translations
         run: pnpm i18n:check
 
+      # Each source file names the license of its path (LICENSE, scripts/license-map.toml), and
+      # every Rust library is under an allowed license (src-tauri/deny.toml).
+      - name: Check the license lines
+        run: python3 scripts/check-licenses.py
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Check the libraries' licenses
+        run: |
+          cargo deny --manifest-path src-tauri/Cargo.toml --config src-tauri/deny.toml check licenses
+          cargo deny --manifest-path pad-bridge/Cargo.toml --config src-tauri/deny.toml check licenses
+
       # The Rust crate embeds dist/ at compile time, so the UI is built before the tests.
       - name: Build the UI
         run: pnpm exec vite build
@@ -206,6 +220,15 @@ jobs:
       # The UI's type check, tests and translations, and the formatting, are the same on every
       # system: the Linux build checks them. Windows checks what is its own: the Rust code as it
       # compiles there (lint and tests).
+      # The libraries' licenses, built into the window (Settings › About › Licenses):
+      # public/THIRD-PARTY-LICENSES.txt from Cargo.lock (cargo-about) and the npm packages.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: List the libraries' licenses
+        run: node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt --cargo src-tauri/Cargo.toml
+
       # The Rust crate embeds dist/ at compile time, so the UI is built before the tests.
       - name: Build the UI
         run: pnpm exec vite build
@@ -348,6 +371,15 @@ jobs:
 
       - name: Test the UI logic
         run: pnpm test:ui
+
+      # The libraries' licenses, built into the window (Settings › About › Licenses):
+      # public/THIRD-PARTY-LICENSES.txt from Cargo.lock (cargo-about) and the npm packages.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: List the libraries' licenses
+        run: node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt --cargo src-tauri/Cargo.toml
 
       - name: Build the UI
         run: pnpm exec vite build

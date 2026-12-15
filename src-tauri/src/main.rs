@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! ROME VI by the VIPortLive team: a community launcher for VIctory-based
 //! projects that run an Xbox Series game on PC. Forked from Mandyhub by
 //! Zettrox. This is the window: a Tauri shell around the web UI in ../src,

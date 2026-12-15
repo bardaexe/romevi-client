@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { setLocale } from "@/i18n"

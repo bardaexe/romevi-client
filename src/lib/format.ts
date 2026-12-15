@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { t } from "@/i18n"
 import type { Graphics, MemorySaver, OutputResolution, Project, StageKind, SystemInfo } from "./types"
 

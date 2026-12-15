@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 /**
  * The one page column every page below the bar uses (Settings, Servers, Mods, a build's details):
  * the whole width between the sidebar and the friends list, 48 px sides, as the portal's

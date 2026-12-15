@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useCallback, useEffect, useState } from "react"
 import { Row } from "@/components/ui/group"
 import { Input } from "@/components/ui/input"

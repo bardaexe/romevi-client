@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Vice Mods VI (vicemods6.com, github.com/figa-0/vicemods6-app): the mod manager the Mods tab
 //! chooses presets in (vicemods_bridge.rs). Its `.vmod` packages (`vicemod.json`, schema 3, github.com/figa-0/vm6-mod)
 //! are installed, deployed into the game folder and started by that app; the launcher never

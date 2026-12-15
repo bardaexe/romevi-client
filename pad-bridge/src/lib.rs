@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! ROME VI's pad bridge: an `xinput1_4.dll` that a project's program loads from its own
 //! folder instead of the system's. Xbox pads go straight to the system's XInput; PS4 and
 //! PS5 pads (DualShock 4, DualSense, DualSense Edge, over USB or Bluetooth) are read from

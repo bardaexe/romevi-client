@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 // For tests: installs a language pack from the repo's languages/ folder into the window, the way
 // the store does with the launcher's `language_window` answer.
 import { registerCatalog } from "./index"

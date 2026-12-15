@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Settings › Developer › Tools: what the launcher recommends, and what is optional, for people
 //! who build, test and debug projects. Git, Rust and the C++ build tools are not here: every
 //! player needs them, and Settings › Game and tools installs them (tools.rs).

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Developer mode's test harness: one headless start of an installed build under a scenario
 //! (how long it must stay up, which output lines pass or fail it), and a machine-readable verdict.
 //!

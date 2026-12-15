@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! How the launcher says "something changed": a flag that a small thread
 //! turns into one event for the window at most every 50 ms, however many log
 //! lines a build prints. The thread sleeps until something changes, so an

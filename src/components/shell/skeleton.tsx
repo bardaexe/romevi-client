@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { cn } from "@/lib/utils"
 
 /** A placeholder bar with a slow sheen; it stays still for reduced-motion users. */

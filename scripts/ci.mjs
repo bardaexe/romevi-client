@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Runs the same checks as .github/workflows/build.yml locally and prints a
 // compact report: one PASS/FAIL line per step, and the last lines of output
 // for any step that failed. ANSI colour codes are stripped.

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The shader cache a project keeps (`VICTORY_CACHE_DIR`, `<workspace>\cache\<slug>`):
 //! what the player's "Clear shader cache" deletes, and how it checks the folder is
 //! empty afterwards. Nothing outside the folder is touched, and no link is followed.

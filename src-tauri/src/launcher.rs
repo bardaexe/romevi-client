@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The launcher itself, without a window: the project list, installs,
 //! builds, Play, saves, the settings and the background job. The window
 //! (src/main.rs and the web UI in ../src) asks it for a snapshot and sends
@@ -380,7 +383,7 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 4;
+pub(crate) const NOTICE_VERSION: u32 = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {

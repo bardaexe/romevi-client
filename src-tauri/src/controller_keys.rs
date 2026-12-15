@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Keyboard keys for the game's controller controls.
 //!
 //! VIctory's input layer reads a pad from the keyboard when no controller is connected:

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The game's saves as larp and VIctory keep them, slot by slot: finding the saves another
 //! launcher keeps and copying them into a build's save, renaming a slot, and the picture a slot
 //! keeps.

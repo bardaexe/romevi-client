@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The in-game bar: a thin strip at the top of the game's screen while it plays, with the
 //! build's name, how long it has run, Show launcher and Stop. It shows only while the game
 //! has the keyboard (so it goes with the game behind another window), never takes the

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // English: the source of every message. Each namespace is its own file, so
 // work on one part of the window doesn't touch the others.
 import common from "./common"

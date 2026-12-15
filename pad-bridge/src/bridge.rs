@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The DLL's XInput functions, the system's XInput behind them, and the threads that read
 //! PS pads from HID.
 //!

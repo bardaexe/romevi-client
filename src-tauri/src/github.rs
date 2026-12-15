@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! GitHub's REST API (`api.github.com`) and its rate limit.
 //!
 //! Without a token the API answers 60 requests an hour per IP address, and that hour is shared by

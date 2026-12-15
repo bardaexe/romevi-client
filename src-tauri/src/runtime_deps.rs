@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Developer mode: what a build needs around it to run on this PC, each part found or not.
 //! On macOS that is the runner (CrossOver, or Wine / Game Porting Toolkit), its bottles,
 //! D3DMetal, MoltenVK, Rosetta and MetalFX's files; on Linux the Vulkan loader and drivers,

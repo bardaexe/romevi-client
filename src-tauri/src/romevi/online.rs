@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! Playing on a ROME VI server: what the launcher does so the game can join.
 //!
 //! The game only ever starts into a server, and needs the launcher open while it plays. The

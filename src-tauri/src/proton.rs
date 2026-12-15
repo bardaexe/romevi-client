@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Proton on Linux: finding the Proton installs Steam (and GE-Proton) left on this PC, the
 //! Steam folder Proton wants to know, and Microsoft's d3dcompiler_47.dll that VIctory builds
 //! load through Wine. Plain functions over a home folder, so they are tested on every system;

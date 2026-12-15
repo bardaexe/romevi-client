@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Developer mode's agent runner (Settings › Developer › Agent runner). The player picks an agent
 //! on the PATH (Claude Code, Codex CLI or Gemini CLI) and describes a problem with a project; the
 //! launcher runs that agent without a terminal, in the project's clone, with ROME VI's MCP

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Play on open (#313): with the setting on, a plain start of the launcher offers to play the
 //! game played last (or the only one installed), after a short countdown the window shows with
 //! Cancel. Never for a start with arguments (the updater's restart, `--fix`, a check): those

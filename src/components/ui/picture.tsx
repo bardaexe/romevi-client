@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useState, type ImgHTMLAttributes, type ReactNode } from "react"
 import { countryName, flagUrl } from "@/lib/regions"
 import { cn } from "@/lib/utils"

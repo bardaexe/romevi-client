@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { formatNumber, useT } from "@/i18n"
 import { assess, gpuFocus, hardwareFitScore, withSpec } from "@/lib/compat"
 import { fpsEvidence } from "@/lib/fps-evidence"

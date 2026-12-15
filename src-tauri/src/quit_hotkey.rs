@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The quit hotkey: while a Play's game runs, a key combination (Alt+F4 unless the player
 //! changed it in Settings › Shaders and launch, or turned it off) pressed in the game's window
 //! closes the game as Stop does, politely first, so larp and VIctory write the pipelines they

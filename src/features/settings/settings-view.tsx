@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -309,6 +312,9 @@ export function SettingsView() {
           <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
         </Row>
         <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
+        <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
+          <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "licenses" })}>{t("common.read")}</Button>
+        </Row>
         <Row label={t("settings.about.legal")} hint={t("settings.about.legalNote")}>
           <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "notice" })}>{t("common.read")}</Button>
         </Row>

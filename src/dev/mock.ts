@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A stand-in launcher for working on the UI in a plain browser (pnpm dev).
 // Never part of the app: api.ts loads it only outside the Tauri window.
 // ?state=fresh (nothing set up) · ready (set up, one installed) · job (a build running).

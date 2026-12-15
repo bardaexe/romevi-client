@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { ExternalLink, LogIn, LogOut } from "lucide-react"
 import { useEffect } from "react"
 import { Button } from "@/components/ui/button"

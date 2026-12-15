@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /** Only link to a genuine GitHub repository and validated commit IDs.
  * Custom hosts and local/ZIP builds do not have a known GitHub history.
  */

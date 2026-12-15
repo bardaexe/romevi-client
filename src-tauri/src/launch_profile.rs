@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Launch profiles: how a runtime other than VIctory must be started, chosen by its program's
 //! name, not by the project that ships it. One for now: larp (`larp.exe`, the CNF project's
 //! runtime).

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! larp's own game settings for a project: the file `<data>\7952987A\settings.ini`, which larp
 //! writes with every option at `default` the first time the game runs and reads at each start.
 //! Its `[picture]` options are the ones larp read the effect of in the game's code (and larp's

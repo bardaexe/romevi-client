@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! The game client's builds, one per channel, from the portal's Downloads: product `client`,
 //! system `windows` (the game is Windows only), one ZIP per version. The Release channel's build
 //! comes from romevi-client-artifacts' `main` branch, Beta, Alpha and Dev from their branches.

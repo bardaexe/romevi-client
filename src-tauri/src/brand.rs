@@ -1,9 +1,12 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Who the launcher is and where it talks to: one place for the names, links and folders.
 //!
-//! ROME VI (its game client, framework, builds and servers) is not open source. Only this
-//! launcher started as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub
-//! by Zettrox (GPL-3.0-or-later), and has been heavily changed since. The credits stay in
-//! Settings › About.
+//! This launcher started as a fork of VILauncher by the VIPortLive team, itself a fork of
+//! Mandyhub by Zettrox (GPL-3.0-or-later), and has been heavily changed since: the files from
+//! them stay under the GPL, the files written for ROME VI are source-available (the root
+//! LICENSE). The credits and licenses are in Settings › About › Licenses.
 
 /// The launcher's name, in the title bar, the folders and the updater.
 pub const NAME: &str = "ROME VI";
@@ -20,8 +23,8 @@ pub const SUPPORT_LABEL: &str = "";
 /// The upstream the launcher is forked from, credited in Settings › About.
 #[allow(dead_code)] // Settings › About, in the rebrand step.
 pub const UPSTREAM: &str = "VILauncher by the VIPortLive team, based on Mandyhub by Zettrox";
-/// The launcher's own code. Private: players who get the launcher are offered its source on
-/// request, as GPL-3.0-or-later asks.
+/// The launcher's repository: the source of each release is there at its tag (`v<version>`),
+/// and the portal's Licenses page links to it.
 pub const SOURCE_URL: &str = "https://github.com/bardaexe/romevi-client";
 /// The file name each system's launcher is published under on the portal (updater.rs). The macOS
 /// bundle is a `.app.tar.gz` of a universal binary; Windows ships a portable exe.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! A channel build's launch options: `<package>\options.ini`, which the package's
 //! `bin\launch.ps1` reads at each start and turns into the runtime's start-up switches
 //! (`LARP_*` variables and command-line arguments). Everything here takes effect at the

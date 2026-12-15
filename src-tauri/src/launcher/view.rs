@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! What the window shows, in one snapshot: the window asks for it again
 //! each time the launcher says something changed. Taking one also moves the
 //! launcher along (finished jobs, update checks, the game folder check).

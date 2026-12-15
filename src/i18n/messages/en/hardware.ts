@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Graphics features a build needs (src/lib/hardware.ts): the row on a project's Overview
 // and the reason it gives. Resizable BAR, GeForce, Radeon and Arc are names, kept as they are.
 export default {

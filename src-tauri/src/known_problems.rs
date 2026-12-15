@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Known problems shipped with the launcher: a versioned JSON manifest that names a
 //! `VICTORY_*` switch other players reported for a symptom, and optionally advice for
 //! a switch that suits certain hardware.

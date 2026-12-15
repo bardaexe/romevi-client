@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The memory a project's author says it uses, read from the tracker's
 //! words: "about 30 GB of RAM", "12 GB of video memory", "16GB VRAM".
 //! Amounts that describe the test PC ("Platform: ..., 64 GB RAM"), a

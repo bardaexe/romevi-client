@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { t } from "@/i18n"
 import type { Account, Action, AgentEventsView, BenchSent, Friends, LinkProbe, LocalServer, LogView, ProfileAnswer, ServerPage, Snapshot } from "./types"
 

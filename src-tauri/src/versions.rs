@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The versions of a project the player can install from the Changes tab: recent commits on
 //! the branch it is built from (with their tags), or, for a project installed from its GitHub
 //! release, its releases that have a download for this PC. Install this version builds the

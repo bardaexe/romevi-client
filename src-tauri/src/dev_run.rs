@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Developer mode's "Run in console": one start of a build with exactly the command Play would
 //! use (after the Mac runner's wrap), its whole output written to a file as it comes, and the
 //! command saved as a script a developer or an agent can run again in a terminal:

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Add a build › Find builds on this PC (find_builds.rs): the scan, and taking the confirmed
 //! matches in where they are, without copying.
 //!

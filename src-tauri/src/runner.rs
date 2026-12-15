@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Windows builds on a Mac or on Linux. The builds in the list are Windows programs that draw
 //! with Direct3D 12; on macOS a compatibility runner starts them, and its D3DMetal turns that
 //! into Metal. The runner is CrossOver (a bottle) or a Wine build such as Apple's Game

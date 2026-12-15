@@ -123,11 +123,11 @@ repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
 
 ## Where it came from
 
-ROME VI is not open source: its game client, framework, builds and servers are the ROME VI
-team's own. Only this launcher started from free software: it began as a fork of
-[VILauncher](https://github.com/dazacode/vilauncher) by the VIPortLive team, itself a fork of
+This launcher began as a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the
+VIPortLive team, itself a fork of
 [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox, and has been
-heavily changed since. Their copyright notices and credits are kept, as the GPL requires.
+heavily changed since. Their copyright notices and credits are kept, as the GNU General Public
+License requires.
 
 ## Credits
 
@@ -147,11 +147,36 @@ From VILauncher and Mandyhub:
 - Changes tab and save protection by Matartos
 - PS4 and PS5 controller support by donpolloasd
 - Safety feedback and the trust notice before a first install by GTA SIX Whispers
-- Fonts: Inter and Schibsted Grotesk (SIL Open Font License), Yellowtail (Apache License
-  2.0), via Fontsource
+- Fonts: Inter, Schibsted Grotesk and Vazirmatn (SIL Open Font License 1.1), Yellowtail
+  (Apache License 2.0), via Fontsource
+
+Everyone else in the history, and the libraries the launcher is built with, are credited in
+[NOTICE.md](NOTICE.md).
 
 ## License
 
-The launcher's code that comes from VILauncher and Mandyhub is GPL-3.0-or-later, and players
-who get the launcher are offered its source on request. The licence file is being rewritten and
-comes back with the new legal text. The rest of ROME VI is not open source.
+The launcher is partly free software and partly source-available:
+
+- Every file that comes from VILauncher and Mandyhub, changed or not, is free software under
+  the GNU General Public License, version 3 or later
+  ([LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt)), with the additional terms
+  in [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) for ROME VI's changes. That is most of the
+  launcher.
+- The files written for ROME VI that [LICENSE](LICENSE) lists (the online parts in
+  `src-tauri/src/romevi/`, the friends and servers pages and a few others) are
+  **source-available** under the ROME VI Source-Available License 1.0
+  ([LICENSES/ROMEVI-1.0.md](LICENSES/ROMEVI-1.0.md)): you may read, build, change and
+  contribute, but not redistribute them.
+- Fonts keep their own licenses; the ROME VI name, logos and artwork are not licensed.
+
+The complete source of every published launcher is in this repository at the tag of that
+release (`v<version>`), and the ROME VI portal's Licenses page
+(https://portal.romevi.net/licenses) and Settings > About > Licenses in the launcher say where.
+Each source file names its license in its first lines; `python scripts/check-licenses.py`
+checks them in CI. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+"ROME VI" and "Rage Online Modding Engine VI" and the ROME VI logos are not licensed by any of
+the licenses above. ROME VI is not affiliated with, approved or endorsed by the publisher of
+the game it works with.

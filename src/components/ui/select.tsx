@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Check, ChevronsUpDown } from "lucide-react"
 import { Select as S } from "radix-ui"
 import { cn } from "@/lib/utils"

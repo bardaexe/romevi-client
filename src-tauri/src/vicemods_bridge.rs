@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The launcher's side of the contract with Vice Mods VI and vm6's loaders (schema 1).
 //!
 //! - §1 [`write_list`]: `%APPDATA%\LeonidaMP\vicemods.json`, the builds installed here, so

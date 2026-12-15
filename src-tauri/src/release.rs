@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Installing a project from its GitHub release when its source cannot be built here.
 //!
 //! Some listed projects are not Rust source the launcher can build with Cargo alone: a repo

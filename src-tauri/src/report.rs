@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A report for a problem the launcher could not fix. ROME VI's own problems go to
 //! support on the portal, as a bug ticket the player reads in the launcher first and
 //! follows on the portal (`romevi::account::send_report`); a project hosted on GitHub

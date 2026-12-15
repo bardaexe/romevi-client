@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! ReShade (reshade.me, by crosire): effects drawn over the game's picture, offered on the
 //! Graphics tab of a build started through the larp launch profile (launch_profile.rs), on
 //! Windows. Opt-in: nothing is downloaded until the player presses Install, and the launcher

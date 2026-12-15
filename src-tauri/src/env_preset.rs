@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A project's shell env presets (`scripts/*-env*.sh`), read as data for a Windows build that
 //! runs through Proton or Wine on Linux. The scripts are never run: only plain assignments
 //! (`KEY=value`, `KEY='value'`, `KEY="value"`, with or without `export`) are taken, and a

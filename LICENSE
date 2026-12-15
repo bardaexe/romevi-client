@@ -1,0 +1,80 @@
+ROME VI launcher
+
+Copyright (c) 2026 ROME VI and the ROME VI contributors.
+Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
+
+1. Main license
+
+   The files written for ROME VI that are listed in section 3 are licensed under the ROME VI
+   Source-Available License, version 1.0 (LICENSES/ROMEVI-1.0.md).
+
+2. Files under the GNU General Public License
+
+   This launcher began as a fork of VILauncher, itself a fork of Mandyhub. Every file that
+   comes from them, changed or not ("the GPL Files"), is free software: you can redistribute
+   it and/or modify it under the terms of the GNU General Public License as published by the
+   Free Software Foundation, either version 3 of the License, or (at your option) any later
+   version (LICENSES/GPL-3.0-or-later.txt), with the additional terms in ADDITIONAL-TERMS.md
+   for the changes made by the ROME VI contributors.
+
+   The GPL Files are every file in this repository that is not listed in section 3 or 4,
+   among them:
+
+     src/            (except the files named in section 3)
+     src-tauri/      (except the files named in section 3)
+     pad-bridge/
+     languages/
+     public/, index.html, the build configuration
+     docs/, skills/, scripts/ (except the files named in section 3)
+
+   The GPL Files are distributed in the hope that they will be useful, but WITHOUT ANY
+   WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+   PURPOSE. See the GNU General Public License for more details.
+
+   The complete source of the GPL Files of every published launcher is in this repository at
+   the tag of that release (v<version>). The ROME VI portal's Licenses page
+   (https://portal.romevi.net/licenses) and the launcher's Settings > About > Licenses say
+   where.
+
+3. Files under the ROME VI Source-Available License
+
+   Each of these files was added by the ROME VI contributors and has no other author:
+
+     scripts/check-licenses.py, scripts/license-map.toml, scripts/third-party-notices.mjs,
+       src-tauri/about.toml, src-tauri/about.hbs, src-tauri/deny.toml
+     scripts/last-tag.sh, scripts/next-version.sh, scripts/publish-to-portal.py,
+       scripts/release-notes.py
+     src-tauri/src/i18n_scan.rs, language_pack.rs, launch_options.rs, links.rs,
+       mnk_bindings.rs, package_features.rs, pc_settings.rs
+     src-tauri/src/romevi/ (every file: account.rs, channels.rs, client.rs,
+       client_runtimes.rs, feed.rs, friends.rs, local.rs, mod.rs, online.rs, profiles.rs,
+       quic.rs, servers.rs)
+     src/components/shell/backdrop.tsx, src/components/ui/picture.tsx
+     src/features/friends/ (friends-panel.tsx, friends-rail.tsx, friends-store.ts)
+     src/features/library/controls-settings.tsx, custom-build.ts,
+       game-settings-rules.ts, game-settings-rules.test.ts, key-capture.ts,
+       key-capture.test.ts, launch-options.tsx, shaders-settings.tsx
+     src/features/servers/ (connect-link.tsx, local-server.ts, local-server.test.tsx,
+       open-server.ts, parts.tsx, profile-prompt.tsx, profile-prompt.test.tsx,
+       server-page.tsx, servers-view.tsx)
+     src/features/settings/account.tsx, src/features/shared/forced-update.ts,
+       src/features/system/system-view.tsx
+     src/i18n/messages/en/friends.ts, servers.ts, system.ts; src/i18n/test-packs.ts
+     src/lib/account.ts, layout.ts, regions.ts
+
+   Later, the folders src-tauri/crates/romevi-online/ and src/romevi/, which will gather
+   them. scripts/license-map.toml is this list in the form the check in CI reads.
+
+4. Fonts and artwork
+
+   Inter, Schibsted Grotesk, Vazirmatn: SIL Open Font License 1.1 (LICENSES/OFL-1.1.txt).
+   Yellowtail: Apache License 2.0 (LICENSES/Apache-2.0.txt). The ROME VI name, logos, icons
+   and backdrops are not licensed by any of the above; all rights in them are reserved.
+
+5. Third-party software
+
+   The libraries the launcher is built with keep their own licenses: NOTICE.md and the
+   THIRD-PARTY-LICENSES list built into the launcher (Settings > About > Licenses).
+
+Each source file names its license in its first lines (SPDX-License-Identifier). Where that
+line and this file disagree, the line in the file applies.

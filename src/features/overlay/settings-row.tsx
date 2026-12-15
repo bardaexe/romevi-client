@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"

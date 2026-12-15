@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Linux (and the other Unix desktops the window builds for): `/proc` for
 //! processes, the system C compiler for building, and the AppImage's
 //! libraries kept away from the programs the launcher starts.

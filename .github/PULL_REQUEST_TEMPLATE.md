@@ -12,5 +12,11 @@
 - [ ] Anything that runs code, or changes files outside a project's folder, has a warning and is opt-in
 - [ ] Saves are not read, moved or deleted by this change
 
-## Licence
-- [ ] I agree my contribution is released under GPL-3.0-or-later
+## Licence (CONTRIBUTING.md)
+- [ ] I wrote this change, or I have named its source and license below
+- [ ] My commits are signed off (DCO, `git commit -s`)
+- [ ] Changes to files under the GPL (most of the launcher) are released under GPL-3.0-or-later
+- [ ] For files under the ROME VI Source-Available License: I have read and agree to the ROME VI Contributor Agreement 1.0 in `CONTRIBUTING.md` (needed once)
+- [ ] This also covers my earlier contributions
+
+Third-party code in this change (project, license, files): none

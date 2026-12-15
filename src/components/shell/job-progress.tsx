@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { motion, useReducedMotion } from "motion/react"
 import { formatNumber, t } from "@/i18n"
 import type { JobProgress, ProgressPhase } from "@/lib/types"

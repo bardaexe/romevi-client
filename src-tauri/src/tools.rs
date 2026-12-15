@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Git, Rust (cargo) and the build tools that building a project needs:
 //! found on the `PATH` or in the folders their installers use (a `PATH`
 //! changed after the launcher started does not reach programs started before

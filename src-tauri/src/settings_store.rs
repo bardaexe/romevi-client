@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The player's settings on disk: `%APPDATA%\romevi\settings.json`.
 //! The first time, the settings of the launcher's earlier versions are read
 //! instead (eframe kept them in `data\app.ron`; `migrate_old_folders`

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { useState } from "react"
 import { toast } from "sonner"
 import { FileText, FolderOpen, Plus, Trash2 } from "lucide-react"

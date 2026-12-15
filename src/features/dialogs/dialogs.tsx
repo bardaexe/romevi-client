@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, ListOrdered, MoreHorizontal, Plus, Search, Star, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -20,6 +23,7 @@ import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesLi
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
 import { adoptPicked, besideInstall, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
+import { LicensesDialog } from "./licenses-dialog"
 import { NoticeDialog } from "./notice-dialog"
 import { chooseXboxFolder, SaveBackupsDialog, SaveImportDialog } from "./save-import"
 import { SaveSlotsDialog, SaveTransferDialog } from "./save-transfer"
@@ -46,6 +50,7 @@ export function Dialogs() {
       <MoveDialog />
       <ImportErrorDialog />
       <NoticeDialog />
+      {dialog?.kind === "licenses" && <LicensesDialog onClose={close} />}
     </>
   )
 }

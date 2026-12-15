@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Everything the window can ask the launcher to do. Each action answers
 //! with a value (often nothing) or a message for the player when it can't.
 

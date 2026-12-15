@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The in-game bar over the running game (src/features/overlay, src-tauri/src/ingame_bar.rs).
 export default {
   /** The bar itself (src/features/overlay/ingame-bar.tsx). */

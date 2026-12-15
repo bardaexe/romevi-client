@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { ContextMenu, DropdownMenu } from "radix-ui"
 import { createContext, useContext } from "react"
 import type * as React from "react"

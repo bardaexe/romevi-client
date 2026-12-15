@@ -576,9 +576,12 @@ blocked; it needs the server's owner too; applies at once, even in play,
 default, `src-tauri/src/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
-fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI is not
-open source), "This launcher" (only the launcher began as a VILauncher fork, heavily changed),
-and the legal notice.
+fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is
+source-available), "This launcher" (it began as a VILauncher fork, heavily changed; those parts
+stay GPL), "Licenses" (Read opens `licenses-dialog.tsx`: what the launcher is licensed under,
+where this version's source is, and folded texts: NOTICE.md, the built-in
+THIRD-PARTY-LICENSES.txt, the GPL, the additional terms and the ROME VI license; a footer button
+opens the portal's Licenses page), and the legal notice.
 
 ![Settings, General](design/screens/settings-general-windows.png)
 ![Settings, General, macOS](design/screens/settings-general-macos.png)

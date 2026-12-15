@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The player's PC, looked at once in the background when the launcher
 //! starts: the processor, the graphics cards (with their video memory) and
 //! the system memory, so the window can say whether a build is likely to run

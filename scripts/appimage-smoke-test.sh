@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Starts an AppImage in a container of another Linux system, with no network, and checks
 # that the window comes up and WebKit draws it.
 #

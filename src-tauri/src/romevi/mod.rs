@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! ROME VI: what makes this launcher ROME VI's own rather than a community library.
 //!
 //! - [`account`]: signing in to the portal (PKCE over loopback) and the account's roles.

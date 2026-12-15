@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Updating a build found on this PC (Add a build › On this PC, `found_programs`) from its
 //! GitHub release, where it is.
 //!

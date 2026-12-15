@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The community benchmark: one play session as a "bench-v2" payload for the ROME VI portal,
 //! the published aggregate of everyone's shared sessions, matched to this PC, and this PC's own
 //! record of every session it measured.

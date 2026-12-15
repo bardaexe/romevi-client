@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! A channel build's mouse and keyboard controls: `<package>\bindings.ini`, which its runtime
 //! reads (`LARP_MNK_BINDINGS`, set by the package's `launch.ps1`) and writes with its defaults
 //! at the first start. Its rules are the runtime's (`modules/gameinput/mnk.rs` `parse`):

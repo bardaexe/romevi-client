@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! The launcher's English messages, found in its code: every `msg!` / `msg_str!` string, and the
 //! shipped known problems' and add-ons' texts that reach the window translated.
 //!

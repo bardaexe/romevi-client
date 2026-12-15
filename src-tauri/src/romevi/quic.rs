@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! Talking to a ROME VI server: QUIC on its one UDP port (session protocol 17).
 //!
 //! Every conversation the launcher has with a server (`PUBLIC 1`, `AUTH 1`, the `LAUNCHER 1`

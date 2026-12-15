@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Launch presets: saved launch arguments and switches, shared as JSON or
 //! read from a project's PowerShell launch scripts (scripts/play*.ps1).
 

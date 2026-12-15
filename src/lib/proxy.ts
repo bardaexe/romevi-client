@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * Whether `value` is a proxy address the launcher takes: a plain `http://host:port`,
  * IPv6 hosts in brackets included, with no user, password, path or query.

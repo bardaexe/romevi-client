@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The window's ReShade actions (reshade.rs) on a build's Graphics tab. Downloads run on their
 //! own thread, one at a time; the snapshot shows what they say. Nothing changes while the game
 //! runs from the build's folder or a job runs for the build.

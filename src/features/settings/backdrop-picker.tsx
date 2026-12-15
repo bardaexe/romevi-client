@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Check, ChevronDown, Shuffle } from "lucide-react"
 import { useState } from "react"
 import { Row } from "@/components/ui/group"

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // larp's own options on a larp build's Graphics tab: the upscaler's options and shader loading
 // (src/features/library/graphics-tab.tsx), and the game settings drill-in
 // (src/features/library/larp-game-settings.tsx, src-tauri/src/larp_settings.rs).

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The mods folder of VIctory-NVIDIA (PR #1892, release v2026.11.29.01 on).
 //!
 //! At every start, `victory` loads each `*.dll` in `<home>\mods`, by name, before the title runs;

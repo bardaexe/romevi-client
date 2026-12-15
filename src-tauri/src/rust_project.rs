@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::{hide_window, tools};
 use serde_json::Value;
 use std::path::{Path, PathBuf};

@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The launcher's side of the Changes tab's versions (versions.rs): where a project's versions
 //! come from, and Install this version.
 //!

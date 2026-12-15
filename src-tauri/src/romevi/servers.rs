@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 //! The public server list, read from the ROME VI portal (`GET /api/v1/public/servers`).
 //!
 //! Servers are listed by the portal while they hold their license lease; the address is the one

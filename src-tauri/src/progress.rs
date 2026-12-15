@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! How far a long job is: its tools' output lines read into a phase and a count, for the
 //! window's bar ("Building · 120 of 340"). Git's and Cargo's progress, and the shader and
 //! pipeline lines the VIctory forks print while they warm up (VIctory, cool_fox, DexNom,

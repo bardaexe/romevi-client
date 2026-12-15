@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Importing saves from an Xbox save folder or another launcher, this build's slots, and save backups (src/features/dialogs/save-import.tsx, save-transfer.tsx).
 export default {
   /** The Saves dialog's Import menu. */

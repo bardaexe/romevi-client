@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The in-game bar in the browser mock (?view=ingame-bar, src/features/overlay): a game started
 // 47 minutes ago. ?hotkey=0 shows the tooltip for Ctrl+Shift+H held by another program; Stop
 // says "Stopping…" until the page is reloaded.

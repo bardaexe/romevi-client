@@ -1,3 +1,6 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A build's own list of launch switches, read from its folder: KLBF Lab ships one as
 //! `docs/klbf/launch-options.json` (PastiiJay/klbf-lab, GPL-3.0), each switch with its values,
 //! default, category, what it does, what to expect and how risky it is. Launch options shows

@@ -1,3 +1,5 @@
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 import sys
 from PIL import Image, ImageDraw, ImageEnhance

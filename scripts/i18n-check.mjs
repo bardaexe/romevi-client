@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Checks the window's translations, and looks for words still written straight
 // into the UI code. Run with `pnpm i18n:check` (Node needs --experimental-strip-types
 // on 22, where it reads the .ts message files; it is the default from Node 23.6).
