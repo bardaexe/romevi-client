@@ -108,7 +108,7 @@ export default {
     nvapi_cvv: { label: "CPU-visible video memory", hint: "For NVIDIA cards with Resizable BAR where Windows lacks GPU upload heaps: RTX 20, or RTX 30 to 50 on Windows 10 or Windows 11 before 24H2." },
     hud_placement: { label: "HUD placement", hint: "Experimental: where the radar sits on an ultrawide screen." },
     hud_scale: { label: "HUD scale", hint: "Experimental: the radar's size, from its bottom left corner." },
-    first_person: { label: "First-person view", hint: "The view from the character's eyes, on foot and driving. F7 switches it in the game. Game build 1.0.2.1 only." },
+    first_person: { label: "First-person view", hint: "The view from the character's eyes, on foot and driving. It changes in the game at once. Game build 1.0.2.1 only." },
     /** Options only ROME VI's runtime (VODKA) has; its file's own line on each shows as the hint where it has one. */
     display_mode: { label: "Window mode", hint: "Borderless fills the whole screen with instant Alt+Tab; Windowed is a window with a frame. Alt+Enter switches while playing." },
     hdr: { label: "HDR", hint: "HDR10 output. Needs Windows HDR turned on for the display. Read once, when the game starts." },
