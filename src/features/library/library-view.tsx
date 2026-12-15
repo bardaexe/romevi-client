@@ -163,7 +163,7 @@ function Stage({ below, children }: { below?: React.ReactNode; children: React.R
   )
 }
 
-const FLUXER_INVITE = "https://fluxer.gg/U4KIVqnB"
+const FLUXER_INVITE = "https://fluxer.gg/28qlDRxj"
 
 /**
  * The community server, in the hero's bottom-right corner: the glossy liquid logo. It pours in once
