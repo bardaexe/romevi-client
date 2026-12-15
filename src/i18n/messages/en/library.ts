@@ -159,6 +159,8 @@ export default {
   /** The project menu: the hero's "More" menu and the sidebar row's right-click menu. */
   menu: {
     devRun: "Run in console",
+    /** Developer mode: the build as the plain game, its own story and saves, without ROME VI's framework or a server. */
+    singlePlayer: "Launch single-player",
     /** Developer mode's own build: pick its package folder again, or take it off the list (the folder stays). */
     customFolder: "Choose another folder…",
     customRemove: "Remove from the list",

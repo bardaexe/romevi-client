@@ -6,7 +6,7 @@
 //!   "frame_rate_in_settings": true, "perf_overlay": ["off", "simple", "advanced"],
 //!   "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
 //!   "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "bin/runtimes.json",
-//!   "cache_from_launcher": true,
+//!   "cache_from_launcher": true, "single_player": true,
 //!   "options": {
 //!     "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
 //!     "mip_bias": { "values": ["default", "auto", "auto-soft", "off"], "default_is": "auto",
@@ -28,6 +28,9 @@
 //! - `cache_from_launcher`: its shader and pipeline cache is the folder the launcher names in
 //!   `ROMEVI_CACHE_DIR` (one for each channel, shared by its builds); without it, the package
 //!   keeps its own `cache` folder.
+//! - `single_player`: its `launch.ps1` takes `-SinglePlayer`, the plain game with no framework,
+//!   server or online mode, its own saves kept apart from the online ones (Developer mode's
+//!   "Launch single-player").
 //! - `options`: exactly the keys its `launch.ps1` reads from `options.ini` (it stops a launch on
 //!   any other), each with its `values` (the first is `default`), what `default` behaves as
 //!   (`default_is`), a `number` range it also takes, and a `theme`'s presets. An older form, a
@@ -57,6 +60,8 @@ pub(crate) struct Features {
     pub prepare_shaders: bool,
     /// The shader cache is the folder `ROMEVI_CACHE_DIR` names, not the package's `cache`.
     pub cache_from_launcher: bool,
+    /// `launch.ps1 -SinglePlayer` starts the plain game, without the framework or a server.
+    pub single_player: bool,
     /// Paths in the package, `/`-separated and checked to stay inside it.
     pub status_file: Option<String>,
     pub prepare_shaders_script: Option<String>,
@@ -219,6 +224,7 @@ pub(crate) fn parse(text_in: &str) -> Option<Features> {
         menu_keys: yes(raw.get("menu_keys")),
         prepare_shaders: yes(raw.get("prepare_shaders")),
         cache_from_launcher: yes(raw.get("cache_from_launcher")),
+        single_player: yes(raw.get("single_player")),
         status_file: path("status_file"),
         prepare_shaders_script: path("prepare_shaders_script"),
         runtimes: path("runtimes"),
@@ -258,7 +264,7 @@ mod tests {
                  "frame_rate_in_settings": true, "perf_overlay": ["off","simple","advanced"],
                  "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
                  "prepare_shaders_script": "bin/prepare-shaders.ps1", "runtimes": "../outside.json",
-                 "cache_from_launcher": true,
+                 "cache_from_launcher": true, "single_player": true,
                  "options": {
                    "vsync": { "values": ["default", "off", "on"], "default_is": "off" },
                    "game_language": { "values": ["default", "auto", "en-US"], "default_is": "auto" },
@@ -275,6 +281,7 @@ mod tests {
                 && f.prepare_shaders
                 && f.frame_rate_in_settings
                 && f.cache_from_launcher
+                && f.single_player
                 && !f.menu_keys
         );
         assert_eq!(f.perf_overlay, ["off", "simple", "advanced"]);

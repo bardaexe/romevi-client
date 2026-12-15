@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
+import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, Gamepad2, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { LiquidLogo } from "@/components/brand/liquid-logo"
@@ -656,6 +656,12 @@ function Kebab({ project: p }: { project: Project }) {
         {p.installed && snap.settings.developer.on && (
           <MenuItem disabled={busy} onSelect={() => void run({ type: "dev_run", repo: p.repo })}>
             <SquareTerminal /> {t("library.menu.devRun")}
+          </MenuItem>
+        )}
+        {p.single_player && snap.settings.developer.on && (
+          // The plain game with this build's runtime and shader cache: no framework, no server.
+          <MenuItem disabled={busy} onSelect={() => void run({ type: "play_single_player", repo: p.repo })}>
+            <Gamepad2 /> {t("library.menu.singlePlayer")}
           </MenuItem>
         )}
         {p.installed && !p.standalone && p.kind !== "local" && (

@@ -1023,6 +1023,9 @@ struct Launch {
     found_exe: Option<PathBuf>,
     /// A channel build's Play: the server it joins (Join), without which it does not start.
     server: Option<OnlineServer>,
+    /// A channel build's Play in Developer mode without a server: the plain game (its package's
+    /// `launch.ps1 -SinglePlayer`), no framework and no online mode ("Launch single-player").
+    single_player: bool,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1279,6 +1282,9 @@ pub(crate) struct App {
     pub(crate) autoplay: autoplay::Autoplay,
     /// The server Join asked for, taken by the Play it starts.
     join: Option<OnlineServer>,
+    /// Developer mode's "Launch single-player" asked for the plain game, taken by the Play it
+    /// starts.
+    single_player: bool,
 }
 
 /// The server a channel build starts into (Join, a `romevi://connect/<id>` link, or a server on
@@ -3155,6 +3161,7 @@ impl App {
             builds: ProjectBuilds::default(),
             next_generation: 0,
             join: None,
+            single_player: false,
             bulk: None,
             files: Vec::new(),
             files_for: String::new(),
@@ -3632,6 +3639,9 @@ impl App {
             } else {
                 None
             },
+            single_player: matches!(kind, Kind::Play(_))
+                && std::mem::take(&mut self.single_player)
+                && self.saved.developer(),
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         let installed_cache = self.installed_cache.clone();
@@ -6573,6 +6583,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         diagnostics: false,
         found_exe: None,
         server: None,
+        single_player: false,
     }
 }
 
@@ -10443,16 +10454,24 @@ fn runtimes_job(
 /// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
 /// with the game folder written beside it (`game-dir.txt`) and the private link to this
 /// launcher in its environment (romevi::online::GameLink), which stays open, with the server's
-/// lease, until the game ends. The client starts only from the launcher, and only into a server.
+/// lease, until the game ends. The client starts only from the launcher, and only into a server,
+/// except Developer mode's "Launch single-player" ([`Launch::single_player`]): the same package,
+/// options, settings, keys and shader cache, started as the plain game (`launch.ps1
+/// -SinglePlayer`: no framework, no server, no online mode, the game's own saves), with a link
+/// that is the launcher's session alone.
 fn play_channel(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
     l: &mut Launch,
 ) -> Result<(), String> {
-    let server = l.server.clone().ok_or(msg_str!(
-        "ROME VI plays online only: choose a server on the Servers page and press Join."
-    ))?;
+    let server = if l.single_player {
+        None
+    } else {
+        Some(l.server.clone().ok_or(msg_str!(
+            "ROME VI plays online only: choose a server on the Servers page and press Join."
+        ))?)
+    };
     if !cfg!(windows) {
         return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
     }
@@ -10505,11 +10524,20 @@ fn play_channel(
             ));
         }
     }
-    let link = crate::romevi::online::GameLink::start(
-        &server.address,
-        server.portal_id(),
-        server.key.as_deref(),
-    )?;
+    if server.is_none() && !features.as_ref().is_some_and(|f| f.single_player) {
+        return Err(msg_str!(
+            "This build cannot start single player: update it to a newer version."
+        )
+        .into());
+    }
+    let link = match &server {
+        Some(server) => crate::romevi::online::GameLink::start(
+            &server.address,
+            server.portal_id(),
+            server.key.as_deref(),
+        )?,
+        None => crate::romevi::online::GameLink::single_player()?,
+    };
     let mut command = Command::new("powershell.exe");
     command
         .current_dir(&package)
@@ -10521,8 +10549,13 @@ fn play_channel(
             "-File",
         ])
         .arg(package.join("bin").join("launch.ps1"))
-        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online.
-        .arg("-Multiplayer");
+        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
+        // the same program without it, as the plain game, for single player.
+        .arg(if server.is_some() {
+            "-Multiplayer"
+        } else {
+            "-SinglePlayer"
+        });
     if l.series_s {
         command.arg("-SeriesS");
     }
@@ -10530,23 +10563,29 @@ fn play_channel(
     if !l.graphics.runtime.skip_intro {
         command.arg("-Intro");
     }
-    for (key, value) in link.env() {
+    let env = match &server {
+        Some(_) => link.env(),
+        None => link.session_env(),
+    };
+    for (key, value) in env {
         command.env(key, value);
     }
     if let Some(cache) = &cache {
         command.env(CHANNEL_CACHE_VAR, cache);
     }
-    command.env("ROMEVI_GAME_MODE", "free-roam");
-    command.env("ROMEVI_SERVER_WORLD", &server.world);
-    command.env(
-        PAGES_STRICT_HANDLES,
-        pages_strict_handles_value(l.pages_strict_handles),
-    );
+    if let Some(server) = &server {
+        command.env("ROMEVI_GAME_MODE", "free-roam");
+        command.env("ROMEVI_SERVER_WORLD", &server.world);
+        command.env(
+            PAGES_STRICT_HANDLES,
+            pages_strict_handles_value(l.pages_strict_handles),
+        );
+    }
     hide_window(&mut command);
-    job.lock()
-        .unwrap()
-        .log
-        .push(format!("Joining {} ({}).", server.name, server.address));
+    job.lock().unwrap().log.push(match &server {
+        Some(server) => format!("Joining {} ({}).", server.name, server.address),
+        None => "Starting single player: the plain game, without the framework or a server.".into(),
+    });
     stage(job, ctx, msg_str!("Playing"));
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
@@ -10558,17 +10597,20 @@ fn play_channel(
     let follower = PlayLogFollower::start(job, ctx, play_log);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, p, pid);
-        // Discord: the server rather than the build (the lease's answers keep it current).
-        let since = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        crate::discord::on_server(
-            server.portal_id(),
-            &server.name,
-            server.players,
-            server.max_players,
-            since,
-        );
+        // Discord: the server rather than the build (the lease's answers keep it current); in
+        // single player, the build, as record_play_spawn put it.
+        if let Some(server) = &server {
+            let since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            crate::discord::on_server(
+                server.portal_id(),
+                &server.name,
+                server.players,
+                server.max_players,
+                since,
+            );
+        }
         if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
             job.lock()
                 .unwrap()

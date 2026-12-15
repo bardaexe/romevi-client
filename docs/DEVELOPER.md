@@ -72,7 +72,23 @@ their own installers; and agents you connect act on this PC, can be wrong, and w
 change is your responsibility.
 
 With Developer mode on, the launcher writes the agent kit, shows the settings below, and adds
-**Run in console** to each installed project's menu.
+**Run in console** to each installed project's menu, and **Launch single-player** to an
+installed ROME VI build's menu where its package offers it.
+
+### Launch single-player
+
+The selected build's **⋯** menu › **Launch single-player** (Developer mode, installed ROME VI
+builds whose `bin\features.json` says `"single_player": true`). It starts the build's own
+runtime as the plain game: `launch.ps1 -SinglePlayer`, so no ROME VI framework
+(`framework\romevi-client.dll` is not loaded), no server, no session lease and no free-roam,
+just the game's own menu and story. Everything else is the build's Play: the channel's shader
+and pipeline cache (`ROMEVI_CACHE_DIR`, so the pipelines Play compiled are reused), `options.ini`
+(the intro is skipped unless the build plays it), `settings.ini` with its live changes,
+`bindings.ini` and the overlay theme. Mods stay off. The saves are the game's own, in the
+package's `data\`, apart from the online ones in `data-online\`, which single player never
+touches; the game's settings (`preferences\`) are the same for both. The launcher still starts
+it with its private pipe and secret (a link that joins no server and hands out no telemetry
+token), and the runtime refuses to start without them. Discord shows the build, not a server.
 
 ### Your own build
 

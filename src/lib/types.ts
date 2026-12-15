@@ -480,6 +480,8 @@ export interface Project {
   own_launcher: { name: string; ready: boolean } | null
   standalone: boolean
   runnable: boolean
+  /** Developer mode: the installed channel build starts the plain game, without the framework or a server (its package's features.json `single_player`), from the "..." menu's Launch single-player. */
+  single_player: boolean
   /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
   launch_profile: string | null
   /** ReShade beside the program of a build with a launch profile, on Windows (src-tauri/src/reshade.rs). */
@@ -1207,6 +1209,8 @@ export type Action =
   | { type: "join_server"; id: string; repo?: string | null }
   /** Starts the installed channel build into the server running on this PC; refused when none answers. */
   | { type: "join_local"; repo?: string | null }
+  /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
+  | { type: "play_single_player"; repo: string }
   | { type: "download_update" }
   | { type: "restart_to_update" }
   /** Swaps the launcher's window for the update screen, which downloads the update and restarts. */

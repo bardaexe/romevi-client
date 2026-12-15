@@ -698,6 +698,25 @@ impl GameLink {
         )
     }
 
+    /// Opens the pipe for a single-player game (Developer mode's "Launch single-player"): the
+    /// launcher's private link the runtime starts with, which joins no server, hands out no
+    /// telemetry token and asks nothing. Only its [`Self::session_env`] goes to the game.
+    pub(crate) fn single_player() -> Result<Self, String> {
+        const NONE: &str = "A single-player game joins no server.";
+        Self::start_with(
+            "",
+            "",
+            None,
+            Box::new(|_, _, _| Err(NONE.into())),
+            Box::new(|_| Err(super::account::TelemetryRefused::Disabled(NONE.into()))),
+            Box::new(|| false),
+            Prompts {
+                prompt: Box::new(|| Value::Null),
+                answer: Box::new(|_| Err(NONE.into())),
+            },
+        )
+    }
+
     fn start_with(
         server: &str,
         server_id: &str,
@@ -766,6 +785,15 @@ impl GameLink {
                 "ROMEVI_TELEMETRY",
                 if (self.shared.consent)() { "1" } else { "0" }.to_owned(),
             ),
+        ]
+    }
+
+    /// The launcher's session alone, for a single-player game: the pipe and its secret, without
+    /// a server or the telemetry choice.
+    pub(crate) fn session_env(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("ROMEVI_LAUNCHER_PIPE", self.endpoint.clone()),
+            ("ROMEVI_LAUNCHER_SECRET", self.secret_hex.clone()),
         ]
     }
 
@@ -1562,6 +1590,36 @@ mod tests {
             fields[3]
         ));
         serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_single_player_link_is_the_session_alone_and_joins_nothing() {
+        let link = GameLink::single_player().unwrap();
+        let env: BTreeMap<_, _> = link.session_env().into_iter().collect();
+        // Only the pipe and its secret: no server, no telemetry choice.
+        assert_eq!(
+            env.keys().copied().collect::<Vec<_>>(),
+            ["ROMEVI_LAUNCHER_PIPE", "ROMEVI_LAUNCHER_SECRET"]
+        );
+        let key = ring::hmac::Key::new(
+            ring::hmac::HMAC_SHA256,
+            &unhex(&env["ROMEVI_LAUNCHER_SECRET"]).unwrap(),
+        );
+        // The launcher answers on it while the game runs.
+        let proof = mac(&key, "game:1:aa");
+        assert_eq!(
+            game_line(&env["ROMEVI_LAUNCHER_PIPE"], &format!("PING 1 aa {proof}")),
+            format!("OK 1 {}", mac(&key, "launcher:1:aa"))
+        );
+        // No server, whatever the game names; no telemetry.
+        for (n, address) in [(1, ""), (2, "127.0.0.1:30120")] {
+            let got = game_request(&link, n, json!({ "op": "join", "address": address }));
+            assert_eq!(got["ok"], false, "{got}");
+        }
+        let got = game_request(&link, 3, json!({ "op": "telemetry" }));
+        assert_eq!(got["code"], "telemetry_disabled", "{got}");
+        let got = game_request(&link, 4, json!({ "op": "telemetry-consent" }));
+        assert_eq!(got, json!({ "ok": true, "value": { "telemetry": false } }));
     }
 
     #[test]

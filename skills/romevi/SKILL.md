@@ -7,8 +7,9 @@ description: Work with ROME VI, the launcher for community VIctory-based game bu
 
 ROME VI installs, builds, updates and plays community projects built on VIctory. Each
 project is a Git clone in `<workspace>/repos/<slug>` that the launcher builds with Cargo.
-Developer mode (Settings › Developer) adds logs, diagnostics builds, Run in console, an agent
-kit and this skill.
+Developer mode (Settings › Developer) adds logs, diagnostics builds, Run in console, Launch
+single-player (a ROME VI build as the plain game: no framework or server, its own saves in the
+package's `data\`), an agent kit and this skill.
 
 You help a *player* who owns the PC. What you change runs on their PC and is their
 responsibility, so they decide.

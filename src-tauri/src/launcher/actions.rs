@@ -118,6 +118,12 @@ pub(crate) enum Action {
         #[serde(default)]
         repo: Option<String>,
     },
+    /// Developer mode: starts the installed channel build `repo` as the plain game, without the
+    /// framework, a server or the online mode, where its package offers that (features.json
+    /// `single_player`): its options, settings, keys and shader cache as for Join.
+    PlaySinglePlayer {
+        repo: String,
+    },
     /// A launch preset picked (or none: the current settings), then on to the saves.
     ConfirmPreset {
         repo: String,
@@ -758,6 +764,7 @@ impl App {
                 | Action::Play { .. }
                 | Action::JoinServer { .. }
                 | Action::JoinLocal { .. }
+                | Action::PlaySinglePlayer { .. }
                 | Action::ConfirmPreset { .. }
                 | Action::StartWithSave { .. }
                 | Action::Warm { .. }
@@ -979,6 +986,27 @@ impl App {
             }
             Action::JoinLocal { repo } => {
                 self.join_local(crate::romevi::local::PORTS, repo.as_deref())?
+            }
+            Action::PlaySinglePlayer { repo } => {
+                if !self.saved.developer() {
+                    return Err(msg_str!("Turn on Developer mode first.").into());
+                }
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                if !self.single_player_offered(&p.repo) {
+                    return Err(msg_str!(
+                        "This build cannot start single player: update it to a newer version."
+                    )
+                    .into());
+                }
+                self.single_player = true;
+                self.saved.selected = Some(p.repo.clone());
+                self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
+                // A start refused (another job began meanwhile) leaves nothing behind.
+                self.single_player = false;
+                json!({ "next": "started" })
             }
             Action::Play { repo } => {
                 let p = self.project(&repo)?;
@@ -2448,6 +2476,15 @@ impl App {
             return None;
         }
         crate::package_features::read(&channel_package(&p.repo)?)
+    }
+
+    /// Developer mode's "Launch single-player" for `repo`: an installed channel build whose
+    /// package starts the plain game (features.json `single_player`).
+    pub(super) fn single_player_offered(&self, repo: &str) -> bool {
+        self.saved.developer()
+            && self
+                .package_features(repo)
+                .is_some_and(|features| features.single_player)
     }
 
     /// Whether the project's runtime applies a change of its settings file while it runs.

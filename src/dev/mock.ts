@@ -348,6 +348,7 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
+    single_player: installed && s.repo.startsWith("romevi://") && (state.developer.on || state.agentAccess),
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
     launch_profile: installed && index === 1 ? params.get("profile") : null,
     reshade: installed && index === 1 && params.get("profile") ? reshadeView(s.repo) : null,
@@ -1562,6 +1563,9 @@ async function act(a: Action): Promise<unknown> {
       return { next: "started" }
     case "join_local":
       if (!mockLocal()) throw "No ROME VI server is running on this PC right now. Start it, then press Join again."
+      return { next: "started" }
+    case "play_single_player":
+      if (!(state.developer.on || state.agentAccess)) throw new Error("Turn on Developer mode first.")
       return { next: "started" }
     case "download_update":
       mockDownload()

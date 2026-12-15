@@ -245,6 +245,9 @@ pub(crate) struct ProjectView {
     standalone: bool,
     /// Has a program to start once installed.
     runnable: bool,
+    /// Developer mode: the installed channel build's package starts the plain game, without the
+    /// framework or a server (features.json `single_player`): the menu's "Launch single-player".
+    single_player: bool,
     /// The installed program's launch profile (launch_profile.rs), e.g. `larp`: its options
     /// show on the Graphics tab.
     launch_profile: Option<&'static str>,
@@ -1111,6 +1114,7 @@ impl App {
             own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
+            single_player: installed && self.single_player_offered(&p.repo),
             launch_profile: installed
                 .then(|| project_exe(p).ok())
                 .flatten()
