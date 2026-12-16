@@ -103,7 +103,7 @@ export function LarpGameSettings({
         ))}
     </Group>
   )
-  const configure = <ConfigureForPc project={project} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
+  const configure = <ConfigureForPc project={project} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const option = byKey.get(key); return option ? label(option) : key }} onApplied={setView} />
 
   if (channel && !back) {
     // A documented file's options no sub-section names go under Advanced, by the file's own names.
