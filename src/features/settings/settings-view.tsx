@@ -5,11 +5,10 @@ import { setGameDir } from "@/api/fix"
 import { setSettings } from "@/api/settings"
 import { AccountGroups } from "@/features/settings/account"
 import { ControllerKeysGroup, PsPadsGroup } from "@/features/settings/controller-keys"
-import { DeveloperGroups } from "@/features/developer/developer-groups"
 import { ModsGroups } from "@/features/settings/mods"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import type * as React from "react"
 import { FlatGroups, Group } from "@/components/ui/group"
 import { run } from "@/state/refresh"
@@ -25,6 +24,11 @@ import { LaunchSection } from "./launch-section"
 import { NetworkSection } from "./network-section"
 import { StorageSection } from "./storage-section"
 import { type SectionId, useCurrentSection } from "./sections"
+
+// Developer mode's settings come in a chunk of their own (most players never open them), fetched
+// once the Settings page is idle, so opening the section does not wait.
+const loadDeveloperGroups = () => import("@/features/developer/developer-groups")
+const DeveloperGroups = lazy(() => loadDeveloperGroups().then((module) => ({ default: module.DeveloperGroups })))
 
 /** How long after the last key the typed game folder is saved, in milliseconds (longer than other fields: a path is checked). */
 const GAME_DIR_DRAFT_MS = 600
@@ -67,9 +71,18 @@ export function SettingsView() {
     network: () => <NetworkSection proxy={proxy} setProxy={setProxy} />,
     storage: () => <StorageSection />,
     account: () => <AccountGroups />,
-    developer: () => <DeveloperGroups />,
+    developer: () => (
+      <Suspense fallback={null}>
+        <DeveloperGroups />
+      </Suspense>
+    ),
     about: () => <AboutSection />,
   }
+  useEffect(() => {
+    if (!("requestIdleCallback" in window)) return void loadDeveloperGroups()
+    const handle = window.requestIdleCallback(() => void loadDeveloperGroups())
+    return () => window.cancelIdleCallback(handle)
+  }, [])
   // A new section starts at its top.
   useEffect(() => {
     pane.current?.scrollTo({ top: 0 })
