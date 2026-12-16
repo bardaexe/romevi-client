@@ -1,10 +1,10 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { PAGE_COLUMN } from "@/lib/layout"
 import { motion } from "motion/react"
 import { useRef } from "react"
 import { type Key, useT } from "@/i18n"
+import { PAGE_COLUMN } from "@/lib/layout"
 import type { Project } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
 import { type ProjectTab, useStore } from "@/state/store"

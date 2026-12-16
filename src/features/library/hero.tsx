@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { openLink } from "@/api/links"
-import { PAGE_COLUMN } from "@/lib/layout"
 import { BadgeCheck, ExternalLink, MoreHorizontal } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
 import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
@@ -11,6 +10,7 @@ import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { fps, gpuText } from "@/lib/format"
+import { PAGE_COLUMN } from "@/lib/layout"
 import { leadSentence } from "@/lib/lead-sentence"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"

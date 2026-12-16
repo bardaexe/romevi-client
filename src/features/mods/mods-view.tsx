@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { installViceMods } from "@/api/mods"
-import { PAGE_COLUMN } from "@/lib/layout"
 import type * as React from "react"
 import { AlertTriangle, Check, ChevronRight, Download } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
@@ -11,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { FlatGroups, Group } from "@/components/ui/group"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
+import { PAGE_COLUMN } from "@/lib/layout"
 import type { ViceModsBuild, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"

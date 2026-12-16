@@ -5,15 +5,15 @@ import { BadgeCheck } from "lucide-react"
 import { openLink } from "@/api/links"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Tooltip } from "@/components/ui/tooltip"
+import { buildSystem, otherSystem, ScoreDelta, shortGpu, systemName } from "@/features/project/activity-feed"
 import { useT } from "@/i18n"
 import { fps } from "@/lib/format"
+import { leadSentence } from "@/lib/lead-sentence"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAlias } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useFpsConfidence, usePcFit } from "./build-badges"
-import { leadSentence } from "@/lib/lead-sentence"
-import { buildSystem, otherSystem, ScoreDelta, shortGpu, systemName } from "@/features/project/activity-feed"
 
 /** The build's name, who made it, and its first sentence: what the player reads first. */
 export function Identity({ project: p }: { project: Project }) {

@@ -9,10 +9,10 @@ import { ClassPicker, CommunityDetails, CommunityFinePrint, CommunityLevel, Comm
 import { fps } from "@/features/bench/format"
 import { useT } from "@/i18n"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
-import { run } from "@/state/refresh"
-import { useStore } from "@/state/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 function Mark({ level }: { level: Level }) {
   const t = useT()

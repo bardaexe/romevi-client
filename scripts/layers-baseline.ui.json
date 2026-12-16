@@ -1,9 +1,5 @@
 {
   "violations": [
-    "neighbour: src/features/dialogs/dialogs.tsx -> src/features/library/update-button (features/dialogs -> features/library)",
-    "neighbour: src/features/dialogs/dialogs.tsx -> src/features/mods/vicemods (features/dialogs -> features/mods)",
-    "neighbour: src/features/library/primary-action.tsx -> src/features/dialogs/trust-dialog (features/library -> features/dialogs)",
-    "neighbour: src/features/library/project-controls.tsx -> src/features/dialogs/trust-dialog (features/library -> features/dialogs)",
     "neighbour: src/features/settings/developer.tsx -> src/features/bench/format (features/settings -> features/bench)",
     "neighbour: src/features/settings/settings-view.tsx -> src/features/bench/never-ask-row (features/settings -> features/bench)",
     "neighbour: src/features/settings/settings-view.tsx -> src/features/overlay/quit-hotkey-row (features/settings -> features/overlay)",
@@ -15,14 +11,11 @@
     "up: src/i18n/persian.test.tsx -> src/features/bench/format (i18n L0 -> features/bench L5)"
   ],
   "sizes": {
-    "component: src/features/dialogs/dialogs.tsx ImportDialog": 216,
-    "component: src/features/dialogs/dialogs.tsx SavesDialog": 209,
     "component: src/features/friends/friends-panel.tsx FriendsPanel": 314,
     "component: src/features/settings/settings-view.tsx SettingsView": 311,
     "file: src/components/brand/liquid-logo.tsx": 817,
     "file: src/components/shell/sidebar.tsx": 490,
     "file: src/features/bench/session-report.tsx": 367,
-    "file: src/features/dialogs/dialogs.tsx": 843,
     "file: src/features/friends/friends-panel.tsx": 445,
     "file: src/features/settings/developer.tsx": 444,
     "file: src/features/settings/settings-view.tsx": 505,

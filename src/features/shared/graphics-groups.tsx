@@ -9,9 +9,6 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useMemo } from "react"
 import { useT } from "@/i18n"
-import type { DlssModel } from "@/lib/types"
-import { run } from "@/state/refresh"
-import { useStore } from "@/state/store"
 import { withSpec } from "@/lib/compat"
 import {
   graphicsMode,
@@ -25,7 +22,10 @@ import {
   recommendedMode,
   withMode,
 } from "@/lib/format"
+import type { DlssModel } from "@/lib/types"
 import type { Graphics, RuntimeControls } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** The console profiles: product names, the same in every language. */
 const CONSOLES = [

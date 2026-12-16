@@ -3,9 +3,9 @@
 
 import { useEffect } from "react"
 import { selectProject } from "@/api/library"
+import { ProjectTabs } from "@/features/project/project-tabs"
 import { run } from "@/state/refresh"
 import { useList, useProjects, useSelected } from "@/state/snapshot"
-import { ProjectTabs } from "@/features/project/project-tabs"
 import { ControlsSkeleton, ListError } from "./list-error"
 import { ProjectControls } from "./project-controls"
 import { Stage } from "./stage"

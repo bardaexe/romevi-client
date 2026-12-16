@@ -7,13 +7,13 @@ import { startBulk } from "@/api/install"
 import { trustProject } from "@/api/library"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
+import { source, TrustPoints } from "@/features/shared/trust"
 import { useT } from "@/i18n"
 import type { BulkKind } from "@/lib/types"
 import { isChannel } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useAlias, useProjects, useSettings } from "@/state/snapshot"
 import { useStore } from "@/state/store"
-import { source, TrustPoints } from "./trust-dialog"
 
 /**
  * Confirms a bulk action: every project it is about, each of which can be taken off the list,

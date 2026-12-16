@@ -25,7 +25,7 @@ import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
 import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
 import { useForcedUpdate } from "@/features/shared/forced-update"
-import { Dialogs } from "@/features/dialogs/dialogs"
+import { DialogHost } from "@/app/dialog-host"
 import { isRtl, useLocale, useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { ModsView } from "@/features/mods/mods-view"
@@ -104,7 +104,7 @@ export function App() {
             {ready && <FriendsRail />}
           </div>
         </div>
-        <Dialogs />
+        <DialogHost />
         <ShareDialog />
         {ready && <ProfilePromptDialog />}
         {ready && <ConnectLink />}

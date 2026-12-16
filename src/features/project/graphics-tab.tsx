@@ -6,14 +6,14 @@ import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { ChevronRight } from "lucide-react"
 import { useState } from "react"
+import { LarpGameSettings } from "@/features/game-settings/larp-game-settings"
 import { ReshadeGroup, ReshadePackages } from "@/features/mods/reshade-group"
+import { GraphicsGroups, RuntimeGroup } from "@/features/shared/graphics-groups"
 import { useT } from "@/i18n"
+import type { Graphics, Project } from "@/lib/types"
+import { isChannel } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
-import { LarpGameSettings } from "@/features/game-settings/larp-game-settings"
-import { isChannel } from "@/lib/utils"
-import type { Graphics, Project } from "@/lib/types"
-import { GraphicsGroups, RuntimeGroup } from "@/features/shared/graphics-groups"
 
 export function GraphicsTab({ project: p }: { project: Project }) {
   const t = useT()

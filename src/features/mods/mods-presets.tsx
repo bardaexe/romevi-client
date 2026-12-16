@@ -9,12 +9,12 @@ import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { Tooltip } from "@/components/ui/tooltip"
+import { startPlay } from "@/features/shared/start-play"
 import { formatList, useT } from "@/i18n"
 import type { Project, ViceModsBuild, ViceModsPresetMod, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useAlias, useProjects } from "@/state/snapshot"
-import { startPlay } from "@/features/shared/start-play"
 import { choosable, NewPresetDialog, PresetSelect, ProblemButton, problemLine, sendLink, StepButton, type ViceMods } from "./vicemods"
 
 /**

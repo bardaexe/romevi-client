@@ -5,8 +5,8 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { setLocale, t } from "@/i18n"
 import { loadPack } from "@/i18n/test-packs"
-import type { Project, UpdateNotes } from "@/lib/types"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import type { Project, UpdateNotes } from "@/lib/types"
 import { PREVIEW_COMMITS, ProjectUpdateCard, UpdateNotesContent, visibleCommits } from "./update-notes"
 
 const state = vi.hoisted(() => ({ screenshot: false }))

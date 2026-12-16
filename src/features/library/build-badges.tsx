@@ -3,8 +3,8 @@
 
 import { formatNumber, useT } from "@/i18n"
 import { assess, gpuFocus, hardwareFitScore, withSpec } from "@/lib/compat"
-import { fpsEvidence } from "@/lib/fps-evidence"
 import { gpuText } from "@/lib/format"
+import { fpsEvidence } from "@/lib/fps-evidence"
 import type { Project } from "@/lib/types"
 import { useStore } from "@/state/store"
 
