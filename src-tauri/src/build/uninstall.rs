@@ -4,15 +4,15 @@
 //! Uninstall and rollback: folders moved to the trash and deleted in the background, read-only
 //! files too.
 
+use crate::app::job::Job;
+use crate::app::run::stage;
 use crate::build::install::backup_before_port_change;
 use crate::core::dirs::project_cache;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::launcher::stage;
-use crate::launcher::stop_programs_under;
-use crate::launcher::Job;
+use crate::fix::permissions::stop_programs_under;
 use crate::previous;
 use crate::projects::installed::built_file;
 use crate::projects::installed::previous_dir;

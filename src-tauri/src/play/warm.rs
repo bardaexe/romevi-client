@@ -4,6 +4,10 @@
 //! The warm-up before Play: shaders and pipelines prepared ahead, the build's help and
 //! replacements, and the cache it fills.
 
+use crate::app::job::Job;
+use crate::app::run::run_stoppable;
+use crate::app::run::run_with;
+use crate::app::run::stage;
 use crate::build::output::cargo_workspace;
 use crate::build::output::place_build_outputs;
 use crate::core::dirs::repo_dir;
@@ -11,10 +15,6 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::fix::cache::run_cache;
 use crate::gamefiles::EXE_NAME;
-use crate::launcher::run_stoppable;
-use crate::launcher::run_with;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::play::env::victory_env;
 use crate::play::plan::project_exe;

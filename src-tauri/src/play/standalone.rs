@@ -4,7 +4,7 @@
 //! A build that starts on its own, without the game, and its pages' strict handle checks.
 
 use crate::core::dirs::target_dir;
-use crate::launcher::start_fixes;
+use crate::fix::start_fixes;
 use crate::play::plan::Launch;
 use crate::play::warm::is_victory_fork;
 use crate::play::warm::victory_help;

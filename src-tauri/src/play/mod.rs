@@ -3,6 +3,7 @@
 
 //! Starting a game (layer 3).
 //!
+//! - [`reshade`]: a project's ReShade during a Play.
 //! - [`run`]: Play itself.
 //! - [`plan`]: how a project is started.
 //! - [`env`]: the game's environment and switches.
@@ -16,6 +17,7 @@
 //! - [`own`]: a project's own launcher.
 //! - [`server`]: the server a channel build starts into.
 //! - [`session`]: what a Play keeps with the job while the game runs.
+//! - [`presets`]: the launch presets of a project.
 
 pub(crate) mod channel;
 pub(crate) mod env;
@@ -23,6 +25,8 @@ pub(crate) mod follow;
 pub(crate) mod native_nvidia;
 pub(crate) mod own;
 pub(crate) mod plan;
+pub(crate) mod presets;
+pub(crate) mod reshade;
 pub(crate) mod run;
 pub(crate) mod server;
 pub(crate) mod session;

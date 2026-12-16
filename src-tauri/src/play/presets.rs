@@ -4,9 +4,17 @@
 //! Launch presets: saved launch arguments and switches, shared as JSON or
 //! read from a project's PowerShell launch scripts (scripts/play*.ps1).
 
-use super::{project_key, repo_dir, LaunchPreset, Project, ProjectLaunch};
+use crate::core::text::project_key;
+
+use crate::core::dirs::repo_dir;
+
+use crate::settings::presets::LaunchPreset;
+
+use crate::projects::model::Project;
+
 use crate::core::i18n::localize;
 use crate::script_preset;
+use crate::settings::presets::ProjectLaunch;
 use serde::Serialize;
 use std::fs::File;
 use std::io::Read;
@@ -122,7 +130,7 @@ fn is_custom_script(stem: &str) -> bool {
 
 fn project_scripts(project: &Project) -> std::path::PathBuf {
     let root = repo_dir(&project.repo);
-    super::cargo_workspace(&root)
+    crate::build::output::cargo_workspace(&root)
         .ok()
         .map(|workspace| workspace.join("scripts"))
         .filter(|folder| folder.is_dir())
@@ -146,7 +154,9 @@ fn scripts(folder: &Path, project_name: &str) -> Vec<LaunchPreset> {
     let name = project_name.to_ascii_lowercase();
     let matching = format!("play-{name}");
     let fork = format!("play-{}", name.strip_prefix("victory-").unwrap_or(&name));
-    let documented = folder.parent().and_then(super::documented_scarlet_script);
+    let documented = folder
+        .parent()
+        .and_then(crate::build::output::documented_scarlet_script);
     files.sort_by_key(|path| {
         let stem = path
             .file_stem()
@@ -395,7 +405,7 @@ fn documented_scarlet_scripts_take_priority_and_use_release() {
         )
         .unwrap();
     }
-    assert_eq!(super::detect_build_profile(&root), "release");
+    assert_eq!(crate::build::output::detect_build_profile(&root), "release");
     for stem in ["scarlet-fps", "play-3070"] {
         std::fs::write(
             root.join("README.md"),
@@ -404,7 +414,7 @@ fn documented_scarlet_scripts_take_priority_and_use_release() {
             ),
         )
         .unwrap();
-        assert_eq!(super::detect_build_profile(&root), "release");
+        assert_eq!(crate::build::output::detect_build_profile(&root), "release");
         assert_eq!(scripts(&folder, "Victory-Scarlett")[0].name, stem);
     }
     std::fs::remove_dir_all(root).unwrap();

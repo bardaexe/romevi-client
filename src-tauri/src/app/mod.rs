@@ -1,0 +1,37 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The launcher's state and its background work (layer 4).
+//!
+//! - [`state`]: the launcher's state, `App`.
+//! - [`library`]: App's start-up, the project list, file checks, and starting a job.
+//! - [`maintenance`]: the tools, the install folder, and the automatic update check.
+//! - [`job`]: the job as the app keeps it, and what it leaves for the window.
+//! - [`jobs`]: the kinds of job, one at a time per install folder.
+//! - [`run`]: running a job's programs.
+//! - [`bulk`]: the queue of updates, uninstalls and installs.
+//! - [`autoplay`]: starting a game when the launcher opens.
+//! - [`find_actions`], [`reshade_actions`], [`vicemods_actions`], [`version_pick`]: App's
+//!   actions for found builds, ReShade, Vice Mods VI and a version pick.
+
+pub(crate) mod autoplay;
+pub(crate) mod bulk;
+#[cfg(all(test, windows))]
+mod bulk_tests;
+pub(crate) mod find_actions;
+pub(crate) mod job;
+pub(crate) mod jobs;
+pub(crate) mod library;
+pub(crate) mod maintenance;
+#[cfg(all(test, windows))]
+mod parallel_install_tests;
+pub(crate) mod reshade_actions;
+pub(crate) mod run;
+pub(crate) mod state;
+pub(crate) mod version_pick;
+pub(crate) mod vicemods_actions;
+
+pub(crate) use autoplay::plain_start;
+pub(crate) use job::Job;
+pub(crate) use jobs::Kind;
+pub(crate) use state::App;

@@ -3,9 +3,8 @@
 
 //! Play through Vice Mods VI: the modded saves kept apart and the launcher's profile restored.
 
+use crate::app::job::Job;
 use crate::core::dirs::project_state;
-use crate::launcher::save_import;
-use crate::launcher::Job;
 use crate::play::plan::project_exe;
 use crate::projects::installed::vicemods_build_id;
 use crate::projects::Project;
@@ -107,7 +106,7 @@ pub(crate) fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
     let Some(data) = exe.parent().map(|dir| dir.join("data")) else {
         return;
     };
-    let root = save_import::backup_root(&p.repo);
+    let root = crate::saves::import::backup_root(&p.repo);
     let line = match saves::backup_from(&root, &data, "modded", None) {
         Ok(Some(id)) => format!(
             "Copied the modded saves in {} to the save backups ({id}).",

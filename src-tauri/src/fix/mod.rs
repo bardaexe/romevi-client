@@ -10,6 +10,7 @@
 //! - [`graphics`]: the graphics settings and switches.
 //! - [`game_files`]: the game folder.
 //! - [`permissions`]: a build's files and folders.
+//! - [`start_fixes`]: fixes run at a Play's start.
 
 pub(crate) mod cache;
 pub(crate) mod disk;
@@ -17,4 +18,5 @@ pub(crate) mod findings;
 pub(crate) mod game_files;
 pub(crate) mod graphics;
 pub(crate) mod permissions;
+pub(crate) mod start_fixes;
 pub(crate) mod tools;

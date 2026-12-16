@@ -3,11 +3,11 @@
 
 //! Freeing disk space: other caches, never the game folder or a mod's, nor what is running.
 
+use crate::app::job::Job;
 use crate::build::uninstall::clear_read_only;
 use crate::core::dirs::cache_root;
 use crate::core::dirs::workspace;
 use crate::core::text::slug;
-use crate::launcher::Job;
 use crate::projects::Project;
 use std::path::Path;
 use std::sync::Arc;

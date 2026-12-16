@@ -3,11 +3,11 @@
 
 //! Git steps of an install: stale locks, sparse checkout, submodules, the remote's head.
 
+use crate::app::job::Job;
+use crate::app::run::run;
+use crate::app::run::stage;
 use crate::build::download::run_download;
 use crate::core::notify::Ctx;
-use crate::launcher::run;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::projects::Project;
 use crate::tools;

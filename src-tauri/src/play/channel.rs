@@ -4,6 +4,10 @@
 //! A ROME VI channel build's Play: its shaders and cache, its runtimes, and its session's
 //! settings.
 
+use crate::app::job::Job;
+use crate::app::run::run_stoppable;
+use crate::app::run::run_with;
+use crate::app::run::stage;
 use crate::build_activity::{self};
 use crate::core::dirs::move_dir;
 use crate::core::dirs::project_state;
@@ -11,10 +15,6 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::fix::cache::run_cache;
-use crate::launcher::run_stoppable;
-use crate::launcher::run_with;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
 use crate::play::plan::Launch;

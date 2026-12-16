@@ -4,15 +4,23 @@
 //! The window's Vice Mods VI actions (vicemods_bridge.rs): each build's preset, the links the
 //! Mods tab and the Overview's Mods row send, and the build list Vice Mods VI reads.
 
-use super::*;
+use crate::app::App;
+use crate::core::dirs::project_data;
+use crate::core::text::project_key;
+use crate::fix::cache::run_cache;
 use crate::play::plan::project_exe;
+use crate::projects::installed::vicemods_build_id;
+use crate::projects::Project;
 use crate::vicemods_bridge::{self as bridge, BuildView, Link, Step};
 use crate::vicemods_status::Status;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Instant;
 
 impl App {
     /// The build as the Mods tab and its Overview show it: only an installed build with a
     /// program, on Windows (where Vice Mods VI runs).
-    pub(super) fn vicemods_build_view(
+    pub(crate) fn vicemods_build_view(
         &self,
         p: &Project,
         status: Option<&Status>,
@@ -43,7 +51,7 @@ impl App {
         Some(view)
     }
 
-    pub(super) fn vicemods_build_views(&self, status: Option<&Status>) -> Vec<BuildView> {
+    pub(crate) fn vicemods_build_views(&self, status: Option<&Status>) -> Vec<BuildView> {
         self.all_projects()
             .iter()
             .filter_map(|p| self.vicemods_build_view(p, status))
@@ -52,7 +60,7 @@ impl App {
 
     /// The preset Play starts `p` with through Vice Mods VI: the player's, when the app lists
     /// it, the player is signed in and the app takes `play` links. Otherwise None: clean Play.
-    pub(super) fn vicemods_play_preset(&self, p: &Project) -> Option<String> {
+    pub(crate) fn vicemods_play_preset(&self, p: &Project) -> Option<String> {
         let status = crate::vicemods_status::cached()?;
         if !status.supports("play") || !status.supports("play?profile") {
             return None;
@@ -65,7 +73,7 @@ impl App {
 
     /// A preset is chosen for `p` but the player is signed out of Vice Mods VI: Play shows the
     /// sign-in step instead of starting.
-    pub(super) fn vicemods_needs_sign_in(&self, p: &Project) -> bool {
+    pub(crate) fn vicemods_needs_sign_in(&self, p: &Project) -> bool {
         let Some(status) = crate::vicemods_status::cached() else {
             return false;
         };
@@ -76,7 +84,7 @@ impl App {
     /// Plays `repo` with `preset` (None: clean). Only a preset the app lists for the build.
     /// The folder *Open mods folder* opens for `repo`, from what Vice Mods VI says now (never a
     /// path the window sends).
-    pub(super) fn vicemods_folder(&self, repo: &str) -> Result<PathBuf, String> {
+    pub(crate) fn vicemods_folder(&self, repo: &str) -> Result<PathBuf, String> {
         let p = self.project(repo)?;
         let status = crate::vicemods_status::cached();
         let folder = self
@@ -87,7 +95,7 @@ impl App {
         folder.ok_or_else(|| msg_str!("Vice Mods VI's folder for this build isn't there.").into())
     }
 
-    pub(super) fn set_vicemods_preset(
+    pub(crate) fn set_vicemods_preset(
         &mut self,
         repo: &str,
         preset: Option<String>,
@@ -114,7 +122,7 @@ impl App {
     }
 
     /// Sends a link to Vice Mods VI, when the app takes it (an older one takes none).
-    pub(super) fn send_vicemods_link(&self, link: &Link) -> Result<(), String> {
+    pub(crate) fn send_vicemods_link(&self, link: &Link) -> Result<(), String> {
         let takes =
             crate::vicemods_status::cached().is_some_and(|s| s.supports(bridge::needs(link)));
         if !takes {

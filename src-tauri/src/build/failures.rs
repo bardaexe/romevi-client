@@ -4,8 +4,8 @@
 //! Why a build failed, in words the player can act on: a known cause per check, the Windows-only
 //! hint, and a full drive.
 
-use crate::launcher::free_bytes;
-use crate::launcher::Job;
+use crate::app::job::Job;
+use crate::fix::disk::free_bytes;
 use crate::release;
 use crate::tools;
 use std::path::Path;

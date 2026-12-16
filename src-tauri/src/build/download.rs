@@ -3,9 +3,9 @@
 
 //! Downloads of an install, tried again after a network error, and a repository that is gone.
 
+use crate::app::job::Job;
+use crate::app::run::run_logged;
 use crate::core::notify::Ctx;
-use crate::launcher::run_logged;
-use crate::launcher::Job;
 use crate::release;
 use crate::tools;
 use std::process::Command;

@@ -3,13 +3,13 @@
 
 //! Installing the build tools a project needs: Visual Studio's C++ parts, winget, or by hand.
 
+use crate::app::job::Job;
+use crate::app::run::run;
+use crate::app::run::stage;
 use crate::build::install::install;
 use crate::build::rust::repair_rust_toolchain;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
-use crate::launcher::run;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::play::plan::project_exe;
 use crate::play::plan::Launch;

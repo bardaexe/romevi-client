@@ -4,7 +4,7 @@
 //! The Streamline switches of a start: DLSS, frame generation and the upscaler, and the NVIDIA
 //! files they need.
 
-use crate::launcher::Job;
+use crate::app::job::Job;
 use crate::play::env::extra_sets;
 use crate::play::env::f1_menu_switches;
 use crate::play::env::rtx_generation;
@@ -268,5 +268,167 @@ mod tests {
         assert!(run
             .get_envs()
             .any(|(key, value)| key == "VICTORY_DLSS_PRESET" && value.is_some_and(|v| v == "k")));
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use crate::core::text::split_args;
+    use crate::play::env::f1_menu_switches;
+
+    #[test]
+    fn f1_menu_lines_are_the_switches_that_apply_at_the_next_play() {
+        let text = "VICTORY_DLSS=1\nVICTORY_DLSS_MODE=quality\nnot a switch\nvictory_lower=1\nVICTORY_FRAMEGEN_X=2\n";
+        assert_eq!(
+            f1_menu_switches(text),
+            vec![
+                ("VICTORY_DLSS".to_string(), "1".to_string()),
+                ("VICTORY_DLSS_MODE".to_string(), "quality".to_string()),
+                ("VICTORY_FRAMEGEN_X".to_string(), "2".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn rtx_generation_reads_the_card_name_as_neptune_does() {
+        use crate::play::env::rtx_generation;
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 4060"), 40);
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 5090"), 50);
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 3050 Ti"), 30);
+        assert_eq!(rtx_generation("NVIDIA GeForce GTX 1080"), 0);
+        assert_eq!(rtx_generation("RTX 4060x"), 0);
+        assert_eq!(rtx_generation("AMD Radeon RX 7900 XT"), 0);
+    }
+
+    #[test]
+    fn streamline_switches_are_set_only_where_neptune_would_set_them() {
+        use crate::play::switches::streamline_switches;
+        let rtx40 = [(Some("nvidia"), "NVIDIA GeForce RTX 4060".to_string())];
+        let menu = |text: &str| f1_menu_switches(text);
+        let dir = std::env::temp_dir().join(format!("vl-streamline-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // DLSS asked, NVIDIA's files not there: off, and the note names the missing file.
+        let dlss = menu("VICTORY_DLSS=1\nVICTORY_DLSS_MODE=quality\n");
+        let (env, notes) = streamline_switches(&dlss, "", &rtx40, true, true, false, &dir);
+        assert!(env.is_empty());
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("sl.interposer.dll is not in")),
+            "{notes:?}"
+        );
+
+        // With the files: DLSS on, with the menu's mode.
+        let files = crate::streamline::needed(true, true);
+        for file in &files {
+            std::fs::write(dir.join(file), b"").unwrap();
+        }
+        crate::streamline::record_for_tests(&dir, &files);
+        let (env, _) = streamline_switches(&dlss, "", &rtx40, true, true, false, &dir);
+        assert!(env.contains(&("VICTORY_DLSS".to_string(), "1".to_string())));
+        assert!(env.contains(&("VICTORY_DLSS_MODE".to_string(), "quality".to_string())));
+        assert!(env.iter().any(|(name, _)| name == "VICTORY_STREAMLINE_DIR"));
+        assert!(!env.iter().any(|(name, _)| name == "VICTORY_FRAMEGEN"));
+
+        // Frame generation needs draw threads; without them it is off.
+        let frames = menu("VICTORY_FRAMEGEN=1\nVICTORY_FRAMEGEN_X=3\n");
+        let (env, notes) = streamline_switches(&frames, "", &rtx40, true, true, false, &dir);
+        assert!(env.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("Extra draw threads")),
+            "{notes:?}"
+        );
+
+        // With draw threads, an RTX 40 card gets 2x (3x needs RTX 50).
+        let (env, notes) =
+            streamline_switches(&frames, "VICTORY_THIN=1", &rtx40, true, true, false, &dir);
+        assert!(env.contains(&("VICTORY_FRAMEGEN".to_string(), "1".to_string())));
+        assert!(env.contains(&("VICTORY_FRAMEGEN_X".to_string(), "2".to_string())));
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("more than 2x needs an RTX 50")),
+            "{notes:?}"
+        );
+
+        // No NVIDIA card, or the player's own Launch options name the switches: nothing is set.
+        let amd = [(Some("amd"), "AMD Radeon RX 7900 XT".to_string())];
+        let (env, notes) = streamline_switches(&dlss, "", &amd, true, true, false, &dir);
+        assert!(env.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("no NVIDIA RTX card")),
+            "{notes:?}"
+        );
+        let (env, _) =
+            streamline_switches(&dlss, "VICTORY_DLSS=0", &rtx40, true, true, false, &dir);
+        assert!(env.is_empty());
+
+        // The menu's DLSS off and frame generation off: nothing to do, no note.
+        let off = menu("VICTORY_DLSS=0\nVICTORY_FRAMEGEN=0\n");
+        let (env, notes) = streamline_switches(&off, "", &rtx40, true, true, false, &dir);
+        assert!(env.is_empty() && notes.is_empty());
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn dlss_runs_through_metalfx_on_a_mac_with_the_players_own_files() {
+        use crate::play::switches::streamline_switches;
+        let apple = [(Some("apple"), "Apple M5 (Unified Memory)".to_string())];
+        let menu = |text: &str| f1_menu_switches(text);
+        let dir = std::env::temp_dir().join(format!("vl-metalfx-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dlss = menu("VICTORY_DLSS=1\nVICTORY_DLSS_MODE=balanced\nVICTORY_FRAMEGEN=1\n");
+
+        // Without MetalFX, a Mac gets nothing (NVIDIA's files are checked on Windows only).
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, false, &dir);
+        assert!(env.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("checked on Windows only")),
+            "{notes:?}"
+        );
+
+        // With MetalFX but an empty folder: off, and the note names the missing file.
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, true, &dir);
+        assert!(env.is_empty());
+        assert!(notes.iter().any(|n| n.contains("is not in")), "{notes:?}");
+
+        // With the files there (no record needed): DLSS on with the menu's mode; frame generation off.
+        for file in crate::streamline::needed(false, true) {
+            std::fs::write(dir.join(file), b"").unwrap();
+        }
+        let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, true, &dir);
+        assert!(env.contains(&("VICTORY_DLSS".to_string(), "1".to_string())));
+        assert!(env.contains(&("VICTORY_DLSS_MODE".to_string(), "balanced".to_string())));
+        assert!(!env.iter().any(|(name, _)| name == "VICTORY_FRAMEGEN"));
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("frame generation does not run through MetalFX")),
+            "{notes:?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("through MetalFX, with the Streamline files")),
+            "{notes:?}"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn launch_arguments_split_at_spaces_and_keep_quotes_together() {
+        assert_eq!(split_args(""), Vec::<String>::new());
+        assert_eq!(split_args("  --strict   "), ["--strict"]);
+        assert_eq!(
+            split_args("--strict -- -windowed"),
+            ["--strict", "--", "-windowed"]
+        );
+        assert_eq!(
+            split_args(r#"-- -name "two words" """#),
+            ["--", "-name", "two words", ""]
+        );
     }
 }

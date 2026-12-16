@@ -4,10 +4,10 @@
 //! A project's own launcher: its name, finding it, and starting it (as administrator when it
 //! asks).
 
+use crate::app::job::Job;
+use crate::app::run::stage;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::own_launcher;
 use crate::play::plan::project_exe;
 use crate::projects::Project;

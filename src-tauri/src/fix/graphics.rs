@@ -4,7 +4,7 @@
 //! Fixes of the graphics: a repo's switch, lower settings after a lost device, and the commit
 //! fix.
 
-use crate::launcher::Job;
+use crate::app::job::Job;
 #[cfg(test)]
 use crate::play::plan::test_launch;
 use crate::play::plan::Launch;

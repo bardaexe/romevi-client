@@ -4,6 +4,9 @@
 //! Install and Update: from git, a channel, a download, a release or a build found on this PC,
 //! one at a time per folder.
 
+use crate::app::job::Job;
+use crate::app::run::run;
+use crate::app::run::stage;
 use crate::build::cargo::build_project;
 use crate::build::download::run_download;
 use crate::build::failures::cargo_folder_refused;
@@ -33,9 +36,6 @@ use crate::fix::cache::run_cache;
 use crate::fix::findings::apply_finding;
 use crate::gamefiles::check::game_files_ok;
 use crate::gamefiles::search::drive_connected;
-use crate::launcher::run;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::patches;
 use crate::platform::hide_window;
 use crate::play::env::check_switches;

@@ -1,0 +1,96 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a developer run and a test harness run keep with the job, and how a run starts: the
+//! command saved as a script, a live log, the harness's watch.
+
+use crate::app::Job;
+use crate::core::dirs::workspace;
+use crate::core::text::slug;
+use crate::dev::harness_run::harness_of;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::Mutex;
+/// What a developer run and a test harness run keep with the job.
+#[derive(Default)]
+pub(crate) struct DevJob {
+    /// A developer run (Kind::DevRun): run_with_output records its command and output.
+    pub(crate) dev_run: bool,
+    /// The developer run's live log file, while its program runs.
+    pub(crate) dev_live: Option<crate::dev_run::LiveLog>,
+    /// A test harness run (Kind::Harness): the scenario's watch over the game's own start.
+    pub(crate) harness: Option<Arc<crate::harness::Live>>,
+    /// The last harness run's verdict, and its file once written.
+    pub(crate) harness_verdict: Option<(crate::harness::Verdict, Option<PathBuf>)>,
+}
+
+/// A developer run: the exact command (after the runner's wrap) as a script, and a live log.
+pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
+    let dev_run = {
+        let j = job.lock().unwrap();
+        j.dev
+            .dev_run
+            .then(|| (j.state.repo.clone(), j.process.through_runner))
+    };
+    let Some((Some(repo), through_runner)) = dev_run else {
+        return;
+    };
+    let private = crate::report::private_text(&workspace(), Vec::new());
+    let files = crate::dev_run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
+    let mut j = job.lock().unwrap();
+    match files {
+        Ok(files) => {
+            j.state.log.push(format!(
+                "Developer run: the output goes to {} as it comes; the command is saved as {} (and {}).",
+                files.log.display(),
+                files.script.display(),
+                files.record.display()
+            ));
+            if let Some(harness) = harness_of(&j) {
+                harness.files(&files.log, &files.script);
+            }
+            j.dev.dev_live = Some(files.live);
+        }
+        Err(error) => j.state.log.push(format!(
+            "Developer run: its files could not be written: {error}"
+        )),
+    }
+}
+
+/// A test harness run: the game's start is watched, and stopped when its scenario says. The
+/// flag ends the watch.
+pub(crate) fn watch_harness(
+    job: &Arc<Mutex<Job>>,
+    live: Arc<crate::harness::Live>,
+    pid: u32,
+) -> (
+    Arc<std::sync::atomic::AtomicBool>,
+    std::thread::JoinHandle<()>,
+) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    live.spawned();
+    let done = Arc::new(AtomicBool::new(false));
+    let job = job.clone();
+    let thread = {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            while !done.load(Ordering::Relaxed) {
+                if let Some(stop) = live.should_stop() {
+                    job.lock().unwrap().state.log.push(format!(
+                        "Test harness: stopping the program ({}).",
+                        match stop {
+                            crate::harness::Stop::Timeout => "its time is up",
+                            crate::harness::Stop::PassMarker => "a pass marker was seen",
+                            crate::harness::Stop::FailMarker => "a fail marker was seen",
+                        }
+                    ));
+                    crate::platform::stop_program(pid);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        })
+    };
+    (done, thread)
+}

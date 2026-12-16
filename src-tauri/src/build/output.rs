@@ -3,9 +3,9 @@
 
 //! What a build made: the program, the workspace and flavour it came from, and its profile.
 
+use crate::app::job::Job;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
-use crate::launcher::Job;
 use crate::play::standalone::standalone_program;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;

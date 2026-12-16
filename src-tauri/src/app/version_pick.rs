@@ -7,7 +7,11 @@
 //! Adapted from XSEmu (zortos293/XSEmu v0.5.3, GPL-3.0-or-later), launcher/src/core/RunnerManager.cpp
 //! (installing a picked version, keeping the one it replaces to go back to).
 
-use super::*;
+use crate::app::App;
+use crate::build::install::is_download;
+use crate::core::dirs::target_dir;
+use crate::projects::installed::project_installed;
+use crate::release;
 use crate::versions;
 
 impl App {
@@ -40,7 +44,7 @@ impl App {
 
     /// Installs the version `id` from the list last shown for `repo`, through the normal
     /// install: a build keeps the one it replaces for Restore (previous.rs).
-    pub(super) fn install_version(&mut self, repo: &str, id: &str) -> Result<(), String> {
+    pub(crate) fn install_version(&mut self, repo: &str, id: &str) -> Result<(), String> {
         let p = self.project(repo)?;
         let source = self
             .versions_source(repo)

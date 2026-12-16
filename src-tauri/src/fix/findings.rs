@@ -4,6 +4,8 @@
 //! Applying findings: the known problems of a session, the advice they decide, and running the
 //! fixes.
 
+use crate::app::job::Job;
+use crate::app::run::stage;
 use crate::core::dirs::project_data;
 use crate::core::dirs::project_state;
 use crate::core::dirs::repo_dir;
@@ -28,8 +30,6 @@ use crate::fix::tools::fix_build;
 use crate::fix::tools::fix_tools;
 use crate::gamefiles::check::game_files_ok;
 use crate::gamefiles::search::drive_connected;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::play::env::check_switches;
 use crate::play::native_nvidia::commit_fix_reach;
 use crate::play::native_nvidia::starts_native;

@@ -4,13 +4,13 @@
 //! Rust for a build: the toolchain, the launcher's own Cargo home, and repairing a broken
 //! toolchain.
 
+use crate::app::job::Job;
+use crate::app::run::run;
+use crate::app::run::stage;
 use crate::build::failures::job_log_shows_full_drive;
 use crate::build::failures::rust_drive_full;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::launcher::run;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::tools;
 use std::path::Path;

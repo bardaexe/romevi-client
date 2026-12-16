@@ -4,12 +4,12 @@
 //! Following the game while it runs: its log, the F1 menu's restart, the in-game bar, the quit
 //! hotkey and the pad bridge.
 
+use crate::api::actions;
+use crate::app::job::Job;
+use crate::app::run::run_with;
+use crate::app::run::stage;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::launcher::actions;
-use crate::launcher::run_with;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::play::env::f1_menu_text;
 use crate::play::plan::Launch;
 use crate::play::switches::set_streamline_switches;

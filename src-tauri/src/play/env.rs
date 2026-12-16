@@ -10,7 +10,7 @@ use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::fix::cache::run_cache;
-use crate::launcher::start_fixes;
+use crate::fix::start_fixes;
 use crate::play::native_nvidia::native_memory_switches;
 use crate::play::plan::output_switch;
 use crate::play::plan::Launch;
@@ -176,11 +176,11 @@ pub(crate) fn check_switches(l: &Launch, native: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::launcher::presets;
     use crate::play::native_nvidia::native_nvidia_command;
     use crate::play::native_nvidia::starts_native;
     #[cfg(test)]
     use crate::play::plan::test_launch;
+    use crate::play::presets;
     #[cfg(test)]
     use crate::projects::model::test_project;
     use crate::settings::LaunchPreset;

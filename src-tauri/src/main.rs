@@ -15,8 +15,10 @@ mod core;
 mod activity_api;
 mod addons;
 mod agent_runner;
+mod api;
 #[cfg(test)]
 mod api_golden_tests;
+mod app;
 mod backgrounds;
 mod bench;
 mod build;
@@ -24,6 +26,7 @@ mod build_activity;
 mod build_zip;
 mod cli;
 mod controller_keys;
+mod dev;
 mod dev_kit;
 mod dev_run;
 mod dev_tools;
@@ -45,7 +48,6 @@ mod known_problems;
 mod larp_settings;
 mod launch_options;
 mod launch_profile;
-mod launcher;
 mod links;
 mod mnk_bindings;
 mod mods;
@@ -92,7 +94,8 @@ mod vice_mods;
 mod vicemods_bridge;
 mod vicemods_status;
 
-use launcher::{Action, App};
+use api::Action;
+use app::App;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -124,7 +127,7 @@ async fn off_window<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn snapshot(handle: tauri::AppHandle) -> Result<launcher::Snapshot, String> {
+async fn snapshot(handle: tauri::AppHandle) -> Result<api::Snapshot, String> {
     off_window(handle, |state, _| {
         let mut app = state.app.lock().unwrap();
         let snapshot = app.snapshot();
@@ -254,17 +257,17 @@ fn act_now(
     state.persist(&app);
     // The launcher's messages are English; the window shows them in the player's language.
     match outcome.map_err(|error| core::i18n::localize(&error))? {
-        launcher::Outcome::Value(value) => Ok(value),
-        launcher::Outcome::Exit => {
+        api::Outcome::Value(value) => Ok(value),
+        api::Outcome::Exit => {
             update_screen::QUITTING.store(true, std::sync::atomic::Ordering::Relaxed);
             handle.exit(0);
             Ok(serde_json::Value::Null)
         }
-        launcher::Outcome::OpenUpdateScreen => {
+        api::Outcome::OpenUpdateScreen => {
             update_screen::open(handle).map_err(|error| error.to_string())?;
             Ok(serde_json::Value::Null)
         }
-        launcher::Outcome::CloseUpdateScreen => {
+        api::Outcome::CloseUpdateScreen => {
             update_screen::close(handle);
             Ok(serde_json::Value::Null)
         }
@@ -276,7 +279,7 @@ async fn log(
     from: usize,
     repo: Option<String>,
     handle: tauri::AppHandle,
-) -> Result<launcher::LogView, String> {
+) -> Result<api::LogView, String> {
     off_window(handle, move |state, _| {
         Ok(state
             .app
@@ -445,7 +448,7 @@ fn main() {
             let mut app = App::new(ctx, settings::store::load());
             discord::configure(!app.saved.discord_off);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
-            app.arm_autoplay(launcher::plain_start(std::env::args()));
+            app.arm_autoplay(app::plain_start(std::env::args()));
             tauri_app.manage(Shared {
                 app: Mutex::new(app),
                 written: Mutex::new(String::new()),

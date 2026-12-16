@@ -3,14 +3,20 @@
 
 //! The bulk queue with real Git and Cargo, in its own process and workspace.
 
-use super::bulk::BulkKind;
-use super::parallel_install_tests::{git, in_own_process, make_project, test_install};
-use super::*;
+use crate::app::bulk::BulkKind;
+use crate::app::parallel_install_tests::{git, in_own_process, make_project, test_install};
+use crate::app::App;
+use crate::core::dirs::set_install_dir;
+use crate::core::notify::Ctx;
+use crate::projects::installed::built_file;
+use crate::projects::installed::project_installed;
+use crate::projects::installed::repo_state;
+use crate::settings::Saved;
 use std::fs;
+use std::time::Instant;
 
 const FIXTURE_ROOT: &str = "ROMEVI_TEST_BULK_ROOT";
-const TEST_NAME: &str =
-    "launcher::bulk_tests::updates_uninstalls_and_installs_run_one_after_another";
+const TEST_NAME: &str = "app::bulk_tests::updates_uninstalls_and_installs_run_one_after_another";
 
 fn finish(app: &mut App) {
     let end = Instant::now() + std::time::Duration::from_secs(120);

@@ -6,8 +6,8 @@
 //! Cancel. Never for a start with arguments (the updater's restart, `--fix`, a check): those
 //! were started for something else.
 
-use super::*;
-
+use crate::app::App;
+use crate::core::dirs::target_dir;
 /// Where play on open is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Autoplay {
@@ -28,7 +28,7 @@ pub(crate) fn plain_start(mut args: impl Iterator<Item = String>) -> bool {
 
 /// The game to play: the one played last; with none played yet, the only one there is.
 /// `candidates` are the installed games that can play now, with when each last ran.
-pub(super) fn choose(candidates: &[(String, Option<u64>)]) -> Option<String> {
+pub(crate) fn choose(candidates: &[(String, Option<u64>)]) -> Option<String> {
     candidates
         .iter()
         .filter(|(_, ran)| ran.is_some())
@@ -41,7 +41,7 @@ pub(super) fn choose(candidates: &[(String, Option<u64>)]) -> Option<String> {
 }
 
 /// When `repo`'s installed build last ran, in Unix seconds.
-pub(super) fn last_run(repo: &str) -> Option<u64> {
+pub(crate) fn last_run(repo: &str) -> Option<u64> {
     crate::build_activity::BuildActivity::read(&target_dir(repo)).and_then(|a| a.last_run)
 }
 
@@ -58,6 +58,9 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::Action;
+    use crate::core::notify::Ctx;
+    use crate::settings::Saved;
 
     fn args(list: &[&str]) -> impl Iterator<Item = String> {
         list.iter()

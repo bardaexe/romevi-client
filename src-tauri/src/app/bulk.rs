@@ -9,9 +9,16 @@
 //! builds joins it instead of building beside it, and the player can move a waiting project
 //! up or down or take it out.
 
-use super::*;
+use crate::api::Action;
+use crate::app::jobs::ProjectBuilds;
+use crate::app::App;
+use crate::app::Job;
+use crate::core::text::project_key;
+use crate::projects::Project;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::Mutex;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -381,6 +388,9 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::notify::Ctx;
+    use crate::projects::model::test_project;
+    use crate::settings::Saved;
 
     fn bulk(repos: &[&str]) -> Bulk {
         Bulk::new(

@@ -5,8 +5,13 @@
 //! own thread, one at a time; the snapshot shows what they say. Nothing changes while the game
 //! runs from the build's folder or a job runs for the build.
 
-use super::*;
+use crate::app::App;
+use crate::core::dirs::workspace;
+use crate::play::reshade::reshade_dir;
+use crate::play::reshade::reshade_store;
+use crate::projects::Project;
 use crate::reshade::{self, Package};
+use std::path::PathBuf;
 
 impl App {
     /// The program folder ReShade goes in, once nothing stands in the way.
@@ -37,7 +42,7 @@ impl App {
 
     /// Looks up reshade.me's newest version and ReShade's package list in the background (once
     /// a start, or again when `again`). The list kept from before shows meanwhile.
-    pub(super) fn reshade_check(&mut self, again: bool) {
+    pub(crate) fn reshade_check(&mut self, again: bool) {
         let cache = workspace().join("reshade").join("EffectPackages.ini");
         {
             let mut work = reshade::lock(&self.reshade);
@@ -101,7 +106,7 @@ impl App {
     }
 
     /// Install, or update to reshade.me's newest version.
-    pub(super) fn reshade_install(&mut self, repo: &str) -> Result<(), String> {
+    pub(crate) fn reshade_install(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
         let latest = reshade::lock(&self.reshade).latest.clone();
@@ -125,12 +130,12 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn reshade_set_on(&mut self, repo: &str, on: bool) -> Result<(), String> {
+    pub(crate) fn reshade_set_on(&mut self, repo: &str, on: bool) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         reshade::set_on(&dir, &reshade_store(&p.repo), on)
     }
 
-    pub(super) fn reshade_remove(&mut self, repo: &str) -> Result<(), String> {
+    pub(crate) fn reshade_remove(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         reshade::remove(&dir, &reshade_store(&p.repo))
     }
@@ -144,7 +149,7 @@ impl App {
             .ok_or_else(|| msg_str!("That effect package is not on ReShade's list.").to_owned())
     }
 
-    pub(super) fn reshade_set_package(
+    pub(crate) fn reshade_set_package(
         &mut self,
         repo: &str,
         name: &str,
@@ -164,7 +169,7 @@ impl App {
     }
 
     /// Sets a look; one made of SweetFX's effects downloads SweetFX first when it is missing.
-    pub(super) fn reshade_set_look(&mut self, repo: &str, look: &str) -> Result<(), String> {
+    pub(crate) fn reshade_set_look(&mut self, repo: &str, look: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
         let have = reshade::state(&dir, &store);

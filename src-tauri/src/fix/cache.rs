@@ -4,6 +4,8 @@
 //! Fixes of the caches: the shader heap, the shader cache, the image cache, and Cargo's run
 //! cache.
 
+use crate::app::job::Job;
+use crate::app::run::stage;
 use crate::build::uninstall::remove_tree_forcibly;
 use crate::core::dirs::cache_root;
 use crate::core::dirs::default_workspace;
@@ -12,9 +14,7 @@ use crate::core::notify::Ctx;
 use crate::core::text::slug;
 use crate::diagnose;
 use crate::fix::findings::apply_finding;
-use crate::launcher::stage;
-use crate::launcher::start_fixes;
-use crate::launcher::Job;
+use crate::fix::start_fixes;
 use crate::platform::hide_window;
 use crate::play::plan::project_exe;
 use crate::play::plan::Launch;

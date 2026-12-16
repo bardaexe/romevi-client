@@ -4,14 +4,58 @@
 //! Everything the window can ask the launcher to do. Each action answers
 //! with a value (often nothing) or a message for the player when it can't.
 
-use super::presets::{self, PlayPresetPicker};
-use super::*;
 use crate::addons;
+use crate::app::jobs::ProjectBuilds;
+use crate::app::App;
+use crate::app::Job;
+use crate::app::Kind;
+use crate::build::install::may_compile;
+use crate::build::output::dev_program;
+use crate::build::uninstall::remove_tree_forcibly;
+use crate::core::brand;
+use crate::core::dirs::cache_root;
+use crate::core::dirs::default_workspace;
+use crate::core::dirs::project_data;
+use crate::core::dirs::project_state;
+use crate::core::dirs::repo_dir;
+use crate::core::dirs::set_cache_dir;
+use crate::core::dirs::set_saves_dir;
+use crate::core::dirs::shared_saves;
+use crate::core::dirs::target_dir;
+use crate::core::dirs::workspace;
 use crate::core::i18n::localize;
+use crate::core::text::project_key;
+use crate::core::text::slug;
+use crate::core::text::split_args;
+use crate::fix::disk::free_bytes;
+use crate::fix::disk::game_running_from;
+use crate::gamefiles::search::search_drives;
+use crate::play::presets::{self, PlayPresetPicker};
 use crate::play::standalone::asks_for_save;
+use crate::previous;
+use crate::projects::installed::build_identity;
+use crate::projects::installed::built_file;
+use crate::projects::installed::channel_package;
+use crate::projects::installed::mark;
+use crate::projects::installed::pc_settings_marker;
+use crate::projects::installed::previous_dir;
+use crate::projects::installed::project_installed;
+use crate::projects::links::parse_git_link;
+use crate::projects::Project;
 use crate::save_zip;
+use crate::saves;
+use crate::settings::saved::NOTICE_VERSION;
+use crate::settings::GraphicsSettings;
+use crate::settings::LaunchPreset;
+use crate::settings::ProjectLaunch;
+use crate::settings::Saved;
+use crate::updater;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -75,7 +119,7 @@ pub(crate) enum Action {
     },
     /// The same job for several projects, one after another (bulk.rs).
     StartBulk {
-        kind: super::bulk::BulkKind,
+        kind: crate::app::bulk::BulkKind,
         repos: Vec<String>,
     },
     /// Drops the projects still waiting; after the end, drops the summary.
@@ -339,7 +383,7 @@ pub(crate) enum Action {
     },
     /// Takes the matches the player confirmed in, where they are (find_actions.rs).
     AdoptBuilds {
-        builds: Vec<super::find_actions::Pick>,
+        builds: Vec<crate::app::find_actions::Pick>,
     },
     /// Disk use per project and in total, for the Storage section of Settings.
     StorageScan,
@@ -887,9 +931,9 @@ impl App {
                 if self.should_queue(&p) {
                     install_allowed(&self.saved, &p)?;
                     let kind = if self.installed_on_disk(&p) {
-                        super::bulk::BulkKind::Update
+                        crate::app::bulk::BulkKind::Update
                     } else {
-                        super::bulk::BulkKind::Install
+                        crate::app::bulk::BulkKind::Install
                     };
                     self.enqueue_build(p.repo, kind);
                 } else {
@@ -931,7 +975,7 @@ impl App {
                 Value::Null
             }
             Action::CancelAutoplay => {
-                self.autoplay = super::autoplay::Autoplay::Off;
+                self.autoplay = crate::app::autoplay::Autoplay::Off;
                 Value::Null
             }
             Action::SetCustomBuild { path } => {
@@ -977,7 +1021,7 @@ impl App {
                 let p = self.join_build(repo.as_deref())?;
                 self.start_join(
                     p,
-                    super::OnlineServer {
+                    crate::play::server::OnlineServer {
                         address: format!("{address}:{port}"),
                         id: server.id.clone(),
                         world: crate::romevi::servers::world_of(&server.id),
@@ -1110,7 +1154,7 @@ impl App {
                 self.saved.ps_pads_on = on;
                 crate::pad_bridge::configure(on);
                 if !on {
-                    crate::pad_bridge::remove_placed(&super::workspace(), &[]);
+                    crate::pad_bridge::remove_placed(&crate::core::dirs::workspace(), &[]);
                 }
                 Value::Null
             }
@@ -1545,8 +1589,8 @@ impl App {
                 }
                 self.builds.0.remove(&ProjectBuilds::key(&repo));
                 crate::pad_bridge::remove_placed(
-                    &super::workspace(),
-                    &super::pad_bridge_roots(&repo),
+                    &crate::core::dirs::workspace(),
+                    &crate::build::uninstall::pad_bridge_roots(&repo),
                 );
                 self.saved.custom.retain(|q| q.repo != repo);
                 mark(&mut self.saved.favorites, &repo, false);
@@ -1802,7 +1846,7 @@ impl App {
                 option,
                 enabled,
             } => {
-                use script_preset::{set_enabled, HOOKS, PROBE_RAYS, RAY_TRACING};
+                use crate::script_preset::{set_enabled, HOOKS, PROBE_RAYS, RAY_TRACING};
                 let global = self.saved.extra_env.clone();
                 let launch = self.launch_mut(&repo);
                 let options = launch.script_options.unwrap_or_default();
@@ -2130,7 +2174,7 @@ impl App {
             }
             Action::SaveWgsScan { repo, folder } => {
                 let p = self.project(&repo)?;
-                save_import::scan(&p.repo, Path::new(&folder))?
+                crate::saves::import::scan(&p.repo, Path::new(&folder))?
             }
             Action::SaveWgsImport {
                 repo,
@@ -2140,20 +2184,20 @@ impl App {
             } => {
                 let p = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                save_import::import(&p.repo, Path::new(&folder), &names, at)?
+                crate::saves::import::import(&p.repo, Path::new(&folder), &names, at)?
             }
             Action::SaveTransferScan { repo, folder } => {
                 let p = self.project(&repo)?;
-                save_import::transfer_scan(&p.repo, folder.as_deref().map(Path::new))?
+                crate::saves::import::transfer_scan(&p.repo, folder.as_deref().map(Path::new))?
             }
             Action::SaveTransferImport { repo, path, at } => {
                 let p = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                save_import::transfer_import(&p.repo, Path::new(&path), at)?
+                crate::saves::import::transfer_import(&p.repo, Path::new(&path), at)?
             }
             Action::SaveSlots { repo } => {
                 let p = self.project(&repo)?;
-                save_import::slots(&p.repo)?
+                crate::saves::import::slots(&p.repo)?
             }
             Action::SaveRename {
                 repo,
@@ -2163,15 +2207,15 @@ impl App {
             } => {
                 let p = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                save_import::rename(&p.repo, &slot, &name, at)?
+                crate::saves::import::rename(&p.repo, &slot, &name, at)?
             }
             Action::SavePicture { repo, slot } => {
                 let p = self.project(&repo)?;
-                save_import::picture(&p.repo, &slot)?
+                crate::saves::import::picture(&p.repo, &slot)?
             }
             Action::SaveBackups { repo } => {
                 let p = self.project(&repo)?;
-                save_import::backups(&p.repo)
+                crate::saves::import::backups(&p.repo)
             }
             Action::SwitchGuide { repo } => {
                 let p = self.project(&repo)?;
@@ -2189,7 +2233,7 @@ impl App {
             Action::SaveRestore { repo, id, at } => {
                 let p = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                save_import::restore(&p.repo, &id, at)?
+                crate::saves::import::restore(&p.repo, &id, at)?
             }
             Action::ModAdd { path } => {
                 let folder = crate::mods::folder().ok_or(NO_MODS)?;
@@ -2421,7 +2465,7 @@ impl App {
         }))
     }
 
-    pub(super) fn project(&self, repo: &str) -> Result<Project, String> {
+    pub(crate) fn project(&self, repo: &str) -> Result<Project, String> {
         self.all_projects()
             .into_iter()
             .find(|p| p.repo == repo)
@@ -2474,7 +2518,7 @@ impl App {
 
     /// What a channel build's package says its runtime can do (package_features.rs); None for
     /// another build, one not installed, or a package made before the file.
-    pub(super) fn package_features(&self, repo: &str) -> Option<crate::package_features::Features> {
+    pub(crate) fn package_features(&self, repo: &str) -> Option<crate::package_features::Features> {
         let p = self.project(repo).ok()?;
         if !p.is_channel() {
             return None;
@@ -2484,7 +2528,7 @@ impl App {
 
     /// Developer mode's "Launch single-player" for `repo`: an installed channel build whose
     /// package starts the plain game (features.json `single_player`).
-    pub(super) fn single_player_offered(&self, repo: &str) -> bool {
+    pub(crate) fn single_player_offered(&self, repo: &str) -> bool {
         self.saved.developer()
             && self
                 .package_features(repo)
@@ -2542,7 +2586,7 @@ impl App {
     /// Before a channel build's Play: when its game settings file exists with every option still
     /// at `default` and the launcher has not set it up before, sets it up for this PC, as
     /// "Configure for my PC" does. The line for the job's log, when it did something.
-    pub(super) fn auto_configure(&mut self, p: &Project) -> Option<String> {
+    pub(crate) fn auto_configure(&mut self, p: &Project) -> Option<String> {
         if !p.is_channel() {
             return None;
         }
@@ -3013,7 +3057,11 @@ impl App {
         if !self.job.lock().unwrap().state.running && !may_compile(p) {
             return false;
         }
-        if self.bulk.as_ref().is_some_and(super::bulk::Bulk::running) {
+        if self
+            .bulk
+            .as_ref()
+            .is_some_and(crate::app::bulk::Bulk::running)
+        {
             return true;
         }
         let key = ProjectBuilds::key(&p.repo);
@@ -3032,7 +3080,7 @@ impl App {
     }
 
     /// Starts `p` into `server`: Join's last step, for a listed server and one on this PC.
-    fn start_join(&mut self, p: Project, server: super::OnlineServer) -> Value {
+    fn start_join(&mut self, p: Project, server: crate::play::server::OnlineServer) -> Value {
         self.join = Some(server);
         self.saved.selected = Some(p.repo.clone());
         let ctx = self.ctx.clone();
@@ -3044,7 +3092,7 @@ impl App {
 
     /// Join for the server on this PC: the first of `ports` that answers now, asked again here
     /// rather than trusted from the window.
-    pub(super) fn join_local(
+    pub(crate) fn join_local(
         &mut self,
         ports: &[u16],
         repo: Option<&str>,
@@ -3077,7 +3125,7 @@ impl App {
             .chain(self.custom_build().map(|p| p.repo))
             .filter(|repo| project_installed(repo))
             .map(|repo| {
-                let ran = super::autoplay::last_run(&repo);
+                let ran = crate::app::autoplay::last_run(&repo);
                 (repo, ran)
             })
             .collect();
@@ -3149,8 +3197,8 @@ impl App {
 }
 
 /// Where the game goes for a server on this PC: its own id and world, never a portal id's.
-fn local_online(server: crate::romevi::local::LocalServer) -> super::OnlineServer {
-    super::OnlineServer {
+fn local_online(server: crate::romevi::local::LocalServer) -> crate::play::server::OnlineServer {
+    crate::play::server::OnlineServer {
         address: server.address,
         id: server.id,
         world: server.world,
@@ -3181,6 +3229,7 @@ fn join_channel(selected: Option<&str>, installed: &[(String, Option<u64>)]) -> 
 #[cfg(test)]
 mod join_local_tests {
     use super::*;
+    use crate::core::notify::Ctx;
 
     #[test]
     fn join_local_refuses_when_no_server_answers() {
@@ -3220,7 +3269,7 @@ mod join_local_tests {
         // No telemetry token, Discord party or page link for it.
         assert_eq!(server.portal_id(), "");
         // A listed server keeps its portal id.
-        let listed = super::super::OnlineServer {
+        let listed = crate::play::server::OnlineServer {
             id: "0193b3f2-7c1a-7d2e-9f00-1234567890ab".into(),
             ..server
         };

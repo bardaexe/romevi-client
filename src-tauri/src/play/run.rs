@@ -3,6 +3,9 @@
 
 //! Play: the start of a project's game, the Linux runner, and the session it records.
 
+use crate::app::job::Job;
+use crate::app::run::run_with;
+use crate::app::run::stage;
 use crate::build::output::cargo_workspace;
 use crate::build::output::place_build_outputs;
 use crate::build_activity::{self};
@@ -19,15 +22,11 @@ use crate::diagnose;
 use crate::fix::cache::run_cache;
 use crate::fix::findings::report_known_problems;
 use crate::fix::findings::run_fixes;
+use crate::fix::start_fixes;
 use crate::fullscreen;
 use crate::gamefiles::check::game_program_problem;
 use crate::gamefiles::check::larp_game_folder_problem;
 use crate::gamefiles::EXE_NAME;
-use crate::launcher::follow_reshade;
-use crate::launcher::run_with;
-use crate::launcher::stage;
-use crate::launcher::start_fixes;
-use crate::launcher::Job;
 use crate::play::channel::channel_cfg;
 use crate::play::channel::play_channel;
 use crate::play::env::f1_menu_text;
@@ -45,6 +44,7 @@ use crate::play::plan::runnable;
 #[cfg(test)]
 use crate::play::plan::test_launch;
 use crate::play::plan::Launch;
+use crate::play::reshade::follow_reshade;
 use crate::play::standalone::standalone_program;
 use crate::play::standalone::standalone_start;
 use crate::play::vicemods::play_through_vice_mods;

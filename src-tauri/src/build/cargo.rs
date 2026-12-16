@@ -3,6 +3,10 @@
 
 //! Building a project with Cargo, for this PC or across to Windows.
 
+use crate::app::job::Job;
+use crate::app::run::run;
+use crate::app::run::run_with_output;
+use crate::app::run::stage;
 use crate::build::failures::explain_build_failure;
 use crate::build::failures::WINDOWS_ONLY_PROJECT;
 use crate::build::install::build_slot;
@@ -14,10 +18,6 @@ use crate::build::output::victory_program;
 use crate::build::output::DIAGNOSTICS_PROFILE;
 use crate::build::rust::prepare_rust;
 use crate::core::notify::Ctx;
-use crate::launcher::run;
-use crate::launcher::run_with_output;
-use crate::launcher::stage;
-use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::rust_install_file;

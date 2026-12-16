@@ -1,0 +1,204 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Running a job's programs: a stage, a plain run, a logged run, and run_with_output, which puts
+//! job/process.rs's steps together with what the areas add.
+
+use crate::app::Job;
+use crate::build::failures::windows_only_hint;
+use crate::core::notify::Ctx;
+use crate::dev::harness_run::harness_of;
+use crate::dev::job::begin_dev_run;
+use crate::dev::job::watch_harness;
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::Mutex;
+pub(crate) fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
+    let mut j = job.lock().unwrap();
+    j.state.stage = s.to_string();
+    j.state.progress.reset();
+    j.state.log.push(format!("== {s}"));
+    ctx.request_repaint();
+}
+
+/// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
+/// there); the inner one is the step's own failure.
+pub(crate) fn run_stoppable(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    command: &mut Command,
+) -> Result<Result<(), String>, String> {
+    crate::job::process::stoppable(job, |noted| run_with(job, ctx, command, noted))
+}
+
+/// Runs `c`, its output lines into the job's log.
+pub(crate) fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> {
+    run_with(job, ctx, c, |_| {})
+}
+
+/// [`run`], and the lines it added to the job's log (for reading why it failed).
+pub(crate) fn run_logged(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    c: &mut Command,
+) -> (Result<(), String>, Vec<String>) {
+    let total = |j: &Job| j.state.omitted_log_lines + j.state.log.len();
+    let before = total(&job.lock().unwrap());
+    let result = run(job, ctx, c);
+    let j = job.lock().unwrap();
+    let added = total(&j).saturating_sub(before).min(j.state.log.len());
+    let lines = j.state.log[j.state.log.len() - added..].to_vec();
+    (result, lines)
+}
+
+/// [`run`], telling `spawned` the process id once it started.
+pub(crate) fn run_with(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    c: &mut Command,
+    spawned: impl FnOnce(u32),
+) -> Result<(), String> {
+    run_with_output(job, ctx, c, spawned, Some)
+}
+
+/// Runs `c` as the job's program (job/process.rs: spawn, read, wait), with what the areas add:
+/// a Mac runner, a developer run's files, git's lock note, a test harness, the Play's session,
+/// and the Windows-only hint of a failed build.
+pub(crate) fn run_with_output(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    c: &mut Command,
+    spawned: impl FnOnce(u32),
+    filter: impl Fn(String) -> Option<String> + Send + Sync + 'static,
+) -> Result<(), String> {
+    use crate::job::process::{self, Reader};
+    if let Some(runner) = crate::runner::adapt(c) {
+        let mut j = job.lock().unwrap();
+        j.process.through_runner = true;
+        j.state.log.push(format!(
+            "Starting the Windows program through {}.",
+            runner.describe()
+        ));
+    }
+    begin_dev_run(job, c);
+    let mut child = match process::spawn(c) {
+        Ok(child) => child,
+        // A program that asks for administrator rights (FurrVI's launcher, issue #267).
+        Err(error) if crate::platform::needs_elevation(&error) => {
+            return run_elevated(job, c, spawned);
+        }
+        Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
+    };
+    // A git run is noted while it works, so a Stop or the launcher's exit can end it with the
+    // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
+    let _git_run = process::is_git(c).then(|| {
+        let repo = job.lock().unwrap().state.repo.clone();
+        crate::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
+    });
+    spawned(child.id());
+    let harness = harness_of(&job.lock().unwrap());
+    let harness_watch = harness
+        .clone()
+        .map(|live| watch_harness(job, live, child.id()));
+    // What this start of a Play was given, for its session record.
+    job.lock().unwrap().play.spawned(c);
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let filter: Arc<dyn Fn(String) -> Option<String> + Send + Sync> = Arc::new(filter);
+    let live = job.lock().unwrap().dev.dev_live.clone();
+    let reader = |keep| {
+        let (live, harness) = (live.clone(), harness.clone());
+        Reader {
+            // The developer run's file gets every line, before the filter.
+            raw: Box::new(move |line: &str| {
+                if let Some(live) = &live {
+                    crate::dev_run::append(live, line);
+                }
+                if let Some(harness) = &harness {
+                    harness.line(line);
+                }
+            }),
+            keep,
+            seen: Box::new(|j: &mut Job, line: &str| j.play.observe(line)),
+        }
+    };
+    let a = out.map(|o| process::read(job, ctx, Box::new(o), reader(Some(filter.clone()))));
+    let b = err.map(|e| process::read(job, ctx, Box::new(e), reader(None)));
+    // A Play's game: its memory is sampled. Not through a Mac runner, whose process is not the
+    // game's.
+    let sample = {
+        let j = job.lock().unwrap();
+        (j.play.session.is_some() || harness.is_some()) && !j.process.through_runner
+    };
+    let (status, peak) = process::wait(&mut child, sample);
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.process.ended_by_launcher);
+        j.play
+            .ended(status.as_ref().ok().copied(), by_launcher, peak);
+    }
+    if let Some((done, thread)) = harness_watch {
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = thread.join();
+    }
+    if let (Some(harness), Ok(status)) = (&harness, &status) {
+        harness.ended(crate::harness::Exit::of(status), peak);
+    }
+    for t in [a, b].into_iter().flatten() {
+        let _ = t.join();
+    }
+    // The session stays with the job until the Play ends (a restart adds to it): see finish_session.
+    let mut j = job.lock().unwrap();
+    if let Some(summary) = j.play.summary() {
+        j.state.log.push(summary);
+    }
+    drop(j);
+    let status = status?;
+    if status.success() {
+        return Ok(());
+    }
+    // A build that fails because the project uses Windows-only libraries says so in the
+    // log, where the player reads why it failed.
+    let mut j = job.lock().unwrap();
+    let recent: Vec<String> = j.state.log.iter().rev().take(400).cloned().collect();
+    if let Some(hint) = windows_only_hint(&recent, cfg!(windows)) {
+        j.state.log.push(hint.to_string());
+    }
+    drop(j);
+    Err(format!("{:?} ended with {status}", c.get_program()))
+}
+
+/// Starts `c`'s program as administrator, after Windows asks the player (it refused a plain
+/// start with "requires elevation"), and waits for it. Its output does not reach the log.
+pub(crate) fn run_elevated(
+    job: &Arc<Mutex<Job>>,
+    c: &Command,
+    spawned: impl FnOnce(u32),
+) -> Result<(), String> {
+    let name = Path::new(c.get_program())
+        .file_name()
+        .unwrap_or(c.get_program())
+        .to_string_lossy()
+        .into_owned();
+    job.lock().unwrap().state.log.push(format!(
+        "{name} asks for administrator rights: starting it through Windows' administrator prompt. Its output is not shown here."
+    ));
+    let status = crate::platform::run_elevated(c, spawned)
+        .map_err(|error| format!("could not start {name} as administrator: {error}"))?
+        .ok_or_else(|| {
+            msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.")
+        })?;
+    {
+        let mut j = job.lock().unwrap();
+        let by_launcher = std::mem::take(&mut j.process.ended_by_launcher);
+        j.play.ended(Some(status), by_launcher, Default::default());
+        if let Some(summary) = j.play.summary() {
+            j.state.log.push(summary);
+        }
+    }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{name} ended with {status}"))
+    }
+}

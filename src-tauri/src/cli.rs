@@ -11,7 +11,8 @@
 //! Exit codes: 0 ok, 1 refused, 2 usage, 3 failure. Errors go to stderr. Everything printed
 //! is scrubbed of the player's name and folders, as the job log is.
 
-use crate::launcher::{Action, App, Outcome, SaveChoice};
+use crate::api::{Action, Outcome, SaveChoice};
+use crate::app::App;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;

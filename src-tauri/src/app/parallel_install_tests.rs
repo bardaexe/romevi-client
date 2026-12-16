@@ -1,10 +1,29 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::*;
+use crate::app::jobs::ProjectBuilds;
+use crate::app::Job;
+use crate::build::cargo::build_project;
+use crate::build::install::install;
+use crate::core::dirs::set_install_dir;
+use crate::core::dirs::target_dir;
+use crate::core::notify::Ctx;
 use crate::play::plan::project_exe;
 #[cfg(test)]
 use crate::play::plan::test_launch;
+use crate::previous;
+use crate::projects::installed::installed_exe;
+use crate::projects::installed::previous_dir;
+use crate::projects::installed::project_installed;
+use crate::projects::installed::repo_state;
+use crate::projects::model::test_project;
+use crate::projects::Project;
+use crate::tools;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::Mutex;
 use std::{
     fs, thread,
     time::{SystemTime, UNIX_EPOCH},
@@ -12,12 +31,12 @@ use std::{
 
 const FIXTURE_ROOT: &str = "ROMEVI_TEST_PARALLEL_INSTALL_ROOT";
 const TEST_NAME: &str =
-    "launcher::parallel_install_tests::two_installs_and_an_update_build_one_at_a_time";
+    "app::parallel_install_tests::two_installs_and_an_update_build_one_at_a_time";
 
 /// The launcher stores its install directory process-wide. Runs `test` again in its own
 /// process and workspace, so the rest of the suite stays isolated: the workspace's root
 /// there, none (and done) in the suite's process.
-pub(super) fn in_own_process(variable: &str, test: &str) -> Option<PathBuf> {
+pub(crate) fn in_own_process(variable: &str, test: &str) -> Option<PathBuf> {
     if let Some(root) = std::env::var_os(variable) {
         return Some(PathBuf::from(root));
     }
@@ -51,7 +70,7 @@ pub(super) fn in_own_process(variable: &str, test: &str) -> Option<PathBuf> {
 }
 
 /// Installs `project` in the fixture's workspace.
-pub(super) fn test_install(ctx: &Ctx, project: &Project, root: &Path) {
+pub(crate) fn test_install(ctx: &Ctx, project: &Project, root: &Path) {
     let job = Arc::new(Mutex::new(Job::default()));
     install(
         &job,
@@ -212,7 +231,7 @@ fn renamed_victory_is_installed(root: &Path, ctx: &Ctx) {
     }
 }
 
-pub(super) fn make_project(root: &Path, name: &str) -> Project {
+pub(crate) fn make_project(root: &Path, name: &str) -> Project {
     let dir = root.join(name);
     fs::create_dir_all(dir.join("src")).unwrap();
     fs::write(
@@ -231,7 +250,7 @@ pub(super) fn make_project(root: &Path, name: &str) -> Project {
     }
 }
 
-pub(super) fn git(dir: &Path, args: &[&str]) {
+pub(crate) fn git(dir: &Path, args: &[&str]) {
     let output = tools::git()
         .current_dir(dir)
         .args([

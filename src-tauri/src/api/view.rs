@@ -5,12 +5,41 @@
 //! each time the launcher says something changed. Taking one also moves the
 //! launcher along (finished jobs, update checks, the game folder check).
 
-use super::*;
+use crate::app::App;
+use crate::app::Job;
+use crate::core::brand;
+use crate::core::dirs::cache_root;
+use crate::core::dirs::shared_saves;
+use crate::core::dirs::target_dir;
+use crate::core::dirs::workspace;
 use crate::core::i18n::{localize, localize_opt};
+use crate::core::text::project_key;
+use crate::fix::graphics::merge_switches;
 use crate::play::own::OwnLauncher;
 use crate::play::plan::project_exe;
+use crate::play::reshade::reshade_dir;
+use crate::play::reshade::reshade_store;
+use crate::previous;
+use crate::projects::installed::previous_dir;
+use crate::projects::installed::project_installed;
+use crate::projects::installed::rust_install;
+use crate::projects::installed::RepoState;
+use crate::projects::reported;
+use crate::projects::Project;
+use crate::script_preset;
+use crate::settings::saved::NOTICE_VERSION;
+use crate::settings::GraphicsSettings;
+use crate::settings::LaunchPreset;
+use crate::settings::OfflineFolder;
+use crate::tools;
+use crate::updater;
 use crate::updater::State as UpdaterState;
 use serde::Serialize;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Instant;
 
 #[derive(Serialize)]
 pub(crate) struct Snapshot {
@@ -121,7 +150,7 @@ pub(crate) struct ControlView {
     key: u16,
 }
 
-fn controller_keys_view(saved: &super::Saved) -> ControllerKeysView {
+fn controller_keys_view(saved: &crate::settings::Saved) -> ControllerKeysView {
     ControllerKeysView {
         on: saved.controller_keys_on,
         controls: crate::controller_keys::CONTROLS
@@ -156,7 +185,7 @@ fn mods_view() -> Option<ModsView> {
     })
 }
 
-impl super::App {
+impl crate::app::state::App {
     /// The advice that applies to a project on this PC now (known_problems.rs).
     fn advice_for(&self, repo: &str, switches: &str) -> Vec<AdviceView> {
         let Ok(manifest) = crate::known_problems::shipped() else {
@@ -231,7 +260,7 @@ pub(crate) struct ProjectView {
     /// Windows program needs a compatibility runner on a Mac.
     binary: Option<&'static str>,
     web_url: Option<String>,
-    listing: super::Listing,
+    listing: crate::projects::model::Listing,
     installed: bool,
     checking: bool,
     built: Option<String>,
@@ -296,7 +325,7 @@ struct ReshadePackageView {
     installed: bool,
 }
 
-impl super::App {
+impl crate::app::state::App {
     fn reshade_view(&self, p: &Project, installed: bool) -> Option<ReshadeView> {
         if !installed {
             return None;
@@ -498,7 +527,7 @@ struct ToolsView {
 /// The queue of the same job for several projects (bulk.rs).
 #[derive(Serialize)]
 struct BulkView {
-    kind: super::bulk::BulkKind,
+    kind: crate::app::bulk::BulkKind,
     running: bool,
     total: usize,
     done: usize,
@@ -516,8 +545,8 @@ struct BulkFailureView {
     reason: Option<String>,
 }
 
-impl From<&super::bulk::Bulk> for BulkView {
-    fn from(bulk: &super::bulk::Bulk) -> Self {
+impl From<&crate::app::bulk::Bulk> for BulkView {
+    fn from(bulk: &crate::app::bulk::Bulk) -> Self {
         Self {
             kind: bulk.kind_now(),
             running: bulk.running(),
@@ -770,7 +799,7 @@ impl App {
             .map(|p| self.project_view(p))
             .collect();
         let job = JobView::from(&*self.job.lock().unwrap());
-        if self.autoplay == super::autoplay::Autoplay::Armed && status != "loading" {
+        if self.autoplay == crate::app::autoplay::Autoplay::Armed && status != "loading" {
             self.settle_autoplay(&custom, &items, self.job_running().0);
         }
         let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
@@ -882,7 +911,7 @@ impl App {
                 .collect(),
             system: self.system.lock().unwrap().clone(),
             autoplay: match &self.autoplay {
-                super::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
+                crate::app::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
                 _ => None,
             },
             profile_prompt: crate::romevi::profiles::current(),
@@ -1043,7 +1072,7 @@ impl App {
         let key = project_key(&p.repo);
         let sessions = self.saved.play_stats.sessions(&key);
         let build_identity = (installed && sessions.iter().any(|run| run.fps.is_some()))
-            .then(|| super::build_identity(p))
+            .then(|| crate::projects::installed::build_identity(p))
             .flatten();
         let stats = self
             .saved
@@ -1186,7 +1215,7 @@ impl App {
     }
 
     /// Whether `p` is installed, from disk, looked up again every 2 seconds.
-    pub(super) fn installed_on_disk(&self, p: &Project) -> bool {
+    pub(crate) fn installed_on_disk(&self, p: &Project) -> bool {
         let mut cache = self.installed_cache.lock().unwrap();
         if let Some((at, installed)) = cache.get(&p.repo) {
             if at.elapsed().as_secs_f32() < 2.0 {
@@ -1235,7 +1264,7 @@ impl App {
     /// What every finished job left for the launcher: an imported or removed project, a
     /// found game folder, changed settings. Before the bulk queue starts its next job, which
     /// would reset the shared one.
-    pub(super) fn apply_all_job_results(&mut self) {
+    pub(crate) fn apply_all_job_results(&mut self) {
         let builds: Vec<_> = self.builds.0.values().cloned().collect();
         for job in builds {
             self.apply_job_results(&job);
@@ -1304,11 +1333,11 @@ impl App {
             .iter()
             .chain(items)
             .filter(|v| v.installed && v.runnable && (v.standalone || files_ok))
-            .map(|v| (v.repo.clone(), super::autoplay::last_run(&v.repo)))
+            .map(|v| (v.repo.clone(), crate::app::autoplay::last_run(&v.repo)))
             .collect();
-        self.autoplay = match super::autoplay::choose(&candidates) {
-            Some(repo) if !busy => super::autoplay::Autoplay::Chosen(repo),
-            _ => super::autoplay::Autoplay::Off,
+        self.autoplay = match crate::app::autoplay::choose(&candidates) {
+            Some(repo) if !busy => crate::app::autoplay::Autoplay::Chosen(repo),
+            _ => crate::app::autoplay::Autoplay::Off,
         };
     }
 }

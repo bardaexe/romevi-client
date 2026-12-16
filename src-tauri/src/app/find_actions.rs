@@ -12,8 +12,21 @@
 //! - A folder with a program: the program plays where it is (`local_exe`, saved in
 //!   `found_programs`). Uninstall forgets it and deletes nothing.
 
-use super::*;
+use crate::app::App;
+use crate::build::output::cargo_workspace;
+use crate::core::dirs::repo_dir;
+use crate::core::dirs::target_dir;
+use crate::core::text::project_key;
 use crate::find_builds::{self, Candidate, Found};
+use crate::platform::hide_window;
+use crate::projects::installed::built_file;
+use crate::projects::installed::record_rust_install;
+use crate::projects::installed::RustInstall;
+use crate::projects::Project;
+use crate::tools;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::path::PathBuf;
 
 /// One confirmed match from the window: the folder and the project it is.
 #[derive(Debug, Deserialize)]
@@ -32,7 +45,7 @@ pub(crate) struct Adopted {
 
 impl App {
     /// The builds of listed projects under `folder` (find_builds.rs `scan`).
-    pub(super) fn find_builds(&self, folder: &str) -> Result<Vec<Found>, String> {
+    pub(crate) fn find_builds(&self, folder: &str) -> Result<Vec<Found>, String> {
         let root = PathBuf::from(folder);
         if !root.is_dir() {
             return Err(msg_str!("That folder isn't there.").into());
@@ -49,7 +62,7 @@ impl App {
 
     /// Takes the confirmed `picks` in. Each folder is looked at again here: only what it really
     /// is (the same project, the same kind) is taken.
-    pub(super) fn adopt_builds(&mut self, picks: Vec<Pick>) -> Vec<Adopted> {
+    pub(crate) fn adopt_builds(&mut self, picks: Vec<Pick>) -> Vec<Adopted> {
         let projects = self.all_projects();
         let list = candidates(&projects);
         let mut out = Vec::new();
@@ -95,7 +108,7 @@ impl App {
     /// A program found on this PC that `repo` plays where it is: forgetting it is its
     /// uninstall. True when that was all there was to remove; false when the launcher installed
     /// the project itself since (its own install is then uninstalled as usual).
-    pub(super) fn forget_found_program(&mut self, repo: &str) -> bool {
+    pub(crate) fn forget_found_program(&mut self, repo: &str) -> bool {
         let forgotten = self
             .saved
             .found_programs

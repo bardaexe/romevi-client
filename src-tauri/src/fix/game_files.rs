@@ -55,6 +55,7 @@ mod tests {
     use crate::gamefiles::check::game_files_ok;
     use crate::gamefiles::required::REQUIRED;
     use crate::gamefiles::EXE_NAME;
+    #[cfg(test)]
     use crate::play::plan::test_launch;
     use std::sync::Mutex;
 

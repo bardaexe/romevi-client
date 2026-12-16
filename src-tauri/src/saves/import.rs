@@ -6,7 +6,13 @@
 //! (`SaveWgsScan`, `SaveWgsImport`, `SaveTransferScan`, `SaveTransferImport`, `SaveSlots`,
 //! `SaveRename`, `SavePicture`, `SaveBackups`, `SaveRestore` in actions.rs).
 
-use super::{project_data, shared_saves, slug, workspace};
+use crate::core::dirs::project_data;
+
+use crate::core::dirs::shared_saves;
+
+use crate::core::text::slug;
+
+use crate::core::dirs::workspace;
 use crate::save_transfer::{self, Source};
 use crate::{save_wgs, saves};
 use serde_json::{json, Value};
@@ -22,7 +28,7 @@ pub(crate) fn backup_root(repo: &str) -> PathBuf {
     workspace().join("save-backups").join(key)
 }
 
-pub(super) fn scan(repo: &str, folder: &Path) -> Result<Value, String> {
+pub(crate) fn scan(repo: &str, folder: &Path) -> Result<Value, String> {
     let found =
         save_wgs::scan(folder).map_err(|error| msg!("Could not read the Xbox saves: {error}"))?;
     let save = saves::active_save_path(&project_data(repo)).ok();
@@ -51,7 +57,7 @@ pub(super) fn scan(repo: &str, folder: &Path) -> Result<Value, String> {
     }))
 }
 
-pub(super) fn import(
+pub(crate) fn import(
     repo: &str,
     folder: &Path,
     names: &[String],
@@ -77,7 +83,7 @@ pub(super) fn import(
     Ok(json!({ "backup": backup, "imported": chosen.len() }))
 }
 
-pub(super) fn backups(repo: &str) -> Value {
+pub(crate) fn backups(repo: &str) -> Value {
     let list: Vec<Value> = saves::backups(&backup_root(repo))
         .into_iter()
         .map(|b| json!({ "id": b.id, "at": b.at, "reason": b.reason, "bytes": b.bytes }))
@@ -85,7 +91,7 @@ pub(super) fn backups(repo: &str) -> Value {
     json!(list)
 }
 
-pub(super) fn restore(repo: &str, id: &str, at: Option<u64>) -> Result<Value, String> {
+pub(crate) fn restore(repo: &str, id: &str, at: Option<u64>) -> Result<Value, String> {
     let kept = saves::restore(&backup_root(repo), &project_data(repo), id, at)
         .map_err(|error| msg!("Could not restore the save backup: {error}"))?;
     Ok(json!({ "backup": kept }))
@@ -131,7 +137,7 @@ fn source_json(source: &Source, saves: &Path) -> Value {
 
 /// The saves other launchers keep (larp, larp forks), or the ones in a folder the
 /// player picked (Ignition's, or any other). Only read.
-pub(super) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, String> {
+pub(crate) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
     let sources = match folder {
         None => save_transfer::find(&save_transfer::Places::from_env(), &own_folders()),
@@ -150,7 +156,7 @@ pub(super) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, 
 
 /// Copies the saves in `path` (a source's title folder) into the build's active save: its
 /// slots and its `storage`, after a backup of the save and a copy of its `storage`.
-pub(super) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Result<Value, String> {
+pub(crate) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Result<Value, String> {
     let fail = |error: std::io::Error| msg!("Could not copy the saves: {error}");
     // Read again now: the folder may have changed since it was listed.
     let source = save_transfer::in_folder(path)
@@ -170,7 +176,7 @@ pub(super) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Resul
 }
 
 /// The slots of the build's active save, newest first.
-pub(super) fn slots(repo: &str) -> Result<Value, String> {
+pub(crate) fn slots(repo: &str) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
     let list: Vec<Value> = save_transfer::slots(&saves)
         .iter()
@@ -187,7 +193,7 @@ pub(super) fn slots(repo: &str) -> Result<Value, String> {
 }
 
 /// Renames a slot of the build's active save, after a backup of the save.
-pub(super) fn rename(repo: &str, id: &str, name: &str, at: Option<u64>) -> Result<Value, String> {
+pub(crate) fn rename(repo: &str, id: &str, name: &str, at: Option<u64>) -> Result<Value, String> {
     let fail = |error: std::io::Error| msg!("Could not rename the slot: {error}");
     let saves = title_folder(repo)?.join("saves");
     let slot = save_transfer::slot_at(&saves, id).map_err(fail)?;
@@ -201,7 +207,7 @@ pub(super) fn rename(repo: &str, id: &str, name: &str, at: Option<u64>) -> Resul
 }
 
 /// The picture a slot keeps, as a `data:` address, or null.
-pub(super) fn picture(repo: &str, id: &str) -> Result<Value, String> {
+pub(crate) fn picture(repo: &str, id: &str) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
     let Ok(slot) = save_transfer::slot_at(&saves, id) else {
         return Ok(Value::Null);
