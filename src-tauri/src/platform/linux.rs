@@ -86,6 +86,9 @@ pub(super) fn programs_running_under(dir: &Path) -> bool {
     })
 }
 
+/// How long a program asked to close (SIGTERM) has before it is ended (SIGKILL).
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// A polite close first (SIGTERM), so the game can save; forced only if it is
 /// still there a few seconds later.
 pub(super) fn stop_program(pid: u32) {
@@ -93,7 +96,7 @@ pub(super) fn stop_program(pid: u32) {
         .args(["-TERM", &pid.to_string()])
         .status();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(8));
+        std::thread::sleep(STOP_GRACE);
         if Path::new(&format!("/proc/{pid}")).exists() {
             let _ = Command::new("kill")
                 .args(["-KILL", &pid.to_string()])

@@ -23,6 +23,10 @@ use ::windows::Win32::Graphics::Dxgi::{
 /// Shader model 6.9 down to 6.0, as `D3D_SHADER_MODEL` writes them (0x69 is 6.9). A runtime
 /// refuses a model newer than it knows, so the query starts high and steps down.
 const SHADER_MODELS: std::ops::RangeInclusive<i32> = 0x60..=0x69;
+/// A shader model is written `0xMm`: its major version in the high four bits...
+const SHADER_MODEL_MAJOR_SHIFT: i32 = 4;
+/// ...and its minor version in the low four.
+const SHADER_MODEL_MINOR_MASK: i32 = 0xf;
 
 pub(super) fn graphics_features() -> super::GraphicsFeatures {
     let mut out = super::GraphicsFeatures::default();
@@ -42,8 +46,12 @@ pub(super) fn graphics_features() -> super::GraphicsFeatures {
             HighestShaderModel: D3D_SHADER_MODEL(model),
         };
         if check(&device, D3D12_FEATURE_SHADER_MODEL, &mut data) {
-            let m = data.HighestShaderModel.0;
-            out.shader_model = Some(format!("{}.{}", m >> 4, m & 0xf));
+            let model = data.HighestShaderModel.0;
+            out.shader_model = Some(format!(
+                "{}.{}",
+                model >> SHADER_MODEL_MAJOR_SHIFT,
+                model & SHADER_MODEL_MINOR_MASK
+            ));
             break;
         }
     }

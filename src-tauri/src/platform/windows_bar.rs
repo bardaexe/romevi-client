@@ -75,11 +75,11 @@ pub(crate) fn keep_unfocused(hwnd: isize) {
     let hwnd = hwnd as HWND;
     // SAFETY: a live window of this process; only its extended style changes.
     unsafe {
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let extended_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
         SetWindowLongPtrW(
             hwnd,
             GWL_EXSTYLE,
-            (ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
+            (extended_style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
         );
     }
 }
@@ -90,14 +90,14 @@ pub(crate) fn show_bar(hwnd: isize, place: (i32, i32, i32, i32)) {
     if hwnd == 0 {
         return;
     }
-    let (x, y, width, height) = place;
+    let (left, top, width, height) = place;
     // SAFETY: a live window of this process; only its place and visibility change.
     unsafe {
         SetWindowPos(
             hwnd as HWND,
             HWND_TOPMOST,
-            x,
-            y,
+            left,
+            top,
             width,
             height,
             SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS,

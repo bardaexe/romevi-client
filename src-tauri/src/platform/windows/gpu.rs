@@ -9,6 +9,15 @@ use std::path::Path;
 /// value per program path under this key.
 const GPU_PREFERENCES: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
 
+/// The longest graphics preference read, in UTF-16 units.
+const MAX_PREFERENCE_UNITS: usize = 512;
+
+/// Bytes in a UTF-16 unit, as the registry counts a value's size.
+const UTF16_UNIT_BYTES: usize = 2;
+
+/// Windows' `ERROR_MORE_DATA`: the value is longer than the buffer.
+const ERROR_MORE_DATA: u32 = 234;
+
 /// Sets Windows' graphics choice for `exe` to High performance when it has none yet
 /// (`crate::platform::gpu_preference_with_high_performance`). Whether it wrote one.
 pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
@@ -41,8 +50,8 @@ pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
             ));
         }
         let mut kind = 0u32;
-        let mut buffer = vec![0u16; 512];
-        let mut bytes = (buffer.len() * 2) as u32;
+        let mut buffer = vec![0u16; MAX_PREFERENCE_UNITS];
+        let mut bytes = (buffer.len() * UTF16_UNIT_BYTES) as u32;
         let read = RegQueryValueExW(
             key,
             name.as_ptr(),
@@ -52,12 +61,11 @@ pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
             &mut bytes,
         );
         let existing = (read == 0 && kind == REG_SZ).then(|| {
-            let units = &buffer[..(bytes as usize / 2).min(buffer.len())];
+            let units = &buffer[..(bytes as usize / UTF16_UNIT_BYTES).min(buffer.len())];
             let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
             String::from_utf16_lossy(&units[..end])
         });
         // A value of another type, or one too long to read, is the player's: left alone.
-        const ERROR_MORE_DATA: u32 = 234;
         let leave = (read == 0 && existing.is_none()) || read == ERROR_MORE_DATA;
         let written = match (!leave)
             .then(|| crate::platform::gpu_preference_with_high_performance(existing.as_deref()))
@@ -72,7 +80,7 @@ pub(crate) fn prefer_high_performance_gpu(exe: &Path) -> Result<bool, String> {
                     0,
                     REG_SZ,
                     data.as_ptr().cast(),
-                    (data.len() * 2) as u32,
+                    (data.len() * UTF16_UNIT_BYTES) as u32,
                 );
                 if set == 0 {
                     Ok(true)

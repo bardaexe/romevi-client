@@ -9,11 +9,11 @@ use std::process::Command;
 
 /// Whether a spawned program gets a console window. Windows: never (a
 /// detached console would flash); elsewhere a console is not a thing.
-pub(crate) fn hide_window(c: &mut Command) {
+pub(crate) fn hide_window(command: &mut Command) {
     #[cfg(windows)]
-    super::windows::hide_window(c);
+    super::windows::hide_window(command);
     #[cfg(not(windows))]
-    let _ = c;
+    let _ = command;
 }
 
 /// The folders the build tools are installed to. Empty on Windows (its
@@ -119,9 +119,9 @@ pub struct ProcessPeak {
 impl ProcessPeak {
     /// The larger of each.
     pub(crate) fn merge(&mut self, other: ProcessPeak) {
-        let max = |a: Option<u64>, b: Option<u64>| match (a, b) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
+        let max = |first: Option<u64>, second: Option<u64>| match (first, second) {
+            (Some(first), Some(second)) => Some(first.max(second)),
+            (first, second) => first.or(second),
         };
         self.ram_bytes = max(self.ram_bytes, other.ram_bytes);
         self.vram_bytes = max(self.vram_bytes, other.vram_bytes);
@@ -189,9 +189,12 @@ pub(crate) fn process_tree(root: u32, processes: &[(u32, u32)]) -> Vec<u32> {
 #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 pub(crate) fn vm_hwm_bytes(status: &str) -> Option<u64> {
     let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
-    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb * 1024)
+    let kilobytes: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kilobytes * BYTES_PER_KB)
 }
+
+/// Bytes in one of `/proc`'s kilobytes ("kB").
+const BYTES_PER_KB: u64 = 1024;
 
 /// The parent pid in a Linux `/proc/<pid>/stat` (after the program's name, which may hold spaces).
 #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
@@ -219,24 +222,27 @@ pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
 /// Whether starting a program failed because it asks for administrator rights (Windows'
 /// `ERROR_ELEVATION_REQUIRED`, 740: a program whose manifest says `requireAdministrator`).
 pub(crate) fn needs_elevation(error: &std::io::Error) -> bool {
-    cfg!(windows) && error.raw_os_error() == Some(740)
+    cfg!(windows) && error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED)
 }
 
-/// Starts `c`'s program with administrator rights, as the shell's "Run as administrator"
+/// Windows' `ERROR_ELEVATION_REQUIRED`: the program asks for administrator rights.
+pub(crate) const ERROR_ELEVATION_REQUIRED: i32 = 740;
+
+/// Starts `command`'s program with administrator rights, as the shell's "Run as administrator"
 /// does: Windows asks the player first. Its arguments and folder are passed; its environment
 /// and output are not (Windows starts it apart from the launcher). `started` gets its process
 /// id; then it is waited for. Ok(None) when the player said no. Elsewhere an error.
 pub(crate) fn run_elevated(
-    c: &Command,
+    command: &Command,
     started: impl FnOnce(u32),
 ) -> Result<Option<std::process::ExitStatus>, String> {
     #[cfg(windows)]
     {
-        super::windows::run_elevated(c, started)
+        super::windows::run_elevated(command, started)
     }
     #[cfg(not(windows))]
     {
-        let _ = (c, started);
+        let _ = (command, started);
         Err("Starting a program as administrator is for Windows only.".into())
     }
 }
@@ -258,34 +264,38 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     }
 }
 
-/// Starts `c` so [`stop_tree`] can end it with everything it starts: its own process group on
-/// Unix; on Windows `taskkill /T` follows the children, and no console window shows.
-pub(crate) fn own_process_group(c: &mut Command) {
+/// Starts `command` so [`stop_tree`] can end it with everything it starts: its own process
+/// group on Unix; on Windows `taskkill /T` follows the children, and no console window shows.
+pub(crate) fn own_process_group(command: &mut Command) {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        c.process_group(0);
+        command.process_group(0);
     }
     #[cfg(windows)]
-    super::windows::hide_window(c);
+    super::windows::hide_window(command);
 }
+
+/// How long a process group asked to close (SIGTERM) has before it is ended (SIGKILL).
+#[cfg(unix)]
+const TREE_STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Ends a program started with [`own_process_group`] and every program under it, at once (an
 /// agent and the tools it runs). Never blocks the caller.
 pub(crate) fn stop_tree(pid: u32) {
     #[cfg(windows)]
     {
-        let mut c = Command::new("taskkill");
-        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
-        super::windows::hide_window(&mut c);
-        let _ = c.spawn();
+        let mut taskkill = Command::new("taskkill");
+        taskkill.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        super::windows::hide_window(&mut taskkill);
+        let _ = taskkill.spawn();
     }
     #[cfg(unix)]
     {
         let group = format!("-{pid}");
         let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(3));
+            std::thread::sleep(TREE_STOP_GRACE);
             let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
         });
     }

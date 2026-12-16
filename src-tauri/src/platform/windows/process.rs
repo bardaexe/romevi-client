@@ -7,11 +7,20 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// The exit code given for a setup that ended without one.
+const NO_EXIT_CODE: i32 = -1;
+
+/// How long a program asked to close has before it is ended.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// The longest path Windows gives, in UTF-16 units.
+const MAX_PATH_UNITS: usize = 32_768;
+
 /// Runs a program without its console window flashing up.
-pub(crate) fn hide_window(c: &mut Command) {
+pub(crate) fn hide_window(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    c.creation_flags(CREATE_NO_WINDOW);
+    command.creation_flags(CREATE_NO_WINDOW);
 }
 
 /// The commit limit and the commit in use, from GetPerformanceInfo (psapi.dll).
@@ -35,8 +44,8 @@ pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
     let mut direct = Command::new(program);
     direct.raw_arg(arguments);
     match direct.status() {
-        Ok(status) => Ok(status.code().unwrap_or(-1)),
-        Err(error) if error.raw_os_error() == Some(740) => {
+        Ok(status) => Ok(status.code().unwrap_or(NO_EXIT_CODE)),
+        Err(error) if error.raw_os_error() == Some(crate::platform::ERROR_ELEVATION_REQUIRED) => {
             let mut shell = Command::new("powershell");
             shell.args([
                 "-NoProfile",
@@ -50,7 +59,7 @@ pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
             hide_window(&mut shell);
             shell
                 .status()
-                .map(|status| status.code().unwrap_or(-1))
+                .map(|status| status.code().unwrap_or(NO_EXIT_CODE))
                 .map_err(|error| error.to_string())
         }
         Err(error) => Err(error.to_string()),
@@ -60,7 +69,7 @@ pub(crate) fn run_setup(program: &Path, arguments: &str) -> Result<i32, String> 
 /// See `platform::run_elevated`: ShellExecuteExW with the `runas` verb, which shows Windows'
 /// administrator prompt, then a wait on the process it started.
 pub(crate) fn run_elevated(
-    c: &Command,
+    command: &Command,
     started: impl FnOnce(u32),
 ) -> Result<Option<std::process::ExitStatus>, String> {
     use std::ffi::OsStr;
@@ -79,13 +88,13 @@ pub(crate) fn run_elevated(
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let wide = |s: &OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
     let verb = wide(OsStr::new("runas"));
-    let file = wide(c.get_program());
-    let arguments: Vec<String> = c
+    let file = wide(command.get_program());
+    let arguments: Vec<String> = command
         .get_args()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let parameters = wide(OsStr::new(&command_line(&arguments)));
-    let directory = c.get_current_dir().map(|dir| wide(dir.as_os_str()));
+    let directory = command.get_current_dir().map(|dir| wide(dir.as_os_str()));
     // SAFETY: SHELLEXECUTEINFOW is plain data; all-zero is its empty value.
     let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -146,8 +155,8 @@ pub(super) fn command_line(arguments: &[String]) -> String {
             }
             let mut quoted = String::from('"');
             let mut backslashes = 0;
-            for ch in arg.chars() {
-                match ch {
+            for character in arg.chars() {
+                match character {
                     '\\' => backslashes += 1,
                     '"' => {
                         quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
@@ -156,7 +165,7 @@ pub(super) fn command_line(arguments: &[String]) -> String {
                     }
                     _ => {
                         quoted.push_str(&"\\".repeat(backslashes));
-                        quoted.push(ch);
+                        quoted.push(character);
                         backslashes = 0;
                     }
                 }
@@ -175,10 +184,10 @@ pub(crate) fn stop_programs_under(dir: &Path) {
     let script = format!(
         "Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{folder}', [StringComparison]::OrdinalIgnoreCase) }} | Stop-Process -Force -ErrorAction SilentlyContinue"
     );
-    let mut c = Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    hide_window(&mut c);
-    let _ = c.status();
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    hide_window(&mut command);
+    let _ = command.status();
 }
 
 /// Whether a process whose program lives under `dir` runs; `true` when that cannot be told.
@@ -189,11 +198,11 @@ pub(crate) fn programs_running_under(dir: &Path) -> bool {
     let script = format!(
         "@(Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{folder}', [StringComparison]::OrdinalIgnoreCase) }}).Count"
     );
-    let mut c = Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    c.stdin(Stdio::null()).stderr(Stdio::null());
-    hide_window(&mut c);
-    match c.output() {
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    hide_window(&mut command);
+    match command.output() {
         Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
             .trim()
             .parse::<u32>()
@@ -211,7 +220,7 @@ pub(crate) fn stop_program(pid: u32) {
         close.args(["/PID", &pid, "/T"]);
         hide_window(&mut close);
         let _ = close.status();
-        std::thread::sleep(std::time::Duration::from_secs(8));
+        std::thread::sleep(STOP_GRACE);
         let mut force = Command::new("taskkill");
         force.args(["/PID", &pid, "/T", "/F"]);
         hide_window(&mut force);
@@ -326,7 +335,7 @@ impl ProcessProbe {
             if status != PDH_MORE_DATA || size == 0 {
                 return Vec::new();
             }
-            let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+            let mut buffer = vec![0u64; (size as usize).div_ceil(std::mem::size_of::<u64>())];
             let items = buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
             if PdhGetFormattedCounterArrayW(
                 self.counter,
@@ -449,7 +458,7 @@ fn process_image(pid: u32) -> Option<std::path::PathBuf> {
         if handle.is_null() {
             return None;
         }
-        let mut buffer = vec![0u16; 32_768];
+        let mut buffer = vec![0u16; MAX_PATH_UNITS];
         let mut size = buffer.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut size) != 0;
         CloseHandle(handle);

@@ -79,9 +79,11 @@ mod tests {
     #[test]
     fn requires_elevation_is_told_apart_on_windows_only() {
         // os error 740: a program whose manifest asks for administrator rights (#316).
-        let elevation = std::io::Error::from_raw_os_error(740);
+        /// Windows' `ERROR_ACCESS_DENIED`.
+        const ERROR_ACCESS_DENIED: i32 = 5;
+        let elevation = std::io::Error::from_raw_os_error(super::process::ERROR_ELEVATION_REQUIRED);
         assert_eq!(needs_elevation(&elevation), cfg!(windows));
-        let other = std::io::Error::from_raw_os_error(5);
+        let other = std::io::Error::from_raw_os_error(ERROR_ACCESS_DENIED);
         assert!(!needs_elevation(&other));
     }
 
@@ -162,9 +164,9 @@ mod tests {
     #[test]
     fn binaries_are_recognised_by_their_first_bytes() {
         let dir = temp("kind");
-        let pe = dir.join("a.exe");
-        std::fs::write(&pe, b"MZ\x90\x00rest").unwrap();
-        assert_eq!(binary_kind(&pe), Binary::Windows);
+        let windows_program = dir.join("a.exe");
+        std::fs::write(&windows_program, b"MZ\x90\x00rest").unwrap();
+        assert_eq!(binary_kind(&windows_program), Binary::Windows);
         let macho = dir.join("a");
         std::fs::write(&macho, [0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]).unwrap();
         assert_eq!(binary_kind(&macho), Binary::Native);

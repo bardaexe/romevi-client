@@ -19,6 +19,12 @@ pub(crate) fn discord_pipe(index: u8, wait: std::time::Duration) -> Option<Disco
         .map(|file| DiscordPipe { file, wait })
 }
 
+/// How often a read from Discord's pipe looks whether anything came.
+const READ_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(15);
+
+/// The size of the game pipe's output and input buffers, in bytes.
+const GAME_PIPE_BUFFER: u32 = 8192;
+
 impl std::io::Read for DiscordPipe {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         use std::os::windows::io::AsRawHandle;
@@ -46,7 +52,7 @@ impl std::io::Read for DiscordPipe {
             if std::time::Instant::now() >= until {
                 return Err(std::io::ErrorKind::TimedOut.into());
             }
-            std::thread::sleep(std::time::Duration::from_millis(15));
+            std::thread::sleep(READ_POLL_STEP);
         }
     }
 }
@@ -92,8 +98,8 @@ fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
             flags,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             PIPE_UNLIMITED_INSTANCES,
-            8192,
-            8192,
+            GAME_PIPE_BUFFER,
+            GAME_PIPE_BUFFER,
             0,
             std::ptr::null(),
         )
@@ -141,7 +147,12 @@ impl GamePipe {
 
 impl Drop for GamePipe {
     fn drop(&mut self) {
-        if let Some(handle) = self.pending.lock().ok().and_then(|mut p| p.take()) {
+        if let Some(handle) = self
+            .pending
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.take())
+        {
             // SAFETY: an instance nobody connected to; ours alone.
             unsafe { windows_sys::Win32::Foundation::CloseHandle(handle as _) };
         }

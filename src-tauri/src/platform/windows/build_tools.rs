@@ -17,15 +17,15 @@ fn vs_roots() -> Vec<PathBuf> {
         std::env::var_os(var).map(PathBuf::from)
     }
     let mut roots: Vec<PathBuf> = Vec::new();
-    if let Some(pf86) = env_path("ProgramFiles(x86)") {
-        let vswhere = pf86
+    if let Some(program_files_x86) = env_path("ProgramFiles(x86)") {
+        let vswhere = program_files_x86
             .join("Microsoft Visual Studio")
             .join("Installer")
             .join("vswhere.exe");
         if vswhere.is_file() {
-            let mut c = Command::new(vswhere);
+            let mut command = Command::new(vswhere);
             // Preview installs too (`Insiders`), which vswhere leaves out unless asked.
-            c.args([
+            command.args([
                 "-all",
                 "-prerelease",
                 "-products",
@@ -33,10 +33,10 @@ fn vs_roots() -> Vec<PathBuf> {
                 "-property",
                 "installationPath",
             ]);
-            hide_window(&mut c);
-            if let Ok(o) = c.output() {
+            hide_window(&mut command);
+            if let Ok(output) = command.output() {
                 roots.extend(
-                    String::from_utf8_lossy(&o.stdout)
+                    String::from_utf8_lossy(&output.stdout)
                         .lines()
                         .map(str::trim)
                         .filter(|l| !l.is_empty())
@@ -49,8 +49,12 @@ fn vs_roots() -> Vec<PathBuf> {
         .into_iter()
         .flatten()
     {
-        let vs = base.join("Microsoft Visual Studio");
-        for year in std::fs::read_dir(&vs).into_iter().flatten().flatten() {
+        let studio_folder = base.join("Microsoft Visual Studio");
+        for year in std::fs::read_dir(&studio_folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             for edition in std::fs::read_dir(year.path())
                 .into_iter()
                 .flatten()
@@ -121,8 +125,8 @@ fn sdk_versions_with_libs() -> Vec<String> {
     })
     .chain(registered)
     .flat_map(|lib| std::fs::read_dir(lib).into_iter().flatten().flatten())
-    .filter(|v| {
-        let libs = v.path().join("um").join("x64");
+    .filter(|version| {
+        let libs = version.path().join("um").join("x64");
         ["kernel32.lib", "dbghelp.lib"]
             .iter()
             .all(|lib| libs.join(lib).is_file())
@@ -142,15 +146,15 @@ fn newest_first(versions: &mut Vec<String>) {
 
 /// The Windows 10/11 SDK's folder as its installer registered it (`KitsRoot10`).
 fn kits_root() -> Option<PathBuf> {
-    let mut c = Command::new("reg");
-    c.args([
+    let mut command = Command::new("reg");
+    command.args([
         "query",
         r"HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots",
         "/v",
         "KitsRoot10",
     ]);
-    hide_window(&mut c);
-    let output = c.output().ok()?;
+    hide_window(&mut command);
+    let output = command.output().ok()?;
     kits_root_from(&String::from_utf8_lossy(&output.stdout))
 }
 
@@ -222,12 +226,13 @@ fn vs_major(root: &Path) -> Option<u32> {
     if !vswhere.is_file() {
         return None;
     }
-    let mut c = Command::new(vswhere);
-    c.arg("-path")
+    let mut command = Command::new(vswhere);
+    command
+        .arg("-path")
         .arg(root)
         .args(["-property", "installationVersion"]);
-    hide_window(&mut c);
-    let output = c.output().ok()?;
+    hide_window(&mut command);
+    let output = command.output().ok()?;
     major_of(&String::from_utf8_lossy(&output.stdout))
 }
 
@@ -242,6 +247,12 @@ fn major_of(text: &str) -> Option<u32> {
         .ok()
 }
 
+/// Visual Studio 2019's major version.
+const VS_2019_MAJOR: u32 = 16;
+
+/// Visual Studio 2026's major version (it installs under a folder named `18`).
+const VS_2026_MAJOR: u32 = 18;
+
 /// The Visual Studio Installer's `modify` command line for the install at `root`: the C++
 /// tools for x64 and the Windows SDK of that Visual Studio version (the 2022 one has the
 /// Windows 11 SDK, the 2019 one the Windows 10 SDK). `major` is the version vswhere gave;
@@ -249,16 +260,20 @@ fn major_of(text: &str) -> Option<u32> {
 fn modify_arguments(root: &Path, major: Option<u32>) -> String {
     let version = |name: &str| root.components().any(|c| c.as_os_str() == name);
     let major = major.or(if version("2019") {
-        Some(16)
+        Some(VS_2019_MAJOR)
     } else if version("18") {
-        Some(18)
+        Some(VS_2026_MAJOR)
     } else {
         None
     });
     // Visual Studio 2026 installs under `18` and offers the 26100 SDK, not 22621 (#303).
     let sdk = match major {
-        Some(v) if v <= 16 => "Microsoft.VisualStudio.Component.Windows10SDK.19041",
-        Some(v) if v >= 18 => "Microsoft.VisualStudio.Component.Windows11SDK.26100",
+        Some(found) if found <= VS_2019_MAJOR => {
+            "Microsoft.VisualStudio.Component.Windows10SDK.19041"
+        }
+        Some(found) if found >= VS_2026_MAJOR => {
+            "Microsoft.VisualStudio.Component.Windows11SDK.26100"
+        }
         _ => "Microsoft.VisualStudio.Component.Windows11SDK.22621",
     };
     format!(
@@ -365,21 +380,24 @@ fn read_vcvars(bat: &Path, sdk: Option<&str>) -> Option<Vec<(String, String)>> {
     use std::os::windows::process::CommandExt;
     // Only a version made of digits and dots reaches the command line.
     let sdk = match sdk {
-        Some(v) if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.') => {
-            format!(" {v}")
+        Some(version)
+            if !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.') =>
+        {
+            format!(" {version}")
         }
         Some(_) => return None,
         None => String::new(),
     };
-    let mut c = Command::new("cmd");
-    c.raw_arg(format!(
-        "/d /c \"call \"{}\"{sdk} >nul && set\"",
-        bat.display()
-    ))
-    .stdin(Stdio::null())
-    .stderr(Stdio::null());
-    hide_window(&mut c);
-    let output = c.output().ok()?;
+    let mut command = Command::new("cmd");
+    command
+        .raw_arg(format!(
+            "/d /c \"call \"{}\"{sdk} >nul && set\"",
+            bat.display()
+        ))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    hide_window(&mut command);
+    let output = command.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -394,8 +412,9 @@ fn read_vcvars(bat: &Path, sdk: Option<&str>) -> Option<Vec<(String, String)>> {
 
 /// Unused on Windows but kept so both modules have the same helpers.
 #[allow(dead_code)]
-pub(super) fn silence(c: &mut Command) {
-    c.stdin(Stdio::null())
+pub(super) fn silence(command: &mut Command) {
+    command
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 }
@@ -457,10 +476,13 @@ mod build_tools_tests {
         );
         assert!(vs2026.contains("Windows11SDK.26100"));
         // #342: an install in a folder of the player's choosing; vswhere gives the version.
-        let own = modify_arguments(Path::new(r"E:\c++studios"), Some(18));
+        let own = modify_arguments(Path::new(r"E:\c++studios"), Some(VS_2026_MAJOR));
         assert!(own.contains(r#"--installPath "E:\c++studios""#));
         assert!(own.contains("Windows11SDK.26100"));
-        assert!(modify_arguments(Path::new(r"E:\c++studios"), Some(16)).contains("Windows10SDK"));
+        assert!(
+            modify_arguments(Path::new(r"E:\c++studios"), Some(VS_2019_MAJOR))
+                .contains("Windows10SDK")
+        );
         assert!(modify_arguments(Path::new(r"E:\c++studios"), None).contains("Windows11SDK.22621"));
         assert_eq!(major_of("17.14.36310.24\r\n"), Some(17));
         assert_eq!(major_of(""), None);
@@ -494,11 +516,11 @@ mod build_tools_tests {
     #[test]
     fn a_lib_path_without_kernel32_does_not_link() {
         let dir = std::env::temp_dir().join(format!("vil-lib-{}", std::process::id()));
-        let um = dir.join("um");
-        std::fs::create_dir_all(&um).unwrap();
-        let lib = format!("{};{};", dir.join("ucrt").display(), um.display());
+        let user_mode = dir.join("um");
+        std::fs::create_dir_all(&user_mode).unwrap();
+        let lib = format!("{};{};", dir.join("ucrt").display(), user_mode.display());
         assert!(!lib_has(&lib, "kernel32.lib"));
-        std::fs::write(um.join("kernel32.lib"), b"").unwrap();
+        std::fs::write(user_mode.join("kernel32.lib"), b"").unwrap();
         assert!(lib_has(&lib, "kernel32.lib"));
         assert!(!lib_has("", "kernel32.lib"));
         let _ = std::fs::remove_dir_all(&dir);

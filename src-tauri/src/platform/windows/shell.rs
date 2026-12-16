@@ -135,6 +135,10 @@ pub(crate) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> 
         RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
     };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    /// The longest registry value read, in UTF-16 units.
+    const MAX_VALUE_UNITS: usize = 1024;
+    /// Bytes in a UTF-16 unit, as the registry counts a value's size.
+    const UTF16_UNIT_BYTES: usize = 2;
     let hive = if machine {
         HKEY_LOCAL_MACHINE
     } else {
@@ -143,8 +147,8 @@ pub(crate) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> 
     let subkey = wide(key);
     let name = value.map(wide);
     let name_ptr = name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr());
-    let mut buffer = vec![0u16; 1024];
-    let mut bytes = (buffer.len() * 2) as u32;
+    let mut buffer = vec![0u16; MAX_VALUE_UNITS];
+    let mut bytes = (buffer.len() * UTF16_UNIT_BYTES) as u32;
     // SAFETY: the key and value names are NUL-terminated and outlive the call; the buffer is
     // `bytes` long and RegGetValueW writes no more than that.
     let read = unsafe {
@@ -161,7 +165,7 @@ pub(crate) fn registry_string(machine: bool, key: &str, value: Option<&str>) -> 
     if read != 0 {
         return None;
     }
-    let units = &buffer[..(bytes as usize / 2).min(buffer.len())];
+    let units = &buffer[..(bytes as usize / UTF16_UNIT_BYTES).min(buffer.len())];
     let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
     Some(String::from_utf16_lossy(&units[..end]))
 }
