@@ -16,13 +16,16 @@ use std::path::PathBuf;
 /// another file under the game's name, does not; the game's loader then fails with
 /// "malformed image". Returns the message for the player when it does not. A missing file
 /// is left to the file check.
+/// The first bytes of every Windows program ("MZ").
+const WINDOWS_PROGRAM_MAGIC: &[u8; 2] = b"MZ";
+
 pub(crate) fn game_program_problem(dir: &Path) -> Option<String> {
     let path = dir.join(EXE_NAME);
-    let mut magic = [0u8; 2];
+    let mut magic = [0u8; WINDOWS_PROGRAM_MAGIC.len()];
     let read = std::fs::File::open(&path)
         .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut magic));
     match read {
-        Ok(()) if &magic == b"MZ" => None,
+        Ok(()) if &magic == WINDOWS_PROGRAM_MAGIC => None,
         Ok(()) => Some(format!(
             "The game's program {} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
             path.display()
