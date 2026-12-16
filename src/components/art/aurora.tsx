@@ -82,7 +82,7 @@ function AuroraArt({ seed, still, pictures = [], art }: AuroraProps) {
 type BlobSpec = { color: string; x: number; y: number; size: number; drift: Drift }
 
 /** A soft field of colour. The outer layer drifts (and blends, as it is the one with a transform); the inner fades in. */
-function Blob({ blob: blob, moving }: { blob: BlobSpec; moving: boolean }) {
+function Blob({ blob, moving }: { blob: BlobSpec; moving: boolean }) {
   const ref = useDrift(moving ? blob.drift : null)
   return (
     <div
@@ -106,7 +106,7 @@ const WASH_LAYERS = [
   { left: "24%", top: "72%", opacity: 0.7, drift: { from: { x: 0, y: 0, scale: 3, rotate: 180 }, to: { x: -5, y: 6, scale: 3 * 1.12, rotate: 168 }, duration: 62 } },
 ] satisfies { left: string; top: string; opacity: number; drift: Drift }[]
 
-function WashLayer({ layer: layer, moving, children }: { layer: (typeof WASH_LAYERS)[number]; moving: boolean; children: ReactNode }) {
+function WashLayer({ layer, moving, children }: { layer: (typeof WASH_LAYERS)[number]; moving: boolean; children: ReactNode }) {
   const ref = useDrift(moving ? layer.drift : null)
   return (
     <div

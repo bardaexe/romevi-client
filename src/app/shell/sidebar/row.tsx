@@ -41,7 +41,7 @@ function systemName(os: string): string {
   return ({ windows: "Windows", macos: "macOS", linux: "Linux" } as Record<string, string>)[os] ?? os
 }
 
-export const Row = memo(function Row({ project: project, selected, job, system, site, collapsed, tabbable, onFocus }: RowProps) {
+export const Row = memo(function Row({ project, selected, job, system, site, collapsed, tabbable, onFocus }: RowProps) {
   const t = useT()
   const alias = useAlias()(project)
   const setView = useStore((s) => s.setView)
