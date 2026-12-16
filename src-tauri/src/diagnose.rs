@@ -1619,7 +1619,7 @@ fn from_log_ids_in<S: AsRef<str>>(
     // error 2, or the path, os error 3). The code is the same in every language of Windows.
     let reads_game = lines.iter().any(|line| {
         let line = line.as_ref().to_ascii_lowercase();
-        line.contains("reading") && line.contains(crate::launcher::EXE_NAME)
+        line.contains("reading") && line.contains(crate::gamefiles::EXE_NAME)
     });
     if reads_game && has(&["(os error 2)", "(os error 3)"]) {
         found.push((LOG_GAME_PROGRAM_NOT_FOUND, Finding {

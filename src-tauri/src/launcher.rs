@@ -15,7 +15,10 @@ use crate::core::dirs::{
     target_dir, workspace, PROJECT_PARTS,
 };
 use crate::core::notify::Ctx;
+// R4: the parts moved out so far, until launcher.rs is gone.
 use crate::core::text::{project_key, slug, split_args};
+#[allow(unused_imports)]
+use crate::gamefiles::{check::*, required::*, search::*};
 use crate::platform::hide_window;
 use crate::play::OnlineServer;
 use crate::projects::links::{parse_git_link, repo_link_parts};
@@ -34,7 +37,7 @@ use crate::{
     release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -60,22 +63,9 @@ mod view;
 pub(crate) use actions::{Action, Outcome, SaveChoice};
 pub(crate) use view::{LogView, Snapshot};
 
-pub(crate) const EXE_NAME: &str = "game_scarlett_master.exe";
-/// What a game folder must hold: the executable, its config and the main archives.
-const REQUIRED: &[&str] = &[
-    EXE_NAME,
-    "MicrosoftGame.Config",
-    "common.rpf",
-    "data.rpf",
-    "levels.rpf",
-    "script.rpf",
-    "shaders.rpf",
-    "textures.rpf",
-];
-
 #[cfg(test)]
 #[test]
-fn switches_from_the_projects_own_script_are_told_from_the_players() {
+pub(crate) fn switches_from_the_projects_own_script_are_told_from_the_players() {
     let mut saved = Saved::default();
     let preset = LaunchPreset {
         name: "play".into(),
@@ -109,25 +99,7 @@ fn switches_from_the_projects_own_script_are_told_from_the_players() {
 
 #[cfg(test)]
 #[test]
-fn the_game_program_must_start_like_a_windows_program() {
-    let root = std::env::temp_dir().join(format!("vl-game-magic-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    assert!(
-        game_program_problem(&root).is_none(),
-        "a missing file is not this check's"
-    );
-    std::fs::write(root.join(EXE_NAME), b"PKzip archive").unwrap();
-    let problem = game_program_problem(&root).expect("a zip under the game's name");
-    assert!(problem.contains("not a Windows program"));
-    std::fs::write(root.join(EXE_NAME), b"MZ\x90\x00").unwrap();
-    assert!(game_program_problem(&root).is_none());
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[cfg(test)]
-#[test]
-fn keeping_the_game_settings_leaves_the_render_variables_unset() {
+pub(crate) fn keeping_the_game_settings_leaves_the_render_variables_unset() {
     let root = std::env::temp_dir().join(format!("vl-keep-f1-{}", std::process::id()));
     let mut launch = test_launch(root.clone());
     launch.series_s = true;
@@ -152,7 +124,7 @@ fn keeping_the_game_settings_leaves_the_render_variables_unset() {
 
 #[cfg(test)]
 #[test]
-fn a_repo_with_no_rust_source_says_so() {
+pub(crate) fn a_repo_with_no_rust_source_says_so() {
     // A repo that ships only ready-made programs has no Cargo.toml to build.
     let root = std::env::temp_dir().join(format!("vl-no-cargo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -165,7 +137,7 @@ fn a_repo_with_no_rust_source_says_so() {
 
 #[cfg(test)]
 #[test]
-fn a_program_without_victory_symbols_is_not_a_victory_fork() {
+pub(crate) fn a_program_without_victory_symbols_is_not_a_victory_fork() {
     // RAZDA4A_XEN.exe exports D3D12SDKVersion and D3D12SDKPath and has a `run` command; a
     // program without them (or one that is not a program at all) is run as it always was.
     let root = std::env::temp_dir().join(format!("vl-fork-{}", std::process::id()));
@@ -288,9 +260,9 @@ job_results! {
 /// How a project is started, read from the settings when its job starts.
 /// The warm-up and Play share it, so the warm-up fills the cache Play reads.
 #[derive(Clone)]
-struct Launch {
+pub(crate) struct Launch {
     save_protection: bool,
-    game_dir: PathBuf,
+    pub(crate) game_dir: PathBuf,
     /// The player's FSR upscaler DLL, if one is set (see [`set_streamline_switches`]).
     fsr_dll: Option<PathBuf>,
     /// On a Mac through a runner with MetalFX on: the player's Streamline folder, for DLSS through MetalFX.
@@ -347,11 +319,8 @@ struct Launch {
     single_player: bool,
 }
 
-/// How long the game files are trusted before they are looked at again.
-const FILES_RECHECK: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// The game files `victory translate --cache` reads shaders from (those that exist are passed).
-const WARM_FILES: &[&str] = &[
+pub(crate) const WARM_FILES: &[&str] = &[
     "shaders.rpf",
     EXE_NAME,
     "XboxBvhBuilder.dll",
@@ -520,9 +489,9 @@ mod tests {
 }
 
 /// The project list as the background fetch leaves it: not yet, or the list or why not.
-type ProjectsSlot = Arc<Mutex<Option<Result<Vec<Project>, String>>>>;
+pub(crate) type ProjectsSlot = Arc<Mutex<Option<Result<Vec<Project>, String>>>>;
 /// The drive search: not started, running, or its result.
-type FindingSlot = Arc<Mutex<Option<Option<Result<String, String>>>>>;
+pub(crate) type FindingSlot = Arc<Mutex<Option<Option<Result<String, String>>>>>;
 
 pub(crate) struct App {
     pub(crate) saved: Saved,
@@ -580,7 +549,7 @@ pub(crate) struct App {
 }
 
 #[derive(Default)]
-struct ProjectBuilds(std::collections::BTreeMap<String, Arc<Mutex<Job>>>);
+pub(crate) struct ProjectBuilds(std::collections::BTreeMap<String, Arc<Mutex<Job>>>);
 
 impl ProjectBuilds {
     fn key(repo: &str) -> String {
@@ -621,7 +590,7 @@ impl ProjectBuilds {
 }
 
 #[test]
-fn parallel_builds_reserve_each_install_folder_and_keep_separate_logs() {
+pub(crate) fn parallel_builds_reserve_each_install_folder_and_keep_separate_logs() {
     let mut builds = ProjectBuilds::default();
     let first = builds.start("owner/example", 1).unwrap();
     let second = builds.start("owner/other", 2).unwrap();
@@ -649,7 +618,7 @@ fn parallel_builds_reserve_each_install_folder_and_keep_separate_logs() {
 }
 
 /// How often installed projects are checked for updates: every 15 minutes.
-const AUTO_CHECK_SECS: f64 = 15.0 * 60.0;
+pub(crate) const AUTO_CHECK_SECS: f64 = 15.0 * 60.0;
 
 /// A project's install on this PC and the newest version online.
 #[derive(Clone, Default)]
@@ -706,7 +675,7 @@ pub(crate) enum Kind {
 }
 
 /// Adds `repo` to a list of projects (the favourites) or takes it off; adding twice keeps one.
-fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
+pub(crate) fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
     let key = project_key(repo);
     list.retain(|marked| *marked != key);
     if on {
@@ -715,7 +684,7 @@ fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
 }
 
 #[test]
-fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
+pub(crate) fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
     let mut favorites = Vec::new();
     mark(&mut favorites, "Owner/Build", true);
     mark(&mut favorites, "owner/build", true);
@@ -759,18 +728,18 @@ pub(crate) fn vicemods_build_id(repo: &str) -> String {
 }
 
 #[derive(Serialize, Deserialize)]
-struct RustInstall {
+pub(crate) struct RustInstall {
     executable: Option<PathBuf>,
     /// The program is a VIctory build under its own name (`valhalla`): played as one.
     #[serde(default)]
     victory: bool,
 }
 
-fn rust_install_file(repo: &str) -> PathBuf {
+pub(crate) fn rust_install_file(repo: &str) -> PathBuf {
     target_dir(repo).join("mandyhub-rust.json")
 }
 
-fn record_rust_install(repo: &str, install: &RustInstall) -> Result<(), String> {
+pub(crate) fn record_rust_install(repo: &str, install: &RustInstall) -> Result<(), String> {
     let marker = rust_install_file(repo);
     let temporary = marker.with_extension("tmp");
     let record = serde_json::to_vec(install).map_err(|error| error.to_string())?;
@@ -779,11 +748,11 @@ fn record_rust_install(repo: &str, install: &RustInstall) -> Result<(), String> 
         .map_err(|error| format!("Could not record the installed Rust project: {error}"))
 }
 
-fn rust_install(repo: &str) -> Option<RustInstall> {
+pub(crate) fn rust_install(repo: &str) -> Option<RustInstall> {
     serde_json::from_slice(&std::fs::read(rust_install_file(repo)).ok()?).ok()
 }
 
-fn project_installed(repo: &str) -> bool {
+pub(crate) fn project_installed(repo: &str) -> bool {
     if crate::romevi::channels::is_custom(repo) {
         return crate::romevi::channels::custom_package().is_some();
     }
@@ -800,7 +769,7 @@ fn project_installed(repo: &str) -> bool {
 /// `place_build_outputs`; CNF's replacement shaders, #375). After every build, and before
 /// Play and warm-up, so a build made before this existed plays too. Nothing for a program the
 /// player chose or a maker's release.
-fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
+pub(crate) fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
     if !p.is_git()
         || release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo)
     {
@@ -843,7 +812,7 @@ pub(crate) fn reshade_store(repo: &str) -> PathBuf {
 
 /// After a job that may have replaced the program folder (an update, a reinstall, a restore),
 /// and before Play: ReShade's files go back from the launcher's copy (reshade.rs, `follow`).
-fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
+pub(crate) fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
     let Some(dir) = reshade_dir(p) else {
         return;
     };
@@ -852,7 +821,7 @@ fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
     }
 }
 
-fn built_exe(repo: &str) -> PathBuf {
+pub(crate) fn built_exe(repo: &str) -> PathBuf {
     let dir = repo_dir(repo);
     let workspace = cargo_workspace(&dir).unwrap_or_else(|_| dir.clone());
     let target = target_dir(repo);
@@ -866,7 +835,7 @@ fn built_exe(repo: &str) -> PathBuf {
 
 /// The program a victory build leaves in `dir`: the native name (`victory`),
 /// else the `.exe` a Windows build made, else the native name for the error.
-fn victory_program(dir: &Path) -> PathBuf {
+pub(crate) fn victory_program(dir: &Path) -> PathBuf {
     let native = dir.join(crate::platform::exe_name("victory"));
     if native.is_file() {
         return native;
@@ -882,7 +851,7 @@ fn victory_program(dir: &Path) -> PathBuf {
 }
 
 /// Most projects build at the root. Some wrap a Cargo workspace one level down.
-fn cargo_workspace(repo: &Path) -> Result<PathBuf, String> {
+pub(crate) fn cargo_workspace(repo: &Path) -> Result<PathBuf, String> {
     if repo.join("Cargo.toml").is_file() {
         return Ok(repo.to_owned());
     }
@@ -898,7 +867,7 @@ fn cargo_workspace(repo: &Path) -> Result<PathBuf, String> {
 }
 
 /// Cargo workspaces one folder down, the ones with a victory app first (only those, if any).
-fn nested_workspaces(repo: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn nested_workspaces(repo: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = std::fs::read_dir(repo)
         .map_err(|error| format!("Could not inspect {}: {error}", repo.display()))?;
     let mut nested = Vec::new();
@@ -922,7 +891,10 @@ fn nested_workspaces(repo: &Path) -> Result<Vec<PathBuf>, String> {
 /// For a repo that ships one folder per graphics card maker (`Whiplash-NVIDIA`,
 /// `Whiplash-AMD`, ...), the folder for this PC's card. None when the repo builds at its root
 /// or has a single workspace. An error names the flavours when none fits the card.
-fn pick_flavour(repo: &Path, gpu_vendor: Option<&str>) -> Result<Option<String>, String> {
+pub(crate) fn pick_flavour(
+    repo: &Path,
+    gpu_vendor: Option<&str>,
+) -> Result<Option<String>, String> {
     if repo.join("Cargo.toml").is_file() {
         return Ok(None);
     }
@@ -959,7 +931,7 @@ fn pick_flavour(repo: &Path, gpu_vendor: Option<&str>) -> Result<Option<String>,
 
 #[cfg(test)]
 #[test]
-fn picks_the_flavour_for_the_graphics_card() {
+pub(crate) fn picks_the_flavour_for_the_graphics_card() {
     let root = std::env::temp_dir().join(format!("romevi-flavours-{}", std::process::id()));
     for folder in ["Whiplash-NVIDIA", "Whiplash-AMD"] {
         std::fs::create_dir_all(root.join(folder).join("apps/victory")).unwrap();
@@ -984,7 +956,7 @@ fn picks_the_flavour_for_the_graphics_card() {
 
 #[cfg(test)]
 #[test]
-fn finds_a_unique_nested_victory_workspace_and_prefers_the_root() {
+pub(crate) fn finds_a_unique_nested_victory_workspace_and_prefers_the_root() {
     let root = std::env::temp_dir().join(format!("romevi-workspace-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     let nested = root.join("cool_fox");
@@ -1003,7 +975,7 @@ fn finds_a_unique_nested_victory_workspace_and_prefers_the_root() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-fn documented_scarlet_script(root: &Path) -> Option<&'static str> {
+pub(crate) fn documented_scarlet_script(root: &Path) -> Option<&'static str> {
     let readme = std::fs::read_to_string(root.join("README.md"))
         .ok()?
         .to_ascii_lowercase()
@@ -1027,18 +999,18 @@ fn documented_scarlet_script(root: &Path) -> Option<&'static str> {
 
 /// Chooses the project's build profile, honoring a documented Scarlet release build.
 /// The Cargo profile of a project's diagnostics build (Developer mode).
-const DIAGNOSTICS_PROFILE: &str = "diag";
+pub(crate) const DIAGNOSTICS_PROFILE: &str = "diag";
 
 /// The workspace has a diagnostics build: a `[profile.diag]` in its Cargo.toml and a
 /// `diagnostics` feature on its `victory` package (VIctory-NVIDIA and forks such as blackbebecomp).
-fn has_diagnostics_build(workspace: &Path, metadata: &serde_json::Value) -> bool {
+pub(crate) fn has_diagnostics_build(workspace: &Path, metadata: &serde_json::Value) -> bool {
     let profile = std::fs::read_to_string(workspace.join("Cargo.toml"))
         .is_ok_and(|text| text.lines().any(|line| line.trim() == "[profile.diag]"));
     profile && diagnostics_feature(metadata)
 }
 
 /// The `victory` package of `cargo metadata` has a `diagnostics` feature.
-fn diagnostics_feature(metadata: &serde_json::Value) -> bool {
+pub(crate) fn diagnostics_feature(metadata: &serde_json::Value) -> bool {
     metadata["packages"].as_array().is_some_and(|packages| {
         packages.iter().any(|package| {
             package["name"] == "victory" && package["features"].get("diagnostics").is_some()
@@ -1047,7 +1019,7 @@ fn diagnostics_feature(metadata: &serde_json::Value) -> bool {
 }
 
 #[test]
-fn a_diagnostics_build_needs_the_victory_feature() {
+pub(crate) fn a_diagnostics_build_needs_the_victory_feature() {
     let with =
         serde_json::json!({"packages": [{"name": "victory", "features": {"diagnostics": []}}]});
     let other =
@@ -1057,7 +1029,7 @@ fn a_diagnostics_build_needs_the_victory_feature() {
     assert!(!diagnostics_feature(&serde_json::json!({})));
 }
 
-fn detect_build_profile(repo_dir: &Path) -> &'static str {
+pub(crate) fn detect_build_profile(repo_dir: &Path) -> &'static str {
     // Players get the plain release build. A project's `diag` profile is its development
     // build (slower, with diagnostics) and is not what a player should run by default.
     let _ = repo_dir;
@@ -1065,7 +1037,7 @@ fn detect_build_profile(repo_dir: &Path) -> &'static str {
 }
 
 /// Reads VICTORY_* environment variables from a project's scripts/play.ps1.
-fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
+pub(crate) fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     let script = repo_dir.join("scripts").join("play.ps1");
     let Ok(text) = std::fs::read_to_string(&script) else {
         return Vec::new();
@@ -1075,12 +1047,12 @@ fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     script_preset::default_settings(&text)
 }
 /// The commit an installed build was made from, written after a build.
-fn built_file(repo: &str) -> PathBuf {
+pub(crate) fn built_file(repo: &str) -> PathBuf {
     target_dir(repo).join("built-from.txt")
 }
 
 /// The build an update replaced, kept for one restore (previous.rs). Not the saves.
-fn previous_dir(repo: &str) -> PathBuf {
+pub(crate) fn previous_dir(repo: &str) -> PathBuf {
     workspace().join("previous").join(slug(repo))
 }
 
@@ -1095,7 +1067,7 @@ pub(crate) fn dev_program(p: &Project) -> Option<PathBuf> {
         .map(|exe| crate::platform::program_for(&exe).0)
 }
 
-fn installed_exe(repo: &str) -> PathBuf {
+pub(crate) fn installed_exe(repo: &str) -> PathBuf {
     match rust_install(repo).and_then(|install| install.executable) {
         Some(exe) => target_dir(repo).join(exe),
         None => built_exe(repo),
@@ -1112,7 +1084,7 @@ pub(crate) fn channel_package(repo: &str) -> Option<PathBuf> {
 }
 
 /// The package a channel build's program is in: the folder above its `bin`, with `launch.ps1`.
-fn package_of(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn package_of(exe: &Path) -> Option<PathBuf> {
     exe.parent()
         .and_then(Path::parent)
         .filter(|dir| dir.join("bin").join("launch.ps1").is_file())
@@ -1126,7 +1098,7 @@ pub(crate) fn pc_settings_marker(repo: &str) -> PathBuf {
 }
 
 /// The newest commit of `p`'s branch online (`git ls-remote`, no download).
-fn remote_head(p: &Project) -> Option<String> {
+pub(crate) fn remote_head(p: &Project) -> Option<String> {
     let url = p.clone_url();
     let mut c = tools::git();
     c.args(["ls-remote", "--"]).arg(&url);
@@ -1145,7 +1117,7 @@ fn remote_head(p: &Project) -> Option<String> {
         .map(str::to_string)
 }
 
-fn repo_state(p: &Project) -> RepoState {
+pub(crate) fn repo_state(p: &Project) -> RepoState {
     let mut state = repo_state_of_build(p);
     if state.installed {
         state.own_launcher = own_launcher_of(p);
@@ -1155,7 +1127,7 @@ fn repo_state(p: &Project) -> RepoState {
 
 /// The name a launcher goes by: its file's name without the extension, and without what a
 /// release adds after it (`XSEmuLauncher-windows.zip` is XSEmuLauncher).
-fn launcher_name(file: &str) -> String {
+pub(crate) fn launcher_name(file: &str) -> String {
     let stem = Path::new(file)
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -1168,7 +1140,7 @@ fn launcher_name(file: &str) -> String {
 
 /// The installed project's own launcher: on this PC, else in its latest release (not looked
 /// for online when the project was taken down).
-fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
+pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
     if let Some(program) = own_launcher::installed(&target, play.as_deref()) {
@@ -1193,7 +1165,11 @@ fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
 
 /// Opens the project's own launcher, fetching it from the latest release when it is not on
 /// this PC or a newer one is out. It runs beside ROME VI; the job ends once it starts.
-fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
+pub(crate) fn open_own_launcher(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+) -> Result<(), String> {
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
     let say = |line: String| job.lock().unwrap().state.log.push(line);
@@ -1266,7 +1242,7 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
 /// Starts `command`'s program as administrator, after Windows asks the player, and returns
 /// once it started (it runs on beside ROME VI). Err with a plain message when the player
 /// answered No, or Windows could not start it.
-fn start_elevated_detached(command: Command, name: String) -> Result<(), String> {
+pub(crate) fn start_elevated_detached(command: Command, name: String) -> Result<(), String> {
     let (sender, answer) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let started = sender.clone();
@@ -1288,14 +1264,14 @@ fn start_elevated_detached(command: Command, name: String) -> Result<(), String>
 /// How `p` was installed when it came from a release or a download link, for its update check.
 /// Not for a ROME VI channel: its package is a zip too, and so leaves the same record, but its
 /// newest version is the portal's, never a GitHub release's (else no update was ever found).
-fn installed_release(p: &Project, target: &Path) -> Option<release::Record> {
+pub(crate) fn installed_release(p: &Project, target: &Path) -> Option<release::Record> {
     if p.is_channel() {
         return None;
     }
     release::read(target).filter(|r| r.kind != release::Kind::Repo)
 }
 
-fn repo_state_of_build(p: &Project) -> RepoState {
+pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(exe) = p.archive_program() {
         return RepoState {
             installed: crate::platform::is_program(&exe),
@@ -1373,7 +1349,7 @@ fn repo_state_of_build(p: &Project) -> RepoState {
 
 /// A channel build installed before the launcher kept its package's hash: when the installed
 /// version is the portal's newest, the portal's hash of it is the build's identity.
-fn remember_channel_hash(repo: &str, newest: &crate::romevi::client::Build) {
+pub(crate) fn remember_channel_hash(repo: &str, newest: &crate::romevi::client::Build) {
     let file = archive_hash_file(repo);
     if file.exists() || !project_installed(repo) {
         return;
@@ -1388,12 +1364,12 @@ fn remember_channel_hash(repo: &str, newest: &crate::romevi::client::Build) {
 }
 
 /// The note on a kept install the list no longer carries. Settings only; the window shows its own wording.
-const REMOVED_NOTE: &str = "Removed from the project list. The installed copy is kept.";
+pub(crate) const REMOVED_NOTE: &str = "Removed from the project list. The installed copy is kept.";
 
 /// The installs to keep, given the list: each installed project the list has, as it has it now;
 /// and each earlier kept project the list no longer has, while it is still installed (marked removed).
 /// A project that is no longer installed is dropped.
-fn keep_installed(
+pub(crate) fn keep_installed(
     previous: &[Project],
     list: &[Project],
     installed: impl Fn(&str) -> bool,
@@ -1419,219 +1395,10 @@ fn keep_installed(
     kept
 }
 
-/// A folder from what the player typed or picked: quotes and spaces off, and
-/// the folder of a file if a file was given (the game's exe, say).
-fn normalize_dir(s: &str) -> PathBuf {
-    let t = s.trim().trim_matches('"').trim();
-    let p = PathBuf::from(t);
-    if p.is_file() {
-        p.parent().map(Path::to_path_buf).unwrap_or(p)
-    } else {
-        p
-    }
-}
-
-/// The folder holding the game's exe: `dir` itself or a folder under it, at
-/// most `depth` levels down.
-fn find_game_in(dir: &Path, depth: u32) -> Option<PathBuf> {
-    find_game_where(dir, depth, &|_| true)
-}
-
-/// [`find_game_in`], taking only a folder `accept` agrees to: a folder with the game's program
-/// but not every file (a partial copy) does not hide a whole one further on.
-fn find_game_where(dir: &Path, depth: u32, accept: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
-    walk_for_game(dir, depth, accept, &[])
-}
-
-/// [`find_game_where`], not going into the folders in `skip` (searched already).
-fn walk_for_game(
-    dir: &Path,
-    depth: u32,
-    accept: &dyn Fn(&Path) -> bool,
-    skip_folders: &[PathBuf],
-) -> Option<PathBuf> {
-    if dir.join(EXE_NAME).is_file() && accept(dir) {
-        return Some(dir.to_path_buf());
-    }
-    if depth == 0 {
-        return None;
-    }
-    let entries = std::fs::read_dir(dir).ok()?;
-    for e in entries.flatten() {
-        let name = e.file_name().to_string_lossy().to_lowercase();
-        // Not worth walking into.
-        let skip = [
-            "windows",
-            "program files",
-            "program files (x86)",
-            "programdata",
-            "appdata",
-            // macOS
-            "library",
-            "system",
-            "private",
-            "applications",
-            "volumes",
-        ];
-        if name.starts_with('$') || name.starts_with('.') || skip.contains(&name.as_str()) {
-            continue;
-        }
-        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            let path = e.path();
-            if skip_folders.iter().any(|done| same_folder(done, &path)) {
-                continue;
-            }
-            if let Some(found) = walk_for_game(&path, depth - 1, accept, skip_folders) {
-                return Some(found);
-            }
-        }
-    }
-    None
-}
-
-/// How many folders down the search for the game walks under the home folder and each
-/// drive's root: deep enough for `D:\Games\Xbox\<title>\Content` and
-/// `<home>\Downloads\<copy>\<title>`.
-const GAME_SEARCH_DEPTH: u32 = 4;
-
-/// Where the search for the game looks after the chosen folder, in order: the player's home
-/// folder (a copy unpacked in Downloads, on the Desktop or in Documents), then the root of
-/// every drive or disk. Each place once, and not the chosen folder, which is searched first.
-fn game_search_places(chosen: &Path, home: Option<PathBuf>, roots: Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut places: Vec<PathBuf> = Vec::new();
-    for place in home.into_iter().chain(roots) {
-        if place.as_os_str().is_empty()
-            || same_folder(&place, chosen)
-            || places.iter().any(|known| same_folder(known, &place))
-        {
-            continue;
-        }
-        places.push(place);
-    }
-    places
-}
-
-/// Whether two paths name the same folder, ignoring a trailing separator (and case on
-/// Windows). An empty path is no folder.
-fn same_folder(a: &Path, b: &Path) -> bool {
-    fn text(path: &Path) -> Option<String> {
-        let text = path.to_string_lossy();
-        if text.is_empty() {
-            return None;
-        }
-        let trimmed = text.trim_end_matches(['\\', '/']);
-        let trimmed = if trimmed.is_empty() {
-            &text[..1]
-        } else {
-            trimmed
-        };
-        Some(if cfg!(windows) {
-            trimmed.to_lowercase()
-        } else {
-            trimmed.to_string()
-        })
-    }
-    matches!((text(a), text(b)), (Some(a), Some(b)) if a == b)
-}
-
-/// What a search for the game found: a folder with every required file, else the first folder
-/// with the game's program that lacks some (a partial copy) and what it lacks.
-struct GameSearch {
-    complete: Option<PathBuf>,
-    partial: Option<(PathBuf, Vec<&'static str>)>,
-}
-
-/// Looks for a folder with every required game file: in `chosen` and under it, under the same
-/// path on a drive that changed letter, then in each of `places` ([`game_search_places`]).
-fn search_for_game(chosen: &Path, places: &[PathBuf]) -> GameSearch {
-    let partial = std::cell::RefCell::new(None);
-    let complete = |dir: &Path| {
-        let missing = missing_game_files(dir);
-        if missing.is_empty() {
-            return true;
-        }
-        partial
-            .borrow_mut()
-            .get_or_insert_with(|| (dir.to_path_buf(), missing));
-        false
-    };
-    let mut found = None;
-    let mut walked: Vec<PathBuf> = Vec::new();
-    if chosen.is_dir() {
-        found = find_game_where(chosen, 3, &complete);
-        walked.push(chosen.to_path_buf());
-    }
-    if found.is_none() {
-        found = find_moved_game(chosen).filter(|dir| complete(dir));
-    }
-    for place in places {
-        if found.is_some() {
-            break;
-        }
-        found = walk_for_game(place, GAME_SEARCH_DEPTH, &complete, &walked);
-        walked.push(place.clone());
-    }
-    GameSearch {
-        complete: found,
-        partial: partial.into_inner(),
-    }
-}
-
-/// The places a search walks, for the log: `C:\Users\me, C:\, D:\`.
-fn listed_places(places: &[PathBuf]) -> String {
-    places
-        .iter()
-        .map(|place| place.display().to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The part of a saved folder after its drive: `Games\Scarlett` for `E:\Games\Scarlett`.
-fn folder_tail(saved: &Path) -> Option<PathBuf> {
-    let tail: PathBuf = saved
-        .components()
-        .skip_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
-        .collect();
-    (!tail.as_os_str().is_empty()).then_some(tail)
-}
-
-/// The same folder on another connected drive or volume that holds the game,
-/// for when the drive letter or volume name changed (an external SSD that
-/// came back as F: instead of E:, a volume that remounted under another name).
-fn find_moved_game(saved: &Path) -> Option<PathBuf> {
-    let tail = folder_tail(saved)?;
-    crate::platform::moved_folder_candidates(saved, &tail)
-        .into_iter()
-        .find(|candidate| candidate.join(EXE_NAME).is_file())
-}
-
-fn drive_connected(dir: &Path) -> bool {
-    crate::platform::drive_connected(dir)
-}
-
-/// The home folder, then every drive's or volume's folders, four levels down, for the game: a
-/// folder with every required file, else the first with the game's program (the file list
-/// then shows what it lacks).
-fn search_drives() -> Result<String, String> {
-    let places = game_search_places(
-        Path::new(""),
-        crate::platform::home_folder(),
-        crate::platform::game_search_roots(),
-    );
-    let search = search_for_game(Path::new(""), &places);
-    match search.complete.or(search.partial.map(|(dir, _)| dir)) {
-        Some(found) => Ok(found.display().to_string()),
-        None => Err(msg_str!(
-            "The game was not found on any drive. Choose its folder with Browse."
-        )
-        .into()),
-    }
-}
-
 /// The cache folder a run of `repo` gets: [`project_cache`], unless that is inside the game
 /// folder (a workspace placed in it), which builds refuse to keep the game files untouched (#244);
 /// then the default workspace's cache, else one in the system's temporary folder.
-fn run_cache(repo: &str, game_dir: &Path) -> PathBuf {
+pub(crate) fn run_cache(repo: &str, game_dir: &Path) -> PathBuf {
     start_fixes::cache_outside_game(
         project_cache(repo),
         game_dir,
@@ -2452,7 +2219,7 @@ impl App {
     }
 }
 
-fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
+pub(crate) fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     let mut j = job.lock().unwrap();
     j.state.stage = s.to_string();
     j.state.progress.reset();
@@ -2462,7 +2229,7 @@ fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
 
 /// Removes the lock files an ended git left in the project folder `dir` (#362, #372: an update
 /// stopped part way left `shallow.lock`, and every later fetch refused with exit code 128).
-fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
+pub(crate) fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
     let removed = crate::git_locks::clear_stale(dir);
     if !removed.is_empty() {
         job.lock().unwrap().state.log.push(format!(
@@ -2474,7 +2241,7 @@ fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
 
 /// Checks out only `folder` (and the files at the repo's root) for a project that is one
 /// folder of a bigger repo, so the build finds that folder's workspace one level down.
-fn sparse_checkout(
+pub(crate) fn sparse_checkout(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     dir: &std::path::Path,
@@ -2492,7 +2259,11 @@ fn sparse_checkout(
 
 /// Fetches a project's git submodules (when it has a `.gitmodules`), shallowly, so the
 /// build finds their sources. A plain clone or fetch leaves them empty.
-fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> Result<(), String> {
+pub(crate) fn init_submodules(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    dir: &std::path::Path,
+) -> Result<(), String> {
     if !dir.join(".gitmodules").is_file() {
         return Ok(());
     }
@@ -2519,7 +2290,7 @@ fn init_submodules(job: &Arc<Mutex<Job>>, ctx: &Ctx, dir: &std::path::Path) -> R
 }
 
 /// Protect the active managed save before an update or rollback.
-fn backup_before_port_change(
+pub(crate) fn backup_before_port_change(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -2561,7 +2332,7 @@ fn backup_before_port_change(
 
 /// Downloads `p` (or its newest version) and builds it, once; it stays
 /// installed until the player updates it.
-fn install(
+pub(crate) fn install(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -2955,7 +2726,7 @@ fn install(
     Ok(())
 }
 
-fn build_project(
+pub(crate) fn build_project(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3124,7 +2895,7 @@ fn build_project(
 /// Gets a Windows-only project ready to build for Windows on Linux (#401): MinGW's linker must
 /// be there (the player installs it with the system's packages), and Rust's `triple` target
 /// is added to the toolchain the project builds with (its rust-toolchain.toml counts).
-fn prepare_cross_build(
+pub(crate) fn prepare_cross_build(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     workspace: &Path,
@@ -3158,7 +2929,7 @@ fn prepare_cross_build(
 
 /// A release download for this PC: the release and the file to install. None when the project
 /// is not on GitHub, has no release, or its release has nothing for this PC (the log says why).
-fn release_for(
+pub(crate) fn release_for(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
@@ -3220,7 +2991,7 @@ fn release_for(
 }
 
 /// The last part of `p`'s repo link: `OpenScarlett` for `californiaAlmonds/OpenScarlett`.
-fn repo_name(p: &Project) -> String {
+pub(crate) fn repo_name(p: &Project) -> String {
     repo_link_parts(&p.repo)
         .0
         .trim_end_matches('/')
@@ -3232,7 +3003,7 @@ fn repo_name(p: &Project) -> String {
 }
 
 /// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
-fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
+pub(crate) fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
     let repo_name = repo_name(p);
     let pc = release::Pc::this(None);
     release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
@@ -3240,7 +3011,7 @@ fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
 
 /// Records `program`, a ready-made program in `p`'s checkout, as the one Play starts. It runs
 /// from the checkout; the commit is recorded, so updates come from the repo as for a build.
-fn install_repo_program(
+pub(crate) fn install_repo_program(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3318,7 +3089,7 @@ fn install_repo_program(
 /// Whether installing or updating `p` may compile it. A release's download, or a download
 /// link's program, compiles nothing. A download link not installed before is taken as a
 /// program; if it turns out to be a ZIP of source, its build still waits for [`BUILD_SLOT`].
-fn may_compile(p: &Project) -> bool {
+pub(crate) fn may_compile(p: &Project) -> bool {
     if p.local_exe.is_some() {
         return false;
     }
@@ -3334,10 +3105,10 @@ fn may_compile(p: &Project) -> bool {
 /// `rustc -vV` meets the half-made one "repairs" it (uninstall, install again) under the
 /// other build's compiler. Two release builds at once also need twice the memory.
 /// Held from getting Rust ready to the end of Cargo's build; downloads do not wait for it.
-static BUILD_SLOT: Mutex<()> = Mutex::new(());
+pub(crate) static BUILD_SLOT: Mutex<()> = Mutex::new(());
 
 /// Takes [`BUILD_SLOT`], saying so on the job while another build holds it.
-fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static, ()> {
     match BUILD_SLOT.try_lock() {
         Ok(slot) => return slot,
         // A build that panicked left nothing half-done that the lock guards.
@@ -3353,7 +3124,7 @@ fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static
     slot
 }
 
-fn is_download(p: &Project) -> bool {
+pub(crate) fn is_download(p: &Project) -> bool {
     p.download.is_some()
         || release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())
         || (p.repo.contains("://") && crate::download::looks_like_download(&p.repo))
@@ -3362,7 +3133,7 @@ fn is_download(p: &Project) -> bool {
 /// Installs a channel's newest game client from the portal (romevi::client): downloads the
 /// package, checks it against the portal's size and SHA-256, and installs it as a release's ZIP,
 /// with the version as what is installed (so a newer one on the portal is an update).
-fn install_channel(
+pub(crate) fn install_channel(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3427,7 +3198,7 @@ fn install_channel(
 /// Add a build (or the one for this PC's card), downloads and checks it, and installs it as a
 /// release's file. A ZIP of source is moved to the project's folder and its version returned,
 /// for the build that follows; a program or setup is installed, and None returned.
-fn install_from_download(
+pub(crate) fn install_from_download(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3594,7 +3365,7 @@ fn install_from_download(
 /// Installs `p` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
 /// runs a setup quietly into the project's install folder; then records the program for Play
 /// and the release for Update and Uninstall.
-fn install_from_release(
+pub(crate) fn install_from_release(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3633,7 +3404,7 @@ fn install_from_release(
 /// Updates a build found on this PC (found_programs) where it is, from its repo's latest
 /// release: downloads the release's ZIP into the launcher's own folder, checks it, and unpacks
 /// it over the build's folder (found_update.rs), deleting nothing there.
-fn update_found(
+pub(crate) fn update_found(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3734,7 +3505,7 @@ fn update_found(
 /// False when a download link's ZIP holds source: it is left unpacked in `from-release/app`
 /// for the caller to build.
 #[allow(clippy::too_many_arguments)]
-fn install_file(
+pub(crate) fn install_file(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -3862,13 +3633,13 @@ fn install_file(
 
 /// A failed build's error, or what to do when its log shows a known cause: the linker could
 /// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
-fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
+pub(crate) fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
     let log = &job.lock().unwrap().state.log;
     build_failure_hint(log).map_or(error, str::to_owned)
 }
 
 /// What to do about a failed build whose log shows a cause the player can act on.
-fn build_failure_hint(log: &[String]) -> Option<&'static str> {
+pub(crate) fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     let has = |needle: &str| log.iter().any(|line| line.contains(needle));
     // The drive dropped out under the build (an external one, mid-build): every write after
     // fails, with Windows' "device does not exist", "not connected" or "not ready".
@@ -3928,7 +3699,7 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
 /// The latest release's tag as the installed version is compared with: the installed tag when
 /// it is a twin of the same version made for this PC (`v1.2.4-linux` for `v1.2.4`, #422), so
 /// no update is offered for the release it was taken in place of.
-fn same_version_as(built: Option<&str>, latest: String) -> String {
+pub(crate) fn same_version_as(built: Option<&str>, latest: String) -> String {
     match built {
         Some(built) if built.starts_with(&format!("{latest}-")) => built.to_owned(),
         _ => latest,
@@ -3937,7 +3708,7 @@ fn same_version_as(built: Option<&str>, latest: String) -> String {
 
 /// What an Install or Update does after its build failed.
 #[derive(Debug, PartialEq)]
-enum FailedBuild {
+pub(crate) enum FailedBuild {
     /// The update's code does not build, and the build it replaced was put back: that one stays.
     KeepOld,
     /// The maker's release is installed instead when it has a download for this PC, whatever
@@ -3950,7 +3721,12 @@ enum FailedBuild {
 /// What follows a failed build whose error (after [`explain_build_failure`]) is `error`:
 /// `old_back` when the update's earlier build was put back, `looked_before` when the release
 /// was already looked for because the source was found unbuildable before the build.
-fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]) -> FailedBuild {
+pub(crate) fn failed_build(
+    error: &str,
+    old_back: bool,
+    looked_before: bool,
+    log: &[String],
+) -> FailedBuild {
     // The project's own code does not build (#361, #363, #374, #379): its maker's to fix.
     let broken = error == PROJECT_CODE_BROKEN;
     // An update that does not build leaves the build it replaced, which still plays.
@@ -3975,19 +3751,19 @@ fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]
 }
 
 /// A failed build whose log shows a mistake in the project's own code (#361, #374, #379).
-const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
+pub(crate) const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
 
 /// The same, for an update whose build failed while the build it replaced was put back.
-const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not build. The build stopped on a mistake in the project's own code, not on something missing from this PC, so only the project's maker can fix it. Your earlier version is still installed and plays as before.");
+pub(crate) const UPDATE_CODE_BROKEN: &str = msg_str!("This update of the project does not build. The build stopped on a mistake in the project's own code, not on something missing from this PC, so only the project's maker can fix it. Your earlier version is still installed and plays as before.");
 
 /// Rust's error codes for a build folder or a toolchain this PC has (a crate made by another
 /// Rust version, a missing standard library, a feature the installed Rust does not offer):
 /// not the project's code.
-const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
+pub(crate) const TOOLCHAIN_ERRORS: [&str; 5] = ["E0460", "E0463", "E0514", "E0658", "E0786"];
 
 /// Whether clang stopped at a C standard header it could not find ("fatal error: 'assert.h'
 /// file not found"): no SDK reached the compiler (#450).
-fn c_headers_missing(log: &[String]) -> bool {
+pub(crate) fn c_headers_missing(log: &[String]) -> bool {
     const HEADERS: [&str; 10] = [
         "assert.h", "stdio.h", "stdlib.h", "string.h", "stddef.h", "stdint.h", "stdarg.h",
         "limits.h", "errno.h", "unistd.h",
@@ -4001,7 +3777,7 @@ fn c_headers_missing(log: &[String]) -> bool {
 }
 
 #[test]
-fn a_missing_c_standard_header_is_found() {
+pub(crate) fn a_missing_c_standard_header_is_found() {
     let log = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
     assert!(c_headers_missing(&log(
         "  cargo:warning=c/blake3_impl.h:4:10: fatal error: 'assert.h' file not found
@@ -4024,12 +3800,12 @@ fn a_missing_c_standard_header_is_found() {
 /// built off Windows.
 /// Whether a build script could not start the shader compiler dxc (larp's build.rs: "dxc (dxc)
 /// did not start: No such file or directory (os error 2); name the compiler in DXC").
-fn shader_compiler_missing(log: &[String]) -> bool {
+pub(crate) fn shader_compiler_missing(log: &[String]) -> bool {
     log.iter()
         .any(|line| line.contains("did not start") && line.contains("name the compiler in DXC"))
 }
 
-fn project_code_broken(log: &[String]) -> bool {
+pub(crate) fn project_code_broken(log: &[String]) -> bool {
     if log
         .iter()
         .any(|line| line == WINDOWS_ONLY_PROJECT || line == WINDOWS_ONLY_ON_LINUX)
@@ -4063,7 +3839,7 @@ fn project_code_broken(log: &[String]) -> bool {
 
 /// Whether a build log has dxc's error for one of the project's own `.hlsl` files
 /// (`<file>.hlsl:199:25: error: ...`), which its build script compiles (#377).
-fn shader_source_refused(log: &[String]) -> bool {
+pub(crate) fn shader_source_refused(log: &[String]) -> bool {
     log.iter().any(|line| {
         let line = line.to_ascii_lowercase();
         [".hlsl:", ".hlsli:"].iter().any(|ext| {
@@ -4077,7 +3853,7 @@ fn shader_source_refused(log: &[String]) -> bool {
 /// Whether a build log shows the drive going away: Windows' codes for a device that no longer
 /// exists (433), is not connected (1167) or not ready (21), and I/O or hardware errors (1117,
 /// 483). The codes, unlike their text, are the same in every language of Windows.
-fn drive_dropped(log: &[String]) -> bool {
+pub(crate) fn drive_dropped(log: &[String]) -> bool {
     log.iter().any(|line| {
         [
             "(os error 433)",
@@ -4092,7 +3868,7 @@ fn drive_dropped(log: &[String]) -> bool {
 }
 
 /// Whether a build log shows a MinGW toolchain whose gcc or dlltool is not installed (#277).
-fn mingw_tools_missing(log: &[String]) -> bool {
+pub(crate) fn mingw_tools_missing(log: &[String]) -> bool {
     log.iter().any(|line| {
         let line = line.to_ascii_lowercase();
         (line.contains("failed to find tool") && line.contains("gcc"))
@@ -4103,7 +3879,7 @@ fn mingw_tools_missing(log: &[String]) -> bool {
 
 /// Whether a build log has the linker's LNK1104 error for a library of the C++ build tools'
 /// C runtime (`msvcrt.lib`, `vcruntime.lib`, `libcmt.lib`, `msvcprt.lib`) (#268).
-fn cpp_libraries_missing(log: &[String]) -> bool {
+pub(crate) fn cpp_libraries_missing(log: &[String]) -> bool {
     log.iter().any(|line| {
         let line = line.to_ascii_lowercase();
         line.contains("lnk1104")
@@ -4114,7 +3890,7 @@ fn cpp_libraries_missing(log: &[String]) -> bool {
 }
 
 /// Whether a failed build's log shows Windows refusing Cargo's download folder (#246).
-fn cargo_folder_refused(log: &[String]) -> bool {
+pub(crate) fn cargo_folder_refused(log: &[String]) -> bool {
     log.iter().any(|line| {
         (line.contains("Access is denied. (os error 5)")
             || line.contains("Permission denied (os error 13)"))
@@ -4127,7 +3903,7 @@ fn cargo_folder_refused(log: &[String]) -> bool {
 /// (#246), and on Windows builds with the MSVC toolchain when the active one is MinGW's
 /// (#166). Returns the toolchain the build runs with (`RUSTUP_TOOLCHAIN`), when not the
 /// project's own choice.
-fn prepare_rust(
+pub(crate) fn prepare_rust(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     workspace: &Path,
@@ -4186,7 +3962,7 @@ fn prepare_rust(
 }
 
 /// From now on the launcher's builds keep Cargo's downloads in `<workspace>/cargo-home`.
-fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
+pub(crate) fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
     let own = workspace().join("cargo-home");
     job.lock().unwrap().state.log.push(format!(
         "The .cargo folder in your user folder refuses writing, so Cargo keeps this build's downloads in {}.",
@@ -4198,7 +3974,7 @@ fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
 /// Checks that rustc answers (in `dir`, so a project's rust-toolchain.toml counts) and
 /// repairs the toolchain with rustup when it does not: no default toolchain set, or one
 /// whose install was interrupted. Returns rustc's `-vV` answer when it answers.
-fn repair_rust_toolchain(
+pub(crate) fn repair_rust_toolchain(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     dir: Option<&Path>,
@@ -4334,10 +4110,10 @@ fn repair_rust_toolchain(
 }
 
 /// What a Rust toolchain whose download broke off is told as (#416).
-const RUST_DOWNLOAD_FAILED: &str = msg_str!("Rust could not download the toolchain this project needs: the connection to static.rust-lang.org broke off. Nothing on this PC is damaged. Check the internet connection (a VPN, proxy, firewall or antivirus can block the download), then press Install again.");
+pub(crate) const RUST_DOWNLOAD_FAILED: &str = msg_str!("Rust could not download the toolchain this project needs: the connection to static.rust-lang.org broke off. Nothing on this PC is damaged. Check the internet connection (a VPN, proxy, firewall or antivirus can block the download), then press Install again.");
 
 /// Whether the last lines of the job's log say the drive is full.
-fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
+pub(crate) fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
     let job = job.lock().unwrap();
     job.state
         .log
@@ -4349,7 +4125,7 @@ fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
 
 /// What to do when rustup could not unpack Rust for want of space: the drive with rustup's
 /// folder (`.rustup`, or `RUSTUP_HOME`) is named, with the space left on it (#310).
-fn rust_drive_full() -> String {
+pub(crate) fn rust_drive_full() -> String {
     let home = tools::rustup_home();
     let free = home
         .as_deref()
@@ -4362,7 +4138,7 @@ fn rust_drive_full() -> String {
 }
 
 /// [`rust_drive_full`]'s message for rustup's folder `home` with `free` bytes left on its drive.
-fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> String {
+pub(crate) fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> String {
     let folder = home.map_or_else(|| ".rustup".to_owned(), |home| home.display().to_string());
     match free {
         Some(bytes) => {
@@ -4379,7 +4155,7 @@ fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> String {
 
 #[cfg(test)]
 #[test]
-fn a_full_drive_names_rusts_folder_and_its_free_space() {
+pub(crate) fn a_full_drive_names_rusts_folder_and_its_free_space() {
     let home = Path::new("D:/rust/.rustup");
     let text = rust_drive_full_text(Some(home), Some(300 * 1024 * 1024));
     assert!(text.contains("D:/rust/.rustup"), "{text}");
@@ -4395,7 +4171,7 @@ fn a_full_drive_names_rusts_folder_and_its_free_space() {
 /// Libraries of the Windows SDK (`Windows Kits\10\Lib\<version>\um\x64`) that Rust programs
 /// and their build scripts link: std links kernel32, ntdll, ws2_32, bcrypt and others, and
 /// a build script dbghelp (#311).
-const WINDOWS_SDK_LIBS: &[&str] = &[
+pub(crate) const WINDOWS_SDK_LIBS: &[&str] = &[
     "kernel32.lib",
     "dbghelp.lib",
     "advapi32.lib",
@@ -4419,7 +4195,7 @@ const WINDOWS_SDK_LIBS: &[&str] = &[
 ];
 
 /// Whether a build log has the linker's LNK1181 error for a library of the Windows SDK.
-fn windows_sdk_missing(log: &[String]) -> bool {
+pub(crate) fn windows_sdk_missing(log: &[String]) -> bool {
     log.iter().any(|line| {
         let line = line.to_ascii_lowercase();
         line.contains("lnk1181") && WINDOWS_SDK_LIBS.iter().any(|lib| line.contains(lib))
@@ -4428,7 +4204,7 @@ fn windows_sdk_missing(log: &[String]) -> bool {
 
 #[cfg(test)]
 #[test]
-fn a_missing_windows_sdk_is_told_from_the_linker_error() {
+pub(crate) fn a_missing_windows_sdk_is_told_from_the_linker_error() {
     let log = vec![
         "error: linking with `link.exe` failed: exit code: 1181".to_string(),
         "  = note: LINK : fatal error LNK1181: cannot open input file 'kernel32.lib'".to_string(),
@@ -4450,7 +4226,7 @@ fn a_missing_windows_sdk_is_told_from_the_linker_error() {
 
 #[cfg(test)]
 #[test]
-fn build_failures_with_a_known_cause_are_explained() {
+pub(crate) fn build_failures_with_a_known_cause_are_explained() {
     let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
     // #209, #211, #220
     let blocked = lines("error: failed to run custom build command for `quote v1.0.47`\nCaused by:\n  An Application Control policy has blocked this file. (os error 4551)");
@@ -4527,7 +4303,7 @@ fn build_failures_with_a_known_cause_are_explained() {
 
 #[cfg(test)]
 #[test]
-fn a_build_that_stops_on_the_projects_own_code_says_its_maker_must_fix_it() {
+pub(crate) fn a_build_that_stops_on_the_projects_own_code_says_its_maker_must_fix_it() {
     let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
     // #361, #363: VIctory-lap's victory-gpu at its upstream HEAD.
     let rustc = lines("error[E0425]: cannot find function `memo_line` in this scope\nFor more information about this error, try `rustc --explain E0425`.\nerror: could not compile `victory-gpu` (lib) due to 1 previous error; 2 warnings emitted");
@@ -4567,7 +4343,7 @@ fn a_build_that_stops_on_the_projects_own_code_says_its_maker_must_fix_it() {
 
 #[cfg(test)]
 #[test]
-fn a_build_broken_upstream_falls_back_to_the_release_or_keeps_the_earlier_build() {
+pub(crate) fn a_build_broken_upstream_falls_back_to_the_release_or_keeps_the_earlier_build() {
     let none: Vec<String> = Vec::new();
     // Install: the project's release is tried.
     assert!(matches!(
@@ -4608,7 +4384,7 @@ fn a_build_broken_upstream_falls_back_to_the_release_or_keeps_the_earlier_build(
 
 #[cfg(test)]
 #[test]
-fn a_cargo_lock_left_behind_its_cargo_toml_is_told_from_cargos_refusal() {
+pub(crate) fn a_cargo_lock_left_behind_its_cargo_toml_is_told_from_cargos_refusal() {
     // #352: PercyScarlett's Cargo.lock still named its previous version.
     let log = vec![
         "error: cannot update the lock file C:\\x\\Cargo.lock because --locked was passed to prevent this".to_string(),
@@ -4622,7 +4398,7 @@ fn a_cargo_lock_left_behind_its_cargo_toml_is_told_from_cargos_refusal() {
 
 #[cfg(test)]
 #[test]
-fn a_download_after_a_network_error_is_tried_again_then_explained() {
+pub(crate) fn a_download_after_a_network_error_is_tried_again_then_explained() {
     let job = Arc::new(Mutex::new(Job::default()));
     let ctx = Ctx::new(|| {});
     let tries = std::sync::atomic::AtomicUsize::new(0);
@@ -4705,7 +4481,7 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
 
 #[cfg(test)]
 #[test]
-fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained() {
+pub(crate) fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained() {
     // #360: "SSL certificate problem: unable to get local issuer certificate".
     let job = Arc::new(Mutex::new(Job::default()));
     let ctx = Ctx::new(|| {});
@@ -4749,7 +4525,7 @@ fn a_certificate_git_cannot_check_is_tried_with_the_systems_store_then_explained
 
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
 /// Swaps the installed build with the previous one (the one before the last update).
-fn rollback(
+pub(crate) fn rollback(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -4767,7 +4543,7 @@ pub(crate) fn pad_bridge_roots(repo: &str) -> Vec<PathBuf> {
     vec![repo_dir(repo), target_dir(repo)]
 }
 
-fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
+pub(crate) fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     if p.local_exe.is_some() {
         return Err("this build was not installed by ROME VI".into());
     }
@@ -4807,18 +4583,18 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
 
 /// Where uninstalled folders wait to be deleted: in the install folder, so moving one there is
 /// a rename on the same drive.
-fn trash_dir() -> PathBuf {
+pub(crate) fn trash_dir() -> PathBuf {
     workspace().join("trash")
 }
 
 /// Moves `dir` into the trash folder, stopping programs that run from it if the first try is
 /// refused. None when it cannot be moved (another drive, a locked file): then it is deleted
 /// where it is.
-fn move_to_trash(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn move_to_trash(dir: &Path) -> Option<PathBuf> {
     move_to_trash_in(&trash_dir(), dir)
 }
 
-fn move_to_trash_in(trash: &Path, dir: &Path) -> Option<PathBuf> {
+pub(crate) fn move_to_trash_in(trash: &Path, dir: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(trash).ok()?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -4871,7 +4647,7 @@ pub(crate) fn empty_trash_in_background() {
 }
 
 #[test]
-fn an_uninstalled_folder_is_moved_aside_and_then_deleted() {
+pub(crate) fn an_uninstalled_folder_is_moved_aside_and_then_deleted() {
     let root = std::env::temp_dir().join(format!("romevi-trash-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dir = root.join("target").join("owner_repo");
@@ -4893,7 +4669,7 @@ fn an_uninstalled_folder_is_moved_aside_and_then_deleted() {
 /// For a project a release's setup installed: its own uninstaller runs first, so the setup's
 /// shortcuts and its entry in the system's list of programs go too. A failure is logged; the
 /// folder is deleted after it either way.
-fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
+pub(crate) fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
     let target = target_dir(&p.repo);
     let Some(record) = release::read(&target) else {
         return;
@@ -4934,7 +4710,7 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
 
 /// Deletes `dir` even when a program still runs from it or its files are read-only (git's objects are, on Windows).
 /// Each try stops the programs running from `dir`, clears read-only flags and deletes; it retries before giving up.
-fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
+pub(crate) fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
     // A folder link (a build found on this PC, find_builds.rs) points at the player's own
     // folder: only the link goes, never what is behind it, and nothing running there is stopped.
     if crate::platform::is_dir_link(dir) {
@@ -4978,7 +4754,7 @@ fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> 
 }
 
 #[test]
-fn removing_a_found_build_removes_only_its_link() {
+pub(crate) fn removing_a_found_build_removes_only_its_link() {
     let root = std::env::temp_dir().join(format!("romevi-link-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     // The player's own checkout, with a read-only git object like a real one.
@@ -5014,7 +4790,7 @@ fn removing_a_found_build_removes_only_its_link() {
 }
 
 #[test]
-fn uninstall_removes_read_only_files_too() {
+pub(crate) fn uninstall_removes_read_only_files_too() {
     let root = std::env::temp_dir().join(format!("romevi-uninstall-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let objects = root.join("repo").join(".git").join("objects");
@@ -5031,7 +4807,7 @@ fn uninstall_removes_read_only_files_too() {
 }
 
 #[cfg(test)]
-fn listed_project(repo: &str) -> Project {
+pub(crate) fn listed_project(repo: &str) -> Project {
     Project {
         custom: false,
         repo: repo.into(),
@@ -5040,7 +4816,7 @@ fn listed_project(repo: &str) -> Project {
 }
 
 #[test]
-fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
+pub(crate) fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
     let installed = |repo: &str| repo != "owner/uninstalled";
     let list = [
         listed_project("owner/kept"),
@@ -5066,7 +4842,7 @@ fn an_installed_project_stays_when_the_list_drops_or_takes_it_down() {
 }
 
 #[test]
-fn a_channel_build_is_checked_on_the_portal_not_as_a_release() {
+pub(crate) fn a_channel_build_is_checked_on_the_portal_not_as_a_release() {
     // A channel's package is a zip, so its install leaves the same record a GitHub release's
     // zip does; read as one, its update check never asked the portal and found nothing.
     let target = std::env::temp_dir().join(format!("romevi-channel-record-{}", std::process::id()));
@@ -5106,7 +4882,7 @@ impl Project {
 }
 
 #[test]
-fn build_changes_only_read_the_active_save_when_enabled() {
+pub(crate) fn build_changes_only_read_the_active_save_when_enabled() {
     // Install and shared save folders are process-wide settings.
     const CHILD: &str = "ROMEVI_TEST_SAVE_PROTECTION";
     if std::env::var_os(CHILD).is_none() {
@@ -5160,7 +4936,7 @@ fn build_changes_only_read_the_active_save_when_enabled() {
 }
 
 #[cfg(test)]
-fn test_launch(dir: PathBuf) -> Launch {
+pub(crate) fn test_launch(dir: PathBuf) -> Launch {
     Launch {
         save_protection: false,
         game_dir: dir,
@@ -5208,152 +4984,7 @@ fn test_launch(dir: PathBuf) -> Launch {
 }
 
 #[test]
-fn the_game_folder_is_found_again_with_every_file() {
-    let root = std::env::temp_dir().join(format!("romevi-find-game-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let real = root.join("real");
-    std::fs::create_dir_all(&real).unwrap();
-    for name in REQUIRED {
-        std::fs::write(real.join(name), b"file").unwrap();
-    }
-    let mut launch = test_launch(root.clone());
-    assert!(!game_files_ok(&launch.game_dir));
-    fix_game_files(&mut launch, &|_| {}).unwrap();
-    assert_eq!(launch.game_dir, real);
-    assert!(game_files_ok(&launch.game_dir));
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn a_partial_copy_does_not_hide_the_whole_game_folder() {
-    // #213, #218, #240: a folder with the program but not every file came first and stopped
-    // the search; the log now says which files the chosen folder lacks.
-    let root = std::env::temp_dir().join(format!("romevi-partial-game-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let partial = root.join("a-partial");
-    let real = root.join("b-real");
-    std::fs::create_dir_all(&partial).unwrap();
-    std::fs::create_dir_all(&real).unwrap();
-    std::fs::write(partial.join(EXE_NAME), b"file").unwrap();
-    for name in REQUIRED {
-        std::fs::write(real.join(name), b"file").unwrap();
-    }
-    assert_eq!(missing_game_files(&real), Vec::<&str>::new());
-    assert_eq!(missing_game_files(&partial).len(), REQUIRED.len() - 1);
-    let mut launch = test_launch(partial.clone());
-    let lines = Mutex::new(Vec::new());
-    let error =
-        fix_game_files_in(&mut launch, &[], &|line| lines.lock().unwrap().push(line)).unwrap_err();
-    assert!(lines.lock().unwrap()[0].contains("shaders.rpf"));
-    // Nothing whole was found: the message names the partial copy and what it lacks.
-    assert!(error.contains(&partial.display().to_string()));
-    assert!(error.contains("shaders.rpf"));
-    let mut launch = test_launch(root.clone());
-    fix_game_files(&mut launch, &|_| {}).unwrap();
-    assert_eq!(launch.game_dir, real);
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn with_no_game_folder_chosen_the_search_starts_at_home_and_the_drives() {
-    // #365, #367, #368, #373: no folder chosen, and the log said "from  onwards".
-    let home = PathBuf::from(if cfg!(windows) {
-        r"C:\Users\me"
-    } else {
-        "/home/me"
-    });
-    let roots: Vec<PathBuf> = if cfg!(windows) {
-        vec![r"C:\".into(), r"D:\".into(), r"c:\".into()]
-    } else {
-        vec![
-            "/media/me/SSD".into(),
-            "/mnt/games".into(),
-            "/media/me/SSD/".into(),
-        ]
-    };
-    let places = game_search_places(Path::new(""), Some(home.clone()), roots.clone());
-    // The home folder first, then each drive once.
-    assert_eq!(
-        places,
-        vec![home.clone(), roots[0].clone(), roots[1].clone()]
-    );
-    let line = game_search_start(Path::new(""), &places);
-    assert!(line.starts_with("No game folder is chosen. Searching for the game files in "));
-    assert!(line.contains(&home.display().to_string()));
-    assert!(!line.contains(" onwards"));
-    // A chosen folder is searched on its own first, not again among the places.
-    let places = game_search_places(&home, Some(home.clone()), roots.clone());
-    assert_eq!(places, vec![roots[0].clone(), roots[1].clone()]);
-    let line = game_search_start(&home, &places);
-    assert!(line.contains(&format!("from {} onwards, then in ", home.display())));
-    // No home and no drive: said plainly, no empty list.
-    assert!(game_search_places(Path::new(""), None, Vec::new()).is_empty());
-    assert_eq!(
-        game_search_start(Path::new(""), &[]),
-        "No game folder is chosen and there is no drive to search."
-    );
-}
-
-#[test]
-fn same_folder_ignores_a_trailing_separator() {
-    assert!(same_folder(Path::new("/home/me/"), Path::new("/home/me")));
-    assert!(same_folder(Path::new("/"), Path::new("/")));
-    assert!(!same_folder(Path::new(""), Path::new("")));
-    assert!(!same_folder(Path::new("/home/me"), Path::new("/home/meg")));
-    if cfg!(windows) {
-        assert!(same_folder(
-            Path::new(r"C:\Users\Me"),
-            Path::new(r"c:\users\me\")
-        ));
-    }
-}
-
-#[test]
-fn the_game_is_found_four_folders_down_in_a_searched_place() {
-    // A copy unpacked as <home>/Downloads/<copy>/<title>: three folders down from the home
-    // folder, four from a drive's root. The old three-level walk from the drives missed it.
-    let root = std::env::temp_dir().join(format!("romevi-search-places-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let home = root.join("home");
-    let game = home.join("Downloads").join("copy").join("title");
-    std::fs::create_dir_all(&game).unwrap();
-    for name in REQUIRED {
-        std::fs::write(game.join(name), b"file").unwrap();
-    }
-    let drive = root.join("drive");
-    let partial = drive.join("a").join("b").join("c");
-    std::fs::create_dir_all(&partial).unwrap();
-    std::fs::write(partial.join(EXE_NAME), b"file").unwrap();
-    let mut launch = test_launch(PathBuf::new());
-    let lines = Mutex::new(Vec::new());
-    fix_game_files_in(&mut launch, &[home.clone(), drive.clone()], &|line| {
-        lines.lock().unwrap().push(line)
-    })
-    .unwrap();
-    assert_eq!(launch.game_dir, game);
-    assert!(lines.lock().unwrap()[0].starts_with("No game folder is chosen. Searching"));
-    // Only the partial copy on the drive: named, with what it lacks.
-    let mut launch = test_launch(PathBuf::new());
-    let error = fix_game_files_in(&mut launch, std::slice::from_ref(&drive), &|_| {}).unwrap_err();
-    assert!(error.contains(&partial.display().to_string()), "{error}");
-    assert!(error.contains("MicrosoftGame.Config"), "{error}");
-    // Nothing at all: where it looked, never an empty place.
-    let empty = root.join("empty");
-    std::fs::create_dir_all(&empty).unwrap();
-    let error = fix_game_files_in(&mut launch, std::slice::from_ref(&empty), &|_| {}).unwrap_err();
-    assert!(
-        error.contains(&format!("was found in {}, 4 folders down", empty.display())),
-        "{error}"
-    );
-    assert_eq!(
-        fix_game_files_in(&mut launch, &[], &|_| {}).unwrap_err(),
-        "There was no drive to search. Choose your game folder with Browse."
-    );
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn an_out_of_memory_fix_lowers_and_records_the_settings() {
+pub(crate) fn an_out_of_memory_fix_lowers_and_records_the_settings() {
     let job = Arc::new(Mutex::new(Job::default()));
     let p = test_project();
     let mut launch = test_launch(PathBuf::from("x"));
@@ -5375,7 +5006,7 @@ fn an_out_of_memory_fix_lowers_and_records_the_settings() {
 }
 
 #[test]
-fn a_repo_switch_replaces_a_players_value_and_keeps_other_lines() {
+pub(crate) fn a_repo_switch_replaces_a_players_value_and_keeps_other_lines() {
     let merged = merge_switches(
         "VICTORY_OTHER=1\nVICTORY_BVH_BUILDER=1\nVICTORY_LAST=2",
         &[("VICTORY_BVH_BUILDER".into(), "0".into())],
@@ -5388,7 +5019,7 @@ fn a_repo_switch_replaces_a_players_value_and_keeps_other_lines() {
 }
 
 #[test]
-fn a_broken_cache_is_deleted_and_checked() {
+pub(crate) fn a_broken_cache_is_deleted_and_checked() {
     let p = Project {
         repo: format!("test/broken-cache-{}", std::process::id()),
         ..test_project()
@@ -5407,7 +5038,7 @@ fn a_broken_cache_is_deleted_and_checked() {
 /// Clears the read-only flag on every file under `dir`, so it can be deleted.
 /// Windows needs this for git's read-only objects; `set_readonly(false)` is only ever applied to our own folders.
 #[allow(clippy::permissions_set_readonly_false)]
-fn clear_read_only(dir: &Path) {
+pub(crate) fn clear_read_only(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -5437,14 +5068,14 @@ fn clear_read_only(dir: &Path) {
 }
 
 /// Ends every process whose program lives under `dir` (the game and the runner).
-fn stop_programs_under(dir: &Path) {
+pub(crate) fn stop_programs_under(dir: &Path) {
     crate::platform::stop_programs_under(dir);
 }
 
 /// Checks a program can run here: a native or script file, with its execute
 /// bit, not under quarantine. Fixes what it can and says what the player can
 /// do when it cannot. A macOS `.app` bundle is handed back as it is.
-fn runnable(path: PathBuf) -> Result<PathBuf, String> {
+pub(crate) fn runnable(path: PathBuf) -> Result<PathBuf, String> {
     let bundle = path.extension().is_some_and(|ext| ext == "app") && path.is_dir();
     if !bundle && !path.is_file() {
         return Err(format!(
@@ -5485,7 +5116,7 @@ fn runnable(path: PathBuf) -> Result<PathBuf, String> {
 
 /// The program `p` runs with: its build (under whatever name the project gives it), or a
 /// build already on this PC.
-fn project_exe(p: &Project) -> Result<PathBuf, String> {
+pub(crate) fn project_exe(p: &Project) -> Result<PathBuf, String> {
     let exe = p
         .archive_program()
         .or_else(|| p.local_exe.as_ref().map(PathBuf::from))
@@ -5502,7 +5133,7 @@ fn project_exe(p: &Project) -> Result<PathBuf, String> {
 /// the mode, its data and cache folders, and the player's switches.
 /// The `VICTORY_OUTPUT` a start sends: the chosen output size, but none on Series S (see
 /// [`victory_env`]), where the title keeps its own.
-fn output_switch(l: &Launch) -> Option<String> {
+pub(crate) fn output_switch(l: &Launch) -> Option<String> {
     if l.series_s {
         return None;
     }
@@ -5511,7 +5142,7 @@ fn output_switch(l: &Launch) -> Option<String> {
 
 #[cfg(test)]
 #[test]
-fn series_s_starts_keep_the_titles_output_size() {
+pub(crate) fn series_s_starts_keep_the_titles_output_size() {
     let mut l = test_launch(std::env::temp_dir());
     l.output = OutputResolution::P1440;
     l.series_s = true;
@@ -5526,7 +5157,7 @@ fn series_s_starts_keep_the_titles_output_size() {
     assert_eq!(output_switch(&l), None);
 }
 
-fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
+pub(crate) fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     // A ZIP build's program, or one in the repo's own files: its folder and launch scripts.
     let shipped = p.archive_program().or_else(|| {
         release::read(&target_dir(&p.repo))
@@ -5597,7 +5228,7 @@ fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
 
 /// The F1 menu's file. The game writes it when a choice applies at the next Play; Neptune's own
 /// launcher reads it the same way (`%LOCALAPPDATA%\ProjectNeptune\menu.txt`).
-fn f1_menu_file() -> Option<PathBuf> {
+pub(crate) fn f1_menu_file() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         // On a Mac the game runs in a runner's bottle or prefix, and keeps the file there.
@@ -5605,12 +5236,12 @@ fn f1_menu_file() -> Option<PathBuf> {
         .map(|dir| dir.join("ProjectNeptune").join("menu.txt"))
 }
 
-fn f1_menu_text() -> Option<String> {
+pub(crate) fn f1_menu_text() -> Option<String> {
     std::fs::read_to_string(f1_menu_file()?).ok()
 }
 
 /// The `VICTORY_NAME=value` lines of the F1 menu's file, in order.
-fn f1_menu_switches(text: &str) -> Vec<(String, String)> {
+pub(crate) fn f1_menu_switches(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| {
             let (name, value) = line.trim().split_once('=')?;
@@ -5624,7 +5255,7 @@ fn f1_menu_switches(text: &str) -> Vec<(String, String)> {
 }
 
 /// The RTX generation of a card's name (`NVIDIA GeForce RTX 4060` is 40); 0 when it names none.
-fn rtx_generation(name: &str) -> u32 {
+pub(crate) fn rtx_generation(name: &str) -> u32 {
     let lower = name.to_ascii_lowercase();
     let Some(at) = lower.find("rtx") else {
         return 0;
@@ -5652,7 +5283,7 @@ fn rtx_generation(name: &str) -> u32 {
     }
 }
 
-fn extra_sets(extra: &str, name: &str, value: &str) -> bool {
+pub(crate) fn extra_sets(extra: &str, name: &str, value: &str) -> bool {
     extra.lines().any(|line| {
         line.split_once('=')
             .is_some_and(|(k, v)| k.trim() == name && v.trim() == value)
@@ -5660,7 +5291,7 @@ fn extra_sets(extra: &str, name: &str, value: &str) -> bool {
 }
 
 /// Whether the player's lines name the switch `name`, with any value.
-fn extra_names(extra: &str, name: &str) -> bool {
+pub(crate) fn extra_names(extra: &str, name: &str) -> bool {
     extra
         .lines()
         .any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == name))
@@ -5670,7 +5301,7 @@ fn extra_names(extra: &str, name: &str) -> bool {
 /// the F1 menu's saved choice, only on NVIDIA RTX cards, with NVIDIA's files in `dir`. The player's own
 /// Launch options that name these switches win (nothing is set then). Returns the switches and, for the
 /// run's log, why any were left off.
-fn streamline_switches(
+pub(crate) fn streamline_switches(
     menu: &[(String, String)],
     extra: &str,
     gpus: &[(Option<&str>, String)],
@@ -5804,7 +5435,7 @@ fn streamline_switches(
 
 /// Sets this run's Streamline switches on `c` from the F1 menu's file `menu` (see [`streamline_switches`]),
 /// logs why any are off, and returns the names it set so the next start can clear them.
-fn set_streamline_switches(
+pub(crate) fn set_streamline_switches(
     c: &mut Command,
     job: &Arc<Mutex<Job>>,
     l: &Launch,
@@ -5866,7 +5497,7 @@ fn set_streamline_switches(
 /// Runs the game. When the F1 menu saves a choice that applies at the next Play, the game is
 /// closed (it saves first) and started again, so the player does not have to restart it.
 /// At most a few restarts in one Play. Each start gets the menu's current Streamline switches.
-fn run_until_f1_restart(
+pub(crate) fn run_until_f1_restart(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     c: &mut Command,
@@ -5935,7 +5566,7 @@ fn run_until_f1_restart(
     }
 }
 
-fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
+pub(crate) fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
     // Asked again for every check and start (through Wine or CrossOver on a Mac, seconds each):
     // one answer per program, subcommand and build of the file.
     type Key = (PathBuf, String, Option<std::time::SystemTime>, u64);
@@ -5957,7 +5588,7 @@ fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
     answer
 }
 
-fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
+pub(crate) fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
     let mut command = Command::new(exe);
     command.args([subcommand, "--help"]);
     crate::runner::adapt(&mut command);
@@ -5971,12 +5602,12 @@ fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
 
 /// Whether a program is a VIctory fork under any name: it exports the Agility SDK symbols
 /// and its `run` command answers `--help`. Only then is it started with `run`.
-fn is_victory_fork(exe: &Path) -> bool {
+pub(crate) fn is_victory_fork(exe: &Path) -> bool {
     crate::diagnose::exe_names_agility(exe) && victory_help(exe, "run").is_some()
 }
 
 /// Some forks open their pipeline bookkeeping files even before the first game run.
-fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
+pub(crate) fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
     let Some(cache) = command.get_envs().find_map(|(key, value)| {
         (key == "VICTORY_CACHE_DIR")
             .then_some(value)
@@ -6001,7 +5632,7 @@ fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
 
 #[cfg(test)]
 #[test]
-fn pipeline_warm_up_creates_the_configured_cache_on_first_use() {
+pub(crate) fn pipeline_warm_up_creates_the_configured_cache_on_first_use() {
     let root = std::env::temp_dir().join(format!("romevi-pipeline-cache-{}", std::process::id()));
     let mut command = Command::new("victory.exe");
     command
@@ -6015,28 +5646,12 @@ fn pipeline_warm_up_creates_the_configured_cache_on_first_use() {
     std::fs::remove_dir(root).unwrap();
 }
 
-#[cfg(all(test, windows))]
-#[test]
-fn a_moved_game_folder_keeps_its_path_under_the_drive() {
-    assert_eq!(
-        folder_tail(Path::new(r"E:\Games\Scarlett")),
-        Some(PathBuf::from(r"Games\Scarlett"))
-    );
-    assert_eq!(folder_tail(Path::new(r"E:\")), None);
-    assert!(drive_connected(Path::new(r"C:\")));
-    assert!(drive_connected(Path::new("relative")));
-    assert_eq!(
-        drive_connected(Path::new(r"Z:\Games\Scarlett")),
-        Path::new(r"Z:\").exists()
-    );
-}
-
 /// Makes sure a launch profile's program has its compiled replacement shaders: when none of
 /// its places holds them and the profile's ready-made package is offered (launch_profile.rs,
 /// `OFFER_PREBUILT`), downloads that package from the third party hosting it (never from the
 /// launcher), checks its SHA-256 and unpacks only its `shader-replace` folder into the
 /// launcher's folder for the build. The folder found, or why there is none.
-fn ensure_replacements(
+pub(crate) fn ensure_replacements(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -6121,7 +5736,7 @@ fn ensure_replacements(
 /// Why a launch profile's program has no compiled replacement shaders (`ensure_replacements`);
 /// each holds the English reason for the log.
 #[derive(Debug)]
-enum NoReplacements {
+pub(crate) enum NoReplacements {
     /// None was found and none could be taken from a package.
     Missing(String),
     /// The author's package could not be downloaded.
@@ -6149,7 +5764,7 @@ impl NoReplacements {
 
 /// The version a build is: its release's tag when it was installed from one, else the commit
 /// (or tag) it was built from.
-fn installed_version(repo: &str) -> Option<String> {
+pub(crate) fn installed_version(repo: &str) -> Option<String> {
     release::read(&target_dir(repo))
         .filter(|r| r.kind != release::Kind::Repo)
         .map(|r| r.tag)
@@ -6165,7 +5780,10 @@ fn installed_version(repo: &str) -> Option<String> {
 /// author's package's (kept apart, so a sync of the build's own never empties it). The program looks only beside itself and two folders up
 /// (`<install>\target\shader-replace`, shared by every build), so the launcher names the
 /// folder it found in the profile's variable.
-fn replacement_places(repo: &str, profile: &crate::launch_profile::Profile) -> Vec<PathBuf> {
+pub(crate) fn replacement_places(
+    repo: &str,
+    profile: &crate::launch_profile::Profile,
+) -> Vec<PathBuf> {
     let Some((_, folder)) = profile.replacements else {
         return Vec::new();
     };
@@ -6182,7 +5800,7 @@ fn replacement_places(repo: &str, profile: &crate::launch_profile::Profile) -> V
 /// runner): its caches emptied when the version changed, a note when its first run will make
 /// every pipeline, then the start its own launch script makes.
 #[allow(clippy::too_many_arguments)]
-fn profile_command(
+pub(crate) fn profile_command(
     job: &Arc<Mutex<Job>>,
     profile: &crate::launch_profile::Profile,
     l: &Launch,
@@ -6236,7 +5854,7 @@ fn profile_command(
 /// asks the system to run the program about to start on the fast one, when the player has
 /// not chosen for it (platform's `prefer_high_performance_gpu`; #381: started on Intel's
 /// graphics, the game failed). Only a program the launcher installed, in its target folder.
-fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
+pub(crate) fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
     if l.hardware.gpus.len() < 2 || !exe.starts_with(target_dir(&p.repo)) {
         return;
     }
@@ -6250,14 +5868,14 @@ fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
 
 /// The log's line for a warm-up that failed before Play: the reason without its own full
 /// stop, so the sentence ends with one.
-fn warm_up_failed_line(reason: &str) -> String {
+pub(crate) fn warm_up_failed_line(reason: &str) -> String {
     let reason = reason.trim().trim_end_matches('.');
     format!("Warm-up failed: {reason}. Starting the game anyway.")
 }
 
 #[cfg(test)]
 #[test]
-fn a_failed_warm_up_is_logged_with_one_full_stop() {
+pub(crate) fn a_failed_warm_up_is_logged_with_one_full_stop() {
     for reason in [
         "this build offers neither translate --cache nor shaders for shader warm-up",
         "This build offers neither translate --cache nor shaders for shader warm-up.",
@@ -6272,7 +5890,12 @@ fn a_failed_warm_up_is_logged_with_one_full_stop() {
 }
 
 /// Fills the same shader cache as Play, using the commands the installed fork exposes.
-fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(), String> {
+pub(crate) fn warm(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+) -> Result<(), String> {
     place_build_outputs(job, p);
     if let Some(profile) = project_exe(p)
         .ok()
@@ -6360,18 +5983,18 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
 }
 
 /// The mark of the last translation ahead, in the project's cache: the [`shader_stamp`] it was made for.
-const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
+pub(crate) const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
 /// The pipelines runs wrote down (`VICTORY_PIPELINE_BOOK=1`), and the mark of the last `victory warm`
 /// that made them, both in the cache's `pipelines` folder (where `victory warm` keeps its own files).
-const PIPELINE_BOOK: &str = "known-pipelines.bin";
-const PIPELINES_WARMED_MARK: &str = "warmed.txt";
+pub(crate) const PIPELINE_BOOK: &str = "known-pipelines.bin";
+pub(crate) const PIPELINES_WARMED_MARK: &str = "warmed.txt";
 
 /// The preparation KLBF Lab's play.ps1 does before each start, for any build that offers its commands:
 /// the game's shaders translated ahead once per translator (`victory shaders`), then the pipelines earlier
 /// runs wrote down made ahead into the driver's cache (`victory warm`), only when runs wrote down new ones.
 /// Without it the game translates and compiles while it plays: stutter, and on KLBF Lab black screens.
 /// A step that fails or is missing is logged and Play goes on; the player's Stop stops Play.
-fn prepare_ahead(
+pub(crate) fn prepare_ahead(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -6442,7 +6065,7 @@ fn prepare_ahead(
 }
 
 /// Adds the time since `began` to this Play's shader preparation (the benchmark's `shp`).
-fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
+pub(crate) fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
     if let Some(telemetry) = job.lock().unwrap().play.telemetry.as_mut() {
         telemetry.add_shader_prep(began.elapsed().as_secs_f64());
     }
@@ -6450,7 +6073,7 @@ fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
 
 /// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
 /// there); the inner one is the step's own failure.
-fn run_stoppable(
+pub(crate) fn run_stoppable(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     command: &mut Command,
@@ -6461,7 +6084,7 @@ fn run_stoppable(
 /// What the translations ahead depend on, as KLBF Lab's play.ps1 keys them: the build's translator
 /// (`victory shader-fingerprint` where the build has it, else the program's size and time), and the two
 /// switches that change what is translated. `None` when the program cannot be read.
-fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
+pub(crate) fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
     let translator = victory_output(exe, &["shader-fingerprint"])
         .map(|out| out.trim().to_owned())
         .filter(|id| {
@@ -6493,7 +6116,7 @@ fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
 }
 
 /// Whether `victory warm` has work: runs wrote down pipelines (`book`) after the last warm (`mark`).
-fn warm_needed(book: &Path, mark: &Path) -> bool {
+pub(crate) fn warm_needed(book: &Path, mark: &Path) -> bool {
     let modified = |path: &Path| std::fs::metadata(path).and_then(|meta| meta.modified());
     match (modified(book), modified(mark)) {
         (Err(_), _) => false,
@@ -6503,7 +6126,7 @@ fn warm_needed(book: &Path, mark: &Path) -> bool {
 }
 
 /// The output of `exe args`, when it ran and succeeded. No window.
-fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new(exe);
     command.args(args).stdin(Stdio::null());
     crate::runner::adapt(&mut command);
@@ -6517,7 +6140,7 @@ fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 #[test]
-fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
+pub(crate) fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
     let dir = std::env::temp_dir().join(format!("romevi-warm-needed-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (book, mark) = (dir.join(PIPELINE_BOOK), dir.join(PIPELINES_WARMED_MARK));
@@ -6543,155 +6166,11 @@ fn pipelines_are_made_ahead_only_after_runs_wrote_new_ones() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// Every required game file is in `dir`.
-/// The game's program must be a Windows program, which starts with "MZ". A damaged copy, or
-/// another file under the game's name, does not; the game's loader then fails with
-/// "malformed image". Returns the message for the player when it does not. A missing file
-/// is left to the file check.
-fn game_program_problem(dir: &Path) -> Option<String> {
-    let path = dir.join(EXE_NAME);
-    let mut magic = [0u8; 2];
-    let read = std::fs::File::open(&path)
-        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut magic));
-    match read {
-        Ok(()) if &magic == b"MZ" => None,
-        Ok(()) => Some(format!(
-            "The game's program {} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
-            path.display()
-        )),
-        // Listed in the folder but not readable (#320): the build would stop at once with
-        // "reading …game_scarlett_master.exe" and exit code 1. A missing file is left to the
-        // file check.
-        Err(error) if path.is_file() => Some(game_program_unreadable(&path, &error)),
-        Err(_) => None,
-    }
-}
-
-/// The size of the graphics texture database in the retail game (larpcity/larp,
-/// docs/setup-and-quickstart.md).
-const TTDB_GRAPHICS_SIZE: u64 = 34_411_776;
-
-/// What larp's makers found stops it in an incomplete game copy (larpcity/larp,
-/// GPL-3.0-or-later, docs/troubleshooting-and-crashes.md): no `appdata0.rpf` beside the
-/// game's program (a stop within a second, +0x2237178), or a `data\ttdb` folder without
-/// `graphics\ttdb_graphics.ttpf` (a stop entering the world, +0x3e42541). The stop, if any,
-/// and lines for the log: a database of another size, or no `data\ttdb` at all, is only
-/// noted, as another version of the game may differ.
-fn larp_game_folder_problem(dir: &Path) -> (Option<String>, Vec<String>) {
-    let mut notes = Vec::new();
-    if !dir.join(EXE_NAME).is_file() {
-        // The file check names a missing program.
-        return (None, notes);
-    }
-    if !dir.join("appdata0.rpf").is_file() {
-        let renamed = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .find(|name| {
-                let lower = name.to_ascii_lowercase();
-                lower.starts_with("appdata0") && lower.ends_with(".rpf")
-            });
-        let folder = dir.display();
-        return (
-            Some(match renamed {
-                Some(name) => msg!(
-                    "The game folder {folder} has {name} but no appdata0.rpf, so the game would stop within a second. Rename {name} to appdata0.rpf, then press Play."
-                ),
-                None => msg!(
-                    "The game folder {folder} has no appdata0.rpf beside game_scarlett_master.exe, so the game would stop within a second. Choose the folder that holds the game's program together with its .rpf files, or copy appdata0.rpf from your own copy of the game, then press Play."
-                ),
-            }),
-            notes,
-        );
-    }
-    let ttdb = dir.join("data").join("ttdb");
-    let graphics = ttdb.join("graphics").join("ttdb_graphics.ttpf");
-    match std::fs::metadata(&graphics) {
-        Ok(meta) if meta.len() != TTDB_GRAPHICS_SIZE => notes.push(format!(
-            "{} is {} bytes, not the {TTDB_GRAPHICS_SIZE} of the retail game: if the game stops a few seconds after the title screen, copy it again from your own copy.",
-            graphics.display(),
-            meta.len()
-        )),
-        Ok(_) => {}
-        Err(_) if ttdb.is_dir() => {
-            let folder = dir.display();
-            return (
-                Some(msg!(
-                    "The game folder {folder} has data\\ttdb but not data\\ttdb\\graphics\\ttdb_graphics.ttpf, so the game would stop as it enters the world. Copy that file from your own complete copy of the game into the same place, then press Play."
-                )),
-                notes,
-            );
-        }
-        Err(_) => notes.push(format!(
-            "{} was not found: if the game stops a few seconds after the title screen, the game copy is incomplete.",
-            graphics.display()
-        )),
-    }
-    (None, notes)
-}
-
-#[cfg(test)]
-#[test]
-fn an_incomplete_game_copy_is_named_before_larp_starts() {
-    let dir = std::env::temp_dir().join(format!("vil-larp-folder-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    // No program: left to the file check.
-    assert_eq!(larp_game_folder_problem(&dir), (None, vec![]));
-    std::fs::write(dir.join(EXE_NAME), b"MZ").unwrap();
-    // A renamed package is named.
-    std::fs::write(dir.join("appdata0 (1).rpf"), b"x").unwrap();
-    let (stop, _) = larp_game_folder_problem(&dir);
-    assert!(stop.is_some_and(|stop| stop.contains("Rename appdata0 (1).rpf")));
-    std::fs::remove_file(dir.join("appdata0 (1).rpf")).unwrap();
-    let (stop, _) = larp_game_folder_problem(&dir);
-    assert!(stop.is_some_and(|stop| stop.contains("no appdata0.rpf")));
-    std::fs::write(dir.join("appdata0.rpf"), b"x").unwrap();
-    // No ttdb folder at all: only noted.
-    let (stop, notes) = larp_game_folder_problem(&dir);
-    assert_eq!(stop, None);
-    assert_eq!(notes.len(), 1);
-    // A ttdb folder without the graphics database: stopped.
-    std::fs::create_dir_all(dir.join("data/ttdb/graphics")).unwrap();
-    let (stop, _) = larp_game_folder_problem(&dir);
-    assert!(stop.is_some_and(|stop| stop.contains("ttdb_graphics.ttpf")));
-    // Another size: only noted.
-    std::fs::write(dir.join("data/ttdb/graphics/ttdb_graphics.ttpf"), b"short").unwrap();
-    let (stop, notes) = larp_game_folder_problem(&dir);
-    assert_eq!(stop, None);
-    assert!(notes[0].contains("not the 34411776"));
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// What to do when the game's program at `path` is listed but cannot be opened.
-fn game_program_unreadable(path: &Path, error: &std::io::Error) -> String {
-    let path = path.display();
-    msg!(
-        "The game's program {path} is in the game folder but cannot be opened ({error}), so the build cannot start the game. Copy the game files from your own copy into a folder of your own (a game installed by the Xbox app or the Microsoft Store keeps its files closed to other programs), choose that folder in Settings, then press Play."
-    )
-}
-
-fn game_files_ok(dir: &Path) -> bool {
-    missing_game_files(dir).is_empty()
-}
-
-/// The required game files `dir` lacks, for the log: which one is missing says whether the
-/// copy is partial or another kind of package.
-fn missing_game_files(dir: &Path) -> Vec<&'static str> {
-    REQUIRED
-        .iter()
-        .copied()
-        .filter(|name| !dir.join(name).is_file())
-        .collect()
-}
-
 /// Finds the game folder again: in the chosen folder, under it, on another drive under
 /// the same path, else in the home folder and on every drive. Accepts only a folder with
 /// every file. With no folder chosen (#365, #367, #368, #373) the search starts at the home
 /// folder and the drives.
-fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
+pub(crate) fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
     let places = game_search_places(
         &l.game_dir,
         crate::platform::home_folder(),
@@ -6701,7 +6180,7 @@ fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String
 }
 
 /// [`fix_game_files`] searching `places` after the chosen folder.
-fn fix_game_files_in(
+pub(crate) fn fix_game_files_in(
     l: &mut Launch,
     places: &[PathBuf],
     log: &dyn Fn(String),
@@ -6726,43 +6205,8 @@ fn fix_game_files_in(
     Err(game_not_found(&search, places))
 }
 
-/// The log's line on where the search for the game looks.
-fn game_search_start(chosen: &Path, places: &[PathBuf]) -> String {
-    let chosen_text = chosen.display().to_string();
-    match (chosen_text.is_empty(), places.is_empty()) {
-        (true, true) => "No game folder is chosen and there is no drive to search.".to_string(),
-        (true, false) => format!(
-            "No game folder is chosen. Searching for the game files in {}, {GAME_SEARCH_DEPTH} folders down.",
-            listed_places(places)
-        ),
-        (false, true) => format!("Searching for the game files from {chosen_text} onwards."),
-        (false, false) => format!(
-            "Searching for the game files from {chosen_text} onwards, then in {}, {GAME_SEARCH_DEPTH} folders down.",
-            listed_places(places)
-        ),
-    }
-}
-
-/// Why the search found no game folder, and what to do.
-fn game_not_found(search: &GameSearch, places: &[PathBuf]) -> String {
-    if let Some((dir, missing)) = &search.partial {
-        return format!(
-            "The game's program is in {}, but that folder lacks {}. Copy every game file from your own copy into one folder, then choose it with Browse.",
-            dir.display(),
-            missing.join(", ")
-        );
-    }
-    if places.is_empty() {
-        return "There was no drive to search. Choose your game folder with Browse.".to_string();
-    }
-    format!(
-        "No folder with every required game file ({EXE_NAME}, MicrosoftGame.Config and the .rpf archives) was found in {}, {GAME_SEARCH_DEPTH} folders down. Choose your game folder with Browse.",
-        listed_places(places)
-    )
-}
-
 /// Installs the missing build tools with the system's own installer and looks again.
-fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
+pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
     let mut have = tools::detect();
     if have.ready() {
         return Ok(());
@@ -6877,7 +6321,7 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
 /// Adds the missing C++ tools to the Visual Studio install on this PC with its own installer
 /// (Windows asks for permission). A failure is logged and returned as what to do; the
 /// look-again decides.
-fn add_build_tools_parts(
+pub(crate) fn add_build_tools_parts(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     installer: &Path,
@@ -6919,7 +6363,7 @@ fn add_build_tools_parts(
 /// (learn.microsoft.com/visualstudio/install/use-command-line-parameters-to-install-visual-studio,
 /// "Error codes"). 5007 is "Operation was blocked - the computer does not meet the
 /// requirements" (#342).
-fn vs_installer_failure(code: i32) -> String {
+pub(crate) fn vs_installer_failure(code: i32) -> String {
     let reason = match code {
         5007 => msg_str!(
             "it refused the change because this PC does not meet one of its requirements (a restart Windows is still waiting for can cause this). Restart Windows, then press Fix and verify again. If it refuses again, open the Visual Studio Installer and press Modify on your Visual Studio: it shows what is missing."
@@ -6950,7 +6394,7 @@ fn vs_installer_failure(code: i32) -> String {
 }
 
 #[test]
-fn the_visual_studio_installers_codes_say_what_to_do() {
+pub(crate) fn the_visual_studio_installers_codes_say_what_to_do() {
     // #342: "The Visual Studio Installer ended with code 5007." was followed by "winget is
     // not on this PC", which was not why the C++ parts stayed missing.
     let blocked = vs_installer_failure(5007);
@@ -6965,7 +6409,7 @@ fn the_visual_studio_installers_codes_say_what_to_do() {
 /// One winget install. "Already installed" and "restart to finish" are not failures (the
 /// look-again decides); a refused permission prompt or a busy Windows Installer stops with
 /// what to do; anything else refreshes winget's package list and tries once more.
-fn install_with_winget(
+pub(crate) fn install_with_winget(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     what: &str,
@@ -7035,7 +6479,7 @@ fn install_with_winget(
 /// when winget's install left them missing: winget only answers "no newer version" for an
 /// installed Build Tools and never adds the components (#87, #208). Nothing happens without
 /// a Visual Studio install (and off Windows).
-fn add_cpp_tools_to_visual_studio(job: &Arc<Mutex<Job>>, ctx: &Ctx) {
+pub(crate) fn add_cpp_tools_to_visual_studio(job: &Arc<Mutex<Job>>, ctx: &Ctx) {
     if crate::platform::build_tools_installed() {
         return;
     }
@@ -7045,7 +6489,7 @@ fn add_cpp_tools_to_visual_studio(job: &Arc<Mutex<Job>>, ctx: &Ctx) {
 }
 
 /// What to install by hand, on this system.
-fn install_by_hand() -> String {
+pub(crate) fn install_by_hand() -> String {
     #[cfg(windows)]
     {
         "winget (the Windows package manager) is not on this PC. Install them by hand: git-scm.com, rustup.rs and the Visual Studio Build Tools (Desktop development with C++).".into()
@@ -7060,7 +6504,7 @@ fn install_by_hand() -> String {
     }
 }
 
-fn fix_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<String, String> {
+pub(crate) fn fix_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<String, String> {
     install_missing_tools(job, ctx)?;
     let have = tools::detect();
     if have.ready() {
@@ -7080,7 +6524,7 @@ fn fix_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<String, String> {
     }
 }
 
-fn fix_build(
+pub(crate) fn fix_build(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -7130,7 +6574,7 @@ fn fix_build(
 /// removed (0x887A0005). Runs `<program> nv-profile --mb <2048 from 12 GB, else 1024>` through
 /// Windows' administrator prompt, then reads the setting back without it. Windows and NVIDIA
 /// cards only; a build without the subcommand is told apart.
-fn shader_heap_job(
+pub(crate) fn shader_heap_job(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -7211,7 +6655,7 @@ fn shader_heap_job(
 
 /// The opt-in "Clear shader cache": the one fix the player asked for, run through the
 /// same step as Fix and verify (`apply_finding`), so its log and result read the same.
-fn clear_shader_cache_job(
+pub(crate) fn clear_shader_cache_job(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -7234,7 +6678,7 @@ fn clear_shader_cache_job(
 /// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names, a channel's
 /// shared one for a ROME VI build) and checks it. A ROME VI build's package may keep a cache of
 /// its own too (one made before the channel's folder, or by a start by hand): it is cleared too.
-fn clear_shader_cache(p: &Project) -> Result<String, String> {
+pub(crate) fn clear_shader_cache(p: &Project) -> Result<String, String> {
     let root = cache_root();
     let dir = project_cache(&p.repo);
     let mut bytes = crate::shader_cache::clear(&root, &dir)?;
@@ -7253,7 +6697,11 @@ fn clear_shader_cache(p: &Project) -> Result<String, String> {
     ))
 }
 
-fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<String, String> {
+pub(crate) fn fix_cache(
+    p: &Project,
+    job: &Arc<Mutex<Job>>,
+    game_dir: &Path,
+) -> Result<String, String> {
     let dir = run_cache(&p.repo, game_dir);
     if !dir.exists() {
         return Ok("The cache folder was already gone.".into());
@@ -7270,7 +6718,7 @@ fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<Stri
 
 /// Deletes the program images the build keeps in its cache folder (`images\`, #370) and checks
 /// they are gone; the shaders beside them stay. The next Play writes the image again.
-fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String> {
+pub(crate) fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String> {
     let dir = cache.join("images");
     if !dir.exists() {
         return Ok("The cached program image was already gone.".into());
@@ -7287,7 +6735,7 @@ fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String
 
 #[cfg(test)]
 #[test]
-fn the_image_cache_fix_keeps_the_shaders() {
+pub(crate) fn the_image_cache_fix_keeps_the_shaders() {
     let cache = std::env::temp_dir().join(format!("vil-image-cache-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cache);
     std::fs::create_dir_all(cache.join("images")).unwrap();
@@ -7305,7 +6753,7 @@ fn the_image_cache_fix_keeps_the_shaders() {
 }
 
 /// Clears macOS's quarantine flag from the build and checks it is gone.
-fn fix_quarantine(exe: &Path) -> Result<String, String> {
+pub(crate) fn fix_quarantine(exe: &Path) -> Result<String, String> {
     if !crate::platform::is_quarantined(exe) {
         return Ok(format!("{} is no longer in quarantine.", exe.display()));
     }
@@ -7324,7 +6772,7 @@ fn fix_quarantine(exe: &Path) -> Result<String, String> {
 }
 
 /// Sets the execute bit on the build and checks the system sees it.
-fn fix_exec_bit(exe: &Path) -> Result<String, String> {
+pub(crate) fn fix_exec_bit(exe: &Path) -> Result<String, String> {
     #[cfg(unix)]
     {
         crate::platform::make_executable(exe);
@@ -7353,7 +6801,7 @@ fn fix_exec_bit(exe: &Path) -> Result<String, String> {
 }
 
 /// Clears read-only flags and proves both folders can be written.
-fn fix_permissions(p: &Project, game_dir: &Path) -> Result<String, String> {
+pub(crate) fn fix_permissions(p: &Project, game_dir: &Path) -> Result<String, String> {
     let data = project_data(&p.repo);
     let cache = run_cache(&p.repo, game_dir);
     clear_read_only(&data);
@@ -7371,23 +6819,24 @@ fn fix_permissions(p: &Project, game_dir: &Path) -> Result<String, String> {
     ))
 }
 
-fn free_bytes(dir: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     crate::platform::free_bytes(dir)
 }
 
 /// What freeing space removed and what it left: (removed, skipped with the reason).
-type Freed = (Vec<String>, Vec<(String, String)>);
+pub(crate) type Freed = (Vec<String>, Vec<(String, String)>);
 
 /// Folders other apps keep beside the game, never removed as "caches": Vice Mods VI's
 /// `vicemods` (with its journal), mod folders, script and plugin folders.
-const NEVER_FREED: &[&str] = &["vicemods", "mods", "scripts", "plugins", "update", "data"];
+pub(crate) const NEVER_FREED: &[&str] =
+    &["vicemods", "mods", "scripts", "plugins", "update", "data"];
 
 /// Removes the other projects' cache folders under `root`, best effort: a folder whose
 /// game runs (`running`) is left alone, and one that cannot be removed (in use, access
 /// denied) is skipped and the next one tried. Nothing here stops a program. When the
 /// cache folder is the game folder or holds it (a setting pointed there), nothing is
 /// removed: its folders are the game's and other apps' (Vice Mods VI's `vicemods`, `mods`).
-fn free_other_caches(
+pub(crate) fn free_other_caches(
     root: &Path,
     game: Option<&Path>,
     keep: &str,
@@ -7438,14 +6887,14 @@ fn free_other_caches(
 }
 
 /// Whether a program runs from `name`'s install or build folder.
-fn game_running_from(name: &str) -> bool {
+pub(crate) fn game_running_from(name: &str) -> bool {
     let ws = workspace();
     [ws.join("repos").join(name), ws.join("target").join(name)]
         .iter()
         .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
 }
 
-fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, String> {
+pub(crate) fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, String> {
     let ws = workspace();
     let (removed, skipped) = free_other_caches(
         &cache_root(),
@@ -7462,7 +6911,11 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, S
 /// `skipped` were in use, and the install drive has `after` bytes free. It is
 /// joined after the problem's title ("The install drive is nearly full."), so
 /// each answer is a sentence of its own (#423).
-fn disk_fix_outcome(removed: usize, skipped: usize, after: Option<u64>) -> Result<String, String> {
+pub(crate) fn disk_fix_outcome(
+    removed: usize,
+    skipped: usize,
+    after: Option<u64>,
+) -> Result<String, String> {
     let kept = if skipped == 0 {
         String::new()
     } else {
@@ -7488,7 +6941,7 @@ fn disk_fix_outcome(removed: usize, skipped: usize, after: Option<u64>) -> Resul
 }
 
 #[test]
-fn the_disk_fix_answer_reads_as_its_own_sentence() {
+pub(crate) fn the_disk_fix_answer_reads_as_its_own_sentence() {
     const GB: u64 = 1024 * 1024 * 1024;
     let error = disk_fix_outcome(0, 0, Some(3 * GB)).unwrap_err();
     assert!(
@@ -7514,7 +6967,7 @@ fn the_disk_fix_answer_reads_as_its_own_sentence() {
 }
 
 #[test]
-fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
+pub(crate) fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
     let root = std::env::temp_dir().join(format!("romevi-free-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for name in ["mine", "agility", "busy", "playing", "old"] {
@@ -7556,7 +7009,7 @@ fn freeing_space_skips_busy_and_running_caches_and_keeps_going() {
 }
 
 #[test]
-fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
+pub(crate) fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
     let root = std::env::temp_dir().join(format!("romevi-free-game-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for name in ["vicemods", "mods", "scripts", "old"] {
@@ -7587,7 +7040,7 @@ fn freeing_space_never_touches_the_game_folder_or_mod_folders() {
 }
 
 /// Sets `K=V` lines in a switch block, replacing an existing value of the same name.
-fn merge_switches(existing: &str, pairs: &[(String, String)]) -> String {
+pub(crate) fn merge_switches(existing: &str, pairs: &[(String, String)]) -> String {
     let mut lines: Vec<String> = existing
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -7609,7 +7062,7 @@ fn merge_switches(existing: &str, pairs: &[(String, String)]) -> String {
 }
 
 /// Adds a switch the project's own docs recommend, then reads it back from the launch block.
-fn fix_repo_switch(
+pub(crate) fn fix_repo_switch(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &mut Launch,
@@ -7655,7 +7108,7 @@ fn fix_repo_switch(
 }
 
 /// Lowers the settings a crash needs, then checks that the result is below the limits.
-fn fix_graphics(
+pub(crate) fn fix_graphics(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &mut Launch,
@@ -7710,7 +7163,7 @@ fn fix_graphics(
 /// Lower stream budget too. larp's guide for 0x887A0005: "AMD / Low VRAM: Use series-s.cmd,
 /// lower stream_budget, delete Larp\cache" (larpcity/larp, docs/troubleshooting-and-crashes.md,
 /// section 1); its profile takes neither the render scale nor the texture switches (#448).
-fn fix_graphics_device(
+pub(crate) fn fix_graphics_device(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &mut Launch,
@@ -7733,12 +7186,12 @@ fn fix_graphics_device(
 
 /// Whether the device fix turns on larp's Lower stream budget: larp, and a card known to have
 /// less than 11 GB of video memory.
-fn larp_stream_budget_helps(larp: bool, vram_gb: Option<f64>) -> bool {
+pub(crate) fn larp_stream_budget_helps(larp: bool, vram_gb: Option<f64>) -> bool {
     larp && vram_gb.is_some_and(|gb| gb > 0.0 && gb < 11.0)
 }
 
 #[test]
-fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
+pub(crate) fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
     assert!(larp_stream_budget_helps(true, Some(8.0)));
     assert!(larp_stream_budget_helps(true, Some(6.0)));
     assert!(!larp_stream_budget_helps(true, Some(12.0)));
@@ -7764,7 +7217,11 @@ fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
 /// Windows' commit (RAM and page file) ran out: Series S and the memory saver, which ask
 /// Windows for less. The render scale, output and texture fix stay: they are for the card's
 /// memory, which had room. The page file is the player's to change (the finding says how).
-fn fix_commit(job: &Arc<Mutex<Job>>, p: &Project, l: &mut Launch) -> Result<String, String> {
+pub(crate) fn fix_commit(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &mut Launch,
+) -> Result<String, String> {
     let before = l.graphics;
     let mut g = before;
     g.series_s = true;
@@ -7791,7 +7248,7 @@ fn fix_commit(job: &Arc<Mutex<Job>>, p: &Project, l: &mut Launch) -> Result<Stri
 }
 
 #[test]
-fn the_commit_fix_keeps_the_picture_and_lightens_memory() {
+pub(crate) fn the_commit_fix_keeps_the_picture_and_lightens_memory() {
     let job = Arc::new(Mutex::new(Job::default()));
     let mut launch = test_launch(std::env::temp_dir());
     launch.series_s = false;
@@ -7813,7 +7270,7 @@ fn the_commit_fix_keeps_the_picture_and_lightens_memory() {
         .contains("already"));
 }
 
-fn open_driver_page(vendor: Option<&str>) -> Result<String, String> {
+pub(crate) fn open_driver_page(vendor: Option<&str>) -> Result<String, String> {
     let url = match vendor {
         Some("nvidia") => "https://www.nvidia.com/Download/index.aspx",
         Some("amd") => "https://www.amd.com/en/support",
@@ -7824,12 +7281,12 @@ fn open_driver_page(vendor: Option<&str>) -> Result<String, String> {
     Ok(format!("Opened {url}; install what the maker offers."))
 }
 
-fn open_url(url: &str) -> Result<(), String> {
+pub(crate) fn open_url(url: &str) -> Result<(), String> {
     crate::platform::open_url(url)
 }
 
 /// Runs one finding's fix with every check logged. `Ok(None)` is a finding with no automatic fix.
-fn apply_finding(
+pub(crate) fn apply_finding(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -7900,7 +7357,7 @@ fn apply_finding(
 }
 
 /// Checks `p` for every known problem, runs each fix that `all` allows and checks the result.
-fn run_fixes(
+pub(crate) fn run_fixes(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -7988,7 +7445,7 @@ fn run_fixes(
 }
 
 /// Full Fix and verify: rebuild first if the program is gone, then every other fix.
-fn fix_known_problems(
+pub(crate) fn fix_known_problems(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -8010,7 +7467,7 @@ fn fix_known_problems(
 /// code: the one that applies the F1 menu's `victory-settings.txt` at every start and restarts the
 /// game for it. Told from the program itself, so a build from git, a ZIP or one beside the game
 /// is played the same way.
-fn has_native_play(help: &str) -> bool {
+pub(crate) fn has_native_play(help: &str) -> bool {
     [
         "--series-s",
         "--res",
@@ -8024,7 +7481,10 @@ fn has_native_play(help: &str) -> bool {
 
 /// The `victory play` arguments for this start, and notes for the log. Err: a launch argument
 /// `play` does not take, so the start goes through `run`, where the F1 menu's choices do not apply.
-fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String>), String> {
+pub(crate) fn native_nvidia_args(
+    l: &Launch,
+    help: &str,
+) -> Result<(Vec<String>, Vec<String>), String> {
     let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
     let mut notes = Vec::new();
     let mut given: Vec<String> = Vec::new();
@@ -8096,7 +7556,7 @@ fn native_nvidia_args(l: &Launch, help: &str) -> Result<(Vec<String>, Vec<String
 
 /// The file the F1 menu of `victory play` saves its choices in: `victory-settings.txt` in
 /// `VICTORY_HOME`, else in `%LOCALAPPDATA%\victory` (the runtime's own home).
-fn victory_menu_file() -> Option<PathBuf> {
+pub(crate) fn victory_menu_file() -> Option<PathBuf> {
     // Tests never read the player's own file.
     if cfg!(test) {
         return None;
@@ -8112,14 +7572,14 @@ fn victory_menu_file() -> Option<PathBuf> {
 
 /// Drops from `switches` every one the F1 menu's file (`menu`) holds, with a value or
 /// empty (empty: the player turned it off there).
-fn without_f1_saved(switches: &mut std::collections::BTreeMap<&str, &str>, menu: &str) {
+pub(crate) fn without_f1_saved(switches: &mut std::collections::BTreeMap<&str, &str>, menu: &str) {
     for (name, _) in f1_menu_switches(menu) {
         switches.remove(name.as_str());
     }
 }
 
 #[test]
-fn switches_saved_in_f1_are_left_to_the_menu() {
+pub(crate) fn switches_saved_in_f1_are_left_to_the_menu() {
     let mut switches: std::collections::BTreeMap<&str, &str> = [
         ("VICTORY_RELAY", "2"),
         ("VICTORY_AMBIENT_SPECULAR", "1"),
@@ -8149,7 +7609,7 @@ not a switch
 /// build's own rule) or one that is not known.
 /// The main screen, for [`native_size_for_screen`]; none in tests, which never depend on the
 /// screen of the machine they run on.
-fn screen_for_native_size() -> Option<(u32, u32)> {
+pub(crate) fn screen_for_native_size() -> Option<(u32, u32)> {
     if cfg!(test) {
         None
     } else {
@@ -8157,7 +7617,7 @@ fn screen_for_native_size() -> Option<(u32, u32)> {
     }
 }
 
-fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
+pub(crate) fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
     let (w, h) = screen?;
     if w == 0 || h == 0 {
         return None;
@@ -8167,7 +7627,7 @@ fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
 }
 
 #[test]
-fn a_screen_that_is_not_16_9_gets_the_old_picture_size() {
+pub(crate) fn a_screen_that_is_not_16_9_gets_the_old_picture_size() {
     for screen in [(2560, 1440), (1920, 1080), (3840, 2160), (1366, 768)] {
         assert_eq!(native_size_for_screen(Some(screen)), None, "{screen:?}");
     }
@@ -8199,7 +7659,9 @@ fn a_screen_that_is_not_16_9_gets_the_old_picture_size() {
 ///   Also no title buffers on the card (`VICTORY_CARD_WINDOWS_MB=0`, from 9% of the card's
 ///   budget, about 630 MiB on an 8 GB card): 8 GB testers saw fewer stalls and distant
 ///   buildings drawn again once the card was full.
-fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'static str)] {
+pub(crate) fn native_memory_switches(
+    memory: MemorySaver,
+) -> &'static [(&'static str, &'static str)] {
     match memory {
         MemorySaver::Normal => &[],
         MemorySaver::Light => &[("VICTORY_PIPELINE_WORKERS", "2")],
@@ -8213,7 +7675,7 @@ fn native_memory_switches(memory: MemorySaver) -> &'static [(&'static str, &'sta
 }
 
 #[test]
-fn memory_saver_on_native_play_sends_switches_the_build_reads() {
+pub(crate) fn memory_saver_on_native_play_sends_switches_the_build_reads() {
     let root = std::env::temp_dir().join(format!("romevi-nvidia-memory-{}", std::process::id()));
     let mut launch = test_launch(root.clone());
     let set = |launch: &Launch| -> Vec<String> {
@@ -8253,7 +7715,7 @@ fn memory_saver_on_native_play_sends_switches_the_build_reads() {
 
 /// Whether a start of `exe` with `l` goes through the build's own `victory play`, as [`play`]
 /// decides it: the build offers it, and `play` takes this start's launch arguments.
-fn starts_native(exe: &Path, l: &Launch) -> bool {
+pub(crate) fn starts_native(exe: &Path, l: &Launch) -> bool {
     victory_help(exe, "play")
         .filter(|help| has_native_play(help))
         .is_some_and(|help| native_nvidia_args(l, &help).is_ok())
@@ -8262,7 +7724,7 @@ fn starts_native(exe: &Path, l: &Launch) -> bool {
 /// What Fix and verify's commit fix (Series S and the memory saver) reaches when [`play`] starts
 /// `p`, so the advice after a crash names only that (#444): another build was told about
 /// VIctory-NVIDIA.
-fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
+pub(crate) fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
     if p.runs_standalone() {
         match standalone_start(p, l) {
             // Started bare: neither the console nor the switches are given.
@@ -8290,7 +7752,7 @@ fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
 
 /// [`commit_fix_reach`] for a program started with VIctory's `run` or `play`, or a launch
 /// profile's (`profile`). `native`: whether it goes through VIctory-NVIDIA's own `play`.
-fn commit_fix_for(
+pub(crate) fn commit_fix_for(
     repo: &str,
     exe: &Path,
     profile: bool,
@@ -8317,7 +7779,7 @@ fn commit_fix_for(
 }
 
 #[test]
-fn the_commit_fix_is_told_per_runtime() {
+pub(crate) fn the_commit_fix_is_told_per_runtime() {
     use diagnose::CommitFix;
     let reach = |repo: &str, exe: &str, profile: bool, native: bool| {
         commit_fix_for(repo, Path::new(exe), profile, || native)
@@ -8347,7 +7809,7 @@ fn the_commit_fix_is_told_per_runtime() {
 /// The switches a start sends, as the checks read them: the player's and the fixes' lines,
 /// and, on a start through `victory play` (`native`), the memory saver's that only that start
 /// sends, so advice already in effect is not offered and advice that is not still is.
-fn check_switches(l: &Launch, native: bool) -> String {
+pub(crate) fn check_switches(l: &Launch, native: bool) -> String {
     let mut text = l.extra.clone();
     if native {
         for (key, value) in native_memory_switches(l.graphics.memory) {
@@ -8358,7 +7820,7 @@ fn check_switches(l: &Launch, native: bool) -> String {
 }
 
 #[test]
-fn advice_the_memory_saver_already_sends_is_not_offered() {
+pub(crate) fn advice_the_memory_saver_already_sends_is_not_offered() {
     let mut launch = test_launch(std::env::temp_dir());
     launch.graphics.memory = MemorySaver::Light;
     let manifest = crate::known_problems::shipped().unwrap();
@@ -8387,7 +7849,7 @@ fn advice_the_memory_saver_already_sends_is_not_offered() {
 }
 
 #[test]
-fn the_players_value_wins_over_the_memory_saver_also_when_it_is_the_presets() {
+pub(crate) fn the_players_value_wins_over_the_memory_saver_also_when_it_is_the_presets() {
     let root = std::env::temp_dir().join(format!("romevi-nvidia-preset-{}", std::process::id()));
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(
@@ -8421,7 +7883,7 @@ VICTORY_PIPELINE_WORKERS = '4'
 
 /// The Streamline folder a build's own `play` is given: its `nvidia-sdk` copy, else the player's
 /// checked download in `fetched`.
-fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathBuf> {
+pub(crate) fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathBuf> {
     let own = root.join("nvidia-sdk/Streamline/bin/x64");
     if own.join("sl.interposer.dll").is_file() {
         return Some(own);
@@ -8433,7 +7895,7 @@ fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathBuf> {
 }
 
 #[test]
-fn an_auto_dlss_preset_is_sent_as_the_default_model() {
+pub(crate) fn an_auto_dlss_preset_is_sent_as_the_default_model() {
     // #195: miranda refuses VICTORY_DLSS_PRESET=auto ("not one of default, e, f, j, k, l, m").
     let root = std::env::temp_dir().join(format!("romevi-dlss-preset-{}", std::process::id()));
     let mut launch = test_launch(root.clone());
@@ -8468,7 +7930,7 @@ fn an_auto_dlss_preset_is_sent_as_the_default_model() {
 }
 
 #[test]
-fn a_cache_inside_the_game_folder_is_not_given_to_the_build() {
+pub(crate) fn a_cache_inside_the_game_folder_is_not_given_to_the_build() {
     // #244: the workspace inside the game folder; the build refuses such a cache.
     let inside = project_cache("owner/test");
     let game = inside.parent().unwrap().parent().unwrap().to_path_buf();
@@ -8482,7 +7944,7 @@ fn a_cache_inside_the_game_folder_is_not_given_to_the_build() {
 }
 
 #[test]
-fn native_play_is_given_the_players_nvidia_files_when_the_build_has_none() {
+pub(crate) fn native_play_is_given_the_players_nvidia_files_when_the_build_has_none() {
     let root = std::env::temp_dir().join(format!("romevi-native-sl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let build = root.join("build");
@@ -8513,7 +7975,7 @@ fn native_play_is_given_the_players_nvidia_files_when_the_build_has_none() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn native_nvidia_command(
+pub(crate) fn native_nvidia_command(
     exe: &Path,
     root: &Path,
     p: &Project,
@@ -8611,7 +8073,7 @@ fn native_nvidia_command(
 }
 
 #[test]
-fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
+pub(crate) fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
     let root = std::env::temp_dir().join(format!("romevi-nvidia-play-{}", std::process::id()));
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     let script = root.join("scripts/play-foxhound.ps1");
@@ -8668,7 +8130,7 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
 
 /// The program of a project that is not started the VIctory way: its archive's program, else
 /// the one its Rust build made.
-fn standalone_program(p: &Project) -> Result<PathBuf, String> {
+pub(crate) fn standalone_program(p: &Project) -> Result<PathBuf, String> {
     if let Some(exe) = p.archive_program() {
         return Ok(exe);
     }
@@ -8680,7 +8142,7 @@ fn standalone_program(p: &Project) -> Result<PathBuf, String> {
 
 /// The harness run's watch, once the job reached the game's own start ("Playing"): the fixes,
 /// shader steps and warm-up before it are not what the scenario judges.
-fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
+pub(crate) fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
     j.dev
         .harness
         .clone()
@@ -8690,7 +8152,7 @@ fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
 /// Developer mode's test harness (harness.rs): one start the way Run in console does it, with the
 /// scenario's switches and arguments, watched by it. The verdict stays with the job; the end of
 /// [`App::start`] writes it, scrubbed. Ok only when it passed.
-fn harness_run(
+pub(crate) fn harness_run(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -8755,7 +8217,7 @@ fn harness_run(
 }
 
 /// Writes the job's harness verdict to `logs/harness/` and names the file in the log.
-fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String]) {
+pub(crate) fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String]) {
     let mut j = job.lock().unwrap();
     let Some((verdict, file)) = j.dev.harness_verdict.as_mut() else {
         return;
@@ -8773,7 +8235,7 @@ fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String])
 
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
 /// and the `run` command of another program, when it has one.
-fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
+pub(crate) fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
     standalone_start_with(p, &l.program_args)
 }
 
@@ -8781,7 +8243,7 @@ fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCl
 /// that is started the VIctory way, with the launcher's saves (a renamed fork, or a program
 /// with VIctory's `run` command, such as larp; #413). `program_args` are the player's own
 /// arguments for the program.
-fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
+pub(crate) fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
     if !p.runs_standalone() {
         return true;
     }
@@ -8789,7 +8251,7 @@ fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
     fork || cli == Some(start_fixes::RunCli::Victory)
 }
 
-fn standalone_start_with(
+pub(crate) fn standalone_start_with(
     p: &Project,
     program_args: &[String],
 ) -> (bool, Option<start_fixes::RunCli>) {
@@ -8817,17 +8279,17 @@ fn standalone_start_with(
 /// A standalone program that starts without the game folder: not a fork, and no `run`
 /// command that is given the game (#285, #292: vesper was started with a game program that
 /// the skipped game-files check would have found missing).
-fn runs_without_game(p: &Project, l: &Launch) -> bool {
+pub(crate) fn runs_without_game(p: &Project, l: &Launch) -> bool {
     p.runs_standalone() && standalone_start(p, l) == (false, None)
 }
 
 /// The framework's switch for strict handle checks in the sandbox that draws server pages
 /// (Settings › Shaders and launch). `1` keeps them, as the sandbox has them; `0` turns them off,
 /// for graphics drivers that crash the page host with them (some of NVIDIA's).
-const PAGES_STRICT_HANDLES: &str = "ROMEVI_PAGES_STRICT_HANDLES";
+pub(crate) const PAGES_STRICT_HANDLES: &str = "ROMEVI_PAGES_STRICT_HANDLES";
 
 /// [`PAGES_STRICT_HANDLES`]'s value for the player's choice.
-fn pages_strict_handles_value(on: bool) -> &'static str {
+pub(crate) fn pages_strict_handles_value(on: bool) -> &'static str {
     if on {
         "1"
     } else {
@@ -8837,7 +8299,7 @@ fn pages_strict_handles_value(on: bool) -> &'static str {
 
 #[cfg(test)]
 #[test]
-fn pages_strict_handles_stay_on_unless_turned_off() {
+pub(crate) fn pages_strict_handles_stay_on_unless_turned_off() {
     assert!(!Saved::default().pages_strict_handles_off);
     assert_eq!(pages_strict_handles_value(true), "1");
     assert_eq!(pages_strict_handles_value(false), "0");
@@ -8852,7 +8314,7 @@ fn pages_strict_handles_stay_on_unless_turned_off() {
 /// the game client's `prepare-shaders` with the same folders and launch options as a start),
 /// and their pipelines too when the build says so. The game must not run (same cache). The outer
 /// error is the player's Stop; the inner one the preparation's own failure.
-fn prepare_channel_shaders(
+pub(crate) fn prepare_channel_shaders(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -8926,7 +8388,7 @@ fn prepare_channel_shaders(
 }
 
 /// The variable that names a channel build's shader cache to its package's `launch.ps1`.
-const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
+pub(crate) const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
 
 /// The shader and pipeline cache a channel build's package is given, where its features.json
 /// says it takes one (`cache_from_launcher`): the launcher's folder for the channel
@@ -8935,7 +8397,7 @@ const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
 /// channel installs, so an update keeps its pipelines (the runtime keys what it keeps, and
 /// makes again what a new version cannot use). The first time, the cache the installed package
 /// kept itself is moved there. None for a package that keeps its own (`<package>\cache`).
-fn channel_cache(
+pub(crate) fn channel_cache(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
@@ -8956,7 +8418,7 @@ fn channel_cache(
 /// or empty, so none of its shaders and pipelines are lost: a rename on the same drive, else a
 /// copy and a delete. A shared folder that already holds something is kept as it is, and so is
 /// the package's (an update removes it with the package). Whether it moved.
-fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String)) -> bool {
+pub(crate) fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String)) -> bool {
     let holds = |dir: &Path| std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
     if !holds(own) || holds(shared) {
         return false;
@@ -8985,7 +8447,7 @@ fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String)) -> bool 
 
 #[cfg(test)]
 #[test]
-fn a_packages_own_cache_moves_to_its_channels_once() {
+pub(crate) fn a_packages_own_cache_moves_to_its_channels_once() {
     let root = std::env::temp_dir().join(format!("rv-channel-cache-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (own, shared) = (
@@ -9034,7 +8496,7 @@ pub(crate) fn client_runtimes_cache() -> PathBuf {
 /// Repairs a ROME VI build's runtimes from their publishers (client_runtimes.rs): every required
 /// one, or the component `name` (an optional one is installed so). The game must not run (its
 /// files are in use).
-fn runtimes_job(
+pub(crate) fn runtimes_job(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -9084,7 +8546,7 @@ fn runtimes_job(
 /// options, settings, keys and shader cache, started as the plain game (`launch.ps1
 /// -SinglePlayer`: no framework, no server, no online mode, the game's own saves), with a link
 /// that is the launcher's session alone.
-fn play_channel(
+pub(crate) fn play_channel(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -9270,7 +8732,7 @@ fn play_channel(
 /// runs: each new line goes to the job's log (for Fix and the problem report) and, during a
 /// Play, to its session (frame-rate readings, play_stats.rs) and telemetry, as a line of the
 /// program's own output does (`run_with_output`).
-struct PlayLogFollower {
+pub(crate) struct PlayLogFollower {
     done: Arc<std::sync::atomic::AtomicBool>,
     thread: std::thread::JoinHandle<()>,
 }
@@ -9330,7 +8792,7 @@ impl PlayLogFollower {
 /// The lines added to a file since it was last read. A file written anew (shorter than what was
 /// read of it) is read from its start.
 #[derive(Default)]
-struct LogTail {
+pub(crate) struct LogTail {
     at: u64,
     /// The start of a line not ended yet.
     partial: Vec<u8>,
@@ -9377,7 +8839,7 @@ impl LogTail {
 
 #[cfg(test)]
 #[test]
-fn a_followed_log_gives_each_line_once_and_starts_over_when_written_anew() {
+pub(crate) fn a_followed_log_gives_each_line_once_and_starts_over_when_written_anew() {
     let dir = std::env::temp_dir().join(format!("vil-log-tail-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -9408,7 +8870,7 @@ fn a_followed_log_gives_each_line_once_and_starts_over_when_written_anew() {
 
 #[cfg(test)]
 #[test]
-fn a_channel_builds_game_settings_are_in_its_package() {
+pub(crate) fn a_channel_builds_game_settings_are_in_its_package() {
     // A channel build as installed: target\<slug>\from-release\app, the game's settings
     // in preferences\ (launch.ps1's ROMEVI_PREFERENCES_DIR), written by VODKA.
     let root = std::env::temp_dir().join(format!("vil-channel-pkg-{}", std::process::id()));
@@ -9446,7 +8908,7 @@ fn a_channel_builds_game_settings_are_in_its_package() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-fn play(
+pub(crate) fn play(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
@@ -9769,7 +9231,7 @@ fn play(
 /// `vicemods://play` with the build and the preset. The app switches to the preset, puts its
 /// mods in place and starts the build through its loader. The launcher then finds the game by
 /// its program and follows it as its own: the in-game bar, the quit keys, Stop, the update lock.
-fn play_through_vice_mods(
+pub(crate) fn play_through_vice_mods(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     exe: &Path,
@@ -9846,7 +9308,7 @@ fn play_through_vice_mods(
 /// Copies the saves Vice Mods VI's larp loader keeps in the build's own folder
 /// (`<program folder>\data`, until the loader takes the launcher profile) into the build's save
 /// backups, where Restore offers them. Nothing for other builds or a folder with no save.
-fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
+pub(crate) fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
     let Ok(exe) = project_exe(p) else {
         return;
     };
@@ -9873,7 +9335,7 @@ fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
 
 /// Puts the build's launcher profile back beside its program after an install or update
 /// replaced the folder (the copy kept at the last modded Play). Nothing when there is none.
-fn restore_launcher_profile(p: &Project) {
+pub(crate) fn restore_launcher_profile(p: &Project) {
     let kept = project_state(&p.repo).join(crate::vicemods_bridge::PROFILE_FILE);
     if let (true, Ok(exe)) = (kept.is_file(), project_exe(p)) {
         if let Some(dir) = crate::vicemods_bridge::profile_root(&exe) {
@@ -9887,7 +9349,7 @@ fn restore_launcher_profile(p: &Project) {
 /// launcher and the player already set, the discrete card on a laptop with two, and
 /// Microsoft's d3dcompiler_47.dll beside the program when the settings load only that copy.
 /// Nothing for any other program or system.
-fn prepare_linux_runner(
+pub(crate) fn prepare_linux_runner(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
@@ -9972,11 +9434,17 @@ fn prepare_linux_runner(
 }
 
 /// Said in the Play log the first time a Windows build starts through Proton or Wine.
-const FIRST_RUNNER_START: &str = msg_str!("First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.");
+pub(crate) const FIRST_RUNNER_START: &str = msg_str!("First start through Proton: the shaders are translated while the game loads, so this launch can take several minutes. Later launches reuse them.");
 
 /// The in-game bar over the game just started (ingame_bar.rs), when the player turned it on.
 /// `started`: when Play started it, kept across the F1 menu's restarts.
-fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, started: u64) {
+pub(crate) fn follow_with_bar(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    on: bool,
+    pid: u32,
+    started: u64,
+) {
     if !on {
         return;
     }
@@ -9990,7 +9458,11 @@ fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, start
 
 /// The quit hotkey (quit_hotkey.rs) for the game just started: pressed in its window, it
 /// closes the game as Stop does. Watched until the game ends or an F1 restart starts another.
-fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, pid: u32) {
+pub(crate) fn follow_quit_hotkey(
+    job: &Arc<Mutex<Job>>,
+    keys: crate::quit_hotkey::Setting,
+    pid: u32,
+) {
     crate::quit_hotkey::set_current(keys);
     let (running, log, stop) = (job.clone(), job.clone(), job.clone());
     crate::quit_hotkey::follow(
@@ -10014,7 +9486,7 @@ fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, 
 
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player
 /// turned it on (pad_bridge.rs), every Play, so a project's update cannot lose it.
-fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
+pub(crate) fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
     if let Some(line) = crate::pad_bridge::prepare(exe, &workspace()) {
         job.lock().unwrap().state.log.push(line);
     }
@@ -10023,7 +9495,7 @@ fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
 /// After the game stopped badly, names the known problems in its output and keeps those
 /// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
 /// that can be repaired runs before the next Play.
-fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: &str) {
+pub(crate) fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: &str) {
     let mut j = job.lock().unwrap();
     let mut lines = known_problem_lines(&j);
     // How the game ended, as its exit code can be the only sign of the cause: a game that
@@ -10059,7 +9531,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
 /// The log's line for a known problem found after the game stopped. Only a quick fix is
 /// "repaired automatically before the next Play": a heavy one (the driver page) is left out of
 /// the fixes Play runs, so only Fix and verify does it (#448).
-fn found_in_output_line(finding: &diagnose::Finding) -> String {
+pub(crate) fn found_in_output_line(finding: &diagnose::Finding) -> String {
     let action = match (finding.fix, finding.heavy) {
         (Some(_), false) => " It is repaired automatically before the next Play.",
         (Some(_), true) => " Fix and verify does this; Play does not.",
@@ -10072,7 +9544,7 @@ fn found_in_output_line(finding: &diagnose::Finding) -> String {
 }
 
 #[test]
-fn only_a_quick_fix_is_repaired_before_the_next_play() {
+pub(crate) fn only_a_quick_fix_is_repaired_before_the_next_play() {
     // #448: larp's lost device; telemetry said "fixes none", and the driver page, a heavy fix
     // that Play never runs, was said to be repaired automatically.
     let lines = [
@@ -10117,7 +9589,7 @@ fn only_a_quick_fix_is_repaired_before_the_next_play() {
 /// out of the last lines still decides the advice and the fix, as it does the session's
 /// telemetry (#328: Windows' commit ran short long before the end, and only the card's
 /// memory fix was offered).
-fn known_problem_lines(j: &Job) -> Vec<String> {
+pub(crate) fn known_problem_lines(j: &Job) -> Vec<String> {
     let tail: Vec<String> = j.state.log.iter().rev().take(400).rev().cloned().collect();
     let mut lines: Vec<String> = j
         .play
@@ -10138,7 +9610,7 @@ fn known_problem_lines(j: &Job) -> Vec<String> {
 
 #[cfg(test)]
 #[test]
-fn the_whole_sessions_known_problems_decide_the_advice() {
+pub(crate) fn the_whole_sessions_known_problems_decide_the_advice() {
     // #328: Windows' commit ran short early; the end shows only a refusal and the lost device.
     let early = "WARN victory_gpu::memguard: allocation found 112 MB left to commit (RAM and page file) size=268435456".to_string();
     let mut job = Job {
@@ -10175,7 +9647,7 @@ fn the_whole_sessions_known_problems_decide_the_advice() {
 }
 
 /// Runs `c`, its output lines into the job's log.
-fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> {
+pub(crate) fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> {
     run_with(job, ctx, c, |_| {})
 }
 
@@ -10183,7 +9655,7 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> 
 /// Cargo.lock its maker left behind Cargo.toml (#352: it still named the project's previous
 /// version) makes `--locked` refuse before anything is built; the build then runs once more
 /// without it, as for a project with no Cargo.lock, and Cargo brings the lock up to date.
-fn build_locked(
+pub(crate) fn build_locked(
     job: &Arc<Mutex<Job>>,
     has_lockfile: bool,
     mut build: impl FnMut(bool) -> Result<(), String>,
@@ -10208,14 +9680,14 @@ fn build_locked(
 }
 
 /// Whether Cargo refused a build because `--locked` met a Cargo.lock it would have to change.
-fn stale_lockfile(lines: &[String]) -> bool {
+pub(crate) fn stale_lockfile(lines: &[String]) -> bool {
     lines
         .iter()
         .any(|line| line.contains("because --locked was passed to prevent this"))
 }
 
 /// [`run`], and the lines it added to the job's log (for reading why it failed).
-fn run_logged(
+pub(crate) fn run_logged(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     c: &mut Command,
@@ -10230,12 +9702,12 @@ fn run_logged(
 }
 
 /// How long a download waits before each new try after a passing network error.
-const DOWNLOAD_RETRY_WAITS: [u64; 2] = [3, 10];
+pub(crate) const DOWNLOAD_RETRY_WAITS: [u64; 2] = [3, 10];
 
 /// Runs the git download `make` builds, again after a pause (3 s, then 10 s) when it failed
 /// on a passing network error: a busy server's 502/504, a reset connection (#191, #224).
 /// `before_retry` clears what the failed try left. Other failures stop at once.
-fn run_download(
+pub(crate) fn run_download(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     make: impl Fn() -> Command,
@@ -10245,7 +9717,7 @@ fn run_download(
 }
 
 /// [`run_download`] with its pauses (seconds) given: one more try than pauses.
-fn run_download_with(
+pub(crate) fn run_download_with(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     make: impl Fn() -> Command,
@@ -10297,7 +9769,7 @@ fn run_download_with(
 /// The player's answer to a download whose repository is gone (#282), in place of git's
 /// exit code. A takedown also marks the job's project taken down for this session, so the
 /// list shows it as such and Install is not offered again.
-fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
+pub(crate) fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
     match tools::repository_gone(lines) {
         Some(tools::RepoGone::TakenDown) => {
             let mut j = job.lock().unwrap();
@@ -10312,7 +9784,7 @@ fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
 }
 
 /// [`run`], telling `spawned` the process id once it started.
-fn run_with(
+pub(crate) fn run_with(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     c: &mut Command,
@@ -10322,7 +9794,7 @@ fn run_with(
 }
 
 /// The SHA-256 of an imported ZIP, recorded at import: the build's identity (session_record.rs).
-fn archive_hash_file(repo: &str) -> PathBuf {
+pub(crate) fn archive_hash_file(repo: &str) -> PathBuf {
     target_dir(repo).join("archive-sha256.txt")
 }
 
@@ -10332,14 +9804,14 @@ pub(crate) fn build_version_file(repo: &str) -> PathBuf {
     target_dir(repo).join("build-version.txt")
 }
 
-fn build_version(p: &Project) -> Option<String> {
+pub(crate) fn build_version(p: &Project) -> Option<String> {
     let text = std::fs::read_to_string(build_version_file(&p.repo)).ok()?;
     let version = text.trim();
     (!version.is_empty() && version.len() <= 64).then(|| version.to_owned())
 }
 
 /// The build `p` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
-fn build_identity(p: &Project) -> Option<String> {
+pub(crate) fn build_identity(p: &Project) -> Option<String> {
     let built = std::fs::read_to_string(built_file(&p.repo)).ok();
     let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
     crate::session_record::build_id(built.as_deref(), archive.as_deref())
@@ -10359,7 +9831,7 @@ pub(crate) fn recorded_preset(presets: &[LaunchPreset], name: &str) -> String {
     }
 }
 
-fn memory_saver_name(memory: MemorySaver) -> &'static str {
+pub(crate) fn memory_saver_name(memory: MemorySaver) -> &'static str {
     match memory {
         MemorySaver::Normal => "normal",
         MemorySaver::Light => "light",
@@ -10368,7 +9840,9 @@ fn memory_saver_name(memory: MemorySaver) -> &'static str {
 }
 
 /// The PC part of a session record, from what the launcher detected.
-fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_record::SessionRecord {
+pub(crate) fn record_pc(
+    system: Option<&crate::system::SystemInfo>,
+) -> crate::session_record::SessionRecord {
     use crate::system::Vendor;
     let gpu = system.and_then(|s| crate::system::main_gpu(&s.gpus));
     crate::session_record::SessionRecord {
@@ -10386,7 +9860,7 @@ fn record_pc(system: Option<&crate::system::SystemInfo>) -> crate::session_recor
 
 /// Ends the Play's session, if the game started: its record is kept with the project's last
 /// ones, and returned.
-fn finish_session(
+pub(crate) fn finish_session(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
@@ -10450,7 +9924,11 @@ fn finish_session(
 /// A channel build's launch configuration, from its settings file (larp_settings.rs) and the
 /// console it started as: frame generation, and the upscaler with its mode where the file names
 /// them (`default` is the runtime's choice, which is not known here).
-fn channel_cfg(cfg: &mut crate::session_record::LaunchCfg, settings: Option<&str>, series_s: bool) {
+pub(crate) fn channel_cfg(
+    cfg: &mut crate::session_record::LaunchCfg,
+    settings: Option<&str>,
+    series_s: bool,
+) {
     cfg.ss = Some(series_s);
     let Some(text) = settings else {
         return;
@@ -10480,7 +9958,7 @@ fn channel_cfg(cfg: &mut crate::session_record::LaunchCfg, settings: Option<&str
 
 #[cfg(test)]
 #[test]
-fn a_channel_session_names_its_frame_generation_and_upscaler() {
+pub(crate) fn a_channel_session_names_its_frame_generation_and_upscaler() {
     let mut cfg = crate::session_record::LaunchCfg::default();
     channel_cfg(&mut cfg, None, true);
     assert_eq!(
@@ -10505,7 +9983,7 @@ fn a_channel_session_names_its_frame_generation_and_upscaler() {
 /// A finished session: kept on this PC with every other (bench.rs `keep`), and for a channel
 /// build, sent to the portal's benchmark when the player shares sessions and is signed in. The
 /// sending runs apart, so the job ends at once.
-fn keep_and_share(
+pub(crate) fn keep_and_share(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     record: crate::session_record::SessionRecord,
@@ -10539,7 +10017,7 @@ fn keep_and_share(
     });
 }
 
-fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
+pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     let mut job = job.lock().unwrap();
     crate::job::process::started(&mut *job, pid);
     // One Play is one session: a start after the F1 menu's restart adds to it.
@@ -10553,7 +10031,7 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
 }
 
 /// A developer run: the exact command (after the runner's wrap) as a script, and a live log.
-fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
+pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
     let dev_run = {
         let j = job.lock().unwrap();
         j.dev
@@ -10587,7 +10065,7 @@ fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
 
 /// A test harness run: the game's start is watched, and stopped when its scenario says. The
 /// flag ends the watch.
-fn watch_harness(
+pub(crate) fn watch_harness(
     job: &Arc<Mutex<Job>>,
     live: Arc<crate::harness::Live>,
     pid: u32,
@@ -10625,7 +10103,7 @@ fn watch_harness(
 /// Runs `c` as the job's program (job/process.rs: spawn, read, wait), with what the areas add:
 /// a Mac runner, a developer run's files, git's lock note, a test harness, the Play's session,
 /// and the Windows-only hint of a failed build.
-fn run_with_output(
+pub(crate) fn run_with_output(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     c: &mut Command,
@@ -10730,7 +10208,7 @@ fn run_with_output(
 
 /// Starts `c`'s program as administrator, after Windows asks the player (it refused a plain
 /// start with "requires elevation"), and waits for it. Its output does not reach the log.
-fn run_elevated(
+pub(crate) fn run_elevated(
     job: &Arc<Mutex<Job>>,
     c: &Command,
     spawned: impl FnOnce(u32),
@@ -10764,17 +10242,17 @@ fn run_elevated(
 }
 /// Why a VIctory project, or another one whose code needs Windows' own libraries, cannot be
 /// built on a Mac: the games are Windows-only.
-const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
+pub(crate) const WINDOWS_ONLY_PROJECT: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on this system. VIctory games are Windows-only: build and play them on Windows.");
 
 /// On Linux, where VIctory builds are built for Windows and played through Proton: another
 /// project whose code needs Windows' own libraries.
-const WINDOWS_ONLY_ON_LINUX: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.");
+pub(crate) const WINDOWS_ONLY_ON_LINUX: &str = msg_str!("This project's code uses Windows-only libraries (windows_sys), so it cannot be built on Linux. The launcher builds VIctory projects for Windows and plays them through Proton, but this one is not a VIctory build.");
 
 /// The line the log gets when a build failed because the project's code uses a crate
 /// that only builds for Windows (`windows_sys`, `windows`, `winapi`): the games are
 /// Windows-only, so the project cannot be built on this system. None on Windows, or when
 /// the log does not show that error.
-fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
+pub(crate) fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
     if windows {
         return None;
     }
@@ -10792,7 +10270,7 @@ fn windows_only_hint(lines: &[String], windows: bool) -> Option<&'static str> {
 /// Whether a compiler message (rendered whole, as Cargo's JSON gives it) says the code uses an
 /// item that exists only on Windows: rustc's "found an item that was configured out" with the
 /// `#[cfg(windows)]` (or `target_os = "windows"`) that gates it (#439).
-fn configured_out_off_windows(message: &str) -> bool {
+pub(crate) fn configured_out_off_windows(message: &str) -> bool {
     message.contains("configured out")
         && (message.contains("cfg(windows)") || message.contains("target_os = \"windows\""))
 }
@@ -10802,7 +10280,7 @@ fn configured_out_off_windows(message: &str) -> bool {
 /// "failed to resolve: use of undeclared crate or module `winapi`" (#255, #263), "use of
 /// unresolved module or unlinked crate `windows_sys`", or the standard library's own Windows
 /// part, "unresolved import `std::os::windows`" (#439).
-fn names_missing_windows_crate(line: &str) -> bool {
+pub(crate) fn names_missing_windows_crate(line: &str) -> bool {
     const CRATES: [&str; 4] = ["windows_sys", "windows", "winapi", "windows_core"];
     const STD_WINDOWS: [&str; 2] = ["std::os::windows", "core::os::windows"];
     const MISSING: [&str; 6] = [
@@ -11070,7 +10548,7 @@ mod windows_only_hint_tests {
 }
 
 #[test]
-fn a_launcher_goes_by_its_own_name_without_what_the_release_adds() {
+pub(crate) fn a_launcher_goes_by_its_own_name_without_what_the_release_adds() {
     assert_eq!(launcher_name("VesperLauncher.exe"), "VesperLauncher");
     assert_eq!(launcher_name("XSEmuLauncher-windows.zip"), "XSEmuLauncher");
     assert_eq!(launcher_name("XSEmuLauncher.exe"), "XSEmuLauncher");
@@ -11082,7 +10560,7 @@ fn a_launcher_goes_by_its_own_name_without_what_the_release_adds() {
 }
 
 #[test]
-fn a_drive_dropping_out_mid_build_is_named() {
+pub(crate) fn a_drive_dropping_out_mid_build_is_named() {
     let log: Vec<String> = [
         r"error: failed to load metadata for path `D:\x\target\p\release\.fingerprint\strsim-1\invoked.timestamp`",
         "Caused by:",

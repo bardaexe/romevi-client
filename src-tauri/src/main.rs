@@ -33,6 +33,7 @@ mod env_preset;
 mod find_builds;
 mod found_update;
 mod fullscreen;
+mod gamefiles;
 mod git_locks;
 mod github;
 mod harness;
