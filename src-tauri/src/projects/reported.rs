@@ -73,13 +73,13 @@ pub(crate) fn parse<'a>(texts: impl IntoIterator<Item = &'a str>) -> Reported {
     let mut out = Reported::default();
     for text in texts {
         for clause in clauses(text) {
-            for (gb, kind) in amounts(&clause) {
+            for (gigabytes, kind) in amounts(&clause) {
                 let slot = match kind {
                     Kind::Vram => &mut out.vram_gb,
                     Kind::Ram => &mut out.ram_gb,
                     Kind::Commit => &mut out.commit_gb,
                 };
-                *slot = Some(slot.map_or(gb, |old| old.max(gb)));
+                *slot = Some(slot.map_or(gigabytes, |old| old.max(gigabytes)));
             }
         }
     }
@@ -92,8 +92,8 @@ fn clauses(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     let mut chars = lower.chars().peekable();
-    while let Some(c) = chars.next() {
-        let ends = match c {
+    while let Some(character) = chars.next() {
+        let ends = match character {
             ';' | '\n' => true,
             // "1.3 GB" stays together; "fps. It" does not.
             '.' | '!' | '?' => chars.peek().is_none_or(|n| n.is_whitespace()),
@@ -102,7 +102,7 @@ fn clauses(text: &str) -> Vec<String> {
         if ends {
             out.push(std::mem::take(&mut current));
         } else {
-            current.push(c);
+            current.push(character);
         }
     }
     out.push(current);
@@ -118,8 +118,8 @@ fn ends_word(chars: &[char], i: usize) -> bool {
     chars.get(i).is_none_or(|c| !c.is_alphanumeric())
 }
 
-fn starts_with(chars: &[char], i: usize, s: &str) -> bool {
-    s.chars()
+fn starts_with(chars: &[char], i: usize, word: &str) -> bool {
+    word.chars()
         .enumerate()
         .all(|(offset, c)| chars.get(i + offset) == Some(&c))
 }
@@ -150,6 +150,13 @@ fn number(chars: &[char], i: usize) -> Option<(f64, usize)> {
     Some((text.parse().ok()?, j))
 }
 
+/// How many words after an amount are looked at for "recommended" (not a use, then).
+const RECOMMENDED_WITHIN: usize = 4;
+/// The largest amount taken as a memory use, in GB.
+const MAX_PLAUSIBLE_GB: f64 = 1024.0;
+/// Tenths in one: amounts are rounded to one decimal.
+const TENTHS: f64 = 10.0;
+
 /// The memory amounts in one clause, in GB. A range counts its top.
 fn amounts(clause: &str) -> Vec<(f64, Kind)> {
     let chars: Vec<char> = clause.chars().collect();
@@ -171,40 +178,40 @@ fn amounts(clause: &str) -> Vec<(f64, Kind)> {
             i += 1;
             continue;
         }
-        let Some((mut gb, mut j)) = number(&chars, i) else {
+        let Some((mut gigabytes, mut j)) = number(&chars, i) else {
             i += 1;
             continue;
         };
         // "40-46 GB", "40 to 46 GB".
-        let k = skip_spaces(&chars, j);
-        let after_dash = if matches!(chars.get(k), Some('-' | '\u{2013}' | '\u{2014}')) {
-            Some(k + 1)
-        } else if starts_with(&chars, k, "to ") {
-            Some(k + 2)
+        let cursor = skip_spaces(&chars, j);
+        let after_dash = if matches!(chars.get(cursor), Some('-' | '\u{2013}' | '\u{2014}')) {
+            Some(cursor + 1)
+        } else if starts_with(&chars, cursor, "to ") {
+            Some(cursor + "to".len())
         } else {
             None
         };
         if let Some(next) = after_dash.and_then(|a| number(&chars, skip_spaces(&chars, a))) {
-            gb = gb.max(next.0);
+            gigabytes = gigabytes.max(next.0);
             j = next.1;
         }
         i = j;
-        let mut k = skip_spaces(&chars, j);
+        let mut cursor = skip_spaces(&chars, j);
         let unit = ["gib", "gb"]
             .into_iter()
-            .find(|u| starts_with(&chars, k, u) && ends_word(&chars, k + u.len()));
+            .find(|u| starts_with(&chars, cursor, u) && ends_word(&chars, cursor + u.len()));
         let Some(unit) = unit else { continue };
-        k = skip_spaces(&chars, k + unit.len());
-        if starts_with(&chars, k, "of ") {
-            k = skip_spaces(&chars, k + 3);
+        cursor = skip_spaces(&chars, cursor + unit.len());
+        if starts_with(&chars, cursor, "of ") {
+            cursor = skip_spaces(&chars, cursor + "of ".len());
         }
         let Some((words, kind)) = KINDS
             .iter()
-            .find(|(w, _)| starts_with(&chars, k, w) && ends_word(&chars, k + w.len()))
+            .find(|(w, _)| starts_with(&chars, cursor, w) && ends_word(&chars, cursor + w.len()))
         else {
             continue;
         };
-        let rest: String = chars[k + words.len()..].iter().collect();
+        let rest: String = chars[cursor + words.len()..].iter().collect();
         let mut next_words = rest
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty());
@@ -216,13 +223,13 @@ fn amounts(clause: &str) -> Vec<(f64, Kind)> {
         if rest
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty())
-            .take(4)
+            .take(RECOMMENDED_WITHIN)
             .any(|w| w.starts_with("recommend"))
         {
             continue;
         }
-        if gb > 0.0 && gb <= 1024.0 {
-            out.push(((gb * 10.0).round() / 10.0, *kind));
+        if gigabytes > 0.0 && gigabytes <= MAX_PLAUSIBLE_GB {
+            out.push(((gigabytes * TENTHS).round() / TENTHS, *kind));
         }
     }
     out
@@ -243,8 +250,8 @@ mod tests {
     use super::*;
 
     fn one(text: &str) -> (Option<f64>, Option<f64>) {
-        let r = parse([text]);
-        (r.ram_gb, r.vram_gb)
+        let reported = parse([text]);
+        (reported.ram_gb, reported.vram_gb)
     }
 
     #[test]
@@ -297,13 +304,13 @@ mod tests {
 
     #[test]
     fn the_biggest_amount_across_summary_and_lists_wins() {
-        let r = parse([
+        let reported = parse([
             "Uses about 30 GB of RAM. Later builds need 34 GB of RAM.",
             "Uses 12 GB of video memory",
             "Platform: 64 GB RAM",
         ]);
         assert_eq!(
-            r,
+            reported,
             Reported {
                 ram_gb: Some(34.0),
                 vram_gb: Some(12.0),
@@ -315,9 +322,9 @@ mod tests {
 
     #[test]
     fn a_peak_commit_is_read_apart_from_ram() {
-        let r = parse(["Peaks at 40 GB private commit with 24 GB of RAM"]);
-        assert_eq!(r.commit_gb, Some(40.0));
-        assert_eq!(r.ram_gb, Some(24.0));
+        let reported = parse(["Peaks at 40 GB private commit with 24 GB of RAM"]);
+        assert_eq!(reported.commit_gb, Some(40.0));
+        assert_eq!(reported.ram_gb, Some(24.0));
         assert_eq!(one("Uses 40 GB commit charge"), (None, None));
     }
 }

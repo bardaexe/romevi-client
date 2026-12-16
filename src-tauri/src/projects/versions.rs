@@ -21,11 +21,29 @@ use std::time::{Duration, Instant};
 
 /// Commits and tags read per list.
 const COMMITS: usize = 20;
+/// Tags read per list.
 const TAGS: usize = 30;
+/// Releases read per list.
 const RELEASES: usize = 20;
 /// Tags that are not among the recent commits, listed after them.
 const OLDER_TAGS: usize = 10;
+/// How long an answer is kept.
 const KEPT: Duration = Duration::from_secs(15 * 60);
+/// The most lists kept; past it, new ones are refused as a rate limit.
+const MAX_CACHED: usize = 32;
+/// The largest GitHub API answer read, in bytes.
+const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
+/// The most numbers of a tag compared when tags are ordered.
+const MAX_TAG_NUMBERS: usize = 8;
+/// A commit's SHA-1 and SHA-256, written as hex, in characters.
+const SHA1_HEX_LEN: usize = 40;
+const SHA256_HEX_LEN: usize = 64;
+/// HTTP statuses GitHub answers with: 403 Forbidden and 429 Too Many Requests (a rate limit),
+/// 404 Not Found and 451 Unavailable For Legal Reasons (taken down).
+const HTTP_FORBIDDEN: u16 = 403;
+const HTTP_TOO_MANY_REQUESTS: u16 = 429;
+const HTTP_NOT_FOUND: u16 = 404;
+const HTTP_LEGAL_REASONS: u16 = 451;
 
 /// Where a project's versions come from; resolved by the launcher, never by the window.
 #[derive(Clone, Debug)]
@@ -91,8 +109,9 @@ impl Wanted {
     }
 }
 
-fn is_sha(s: &str) -> bool {
-    matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+fn is_sha(text: &str) -> bool {
+    matches!(text.len(), SHA1_HEX_LEN | SHA256_HEX_LEN)
+        && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 type Cached = (Instant, Result<Versions, String>);
@@ -118,7 +137,7 @@ pub(crate) fn get(source: &Source) -> Result<Versions, String> {
         if let Some((_, result)) = cache.get(&key) {
             return result.clone();
         }
-        if cache.len() >= 32 {
+        if cache.len() >= MAX_CACHED {
             return Err("rateLimit".into());
         }
     }
@@ -182,10 +201,12 @@ fn fetch(source: &Source) -> Result<Versions, String> {
 
 fn api(url: &str) -> Result<Vec<u8>, String> {
     use crate::net::github::Error;
-    crate::net::github::get(url, 4 * 1024 * 1024).map_err(|error| {
+    crate::net::github::get(url, MAX_API_BYTES).map_err(|error| {
         match error {
-            Error::Limited(_) | Error::Status(403 | 429) => "rateLimit",
-            Error::Status(404 | 451) | Error::TooLarge => "unavailable",
+            Error::Limited(_) | Error::Status(HTTP_FORBIDDEN | HTTP_TOO_MANY_REQUESTS) => {
+                "rateLimit"
+            }
+            Error::Status(HTTP_NOT_FOUND | HTTP_LEGAL_REASONS) | Error::TooLarge => "unavailable",
             _ => "error",
         }
         .to_owned()
@@ -195,17 +216,18 @@ fn api(url: &str) -> Result<Vec<u8>, String> {
 /// `git ls-remote` of the branch's head and the tags, for a project on another host.
 fn ls_remote(source: &Source) -> Result<String, String> {
     let head = match &source.branch {
-        Some(b) if crate::core::text::valid_branch(b) => format!("refs/heads/{b}"),
+        Some(branch) if crate::core::text::valid_branch(branch) => format!("refs/heads/{branch}"),
         _ => "HEAD".to_owned(),
     };
-    let mut c = crate::build::tools::git();
-    c.args(["ls-remote", "--"])
+    let mut command = crate::build::tools::git();
+    command
+        .args(["ls-remote", "--"])
         .arg(&source.clone_url)
         .arg(head)
         .arg("refs/tags/*")
         .env("GIT_TERMINAL_PROMPT", "0");
-    crate::platform::hide_window(&mut c);
-    let out = c.output().map_err(|_| "error".to_owned())?;
+    crate::platform::hide_window(&mut command);
+    let out = command.output().map_err(|_| "error".to_owned())?;
     if !out.status.success() {
         return Err("unavailable".into());
     }
@@ -281,19 +303,20 @@ fn parse_ls_remote(text: &str, branch: Option<&str>) -> Vec<Version> {
 fn numbers(tag: &str) -> Vec<u64> {
     tag.split(|c: char| !c.is_ascii_digit())
         .filter(|part| !part.is_empty())
-        .take(8)
+        .take(MAX_TAG_NUMBERS)
         .filter_map(|part| part.parse().ok())
         .collect()
 }
 
-fn newer_first(a: &str, b: &str) -> std::cmp::Ordering {
-    let (na, nb) = (numbers(a), numbers(b));
+fn newer_first(first: &str, second: &str) -> std::cmp::Ordering {
+    let (first_numbers, second_numbers) = (numbers(first), numbers(second));
     // Tags without a number go last.
-    nb.is_empty()
-        .cmp(&na.is_empty())
+    second_numbers
+        .is_empty()
+        .cmp(&first_numbers.is_empty())
         .reverse()
-        .then_with(|| nb.cmp(&na))
-        .then_with(|| a.cmp(b))
+        .then_with(|| second_numbers.cmp(&first_numbers))
+        .then_with(|| first.cmp(second))
 }
 
 /// GitHub's commits (newest first), named by the tags that point at them; tags on older
@@ -316,15 +339,15 @@ fn parse_commits(commits: &[u8], tags: &[u8]) -> Result<Vec<Version>, String> {
         .as_array()
         .ok_or("error")?
         .iter()
-        .filter_map(|c| {
-            let sha = c["sha"]
+        .filter_map(|commit| {
+            let sha = commit["sha"]
                 .as_str()
                 .filter(|s| is_sha(s))?
                 .to_ascii_lowercase();
-            let message = c["commit"]["message"].as_str().unwrap_or("");
-            let date = c["commit"]["committer"]["date"]
+            let message = commit["commit"]["message"].as_str().unwrap_or("");
+            let date = commit["commit"]["committer"]["date"]
                 .as_str()
-                .or_else(|| c["commit"]["author"]["date"].as_str())
+                .or_else(|| commit["commit"]["author"]["date"].as_str())
                 .map(str::to_owned);
             Some(Version {
                 id: format!("commit:{sha}"),
@@ -369,13 +392,13 @@ fn parse_releases(body: &[u8], pc: &crate::build::release::Pc) -> Result<Vec<Ver
         .ok_or("error")?
         .iter()
         .filter(|r| r["draft"] != true)
-        .filter_map(|r| {
-            let release = crate::build::release::parse(&serde_json::to_vec(r).ok()?).ok()?;
+        .filter_map(|entry| {
+            let release = crate::build::release::parse(&serde_json::to_vec(entry).ok()?).ok()?;
             crate::build::release::choose(&release.assets, pc)?;
             if !crate::core::text::valid_branch(&release.tag) {
                 return None;
             }
-            let name = r["name"].as_str().unwrap_or("").trim();
+            let name = entry["name"].as_str().unwrap_or("").trim();
             Some(Version {
                 id: format!("release:{}", release.tag),
                 commit: None,
@@ -385,8 +408,8 @@ fn parse_releases(body: &[u8], pc: &crate::build::release::Pc) -> Result<Vec<Ver
                     name.to_owned()
                 },
                 tag: Some(release.tag),
-                date: r["published_at"].as_str().map(str::to_owned),
-                prerelease: r["prerelease"] == true,
+                date: entry["published_at"].as_str().map(str::to_owned),
+                prerelease: entry["prerelease"] == true,
             })
         })
         .collect())
@@ -444,9 +467,9 @@ pub(crate) fn release_wanted(
         return crate::build::release::latest(github);
     };
     let url = format!("https://api.github.com/repos/{github}/releases/tags/{tag}");
-    match crate::net::github::get(&url, 4 * 1024 * 1024) {
+    match crate::net::github::get(&url, MAX_API_BYTES) {
         Ok(body) => crate::build::release::parse(&body).map(Some),
-        Err(crate::net::github::Error::Status(404)) => {
+        Err(crate::net::github::Error::Status(HTTP_NOT_FOUND)) => {
             Err(format!("The release {tag} is no longer on GitHub."))
         }
         Err(crate::net::github::Error::Limited(_)) => {
@@ -460,8 +483,8 @@ pub(crate) fn release_wanted(
 mod tests {
     use super::*;
 
-    fn sha(c: char) -> String {
-        c.to_string().repeat(40)
+    fn sha(digit: char) -> String {
+        digit.to_string().repeat(SHA1_HEX_LEN)
     }
 
     #[test]

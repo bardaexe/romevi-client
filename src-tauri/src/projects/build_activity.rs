@@ -86,19 +86,27 @@ impl BuildActivity {
 
     /// How long ago the build was made: "3 days ago".
     pub fn ago(&self) -> String {
-        let minutes = seconds(SystemTime::now()).saturating_sub(self.updated) / 60;
+        /// Seconds in a minute.
+        const SECS_PER_MINUTE: u64 = 60;
+        /// Minutes in an hour, and in two.
+        const MINUTES_PER_HOUR: u64 = 60;
+        const TWO_HOURS: u64 = 2 * MINUTES_PER_HOUR;
+        /// Minutes in a day, and in two.
+        const MINUTES_PER_DAY: u64 = 24 * MINUTES_PER_HOUR;
+        const TWO_DAYS: u64 = 2 * MINUTES_PER_DAY;
+        let minutes = seconds(SystemTime::now()).saturating_sub(self.updated) / SECS_PER_MINUTE;
         match minutes {
             0 => msg!("just now"),
             1 => msg!("1 minute ago"),
-            2..=59 => msg!("{minutes} minutes ago"),
-            60..=119 => msg!("1 hour ago"),
-            120..=1439 => {
-                let hours = minutes / 60;
+            2..MINUTES_PER_HOUR => msg!("{minutes} minutes ago"),
+            MINUTES_PER_HOUR..TWO_HOURS => msg!("1 hour ago"),
+            TWO_HOURS..MINUTES_PER_DAY => {
+                let hours = minutes / MINUTES_PER_HOUR;
                 msg!("{hours} hours ago")
             }
-            1440..=2879 => msg!("1 day ago"),
+            MINUTES_PER_DAY..TWO_DAYS => msg!("1 day ago"),
             _ => {
-                let days = minutes / 1440;
+                let days = minutes / MINUTES_PER_DAY;
                 msg!("{days} days ago")
             }
         }
@@ -124,12 +132,18 @@ pub fn local_time(seconds: u64) -> Option<String> {
     use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
     use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
+    /// Seconds from 1601-01-01, where Windows' file times start, to 1970-01-01.
+    const SECS_FROM_1601_TO_1970: u64 = 11_644_473_600;
+    /// A file time's ticks (100 nanoseconds each) in a second.
+    const TICKS_PER_SEC: u64 = 10_000_000;
+    /// The bits of a file time's low half.
+    const HALF_BITS: u32 = 32;
     let ticks = seconds
-        .checked_add(11_644_473_600)?
-        .checked_mul(10_000_000)?;
+        .checked_add(SECS_FROM_1601_TO_1970)?
+        .checked_mul(TICKS_PER_SEC)?;
     let file_time = FILETIME {
         dwLowDateTime: ticks as u32,
-        dwHighDateTime: (ticks >> 32) as u32,
+        dwHighDateTime: (ticks >> HALF_BITS) as u32,
     };
     let mut utc: SYSTEMTIME = unsafe { std::mem::zeroed() };
     let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };

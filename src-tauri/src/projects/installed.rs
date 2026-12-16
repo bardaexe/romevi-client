@@ -47,9 +47,15 @@ pub(crate) fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
 
 /// A build's id for Vice Mods VI (vicemods.json and its links): the project's folder name in
 /// lowercase, `[a-z0-9_.-]{1,64}`, the same across updates. A longer or odder one is hashed.
+/// The longest build id Vice Mods VI takes, in bytes.
+const MAX_VICEMODS_ID_LEN: usize = 64;
+
+/// How many bytes of the project's SHA-256 make a hashed build id.
+const VICEMODS_HASH_BYTES: usize = 16;
+
 pub(crate) fn vicemods_build_id(repo: &str) -> String {
     let id = slug(repo).to_ascii_lowercase();
-    let plain = (1..=64).contains(&id.len())
+    let plain = (1..=MAX_VICEMODS_ID_LEN).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b));
@@ -57,7 +63,7 @@ pub(crate) fn vicemods_build_id(repo: &str) -> String {
         return id;
     }
     let hash = ring::digest::digest(&ring::digest::SHA256, project_key(repo).as_bytes());
-    let hex: String = hash.as_ref()[..16]
+    let hex: String = hash.as_ref()[..VICEMODS_HASH_BYTES]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -141,37 +147,39 @@ pub(crate) fn pc_settings_marker(repo: &str) -> PathBuf {
     project_state(repo).join("pc-settings-applied.txt")
 }
 
-pub(crate) fn repo_state(p: &Project) -> RepoState {
-    let mut state = repo_state_of_build(p);
+pub(crate) fn repo_state(project: &Project) -> RepoState {
+    let mut state = repo_state_of_build(project);
     if state.installed {
-        state.own_launcher = own_launcher_of(p);
+        state.own_launcher = own_launcher_of(project);
     }
     state
 }
 
-/// What is installed of `p`, and the newest version online.
-/// How `p` was installed when it came from a release or a download link, for its update check.
+/// What is installed of `project`, and the newest version online.
+/// How `project` was installed when it came from a release or a download link, for its update check.
 /// Not for a ROME VI channel: its package is a zip too, and so leaves the same record, but its
 /// newest version is the portal's, never a GitHub release's (else no update was ever found).
 pub(crate) fn installed_release(
-    p: &Project,
+    project: &Project,
     target: &Path,
 ) -> Option<crate::build::release::Record> {
-    if p.is_channel() {
+    if project.is_channel() {
         return None;
     }
     crate::build::release::read(target).filter(|r| r.kind != crate::build::release::Kind::Repo)
 }
 
-pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
-    if let Some(exe) = p.archive_program() {
+pub(crate) fn repo_state_of_build(project: &Project) -> RepoState {
+    if let Some(exe) = project.archive_program() {
         return RepoState {
             installed: crate::platform::is_program(&exe),
-            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
+            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(
+                &project.repo,
+            )),
             ..RepoState::default()
         };
     }
-    if let Some(exe) = &p.local_exe {
+    if let Some(exe) = &project.local_exe {
         // A release folder found on this PC tells its version (found_update.rs); the newest is
         // its repo's latest release. With no version told, no update is claimed.
         let installed = Path::new(exe).is_file();
@@ -180,8 +188,8 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
             .flatten();
         let remote = version
             .as_ref()
-            .filter(|_| !p.off_github() && p.listing.nuked.is_none())
-            .and_then(|_| crate::build::release::github_repo(&p.repo))
+            .filter(|_| !project.off_github() && project.listing.nuked.is_none())
+            .and_then(|_| crate::build::release::github_repo(&project.repo))
             .and_then(|repo| crate::build::release::latest(&repo).ok().flatten())
             .map(|latest| latest.tag);
         return RepoState {
@@ -194,50 +202,58 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
     // Installed from its release: the version is the release's tag, and the newest is the latest
     // release's (an answer GitHub has not changed costs nothing from the hourly limit).
     // From a download link: the newest is what the link offers now (download.rs).
-    if let Some(record) = installed_release(p, &target_dir(&p.repo)) {
-        let built = std::fs::read_to_string(built_file(&p.repo))
+    if let Some(record) = installed_release(project, &target_dir(&project.repo)) {
+        let built = std::fs::read_to_string(built_file(&project.repo))
             .ok()
             .map(|s| s.trim().to_string());
         return RepoState {
             checking: false,
-            installed: project_installed(&p.repo),
-            remote: if p.off_github() {
+            installed: project_installed(&project.repo),
+            remote: if project.off_github() {
                 None
             } else if let Some(source) = &record.source {
                 crate::net::download::current_tag(source)
             } else {
-                crate::build::release::github_repo(&p.repo)
+                crate::build::release::github_repo(&project.repo)
                     .and_then(|repo| crate::build::release::latest(&repo).ok().flatten())
                     .map(|latest| same_version_as(built.as_deref(), latest.tag))
             },
             built,
-            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
+            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(
+                &project.repo,
+            )),
             own_launcher: None,
         };
     }
     RepoState {
         checking: false,
-        installed: project_installed(&p.repo),
-        built: std::fs::read_to_string(built_file(&p.repo))
+        installed: project_installed(&project.repo),
+        built: std::fs::read_to_string(built_file(&project.repo))
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
         // A channel's newest client version on the portal (online::client).
-        remote: if let Some(channel) = crate::online::channels::of(&p.repo) {
+        remote: if let Some(channel) = crate::online::channels::of(&project.repo) {
             crate::online::client::latest(channel)
                 .ok()
                 .flatten()
-                .inspect(|build| remember_channel_hash(&p.repo, build))
+                .inspect(|build| remember_channel_hash(&project.repo, build))
                 .map(|build| build.version)
-        } else if p.is_source_archive() || p.listing.nuked.is_some() || is_download(p) {
+        } else if project.is_source_archive()
+            || project.listing.nuked.is_some()
+            || is_download(project)
+        {
             None
         } else {
-            remote_head(p)
+            remote_head(project)
         },
-        activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
+        activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&project.repo)),
         own_launcher: None,
     }
 }
+
+/// A SHA-256 written as hex, in characters.
+const SHA256_HEX_LEN: usize = 64;
 
 /// A channel build installed before the launcher kept its package's hash: when the installed
 /// version is the portal's newest, the portal's hash of it is the build's identity.
@@ -248,7 +264,7 @@ pub(crate) fn remember_channel_hash(repo: &str, newest: &crate::online::client::
     }
     let installed = std::fs::read_to_string(build_version_file(repo)).unwrap_or_default();
     if installed.trim() == newest.version
-        && newest.sha256.len() == 64
+        && newest.sha256.len() == SHA256_HEX_LEN
         && newest.sha256.bytes().all(|b| b.is_ascii_hexdigit())
     {
         let _ = std::fs::write(file, newest.sha256.to_ascii_lowercase());
@@ -318,16 +334,19 @@ pub(crate) fn build_version_file(repo: &str) -> PathBuf {
     target_dir(repo).join("build-version.txt")
 }
 
-pub(crate) fn build_version(p: &Project) -> Option<String> {
-    let text = std::fs::read_to_string(build_version_file(&p.repo)).ok()?;
+/// The longest build version read from an install's record, in bytes.
+const MAX_BUILD_VERSION_LEN: usize = 64;
+
+pub(crate) fn build_version(project: &Project) -> Option<String> {
+    let text = std::fs::read_to_string(build_version_file(&project.repo)).ok()?;
     let version = text.trim();
-    (!version.is_empty() && version.len() <= 64).then(|| version.to_owned())
+    (!version.is_empty() && version.len() <= MAX_BUILD_VERSION_LEN).then(|| version.to_owned())
 }
 
-/// The build `p` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
-pub(crate) fn build_identity(p: &Project) -> Option<String> {
-    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
-    let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
+/// The build `project` is: its commit, or its imported archive's hash (`git:…` / `zip:…`).
+pub(crate) fn build_identity(project: &Project) -> Option<String> {
+    let built = std::fs::read_to_string(built_file(&project.repo)).ok();
+    let archive = std::fs::read_to_string(archive_hash_file(&project.repo)).ok();
     crate::bench::session_record::build_id(built.as_deref(), archive.as_deref())
 }
 
@@ -407,12 +426,12 @@ mod tests {
         };
         assert_eq!(installed_release(&from_github, &target), Some(record));
         for channel in ["romevi://dev", "romevi://release"] {
-            let p = Project {
+            let project = Project {
                 repo: channel.into(),
                 ..test_project()
             };
-            assert!(p.is_channel());
-            assert_eq!(installed_release(&p, &target), None, "{channel}");
+            assert!(project.is_channel());
+            assert_eq!(installed_release(&project, &target), None, "{channel}");
         }
         std::fs::remove_dir_all(&target).unwrap();
     }

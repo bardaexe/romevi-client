@@ -60,21 +60,37 @@ pub(crate) fn program_version(bytes: &[u8]) -> Option<String> {
     // VS_FIXEDFILEINFO: signature 0xFEEF04BD, struct version 1.0, then the file version and
     // the product version, each as two little-endian u32 (major<<16|minor, patch<<16|build).
     const SIGNATURE: [u8; 4] = [0xBD, 0x04, 0xEF, 0xFE];
+    /// The bytes of one of the structure's `u32`s.
+    const WORD_BYTES: usize = 4;
+    /// Where the structure's version is, after the signature, and the version it must be (1.0).
+    const STRUCT_VERSION_AT: usize = 4;
+    const STRUCT_VERSION_1_0: u32 = 0x0001_0000;
+    /// Where the file version and the product version start (each two `u32`s: high, low).
+    const FILE_VERSION_AT: usize = 8;
+    const PRODUCT_VERSION_AT: usize = 16;
+    /// A version `u32` holds two numbers: the first in its high 16 bits, the second in its low.
+    const HALF_BITS: u32 = 16;
+    const LOW_HALF: u32 = 0xFFFF;
     let word = |at: usize| -> Option<u32> {
         bytes
-            .get(at..at + 4)
+            .get(at..at + WORD_BYTES)
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
+    let pair = |at: usize| -> Option<(u32, u32)> { Some((word(at)?, word(at + WORD_BYTES)?)) };
     let mut from = 0;
-    while let Some(found) = bytes[from..].windows(4).position(|w| w == SIGNATURE) {
+    while let Some(found) = bytes[from..]
+        .windows(SIGNATURE.len())
+        .position(|w| w == SIGNATURE)
+    {
         let at = from + found;
-        from = at + 4;
-        if word(at + 4) != Some(0x0001_0000) {
+        from = at + SIGNATURE.len();
+        if word(at + STRUCT_VERSION_AT) != Some(STRUCT_VERSION_1_0) {
             continue;
         }
-        let version = |ms: u32, ls: u32| (ms >> 16, ms & 0xFFFF, ls >> 16);
-        let file = version(word(at + 8)?, word(at + 12)?);
-        let product = version(word(at + 16)?, word(at + 20)?);
+        let version =
+            |(high, low): (u32, u32)| (high >> HALF_BITS, high & LOW_HALF, low >> HALF_BITS);
+        let file = version(pair(at + FILE_VERSION_AT)?);
+        let product = version(pair(at + PRODUCT_VERSION_AT)?);
         return [product, file]
             .into_iter()
             .find(|v| *v != (0, 0, 0))
@@ -146,7 +162,9 @@ pub(crate) fn sums_agree(sums: &str, name: &str, hex: &str) -> Option<bool> {
 pub(crate) fn sha256_of(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0u8; 1 << 20];
+    /// How much of the file is read at a time: 1 MiB.
+    const READ_BUFFER: usize = 1 << 20;
+    let mut buffer = vec![0u8; READ_BUFFER];
     loop {
         match file.read(&mut buffer) {
             Ok(0) => break,
@@ -192,24 +210,66 @@ pub(crate) fn stamp_now() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
-    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let (days, rest) = (secs.div_euclid(SECS_PER_DAY), secs.rem_euclid(SECS_PER_DAY));
     // Howard Hinnant's civil_from_days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let days_from_era_start = days + DAYS_TO_EPOCH;
+    let era = days_from_era_start.div_euclid(DAYS_PER_ERA);
+    let day_of_era = days_from_era_start - era * DAYS_PER_ERA;
+    let year_of_era = (day_of_era - day_of_era / (DAYS_PER_FOUR_YEARS - 1)
+        + day_of_era / DAYS_PER_CENTURY
+        - day_of_era / (DAYS_PER_ERA - 1))
+        / DAYS_PER_YEAR;
+    let day_of_year = day_of_era
+        - (DAYS_PER_YEAR * year_of_era + year_of_era / LEAP_EVERY
+            - year_of_era / YEARS_PER_CENTURY);
+    let month_from_march = (MONTHS_PER_GROUP * day_of_year + 2) / DAYS_PER_FIVE_MONTHS;
+    let day = day_of_year - (DAYS_PER_FIVE_MONTHS * month_from_march + 2) / MONTHS_PER_GROUP + 1;
+    let month = if month_from_march < MARCH_TO_DECEMBER {
+        month_from_march + MARCH
+    } else {
+        month_from_march + MARCH - MONTHS_PER_YEAR
+    };
+    let year = year_of_era + era * YEARS_PER_ERA + i64::from(month <= FEBRUARY);
     format!(
         "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
+        rest / SECS_PER_HOUR,
+        rest % SECS_PER_HOUR / SECS_PER_MINUTE,
+        rest % SECS_PER_MINUTE
     )
 }
+
+/// Seconds in a day, an hour and a minute.
+const SECS_PER_DAY: i64 = 86_400;
+const SECS_PER_HOUR: i64 = 3600;
+const SECS_PER_MINUTE: i64 = 60;
+/// Days from 0000-03-01, where the algorithm's eras start, to 1970-01-01.
+const DAYS_TO_EPOCH: i64 = 719_468;
+/// Days in an era: the 400 years after which the Gregorian calendar repeats.
+const DAYS_PER_ERA: i64 = 146_097;
+/// Years in an era.
+const YEARS_PER_ERA: i64 = 400;
+/// Days in a century without its fourth-century leap day.
+const DAYS_PER_CENTURY: i64 = 36_524;
+/// Days in four years with their leap day.
+const DAYS_PER_FOUR_YEARS: i64 = 1461;
+/// Days in a common year.
+const DAYS_PER_YEAR: i64 = 365;
+/// Every this many years is a leap year...
+const LEAP_EVERY: i64 = 4;
+/// ...except every century.
+const YEARS_PER_CENTURY: i64 = 100;
+/// The days of five months from March (March to July, and again August to December).
+const DAYS_PER_FIVE_MONTHS: i64 = 153;
+/// The months in a group of [`DAYS_PER_FIVE_MONTHS`].
+const MONTHS_PER_GROUP: i64 = 5;
+/// The algorithm's year starts in March: months March to December come first.
+const MARCH_TO_DECEMBER: i64 = 10;
+/// March's month number.
+const MARCH: i64 = 3;
+/// Months in a year.
+const MONTHS_PER_YEAR: i64 = 12;
+/// February's month number: January and February belong to the next calendar year.
+const FEBRUARY: i64 = 2;
 
 fn extension_of(path: &Path) -> String {
     path.extension()

@@ -81,10 +81,13 @@ pub(crate) fn split_browse_path(
     host: &str,
     segments: &[String],
 ) -> Option<(usize, Option<String>, Option<String>)> {
+    /// The segments of a repository on most sites: owner and name. The page's kind (`tree`,
+    /// `blob`, `src`) follows them.
+    const OWNER_AND_NAME: usize = 2;
     let rest = |from: usize| (segments.len() > from).then(|| segments[from..].join("/"));
     // GitLab: <group/.../project>/-/tree|blob/<branch>/<folder>
     if let Some(dash) = segments.iter().position(|s| s == "-") {
-        if dash >= 2
+        if dash >= OWNER_AND_NAME
             && matches!(
                 segments.get(dash + 1).map(String::as_str),
                 Some("tree" | "blob")
@@ -94,26 +97,32 @@ pub(crate) fn split_browse_path(
         }
         return None;
     }
-    if segments.len() < 3 {
+    let kind = OWNER_AND_NAME;
+    if segments.len() <= kind {
         return None;
     }
-    match segments[2].as_str() {
+    let after_kind = |offset: usize| segments.get(kind + offset);
+    match segments[kind].as_str() {
         // SourceHut: ~<owner>/<name>/tree/<branch>/item/<folder>
         "tree" if host == "git.sr.ht" => {
-            let folder = (segments.get(4).map(String::as_str) == Some("item"))
-                .then(|| rest(5))
+            let folder = (after_kind(2).map(String::as_str) == Some("item"))
+                .then(|| rest(kind + 3))
                 .flatten();
-            Some((2, segments.get(3).cloned(), folder))
+            Some((OWNER_AND_NAME, after_kind(1).cloned(), folder))
         }
         // GitHub, GitHub Enterprise, Gitee: <owner>/<name>/tree|blob/<branch>/<folder>
-        "tree" | "blob" => Some((2, segments.get(3).cloned(), rest(4))),
+        "tree" | "blob" => Some((OWNER_AND_NAME, after_kind(1).cloned(), rest(kind + 2))),
         // Gitea, Forgejo, Codeberg: <owner>/<name>/src/branch|tag|commit/<ref>/<folder>
-        "src" if matches!(segments.get(3).map(String::as_str), Some("branch" | "tag")) => {
-            Some((2, segments.get(4).cloned(), rest(5)))
+        "src" if matches!(after_kind(1).map(String::as_str), Some("branch" | "tag")) => {
+            Some((OWNER_AND_NAME, after_kind(2).cloned(), rest(kind + 3)))
         }
-        "src" if segments.get(3).map(String::as_str) == Some("commit") => Some((2, None, rest(5))),
+        "src" if after_kind(1).map(String::as_str) == Some("commit") => {
+            Some((OWNER_AND_NAME, None, rest(kind + 3)))
+        }
         // Bitbucket: <owner>/<name>/src/<branch>/<folder>
-        "src" if host == "bitbucket.org" => Some((2, segments.get(3).cloned(), rest(4))),
+        "src" if host == "bitbucket.org" => {
+            Some((OWNER_AND_NAME, after_kind(1).cloned(), rest(kind + 2)))
+        }
         _ => None,
     }
 }
@@ -159,17 +168,18 @@ pub(crate) fn parse_git_repo(link: &str) -> Option<String> {
 }
 
 pub(crate) fn parse_repo(link: &str) -> Option<String> {
-    let s = link.trim().trim_end_matches('/').trim_end_matches(".git");
-    let s = s
+    let trimmed = link.trim().trim_end_matches('/').trim_end_matches(".git");
+    let path = trimmed
         .strip_prefix("https://github.com/")
-        .or_else(|| s.strip_prefix("http://github.com/"))
-        .or_else(|| s.strip_prefix("github.com/"))
-        .unwrap_or(s);
-    let mut parts = s.split('/');
+        .or_else(|| trimmed.strip_prefix("http://github.com/"))
+        .or_else(|| trimmed.strip_prefix("github.com/"))
+        .unwrap_or(trimmed);
+    let mut parts = path.split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
-    let ok = |p: &str| {
-        p.chars().any(|c| c.is_ascii_alphanumeric())
-            && p.chars()
+    let ok = |part: &str| {
+        part.chars().any(|c| c.is_ascii_alphanumeric())
+            && part
+                .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
     };
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
@@ -251,14 +261,14 @@ mod tests {
             link("https://git.example.org/owner/project.git"),
             Some(("https://git.example.org/owner/project.git".into(), None))
         );
-        let p = |repo: &str| Project {
+        let project = |repo: &str| Project {
             repo: repo.into(),
             ..test_project()
         };
-        let nested = p("https://codeberg.org/o/p#Whiplash-NVIDIA");
+        let nested = project("https://codeberg.org/o/p#Whiplash-NVIDIA");
         assert_eq!(nested.clone_url(), "https://codeberg.org/o/p");
         assert_eq!(nested.subdir(), Some("Whiplash-NVIDIA"));
-        assert_eq!(p("Owner/Project").subdir(), None);
+        assert_eq!(project("Owner/Project").subdir(), None);
     }
 
     #[test]

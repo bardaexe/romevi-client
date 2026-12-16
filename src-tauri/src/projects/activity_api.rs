@@ -43,8 +43,9 @@ pub(crate) struct BuildInfo {
     pub updated_at: Option<String>,
 }
 
-fn text(v: &serde_json::Value) -> Option<String> {
-    v.as_str()
+fn text(value: &serde_json::Value) -> Option<String> {
+    value
+        .as_str()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
 }
@@ -72,8 +73,8 @@ pub(crate) struct Feed {
     pub url: Option<String>,
 }
 
-fn https(v: &serde_json::Value) -> Option<String> {
-    text(v).filter(|url| url.starts_with("https://"))
+fn https(value: &serde_json::Value) -> Option<String> {
+    text(value).filter(|url| url.starts_with("https://"))
 }
 
 /// The events in actiVIty's `/activity` answer: a list, or an object holding it.
@@ -88,17 +89,17 @@ pub(crate) fn parse_feed(body: &serde_json::Value) -> Feed {
         .map(|items| {
             items
                 .iter()
-                .filter_map(|e| {
+                .filter_map(|event| {
                     Some(Event {
-                        kind: text(&e["kind"])?.to_ascii_lowercase(),
+                        kind: text(&event["kind"])?.to_ascii_lowercase(),
                         title: crate::core::text::clean_text(
-                            &text(&e["title"]).unwrap_or_default(),
+                            &text(&event["title"]).unwrap_or_default(),
                         ),
-                        actor: text(&e["actor"]),
-                        created_at: text(&e["createdAt"])?,
-                        time_is_estimate: e["timeIsEstimate"].as_bool() == Some(true),
-                        source_url: https(&e["sourceUrl"]),
-                        url: https(&e["url"]),
+                        actor: text(&event["actor"]),
+                        created_at: text(&event["createdAt"])?,
+                        time_is_estimate: event["timeIsEstimate"].as_bool() == Some(true),
+                        source_url: https(&event["sourceUrl"]),
+                        url: https(&event["url"]),
                     })
                 })
                 .collect()
@@ -110,10 +111,13 @@ pub(crate) fn parse_feed(body: &serde_json::Value) -> Feed {
     }
 }
 
+/// The longest actiVIty build id taken, in bytes.
+const MAX_ID_LEN: usize = 100;
+
 /// An actiVIty build id: letters, digits, `-`, `_` and `.`, as its pages use.
 fn plain_id(id: &str) -> bool {
     !id.is_empty()
-        && id.len() <= 100
+        && id.len() <= MAX_ID_LEN
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
@@ -122,7 +126,12 @@ fn plain_id(id: &str) -> bool {
 /// Answers kept a few minutes: every player shares the key's 120 requests a minute, and the
 /// data changes every few minutes at most.
 static CACHE: Mutex<Option<HashMap<String, (Instant, Feed)>>> = Mutex::new(None);
+/// How long an answer is kept.
 const KEEP: Duration = Duration::from_secs(300);
+/// The most events asked for, as the query's text.
+const FEED_LIMIT: &str = "10";
+/// How long asking actiVIty may take.
+const FEED_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A build's newest events, at most 10.
 pub(crate) fn feed(id: &str) -> Result<Feed, String> {
@@ -138,10 +147,10 @@ pub(crate) fn feed(id: &str) -> Result<Feed, String> {
     let name = brand::ACTIVITY_NAME;
     let body: serde_json::Value = ureq::get(brand::ACTIVITY_FEED)
         .query("build", id)
-        .query("limit", "10")
+        .query("limit", FEED_LIMIT)
         .set("User-Agent", brand::USER_AGENT)
         .set("X-API-Key", &key)
-        .timeout(Duration::from_secs(20))
+        .timeout(FEED_TIMEOUT)
         .call()
         .map_err(|error| {
             let error = match error {
