@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { refreshProjects } from "@/api/library"
-import { Bone } from "@/components/shell/skeleton"
+import { Bone } from "@/components/ui/bone"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"

@@ -8,8 +8,8 @@ import { loadPack } from "@/i18n/test-packs"
 
 loadPack("de")
 import type { Project, Snapshot, StageKind } from "@/lib/types"
-import { JobCard } from "@/components/shell/job-card"
-import { ActionNote, PrimaryAction } from "./primary-action"
+import { JobCard } from "./job-card"
+import { ActionNote, PrimaryAction } from "@/features/library/primary-action"
 
 const state = vi.hoisted(() => ({ snap: null as Snapshot | null, setTab: vi.fn(), setView: vi.fn() }))
 vi.mock("@/state/store", () => ({

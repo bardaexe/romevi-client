@@ -13,7 +13,7 @@ import { shortStage } from "@/lib/format"
 import { run } from "@/state/refresh"
 import { useAlias, useJob } from "@/state/snapshot"
 import { useStore } from "@/state/store"
-import { JobBar, progressLabel } from "./job-progress"
+import { JobBar, progressLabel } from "@/components/job-progress"
 
 /** What the launcher is doing now, in the corner of the sidebar, like a download. */
 export function JobCard() {

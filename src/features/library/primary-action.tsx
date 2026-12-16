@@ -17,7 +17,7 @@ import { run } from "@/state/refresh"
 import { useAlias, useJob } from "@/state/snapshot"
 import { allProjects, useStore } from "@/state/store"
 import { UpdateButton } from "./update-button"
-import { progressLabel, progressShare } from "@/components/shell/job-progress"
+import { progressLabel, progressShare } from "@/components/job-progress"
 
 export type ActionState =
   /** `share`: how much of the stage is done (0 to 1) when its tools say; null otherwise. */

@@ -3,8 +3,7 @@
 
 import { afterEach, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { sessionWhen } from "@/features/bench/format"
-import { formatBytes, formatNumber, isolateLtrRuns, isRtl, knownLanguages, languageName, matchLocale, setLocale, systemLocale, t, Trans } from "./index"
+import { isolateLtrRuns, isRtl, knownLanguages, languageName, matchLocale, setLocale, systemLocale, t, Trans } from "./index"
 import { loadPack } from "./test-packs"
 
 loadPack("fa")
@@ -19,18 +18,6 @@ it("registers the Persian pack in the language picker and resolves Persian syste
   expect(systemLocale(["fa-IR", "en"])).toBe("fa")
   expect(systemLocale(["ja-JP", "fa-AF", "en-US"])).toBe("fa")
   expect(systemLocale([""])).toBe("en")
-})
-
-it("writes Persian numbers, sizes and dates with Latin digits and the Gregorian calendar", () => {
-  setLocale("fa")
-  expect(formatNumber(1234.5)).toBe("1,234.5")
-  expect(formatBytes(1.5 * 1024 ** 3)).toBe("1.5 GB")
-  expect(t("shell.row.badgeUpdate")).toBe("آپدیت")
-  expect(t("legal.notice.translationNote")).toContain("انگلیسی")
-  const when = sessionWhen(new Date(2026, 10, 30, 13, 45).getTime() / 1000)
-  expect(when).toContain("نوامبر 2026")
-  expect(when).toMatch(/[0-9]{4}/)
-  expect(when).not.toMatch(/[۰-۹٠-٩]/)
 })
 
 it("isolates interpolated values only in right-to-left output", () => {

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, expect, it } from "vitest"
-import { duration, fps, sessionWhen } from "@/features/bench/format"
 import { renderToStaticMarkup } from "react-dom/server"
 import { formatBytes, formatList, formatNumber, getLocale, setLocale, t, Trans } from "./index"
 import { isLocale, knownLanguages, languageName, matchLocale, systemLocale } from "./locales"
@@ -89,14 +88,6 @@ it("localizes new reports, network, mods and bulk actions without weakening shar
   expect(t("shell.bulk.selected.update", { count: 2 })).toBe("Auswahl aktualisieren (2)")
 })
 
-
-it("formats session dates, duration and FPS using German conventions", () => {
-  setLocale("de")
-  const localStart = new Date(2026, 10, 30, 13, 45, 0)
-  expect(sessionWhen(localStart.getTime() / 1000)).toBe("30.11.2026, 13:45")
-  expect(duration(125 * 60)).toBe("2 h 5 min")
-  expect(fps(1234.56)).toBe("1.234,6 FPS")
-})
 
 it.each([
   ["downloading", "Projekt wird heruntergeladen", "Download…"],

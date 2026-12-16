@@ -49,8 +49,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      src-tauri/src/romevi/ (every file: account.rs, channels.rs, client.rs,
        client_runtimes.rs, feed.rs, friends.rs, local.rs, mod.rs, online.rs, profiles.rs,
        quic.rs, servers.rs)
-     src/components/shell/backdrop.tsx, src/components/ui/picture.tsx
-     src/features/friends/ (friends-panel.tsx, friends-rail.tsx, friends-store.ts)
+     src/app/shell/backdrop.tsx, src/components/ui/picture.tsx
+     src/features/friends/ (friend-sections.tsx, friends-panel.tsx, friends-parts.tsx,
+       friends-rail.tsx, friends-store.ts)
      src/features/game-settings/ (controls-settings.tsx, game-settings-rules.ts,
        game-settings-rules.test.ts, key-capture.ts, key-capture.test.ts,
        launch-options.tsx, shaders-settings.tsx)

@@ -1,17 +1,7 @@
 {
-  "violations": [
-    "up: src/features/library/german-status.test.tsx -> src/components/shell/job-card (features/library L5 -> app L6)",
-    "up: src/features/library/list-error.tsx -> src/components/shell/skeleton (features/library L5 -> app L6)",
-    "up: src/features/library/primary-action.tsx -> src/components/shell/job-progress (features/library L5 -> app L6)",
-    "up: src/i18n/german.test.tsx -> src/features/bench/format (i18n L0 -> features/bench L5)",
-    "up: src/i18n/persian.test.tsx -> src/features/bench/format (i18n L0 -> features/bench L5)"
-  ],
+  "violations": [],
   "sizes": {
-    "component: src/features/friends/friends-panel.tsx FriendsPanel": 314,
     "file: src/components/brand/liquid-logo.tsx": 817,
-    "file: src/components/shell/sidebar.tsx": 490,
-    "file: src/features/bench/session-report.tsx": 367,
-    "file: src/features/friends/friends-panel.tsx": 445,
     "file: src/i18n/index.tsx": 388
   }
 }
