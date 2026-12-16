@@ -181,7 +181,6 @@
     "file: net/download.rs": 1664,
     "file: online/account.rs": 696,
     "file: online/join.rs": 1037,
-    "file: platform/windows.rs": 1359,
     "file: saves/transfer.rs": 783,
     "file: selfupdate/mod.rs": 690,
     "fn: api/actions.rs act": 1665,

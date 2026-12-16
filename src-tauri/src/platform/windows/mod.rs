@@ -1,0 +1,25 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Windows: console hiding, `taskkill`/`tasklist`, drive letters, `fsutil`.
+//!
+//! - [`build_tools`]: Visual Studio's build tools and the Windows SDK.
+//! - [`files`]: files, junctions and drives.
+//! - [`gpu`]: the per-program GPU choice in the registry.
+//! - [`pipes`]: Discord's pipe and the game's private pipe.
+//! - [`process`]: consoles, elevation, `taskkill`/`tasklist`, process trees.
+//! - [`shell`]: links, the screen, the console, the registry.
+
+pub(crate) mod build_tools;
+pub(crate) mod files;
+pub(crate) mod gpu;
+pub(crate) mod pipes;
+pub(crate) mod process;
+pub(crate) mod shell;
+
+pub(crate) use build_tools::*;
+pub(crate) use files::*;
+pub(crate) use gpu::*;
+pub(crate) use pipes::*;
+pub(crate) use process::*;
+pub(crate) use shell::*;
