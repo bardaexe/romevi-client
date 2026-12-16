@@ -130,63 +130,63 @@ function larpRecommendation(repo: string): LarpRecommendation {
 }
 
 /** The game-settings actions, as the launcher answers them; SKIP for another area's action. */
-export async function actGameSettings(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actGameSettings(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "larp_settings":
-      return larpSettingsView(a.repo)
+      return larpSettingsView(action.repo)
     case "larp_recommendation":
-      return larpRecommendation(a.repo)
+      return larpRecommendation(action.repo)
     case "apply_larp_recommendation": {
-      const values = state.larpSettings.get(a.repo) ?? new Map<string, string>()
-      for (const c of larpRecommendation(a.repo).changes) values.set(c.key, c.value)
-      state.larpSettings.set(a.repo, values)
-      return larpSettingsView(a.repo)
+      const values = state.larpSettings.get(action.repo) ?? new Map<string, string>()
+      for (const c of larpRecommendation(action.repo).changes) values.set(c.key, c.value)
+      state.larpSettings.set(action.repo, values)
+      return larpSettingsView(action.repo)
     }
     case "launch_options":
-      return launchOptionsView(a.repo)
+      return launchOptionsView(action.repo)
     case "bindings":
-      return bindingsView(a.repo)
+      return bindingsView(action.repo)
     case "set_binding":
     case "set_binding_option":
     case "reset_bindings": {
-      if (!a.repo.startsWith("romevi://")) throw new Error("Install this build first: its controls are in its folder.")
-      if (a.type === "reset_bindings") state.bindings.set(a.repo, new Map())
-      else state.bindings.get(a.repo)?.set(a.key, a.type === "set_binding" ? a.keys : a.value)
-      return bindingsView(a.repo)
+      if (!action.repo.startsWith("romevi://")) throw new Error("Install this build first: its controls are in its folder.")
+      if (action.type === "reset_bindings") state.bindings.set(action.repo, new Map())
+      else state.bindings.get(action.repo)?.set(action.key, action.type === "set_binding" ? action.keys : action.value)
+      return bindingsView(action.repo)
     }
     case "set_launch_option": {
       if (params.get("larp") !== "vodka") throw new Error("This build does not take that option.")
-      const values = state.launchOptions.get(a.repo) ?? new Map<string, string>()
-      values.set(a.key, a.value)
-      state.launchOptions.set(a.repo, values)
-      return launchOptionsView(a.repo)
+      const values = state.launchOptions.get(action.repo) ?? new Map<string, string>()
+      values.set(action.key, action.value)
+      state.launchOptions.set(action.repo, values)
+      return launchOptionsView(action.repo)
     }
     case "set_larp_setting": {
       // ?larp=missing: no settings.ini yet; ?larp=running: the game runs.
       if (params.get("larp") === "running") throw new Error("Close the game first: its own menu saves the settings it started with, which would undo this change.")
       if (params.get("larp") === "missing") throw new Error("The game's settings appear after its first start. Play once, then change them here.")
-      const values = state.larpSettings.get(a.repo) ?? new Map<string, string>()
-      values.set(a.key, a.value)
-      state.larpSettings.set(a.repo, values)
-      return larpSettingsView(a.repo)
+      const values = state.larpSettings.get(action.repo) ?? new Map<string, string>()
+      values.set(action.key, action.value)
+      state.larpSettings.set(action.repo, values)
+      return larpSettingsView(action.repo)
     }
     case "set_controller_keys":
-      state.controllerKeysOn = a.on
+      state.controllerKeysOn = action.on
       break
     case "set_ps_pads":
-      state.psPadsOn = a.on
+      state.psPadsOn = action.on
       break
     case "set_controller_key": {
-      const control = CONTROLLER_CONTROLS.find((c) => c.id === a.control)
-      if (!control) throw new Error(`There is no controller control ${a.control}.`)
-      if (a.key === null) {
-        delete state.controllerBindings[a.control]
+      const control = CONTROLLER_CONTROLS.find((c) => c.id === action.control)
+      if (!control) throw new Error(`There is no controller control ${action.control}.`)
+      if (action.key === null) {
+        delete state.controllerBindings[action.control]
         break
       }
-      if (a.key === 0 || a.key === 0xff) throw new Error("That key cannot be used for a controller control.")
-      const other = CONTROLLER_CONTROLS.find((c) => c.id !== a.control && (state.controllerBindings[c.id] ?? c.default_key) === a.key)
+      if (action.key === 0 || action.key === 0xff) throw new Error("That key cannot be used for a controller control.")
+      const other = CONTROLLER_CONTROLS.find((c) => c.id !== action.control && (state.controllerBindings[c.id] ?? c.default_key) === action.key)
       if (other) throw new Error(`${other.label} already uses that key.`)
-      state.controllerBindings[a.control] = a.key
+      state.controllerBindings[action.control] = action.key
       break
     }
     default:

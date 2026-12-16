@@ -8,34 +8,34 @@ import { PACKS } from "./languages"
 import { CHANGED, SKIP, state } from "./state"
 
 /** The settings actions, as the launcher answers them; SKIP for another area's action. */
-export async function actSettings(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actSettings(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "set_discord_presence":
-      state.discordPresence = a.value
+      state.discordPresence = action.value
       break
     case "set_gameplay_telemetry":
-      state.gameplayTelemetry = a.value
+      state.gameplayTelemetry = action.value
       break
     case "set_settings":
-      if (a.patch.warm_before_play != null) state.warm = a.patch.warm_before_play
-      if (a.patch.play_on_open != null) state.playOnOpen = a.patch.play_on_open
-      if (a.patch.ingame_bar != null) state.ingameBar = a.patch.ingame_bar
-      if (a.patch.quit_hotkey != null) state.quitHotkey = a.patch.quit_hotkey
-      if (a.patch.pages_strict_handles != null) state.pagesStrictHandles = a.patch.pages_strict_handles
-      if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
+      if (action.patch.warm_before_play != null) state.warm = action.patch.warm_before_play
+      if (action.patch.play_on_open != null) state.playOnOpen = action.patch.play_on_open
+      if (action.patch.ingame_bar != null) state.ingameBar = action.patch.ingame_bar
+      if (action.patch.quit_hotkey != null) state.quitHotkey = action.patch.quit_hotkey
+      if (action.patch.pages_strict_handles != null) state.pagesStrictHandles = action.patch.pages_strict_handles
+      if (action.patch.proxy_url != null) state.proxyUrl = action.patch.proxy_url
       break
     case "accept_notice":
       state.notice = true
       break
     case "set_language":
-      state.language = a.language
+      state.language = action.language
       break
     case "set_system_languages":
-      state.systemLanguages = a.languages
+      state.systemLanguages = action.languages
       break
     case "language_window": {
-      const load = PACKS[a.tag]
-      if (!load) throw new Error(`Unknown language: ${a.tag}`)
+      const load = PACKS[action.tag]
+      if (!load) throw new Error(`Unknown language: ${action.tag}`)
       return (await load()).default.window
     }
     case "import_language":
@@ -43,16 +43,16 @@ export async function actSettings(a: Action): Promise<unknown> {
     case "export_language_template":
       throw new Error("The browser preview has no files: try this in the launcher.")
     case "set_update_warning":
-      state.skipUpdateWarning = !a.show
+      state.skipUpdateWarning = !action.show
       break
     case "set_save_protection":
-      state.saveProtection = a.enabled
+      state.saveProtection = action.enabled
       break
     case "acknowledge":
-      if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]
+      if (!state.acknowledged.includes(action.id)) state.acknowledged = [...state.acknowledged, action.id]
       break
     case "set_mac_runner":
-      state.macRunner = a.runner
+      state.macRunner = action.runner
       break
     case "get_nvidia_files":
       break

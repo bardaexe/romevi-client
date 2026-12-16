@@ -6,6 +6,9 @@
 import type { Action, ActivityFeed, DownloadFile, FoundBuild, LinkProbe, ProjectVersions, UpdateNotes } from "@/lib/types"
 import { CHANGED, params, platform, SAMPLE, SKIP, state } from "./state"
 
+/** How long the mock takes to look at a link, in milliseconds. */
+const PROBE_DELAY_MS = 400
+
 /** Add a build › On this PC: what a Downloads folder could hold (find_builds.rs). */
 function mockFoundBuilds(folder: string): FoundBuild[] {
   const sep = folder.includes("/") ? "/" : "\\"
@@ -13,9 +16,9 @@ function mockFoundBuilds(folder: string): FoundBuild[] {
   const exe = (path: string) => (platform === "windows" ? `${path}.exe` : path).replaceAll("/", sep)
   const pick = (i: number) => SAMPLE[i % SAMPLE.length]
   const row = (i: number, folderName: string, how: FoundBuild["how"], checkout: boolean, program: string | null): FoundBuild => {
-    const p = pick(i)
-    const skip = state.installed.has(p.repo) ? "installed" : null
-    return { folder: at(folderName), repo: p.repo, name: p.name, how, checkout, program: program && at(exe(`${folderName}/${program}`)), skip }
+    const sample = pick(i)
+    const skip = state.installed.has(sample.repo) ? "installed" : null
+    return { folder: at(folderName), repo: sample.repo, name: sample.name, how, checkout, program: program && at(exe(`${folderName}/${program}`)), skip }
   }
   const base = (i: number) => pick(i).repo.split("/").pop() ?? "build"
   return [
@@ -31,7 +34,7 @@ function mockFoundBuilds(folder: string): FoundBuild[] {
 // maker (as files.zortos.me's), one ending in .zip a single file, anything else a Git repo, and a
 // private address fails as the launcher would.
 export async function mockProbe(link: string): Promise<LinkProbe> {
-  await new Promise((r) => setTimeout(r, 400))
+  await new Promise((r) => setTimeout(r, PROBE_DELAY_MS))
   const mode = params.get("probe")
   if (mode === "error" || /localhost|127\.0\.0\.1|192\.168\./.test(link))
     throw mode === "error"
@@ -148,48 +151,48 @@ export function mockActivityFeed(id: string): ActivityFeed {
 }
 
 /** The library actions, as the launcher answers them; SKIP for another area's action. */
-export async function actLibrary(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actLibrary(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "select":
-      state.selected = a.repo
+      state.selected = action.repo
       break
     case "reset_personal_fps":
-      state.resetPersonalFps.add(a.repo)
+      state.resetPersonalFps.add(action.repo)
       break
     case "set_include_exact60_fps":
-      state.includeExact60Fps = a.include
+      state.includeExact60Fps = action.include
       break
     case "set_gpu_filter":
-      state.gpu = a.value
+      state.gpu = action.value
       break
     case "set_list_options":
-      state.showNuked = a.show_nuked
-      state.listSort = a.sort
-      state.listTier = a.tier
+      state.showNuked = action.show_nuked
+      state.listSort = action.sort
+      state.listTier = action.tier
       break
     case "set_spec":
-      state.specRam = a.ram_gb
-      state.specVram = a.vram_gb
+      state.specRam = action.ram_gb
+      state.specVram = action.vram_gb
       break
     case "set_custom_build":
-      state.customBuild = a.path
-      if (a.path) state.selected = "romevi://custom"
+      state.customBuild = action.path
+      if (action.path) state.selected = "romevi://custom"
       else if (state.selected === "romevi://custom") state.selected = SAMPLE[0]?.repo ?? null
       break
     case "set_favorite":
-      if (a.on) state.favorites.add(a.repo)
-      else state.favorites.delete(a.repo)
+      if (action.on) state.favorites.add(action.repo)
+      else state.favorites.delete(action.repo)
       break
     case "set_project_notes":
-      state.notes.set(a.repo, a.notes)
+      state.notes.set(action.repo, action.notes)
       break
     case "find_builds":
-      return mockFoundBuilds(a.folder)
+      return mockFoundBuilds(action.folder)
     case "adopt_builds":
-      for (const b of a.builds) state.installed.add(b.repo)
-      return a.builds.map((b) => ({ repo: b.repo, error: null }))
+      for (const b of action.builds) state.installed.add(b.repo)
+      return action.builds.map((b) => ({ repo: b.repo, error: null }))
     case "trust_project":
-      if (!state.trusted.includes(a.repo)) state.trusted = [...state.trusted, a.repo]
+      if (!state.trusted.includes(action.repo)) state.trusted = [...state.trusted, action.repo]
       break
     default:
       return SKIP

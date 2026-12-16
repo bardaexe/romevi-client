@@ -7,7 +7,12 @@
 import type { Action, SaveBackup, SaveSlot, SaveSource, WgsScan } from "@/lib/types"
 import { CHANGED, SKIP } from "./state"
 
-const now = () => Math.floor(Date.now() / 1000)
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** The longest slot name the launcher takes, in characters. */
+const LONGEST_SLOT_NAME = 200
+
+const now = () => Math.floor(Date.now() / MS_PER_SECOND)
 
 const backups: SaveBackup[] = [{ id: "1764590400-import", at: 1764590400, reason: "import", bytes: 2_310_144 }]
 
@@ -80,7 +85,7 @@ export function mockSaveRename(id: string, name: string, at?: number) {
   const slot = slots.find((s) => s.id === id)
   if (!slot) throw new Error("Could not rename the slot: This slot is no longer in the save, or some of its files are missing.")
   const display = name.trim()
-  if (!display || display.length > 200) throw new Error("Could not rename the slot: Use 1–200 characters for the name.")
+  if (!display || display.length > LONGEST_SLOT_NAME) throw new Error("Could not rename the slot: Use 1–200 characters for the name.")
   if (display === slot.display) return { backup: null }
   slot.display = display
   const time = at ?? now()
@@ -97,8 +102,8 @@ export function mockSavePicture(id: string): string | null {
 }
 
 /** The saves actions, as the launcher answers them; SKIP for another area's action. */
-export async function actSaves(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actSaves(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "saves_list":
       return {
         has_current: true,
@@ -111,23 +116,23 @@ export async function actSaves(a: Action): Promise<unknown> {
         favorites: [{ title: "Intro complete", detail: "Starts from a copy of this checkpoint.", kind: "copy", path: "c1", source: null }],
       }
     case "save_wgs_scan":
-      return mockWgsScan(a.folder)
+      return mockWgsScan(action.folder)
     case "save_wgs_import":
-      return mockWgsImport(a.names, a.at)
+      return mockWgsImport(action.names, action.at)
     case "save_transfer_scan":
-      return mockTransferScan(a.folder)
+      return mockTransferScan(action.folder)
     case "save_transfer_import":
-      return mockTransferImport(a.path, a.at)
+      return mockTransferImport(action.path, action.at)
     case "save_slots":
       return mockSaveSlots()
     case "save_rename":
-      return mockSaveRename(a.slot, a.name, a.at)
+      return mockSaveRename(action.slot, action.name, action.at)
     case "save_picture":
-      return mockSavePicture(a.slot)
+      return mockSavePicture(action.slot)
     case "save_backups":
       return mockSaveBackups()
     case "save_restore":
-      return mockSaveRestore(a.id, a.at)
+      return mockSaveRestore(action.id, action.at)
     default:
       return SKIP
   }
