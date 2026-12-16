@@ -27,8 +27,8 @@ const bar = label === "ingame-bar"
 if (inTauri && platform !== "other" && !updater && !bar) document.body.classList.add("has-glass")
 if (bar && inTauri) document.body.style.background = "transparent"
 document.body.classList.add(platform === "macos" ? "is-mac" : "is-windows")
-document.addEventListener("contextmenu", (e) => {
-  if (!(e.target as HTMLElement).closest("input, textarea, [data-selectable]")) e.preventDefault()
+document.addEventListener("contextmenu", (event) => {
+  if (!(event.target as HTMLElement).closest("input, textarea, [data-selectable]")) event.preventDefault()
 })
 
 createRoot(document.getElementById("root")!).render(

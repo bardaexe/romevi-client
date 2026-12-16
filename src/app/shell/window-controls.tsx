@@ -14,9 +14,9 @@ export function WindowControls({ className }: { className?: string }) {
   useEffect(() => {
     if (!inTauri) return
     let off: (() => void) | undefined
-    void appWindow().then(async (w) => {
-      setMaximized(await w.isMaximized())
-      off = await w.onResized(async () => setMaximized(await w.isMaximized()))
+    void appWindow().then(async (tauriWindow) => {
+      setMaximized(await tauriWindow.isMaximized())
+      off = await tauriWindow.onResized(async () => setMaximized(await tauriWindow.isMaximized()))
     })
     return () => off?.()
   }, [])

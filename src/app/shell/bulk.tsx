@@ -29,7 +29,7 @@ function joinsQueue(kind: BulkKind) {
 
 /** The parts of the snapshot that decide whether a bulk action can run. */
 type Gate = Pick<Snapshot, "bulk" | "tools" | "files">
-const gateOf = (s: Snapshot): Gate => ({ bulk: s.bulk, tools: s.tools, files: s.files })
+const gateOf = (snapshot: Snapshot): Gate => ({ bulk: snapshot.bulk, tools: snapshot.tools, files: snapshot.files })
 
 /** Why a bulk action cannot run now, if it cannot: tools or game files missing, another queue running. */
 function blocked(kind: BulkKind, gate: Gate) {
@@ -128,8 +128,8 @@ export function BulkCard() {
   const projects = useProjects()
   if (!bulk) return null
   const name = (repo: string) => {
-    const p = projects.find((p) => p.repo === repo)
-    return p ? alias(p).name : repo
+    const project = projects.find((p) => p.repo === repo)
+    return project ? alias(project).name : repo
   }
   const at = Math.min(bulk.done + bulk.failed.length + 1, bulk.total)
   const close = t(bulk.running ? "shell.bulk.stopRest" : "shell.job.dismiss")
@@ -158,8 +158,8 @@ export function BulkCard() {
       )}
       {bulk.failed.length > 0 && (
         <ul className="mt-1 max-h-24 overflow-y-auto ps-6 text-caption text-bad">
-          {bulk.failed.map((f) => (
-            <li key={f.repo}>{f.reason ? t("shell.bulk.notStarted", { name: name(f.repo), reason: f.reason }) : t("shell.bulk.failed", { name: name(f.repo) })}</li>
+          {bulk.failed.map((failure) => (
+            <li key={failure.repo}>{failure.reason ? t("shell.bulk.notStarted", { name: name(failure.repo), reason: failure.reason }) : t("shell.bulk.failed", { name: name(failure.repo) })}</li>
           ))}
         </ul>
       )}

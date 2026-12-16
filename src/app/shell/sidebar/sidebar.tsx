@@ -31,9 +31,9 @@ export function Sidebar() {
   const t = useT()
   // The parts the list shows, each kept as the same object while it does not change: no new drawing per snapshot.
   const snap = useStore(
-    useShallow((s) =>
-      s.snap
-        ? { list: s.snap.list, custom: s.snap.custom, settings: s.snap.settings, system: s.snap.system, selected: s.snap.selected, site: s.snap.brand.site }
+    useShallow((state) =>
+      state.snap
+        ? { list: state.snap.list, custom: state.snap.custom, settings: state.snap.settings, system: state.snap.system, selected: state.snap.selected, site: state.snap.brand.site }
         : null,
     ),
   )
@@ -49,23 +49,23 @@ export function Sidebar() {
   // The list's edges fade only where there is more to scroll to, and the fade grows with it: the
   // first row is sharp at the top, and the last one fades under the fold button until it is reached.
   const updateFade = useCallback(() => {
-    const el = listRef.current
-    if (!el) return
-    const below = el.scrollHeight - el.clientHeight - el.scrollTop
-    el.style.setProperty("--fade-top", `${Math.min(Math.max(el.scrollTop, 0), 24)}px`)
-    el.style.setProperty("--fade-bottom", `${Math.min(Math.max(below, 0), 32)}px`)
+    const list = listRef.current
+    if (!list) return
+    const below = list.scrollHeight - list.clientHeight - list.scrollTop
+    list.style.setProperty("--fade-top", `${Math.min(Math.max(list.scrollTop, 0), 24)}px`)
+    list.style.setProperty("--fade-bottom", `${Math.min(Math.max(below, 0), 32)}px`)
   }, [])
   useEffect(updateFade)
   useEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    const ro = new ResizeObserver(updateFade)
-    ro.observe(el)
+    const list = listRef.current
+    if (!list) return
+    const observer = new ResizeObserver(updateFade)
+    observer.observe(list)
     // Folding animates the group headers' height: measure again once it ends.
-    el.addEventListener("transitionend", updateFade)
+    list.addEventListener("transitionend", updateFade)
     return () => {
-      ro.disconnect()
-      el.removeEventListener("transitionend", updateFade)
+      observer.disconnect()
+      list.removeEventListener("transitionend", updateFade)
     }
   }, [updateFade])
   // The row that takes Tab into the list (roving tabindex): the last one focused, else the selection.
@@ -80,17 +80,17 @@ export function Sidebar() {
   const onRowFocus = useCallback((repo: string) => setCursor(repo), [])
 
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>(ROW) ?? [])]
-  const onListKey = (e: React.KeyboardEvent) => {
+  const onListKey = (event: React.KeyboardEvent) => {
     const all = rows()
     const i = all.indexOf(document.activeElement as HTMLElement)
     if (i < 0) return
     let next: number
-    if (e.key === "ArrowDown") next = Math.min(i + 1, all.length - 1)
-    else if (e.key === "ArrowUp") next = Math.max(i - 1, 0)
-    else if (e.key === "Home") next = 0
-    else if (e.key === "End") next = all.length - 1
+    if (event.key === "ArrowDown") next = Math.min(i + 1, all.length - 1)
+    else if (event.key === "ArrowUp") next = Math.max(i - 1, 0)
+    else if (event.key === "Home") next = 0
+    else if (event.key === "End") next = all.length - 1
     else return
-    e.preventDefault()
+    event.preventDefault()
     all[next]?.focus()
   }
 
@@ -140,24 +140,24 @@ export function Sidebar() {
         )}
         {snap && !collapsed && <UpdateAll />}
         {snap &&
-          sections.map((s, i) => (
-            <Section key={s.id} title={t(`shell.list.sections.${s.id}`)} collapsed={collapsed} first={i === 0}>
-              {s.rows.map((p) => (
-                <li key={p.repo}>
+          sections.map((section, i) => (
+            <Section key={section.id} title={t(`shell.list.sections.${section.id}`)} collapsed={collapsed} first={i === 0}>
+              {section.rows.map((project) => (
+                <li key={project.repo}>
                   <Row
-                    project={p}
-                    selected={snap.selected === p.repo}
-                    job={p.build_job ?? (job?.repo === p.repo ? job : null)}
+                    project={project}
+                    selected={snap.selected === project.repo}
+                    job={project.build_job ?? (job?.repo === project.repo ? job : null)}
                     system={system}
                     site={snap.site}
                     collapsed={collapsed}
-                    tabbable={p.repo === active}
+                    tabbable={project.repo === active}
                     onFocus={onRowFocus}
                   />
                 </li>
               ))}
               {/* Developer mode: the developer's own build goes below Dev, added from a package folder. */}
-              {s.id === "builds" && snap.settings.developer.on && !s.rows.some((p) => p.repo === CUSTOM_BUILD) && (
+              {section.id === "builds" && snap.settings.developer.on && !section.rows.some((p) => p.repo === CUSTOM_BUILD) && (
                 <li>
                   <AddCustomBuild collapsed={collapsed} />
                 </li>

@@ -187,11 +187,11 @@ function pieces(text: string): (string | { name: string })[] {
   const out: (string | { name: string })[] = []
   let literal = ""
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if ((c === "{" || c === "}") && text[i + 1] === c) {
-      literal += c
+    const character = text[i]
+    if ((character === "{" || character === "}") && text[i + 1] === character) {
+      literal += character
       i++
-    } else if (c === "{") {
+    } else if (character === "{") {
       const end = text.indexOf("}", i)
       if (end < 0) {
         literal += text.slice(i)
@@ -202,7 +202,7 @@ function pieces(text: string): (string | { name: string })[] {
       out.push({ name: text.slice(i + 1, end).trim() })
       i = end
     } else {
-      literal += c
+      literal += character
     }
   }
   if (literal) out.push(literal)
@@ -233,12 +233,12 @@ export function isolateLtrRuns(text: string): string {
   let i = 0
   let depth = 0
   while (i < text.length) {
-    const ch = text[i]
-    if (ch === "\u2068") {
+    const character = text[i]
+    if (character === "\u2068") {
       depth++
-    } else if (ch === "\u2069" && depth > 0) {
+    } else if (character === "\u2069" && depth > 0) {
       depth--
-    } else if (depth === 0 && LTR_CORE.test(ch)) {
+    } else if (depth === 0 && LTR_CORE.test(character)) {
       // The run ends after the last core character; trailing join characters stay outside.
       let end = i + 1
       let j = end
@@ -268,7 +268,7 @@ export function isolateLtrRuns(text: string): string {
       i = end
       continue
     }
-    out += ch
+    out += character
     i++
   }
   // A value's own isolate may be followed by a fixed suffix such as the "%" in "{percent}%":
@@ -302,7 +302,7 @@ type TagRenderer = (children: ReactNode) => ReactNode
  * can hold React elements. Unknown tags are shown as their text.
  */
 export function Trans<K extends Key>({
-  k,
+  k: messageKey,
   values,
   tags,
 }: {
@@ -312,11 +312,11 @@ export function Trans<K extends Key>({
 }) {
   const locale = useLocale()
   const params = values as Record<string, unknown> | undefined
-  const text = template(locale, k, params)
+  const text = template(locale, messageKey, params)
   // Tokens: tags open and close; the text between them is split into placeholders.
   const tokens = text.split(/(<\/?[a-zA-Z][\w-]*>)/)
   const stack: { tag: string | null; children: ReactNode[] }[] = [{ tag: null, children: [] }]
-  let n = 0
+  let nextKey = 0
   for (const token of tokens) {
     if (!token) continue
     const open = /^<([a-zA-Z][\w-]*)>$/.exec(token)
@@ -325,7 +325,7 @@ export function Trans<K extends Key>({
       stack.push({ tag: open[1], children: [] })
     } else if (close && stack.length > 1 && stack[stack.length - 1].tag === close[1]) {
       const done = stack.pop()!
-      stack[stack.length - 1].children.push(<Fragment key={n++}>{tags![done.tag!](<>{done.children}</>)}</Fragment>)
+      stack[stack.length - 1].children.push(<Fragment key={nextKey++}>{tags![done.tag!](<>{done.children}</>)}</Fragment>)
     } else {
       for (const piece of pieces(token)) {
         const node =
@@ -338,7 +338,7 @@ export function Trans<K extends Key>({
                 ? written(params![piece.name], locale)
                 : (params![piece.name] as ReactNode)
               : `{${piece.name}}`
-        stack[stack.length - 1].children.push(<Fragment key={n++}>{node}</Fragment>)
+        stack[stack.length - 1].children.push(<Fragment key={nextKey++}>{node}</Fragment>)
       }
     }
   }
@@ -354,14 +354,17 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
   return numberFormat(current, options).format(value)
 }
 
+/** Bytes in a kilobyte, as sizes are counted here. */
+const BYTES_PER_KIB = 1024
+
 /** A size in B, KB, MB, GB or TB (1024-based) with one decimal, written the language's way. */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${formatNumber(bytes)} B`
+  if (bytes < BYTES_PER_KIB) return `${formatNumber(bytes)} B`
   const units = ["KB", "MB", "GB", "TB"]
-  let value = bytes / 1024
+  let value = bytes / BYTES_PER_KIB
   let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
+  while (value >= BYTES_PER_KIB && unit < units.length - 1) {
+    value /= BYTES_PER_KIB
     unit++
   }
   return `${formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${units[unit]}`
