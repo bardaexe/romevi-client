@@ -186,15 +186,8 @@ pub(crate) fn install(
             return Ok(());
         }
     }
-    if build_or_fall_back(
-        job,
-        ctx,
-        project,
-        launch,
-        &dir,
-        &replaced,
-        unbuildable.is_some(),
-    )? {
+    let cannot_build = unbuildable.is_some();
+    if build_or_fall_back(job, ctx, project, launch, &dir, &replaced, cannot_build)? {
         return Ok(());
     }
     place_build_outputs(job, project);
@@ -434,15 +427,8 @@ fn build_or_fall_back(
         }
         None => false,
     };
-    let mut built = build_project(
-        job,
-        ctx,
-        project,
-        dir,
-        &target,
-        launch.verbose,
-        launch.diagnostics,
-    );
+    let (verbose, diagnostics) = (launch.verbose, launch.diagnostics);
+    let mut built = build_project(job, ctx, project, dir, &target, verbose, diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
         && crate::build::tools::cargo_home_override().is_none()
@@ -454,15 +440,7 @@ fn build_or_fall_back(
             ctx,
             msg_str!("Building again with the launcher's own Cargo folder"),
         );
-        built = build_project(
-            job,
-            ctx,
-            project,
-            dir,
-            &target,
-            launch.verbose,
-            launch.diagnostics,
-        );
+        built = build_project(job, ctx, project, dir, &target, verbose, diagnostics);
     }
     if let Err(error) = built {
         let mut old_back = false;

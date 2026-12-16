@@ -17,20 +17,44 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod reader;
+use reader::Reader;
+
 const INDEX: &str = "containers.index";
+/// The `containers.index` format read.
 const INDEX_VERSION: u32 = 14;
+/// The `container.<n>` format read.
 const CONTAINER_VERSION: u32 = 4;
+/// The most containers an index may list, blobs a container may list, and blobs in all.
 const MAX_CONTAINERS: u32 = 4096;
 const MAX_BLOBS: u32 = 1024;
 const MAX_TOTAL_BLOBS: usize = 65536;
+/// The largest index read, in bytes.
 const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_TABLE_BYTES: u64 = 8 + MAX_BLOBS as u64 * 160;
+/// A GUID's length, in bytes.
+const GUID_BYTES: usize = 16;
+/// A container file's header: its version and its blob count, each a `u32`.
+const CONTAINER_HEADER_BYTES: u64 = 2 * std::mem::size_of::<u32>() as u64;
+/// One blob in a container file: its name, then its cloud and its local GUID.
+const BLOB_ENTRY_BYTES: u64 = (BLOB_NAME_BYTES + 2 * GUID_BYTES) as u64;
+/// The largest container file read, in bytes.
+const MAX_TABLE_BYTES: u64 = CONTAINER_HEADER_BYTES + MAX_BLOBS as u64 * BLOB_ENTRY_BYTES;
+/// The largest save taken, in bytes.
 const MAX_SAVE_BYTES: u64 = 256 * 1024 * 1024;
+/// The longest texts read, in UTF-16 units: the index's header texts, a container's name,
+/// its second name and its cloud tag.
 const MAX_HEADER_TEXT: u32 = 1024;
 const MAX_CONTAINER_NAME: u32 = 255;
 const MAX_ENTRY_NAME: u32 = 127;
 const MAX_CLOUD_TAG: u32 = 256;
+/// A blob's name field in a container file, in bytes (zero-padded UTF-16).
 const BLOB_NAME_BYTES: usize = 128;
+/// The longest container or blob name taken, in bytes.
+const MAX_NAME_BYTES: usize = 256;
+/// A container's state in the index when it was deleted.
+const DELETED_STATE: u32 = 3;
+/// A FILETIME's steps (100 ns) in a second.
+const FILETIME_TICKS_PER_SEC: u64 = 10_000_000;
 /// How far below the chosen folder `containers.index` is looked for, and how many folders.
 const MAX_DEPTH: usize = 5;
 const MAX_FOLDERS: usize = 2000;
@@ -121,8 +145,8 @@ pub fn scan(chosen: &Path) -> io::Result<Scan> {
     let mut total_bytes = 0u64;
     let mut total_blobs = 0usize;
     for entry in entries {
-        // State 3 is a deleted container: every source agrees, so it is left out quietly.
-        if entry.state == 3 {
+        // A deleted container: every source agrees, so it is left out quietly.
+        if entry.state == DELETED_STATE {
             continue;
         }
         if entry.name.is_empty() {
@@ -211,122 +235,55 @@ fn read_file(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Reads little-endian fields; `None` once a field runs past the end or breaks the format.
-struct Reader<'a> {
-    data: &'a [u8],
-    at: usize,
-}
-
-impl<'a> Reader<'a> {
-    fn new(data: &'a [u8]) -> Self {
-        Reader { data, at: 0 }
-    }
-
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let end = self.at.checked_add(count)?;
-        let bytes = self.data.get(self.at..end)?;
-        self.at = end;
-        Some(bytes)
-    }
-
-    fn u8(&mut self) -> Option<u8> {
-        Some(self.take(1)?[0])
-    }
-
-    fn u32(&mut self) -> Option<u32> {
-        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
-    }
-
-    fn u64(&mut self) -> Option<u64> {
-        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
-    }
-
-    fn guid(&mut self) -> Option<[u8; 16]> {
-        self.take(16)?.try_into().ok()
-    }
-
-    /// A `u32` count of UTF-16 code units, then the units.
-    fn text(&mut self, max: u32) -> Option<String> {
-        let units = self.u32()?;
-        if units > max {
-            return None;
-        }
-        let text = utf16(self.take(units as usize * 2)?)?;
-        (!text.contains('\0')).then_some(text)
-    }
-
-    /// A zero-padded UTF-16 field of fixed size.
-    fn fixed_text(&mut self, bytes: usize) -> Option<String> {
-        let raw = self.take(bytes)?;
-        let units: Vec<u16> = raw
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        let length = units
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(units.len());
-        if units[length..].iter().any(|&unit| unit != 0) {
-            return None;
-        }
-        String::from_utf16(&units[..length]).ok()
-    }
-
-    fn done(&self) -> bool {
-        self.at == self.data.len()
-    }
-}
-
-fn utf16(bytes: &[u8]) -> Option<String> {
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
-    String::from_utf16(&units).ok()
-}
-
 struct IndexEntry {
     name: String,
     display: String,
     number: u8,
     state: u32,
-    folder: [u8; 16],
+    folder: [u8; GUID_BYTES],
     modified: Option<u64>,
 }
 
+/// The index header's fields the launcher passes over: the save time (a FILETIME) and the sync
+/// state together, and the quota.
+const SAVE_TIME_AND_STATE_BYTES: usize = 12;
+const QUOTA_BYTES: usize = 8;
+/// The 8 bytes after a container's time in the index, which the launcher does not use.
+const ENTRY_UNUSED_BYTES: usize = 8;
+
 fn parse_index(bytes: &[u8]) -> io::Result<Vec<IndexEntry>> {
-    let mut r = Reader::new(bytes);
-    let version = r.u32().ok_or_else(damaged)?;
+    let mut reader = Reader::new(bytes);
+    let version = reader.u32().ok_or_else(damaged)?;
     if version != INDEX_VERSION {
         return Err(invalid(msg_str!(
             "This Xbox save folder uses a format ROME VI can't read."
         )));
     }
     (|| {
-        let count = r.u32()?;
+        let count = reader.u32()?;
         if count > MAX_CONTAINERS {
             return None;
         }
         // Process id, package name, save time, sync state, root id, quota constant.
-        r.text(MAX_HEADER_TEXT)?;
-        r.text(MAX_HEADER_TEXT)?;
-        r.take(12)?;
-        r.text(MAX_HEADER_TEXT)?;
-        r.take(8)?;
+        reader.text(MAX_HEADER_TEXT)?;
+        reader.text(MAX_HEADER_TEXT)?;
+        reader.take(SAVE_TIME_AND_STATE_BYTES)?;
+        reader.text(MAX_HEADER_TEXT)?;
+        reader.take(QUOTA_BYTES)?;
         let mut entries = Vec::with_capacity(count as usize);
         for _ in 0..count {
-            let name = r.text(MAX_CONTAINER_NAME)?;
-            let second = r.text(MAX_ENTRY_NAME)?;
-            r.text(MAX_CLOUD_TAG)?;
-            let number = r.u8()?;
-            let state = r.u32()?;
-            let folder = r.guid()?;
-            let stamp = r.u64()?;
-            r.take(8)?;
-            if r.u64()? > MAX_SAVE_BYTES {
+            let name = reader.text(MAX_CONTAINER_NAME)?;
+            let second = reader.text(MAX_ENTRY_NAME)?;
+            reader.text(MAX_CLOUD_TAG)?;
+            let number = reader.u8()?;
+            let state = reader.u32()?;
+            let folder = reader.guid()?;
+            let stamp = reader.u64()?;
+            reader.take(ENTRY_UNUSED_BYTES)?;
+            if reader.u64()? > MAX_SAVE_BYTES {
                 return None;
             }
-            let modified = (stamp / 10_000_000)
+            let modified = (stamp / FILETIME_TICKS_PER_SEC)
                 .checked_sub(FILETIME_UNIX)
                 .filter(|_| stamp != 0);
             entries.push(IndexEntry {
@@ -342,27 +299,33 @@ fn parse_index(bytes: &[u8]) -> io::Result<Vec<IndexEntry>> {
                 modified,
             });
         }
-        r.done().then_some(entries)
+        reader.done().then_some(entries)
     })()
     .ok_or_else(damaged)
 }
 
 /// A GUID's two file names: 32 upper-case digits, and the braced form. Windows byte order.
-fn guid_names(guid: &[u8; 16]) -> [String; 2] {
-    let a = u32::from_le_bytes(guid[0..4].try_into().unwrap());
-    let b = u16::from_le_bytes(guid[4..6].try_into().unwrap());
-    let c = u16::from_le_bytes(guid[6..8].try_into().unwrap());
-    let d: String = guid[8..10].iter().map(|x| format!("{x:02X}")).collect();
-    let e: String = guid[10..16].iter().map(|x| format!("{x:02X}")).collect();
+fn guid_names(guid: &[u8; GUID_BYTES]) -> [String; 2] {
+    // Windows' GUID fields: a `u32`, two `u16`s, then 8 bytes written as 2 and 6.
+    const DATA2_AT: usize = 4;
+    const DATA3_AT: usize = 6;
+    const DATA4_AT: usize = 8;
+    const DATA4_REST_AT: usize = 10;
+    let hex = |bytes: &[u8]| -> String { bytes.iter().map(|x| format!("{x:02X}")).collect() };
+    let data1 = u32::from_le_bytes(guid[..DATA2_AT].try_into().unwrap());
+    let data2 = u16::from_le_bytes(guid[DATA2_AT..DATA3_AT].try_into().unwrap());
+    let data3 = u16::from_le_bytes(guid[DATA3_AT..DATA4_AT].try_into().unwrap());
+    let data4 = hex(&guid[DATA4_AT..DATA4_REST_AT]);
+    let data4_rest = hex(&guid[DATA4_REST_AT..]);
     [
-        format!("{a:08X}{b:04X}{c:04X}{d}{e}"),
-        format!("{{{a:08X}-{b:04X}-{c:04X}-{d}-{e}}}"),
+        format!("{data1:08X}{data2:04X}{data3:04X}{data4}{data4_rest}"),
+        format!("{{{data1:08X}-{data2:04X}-{data3:04X}-{data4}-{data4_rest}}}"),
     ]
 }
 
 /// The file or folder a GUID names in `dir`: missing, or damaged when both forms exist or it is
 /// a link or the wrong kind.
-fn resolve(dir: &Path, guid: &[u8; 16], want_dir: bool) -> Result<PathBuf, Skip> {
+fn resolve(dir: &Path, guid: &[u8; GUID_BYTES], want_dir: bool) -> Result<PathBuf, Skip> {
     let found: Vec<PathBuf> = guid_names(guid)
         .iter()
         .map(|name| dir.join(name))
@@ -387,25 +350,27 @@ fn resolve(dir: &Path, guid: &[u8; 16], want_dir: bool) -> Result<PathBuf, Skip>
     }
 }
 
-fn parse_container(bytes: &[u8]) -> Option<Vec<(String, [u8; 16])>> {
-    let mut r = Reader::new(bytes);
-    if r.u32()? != CONTAINER_VERSION {
+fn parse_container(bytes: &[u8]) -> Option<Vec<(String, [u8; GUID_BYTES])>> {
+    let mut reader = Reader::new(bytes);
+    if reader.u32()? != CONTAINER_VERSION {
         return None;
     }
-    let count = r.u32()?;
-    if count > MAX_BLOBS || bytes.len() as u64 != 8 + count as u64 * 160 {
+    let count = reader.u32()?;
+    if count > MAX_BLOBS
+        || bytes.len() as u64 != CONTAINER_HEADER_BYTES + count as u64 * BLOB_ENTRY_BYTES
+    {
         return None;
     }
     let mut blobs = Vec::with_capacity(count as usize);
     let mut names = BTreeSet::new();
     let mut files = BTreeSet::new();
     for _ in 0..count {
-        let name = r.fixed_text(BLOB_NAME_BYTES)?;
-        let _cloud = r.guid()?;
-        let local = r.guid()?;
+        let name = reader.fixed_text(BLOB_NAME_BYTES)?;
+        let _cloud = reader.guid()?;
+        let local = reader.guid()?;
         // Only the local copy is read; a zero local id means the blob is not on this PC.
         if name.is_empty()
-            || local == [0; 16]
+            || local == [0; GUID_BYTES]
             || !names.insert(name.to_lowercase())
             || !files.insert(local)
         {
@@ -413,7 +378,7 @@ fn parse_container(bytes: &[u8]) -> Option<Vec<(String, [u8; 16])>> {
         }
         blobs.push((name, local));
     }
-    r.done().then_some(blobs)
+    reader.done().then_some(blobs)
 }
 
 fn read_slot(root: &Path, entry: &IndexEntry, budget: u64) -> Result<Slot, Skip> {
@@ -429,13 +394,13 @@ fn read_slot(root: &Path, entry: &IndexEntry, budget: u64) -> Result<Slot, Skip>
     for (name, guid) in listed {
         let path = resolve(&folder, &guid, false)?;
         let size = fs::metadata(&path).map_err(|_| Skip::Damaged)?.len();
-        if size > budget - total || name.len() > 256 {
+        if size > budget - total || name.len() > MAX_NAME_BYTES {
             return Err(Skip::Damaged);
         }
         total += size;
         blobs.push((name, path, size));
     }
-    blobs.sort_by(|a, b| a.0.cmp(&b.0));
+    blobs.sort_by(|first, second| first.0.cmp(&second.0));
     Ok(Slot {
         name: entry.name.clone(),
         display: entry.display.clone(),
@@ -448,7 +413,7 @@ fn read_slot(root: &Path, entry: &IndexEntry, budget: u64) -> Result<Slot, Skip>
 /// A container name VIctory stores: `[A-Za-z0-9_/]*/` then `[A-Za-z0-9_.-]+`, no `..`, and the
 /// last part not ending in a dot (XSEmu's rule for VIctory-lineage runners).
 fn valid_container_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > 256 {
+    if name.is_empty() || name.len() > MAX_NAME_BYTES {
         return false;
     }
     let (dirs, leaf) = name.rsplit_once('/').unwrap_or(("", name));
@@ -465,6 +430,11 @@ fn valid_container_name(name: &str) -> bool {
 /// The folder VIctory keeps a container in: the name with every byte but letters, digits, `-`
 /// and `_` written as `%XX`, cut to 100, then `~` and the name's 64-bit FNV-1a hash.
 pub fn container_folder(name: &str) -> String {
+    /// Where the encoded name is cut, in bytes.
+    const MAX_ENCODED_NAME: usize = 100;
+    /// 64-bit FNV-1a's starting value and prime.
+    const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
     let mut encoded = String::new();
     for byte in name.bytes() {
         if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
@@ -473,10 +443,10 @@ pub fn container_folder(name: &str) -> String {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
-    encoded.truncate(100);
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    encoded.truncate(MAX_ENCODED_NAME);
+    let mut hash: u64 = FNV_OFFSET_BASIS;
     for byte in name.bytes() {
-        hash = (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        hash = (hash ^ byte as u64).wrapping_mul(FNV_PRIME);
     }
     format!("{encoded}~{hash:016x}")
 }
@@ -612,11 +582,11 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn guid(n: u8) -> [u8; 16] {
-        let mut g = [0u8; 16];
-        g[0] = n;
-        g[15] = 0xA0 | n;
-        g
+    pub(crate) fn guid(number: u8) -> [u8; 16] {
+        let mut bytes = [0u8; 16];
+        bytes[0] = number;
+        bytes[15] = 0xA0 | number;
+        bytes
     }
 
     /// A container: (name, second name, state, folder guid, blobs as (name, guid, bytes)).
@@ -695,13 +665,13 @@ pub(crate) mod tests {
 
     #[test]
     fn guid_names_use_windows_byte_order() {
-        let mut g = [0u8; 16];
-        g.copy_from_slice(&[
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&[
             0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD,
             0xEE, 0xFF,
         ]);
         assert_eq!(
-            guid_names(&g),
+            guid_names(&bytes),
             [
                 "00112233445566778899AABBCCDDEEFF".to_string(),
                 "{00112233-4455-6677-8899-AABBCCDDEEFF}".to_string()
@@ -736,8 +706,8 @@ pub(crate) mod tests {
 
     #[test]
     fn lists_complete_slots_and_skips_the_rest() {
-        let f = Fixture::new("scan");
-        f.write(&[
+        let fixture = Fixture::new("scan");
+        fixture.write(&[
             (
                 "Slot1",
                 "Chapter one",
@@ -751,11 +721,11 @@ pub(crate) mod tests {
             ("Bad name", "", 1, 5, vec![("data", 51, b"x")]),
         ]);
         // "Cloud": its blob is not on this PC.
-        let cloud = f.root.join(&guid_names(&guid(4))[0]);
+        let cloud = fixture.root.join(&guid_names(&guid(4))[0]);
         fs::remove_file(cloud.join(&guid_names(&guid(41))[0])).unwrap();
 
-        let scan = scan(&f.root).unwrap();
-        assert_eq!(scan.folder, f.root);
+        let scan = scan(&fixture.root).unwrap();
+        assert_eq!(scan.folder, fixture.root);
         let names: Vec<_> = scan.slots.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Slot1", "Slot2"]);
         assert_eq!(scan.slots[0].display, "Chapter one");
@@ -773,8 +743,8 @@ pub(crate) mod tests {
 
     #[test]
     fn finds_the_index_below_the_chosen_folder() {
-        let f = Fixture::new("nested");
-        let profile = f
+        let fixture = Fixture::new("nested");
+        let profile = fixture
             .root
             .join("SystemAppData/wgs/0009ABCD_00000000000000000000000000000000");
         fs::create_dir_all(&profile).unwrap();
@@ -783,60 +753,63 @@ pub(crate) mod tests {
         };
         inner.write(&[("Slot1", "", 1, 1, vec![("data", 11, b"abc")])]);
         std::mem::forget(inner);
-        assert_eq!(scan(&f.root).unwrap().folder, profile);
+        assert_eq!(scan(&fixture.root).unwrap().folder, profile);
 
         // A second profile makes it ambiguous.
-        let other = f.root.join("SystemAppData/wgs/other");
+        let other = fixture.root.join("SystemAppData/wgs/other");
         fs::create_dir_all(&other).unwrap();
         fs::write(other.join(INDEX), b"").unwrap();
-        assert!(scan(&f.root).is_err());
-        assert!(scan(&f.root.join("SystemAppData/wgs/missing")).is_err());
+        assert!(scan(&fixture.root).is_err());
+        assert!(scan(&fixture.root.join("SystemAppData/wgs/missing")).is_err());
     }
 
     #[test]
     fn rejects_other_versions_and_damage() {
-        let f = Fixture::new("damage");
+        let fixture = Fixture::new("damage");
         let containers: [Container; 1] = [("Slot1", "", 1, 1, vec![("data", 11, b"abc")])];
-        f.write(&containers);
-        fs::write(f.root.join(INDEX), f.index(13, &containers)).unwrap();
-        assert!(scan(&f.root).is_err());
-        let mut long = f.index(14, &containers);
+        fixture.write(&containers);
+        fs::write(fixture.root.join(INDEX), fixture.index(13, &containers)).unwrap();
+        assert!(scan(&fixture.root).is_err());
+        let mut long = fixture.index(14, &containers);
         long.push(0);
-        fs::write(f.root.join(INDEX), &long).unwrap();
-        assert!(scan(&f.root).is_err());
-        let short = f.index(14, &containers);
-        fs::write(f.root.join(INDEX), &short[..short.len() - 3]).unwrap();
-        assert!(scan(&f.root).is_err());
+        fs::write(fixture.root.join(INDEX), &long).unwrap();
+        assert!(scan(&fixture.root).is_err());
+        let short = fixture.index(14, &containers);
+        fs::write(fixture.root.join(INDEX), &short[..short.len() - 3]).unwrap();
+        assert!(scan(&fixture.root).is_err());
 
         // A container table with the wrong size is a damaged slot, not a failed scan.
-        fs::write(f.root.join(INDEX), f.index(14, &containers)).unwrap();
-        let table = f.root.join(&guid_names(&guid(1))[0]).join("container.1");
+        fs::write(fixture.root.join(INDEX), fixture.index(14, &containers)).unwrap();
+        let table = fixture
+            .root
+            .join(&guid_names(&guid(1))[0])
+            .join("container.1");
         let mut bytes = fs::read(&table).unwrap();
         bytes.push(0);
         fs::write(&table, bytes).unwrap();
-        let scan = scan(&f.root).unwrap();
+        let scan = scan(&fixture.root).unwrap();
         assert!(scan.slots.is_empty());
         assert_eq!(scan.skipped, vec![("Slot1".to_string(), Skip::Damaged)]);
     }
 
     #[test]
     fn braced_guid_names_are_read_and_both_forms_are_refused() {
-        let f = Fixture::new("braced");
-        f.write(&[("Slot1", "", 1, 1, vec![("data", 11, b"abc")])]);
+        let fixture = Fixture::new("braced");
+        fixture.write(&[("Slot1", "", 1, 1, vec![("data", 11, b"abc")])]);
         let [compact, braced] = guid_names(&guid(1));
-        fs::rename(f.root.join(&compact), f.root.join(&braced)).unwrap();
-        assert_eq!(scan(&f.root).unwrap().slots.len(), 1);
-        fs::create_dir(f.root.join(&compact)).unwrap();
+        fs::rename(fixture.root.join(&compact), fixture.root.join(&braced)).unwrap();
+        assert_eq!(scan(&fixture.root).unwrap().slots.len(), 1);
+        fs::create_dir(fixture.root.join(&compact)).unwrap();
         assert_eq!(
-            scan(&f.root).unwrap().skipped,
+            scan(&fixture.root).unwrap().skipped,
             vec![("Slot1".to_string(), Skip::Damaged)]
         );
     }
 
     #[test]
     fn writes_new_and_next_generations() {
-        let f = Fixture::new("write");
-        let source = f.root.join("wgs");
+        let fixture = Fixture::new("write");
+        let source = fixture.root.join("wgs");
         fs::create_dir(&source).unwrap();
         let wgs = Fixture {
             root: source.clone(),
@@ -849,7 +822,7 @@ pub(crate) mod tests {
             vec![("header", 12, b"hi"), ("data", 11, b"hello")],
         )]);
         std::mem::forget(wgs);
-        let save = f.root.join("save");
+        let save = fixture.root.join("save");
         let slot = scan(&source).unwrap().slots.remove(0);
         assert!(!has_slot(&save, "Slot1"));
         write_slot(&save, &slot).unwrap();
@@ -889,11 +862,11 @@ pub(crate) mod tests {
 
     #[test]
     fn an_existing_account_folder_is_kept() {
-        let f = Fixture::new("account");
-        fs::create_dir_all(f.root.join("0123456789ABCDEF")).unwrap();
+        let fixture = Fixture::new("account");
+        fs::create_dir_all(fixture.root.join("0123456789ABCDEF")).unwrap();
         assert_eq!(
-            title_folder(&f.root),
-            f.root.join("0123456789ABCDEF").join(SCID)
+            title_folder(&fixture.root),
+            fixture.root.join("0123456789ABCDEF").join(SCID)
         );
     }
 }

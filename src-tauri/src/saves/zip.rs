@@ -7,8 +7,18 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+/// The most a save ZIP may hold, in bytes...
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
+/// ...and in files.
 const MAX_FILES: usize = 4096;
+/// The longest file or folder name in a save, in bytes.
+const MAX_COMPONENT_LEN: usize = 128;
+/// The longest save name, in characters (the message says so).
+const MAX_SAVE_NAME: usize = 60;
+/// The most folders a save's files may sit in below `saves`.
+const MAX_SAVE_DEPTH: usize = 12;
+/// `COM1`..`COM9` and `LPT1`..`LPT9`: Windows' reserved device names of a word and a digit.
+const DEVICE_NAME_LEN: usize = 4;
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, message)
@@ -17,14 +27,14 @@ fn invalid(message: &str) -> io::Error {
 fn safe_component(value: &str) -> bool {
     let upper = value.to_ascii_uppercase();
     !value.is_empty()
-        && value.len() <= 128
+        && value.len() <= MAX_COMPONENT_LEN
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_~".contains(&byte))
         && !matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        && !(upper.len() == 4
+        && !(upper.len() == DEVICE_NAME_LEN
             && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && upper.as_bytes()[3].is_ascii_digit())
+            && upper.as_bytes()[DEVICE_NAME_LEN - 1].is_ascii_digit())
 }
 
 pub fn import(root: &Path, input: &Path) -> io::Result<(String, PathBuf)> {
@@ -34,7 +44,7 @@ pub fn import(root: &Path, input: &Path) -> io::Result<(String, PathBuf)> {
         .ok_or_else(|| invalid(msg_str!("The ZIP needs a valid filename.")))?;
     let name = name.trim();
     if name.is_empty()
-        || name.len() > 60
+        || name.len() > MAX_SAVE_NAME
         || !name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b" _-".contains(&byte))
@@ -78,10 +88,12 @@ pub fn import(root: &Path, input: &Path) -> io::Result<(String, PathBuf)> {
             }
             let full = entry.name()?;
             let parts: Vec<_> = full.split('/').collect();
+            // The files under `7952987A/saves`: its two parts.
+            const SAVE_FOLDER_PARTS: usize = 2;
             let Some(start) = parts
-                .windows(2)
+                .windows(SAVE_FOLDER_PARTS)
                 .position(|pair| pair[0].eq_ignore_ascii_case("7952987A") && pair[1] == "saves")
-                .map(|i| i + 2)
+                .map(|i| i + SAVE_FOLDER_PARTS)
                 .or_else(|| (parts.first() == Some(&"saves")).then_some(1))
             else {
                 continue;
@@ -90,7 +102,7 @@ pub fn import(root: &Path, input: &Path) -> io::Result<(String, PathBuf)> {
             if entry.enclosed_name().is_none()
                 || entry.is_symlink()
                 || relative.is_empty()
-                || relative.len() > 12
+                || relative.len() > MAX_SAVE_DEPTH
                 || !relative.iter().all(|part| safe_component(part))
             {
                 return Err(invalid(msg_str!("The ZIP contains an unsafe save entry.")));
@@ -176,7 +188,7 @@ fn write_tree(
         let path = format!("{prefix}/{name}");
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            if prefix.matches('/').count() >= 12 {
+            if prefix.matches('/').count() >= MAX_SAVE_DEPTH {
                 return Err(invalid(msg_str!("The save folder is nested too deeply.")));
             }
             write_tree(archive, &entry.path(), &path, limits)?;
