@@ -10,7 +10,6 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::play::plan::Launch;
 use crate::projects::Project;
-use crate::release;
 use crate::Mutex;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,7 +36,7 @@ pub(crate) fn update_found(
     let (found, asset, kind) = release_for(job, p, l)?.ok_or_else(|| {
         String::from(msg_str!("Its latest release has no download for this PC, so the build found on this PC was not updated."))
     })?;
-    if kind != release::Kind::Zip {
+    if kind != crate::build::release::Kind::Zip {
         return Err(msg_str!("Its latest release is not a ZIP, so it cannot be unpacked over the build found on this PC. Download it from the release page instead.").into());
     }
     say(format!(
@@ -46,11 +45,13 @@ pub(crate) fn update_found(
         found.tag,
         asset.name
     ));
-    let downloads = target_dir(&p.repo).join(release::FOLDER).join("download");
+    let downloads = target_dir(&p.repo)
+        .join(crate::build::release::FOLDER)
+        .join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
     let file = downloads.join(&asset.name);
     stage(job, ctx, msg_str!("Downloading the project's release"));
-    release::download(&asset, &file, &|line| {
+    crate::build::release::download(&asset, &file, &|line| {
         job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
@@ -61,7 +62,7 @@ pub(crate) fn update_found(
     });
     if let Some(sums) = sums {
         let list = downloads.join(&sums.name);
-        release::download(sums, &list, &|_| {})?;
+        crate::build::release::download(sums, &list, &|_| {})?;
         let text = std::fs::read_to_string(&list).unwrap_or_default();
         let hex = crate::found_update::sha256_of(&file)?;
         match crate::found_update::sums_agree(&text, &asset.name, &hex) {

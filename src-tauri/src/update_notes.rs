@@ -113,8 +113,8 @@ fn fetch(key: &Key) -> Result<Notes, String> {
         format!("https://api.github.com/repos/{repo}/compare/{base}...{head}?per_page=100");
     // Through `github`: it sends the last answer's ETag and waits out GitHub's rate limit
     // instead of asking again.
-    let bytes = crate::github::get(&endpoint, 2_000_000).map_err(|e| {
-        use crate::github::Error;
+    let bytes = crate::net::github::get(&endpoint, 2_000_000).map_err(|e| {
+        use crate::net::github::Error;
         match e {
             Error::Limited(_) | Error::Status(403 | 429) => "rateLimit",
             Error::Status(404 | 422) => "missingBase",

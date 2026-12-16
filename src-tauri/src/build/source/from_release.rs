@@ -17,7 +17,6 @@ use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::links::repo_link_parts;
 use crate::projects::Project;
-use crate::release;
 use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
@@ -28,15 +27,22 @@ pub(crate) fn release_for(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
-) -> Result<Option<(release::Release, release::Asset, release::Kind)>, String> {
-    let Some(repo) = release::github_repo(&p.repo) else {
+) -> Result<
+    Option<(
+        crate::build::release::Release,
+        crate::build::release::Asset,
+        crate::build::release::Kind,
+    )>,
+    String,
+> {
+    let Some(repo) = crate::build::release::github_repo(&p.repo) else {
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     let latest = crate::versions::release_wanted(&p.repo, &repo);
     if latest
         .as_ref()
-        .is_err_and(|error| error == release::TAKEN_DOWN)
+        .is_err_and(|error| error == crate::build::release::TAKEN_DOWN)
     {
         let mut j = job.lock().unwrap();
         let repo = j.state.repo.clone();
@@ -46,12 +52,12 @@ pub(crate) fn release_for(
         say(format!("{repo} has no GitHub release."));
         return Ok(None);
     };
-    let pc = release::Pc::this(l.hardware.os_build);
+    let pc = crate::build::release::Pc::this(l.hardware.os_build);
     // A release with nothing for this PC can have a twin of the same version that does
     // (#422: larp's Linux/Proton ZIP is in the pre-release `v1.2.4-linux`).
-    let found = match release::choose(&found.assets, &pc) {
+    let found = match crate::build::release::choose(&found.assets, &pc) {
         Some(_) => found,
-        None => match release::companion(&repo, &found.tag, &pc) {
+        None => match crate::build::release::companion(&repo, &found.tag, &pc) {
             Some(companion) => {
                 say(format!(
                     "Its release {} has no download for this PC; taking {}, made for it.",
@@ -62,13 +68,15 @@ pub(crate) fn release_for(
             None => found,
         },
     };
-    let Some((asset, kind)) = release::choose(&found.assets, &pc) else {
-        let windows = release::Pc {
-            os: release::Os::Windows,
+    let Some((asset, kind)) = crate::build::release::choose(&found.assets, &pc) else {
+        let windows = crate::build::release::Pc {
+            os: crate::build::release::Os::Windows,
             arm: false,
             windows10: false,
         };
-        if pc.os != release::Os::Windows && release::choose(&found.assets, &windows).is_some() {
+        if pc.os != crate::build::release::Os::Windows
+            && crate::build::release::choose(&found.assets, &windows).is_some()
+        {
             say(format!(
                 "Its release {} has Windows downloads only: install it on a Windows PC.",
                 found.tag
@@ -105,7 +113,11 @@ pub(crate) fn install_from_release(
     ctx: &Ctx,
     p: &Project,
     updating: bool,
-    (found, asset, kind): (release::Release, release::Asset, release::Kind),
+    (found, asset, kind): (
+        crate::build::release::Release,
+        crate::build::release::Asset,
+        crate::build::release::Kind,
+    ),
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Installing from the project's release"));
     job.lock().unwrap().state.log.push(format!(
@@ -113,12 +125,12 @@ pub(crate) fn install_from_release(
         p.name, found.tag, asset.name
     ));
     let target = target_dir(&p.repo);
-    let root = target.join(release::FOLDER);
+    let root = target.join(crate::build::release::FOLDER);
     let downloads = root.join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
     let file = downloads.join(&asset.name);
     stage(job, ctx, msg_str!("Downloading the project's release"));
-    release::download(&asset, &file, &|line| {
+    crate::build::release::download(&asset, &file, &|line| {
         job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
@@ -149,18 +161,18 @@ pub(crate) fn install_file(
     updating: bool,
     file: &Path,
     (asset_name, asset_url): (&str, &str),
-    kind: release::Kind,
+    kind: crate::build::release::Kind,
     tag: &str,
-    source: Option<crate::download::Source>,
+    source: Option<crate::net::download::Source>,
 ) -> Result<bool, String> {
     let target = target_dir(&p.repo);
-    let app = target.join(release::FOLDER).join("app");
+    let app = target.join(crate::build::release::FOLDER).join("app");
     // What runs from the folder now is closed, so its files can be replaced.
     if app.exists() {
         crate::platform::stop_programs_under(&app);
     }
     let program = match kind {
-        release::Kind::Zip => {
+        crate::build::release::Kind::Zip => {
             if app.exists() {
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().state.log.push(line))?;
             }
@@ -180,17 +192,17 @@ pub(crate) fn install_file(
                 }
             }
         }
-        release::Kind::Program => {
+        crate::build::release::Kind::Program => {
             std::fs::create_dir_all(&app).map_err(|error| error.to_string())?;
             let program = app.join(asset_name);
             std::fs::copy(file, &program).map_err(|error| error.to_string())?;
             crate::platform::make_executable(&program);
             PathBuf::from(asset_name)
         }
-        release::Kind::Repo | release::Kind::Source => {
+        crate::build::release::Kind::Repo | crate::build::release::Kind::Source => {
             return Err("a release download is never the repo's own files".into())
         }
-        release::Kind::Setup | release::Kind::Msi => {
+        crate::build::release::Kind::Setup | crate::build::release::Kind::Msi => {
             if !cfg!(windows) {
                 return Err(format!(
                     "{asset_name} is a Windows setup: install this project on a Windows PC."
@@ -198,7 +210,7 @@ pub(crate) fn install_file(
             }
             stage(job, ctx, msg_str!("Running the project's setup"));
             std::fs::create_dir_all(&app).map_err(|error| error.to_string())?;
-            let (program, arguments) = if kind == release::Kind::Msi {
+            let (program, arguments) = if kind == crate::build::release::Kind::Msi {
                 (
                     PathBuf::from("msiexec"),
                     format!(
@@ -208,12 +220,15 @@ pub(crate) fn install_file(
                     ),
                 )
             } else {
-                let maker = release::setup_maker_of(file).ok_or_else(|| {
+                let maker = crate::build::release::setup_maker_of(file).ok_or_else(|| {
                     format!(
                         "{asset_name} is not a setup the launcher can run quietly (NSIS or Inno Setup). Download and run it yourself from {asset_url}."
                     )
                 })?;
-                (file.to_path_buf(), release::setup_arguments(maker, &app))
+                (
+                    file.to_path_buf(),
+                    crate::build::release::setup_arguments(maker, &app),
+                )
             };
             job.lock().unwrap().state.log.push(format!(
                 "Running {asset_name} quietly into {}",
@@ -226,7 +241,7 @@ pub(crate) fn install_file(
                     "{asset_name} ended with exit code {code}: nothing was installed."
                 ));
             }
-            release::installed_program(&app, asset_name).ok_or_else(|| {
+            crate::build::release::installed_program(&app, asset_name).ok_or_else(|| {
                 format!(
                     "{asset_name} finished, but no program is in {}.",
                     app.display()
@@ -234,7 +249,9 @@ pub(crate) fn install_file(
             })?
         }
     };
-    let program = Path::new(release::FOLDER).join("app").join(program);
+    let program = Path::new(crate::build::release::FOLDER)
+        .join("app")
+        .join(program);
     job.lock()
         .unwrap()
         .state
@@ -247,9 +264,9 @@ pub(crate) fn install_file(
             executable: Some(program),
         },
     )?;
-    release::write(
+    crate::build::release::write(
         &target,
-        &release::Record {
+        &crate::build::release::Record {
             tag: tag.to_owned(),
             asset: asset_name.to_owned(),
             kind,

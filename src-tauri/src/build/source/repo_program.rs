@@ -17,7 +17,6 @@ use crate::projects::installed::built_file;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::Project;
-use crate::release;
 use crate::tools;
 use crate::Mutex;
 use std::path::Path;
@@ -26,8 +25,8 @@ use std::sync::Arc;
 /// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
 pub(crate) fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
     let repo_name = repo_name(p);
-    let pc = release::Pc::this(None);
-    release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
+    let pc = crate::build::release::Pc::this(None);
+    crate::build::release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
 }
 
 /// Records `program`, a ready-made program in `p`'s checkout, as the one Play starts. It runs
@@ -80,16 +79,16 @@ pub(crate) fn install_repo_program(
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
             .unwrap_or_default()
     };
-    release::write(
+    crate::build::release::write(
         &target,
-        &release::Record {
+        &crate::build::release::Record {
             tag: commit.clone(),
             asset: program
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
-            kind: release::Kind::Repo,
+            kind: crate::build::release::Kind::Repo,
             source: None,
         },
     )?;

@@ -116,7 +116,7 @@ fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     }
     private.push(workspace.to_string_lossy().into_owned());
     // A proxy in the environment, with any user name and password in it.
-    private.extend(crate::proxy::private_values());
+    private.extend(crate::net::proxy::private_values());
     private.retain(|s| !s.trim().is_empty());
     private
 }

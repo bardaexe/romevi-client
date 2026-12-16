@@ -23,6 +23,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// Vice Mods' API.
+pub(crate) const VICE_MODS_HTTP: crate::net::http::Http = crate::net::http::Http::split(20, 60);
+
 /// The website's download page (the fallback when the release list gives no setup).
 pub(crate) const DOWNLOAD_PAGE: &str = "https://vicemods6.com/download";
 /// The app's public API: its release list.
@@ -330,11 +333,7 @@ fn checked_at(answered: bool, now: u64) -> u64 {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(20))
-        .timeout_read(Duration::from_secs(60))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build()
+    VICE_MODS_HTTP.agent()
 }
 
 /// A GET on the API, its body at most `ANSWER_LIMIT` long. Ureq takes the proxy from the

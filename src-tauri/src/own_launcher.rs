@@ -7,7 +7,7 @@
 //! in the installed files, or else in the project's latest GitHub release, and is fetched only
 //! when the player asks to open it.
 
-use crate::release::{self, Asset};
+use crate::build::release::Asset;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -138,7 +138,7 @@ pub(crate) fn fetch(
 ) -> Result<PathBuf, String> {
     let partial = target.join(format!("{}.part", asset.name));
     std::fs::create_dir_all(target).map_err(|error| error.to_string())?;
-    release::download(asset, &partial, say)?;
+    crate::build::release::download(asset, &partial, say)?;
     let result = place(asset, &partial, target, beside);
     let _ = std::fs::remove_file(&partial);
     let program = result?;
@@ -284,7 +284,9 @@ mod tests {
     #[test]
     #[ignore = "downloads from GitHub"]
     fn vesper_s_launcher_is_fetched_beside_its_program() {
-        let latest = release::latest("monte-alt/vesper").unwrap().unwrap();
+        let latest = crate::build::release::latest("monte-alt/vesper")
+            .unwrap()
+            .unwrap();
         let asset = in_release(&latest.assets, None).unwrap();
         let root = std::env::temp_dir().join(format!("vil-own-fetch-{}", std::process::id()));
         let beside = root.join("release");

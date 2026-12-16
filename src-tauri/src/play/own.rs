@@ -11,7 +11,6 @@ use crate::core::notify::Ctx;
 use crate::own_launcher;
 use crate::play::plan::project_exe;
 use crate::projects::Project;
-use crate::release;
 use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
@@ -52,9 +51,9 @@ pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
     if p.off_github() || p.local_exe.is_some() {
         return None;
     }
-    let repo = release::github_repo(&p.repo)?;
-    let latest = release::latest(&repo).ok().flatten()?;
-    let installed_from = release::read(&target).map(|record| record.asset);
+    let repo = crate::build::release::github_repo(&p.repo)?;
+    let latest = crate::build::release::latest(&repo).ok().flatten()?;
+    let installed_from = crate::build::release::read(&target).map(|record| record.asset);
     let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
     Some(OwnLauncher {
         name: launcher_name(&asset.name),
@@ -74,12 +73,13 @@ pub(crate) fn open_own_launcher(
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     let mut program = own_launcher::installed(&target, play.as_deref());
     let online = (!p.off_github() && p.local_exe.is_none())
-        .then(|| release::github_repo(&p.repo))
+        .then(|| crate::build::release::github_repo(&p.repo))
         .flatten();
     if let Some(repo) = online {
-        match release::latest(&repo) {
+        match crate::build::release::latest(&repo) {
             Ok(Some(latest)) => {
-                let installed_from = release::read(&target).map(|record| record.asset);
+                let installed_from =
+                    crate::build::release::read(&target).map(|record| record.asset);
                 let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref());
                 // A launcher the project installed itself is used as it is; one fetched from
                 // an older release is fetched again.

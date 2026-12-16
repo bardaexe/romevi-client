@@ -6,7 +6,6 @@
 
 use crate::app::job::Job;
 use crate::fix::fixers::disk::free_bytes;
-use crate::release;
 use crate::tools;
 use std::path::Path;
 use std::sync::Arc;
@@ -125,7 +124,7 @@ pub(crate) fn failed_build(
         return FailedBuild::TryRelease("The project's own code does not build right now; its GitHub release is installed instead when it has a download for this PC.");
     }
     // Tauri's build missing the files only its release has.
-    if release::build_needs_release(log) {
+    if crate::build::release::build_needs_release(log) {
         return FailedBuild::TryRelease(
             "The build needs files that come only with the maker's release.",
         );

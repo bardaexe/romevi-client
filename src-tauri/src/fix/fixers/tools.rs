@@ -16,7 +16,6 @@ use crate::play::plan::Launch;
 use crate::projects::installed::installed_exe;
 use crate::projects::installed::project_installed;
 use crate::projects::Project;
-use crate::release;
 use crate::tools;
 use std::path::Path;
 use std::process::Command;
@@ -349,7 +348,7 @@ pub(crate) fn fix_build(
         )
     })?;
     // A release's program is a finished app: started with --version, it would open.
-    if release::read(&target_dir(&p.repo)).is_some() {
+    if crate::build::release::read(&target_dir(&p.repo)).is_some() {
         return Ok(format!(
             "Installed again from its release: {}.",
             found.display()

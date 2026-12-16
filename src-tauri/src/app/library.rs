@@ -33,7 +33,6 @@ use crate::projects::installed::RepoState;
 use crate::projects::list::custom_build_project;
 use crate::projects::list::fetch_projects;
 use crate::projects::Project;
-use crate::release;
 use crate::settings::legacy::legacy_workspace;
 use crate::settings::Saved;
 use crate::tools;
@@ -418,7 +417,8 @@ impl App {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
         // A release install's versions are tags, not commits to compare; so are a found build's.
         if p.local_exe.is_some()
-            || release::read(&target_dir(repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+            || crate::build::release::read(&target_dir(repo))
+                .is_some_and(|r| r.kind != crate::build::release::Kind::Repo)
         {
             return None;
         }

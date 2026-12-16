@@ -14,6 +14,7 @@
 //! - [`failures`]: why a build failed.
 //! - [`output`]: what a build made.
 //! - [`uninstall`]: uninstall and rollback.
+//! - [`release`]: installing a project from its GitHub release.
 
 pub(crate) mod cargo;
 pub(crate) mod download;
@@ -21,6 +22,7 @@ pub(crate) mod failures;
 pub(crate) mod git;
 pub(crate) mod install;
 pub(crate) mod output;
+pub(crate) mod release;
 pub(crate) mod rust;
 pub(crate) mod source;
 pub(crate) mod uninstall;

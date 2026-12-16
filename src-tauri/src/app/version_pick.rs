@@ -11,7 +11,6 @@ use crate::app::App;
 use crate::build::source::link::is_download;
 use crate::core::dirs::target_dir;
 use crate::projects::installed::project_installed;
-use crate::release;
 use crate::versions;
 
 impl App {
@@ -27,18 +26,21 @@ impl App {
         {
             return None;
         }
-        let from_release = release::read(&target_dir(repo))
-            .is_some_and(|r| r.kind != release::Kind::Repo && r.kind != release::Kind::Source);
+        let from_release = crate::build::release::read(&target_dir(repo)).is_some_and(|r| {
+            r.kind != crate::build::release::Kind::Repo
+                && r.kind != crate::build::release::Kind::Source
+        });
         Some(versions::Source {
             github: p
                 .listing
                 .mirror
                 .is_none()
-                .then(|| release::github_repo(&p.repo))
+                .then(|| crate::build::release::github_repo(&p.repo))
                 .flatten(),
             branch: p.branch.clone(),
             clone_url: p.clone_url(),
-            releases: from_release.then(|| release::Pc::this(self.hardware().os_build)),
+            releases: from_release
+                .then(|| crate::build::release::Pc::this(self.hardware().os_build)),
         })
     }
 

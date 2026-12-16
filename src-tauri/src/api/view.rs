@@ -268,7 +268,7 @@ pub(crate) struct ProjectView {
     /// The build before the last update, when one can be restored: its commit (empty if not recorded).
     previous_build: Option<String>,
     /// Installed from its GitHub release (its source cannot be built here): the tag and file.
-    release: Option<crate::release::Record>,
+    release: Option<crate::build::release::Record>,
     /// The project's own launcher (Vesper's VesperLauncher): its name, and whether it is on this PC
     /// or comes from its release when opened.
     own_launcher: Option<OwnLauncher>,
@@ -1038,7 +1038,7 @@ impl App {
                 found(),
                 Some(localize(&updater::limit_message(
                     *until,
-                    crate::github::now(),
+                    crate::net::github::now(),
                 ))),
             ),
         };
@@ -1169,7 +1169,7 @@ impl App {
             build_identity,
             update: self.update_for(p),
             previous_build: previous::previous_commit(&previous_dir(&p.repo)),
-            release: crate::release::read(&target_dir(&p.repo)),
+            release: crate::build::release::read(&target_dir(&p.repo)),
             own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,

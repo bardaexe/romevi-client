@@ -18,7 +18,10 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// GitHub's API.
+pub(crate) const API_HTTP: crate::net::http::Http = crate::net::http::Http::total(20).redirects(0);
 
 /// How long a limit without a time of its own lasts (a 429 or a "secondary" limit).
 const DEFAULT_WAIT: u64 = 60;
@@ -101,11 +104,7 @@ pub(crate) fn limit_of(
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(20))
-        .redirects(0)
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build()
+    API_HTTP.agent()
 }
 
 /// Reads at most `max_bytes` of a body; a longer one is an error.

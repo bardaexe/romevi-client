@@ -54,7 +54,6 @@ use crate::projects::installed::built_file;
 use crate::projects::installed::installed_exe;
 use crate::projects::installed::previous_dir;
 use crate::projects::Project;
-use crate::release;
 use crate::saves;
 use crate::tools;
 use std::path::Path;
@@ -143,8 +142,8 @@ pub(crate) fn install(
     };
     // A project installed from its release is updated from its release: its source, which the
     // launcher cannot build, is not downloaded again.
-    if let Some(record) = release::read(&target_dir(&p.repo))
-        .filter(|r| r.kind != release::Kind::Repo && downloaded.is_none())
+    if let Some(record) = crate::build::release::read(&target_dir(&p.repo))
+        .filter(|r| r.kind != crate::build::release::Kind::Repo && downloaded.is_none())
     {
         let found = release_for(job, p, l)?.ok_or_else(|| {
             format!(
@@ -184,7 +183,7 @@ pub(crate) fn install(
     let unbuildable = if p.is_source_archive() || downloaded.is_some() {
         None
     } else {
-        release::unbuildable(&dir)
+        crate::build::release::unbuildable(&dir)
     };
     if let Some(why) = &unbuildable {
         if install_unbuildable(job, ctx, p, updating, l, &dir, why)? {
@@ -353,12 +352,12 @@ fn install_unbuildable(
     // why its files cannot be built.
     let taken_down = lookup_failed
         .as_deref()
-        .is_some_and(|error| error == release::TAKEN_DOWN);
+        .is_some_and(|error| error == crate::build::release::TAKEN_DOWN);
     let taken_down_error = || {
         String::from(if updating {
-            release::TAKEN_DOWN
+            crate::build::release::TAKEN_DOWN
         } else {
-            release::TAKEN_DOWN_INSTALL
+            crate::build::release::TAKEN_DOWN_INSTALL
         })
     };
     match cargo_workspace(dir) {
@@ -589,8 +588,11 @@ pub(crate) fn may_compile(p: &Project) -> bool {
     if p.local_exe.is_some() {
         return false;
     }
-    match release::read(&target_dir(&p.repo)) {
-        Some(record) => matches!(record.kind, release::Kind::Repo | release::Kind::Source),
+    match crate::build::release::read(&target_dir(&p.repo)) {
+        Some(record) => matches!(
+            record.kind,
+            crate::build::release::Kind::Repo | crate::build::release::Kind::Source
+        ),
         None => !is_download(p),
     }
 }

@@ -25,6 +25,10 @@ use std::path::Path;
 use std::time::Duration;
 use url::Url;
 
+/// A download link and its files.
+pub(crate) const LINK_HTTP: crate::net::http::Http =
+    crate::net::http::Http::split(20, 60).redirects(10);
+
 /// The largest download taken (as for a release).
 pub(crate) const MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// The largest manifest or web page read.
@@ -111,12 +115,12 @@ pub(crate) enum Format {
 }
 
 impl Format {
-    pub(crate) fn kind(self) -> crate::release::Kind {
+    pub(crate) fn kind(self) -> crate::build::release::Kind {
         match self {
-            Format::Zip => crate::release::Kind::Zip,
-            Format::Program => crate::release::Kind::Program,
-            Format::Setup => crate::release::Kind::Setup,
-            Format::Msi => crate::release::Kind::Msi,
+            Format::Zip => crate::build::release::Kind::Zip,
+            Format::Program => crate::build::release::Kind::Program,
+            Format::Setup => crate::build::release::Kind::Setup,
+            Format::Msi => crate::build::release::Kind::Msi,
         }
     }
 }
@@ -414,11 +418,8 @@ fn proxy_hosts() -> Vec<String> {
 /// to this PC or a private network is refused.
 pub(crate) fn agent() -> ureq::Agent {
     let proxies = proxy_hosts();
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(20))
-        .timeout_read(Duration::from_secs(60))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .redirects(10)
+    LINK_HTTP
+        .builder()
         .resolver(move |netloc: &str| -> std::io::Result<Vec<SocketAddr>> {
             let addresses: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
             let host = netloc
@@ -968,7 +969,7 @@ pub(crate) fn leaning(clues: &[Clue]) -> Option<Vendor> {
 /// After [`decide`] left it to the player: when the files do not differ by card maker (all
 /// lean the same way, or none does), the one whose name fits this PC's system and processor
 /// best, if only one does.
-pub(crate) fn by_system(files: &[Candidate], pc: &crate::release::Pc) -> Option<usize> {
+pub(crate) fn by_system(files: &[Candidate], pc: &crate::build::release::Pc) -> Option<usize> {
     let main: Vec<usize> = (0..files.len()).filter(|&i| !files[i].extra).collect();
     let lean = files.get(*main.first()?)?.leans;
     if main.len() < 2 || main.iter().any(|&i| files[i].leans != lean) {
@@ -976,7 +977,7 @@ pub(crate) fn by_system(files: &[Candidate], pc: &crate::release::Pc) -> Option<
     }
     let ranked: Vec<(usize, (u8, u8, u8))> = main
         .iter()
-        .filter_map(|&i| Some((i, crate::release::rank(&files[i].name, pc)?.0)))
+        .filter_map(|&i| Some((i, crate::build::release::rank(&files[i].name, pc)?.0)))
         .collect();
     let best = ranked.iter().map(|(_, rank)| *rank).min()?;
     match ranked
@@ -1324,20 +1325,22 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
     };
     let repo = format!("{}/{}", segments[0], segments[1]);
     let found = match &tag {
-        None => crate::release::latest(&repo).map(|r| {
+        None => crate::build::release::latest(&repo).map(|r| {
             r.ok_or_else(|| {
                 msg_str!("Nothing was found at that link (the server answered 404).").to_owned()
             })
         }),
         Some(tag) => {
             let api = format!("https://api.github.com/repos/{repo}/releases/tags/{tag}");
-            crate::github::get(&api, 4 * 1024 * 1024)
+            crate::net::github::get(&api, 4 * 1024 * 1024)
                 .map_err(|error| match error {
-                    crate::github::Error::Status(451) => crate::release::TAKEN_DOWN.to_owned(),
+                    crate::net::github::Error::Status(451) => {
+                        crate::build::release::TAKEN_DOWN.to_owned()
+                    }
                     _ => msg_str!("Nothing was found at that link (the server answered 404).")
                         .to_owned(),
                 })
-                .and_then(|body| crate::release::parse(&body))
+                .and_then(|body| crate::build::release::parse(&body))
                 .map(Ok)
         }
     };
@@ -1583,7 +1586,7 @@ pub(crate) fn probe(
     }
     let (mut chosen, mut decision) = decide(&files, vendor);
     if decision == Decision::Unsure {
-        if let Some(one) = by_system(&files, &crate::release::Pc::this(os_build)) {
+        if let Some(one) = by_system(&files, &crate::build::release::Pc::this(os_build)) {
             (chosen, decision) = (Some(one), Decision::System);
         }
     }
@@ -1641,7 +1644,7 @@ pub(crate) fn fetch(file: &Candidate, to: &Path, say: &dyn Fn(String)) -> Result
             "The file is {size} GB, more than the 8 GB the launcher downloads."
         ));
     }
-    let hex = crate::release::save(response, &file.name, size, MAX_BYTES, to, say)?;
+    let hex = crate::build::release::save(response, &file.name, size, MAX_BYTES, to, say)?;
     if let Some(expected) = &file.sha256 {
         if !sha_matches(expected, &hex) {
             let _ = std::fs::remove_file(to);
@@ -1974,8 +1977,8 @@ mod tests {
             decide(&release, Some(Vendor::Nvidia)),
             (None, Decision::Unsure)
         );
-        let pc = |windows10| crate::release::Pc {
-            os: crate::release::Os::Windows,
+        let pc = |windows10| crate::build::release::Pc {
+            os: crate::build::release::Os::Windows,
             arm: false,
             windows10,
         };

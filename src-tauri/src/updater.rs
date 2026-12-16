@@ -13,9 +13,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::core::brand::RELEASE_ASSET as ASSET;
+
+/// The launcher's own update.
+pub(crate) const UPDATE_HTTP: crate::net::http::Http = crate::net::http::Http::total(30);
 
 /// The portal's Downloads page, where every system's launcher is published (Linux updates there).
 pub const RELEASES: &str = "https://portal.romevi.net/downloads";
@@ -173,10 +175,7 @@ impl Updater {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(30))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build()
+    UPDATE_HTTP.agent()
 }
 
 fn version(tag: &str) -> Option<[u32; 3]> {
@@ -247,7 +246,7 @@ fn retry_at(header: Option<&str>) -> u64 {
         .and_then(|value| value.trim().parse::<u64>().ok())
         .unwrap_or(60)
         .clamp(1, 3600);
-    crate::github::now() + wait
+    crate::net::github::now() + wait
 }
 
 #[derive(Deserialize)]
@@ -777,7 +776,7 @@ fn the_newest_launcher_for_this_system_is_picked_from_the_portal() {
 #[cfg(test)]
 #[test]
 fn a_429_waits_for_its_retry_after() {
-    let now = crate::github::now();
+    let now = crate::net::github::now();
     assert!((now + 30..=now + 31).contains(&retry_at(Some("30"))));
     assert!((now + 60..=now + 61).contains(&retry_at(None)));
     assert!(retry_at(Some("999999")) <= now + 3601);

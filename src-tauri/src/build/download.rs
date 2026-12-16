@@ -6,7 +6,6 @@
 use crate::app::job::Job;
 use crate::app::run::run_logged;
 use crate::core::notify::Ctx;
-use crate::release;
 use crate::tools;
 use std::process::Command;
 use std::sync::Arc;
@@ -85,7 +84,7 @@ pub(crate) fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> 
             let mut j = job.lock().unwrap();
             let repo = j.state.repo.clone();
         j.set_taken_down(repo);
-            release::TAKEN_DOWN.into()
+            crate::build::release::TAKEN_DOWN.into()
         }
         _ => msg!(
             "This project's repository is no longer available: the host says it was removed, made private or blocked, so it cannot be downloaded."
@@ -173,7 +172,7 @@ mod tests {
         };
         let error = run_download_with(&job, &ctx, dmca, || {}, &[0, 0]).unwrap_err();
         assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
-        assert_eq!(error, release::TAKEN_DOWN);
+        assert_eq!(error, crate::build::release::TAKEN_DOWN);
         assert!(!error.contains("exit code"), "{error}");
         assert_eq!(
             job.lock().unwrap().taken_down().map(String::as_str),

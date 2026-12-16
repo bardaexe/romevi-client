@@ -27,7 +27,6 @@ mod cli;
 mod controller_keys;
 mod dev;
 mod discord;
-mod download;
 mod env_preset;
 mod find_builds;
 mod fix;
@@ -35,7 +34,6 @@ mod found_update;
 mod fullscreen;
 mod gamefiles;
 mod git_locks;
-mod github;
 mod ingame_bar;
 mod job;
 mod larp_settings;
@@ -44,6 +42,7 @@ mod launch_profile;
 mod links;
 mod mnk_bindings;
 mod mods;
+mod net;
 mod own_launcher;
 mod package_features;
 mod pad_bridge;
@@ -55,9 +54,7 @@ mod play_stats;
 mod previous;
 mod projects;
 mod proton;
-mod proxy;
 mod quit_hotkey;
-mod release;
 mod reshade;
 mod romevi;
 mod runner;
@@ -293,18 +290,20 @@ fn agent_events(from: usize) -> crate::dev::agent_runner::EventsView {
 async fn probe_link(
     link: String,
     state: tauri::State<'_, Shared>,
-) -> Result<download::Probed, String> {
+) -> Result<crate::net::download::Probed, String> {
     let (vendor, os_build) = {
         let app = state.app.lock().unwrap();
         (
-            download::Vendor::from_word(app.gpu_vendor()),
+            crate::net::download::Vendor::from_word(app.gpu_vendor()),
             app.hardware().os_build,
         )
     };
-    tauri::async_runtime::spawn_blocking(move || download::probe(&link, vendor, os_build, true))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| core::i18n::localize(&error))
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::net::download::probe(&link, vendor, os_build, true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| core::i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -381,7 +380,7 @@ fn main() {
     platform::init_environment();
     // Also before any thread: the saved proxy goes in the environment, where ureq,
     // Git and Cargo read it. A changed proxy applies at the next start.
-    proxy::apply(settings::store::load().proxy_url());
+    crate::net::proxy::apply(settings::store::load().proxy_url());
     // The command line without a window (cli.rs): `cli <command>`, and the old flags
     // `--fix`, `--dev-run`, `--runtime-deps` and `--dump-snapshot`. Exits when it ran.
     cli::run_if_asked();

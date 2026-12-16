@@ -20,7 +20,6 @@ use crate::play::own::OwnLauncher;
 #[cfg(test)]
 use crate::projects::model::test_project;
 use crate::projects::Project;
-use crate::release;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::path::PathBuf;
@@ -156,11 +155,14 @@ pub(crate) fn repo_state(p: &Project) -> RepoState {
 /// How `p` was installed when it came from a release or a download link, for its update check.
 /// Not for a ROME VI channel: its package is a zip too, and so leaves the same record, but its
 /// newest version is the portal's, never a GitHub release's (else no update was ever found).
-pub(crate) fn installed_release(p: &Project, target: &Path) -> Option<release::Record> {
+pub(crate) fn installed_release(
+    p: &Project,
+    target: &Path,
+) -> Option<crate::build::release::Record> {
     if p.is_channel() {
         return None;
     }
-    release::read(target).filter(|r| r.kind != release::Kind::Repo)
+    crate::build::release::read(target).filter(|r| r.kind != crate::build::release::Kind::Repo)
 }
 
 pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
@@ -181,8 +183,8 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
         let remote = version
             .as_ref()
             .filter(|_| !p.off_github() && p.listing.nuked.is_none())
-            .and_then(|_| release::github_repo(&p.repo))
-            .and_then(|repo| release::latest(&repo).ok().flatten())
+            .and_then(|_| crate::build::release::github_repo(&p.repo))
+            .and_then(|repo| crate::build::release::latest(&repo).ok().flatten())
             .map(|latest| latest.tag);
         return RepoState {
             installed,
@@ -204,10 +206,10 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
             remote: if p.off_github() {
                 None
             } else if let Some(source) = &record.source {
-                crate::download::current_tag(source)
+                crate::net::download::current_tag(source)
             } else {
-                release::github_repo(&p.repo)
-                    .and_then(|repo| release::latest(&repo).ok().flatten())
+                crate::build::release::github_repo(&p.repo)
+                    .and_then(|repo| crate::build::release::latest(&repo).ok().flatten())
                     .map(|latest| same_version_as(built.as_deref(), latest.tag))
             },
             built,
@@ -394,13 +396,13 @@ mod tests {
         let target =
             std::env::temp_dir().join(format!("romevi-channel-record-{}", std::process::id()));
         std::fs::create_dir_all(&target).unwrap();
-        let record = release::Record {
+        let record = crate::build::release::Record {
             tag: "0.1.0".into(),
             asset: crate::romevi::client::FILE.into(),
-            kind: release::Kind::Zip,
+            kind: crate::build::release::Kind::Zip,
             source: None,
         };
-        release::write(&target, &record).unwrap();
+        crate::build::release::write(&target, &record).unwrap();
         let from_github = Project {
             repo: "owner/project".into(),
             ..test_project()

@@ -9,6 +9,9 @@ use std::io::Cursor;
 use std::io::Read;
 use std::path::Path;
 use std::path::PathBuf;
+
+/// The Agility SDK package.
+pub(crate) const PACKAGE_HTTP: crate::net::http::Http = crate::net::http::Http::total(180);
 /// Microsoft's D3D12 Agility SDK files and the package that holds them. Each copy is
 /// checked against a SHA-256: these when the project's own build names no version.
 pub(crate) const AGILITY_PINNED: &[(&str, &str)] = &[
@@ -536,10 +539,7 @@ pub(crate) fn package_url(version: &str) -> String {
 }
 
 pub(crate) fn download(url: &str) -> Result<Vec<u8>, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(180))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build();
+    let agent = PACKAGE_HTTP.agent();
     let response = agent
         .get(url)
         .call()

@@ -9,7 +9,6 @@ use crate::core::dirs::target_dir;
 use crate::play::standalone::standalone_program;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;
-use crate::release;
 use crate::rust_project;
 use crate::script_preset;
 use std::path::Path;
@@ -23,7 +22,8 @@ use std::sync::Mutex;
 /// player chose or a maker's release.
 pub(crate) fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
     if !p.is_git()
-        || release::read(&target_dir(&p.repo)).is_some_and(|r| r.kind != release::Kind::Repo)
+        || crate::build::release::read(&target_dir(&p.repo))
+            .is_some_and(|r| r.kind != crate::build::release::Kind::Repo)
     {
         return;
     }

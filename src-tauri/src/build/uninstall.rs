@@ -17,7 +17,6 @@ use crate::previous;
 use crate::projects::installed::built_file;
 use crate::projects::installed::previous_dir;
 use crate::projects::Project;
-use crate::release;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -150,16 +149,16 @@ pub(crate) fn empty_trash_in_background() {
 /// folder is deleted after it either way.
 pub(crate) fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
     let target = target_dir(&p.repo);
-    let Some(record) = release::read(&target) else {
+    let Some(record) = crate::build::release::read(&target) else {
         return;
     };
-    let app = target.join(release::FOLDER).join("app");
+    let app = target.join(crate::build::release::FOLDER).join("app");
     crate::platform::stop_programs_under(&app);
     let command = match record.kind {
-        release::Kind::Setup => release::uninstaller(&app),
-        release::Kind::Msi => {
+        crate::build::release::Kind::Setup => crate::build::release::uninstaller(&app),
+        crate::build::release::Kind::Msi => {
             let package = target
-                .join(release::FOLDER)
+                .join(crate::build::release::FOLDER)
                 .join("download")
                 .join(&record.asset);
             package.is_file().then(|| {
@@ -169,10 +168,10 @@ pub(crate) fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
                 )
             })
         }
-        release::Kind::Zip
-        | release::Kind::Program
-        | release::Kind::Repo
-        | release::Kind::Source => None,
+        crate::build::release::Kind::Zip
+        | crate::build::release::Kind::Program
+        | crate::build::release::Kind::Repo
+        | crate::build::release::Kind::Source => None,
     };
     if let Some((program, arguments)) = command {
         let line = match crate::platform::run_setup(&program, &arguments) {

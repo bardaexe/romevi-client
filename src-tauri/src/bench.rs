@@ -22,6 +22,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// The portal's aggregate.
+pub(crate) const AGGREGATE_HTTP: crate::net::http::Http = crate::net::http::Http::total(20);
+
 /// The payload's schema version.
 pub(crate) const VERSION: u32 = 2;
 /// The aggregate is asked for again at most this often.
@@ -1543,10 +1546,7 @@ enum Fetched {
 /// Asks the portal for the aggregate through ureq, which takes the proxy from the environment
 /// (proxy.rs). A developer's sign-in also gets the Dev rows.
 fn fetch(etag: Option<&str>) -> Fetched {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(20))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build();
+    let agent = AGGREGATE_HTTP.agent();
     let mut request = agent.get(&aggregate_url());
     if let Some(token) = crate::romevi::account::token() {
         request = request.set("Authorization", &format!("Bearer {token}"));

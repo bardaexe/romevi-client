@@ -16,15 +16,14 @@ use crate::play::plan::output_switch;
 use crate::play::plan::Launch;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;
-use crate::release;
 use crate::script_preset;
 use std::path::PathBuf;
 use std::process::Command;
 pub(crate) fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     // A ZIP build's program, or one in the repo's own files: its folder and launch scripts.
     let shipped = p.archive_program().or_else(|| {
-        release::read(&target_dir(&p.repo))
-            .filter(|r| r.kind == release::Kind::Repo)
+        crate::build::release::read(&target_dir(&p.repo))
+            .filter(|r| r.kind == crate::build::release::Kind::Repo)
             .map(|_| installed_exe(&p.repo))
     });
     if let Some(program) = shipped {

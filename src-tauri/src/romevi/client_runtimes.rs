@@ -13,9 +13,11 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+/// A client runtime's download.
+pub(crate) const RUNTIME_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
 
 /// The largest download accepted (the Agility SDK's package is the biggest, far below).
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
@@ -219,11 +221,7 @@ impl Fetch for Http {
         if !url.starts_with("https://") && !loopback {
             return Err("only HTTPS links are opened".into());
         }
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(60))
-            .user_agent(crate::core::brand::USER_AGENT)
-            .build();
+        let agent = RUNTIME_HTTP.agent();
         let response = agent.get(url).call().map_err(|error| match error {
             ureq::Error::Status(status, _) => format!("HTTP {status}"),
             ureq::Error::Transport(transport) => transport.to_string(),

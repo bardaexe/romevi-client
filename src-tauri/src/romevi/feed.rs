@@ -40,7 +40,9 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+
+/// The update feed.
+pub(crate) const FEED_HTTP: crate::net::http::Http = crate::net::http::Http::total(15).redirects(0);
 
 /// The payload's schema version this launcher reads.
 const SCHEMA: u32 = 2;
@@ -381,11 +383,7 @@ pub(crate) fn fetch(
     token: Option<&str>,
     now: u64,
 ) -> Result<Option<Release>, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .redirects(0)
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build();
+    let agent = FEED_HTTP.agent();
     let mut request = agent
         .request_url("GET", &config.feed_url(product))
         .set("Cache-Control", "no-cache");

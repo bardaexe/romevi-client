@@ -122,7 +122,7 @@ mod tests {
                 .env_remove("GIT_ALLOW_PROTOCOL")
                 .args([
                     "--exact",
-                    "proxy::tests::downloads_go_through_the_proxy",
+                    "net::proxy::tests::downloads_go_through_the_proxy",
                     "--nocapture",
                 ])
                 .output()

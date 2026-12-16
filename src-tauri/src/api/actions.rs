@@ -1673,7 +1673,7 @@ impl App {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Adding your own build needs Developer mode.").into());
                 }
-                let repo = crate::download::checked(&link)?.to_string();
+                let repo = crate::net::download::checked(&link)?.to_string();
                 if self.jobs.job.lock().unwrap().state.running {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
@@ -1728,7 +1728,7 @@ impl App {
             Action::SetSettings { patch } => {
                 if let Some(value) = patch.proxy_url {
                     let value = value.trim();
-                    if !value.is_empty() && !crate::proxy::valid(value) {
+                    if !value.is_empty() && !crate::net::proxy::valid(value) {
                         return Err(msg_str!("Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.").into());
                     }
                     self.settings.saved.proxy_url = value.to_string();

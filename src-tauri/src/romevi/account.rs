@@ -25,6 +25,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+/// The portal's account API.
+pub(crate) const ACCOUNT_HTTP: crate::net::http::Http = crate::net::http::Http::total(20)
+    .connect(8)
+    .proxy_from_env();
+
 /// How long the launcher waits for the browser to come back.
 const WAIT: Duration = Duration::from_secs(5 * 60);
 /// The longest request line or header the loopback listener reads.
@@ -169,12 +174,7 @@ pub(crate) fn forget() {
 }
 
 pub(crate) fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .try_proxy_from_env(true)
-        .build()
+    ACCOUNT_HTTP.agent()
 }
 
 fn base64url(bytes: &[u8]) -> String {

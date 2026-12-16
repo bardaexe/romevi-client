@@ -11,7 +11,6 @@ use crate::core::notify::Ctx;
 use crate::projects::installed::archive_hash_file;
 use crate::projects::installed::build_version_file;
 use crate::projects::Project;
-use crate::release;
 use crate::Mutex;
 use std::sync::Arc;
 /// Installs a channel's newest game client from the portal (romevi::client): downloads the
@@ -36,7 +35,9 @@ pub(crate) fn install_channel(
         client::FILE,
         build.size
     ));
-    let downloads = target_dir(&p.repo).join(release::FOLDER).join("download");
+    let downloads = target_dir(&p.repo)
+        .join(crate::build::release::FOLDER)
+        .join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
     let file = downloads.join(client::FILE);
     stage(job, ctx, msg_str!("Downloading the game client"));
@@ -52,7 +53,7 @@ pub(crate) fn install_channel(
         updating,
         &file,
         (client::FILE, "the portal's Downloads"),
-        release::Kind::Zip,
+        crate::build::release::Kind::Zip,
         &build.version,
         None,
     );

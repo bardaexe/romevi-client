@@ -23,6 +23,8 @@ pub(crate) mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
 pub(crate) mod find_actions;
+#[cfg(test)]
+mod http_agents_tests;
 pub(crate) mod job;
 pub(crate) mod jobs;
 pub(crate) mod library;

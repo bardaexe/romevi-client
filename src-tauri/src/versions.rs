@@ -35,7 +35,7 @@ pub(crate) struct Source {
     pub branch: Option<String>,
     pub clone_url: String,
     /// Installed from its release: its releases are listed, for this PC.
-    pub releases: Option<crate::release::Pc>,
+    pub releases: Option<crate::build::release::Pc>,
 }
 
 impl Source {
@@ -181,8 +181,8 @@ fn fetch(source: &Source) -> Result<Versions, String> {
 }
 
 fn api(url: &str) -> Result<Vec<u8>, String> {
-    use crate::github::Error;
-    crate::github::get(url, 4 * 1024 * 1024).map_err(|error| {
+    use crate::net::github::Error;
+    crate::net::github::get(url, 4 * 1024 * 1024).map_err(|error| {
         match error {
             Error::Limited(_) | Error::Status(403 | 429) => "rateLimit",
             Error::Status(404 | 451) | Error::TooLarge => "unavailable",
@@ -362,7 +362,7 @@ fn parse_commits(commits: &[u8], tags: &[u8]) -> Result<Vec<Version>, String> {
 }
 
 /// GitHub's releases (newest first) that are not drafts and have a download for `pc`.
-fn parse_releases(body: &[u8], pc: &crate::release::Pc) -> Result<Vec<Version>, String> {
+fn parse_releases(body: &[u8], pc: &crate::build::release::Pc) -> Result<Vec<Version>, String> {
     let json: serde_json::Value = serde_json::from_slice(body).map_err(|_| "error")?;
     Ok(json
         .as_array()
@@ -370,8 +370,8 @@ fn parse_releases(body: &[u8], pc: &crate::release::Pc) -> Result<Vec<Version>, 
         .iter()
         .filter(|r| r["draft"] != true)
         .filter_map(|r| {
-            let release = crate::release::parse(&serde_json::to_vec(r).ok()?).ok()?;
-            crate::release::choose(&release.assets, pc)?;
+            let release = crate::build::release::parse(&serde_json::to_vec(r).ok()?).ok()?;
+            crate::build::release::choose(&release.assets, pc)?;
             if !crate::core::text::valid_branch(&release.tag) {
                 return None;
             }
@@ -435,21 +435,21 @@ pub(crate) fn refspec(repo: &str) -> Option<String> {
 }
 
 /// The release to install for `repo` (`github` is its `owner/name`): the picked one, else the
-/// latest as [`crate::release::latest`] finds it.
+/// latest as [`crate::build::release::latest`] finds it.
 pub(crate) fn release_wanted(
     repo: &str,
     github: &str,
-) -> Result<Option<crate::release::Release>, String> {
+) -> Result<Option<crate::build::release::Release>, String> {
     let Some(Wanted::Release(tag)) = pinned(repo) else {
-        return crate::release::latest(github);
+        return crate::build::release::latest(github);
     };
     let url = format!("https://api.github.com/repos/{github}/releases/tags/{tag}");
-    match crate::github::get(&url, 4 * 1024 * 1024) {
-        Ok(body) => crate::release::parse(&body).map(Some),
-        Err(crate::github::Error::Status(404)) => {
+    match crate::net::github::get(&url, 4 * 1024 * 1024) {
+        Ok(body) => crate::build::release::parse(&body).map(Some),
+        Err(crate::net::github::Error::Status(404)) => {
             Err(format!("The release {tag} is no longer on GitHub."))
         }
-        Err(crate::github::Error::Limited(_)) => {
+        Err(crate::net::github::Error::Limited(_)) => {
             Err("GitHub limits requests from this network; try again in a few minutes".into())
         }
         Err(error) => Err(format!("Could not read the release {tag}: {error:?}")),
@@ -524,8 +524,8 @@ mod tests {
             {"tag_name":"v0.9","draft":true,
              "assets":[{"name":"App_0.9_x64-setup.exe","browser_download_url":"https://github.com/o/r/releases/download/v0.9/App_0.9_x64-setup.exe","size":1}]}
         ]"#;
-        let pc = crate::release::Pc {
-            os: crate::release::Os::Windows,
+        let pc = crate::build::release::Pc {
+            os: crate::build::release::Os::Windows,
             arm: false,
             windows10: false,
         };

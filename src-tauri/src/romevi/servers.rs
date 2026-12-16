@@ -6,9 +6,12 @@
 //! Servers are listed by the portal while they hold their license lease; the address is the one
 //! they reach the portal from. The list is public: no account and no secret are sent.
 
-use std::time::Duration;
-
 use serde::{Deserialize, Serialize};
+
+/// The server list. Its user agent is the launcher's (`ROMEVI/<version>`).
+pub(crate) const SERVERS_HTTP: crate::net::http::Http = crate::net::http::Http::total(15)
+    .connect(8)
+    .proxy_from_env();
 
 /// One page of the list, busiest first.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -212,22 +215,12 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .user_agent(concat!("ROMEVI/", env!("CARGO_PKG_VERSION")))
-        .try_proxy_from_env(true)
-        .build()
+    SERVERS_HTTP.agent()
 }
 
 /// Reads one page of the list. Errors are sentences for the window.
 pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .user_agent(concat!("ROMEVI/", env!("CARGO_PKG_VERSION")))
-        .try_proxy_from_env(true)
-        .build();
+    let agent = agent();
     let response = agent
         .get(&url(&crate::core::brand::portal_url(), query, offset))
         .call();

@@ -23,12 +23,14 @@ use crate::play::victory::victory_help;
 use crate::play::victory::victory_output;
 use crate::projects::installed::built_file;
 use crate::projects::Project;
-use crate::release;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// The prebuilt shader replacements.
+pub(crate) const PREBUILT_HTTP: crate::net::http::Http = crate::net::http::Http::split(30, 120);
 /// The game files `victory translate --cache` reads shaders from (those that exist are passed).
 pub(crate) const WARM_FILES: &[&str] = &[
     "shaders.rpf",
@@ -108,17 +110,10 @@ pub(crate) fn ensure_replacements(
         .map_err(|error| NoReplacements::Download(error.to_string()))?;
     let file = downloads.join(prebuilt.asset);
     let result = (|| {
-        let response = ureq::AgentBuilder::new()
-            .timeout_connect(std::time::Duration::from_secs(30))
-            .timeout_read(std::time::Duration::from_secs(120))
-            .user_agent(crate::core::brand::USER_AGENT)
-            .build()
-            .get(&url)
-            .call()
-            .map_err(|error| {
-                NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
-            })?;
-        let digest = release::save(
+        let response = PREBUILT_HTTP.agent().get(&url).call().map_err(|error| {
+            NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
+        })?;
+        let digest = crate::build::release::save(
             response,
             prebuilt.asset,
             None,
@@ -180,8 +175,8 @@ impl NoReplacements {
 /// The version a build is: its release's tag when it was installed from one, else the commit
 /// (or tag) it was built from.
 pub(crate) fn installed_version(repo: &str) -> Option<String> {
-    release::read(&target_dir(repo))
-        .filter(|r| r.kind != release::Kind::Repo)
+    crate::build::release::read(&target_dir(repo))
+        .filter(|r| r.kind != crate::build::release::Kind::Repo)
         .map(|r| r.tag)
         .or_else(|| std::fs::read_to_string(built_file(repo)).ok())
         .map(|v| v.trim().to_owned())

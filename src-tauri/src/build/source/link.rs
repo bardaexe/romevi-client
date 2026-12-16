@@ -15,15 +15,14 @@ use crate::play::plan::Launch;
 use crate::projects::installed::archive_hash_file;
 use crate::projects::installed::rust_install_file;
 use crate::projects::Project;
-use crate::release;
 use crate::Mutex;
 use std::sync::Arc;
 /// Whether `p` installs from a download link (download.rs) rather than a Git clone: added
 /// from Add a build as one, installed from one before, or a list link to a file.
 pub(crate) fn is_download(p: &Project) -> bool {
     p.download.is_some()
-        || release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())
-        || (p.repo.contains("://") && crate::download::looks_like_download(&p.repo))
+        || crate::build::release::read(&target_dir(&p.repo)).is_some_and(|r| r.source.is_some())
+        || (p.repo.contains("://") && crate::net::download::looks_like_download(&p.repo))
 }
 
 /// Installs `p` from its download link: asks the link for its files, takes the one chosen in
@@ -37,19 +36,20 @@ pub(crate) fn install_from_download(
     updating: bool,
     l: &Launch,
 ) -> Result<Option<String>, String> {
-    use crate::download;
     stage(job, ctx, msg_str!("Looking at the download link"));
     let saved = p.download.as_deref().filter(|file| !file.is_empty());
-    let vendor = download::Vendor::from_word(l.gpu_vendor);
-    let offer = match download::probe(&p.repo, vendor, l.hardware.os_build, saved.is_none())? {
-        download::Probed::Download(offer) => offer,
-        download::Probed::Git => {
-            return Err(
-                "This link is a Git repository, not a download. Remove it and add it again.".into(),
-            )
-        }
-    };
-    let file = match download::pick(&offer, saved) {
+    let vendor = crate::net::download::Vendor::from_word(l.gpu_vendor);
+    let offer =
+        match crate::net::download::probe(&p.repo, vendor, l.hardware.os_build, saved.is_none())? {
+            crate::net::download::Probed::Download(offer) => offer,
+            crate::net::download::Probed::Git => {
+                return Err(
+                    "This link is a Git repository, not a download. Remove it and add it again."
+                        .into(),
+                )
+            }
+        };
+    let file = match crate::net::download::pick(&offer, saved) {
         Some(file) if file.leans.is_some() && file.leans != vendor => {
             job.lock().unwrap().state.log.push(format!(
                 "{} looks made for {:?} cards, not this PC's card.",
@@ -86,11 +86,11 @@ pub(crate) fn install_from_download(
             .unwrap_or_default()
     ));
     let target = target_dir(&p.repo);
-    let downloads = target.join(release::FOLDER).join("download");
+    let downloads = target.join(crate::build::release::FOLDER).join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
     if let (Some(size), Some(free)) = (file.size, crate::platform::free_bytes(&downloads)) {
         // A ZIP needs room for itself and what it unpacks to.
-        let need = if file.format == download::Format::Zip {
+        let need = if file.format == crate::net::download::Format::Zip {
             size * 3
         } else {
             size * 2
@@ -107,7 +107,7 @@ pub(crate) fn install_from_download(
     }
     let path = downloads.join(&file.name);
     stage(job, ctx, msg_str!("Downloading the file"));
-    let hex = download::fetch(&file, &path, &|line| {
+    let hex = crate::net::download::fetch(&file, &path, &|line| {
         job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
@@ -129,18 +129,20 @@ pub(crate) fn install_from_download(
             .push(format!("Could not record the download's hash: {error}"));
     }
     let mut kind = file.format.kind();
-    if kind == release::Kind::Program && release::setup_maker_of(&path).is_some() {
-        kind = release::Kind::Setup;
+    if kind == crate::build::release::Kind::Program
+        && crate::build::release::setup_maker_of(&path).is_some()
+    {
+        kind = crate::build::release::Kind::Setup;
     }
-    let tag = download::tag_of(&file).unwrap_or_else(|| hex[..12].to_owned());
-    let source = download::Source {
+    let tag = crate::net::download::tag_of(&file).unwrap_or_else(|| hex[..12].to_owned());
+    let source = crate::net::download::Source {
         link: p.repo.clone(),
         host: offer.host.clone(),
         file: file.name.clone(),
         key: file.key.clone(),
         sha256: Some(hex),
     };
-    if kind == release::Kind::Zip {
+    if kind == crate::build::release::Kind::Zip {
         stage(job, ctx, msg_str!("Unpacking the download"));
     }
     let installed = install_file(
@@ -154,7 +156,7 @@ pub(crate) fn install_from_download(
         &tag,
         Some(source.clone()),
     )?;
-    if kind == release::Kind::Zip {
+    if kind == crate::build::release::Kind::Zip {
         // Unpacked: the ZIP itself is not needed again.
         let _ = std::fs::remove_file(&path);
     }
@@ -162,7 +164,7 @@ pub(crate) fn install_from_download(
         return Ok(None);
     }
     // Source: it moves to the project's folder and is built there, as a repo is.
-    let app = target.join(release::FOLDER).join("app");
+    let app = target.join(crate::build::release::FOLDER).join("app");
     if cargo_workspace(&app).is_err() {
         let _ = std::fs::remove_dir_all(&app);
         return Err(msg_str!(
@@ -177,12 +179,12 @@ pub(crate) fn install_from_download(
     std::fs::rename(&app, &dir).map_err(|error| error.to_string())?;
     // A program recorded before (an earlier version's) is not the one the build makes.
     let _ = std::fs::remove_file(rust_install_file(&p.repo));
-    release::write(
+    crate::build::release::write(
         &target,
-        &release::Record {
+        &crate::build::release::Record {
             tag: tag.clone(),
             asset: file.name.clone(),
-            kind: release::Kind::Source,
+            kind: crate::build::release::Kind::Source,
             source: Some(source),
         },
     )?;

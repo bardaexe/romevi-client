@@ -490,7 +490,6 @@ pub(crate) fn channel_cfg(
 mod tests {
     use super::*;
     use crate::projects::installed::package_of;
-    use crate::release;
 
     #[test]
     fn a_packages_own_cache_moves_to_its_channels_once() {
@@ -527,7 +526,7 @@ mod tests {
         // in preferences\ (launch.ps1's ROMEVI_PREFERENCES_DIR), written by VODKA.
         let root = std::env::temp_dir().join(format!("vil-channel-pkg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let app = root.join(release::FOLDER).join("app");
+        let app = root.join(crate::build::release::FOLDER).join("app");
         std::fs::create_dir_all(app.join("bin")).unwrap();
         let exe = app.join("bin").join("larp-multiplayer.exe");
         std::fs::write(&exe, b"MZ").unwrap();

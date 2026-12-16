@@ -21,11 +21,17 @@
 //!
 //! The download is chosen by [`choose`]; its notes say the rule.
 
-use crate::github::Error;
+use crate::net::github::Error;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
+
+/// The latest release's lookup.
+pub(crate) const LOOKUP_HTTP: crate::net::http::Http =
+    crate::net::http::Http::total(20).redirects(0);
+/// A release's asset.
+pub(crate) const ASSET_HTTP: crate::net::http::Http = crate::net::http::Http::split(30, 120);
 
 /// The record of a release install, in the project's install folder.
 pub(crate) const RECORD: &str = "release.json";
@@ -80,7 +86,7 @@ pub(crate) struct Record {
     pub kind: Kind,
     /// Installed from a download link, not a GitHub release (download.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<crate::download::Source>,
+    pub source: Option<crate::net::download::Source>,
 }
 
 pub(crate) fn read(target: &Path) -> Option<Record> {
@@ -197,7 +203,7 @@ pub(crate) fn parse_companion(body: &[u8], tag: &str, pc: &Pc) -> Result<Option<
 /// not be asked.
 pub(crate) fn companion(repo: &str, tag: &str, pc: &Pc) -> Option<Release> {
     let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
-    let body = crate::github::get(&url, 4 * 1024 * 1024).ok()?;
+    let body = crate::net::github::get(&url, 4 * 1024 * 1024).ok()?;
     parse_companion(&body, tag, pc).ok().flatten()
 }
 
@@ -249,12 +255,12 @@ pub(crate) const TAKEN_DOWN_INSTALL: &str = msg_str!(
 /// when it has no release. [`TAKEN_DOWN`] when GitHub blocked the repository.
 pub(crate) fn latest(repo: &str) -> Result<Option<Release>, String> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    match crate::github::get(&url, 4 * 1024 * 1024) {
+    match crate::net::github::get(&url, 4 * 1024 * 1024) {
         Ok(body) => parse(&body).map(Some),
         // No full release: GitHub's list has the pre-releases too, newest first.
         Err(Error::Status(404)) => {
             let url = format!("https://api.github.com/repos/{repo}/releases?per_page=10");
-            match crate::github::get(&url, 4 * 1024 * 1024) {
+            match crate::net::github::get(&url, 4 * 1024 * 1024) {
                 Ok(body) => parse_newest(&body),
                 Err(Error::Status(404)) => Ok(None),
                 Err(Error::Limited(until)) => from_web_while_limited(repo, until),
@@ -284,7 +290,7 @@ fn api_error(error: Error) -> String {
         Error::Status(451) => TAKEN_DOWN.into(),
         Error::Limited(until) => format!(
             "GitHub limits requests from this network for {} more minutes; try again then",
-            until.saturating_sub(crate::github::now()).div_ceil(60)
+            until.saturating_sub(crate::net::github::now()).div_ceil(60)
         ),
         Error::Status(status) => format!("GitHub answered {status}"),
         Error::TooLarge => "GitHub's answer was too long".into(),
@@ -308,11 +314,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
             return Ok(release.clone());
         }
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(20))
-        .redirects(0)
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build();
+    let agent = LOOKUP_HTTP.agent();
     let failed = |error: ureq::Error| match error {
         ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
         ureq::Error::Status(code, _) => format!("GitHub answered {code}"),
@@ -703,11 +705,8 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
             asset.name, asset.size
         ));
     }
-    let response = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(30))
-        .timeout_read(Duration::from_secs(120))
-        .user_agent(crate::core::brand::USER_AGENT)
-        .build()
+    let response = ASSET_HTTP
+        .agent()
         .get(&asset.url)
         .call()
         .map_err(|error| match error {
