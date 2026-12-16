@@ -16,6 +16,12 @@ use std::process::Command;
 
 /// The manifests the launcher ships with. Their ids cannot be replaced by a player's file.
 const BUILT_IN: &[&str] = &[include_str!("../../addons/memory-stack.json")];
+/// The longest add-on id, in characters.
+const ID_MAX_CHARS: usize = 40;
+/// The fewest hexadecimal digits a commit is written with (git's short form).
+const COMMIT_MIN_CHARS: usize = 7;
+/// Hexadecimal digits in a whole commit id (SHA-1).
+const COMMIT_CHARS: usize = 40;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Addon {
@@ -80,11 +86,11 @@ pub fn parse(text: &str) -> Result<Addon, String> {
 impl Addon {
     fn validate(&self) -> Result<(), String> {
         let id_ok = !self.id.is_empty()
-            && self.id.len() <= 40
+            && self.id.len() <= ID_MAX_CHARS
             && self
                 .id
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
         if !id_ok {
             return Err(format!(
                 "the id \"{}\" must be 1 to 40 lowercase letters, digits or dashes",
@@ -134,7 +140,7 @@ impl Addon {
             let key_ok = key.starts_with("VICTORY_")
                 && key
                     .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
             if !key_ok || value.contains(['\n', '\r']) {
                 return Err(format!("{}: \"{key}\" is not a VICTORY_* switch", self.id));
             }
@@ -154,7 +160,8 @@ impl Addon {
 }
 
 fn is_commit(text: &str) -> bool {
-    (7..=40).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit())
+    (COMMIT_MIN_CHARS..=COMMIT_CHARS).contains(&text.len())
+        && text.bytes().all(|digit| digit.is_ascii_hexdigit())
 }
 
 fn is_relative(path: &str) -> bool {
@@ -185,7 +192,9 @@ pub fn catalog(folder: &Path) -> (Vec<Addon>, Vec<String>) {
         .collect();
     files.sort();
     for file in files {
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned());
+        let name = file
+            .file_name()
+            .map(|file_name| file_name.to_string_lossy().into_owned());
         let name = name.unwrap_or_default();
         match std::fs::read_to_string(&file)
             .map_err(|error| error.to_string())
@@ -198,15 +207,15 @@ pub fn catalog(folder: &Path) -> (Vec<Addon>, Vec<String>) {
             Err(error) => problems.push(format!("{name}: {error}")),
         }
     }
-    addons.sort_by(|a, b| a.name.cmp(&b.name));
+    addons.sort_by(|left, right| left.name.cmp(&right.name));
     (addons, problems)
 }
 
 /// The value a switch has in `text` (its last line), or None when it is not set.
 pub fn switch_value(text: &str, key: &str) -> Option<String> {
     text.lines().rev().find_map(|line| {
-        let (k, value) = line.split_once('=')?;
-        (k.trim() == key).then(|| value.to_string())
+        let (name, value) = line.split_once('=')?;
+        (name.trim() == key).then(|| value.to_string())
     })
 }
 
@@ -224,7 +233,7 @@ pub fn restore_switches(current: &str, prior: &BTreeMap<String, Option<String>>)
     lines.extend(
         prior
             .iter()
-            .filter_map(|(key, value)| value.as_ref().map(|v| format!("{key}={v}"))),
+            .filter_map(|(key, value)| value.as_ref().map(|set| format!("{key}={set}"))),
     );
     lines.join("\n")
 }
@@ -262,9 +271,9 @@ pub fn with_args(current: &str, args: &[String], on: bool) -> String {
     words.join(" ")
 }
 
-fn git_output(mut c: Command) -> Result<String, String> {
-    crate::platform::hide_window(&mut c);
-    let output = c
+fn git_output(mut command: Command) -> Result<String, String> {
+    crate::platform::hide_window(&mut command);
+    let output = command
         .output()
         .map_err(|error| format!("could not run git: {error}"))?;
     if output.status.success() {
@@ -280,9 +289,9 @@ fn git_output(mut c: Command) -> Result<String, String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut c = crate::build::tools::git();
-    c.current_dir(dir).args(args);
-    git_output(c)
+    let mut command = crate::build::tools::git();
+    command.current_dir(dir).args(args);
+    git_output(command)
 }
 
 /// Clones the add-on's source into `cache` on first use, then checks out the pinned commit.
@@ -292,12 +301,13 @@ pub fn fetch_source(addon: &Addon, cache: &Path) -> Result<PathBuf, String> {
             std::fs::create_dir_all(parent)
                 .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
         }
-        let mut c = crate::build::tools::git();
-        c.args(["clone", "--quiet", "--"])
+        let mut command = crate::build::tools::git();
+        command
+            .args(["clone", "--quiet", "--"])
             .arg(&addon.source.repo)
             .arg(cache);
         let source = &addon.source.repo;
-        git_output(c).map_err(|error| msg!("Could not download {source}: {error}"))?;
+        git_output(command).map_err(|error| msg!("Could not download {source}: {error}"))?;
     }
     let source = &addon.source.repo;
     git(cache, &["fetch", "--quiet", "origin"])
@@ -414,8 +424,8 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
         });
     }
     git(repo, &["checkout", "--quiet", "-b", &branch])?;
-    let mut c = crate::build::tools::git();
-    c.current_dir(repo).args([
+    let mut command = crate::build::tools::git();
+    command.current_dir(repo).args([
         "-c",
         "user.name=ROME VI",
         "-c",
@@ -424,8 +434,8 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
         "--3way",
         "--quiet",
     ]);
-    c.args(&files);
-    match git_output(c) {
+    command.args(&files);
+    match git_output(command) {
         Ok(_) => Ok(Applied {
             original,
             branch,
@@ -481,17 +491,18 @@ mod tests {
     }
 
     fn run_git(dir: &Path, args: &[&str]) -> String {
-        let mut c = Command::new("git");
-        c.current_dir(dir)
+        let mut command = Command::new("git");
+        command
+            .current_dir(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t"])
             .args(args);
-        git_output(c).unwrap()
+        git_output(command).unwrap()
     }
 
     fn manifest(patch_dir: Option<&str>, reference: &str, switches: &[(&str, &str)]) -> String {
         let switches: BTreeMap<_, _> = switches
             .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .map(|(name, value)| (name.to_string(), value.to_string()))
             .collect();
         let addon = Addon {
             id: "test-addon".into(),

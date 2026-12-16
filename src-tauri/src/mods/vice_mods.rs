@@ -23,8 +23,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// Seconds to connect to Vice Mods' API.
+const CONNECT_SECS: u64 = 20;
+/// Seconds each read from Vice Mods' API may take.
+const READ_SECS: u64 = 60;
 /// Vice Mods' API.
-pub(crate) const VICE_MODS_HTTP: crate::net::http::Http = crate::net::http::Http::split(20, 60);
+pub(crate) const VICE_MODS_HTTP: crate::net::http::Http =
+    crate::net::http::Http::split(CONNECT_SECS, READ_SECS);
 
 /// The website's download page (the fallback when the release list gives no setup).
 pub(crate) const DOWNLOAD_PAGE: &str = "https://vicemods6.com/download";
@@ -46,32 +51,54 @@ const REFRESH: Duration = Duration::from_secs(3600);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// The largest answer read from the API.
 const ANSWER_LIMIT: u64 = 4_000_000;
+/// The longest version string taken from the release list.
+const SEMVER_MAX_CHARS: usize = 64;
+/// The numbers in a version's core (`major.minor.patch`).
+const SEMVER_NUMBERS: usize = 3;
+/// The longest version shown or put in the setup's file name.
+const VERSION_MAX_CHARS: usize = 32;
+/// The longest setup link taken.
+const URL_MAX_CHARS: usize = 1024;
+/// Characters in a SHA-256 written as hexadecimal.
+const SHA256_HEX_CHARS: usize = 64;
+/// Bytes read from the download at a time (64 KiB).
+const DOWNLOAD_BUFFER_BYTES: usize = 1 << 16;
+/// Bytes downloaded between two progress updates in the window (512 KiB).
+const PROGRESS_STEP_BYTES: u64 = 512 * 1024;
 
 /// A semantic version as the app's release list gives it (`1.2.3`, `1.2.3-beta.1`, `1.2.3+build`):
 /// numbers without leading zeros, dot-separated pre-release and build identifiers.
-fn is_semver(v: &str) -> bool {
-    if v.len() > 64 {
+fn is_semver(version: &str) -> bool {
+    if version.len() > SEMVER_MAX_CHARS {
         return false;
     }
-    let (rest, build) = match v.split_once('+') {
+    let (rest, build) = match version.split_once('+') {
         Some((rest, build)) => (rest, Some(build)),
-        None => (v, None),
+        None => (version, None),
     };
     let (core, pre) = match rest.split_once('-') {
         Some((core, pre)) => (core, Some(pre)),
         None => (rest, None),
     };
-    let number = |n: &str| {
-        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && (n == "0" || !n.starts_with('0'))
+    let number = |part: &str| {
+        !part.is_empty()
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0'))
     };
-    let ident =
-        |i: &str| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let ident = |identifier: &str| {
+        !identifier.is_empty()
+            && identifier
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
     let parts: Vec<&str> = core.split('.').collect();
-    parts.len() == 3
-        && parts.iter().all(|p| number(p))
+    parts.len() == SEMVER_NUMBERS
+        && parts.iter().all(|part| number(part))
         && pre.is_none_or(|pre| {
-            pre.split('.')
-                .all(|i| ident(i) && (!i.bytes().all(|b| b.is_ascii_digit()) || number(i)))
+            pre.split('.').all(|identifier| {
+                ident(identifier)
+                    && (!identifier.bytes().all(|byte| byte.is_ascii_digit()) || number(identifier))
+            })
         })
         && build.is_none_or(|build| build.split('.').all(ident))
 }
@@ -100,11 +127,11 @@ pub(crate) struct Detected {
 }
 
 /// A registry path value without its quotes.
-fn unquote(s: &str) -> &str {
-    let s = s.trim();
-    s.strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or(s)
+fn unquote(text: &str) -> &str {
+    let text = text.trim();
+    text.strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text)
 }
 
 /// The program of a command line (`"C:\…\Vice Mods VI.exe" "%1"`): its first argument.
@@ -128,54 +155,55 @@ fn icon_program(icon: &str) -> Option<PathBuf> {
 }
 
 /// A version as shown: digits, letters, dots and dashes, at most 32 characters.
-fn clean_version(v: &str) -> Option<String> {
-    let v = v.trim();
-    (!v.is_empty()
-        && v.len() <= 32
-        && v.chars()
-            .all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)))
-    .then(|| v.to_owned())
+fn clean_version(version: &str) -> Option<String> {
+    let version = version.trim();
+    (!version.is_empty()
+        && version.len() <= VERSION_MAX_CHARS
+        && version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || ".-+".contains(character)))
+    .then(|| version.to_owned())
 }
 
 /// The app from what the registry says: its program is the uninstall key's (its folder and
 /// binary name, else its icon), else the default folder's, else the scheme's; installed when
 /// that program is there.
 pub(crate) fn from_registry(
-    r: &Registry,
+    registry: &Registry,
     exists: impl Fn(&Path) -> bool,
     local_app_data: Option<&Path>,
 ) -> Detected {
-    let from_key = r
+    let from_key = registry
         .install_location
         .as_deref()
         .map(unquote)
         .filter(|dir| !dir.is_empty())
-        .zip(r.main_binary.as_deref().map(unquote))
+        .zip(registry.main_binary.as_deref().map(unquote))
         .filter(|(_, exe)| !exe.is_empty() && !exe.contains(['\\', '/']))
         .map(|(dir, exe)| Path::new(dir).join(exe));
     let candidates = [
         from_key,
-        r.display_icon.as_deref().and_then(icon_program),
+        registry.display_icon.as_deref().and_then(icon_program),
         // The setup installs `vm-app.exe` (its Cargo binary name) into the product's folder.
         local_app_data.map(|dir| dir.join(PRODUCT).join(PROGRAM)),
-        r.scheme_command.as_deref().and_then(command_program),
+        registry.scheme_command.as_deref().and_then(command_program),
     ];
     let program = candidates
         .into_iter()
         .flatten()
-        .filter(|p| p.is_absolute() || cfg!(not(windows)))
-        .find(|p| exists(p));
+        .filter(|path| path.is_absolute() || cfg!(not(windows)))
+        .find(|path| exists(path));
     Detected {
         installed: program.is_some(),
         version: program
             .as_ref()
-            .and(r.display_version.as_deref())
+            .and(registry.display_version.as_deref())
             .and_then(clean_version),
-        scheme: r
+        scheme: registry
             .scheme_command
             .as_deref()
             .and_then(command_program)
-            .is_some_and(|p| exists(&p)),
+            .is_some_and(|path| exists(&path)),
         program,
     }
 }
@@ -198,7 +226,7 @@ pub(crate) fn detect() -> Detected {
             .or_else(|| crate::platform::registry_string(true, SCHEME_KEY, None)),
     };
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    from_registry(&registry, |p| p.is_file(), local.as_deref())
+    from_registry(&registry, |path| path.is_file(), local.as_deref())
 }
 
 // --- The offer ------------------------------------------------------------------------------
@@ -245,13 +273,15 @@ fn installer_url(url: &str) -> bool {
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     INSTALLER_HOSTS.contains(&host)
-        && url.len() <= 1024
-        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+        && url.len() <= URL_MAX_CHARS
+        && !url
+            .chars()
+            .any(|character| character.is_control() || character.is_whitespace())
 }
 
-fn version_key(v: &str) -> Option<(u64, u64, u64)> {
-    let core = v.split(['-', '+']).next()?;
-    let mut parts = core.split('.').map(|p| p.parse::<u64>().ok());
+fn version_key(version: &str) -> Option<(u64, u64, u64)> {
+    let core = version.split(['-', '+']).next()?;
+    let mut parts = core.split('.').map(|part| part.parse::<u64>().ok());
     Some((parts.next()??, parts.next()??, parts.next()??))
 }
 
@@ -261,27 +291,30 @@ pub(crate) fn parse_releases(bytes: &[u8]) -> Option<Offer> {
     let releases: Vec<Value> = serde_json::from_slice(bytes).ok()?;
     releases
         .into_iter()
-        .filter_map(|v| serde_json::from_value::<ReleaseWire>(v).ok())
-        .filter(|r| r.channel == "stable" && is_semver(&r.version))
-        .filter_map(|r| {
-            let a = r.artifacts.into_iter().find(|a| {
-                a.target == "windows"
-                    && a.arch == "x86_64"
-                    && a.bundle == "nsis"
-                    && installer_url(&a.url)
-                    && a.size_bytes > 0
-                    && a.size_bytes <= INSTALLER_LIMIT
-                    && a.sha256.len() == 64
-                    && a.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        .filter_map(|value| serde_json::from_value::<ReleaseWire>(value).ok())
+        .filter(|release| release.channel == "stable" && is_semver(&release.version))
+        .filter_map(|release| {
+            let artifact = release.artifacts.into_iter().find(|artifact| {
+                artifact.target == "windows"
+                    && artifact.arch == "x86_64"
+                    && artifact.bundle == "nsis"
+                    && installer_url(&artifact.url)
+                    && artifact.size_bytes > 0
+                    && artifact.size_bytes <= INSTALLER_LIMIT
+                    && artifact.sha256.len() == SHA256_HEX_CHARS
+                    && artifact
+                        .sha256
+                        .bytes()
+                        .all(|digit| digit.is_ascii_hexdigit())
             })?;
             Some(Offer {
-                version: r.version,
-                url: a.url,
-                size: a.size_bytes,
-                sha256: a.sha256.to_ascii_lowercase(),
+                version: release.version,
+                url: artifact.url,
+                size: artifact.size_bytes,
+                sha256: artifact.sha256.to_ascii_lowercase(),
             })
         })
-        .max_by_key(|o| version_key(&o.version))
+        .max_by_key(|offer| version_key(&offer.version))
 }
 
 /// The setup's state, for the window.
@@ -320,7 +353,7 @@ fn install_state() -> &'static Mutex<Install> {
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|since_epoch| since_epoch.as_secs())
         .unwrap_or(0)
 }
 
@@ -353,31 +386,31 @@ fn get(path: &str) -> Option<Vec<u8>> {
 /// hour (or with `refresh`). Also while the app is installed: an older app is updated with the
 /// same setup (Update Vice Mods VI on the Mods tab). Windows only.
 fn offer(refresh: bool, changed: impl Fn() + Send + 'static) -> Option<Offer> {
-    let mut s = offer_store().lock().unwrap();
-    let stale = now().saturating_sub(s.checked) >= REFRESH.as_secs();
-    if (stale || refresh) && !s.fetching && cfg!(windows) && !cfg!(test) {
-        s.fetching = true;
+    let mut store = offer_store().lock().unwrap();
+    let stale = now().saturating_sub(store.checked) >= REFRESH.as_secs();
+    if (stale || refresh) && !store.fetching && cfg!(windows) && !cfg!(test) {
+        store.fetching = true;
         std::thread::spawn(move || {
             let offer = get("/v1/app/releases").and_then(|bytes| parse_releases(&bytes));
-            let mut s = offer_store().lock().unwrap();
-            s.fetching = false;
-            s.checked = checked_at(offer.is_some(), now());
+            let mut store = offer_store().lock().unwrap();
+            store.fetching = false;
+            store.checked = checked_at(offer.is_some(), now());
             if offer.is_some() {
-                s.offer = offer;
+                store.offer = offer;
             }
-            drop(s);
+            drop(store);
             changed();
         });
     }
-    s.offer.clone()
+    store.offer.clone()
 }
 
 /// A file name for the setup: `Vice-Mods-VI-<version>-setup.exe`.
 fn setup_name(version: &str) -> String {
     let version: String = version
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c))
-        .take(32)
+        .filter(|character| character.is_ascii_alphanumeric() || ".-".contains(*character))
+        .take(VERSION_MAX_CHARS)
         .collect();
     format!("Vice-Mods-VI-{version}-setup.exe")
 }
@@ -417,35 +450,35 @@ pub(crate) fn install(dir: &Path, changed: impl Fn() + Send + 'static) -> Result
 /// The setup in `dir`, downloaded now and checked: its size and SHA-256 are the release list's.
 fn download(offer: &Offer, dir: &Path, changed: &dyn Fn()) -> Result<PathBuf, String> {
     let failed = |error: String| msg!("Could not download the Vice Mods VI setup: {error}");
-    std::fs::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
+    std::fs::create_dir_all(dir).map_err(|error| failed(error.to_string()))?;
     let path = dir.join(setup_name(&offer.version));
     let part = path.with_extension("part");
     let response = agent()
         .get(&offer.url)
         .call()
-        .map_err(|e| failed(e.to_string()))?;
+        .map_err(|error| failed(error.to_string()))?;
     let mut reader = response.into_reader().take(offer.size + 1);
-    let mut file = std::fs::File::create(&part).map_err(|e| failed(e.to_string()))?;
+    let mut file = std::fs::File::create(&part).map_err(|error| failed(error.to_string()))?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0u8; 1 << 16];
+    let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
     let mut got = 0u64;
     let mut shown = 0u64;
     loop {
         let read = match reader.read(&mut buffer) {
             Ok(0) => break,
-            Ok(n) => n,
-            Err(e) => {
+            Ok(count) => count,
+            Err(error) => {
                 let _ = std::fs::remove_file(&part);
-                return Err(failed(e.to_string()));
+                return Err(failed(error.to_string()));
             }
         };
         digest.update(&buffer[..read]);
-        if let Err(e) = file.write_all(&buffer[..read]) {
+        if let Err(error) = file.write_all(&buffer[..read]) {
             let _ = std::fs::remove_file(&part);
-            return Err(failed(e.to_string()));
+            return Err(failed(error.to_string()));
         }
         got += read as u64;
-        if got - shown >= 512 * 1024 {
+        if got - shown >= PROGRESS_STEP_BYTES {
             shown = got;
             *install_state().lock().unwrap() = Install::Downloading {
                 got,
@@ -459,7 +492,7 @@ fn download(offer: &Offer, dir: &Path, changed: &dyn Fn()) -> Result<PathBuf, St
         .finish()
         .as_ref()
         .iter()
-        .map(|b| format!("{b:02x}"))
+        .map(|byte| format!("{byte:02x}"))
         .collect();
     if got != offer.size || hex != offer.sha256 {
         let _ = std::fs::remove_file(&part);
@@ -469,7 +502,7 @@ fn download(offer: &Offer, dir: &Path, changed: &dyn Fn()) -> Result<PathBuf, St
         .into());
     }
     let _ = std::fs::remove_file(&path);
-    std::fs::rename(&part, &path).map_err(|e| failed(e.to_string()))?;
+    std::fs::rename(&part, &path).map_err(|error| failed(error.to_string()))?;
     Ok(path)
 }
 
@@ -535,7 +568,7 @@ pub(crate) fn view(
         (false, _) => Step::Missing,
         (true, None) => Step::Unknown,
         // Signed in is enough; the tester role no longer matters (see `vicemods_bridge::Step`).
-        (true, Some(s)) if !s.signed_in() => Step::SignedOut,
+        (true, Some(known)) if !known.signed_in() => Step::SignedOut,
         _ => Step::Ready,
     };
     let offer = offer(refresh, changed);
@@ -544,9 +577,9 @@ pub(crate) fn view(
         available: cfg!(windows),
         installed: detected.installed,
         version: detected.version,
-        offer: offer.map(|o| OfferView {
-            version: o.version,
-            size: o.size,
+        offer: offer.map(|offer| OfferView {
+            version: offer.version,
+            size: offer.size,
         }),
         install,
         download_page: DOWNLOAD_PAGE,
@@ -562,19 +595,20 @@ mod tests {
 
     #[test]
     fn finds_the_app_from_the_registry() {
-        let exe =
-            |p: &Path| p == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe");
+        let exe = |path: &Path| {
+            path == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe")
+        };
         let local = PathBuf::from(r"C:\Users\p\AppData\Local");
         // The setup's own key: folder (quoted) and binary name.
         let key = Registry {
             display_version: Some("0.2.10".into()),
-            install_location: Some(r#""C:\Users\p\AppData\Local\Vice Mods VI""#.into()),
+            install_location: Some(r#""C:\Users\path\AppData\Local\Vice Mods VI""#.into()),
             main_binary: Some("Vice Mods VI.exe".into()),
             display_icon: Some(
-                r#""C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe""#.into(),
+                r#""C:\Users\path\AppData\Local\Vice Mods VI\Vice Mods VI.exe""#.into(),
             ),
             scheme_command: Some(
-                r#""C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe" "%1""#.into(),
+                r#""C:\Users\path\AppData\Local\Vice Mods VI\Vice Mods VI.exe" "%1""#.into(),
             ),
         };
         if cfg!(windows) {
@@ -596,8 +630,9 @@ mod tests {
             };
             assert!(from_registry(&icon, exe, None).installed);
             // No key at all: the default folder's vm-app.exe.
-            let vm_app =
-                |p: &Path| p == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\vm-app.exe");
+            let vm_app = |path: &Path| {
+                path == Path::new(r"C:\Users\p\AppData\Local\Vice Mods VI\vm-app.exe")
+            };
             let found = from_registry(&Registry::default(), vm_app, Some(&local));
             assert!(found.installed && !found.scheme && found.version.is_none());
             assert!(!from_registry(&Registry::default(), exe, Some(&local)).installed);
@@ -668,12 +703,12 @@ mod tests {
     #[test]
     fn the_row_says_where_the_player_stands() {
         use crate::mods::vicemods_bridge::Step;
-        let v = view(false, Vec::new(), None, || {});
-        assert_eq!(v.available, cfg!(windows));
-        assert!(!v.installed);
-        assert_eq!(v.install, Install::Idle);
+        let row = view(false, Vec::new(), None, || {});
+        assert_eq!(row.available, cfg!(windows));
+        assert!(!row.installed);
+        assert_eq!(row.install, Install::Idle);
         // Tests never find the app: Missing, whatever the status file says.
-        assert_eq!(v.state, Step::Missing);
-        assert!(v.builds.is_empty());
+        assert_eq!(row.state, Step::Missing);
+        assert!(row.builds.is_empty());
     }
 }

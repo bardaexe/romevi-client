@@ -132,7 +132,7 @@ pub(crate) struct Status {
 impl Status {
     /// The app handles `what` (`play`, `games/detect`, `profile`, …).
     pub(crate) fn supports(&self, what: &str) -> bool {
-        self.supports.iter().any(|s| s == what)
+        self.supports.iter().any(|supported| supported == what)
     }
 
     /// Signed in (or within the offline grace): mods can be installed and played.
@@ -145,7 +145,7 @@ impl Status {
     pub(crate) fn linked(&self, build: &str) -> Option<&Install> {
         self.installs
             .iter()
-            .find(|i| i.romevi_builds.iter().any(|b| b == build))
+            .find(|install| install.romevi_builds.iter().any(|linked| linked == build))
     }
 }
 
@@ -226,8 +226,8 @@ pub(crate) fn cached() -> Option<std::sync::Arc<Status>> {
     let path = path()?;
     let meta = std::fs::metadata(&path).ok();
     let key = (
-        meta.as_ref().and_then(|m| m.modified().ok()),
-        meta.as_ref().map_or(0, |m| m.len()),
+        meta.as_ref().and_then(|found| found.modified().ok()),
+        meta.as_ref().map_or(0, |found| found.len()),
     );
     let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap();
     if let Some((seen, time, len, status)) = last.as_ref() {
@@ -285,13 +285,17 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_the_contract_sample_and_ignores_unknown_keys() {
-        let s = parse(SAMPLE.as_bytes()).expect("reads");
-        assert_eq!(s.auth, Auth::SignedIn);
-        assert!(s.supports.iter().any(|x| x == "play") && s.tester && !s.game_running);
-        let i = s.linked("larpcity_larp").expect("by build id");
-        assert_eq!(i.mods_on, 3);
-        assert_eq!(i.profiles[0].name, "Driving");
-        assert_eq!(i.mods[0].loaders, ["cnf-larp"]);
+        let status = parse(SAMPLE.as_bytes()).expect("reads");
+        assert_eq!(status.auth, Auth::SignedIn);
+        assert!(
+            status.supports.iter().any(|supported| supported == "play")
+                && status.tester
+                && !status.game_running
+        );
+        let install = status.linked("larpcity_larp").expect("by build id");
+        assert_eq!(install.mods_on, 3);
+        assert_eq!(install.profiles[0].name, "Driving");
+        assert_eq!(install.mods[0].loaders, ["cnf-larp"]);
     }
 
     #[test]
@@ -308,8 +312,14 @@ pub(crate) mod tests {
             br#"{"schema": 1, "auth": "signedIn", "installs": [{"id": "01M", "leonidampBuild": "c_other", "leonidampBuilds": ["a_larp", "b_cnf"]}]}"#,
         )
         .unwrap();
-        assert_eq!(shared.linked("b_cnf").map(|i| i.id.as_str()), Some("01M"));
-        assert_eq!(shared.linked("a_larp").map(|i| i.id.as_str()), Some("01M"));
+        assert_eq!(
+            shared.linked("b_cnf").map(|install| install.id.as_str()),
+            Some("01M")
+        );
+        assert_eq!(
+            shared.linked("a_larp").map(|install| install.id.as_str()),
+            Some("01M")
+        );
         assert!(shared.linked("c_other").is_none());
         assert!(parse(br#"{"schema": 1}"#).is_none());
         assert!(parse(b"not json").is_none());

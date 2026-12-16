@@ -29,6 +29,10 @@ use std::path::{Path, PathBuf};
 
 /// The suffix a turned-off mod gets after `.dll`.
 const OFF: &str = ".off";
+/// What a mod DLL's file name ends with.
+const DLL: &str = ".dll";
+/// What a turned-off mod DLL's file name ends with.
+const DLL_OFF: &str = ".dll.off";
 
 /// One mod in the folder.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -62,10 +66,10 @@ pub(crate) fn folder() -> Option<PathBuf> {
 /// The DLL name of a folder entry, and whether it is on: `x.dll` on, `x.dll.off` off.
 fn parse_name(name: &str) -> Option<(String, bool)> {
     let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".dll") && name.len() > 4 {
+    if lower.ends_with(DLL) && name.len() > DLL.len() {
         return Some((name.to_owned(), true));
     }
-    if lower.ends_with(".dll.off") && name.len() > 8 {
+    if lower.ends_with(DLL_OFF) && name.len() > DLL_OFF.len() {
         return Some((name[..name.len() - OFF.len()].to_owned(), false));
     }
     None
@@ -83,7 +87,7 @@ pub(crate) fn list(dir: &Path) -> Vec<Mod> {
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let (file, on) = parse_name(&name)?;
-            let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            let bytes = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
             Some(Mod {
                 file,
                 entry: name,
@@ -92,7 +96,7 @@ pub(crate) fn list(dir: &Path) -> Vec<Mod> {
             })
         })
         .collect();
-    mods.sort_by(|a, b| a.file.cmp(&b.file).then(b.on.cmp(&a.on)));
+    mods.sort_by(|left, right| left.file.cmp(&right.file).then(right.on.cmp(&left.on)));
     mods
 }
 
@@ -103,7 +107,7 @@ fn checked_name(file: &str) -> Result<&str, String> {
         && file != "."
         && file != ".."
         && Path::new(file).file_name().is_some_and(|name| name == file);
-    if !plain || !file.to_ascii_lowercase().ends_with(".dll") || file.len() <= 4 {
+    if !plain || !file.to_ascii_lowercase().ends_with(DLL) || file.len() <= DLL.len() {
         return Err(msg!("{file} is not the name of a mod DLL."));
     }
     Ok(file)
