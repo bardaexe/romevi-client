@@ -1,9 +1,5 @@
 {
   "violations": [
-    "neighbour: src/features/settings/developer.tsx -> src/features/bench/format (features/settings -> features/bench)",
-    "neighbour: src/features/settings/settings-view.tsx -> src/features/bench/never-ask-row (features/settings -> features/bench)",
-    "neighbour: src/features/settings/settings-view.tsx -> src/features/overlay/quit-hotkey-row (features/settings -> features/overlay)",
-    "neighbour: src/features/settings/settings-view.tsx -> src/features/overlay/settings-row (features/settings -> features/overlay)",
     "up: src/features/library/german-status.test.tsx -> src/components/shell/job-card (features/library L5 -> app L6)",
     "up: src/features/library/list-error.tsx -> src/components/shell/skeleton (features/library L5 -> app L6)",
     "up: src/features/library/primary-action.tsx -> src/components/shell/job-progress (features/library L5 -> app L6)",
@@ -12,13 +8,10 @@
   ],
   "sizes": {
     "component: src/features/friends/friends-panel.tsx FriendsPanel": 314,
-    "component: src/features/settings/settings-view.tsx SettingsView": 311,
     "file: src/components/brand/liquid-logo.tsx": 817,
     "file: src/components/shell/sidebar.tsx": 490,
     "file: src/features/bench/session-report.tsx": 367,
     "file: src/features/friends/friends-panel.tsx": 445,
-    "file: src/features/settings/developer.tsx": 444,
-    "file: src/features/settings/settings-view.tsx": 505,
     "file: src/i18n/index.tsx": 388
   }
 }
