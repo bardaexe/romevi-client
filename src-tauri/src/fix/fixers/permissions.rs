@@ -63,9 +63,9 @@ pub(crate) fn fix_exec_bit(exe: &Path) -> Result<String, String> {
 }
 
 /// Clears read-only flags and proves both folders can be written.
-pub(crate) fn fix_permissions(p: &Project, game_dir: &Path) -> Result<String, String> {
-    let data = project_data(&p.repo);
-    let cache = run_cache(&p.repo, game_dir);
+pub(crate) fn fix_permissions(project: &Project, game_dir: &Path) -> Result<String, String> {
+    let data = project_data(&project.repo);
+    let cache = run_cache(&project.repo, game_dir);
     clear_read_only(&data);
     clear_read_only(&cache);
     if !diagnose::writable(&data) {

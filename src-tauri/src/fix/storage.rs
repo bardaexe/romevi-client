@@ -93,7 +93,7 @@ pub(crate) fn scan(workspace: &Path, cache_root: &Path, slugs: &[String]) -> Sto
         })
         .collect::<Vec<_>>();
     if outside_cache {
-        total_bytes += projects.iter().map(|p| p.cache).sum::<u64>();
+        total_bytes += projects.iter().map(|project| project.cache).sum::<u64>();
     }
     StorageView {
         total_bytes,
@@ -116,7 +116,7 @@ mod tests {
     fn temp_root(name: &str) -> std::path::PathBuf {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
+            .map(|since_epoch| since_epoch.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
             "romevi-storage-{name}-{}-{nanos}",
@@ -157,17 +157,32 @@ mod tests {
 
     #[test]
     fn scan_splits_projects_and_other() {
-        let ws = temp_root("scan");
-        write(&ws.join("repos").join("a_b").join("src.rs"), 100);
-        write(&ws.join("target").join("a_b").join("victory.exe"), 200);
-        write(&ws.join("cache").join("a_b").join("shaders.bin"), 30);
-        write(&ws.join("data").join("a_b").join("save.json"), 4);
-        write(&ws.join("previous").join("a_b").join("victory.exe"), 50);
-        write(&ws.join("repos").join("other_c").join("x.rs"), 11);
-        write(&ws.join("checkpoints").join("note.txt"), 9);
+        let workspace_dir = temp_root("scan");
+        write(&workspace_dir.join("repos").join("a_b").join("src.rs"), 100);
+        write(
+            &workspace_dir.join("target").join("a_b").join("victory.exe"),
+            200,
+        );
+        write(
+            &workspace_dir.join("cache").join("a_b").join("shaders.bin"),
+            30,
+        );
+        write(&workspace_dir.join("data").join("a_b").join("save.json"), 4);
+        write(
+            &workspace_dir
+                .join("previous")
+                .join("a_b")
+                .join("victory.exe"),
+            50,
+        );
+        write(
+            &workspace_dir.join("repos").join("other_c").join("x.rs"),
+            11,
+        );
+        write(&workspace_dir.join("checkpoints").join("note.txt"), 9);
 
         let slugs = vec!["a_b".to_string(), "missing_proj".to_string()];
-        let view = scan(&ws, &ws.join("cache"), &slugs);
+        let view = scan(&workspace_dir, &workspace_dir.join("cache"), &slugs);
 
         assert_eq!(view.total_bytes, 100 + 200 + 30 + 4 + 50 + 11 + 9);
         assert_eq!(view.other_bytes, 11 + 9);
@@ -186,20 +201,29 @@ mod tests {
             missing.sources + missing.builds + missing.cache + missing.saves,
             0
         );
-        let _ = std::fs::remove_dir_all(&ws);
+        let _ = std::fs::remove_dir_all(&workspace_dir);
     }
 
     #[test]
     fn may_clear_only_inside_workspace_and_never_data() {
-        let ws = Path::new(if cfg!(windows) { "C:\\ws" } else { "/ws" });
-        assert!(may_clear(ws, &ws.join("cache").join("a_b")));
-        assert!(may_clear(ws, &ws.join("previous").join("a_b")));
-        assert!(!may_clear(ws, ws));
-        assert!(!may_clear(ws, &ws.join("data").join("a_b")));
-        assert!(!may_clear(ws, &ws.join("data")));
+        let workspace_dir = Path::new(if cfg!(windows) { "C:\\ws" } else { "/ws" });
+        assert!(may_clear(
+            workspace_dir,
+            &workspace_dir.join("cache").join("a_b")
+        ));
+        assert!(may_clear(
+            workspace_dir,
+            &workspace_dir.join("previous").join("a_b")
+        ));
+        assert!(!may_clear(workspace_dir, workspace_dir));
         assert!(!may_clear(
-            ws,
-            &ws.parent().unwrap().join("ws2").join("cache")
+            workspace_dir,
+            &workspace_dir.join("data").join("a_b")
+        ));
+        assert!(!may_clear(workspace_dir, &workspace_dir.join("data")));
+        assert!(!may_clear(
+            workspace_dir,
+            &workspace_dir.parent().unwrap().join("ws2").join("cache")
         ));
     }
 }

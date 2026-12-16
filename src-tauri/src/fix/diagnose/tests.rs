@@ -3,6 +3,7 @@
 
 //! The known problems' tests.
 
+use super::pe_export::pe_export_u32;
 use super::*;
 use std::path::PathBuf;
 
@@ -38,37 +39,39 @@ fn temp(name: &str) -> PathBuf {
 
 /// A minimal 64-bit Windows program with one section that exports `name` as a u32 `value`.
 fn program_exporting(name: &str, value: u32) -> Vec<u8> {
-    let mut b = vec![0u8; 0x400];
-    let put16 =
-        |b: &mut Vec<u8>, at: usize, v: u16| b[at..at + 2].copy_from_slice(&v.to_le_bytes());
-    let put32 =
-        |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
-    b[0..2].copy_from_slice(b"MZ");
-    put32(&mut b, 0x3c, 0x40);
-    b[0x40..0x44].copy_from_slice(b"PE\0\0");
-    put16(&mut b, 0x44, 0x8664);
-    put16(&mut b, 0x46, 1); // one section
-    put16(&mut b, 0x44 + 16, 240); // optional header size
-    put16(&mut b, 0x58, 0x20b); // PE32+
-    put32(&mut b, 0x58 + 112, 0x1000); // export directory
-    put32(&mut b, 0x58 + 116, 0x90);
+    let mut program = vec![0u8; 0x400];
+    let put16 = |program: &mut Vec<u8>, at: usize, number: u16| {
+        program[at..at + 2].copy_from_slice(&number.to_le_bytes())
+    };
+    let put32 = |program: &mut Vec<u8>, at: usize, number: u32| {
+        program[at..at + 4].copy_from_slice(&number.to_le_bytes())
+    };
+    program[0..2].copy_from_slice(b"MZ");
+    put32(&mut program, 0x3c, 0x40);
+    program[0x40..0x44].copy_from_slice(b"PE\0\0");
+    put16(&mut program, 0x44, 0x8664);
+    put16(&mut program, 0x46, 1); // one section
+    put16(&mut program, 0x44 + 16, 240); // optional header size
+    put16(&mut program, 0x58, 0x20b); // PE32+
+    put32(&mut program, 0x58 + 112, 0x1000); // export directory
+    put32(&mut program, 0x58 + 116, 0x90);
     let section = 0x58 + 240;
-    b[section..section + 5].copy_from_slice(b".data");
-    put32(&mut b, section + 8, 0x200);
-    put32(&mut b, section + 12, 0x1000);
-    put32(&mut b, section + 16, 0x200);
-    put32(&mut b, section + 20, 0x200);
+    program[section..section + 5].copy_from_slice(b".data");
+    put32(&mut program, section + 8, 0x200);
+    put32(&mut program, section + 12, 0x1000);
+    put32(&mut program, section + 16, 0x200);
+    put32(&mut program, section + 20, 0x200);
     // Export directory at 0x1000 (file 0x200): one name.
-    put32(&mut b, 0x200 + 24, 1);
-    put32(&mut b, 0x200 + 28, 0x1040);
-    put32(&mut b, 0x200 + 32, 0x1050);
-    put32(&mut b, 0x200 + 36, 0x1060);
-    put32(&mut b, 0x240, 0x1080); // function 0
-    put32(&mut b, 0x250, 0x1070); // name 0
-    put16(&mut b, 0x260, 0); // ordinal 0
-    b[0x270..0x270 + name.len()].copy_from_slice(name.as_bytes());
-    put32(&mut b, 0x280, value);
-    b
+    put32(&mut program, 0x200 + 24, 1);
+    put32(&mut program, 0x200 + 28, 0x1040);
+    put32(&mut program, 0x200 + 32, 0x1050);
+    put32(&mut program, 0x200 + 36, 0x1060);
+    put32(&mut program, 0x240, 0x1080); // function 0
+    put32(&mut program, 0x250, 0x1070); // name 0
+    put16(&mut program, 0x260, 0); // ordinal 0
+    program[0x270..0x270 + name.len()].copy_from_slice(name.as_bytes());
+    put32(&mut program, 0x280, value);
+    program
 }
 
 #[test]
@@ -804,13 +807,17 @@ fn the_title_memory_finding_names_no_project() {
         refused.to_string(),
     ];
     for lines in [&start, &playing] {
-        for (id, f) in from_log_ids(lines) {
+        for (id, finding) in from_log_ids(lines) {
             assert!(
-                !f.title.contains("VIctory") && !f.detail.contains("VIctory"),
+                !finding.title.contains("VIctory") && !finding.detail.contains("VIctory"),
                 "{id}: {}",
-                f.detail
+                finding.detail
             );
-            assert!(!f.detail.contains("next release fixes"), "{}", f.detail);
+            assert!(
+                !finding.detail.contains("next release fixes"),
+                "{}",
+                finding.detail
+            );
         }
     }
 }
@@ -1297,10 +1304,10 @@ fn unused_agility_files_are_reported_as_a_build_problem() {
     // build finding explains why the files alone cannot fix it. The Agility checks
     // are Windows ones.
     assert_eq!(
-        found
-            .iter()
-            .any(|f| f.fix == Some(FIX_BUILD)
-                && f.title.contains("does not load the D3D12 Agility SDK")),
+        found.iter().any(|finding| finding.fix == Some(FIX_BUILD)
+            && finding
+                .title
+                .contains("does not load the D3D12 Agility SDK")),
         cfg!(windows)
     );
     assert!(!preflight(&check)

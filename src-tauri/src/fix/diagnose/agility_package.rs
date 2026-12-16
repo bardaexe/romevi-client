@@ -22,6 +22,12 @@ use crate::fix::diagnose::write_verified;
 use crate::fix::diagnose::Agility;
 use std::path::Path;
 use std::path::PathBuf;
+
+/// Characters of a SHA-256 shown when no package matches it.
+const SHORT_SHA_CHARS: usize = 12;
+/// How many folders deep the build's own `D3D12` folder is looked for.
+const BUILD_SEARCH_DEPTH: u32 = 6;
+
 /// The version whose files match `agility`, from the cache, a version the project pins,
 /// else Microsoft's list. Returns the folder and the files' actual hashes.
 pub(crate) fn resolve_package(
@@ -140,7 +146,7 @@ pub(crate) fn resolve_package(
     }
     let wanted: Vec<String> = core_shas
         .iter()
-        .map(|sha| sha.chars().take(12).collect())
+        .map(|sha| sha.chars().take(SHORT_SHA_CHARS).collect())
         .collect();
     Err(format!(
         "No Microsoft D3D12 Agility SDK package among the {} tried has a D3D12Core.dll \
@@ -164,7 +170,7 @@ pub(crate) fn agility_source(
             "Looking for the build's D3D12 files under {}.",
             dir.join("build").display()
         ));
-        if let Some(found) = find_agility_build(&dir.join("build"), 6) {
+        if let Some(found) = find_agility_build(&dir.join("build"), BUILD_SEARCH_DEPTH) {
             if agility_folder_ok(&found, &agility) {
                 log(format!(
                     "The build left checked files in {}.",

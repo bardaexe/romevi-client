@@ -5,6 +5,10 @@
 //! a fix.
 
 use std::path::Path;
+
+/// The most files read from a project's `docs` folder.
+const DOC_FILES_MAX: usize = 8;
+
 /// The switches in one line of a project's docs: `VICTORY_FOO=1` in backticks.
 pub(crate) fn switches_from(line: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
@@ -15,7 +19,7 @@ pub(crate) fn switches_from(line: &str) -> Vec<(String, String)> {
         };
         let name_len = rest
             .bytes()
-            .take_while(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_')
+            .take_while(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || *byte == b'_')
             .count();
         if name_len == 0 {
             continue;
@@ -23,12 +27,13 @@ pub(crate) fn switches_from(line: &str) -> Vec<(String, String)> {
         let name = format!("VICTORY_{}", &rest[..name_len]);
         let value = rest[name_len..]
             .strip_prefix('=')
-            .map(|v| {
-                v.trim_end_matches([',', '.', ';', ')', ']'])
+            .map(|written| {
+                written
+                    .trim_end_matches([',', '.', ';', ')', ']'])
                     .trim_matches('"')
                     .to_string()
             })
-            .filter(|v| !v.is_empty())
+            .filter(|written| !written.is_empty())
             .unwrap_or_else(|| "0".to_string());
         if !found.iter().any(|(have, _)| have == &name) {
             found.push((name, value));
@@ -47,8 +52,13 @@ pub(crate) type RepoSwitch = (String, usize, String, Vec<(String, String)>, bool
 pub(crate) fn repo_switches(repo: &Path) -> Vec<RepoSwitch> {
     let mut files = vec![repo.join("README.md")];
     if let Ok(entries) = std::fs::read_dir(repo.join("docs")) {
-        for entry in entries.flatten().take(8) {
-            if entry.path().extension().and_then(|e| e.to_str()) == Some("md") {
+        for entry in entries.flatten().take(DOC_FILES_MAX) {
+            if entry
+                .path()
+                .extension()
+                .and_then(|extension| extension.to_str())
+                == Some("md")
+            {
                 files.push(entry.path());
             }
         }
@@ -70,7 +80,7 @@ pub(crate) fn repo_switches(repo: &Path) -> Vec<RepoSwitch> {
         for (at, line) in text.lines().enumerate() {
             let trimmed = line.trim();
             if let Some(rest) = trimmed.strip_prefix('#') {
-                let level = trimmed.bytes().take_while(|b| *b == b'#').count();
+                let level = trimmed.bytes().take_while(|byte| *byte == b'#').count();
                 let lower = rest.to_lowercase();
                 if lower.contains("known problem") || lower.contains("newest") {
                     active = true;

@@ -41,6 +41,8 @@ const SHIPPED: &str = include_str!("../../known-problems/known-problems.json");
 pub(crate) const SCHEMA: u32 = 2;
 /// The schemas this launcher reads. Schema 1 (no advice) still loads.
 const READABLE: [u32; 2] = [1, 2];
+/// The first schema with the advice block.
+const ADVICE_SCHEMA: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -241,7 +243,7 @@ fn validate(manifest: &Manifest) -> Result<(), String> {
         if entry
             .symptom
             .as_deref()
-            .is_some_and(|s| s.trim().is_empty())
+            .is_some_and(|symptom| symptom.trim().is_empty())
         {
             return Err(format!("{id}: symptom is empty; leave it out instead"));
         }
@@ -252,7 +254,7 @@ fn validate(manifest: &Manifest) -> Result<(), String> {
             return Err(format!("{id}: summary and source are required"));
         }
         if let Some(advice) = &entry.advice {
-            if manifest.schema < 2 {
+            if manifest.schema < ADVICE_SCHEMA {
                 return Err(format!("{id}: advice needs schema 2"));
             }
             if entry.gpu_vendor.is_some() || entry.symptom.is_some() {
@@ -282,7 +284,9 @@ fn validate_advice(id: &str, advice: &Advice) -> Result<(), String> {
         let ok = match condition {
             Condition::GpuVendor(vendor) => matches!(vendor.as_str(), "nvidia" | "amd" | "intel"),
             Condition::GpuNameContains(text) => !text.trim().is_empty(),
-            Condition::RamGbAtLeast(gb) | Condition::RamGbAtMost(gb) => gb.is_finite() && *gb > 0.0,
+            Condition::RamGbAtLeast(ram_gb) | Condition::RamGbAtMost(ram_gb) => {
+                ram_gb.is_finite() && *ram_gb > 0.0
+            }
             Condition::OsBuildAtLeast(build) => *build > 0,
             Condition::WindowsOnly(on) => *on,
         };
@@ -306,11 +310,11 @@ fn valid_switch(text: &str) -> bool {
     let name_ok = !rest.is_empty()
         && rest
             .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
     let value_ok = !value.is_empty()
         && value
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
     name_ok && value_ok
 }
 
@@ -379,8 +383,8 @@ pub(crate) fn condition_holds(condition: &Condition, hardware: &Hardware) -> boo
                 .iter()
                 .any(|(_, name)| name.to_lowercase().contains(&text))
         }
-        Condition::RamGbAtLeast(gb) => hardware.ram_gb.is_some_and(|ram| ram >= *gb),
-        Condition::RamGbAtMost(gb) => hardware.ram_gb.is_some_and(|ram| ram <= *gb),
+        Condition::RamGbAtLeast(ram_gb) => hardware.ram_gb.is_some_and(|ram| ram >= *ram_gb),
+        Condition::RamGbAtMost(ram_gb) => hardware.ram_gb.is_some_and(|ram| ram <= *ram_gb),
         Condition::OsBuildAtLeast(build) => hardware.os_build.is_some_and(|have| have >= *build),
         Condition::WindowsOnly(_) => hardware.windows,
     }
@@ -468,7 +472,8 @@ mod tests {
         assert!(manifest
             .entries
             .iter()
-            .any(|e| e.switch == "VICTORY_INPLACE=1" && e.status == Status::SingleRunReport));
+            .any(|entry| entry.switch == "VICTORY_INPLACE=1"
+                && entry.status == Status::SingleRunReport));
     }
 
     #[test]
@@ -523,8 +528,8 @@ mod tests {
                 r#"{"id":"a","project":"victory","switch":"VICTORY_A=1","summary":"","source":"x","status":"confirmed"}"#,
             ),
             format!(
-                r#"{{"schema": 2, "entries": [{e}, {e}]}}"#,
-                e = r#"{"id":"a","project":"victory","switch":"VICTORY_A=1","summary":"s","source":"x","status":"confirmed"}"#
+                r#"{{"schema": 2, "entries": [{entry}, {entry}]}}"#,
+                entry = r#"{"id":"a","project":"victory","switch":"VICTORY_A=1","summary":"s","source":"x","status":"confirmed"}"#
             ),
             // An unknown evidence status is refused.
             advised("trusted_forum", r#"{"ram_gb_at_least": 8}"#),
@@ -620,21 +625,21 @@ mod tests {
 
     #[test]
     fn each_condition_on_its_own_matches_the_pc() {
-        let hw = pc();
-        assert!(holds(r#"{"gpu_vendor": "nvidia"}"#, &hw));
-        assert!(!holds(r#"{"gpu_vendor": "amd"}"#, &hw));
+        let hardware = pc();
+        assert!(holds(r#"{"gpu_vendor": "nvidia"}"#, &hardware));
+        assert!(!holds(r#"{"gpu_vendor": "amd"}"#, &hardware));
         assert!(
-            holds(r#"{"gpu_name_contains": "rtx 4070"}"#, &hw),
+            holds(r#"{"gpu_name_contains": "rtx 4070"}"#, &hardware),
             "case-insensitive"
         );
-        assert!(!holds(r#"{"gpu_name_contains": "radeon"}"#, &hw));
-        assert!(holds(r#"{"ram_gb_at_least": 32}"#, &hw));
-        assert!(!holds(r#"{"ram_gb_at_least": 33}"#, &hw));
-        assert!(holds(r#"{"ram_gb_at_most": 32}"#, &hw));
-        assert!(!holds(r#"{"ram_gb_at_most": 16}"#, &hw));
-        assert!(holds(r#"{"os_build_at_least": 22621}"#, &hw));
-        assert!(!holds(r#"{"os_build_at_least": 26100}"#, &hw));
-        assert!(holds(r#"{"windows_only": true}"#, &hw));
+        assert!(!holds(r#"{"gpu_name_contains": "radeon"}"#, &hardware));
+        assert!(holds(r#"{"ram_gb_at_least": 32}"#, &hardware));
+        assert!(!holds(r#"{"ram_gb_at_least": 33}"#, &hardware));
+        assert!(holds(r#"{"ram_gb_at_most": 32}"#, &hardware));
+        assert!(!holds(r#"{"ram_gb_at_most": 16}"#, &hardware));
+        assert!(holds(r#"{"os_build_at_least": 22621}"#, &hardware));
+        assert!(!holds(r#"{"os_build_at_least": 26100}"#, &hardware));
+        assert!(holds(r#"{"windows_only": true}"#, &hardware));
         let mac = Hardware {
             windows: false,
             ..pc()

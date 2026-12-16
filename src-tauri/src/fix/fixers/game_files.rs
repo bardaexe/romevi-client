@@ -14,22 +14,22 @@ use std::path::PathBuf;
 /// the same path, else in the home folder and on every drive. Accepts only a folder with
 /// every file. With no folder chosen (#365, #367, #368, #373) the search starts at the home
 /// folder and the drives.
-pub(crate) fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
+pub(crate) fn fix_game_files(launch: &mut Launch, log: &dyn Fn(String)) -> Result<String, String> {
     let places = game_search_places(
-        &l.game_dir,
+        &launch.game_dir,
         crate::platform::home_folder(),
         crate::platform::game_search_roots(),
     );
-    fix_game_files_in(l, &places, log)
+    fix_game_files_in(launch, &places, log)
 }
 
 /// [`fix_game_files`] searching `places` after the chosen folder.
 pub(crate) fn fix_game_files_in(
-    l: &mut Launch,
+    launch: &mut Launch,
     places: &[PathBuf],
     log: &dyn Fn(String),
 ) -> Result<String, String> {
-    let chosen = l.game_dir.clone();
+    let chosen = launch.game_dir.clone();
     if chosen.is_dir() {
         let missing = missing_game_files(&chosen);
         if !missing.is_empty() {
@@ -39,7 +39,7 @@ pub(crate) fn fix_game_files_in(
     log(game_search_start(&chosen, places));
     let search = search_for_game(&chosen, places);
     if let Some(found) = search.complete {
-        l.game_dir = found.clone();
+        launch.game_dir = found.clone();
         log(format!("Every required file is in {}.", found.display()));
         return Ok(format!(
             "Found the game in {} and checked every required file.",

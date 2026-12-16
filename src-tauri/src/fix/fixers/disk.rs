@@ -8,10 +8,15 @@ use crate::build::uninstall::clear_read_only;
 use crate::core::dirs::cache_root;
 use crate::core::dirs::workspace;
 use crate::core::text::slug;
+use crate::fix::diagnose::MIN_FREE_BYTES;
 use crate::projects::Project;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// Bytes in a gigabyte (GiB), for the free space the player reads.
+const BYTES_PER_GB: f64 = 1024.0 * 1024.0 * 1024.0;
+
 pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     crate::platform::free_bytes(dir)
 }
@@ -38,8 +43,8 @@ pub(crate) fn free_other_caches(
     log: &dyn Fn(String),
 ) -> Freed {
     let (mut removed, mut skipped) = (Vec::new(), Vec::new());
-    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    if let Some(game) = game.filter(|g| !g.as_os_str().is_empty()) {
+    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    if let Some(game) = game.filter(|dir| !dir.as_os_str().is_empty()) {
         if canonical(game).starts_with(canonical(root)) {
             log(format!(
                 "Left the shader cache folder {} alone: it is or holds the game folder.",
@@ -53,10 +58,14 @@ pub(crate) fn free_other_caches(
     };
     let mut names: Vec<String> = entries
         .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| entry.file_name().to_string_lossy().to_string())
         .filter(|name| !name.eq_ignore_ascii_case(keep) && name != "agility")
-        .filter(|name| !NEVER_FREED.iter().any(|n| name.eq_ignore_ascii_case(n)))
+        .filter(|name| {
+            !NEVER_FREED
+                .iter()
+                .any(|folder| name.eq_ignore_ascii_case(folder))
+        })
         .collect();
     names.sort();
     for name in names {
@@ -81,23 +90,30 @@ pub(crate) fn free_other_caches(
 
 /// Whether a program runs from `name`'s install or build folder.
 pub(crate) fn game_running_from(name: &str) -> bool {
-    let ws = workspace();
-    [ws.join("repos").join(name), ws.join("target").join(name)]
-        .iter()
-        .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
+    let workspace_dir = workspace();
+    [
+        workspace_dir.join("repos").join(name),
+        workspace_dir.join("target").join(name),
+    ]
+    .iter()
+    .any(|dir| dir.is_dir() && crate::platform::programs_running_under(dir))
 }
 
-pub(crate) fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, String> {
-    let ws = workspace();
+pub(crate) fn fix_disk(
+    project: &Project,
+    job: &Arc<Mutex<Job>>,
+    game: &Path,
+) -> Result<String, String> {
+    let workspace_dir = workspace();
     let (removed, skipped) = free_other_caches(
         &cache_root(),
         Some(game),
-        &slug(&p.repo),
+        &slug(&project.repo),
         &game_running_from,
         &|dir| std::fs::remove_dir_all(dir),
         &|line| job.lock().unwrap().state.log.push(line),
     );
-    disk_fix_outcome(removed.len(), skipped.len(), free_bytes(&ws))
+    disk_fix_outcome(removed.len(), skipped.len(), free_bytes(&workspace_dir))
 }
 
 /// What Fix and verify says after freeing space: `removed` caches went,
@@ -122,14 +138,14 @@ pub(crate) fn disk_fix_outcome(
     let Some(after) = after else {
         return Ok(format!("{did}.{kept}"));
     };
-    let gb = after as f64 / 1024.0 / 1024.0 / 1024.0;
-    if after < 6 * 1024 * 1024 * 1024u64 {
+    let free_gb = after as f64 / BYTES_PER_GB;
+    if after < MIN_FREE_BYTES {
         return Err(format!(
-            "{did}, and the install drive still has only {gb:.1} GB free.{kept} The launcher needs 6 GB there: free space on it, then run Fix and verify again."
+            "{did}, and the install drive still has only {free_gb:.1} GB free.{kept} The launcher needs 6 GB there: free space on it, then run Fix and verify again."
         ));
     }
     Ok(format!(
-        "{did}; the install drive now has {gb:.1} GB free.{kept}"
+        "{did}; the install drive now has {free_gb:.1} GB free.{kept}"
     ))
 }
 

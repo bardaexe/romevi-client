@@ -68,6 +68,9 @@ pub(crate) const UNHANDLED_EXCEPTION_TOKENS: &[&str] = &[
     "larp: unhandled exception",
 ];
 
+/// The most hexadecimal digits in a crash offset (a 64-bit number).
+const CRASH_OFFSET_HEX_DIGITS: usize = 16;
+
 /// The offset in the title's image where larp's crash reporter says the game stopped
 /// (`larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3e42541`, in
 /// its output or `<data>\7952987A\crashes.log`), lower case without leading zeros.
@@ -76,7 +79,7 @@ pub(crate) fn larp_crash_offset(line: &str) -> Option<String> {
     let (_, rest) = rest.split_once("+0x")?;
     let hex: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
     let hex = hex.trim_start_matches('0').to_ascii_lowercase();
-    (!hex.is_empty() && hex.len() <= 16).then_some(hex)
+    (!hex.is_empty() && hex.len() <= CRASH_OFFSET_HEX_DIGITS).then_some(hex)
 }
 
 /// What larp's documented crash offsets mean (larpcity/larp, GPL-3.0-or-later,
@@ -120,6 +123,13 @@ pub(crate) fn larp_crash(offset: &str) -> Option<(&'static str, &'static str)> {
 /// What Vesper prints before the DLL names when the title's own DLLs are not beside it.
 pub(crate) const TITLE_DLLS_MISSING: &str = "the title's own DLLs are missing:";
 
+/// What a DLL's file name ends with.
+const DLL_SUFFIX: &str = ".dll";
+/// The longest DLL name taken from Vesper's line.
+const DLL_NAME_MAX_CHARS: usize = 64;
+/// The most DLL names taken from Vesper's line.
+const MISSING_DLLS_MAX: usize = 12;
+
 /// The DLL names in Vesper's line about the title's own DLLs ([`TITLE_DLLS_MISSING`]): those
 /// before its "not in <folder>", at most twelve.
 pub(crate) fn missing_title_dlls(line: &str) -> Option<Vec<String>> {
@@ -129,14 +139,14 @@ pub(crate) fn missing_title_dlls(line: &str) -> Option<Vec<String>> {
         .split([',', ' '])
         .map(str::trim)
         .filter(|name| {
-            name.len() > 4
-                && name.len() <= 64
-                && name.to_ascii_lowercase().ends_with(".dll")
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            name.len() > DLL_SUFFIX.len()
+                && name.len() <= DLL_NAME_MAX_CHARS
+                && name.to_ascii_lowercase().ends_with(DLL_SUFFIX)
+                && name.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+                })
         })
-        .take(12)
+        .take(MISSING_DLLS_MAX)
         .map(str::to_owned)
         .collect();
     (!names.is_empty()).then_some(names)
@@ -204,6 +214,9 @@ pub(crate) fn title_window_refused(line: &str) -> bool {
                 && line.contains("committing virtual memory failed"))
 }
 
+/// Hexadecimal digits in an exception code (a 32-bit number).
+const EXCEPTION_CODE_HEX_DIGITS: usize = 8;
+
 /// The exception code in the game's crash reporter line (`VIctory: unhandled exception
 /// 0xe06d7363 at ...`), lower case.
 pub(crate) fn exception_code(line: &str) -> Option<String> {
@@ -214,8 +227,10 @@ pub(crate) fn exception_code(line: &str) -> Option<String> {
     let hex = word
         .strip_prefix("0x")
         .or_else(|| word.strip_prefix("0X"))?;
-    (!hex.is_empty() && hex.len() <= 8 && hex.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| format!("0x{}", hex.to_ascii_lowercase()))
+    (!hex.is_empty()
+        && hex.len() <= EXCEPTION_CODE_HEX_DIGITS
+        && hex.chars().all(|digit| digit.is_ascii_hexdigit()))
+    .then(|| format!("0x{}", hex.to_ascii_lowercase()))
 }
 
 /// What the exception `code` says, in a sentence for the player.
