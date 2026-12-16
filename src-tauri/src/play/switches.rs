@@ -13,11 +13,11 @@ use crate::play::plan::test_launch;
 use crate::play::plan::Launch;
 #[cfg(test)]
 use crate::projects::model::test_project;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// The DLSS and frame-generation switches for one run, set the way Neptune's own launcher sets them:
 /// the F1 menu's saved choice, only on NVIDIA RTX cards, with NVIDIA's files in `dir`. The player's own
 /// Launch options that name these switches win (nothing is set then). Returns the switches and, for the

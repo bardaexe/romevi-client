@@ -25,10 +25,10 @@ use crate::projects::installed::RustInstall;
 use crate::projects::Project;
 use crate::rust_project;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 pub(crate) fn build_project(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,

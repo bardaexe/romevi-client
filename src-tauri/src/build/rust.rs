@@ -13,10 +13,10 @@ use crate::launcher::stage;
 use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Gets Rust ready to build `workspace`: repairs a toolchain rustup cannot use (#163, #183),
 /// keeps Cargo's downloads in the launcher's own folder when Windows refuses the player's
 /// (#246), and on Windows builds with the MSVC toolchain when the active one is MinGW's

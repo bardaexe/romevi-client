@@ -10,7 +10,7 @@ use crate::core::dirs::project_state;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::launcher::run_cache;
+use crate::fix::cache::run_cache;
 use crate::launcher::run_stoppable;
 use crate::launcher::run_with;
 use crate::launcher::stage;
@@ -24,11 +24,11 @@ use crate::play::standalone::PAGES_STRICT_HANDLES;
 use crate::play::warm::shader_prep_took;
 use crate::projects::installed::channel_package;
 use crate::projects::Project;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// A ROME VI build's shaders prepared ahead by its package (`bin\prepare-shaders.ps1`, which runs
 /// the game client's `prepare-shaders` with the same folders and launch options as a start),
 /// and their pipelines too when the build says so. The game must not run (same cache). The outer

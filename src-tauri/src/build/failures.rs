@@ -8,9 +8,9 @@ use crate::launcher::free_bytes;
 use crate::launcher::Job;
 use crate::release;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// A failed build's error, or what to do when its log shows a known cause: the linker could
 /// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
 pub(crate) fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {

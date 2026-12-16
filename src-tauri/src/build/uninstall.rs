@@ -18,10 +18,10 @@ use crate::projects::installed::built_file;
 use crate::projects::installed::previous_dir;
 use crate::projects::Project;
 use crate::release;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Deletes `p`'s download and build (and its shader cache); its saves stay.
 /// Swaps the installed build with the previous one (the one before the last update).
 pub(crate) fn rollback(

@@ -15,11 +15,11 @@ use crate::play::plan::Launch;
 use crate::play::switches::set_streamline_switches;
 use crate::projects::installed::built_file;
 use crate::projects::Project;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Runs the game. When the F1 menu saves a choice that applies at the next Play, the game is
 /// closed (it saves first) and started again, so the player does not have to restart it.
 /// At most a few restarts in one Play. Each start gets the menu's current Streamline switches.

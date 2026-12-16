@@ -6,8 +6,8 @@
 
 use crate::core::dirs::project_data;
 use crate::diagnose;
+use crate::fix::cache::run_cache;
 use crate::gamefiles::EXE_NAME;
-use crate::launcher::run_cache;
 use crate::launcher::start_fixes;
 use crate::play::env::extra_names;
 use crate::play::env::f1_menu_switches;

@@ -12,10 +12,10 @@ use crate::projects::Project;
 use crate::release;
 use crate::rust_project;
 use crate::script_preset;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Puts what the build scripts of a build made here left in the source's own `target` folder
 /// where its program looks for it, beside the launcher's target folder (rust_project.rs,
 /// `place_build_outputs`; CNF's replacement shaders, #375). After every build, and before

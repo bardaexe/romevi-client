@@ -16,14 +16,14 @@ use crate::core::notify::Ctx;
 use crate::core::text::project_key;
 use crate::core::text::slug;
 use crate::diagnose;
+use crate::fix::cache::run_cache;
+use crate::fix::findings::report_known_problems;
+use crate::fix::findings::run_fixes;
 use crate::fullscreen;
 use crate::gamefiles::check::game_program_problem;
 use crate::gamefiles::check::larp_game_folder_problem;
 use crate::gamefiles::EXE_NAME;
 use crate::launcher::follow_reshade;
-use crate::launcher::report_known_problems;
-use crate::launcher::run_cache;
-use crate::launcher::run_fixes;
 use crate::launcher::run_with;
 use crate::launcher::stage;
 use crate::launcher::start_fixes;
@@ -68,10 +68,10 @@ use crate::settings::LaunchPreset;
 use crate::settings::MemorySaver;
 use crate::settings::OutputResolution;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 pub(crate) fn play(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,

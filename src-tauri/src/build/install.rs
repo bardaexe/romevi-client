@@ -29,11 +29,11 @@ use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
 use crate::diagnose;
+use crate::fix::cache::run_cache;
+use crate::fix::findings::apply_finding;
 use crate::gamefiles::check::game_files_ok;
 use crate::gamefiles::search::drive_connected;
-use crate::launcher::apply_finding;
 use crate::launcher::run;
-use crate::launcher::run_cache;
 use crate::launcher::stage;
 use crate::launcher::Job;
 use crate::patches;
@@ -58,10 +58,10 @@ use crate::projects::Project;
 use crate::release;
 use crate::saves;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Protect the active managed save before an update or rollback.
 pub(crate) fn backup_before_port_change(
     job: &Arc<Mutex<Job>>,

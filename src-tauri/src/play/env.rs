@@ -9,7 +9,7 @@ use crate::build_zip;
 use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
-use crate::launcher::run_cache;
+use crate::fix::cache::run_cache;
 use crate::launcher::start_fixes;
 use crate::play::native_nvidia::native_memory_switches;
 use crate::play::plan::output_switch;

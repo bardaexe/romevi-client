@@ -12,11 +12,11 @@ use crate::own_launcher;
 use crate::play::plan::project_exe;
 use crate::projects::Project;
 use crate::release;
-use crate::Mutex;
 use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// A project's own launcher: its name, and whether it is on this PC or comes with its release.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub(crate) struct OwnLauncher {

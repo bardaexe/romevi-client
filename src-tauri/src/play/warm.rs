@@ -9,8 +9,8 @@ use crate::build::output::place_build_outputs;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
+use crate::fix::cache::run_cache;
 use crate::gamefiles::EXE_NAME;
-use crate::launcher::run_cache;
 use crate::launcher::run_stoppable;
 use crate::launcher::run_with;
 use crate::launcher::stage;
@@ -23,12 +23,12 @@ use crate::play::plan::Launch;
 use crate::projects::installed::built_file;
 use crate::projects::Project;
 use crate::release;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// The game files `victory translate --cache` reads shaders from (those that exist are passed).
 pub(crate) const WARM_FILES: &[&str] = &[
     "shaders.rpf",

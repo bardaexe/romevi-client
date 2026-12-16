@@ -11,9 +11,9 @@ use crate::launcher::Job;
 use crate::platform::hide_window;
 use crate::projects::Project;
 use crate::tools;
-use crate::Mutex;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// The newest commit of `p`'s branch online (`git ls-remote`, no download).
 pub(crate) fn remote_head(p: &Project) -> Option<String> {
     let url = p.clone_url();

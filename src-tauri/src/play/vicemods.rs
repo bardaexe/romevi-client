@@ -10,10 +10,10 @@ use crate::play::plan::project_exe;
 use crate::projects::installed::vicemods_build_id;
 use crate::projects::Project;
 use crate::saves;
-use crate::Mutex;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::Instant;
 /// Play with a Vice Mods VI preset: the launcher profile beside the program (the save and cache
 /// folders and the player's larp options from `c`, the command a clean Play would run), then

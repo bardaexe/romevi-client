@@ -8,9 +8,9 @@ use crate::launcher::run_logged;
 use crate::launcher::Job;
 use crate::release;
 use crate::tools;
-use crate::Mutex;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// How long a download waits before each new try after a passing network error.
 pub(crate) const DOWNLOAD_RETRY_WAITS: [u64; 2] = [3, 10];
 
