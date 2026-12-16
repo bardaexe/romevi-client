@@ -39,6 +39,26 @@ const CLIENT_ID: &str = "romevi-launcher";
 const SCOPE: &str = "launcher";
 /// An access token this close to running out is refreshed before use.
 const REFRESH_MARGIN: u64 = 120;
+/// How long the sign-in's callback waits for the browser's request line.
+const CALLBACK_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often the sign-in looks for the browser's callback.
+const CALLBACK_POLL: Duration = Duration::from_millis(100);
+/// Random bytes in the sign-in's PKCE verifier.
+const VERIFIER_BYTES: usize = 32;
+/// Random bytes in the sign-in's state.
+const STATE_BYTES: usize = 16;
+/// HTTP status: the sign-in is not (or no longer) valid.
+const UNAUTHORIZED: u16 = 401;
+/// HTTP status: no such thing on the portal.
+const NOT_FOUND: u16 = 404;
+/// HTTP status: the request clashes with the portal's state.
+const CONFLICT: u16 = 409;
+/// HTTP status: the portal asks this network to slow down.
+const TOO_MANY_REQUESTS: u16 = 429;
+/// HTTP status: the portal has the service turned off for now.
+const SERVICE_UNAVAILABLE: u16 = 503;
+/// HTTP's client errors: the request itself was refused.
+const CLIENT_ERRORS: std::ops::Range<u16> = 400..500;
 
 /// The account as the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -99,9 +119,9 @@ fn store(saved: Option<Saved>) {
         saved.as_ref().is_some_and(|s| s.account.developer()),
     );
     match &saved {
-        Some(s) => {
+        Some(stored) => {
             let _ = std::fs::create_dir_all(crate::settings::store::folder());
-            if let Ok(bytes) = serde_json::to_vec_pretty(s) {
+            if let Ok(bytes) = serde_json::to_vec_pretty(stored) {
                 let _ = write_private(&file(), &bytes);
             }
         }
@@ -115,13 +135,13 @@ fn store(saved: Option<Saved>) {
 #[cfg(unix)]
 fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new()
+    let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
         .open(path)?;
-    f.write_all(bytes)
+    file.write_all(bytes)
 }
 
 #[cfg(not(unix))]
@@ -179,14 +199,23 @@ pub(crate) fn agent() -> ureq::Agent {
 
 fn base64url(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = (u32::from(chunk[0]) << 16)
-            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*chunk.get(2).unwrap_or(&0));
+    /// Base64 turns each group of this many bytes into [`GROUP_CHARS`] characters.
+    const GROUP_BYTES: usize = 3;
+    /// Characters a full group of bytes becomes.
+    const GROUP_CHARS: usize = 4;
+    /// Bits one character holds.
+    const CHAR_BITS: usize = 6;
+    /// The bits of one character.
+    const CHAR_MASK: u32 = (1 << CHAR_BITS) - 1;
+    let mut out = String::with_capacity(bytes.len().div_ceil(GROUP_BYTES) * GROUP_CHARS);
+    for chunk in bytes.chunks(GROUP_BYTES) {
+        let mut padded = [0u8; 4];
+        padded[1..=chunk.len()].copy_from_slice(chunk);
+        let group = u32::from_be_bytes(padded);
         let chars = chunk.len() + 1;
         for i in 0..chars {
-            out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            let shift = (GROUP_CHARS - 1 - i) * CHAR_BITS;
+            out.push(ALPHABET[(group >> shift & CHAR_MASK) as usize] as char);
         }
     }
     out
@@ -236,7 +265,7 @@ fn answer(stream: &mut TcpStream, ok: bool) {
 /// for any other request (a favicon, a stray connection), which the caller answers and keeps
 /// waiting.
 fn callback(stream: &mut TcpStream, state: &str, issuer: &str) -> Option<Result<String, String>> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_read_timeout(Some(CALLBACK_READ_TIMEOUT));
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     reader
@@ -298,7 +327,7 @@ enum TokenError {
 impl TokenError {
     fn text(self) -> String {
         match self {
-            Self::Refused(t) | Self::Unreachable(t) => t,
+            Self::Refused(text) | Self::Unreachable(text) => text,
         }
     }
 }
@@ -312,15 +341,20 @@ fn token_request(form: &[(&str, &str)]) -> Result<Issued, TokenError> {
         ))
         .send_form(form);
     match response {
-        Ok(r) => r
+        Ok(response) => response
             .into_json::<Issued>()
             .map_err(|e| TokenError::Unreachable(e.to_string())),
-        Err(ureq::Error::Status(status, r)) if (400..500).contains(&status) && status != 429 => {
-            Err(TokenError::Refused(portal_error(r)))
+        Err(ureq::Error::Status(status, response))
+            if CLIENT_ERRORS.contains(&status) && status != TOO_MANY_REQUESTS =>
+        {
+            Err(TokenError::Refused(portal_error(response)))
         }
-        Err(ureq::Error::Status(_, r)) => Err(TokenError::Unreachable(portal_error(r))),
-        Err(e) => Err(TokenError::Unreachable(msg!(
-            "Could not reach the ROME VI portal: {e}"
+        Err(ureq::Error::Status(_, response)) => {
+            Err(TokenError::Unreachable(portal_error(response)))
+        }
+        Err(error) => Err(TokenError::Unreachable(msg!(
+            "Could not reach the ROME VI portal: {e}",
+            e = error
         ))),
     }
 }
@@ -343,22 +377,25 @@ fn who(access_token: &str) -> Result<Account, Who> {
         .set("Authorization", &format!("Bearer {access_token}"))
         .call();
     match response {
-        Ok(r) => r
+        Ok(response) => response
             .into_json::<Account>()
             .map_err(|e| Who::Failed(e.to_string())),
-        Err(ureq::Error::Status(401, _)) => Err(Who::SignedOut),
-        Err(ureq::Error::Status(_, r)) => Err(Who::Failed(portal_error(r))),
-        Err(e) => Err(Who::Failed(msg!("Could not reach the ROME VI portal: {e}"))),
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => Err(Who::SignedOut),
+        Err(ureq::Error::Status(_, response)) => Err(Who::Failed(portal_error(response))),
+        Err(error) => Err(Who::Failed(msg!(
+            "Could not reach the ROME VI portal: {e}",
+            e = error
+        ))),
     }
 }
 
 /// Signs in: opens the portal in the browser and waits (up to five minutes) for the player to
 /// approve there. Blocks; call it off the window's thread and without the launcher's lock.
 pub(crate) fn sign_in() -> Result<Account, String> {
-    let verifier = base64url(&random(32)?);
-    let state = base64url(&random(16)?);
-    let listener =
-        TcpListener::bind("127.0.0.1:0").map_err(|e| msg!("Could not start the sign-in: {e}"))?;
+    let verifier = base64url(&random(VERIFIER_BYTES)?);
+    let state = base64url(&random(STATE_BYTES)?);
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| msg!("Could not start the sign-in: {e}", e = error))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{port}/callback");
     let portal = crate::core::brand::portal_url();
@@ -397,10 +434,10 @@ pub(crate) fn sign_in() -> Result<Account, String> {
                     }
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(100))
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(CALLBACK_POLL)
             }
-            Err(e) => return Err(msg!("The sign-in stopped: {e}")),
+            Err(error) => return Err(msg!("The sign-in stopped: {e}", e = error)),
         }
     };
     let device = format!("ROME VI launcher on {}", device_name());
@@ -444,10 +481,10 @@ pub(crate) fn portal_error(response: ureq::Response) -> String {
     let message = response
         .into_json::<serde_json::Value>()
         .ok()
-        .and_then(|v| {
-            v["error"]["message"]
+        .and_then(|value| {
+            value["error"]["message"]
                 .as_str()
-                .or_else(|| v["error_description"].as_str())
+                .or_else(|| value["error_description"].as_str())
                 .map(str::to_owned)
         });
     message.unwrap_or_else(|| msg!("The ROME VI portal answered {status}."))
@@ -496,13 +533,15 @@ pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, St
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(join_body(audience, server));
     match response {
-        Ok(r) => r.into_json::<JoinTicket>().map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(401, _)) => {
+        Ok(response) => response
+            .into_json::<JoinTicket>()
+            .map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
         }
-        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
-        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
+        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
     }
 }
 
@@ -539,14 +578,14 @@ pub(crate) fn profile_request(id: &str) -> Result<Option<serde_json::Value>, Str
         .set("Authorization", &format!("Bearer {token}"))
         .call();
     match response {
-        Ok(r) => r.into_json().map(Some).map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(404 | 409, _)) => Ok(None),
-        Err(ureq::Error::Status(401, _)) => {
+        Ok(response) => response.into_json().map(Some).map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(NOT_FOUND | CONFLICT, _)) => Ok(None),
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
         }
-        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
-        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
+        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
     }
 }
 
@@ -563,13 +602,13 @@ pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Resu
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(body.clone());
     match response {
-        Ok(_) | Err(ureq::Error::Status(404 | 409, _)) => Ok(()),
-        Err(ureq::Error::Status(401, _)) => {
+        Ok(_) | Err(ureq::Error::Status(NOT_FOUND | CONFLICT, _)) => Ok(()),
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
         }
-        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
-        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
+        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
     }
 }
 
@@ -591,16 +630,16 @@ pub(crate) fn send_report(subject: &str, body: &str) -> Result<(i64, String), St
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(serde_json::json!({ "subject": subject, "body": body }));
     match response {
-        Ok(r) => r
+        Ok(response) => response
             .into_json::<Sent>()
             .map(|s| (s.number, s.url))
             .map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(401, _)) => {
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to send a report.").into())
         }
-        Err(ureq::Error::Status(_, r)) => Err(portal_error(r)),
-        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
+        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
     }
 }
 
@@ -642,8 +681,8 @@ fn ask_telemetry(
         .set("Authorization", &format!("Bearer {access}"))
         .send_json(serde_json::json!({ "server": server }));
     match response {
-        Ok(r) => {
-            let value: serde_json::Value = r
+        Ok(response) => {
+            let value: serde_json::Value = response
                 .into_json()
                 .map_err(|e| TelemetryRefused::Failed(e.to_string()))?;
             let complete = value["token"].as_str().is_some_and(|t| !t.is_empty())
@@ -657,21 +696,24 @@ fn ask_telemetry(
                 ))
             }
         }
-        Err(ureq::Error::Status(401, _)) => Err(TelemetryRefused::SignedOut),
-        Err(ureq::Error::Status(status, r)) => {
-            let body = r.into_json::<serde_json::Value>().unwrap_or_default();
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => Err(TelemetryRefused::SignedOut),
+        Err(ureq::Error::Status(status, response)) => {
+            let body = response
+                .into_json::<serde_json::Value>()
+                .unwrap_or_default();
             let message = body["error"]["message"]
                 .as_str()
                 .map(str::to_owned)
                 .unwrap_or_else(|| msg!("The ROME VI portal answered {status}."));
-            if status == 503 && body["error"]["code"] == "telemetry_disabled" {
+            if status == SERVICE_UNAVAILABLE && body["error"]["code"] == "telemetry_disabled" {
                 Err(TelemetryRefused::Disabled(message))
             } else {
                 Err(TelemetryRefused::Failed(message))
             }
         }
-        Err(e) => Err(TelemetryRefused::Failed(msg!(
-            "Could not reach the ROME VI portal: {e}"
+        Err(error) => Err(TelemetryRefused::Failed(msg!(
+            "Could not reach the ROME VI portal: {e}",
+            e = error
         ))),
     }
 }
@@ -763,20 +805,20 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let send = |path: &'static str| {
             std::thread::spawn(move || {
-                let mut s = TcpStream::connect(address).unwrap();
-                write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+                let mut stream = TcpStream::connect(address).unwrap();
+                write!(stream, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
                 let mut out = String::new();
-                let _ = s.read_to_string(&mut out);
+                let _ = stream.read_to_string(&mut out);
             })
         };
         const PORTAL: &str = "https://portal.romevi.net";
         let check = |path: &'static str| {
-            let t = send(path);
+            let sender = send(path);
             let (mut stream, _) = listener.accept().unwrap();
             let got = callback(&mut stream, "ours", PORTAL);
             answer(&mut stream, matches!(got, Some(Ok(_))));
             drop(stream);
-            t.join().unwrap();
+            sender.join().unwrap();
             got
         };
         assert_eq!(

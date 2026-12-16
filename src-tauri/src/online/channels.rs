@@ -147,7 +147,7 @@ pub(crate) fn status(channel: Channel) -> String {
             }
         }
         Ok(None) => msg_str!("Not published yet").to_owned(),
-        Err(e) => e,
+        Err(error) => error,
     }
 }
 

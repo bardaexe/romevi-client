@@ -64,7 +64,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
+use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -79,6 +79,20 @@ const AUTH_INFO: &[u8] = b"romevi-auth-1";
 const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
 /// How often a lease is renewed; the server lets one lapse after 8 seconds.
 const LEASE_PING: Duration = Duration::from_secs(2);
+/// An X25519 key and the AEAD key made from it, in bytes.
+const KEY_LEN: usize = 32;
+/// Random bytes in the secret the game signs its link with.
+const LINK_SECRET_BYTES: usize = 32;
+/// Hex digits per byte.
+const HEX_DIGITS_PER_BYTE: usize = 2;
+/// How often the lease thread wakes to look for a stop.
+const LEASE_TICK: Duration = Duration::from_millis(100);
+/// How long the game link waits before it listens again after a failed accept.
+const ACCEPT_RETRY: Duration = Duration::from_millis(50);
+/// The loudest music volume the game reports.
+const MUSIC_VOLUME_MAX: u8 = 100;
+/// The longest offline reason from the game that is shown, in characters.
+const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
 /// Whether the player allows gameplay telemetry (Settings › Privacy; on by default).
 static GAMEPLAY_TELEMETRY: AtomicBool = AtomicBool::new(true);
@@ -165,19 +179,19 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 || text.len() > 2 * FRAME_LIMIT {
+    if text.len() % HEX_DIGITS_PER_BYTE != 0 || text.len() > HEX_DIGITS_PER_BYTE * FRAME_LIMIT {
         return None;
     }
     (0..text.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok())
+        .step_by(HEX_DIGITS_PER_BYTE)
+        .map(|i| u8::from_str_radix(text.get(i..i + HEX_DIGITS_PER_BYTE)?, 16).ok())
         .collect()
 }
 
 /// One encrypted conversation with a server: our X25519 key and the AEAD key it gives with the
 /// server's.
 struct Sealed {
-    ours: [u8; 32],
+    ours: [u8; KEY_LEN],
     key: LessSafeKey,
 }
 
@@ -185,18 +199,18 @@ struct Len32;
 
 impl ring::hkdf::KeyType for Len32 {
     fn len(&self) -> usize {
-        32
+        KEY_LEN
     }
 }
 
 impl Sealed {
     fn new(server_key: &str, info: &[u8]) -> Result<Self, String> {
-        Self::with_secret(StaticSecret::from(random::<32>()?), server_key, info)
+        Self::with_secret(StaticSecret::from(random::<KEY_LEN>()?), server_key, info)
     }
 
     fn with_secret(mine: StaticSecret, server_key: &str, info: &[u8]) -> Result<Self, String> {
         let refused = || msg_str!("This server's sign-in key is not valid.").to_string();
-        let theirs: [u8; 32] = unhex(server_key)
+        let theirs: [u8; KEY_LEN] = unhex(server_key)
             .and_then(|b| b.try_into().ok())
             .ok_or_else(refused)?;
         let theirs = PublicKey::from(theirs);
@@ -221,7 +235,7 @@ impl Sealed {
 
     /// `(nonce hex, sealed hex)`.
     fn seal(&self, clear: &[u8]) -> Result<(String, String), String> {
-        let nonce = random::<12>()?;
+        let nonce = random::<NONCE_LEN>()?;
         let mut buffer = clear.to_vec();
         self.key
             .seal_in_place_append_tag(
@@ -234,7 +248,7 @@ impl Sealed {
     }
 
     fn open(&self, nonce: &str, sealed: &str) -> Option<Vec<u8>> {
-        let nonce: [u8; 12] = unhex(nonce)?.try_into().ok()?;
+        let nonce: [u8; NONCE_LEN] = unhex(nonce)?.try_into().ok()?;
         let mut buffer = unhex(sealed)?;
         let clear = self
             .key
@@ -365,8 +379,8 @@ impl Lease {
                     let mut sequence = 0u64;
                     let mut waited = Duration::ZERO;
                     while !stop.load(Ordering::Acquire) {
-                        std::thread::sleep(Duration::from_millis(100));
-                        waited += Duration::from_millis(100);
+                        std::thread::sleep(LEASE_TICK);
+                        waited += LEASE_TICK;
                         if waited < LEASE_PING {
                             continue;
                         }
@@ -729,9 +743,9 @@ impl GameLink {
         consent: Consent,
         prompts: Prompts,
     ) -> Result<Self, String> {
-        let secret = random::<32>()?;
+        let secret = random::<LINK_SECRET_BYTES>()?;
         let listener = crate::platform::LocalListener::bind()
-            .map_err(|e| msg!("Could not prepare online play: {e}"))?;
+            .map_err(|error| msg!("Could not prepare online play: {e}", e = error))?;
         let endpoint = listener.endpoint().to_owned();
         let shared = Arc::new(LinkShared {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret),
@@ -754,7 +768,7 @@ impl GameLink {
                 .spawn(move || {
                     while !shared.stop.load(Ordering::Acquire) {
                         let Ok(stream) = listener.accept() else {
-                            std::thread::sleep(Duration::from_millis(50));
+                            std::thread::sleep(ACCEPT_RETRY);
                             continue;
                         };
                         if shared.stop.load(Ordering::Acquire) {
@@ -871,7 +885,7 @@ fn serve(shared: &LinkShared, stream: Box<dyn crate::platform::IpcStream>) {
 /// `PING <n> <nonce> <mac("game:n:nonce[:music:v]")> [v]` → `OK <n> <mac("launcher:n:nonce")>`.
 fn answer_ping(shared: &LinkShared, line: &str, last: u64) -> Option<(u64, String)> {
     let mut fields = line.split(' ');
-    let (Some("PING"), Some(n), Some(nonce), Some(proof)) =
+    let (Some("PING"), Some(number), Some(nonce), Some(proof)) =
         (fields.next(), fields.next(), fields.next(), fields.next())
     else {
         return None;
@@ -880,9 +894,12 @@ fn answer_ping(shared: &LinkShared, line: &str, last: u64) -> Option<(u64, Strin
     if fields.next().is_some() {
         return None;
     }
-    let counter: u64 = n.parse().ok().filter(|c| *c > last)?;
+    let counter: u64 = number.parse().ok().filter(|c| *c > last)?;
     let suffix = match music {
-        Some(v) => format!(":music:{}", v.parse::<u8>().ok()?.min(100)),
+        Some(volume) => format!(
+            ":music:{}",
+            volume.parse::<u8>().ok()?.min(MUSIC_VOLUME_MAX)
+        ),
         None => String::new(),
     };
     if !verify(
@@ -905,7 +922,7 @@ fn answer_ping(shared: &LinkShared, line: &str, last: u64) -> Option<(u64, Strin
 /// `RESPONSE <n> <encoded> <mac("response:n:nonce:encoded")>`.
 fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     let mut fields = line.split(' ');
-    let (Some("REQUEST"), Some(n), Some(nonce), Some(proof), Some(payload), None) = (
+    let (Some("REQUEST"), Some(number), Some(nonce), Some(proof), Some(payload), None) = (
         fields.next(),
         fields.next(),
         fields.next(),
@@ -915,7 +932,7 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     ) else {
         return None;
     };
-    let counter: u64 = n.parse().ok()?;
+    let counter: u64 = number.parse().ok()?;
     if !verify(
         &shared.key,
         &format!("request:{counter}:{nonce}:{payload}"),
@@ -996,7 +1013,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             let reason: String = reason
                 .chars()
                 .filter(|c| !c.is_control())
-                .take(300)
+                .take(OFFLINE_REASON_MAX_CHARS)
                 .collect();
             if let Ok(mut offline) = shared.offline.lock() {
                 *offline = Some(reason.trim().to_owned());
@@ -1039,6 +1056,11 @@ mod tests {
     use super::super::quic::tests::{Answerer, Fake};
     use super::*;
 
+    /// How much longer than one lease ping a test waits for its answer (a slow runner).
+    const LEASE_WAIT_SLACK: Duration = Duration::from_secs(10);
+    /// How often a test looks for the lease's answers.
+    const LEASE_POLL: Duration = Duration::from_millis(50);
+
     /// A server that speaks `PUBLIC`, `AUTH` and `LAUNCHER` the way romevi-server does, with
     /// its own static sign-in key, over QUIC; every line it is asked is kept.
     struct FakeServer {
@@ -1048,7 +1070,7 @@ mod tests {
         asked: Arc<Mutex<Vec<String>>>,
     }
 
-    fn server_cipher(secret: &StaticSecret, theirs: [u8; 32], info: &[u8]) -> LessSafeKey {
+    fn server_cipher(secret: &StaticSecret, theirs: [u8; KEY_LEN], info: &[u8]) -> LessSafeKey {
         // romevi-server: salt = launcher key, then server key.
         let theirs = PublicKey::from(theirs);
         let shared = secret.diffie_hellman(&theirs);
@@ -1061,7 +1083,7 @@ mod tests {
     }
 
     fn server_open(key: &LessSafeKey, nonce: &str, body: &str) -> Vec<u8> {
-        let nonce: [u8; 12] = unhex(nonce).unwrap().try_into().unwrap();
+        let nonce: [u8; NONCE_LEN] = unhex(nonce).unwrap().try_into().unwrap();
         let mut buffer = unhex(body).unwrap();
         key.open_in_place(
             Nonce::assume_unique_for_key(nonce),
@@ -1094,18 +1116,18 @@ mod tests {
                 format!("SERVER 1 {}", STANDARD_NO_PAD.encode(info.to_string()))
             }
             ["AUTH", "1", theirs, nonce, body] => {
-                let theirs: [u8; 32] = unhex(theirs).unwrap().try_into().unwrap();
+                let theirs: [u8; KEY_LEN] = unhex(theirs).unwrap().try_into().unwrap();
                 let key = server_cipher(secret, theirs, AUTH_INFO);
                 let ticket = String::from_utf8(server_open(&key, nonce, body)).unwrap();
                 if ticket != "portal-ticket" {
                     "ERROR audience".into()
                 } else {
-                    let (n, b) = server_seal(&key, b"t1.ab.cd.ef\tAutumn_Leaf\t-");
-                    format!("TICKET {n} {b}")
+                    let (nonce, sealed) = server_seal(&key, b"t1.ab.cd.ef\tAutumn_Leaf\t-");
+                    format!("TICKET {nonce} {sealed}")
                 }
             }
             ["LAUNCHER", "1", theirs, nonce, body] => {
-                let theirs: [u8; 32] = unhex(theirs).unwrap().try_into().unwrap();
+                let theirs: [u8; KEY_LEN] = unhex(theirs).unwrap().try_into().unwrap();
                 let key = server_cipher(secret, theirs, LEASE_INFO);
                 let request: Value =
                     serde_json::from_slice(&server_open(&key, nonce, body)).unwrap();
@@ -1122,8 +1144,8 @@ mod tests {
                     }
                     _ => json!({ "closed": true }),
                 };
-                let (n, b) = server_seal(&key, reply.to_string().as_bytes());
-                format!("LEASE {n} {b}")
+                let (nonce, sealed) = server_seal(&key, reply.to_string().as_bytes());
+                format!("LEASE {nonce} {sealed}")
             }
             _ => "ERROR frame".into(),
         }
@@ -1220,9 +1242,9 @@ mod tests {
         drop(link);
         assert_eq!(lease.token, "l1.lease");
         // Wait for the first ping's answer; a slow runner may take longer than one interval.
-        let until = std::time::Instant::now() + LEASE_PING + Duration::from_secs(10);
+        let until = std::time::Instant::now() + LEASE_PING + LEASE_WAIT_SLACK;
         while heard.lock().unwrap().len() < 2 && std::time::Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(LEASE_POLL);
         }
         assert!(!lease.lost(), "the lease was renewed");
         drop(lease);
@@ -1263,9 +1285,9 @@ mod tests {
         assert!(!lease.lost());
         // The server stops (it closes every connection).
         drop(server);
-        let until = std::time::Instant::now() + LEASE_PING + Duration::from_secs(10);
+        let until = std::time::Instant::now() + LEASE_PING + LEASE_WAIT_SLACK;
         while !lease.lost() && std::time::Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(LEASE_POLL);
         }
         assert!(lease.lost());
     }
@@ -1463,7 +1485,9 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("older ROME VI server program"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(1));
+        /// An old server is told at once, well within this.
+        const QUICK: Duration = Duration::from_secs(1);
+        assert!(started.elapsed() < QUICK);
         // A key the portal sent that is not one.
         let error = join_with(address, SERVER_ID, Some("abc"), &fake.portal, quiet())
             .err()
@@ -1573,23 +1597,23 @@ mod tests {
     }
 
     /// The game's signed request `n` on `link`'s pipe, and the launcher's checked answer.
-    fn game_request(link: &GameLink, n: u64, value: Value) -> Value {
+    fn game_request(link: &GameLink, counter: u64, value: Value) -> Value {
         let env: BTreeMap<_, _> = link.env().into_iter().collect();
         let key = ring::hmac::Key::new(
             ring::hmac::HMAC_SHA256,
             &unhex(&env["ROMEVI_LAUNCHER_SECRET"]).unwrap(),
         );
         let payload = URL_SAFE_NO_PAD.encode(value.to_string());
-        let proof = mac(&key, &format!("request:{n}:cc:{payload}"));
+        let proof = mac(&key, &format!("request:{counter}:cc:{payload}"));
         let line = game_line(
             &env["ROMEVI_LAUNCHER_PIPE"],
-            &format!("REQUEST {n} cc {proof} {payload}"),
+            &format!("REQUEST {counter} cc {proof} {payload}"),
         );
         let fields: Vec<&str> = line.split(' ').collect();
         assert_eq!(fields[0], "RESPONSE", "{line}");
         assert!(verify(
             &key,
-            &format!("response:{n}:cc:{}", fields[2]),
+            &format!("response:{counter}:cc:{}", fields[2]),
             fields[3]
         ));
         serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
@@ -1615,8 +1639,8 @@ mod tests {
             format!("OK 1 {}", mac(&key, "launcher:1:aa"))
         );
         // No server, whatever the game names; no telemetry.
-        for (n, address) in [(1, ""), (2, "127.0.0.1:30120")] {
-            let got = game_request(&link, n, json!({ "op": "join", "address": address }));
+        for (counter, address) in [(1, ""), (2, "127.0.0.1:30120")] {
+            let got = game_request(&link, counter, json!({ "op": "join", "address": address }));
             assert_eq!(got["ok"], false, "{got}");
         }
         let got = game_request(&link, 3, json!({ "op": "telemetry" }));
@@ -1831,15 +1855,18 @@ mod tests {
         );
 
         // A join request for its server.
-        let request = |n: u64, value: Value| {
+        let request = |counter: u64, value: Value| {
             let payload = URL_SAFE_NO_PAD.encode(value.to_string());
-            let proof = mac(&key, &format!("request:{n}:bb:{payload}"));
-            let line = game_line(&endpoint, &format!("REQUEST {n} bb {proof} {payload}"));
+            let proof = mac(&key, &format!("request:{counter}:bb:{payload}"));
+            let line = game_line(
+                &endpoint,
+                &format!("REQUEST {counter} bb {proof} {payload}"),
+            );
             let fields: Vec<&str> = line.split(' ').collect();
             assert_eq!(fields[0], "RESPONSE", "{line}");
             assert!(verify(
                 &key,
-                &format!("response:{n}:bb:{}", fields[2]),
+                &format!("response:{counter}:bb:{}", fields[2]),
                 fields[3]
             ));
             serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
@@ -1904,7 +1931,9 @@ mod tests {
             "a ticket is taken once"
         );
         let lease = Lease::open(&link, &key, &signed.ticket, Box::new(|_| {})).unwrap();
-        std::thread::sleep(Duration::from_secs(5));
+        /// Long enough for the lease to ping the server twice.
+        const LEASE_KEPT_FOR: Duration = Duration::from_secs(5);
+        std::thread::sleep(LEASE_KEPT_FOR);
         assert!(!lease.lost());
         // The game's join on a connection of its own, with the server's ticket and the lease.
         let game = Link::connect(address, Trust::Key(link.key()), CONNECT_TIMEOUT).unwrap();

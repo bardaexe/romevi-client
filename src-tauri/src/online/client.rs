@@ -27,6 +27,22 @@ pub(crate) const FILE: &str = "romevi-client-windows.zip";
 const MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// The largest list or link answer read.
 const MAX_ANSWER: u64 = 1024 * 1024;
+/// HTTP status: the sign-in is not (or no longer) valid.
+const UNAUTHORIZED: u16 = 401;
+/// HTTP status: the portal asks this network to slow down.
+const TOO_MANY_REQUESTS: u16 = 429;
+/// A SHA-256 in hex is this many characters.
+const SHA256_HEX_LEN: usize = 64;
+/// The longest client version, in bytes.
+const VERSION_MAX_LEN: usize = 32;
+/// How much of the download is read at a time, in bytes.
+const READ_CHUNK: usize = 256 * 1024;
+/// The download's progress is told this many times.
+const PROGRESS_STEPS: u64 = 20;
+/// A whole, in percent.
+const PERCENT: u64 = 100;
+/// Bytes in a megabyte (MiB).
+const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 
 /// A channel's newest client build on the portal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,7 +86,7 @@ fn portal_get(path: &str) -> Result<ureq::Response, String> {
     }
     match request.call() {
         Ok(response) => Ok(response),
-        Err(ureq::Error::Status(401, _)) if token.is_some() => {
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) if token.is_some() => {
             agent().get(&url).call().map_err(answer_error)
         }
         Err(error) => Err(answer_error(error)),
@@ -79,7 +95,7 @@ fn portal_get(path: &str) -> Result<ureq::Response, String> {
 
 fn answer_error(error: ureq::Error) -> String {
     match error {
-        ureq::Error::Status(429, _) => {
+        ureq::Error::Status(TOO_MANY_REQUESTS, _) => {
             msg_str!("The portal asks this network to wait a little. Try again in a minute.").into()
         }
         ureq::Error::Status(status, _) => {
@@ -111,29 +127,29 @@ fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
         .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
     Ok(listed
         .into_iter()
-        .find(|r| {
-            r.product == "client"
-                && r.channel == channel.id()
-                && r.platform == "windows"
-                && r.file_name == FILE
-                && r.size > 0
-                && r.size <= MAX_BYTES
-                && r.sha256.len() == 64
-                && r.sha256.bytes().all(|b| b.is_ascii_hexdigit())
-                && valid_version(&r.version)
+        .find(|runtime| {
+            runtime.product == "client"
+                && runtime.channel == channel.id()
+                && runtime.platform == "windows"
+                && runtime.file_name == FILE
+                && runtime.size > 0
+                && runtime.size <= MAX_BYTES
+                && runtime.sha256.len() == SHA256_HEX_LEN
+                && runtime.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                && valid_version(&runtime.version)
         })
-        .map(|r| Build {
-            id: r.id,
-            version: r.version,
-            size: r.size,
-            sha256: r.sha256.to_ascii_lowercase(),
+        .map(|runtime| Build {
+            id: runtime.id,
+            version: runtime.version,
+            size: runtime.size,
+            sha256: runtime.sha256.to_ascii_lowercase(),
         }))
 }
 
 /// A version as the release CI writes it (`0.1.18`): it names folders and shows in the window.
 fn valid_version(version: &str) -> bool {
     !version.is_empty()
-        && version.len() <= 32
+        && version.len() <= VERSION_MAX_LEN
         && version
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
@@ -176,9 +192,9 @@ fn save(
     let mut reader = response.into_reader().take(build.size + 1);
     let mut out = std::fs::File::create(file).map_err(|error| error.to_string())?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut chunk = vec![0u8; 256 * 1024];
+    let mut chunk = vec![0u8; READ_CHUNK];
     let (mut got, mut told) = (0u64, 0u64);
-    let step = (build.size / 20).max(1);
+    let step = (build.size / PROGRESS_STEPS).max(1);
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(0) => break,
@@ -192,7 +208,7 @@ fn save(
         got += read as u64;
         if got - told >= step {
             told = got;
-            let percent = got.saturating_mul(100) / build.size;
+            let percent = got.saturating_mul(PERCENT) / build.size;
             say(format!(
                 "Downloaded {percent}% of {}",
                 mebibytes(build.size)
@@ -216,7 +232,7 @@ fn save(
 }
 
 fn mebibytes(bytes: u64) -> String {
-    format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0))
+    format!("{:.0} MB", bytes as f64 / BYTES_PER_MB)
 }
 
 #[cfg(test)]

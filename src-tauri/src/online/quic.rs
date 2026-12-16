@@ -57,21 +57,34 @@ const NO_APPLICATION_PROTOCOL: u8 = 120;
 const IDLE: Duration = Duration::from_secs(5);
 /// How often QUIC itself tells the server the launcher is there, between requests.
 const KEEP_ALIVE: Duration = Duration::from_secs(2);
+/// A server key (a SHA-256), in bytes.
+const KEY_LEN: usize = 32;
+/// Hex digits per byte.
+const HEX_DIGITS_PER_BYTE: usize = 2;
+/// How much of a stream is read at a time, in bytes.
+const READ_CHUNK: usize = 4096;
+/// The server's close code: this player is banned.
+const CLOSED_BANNED: u64 = 2;
+/// The server's close code: it is restarting or shutting down.
+const CLOSED_RESTARTING: u64 = 6;
+/// The server's close code: it is full.
+const CLOSED_BUSY: u64 = 7;
 
 /// A server's key: SHA-256 of its certificate's SubjectPublicKeyInfo.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Key([u8; 32]);
+pub(crate) struct Key([u8; KEY_LEN]);
 
 impl Key {
     /// 64 hex digits, either case, as the portal and servers write it.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
-        if text.len() != 64 {
+        if text.len() != KEY_LEN * HEX_DIGITS_PER_BYTE {
             return None;
         }
-        let mut key = [0u8; 32];
+        let mut key = [0u8; KEY_LEN];
         for (i, byte) in key.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(text.get(2 * i..2 * i + 2)?, 16).ok()?;
+            let at = HEX_DIGITS_PER_BYTE * i;
+            *byte = u8::from_str_radix(text.get(at..at + HEX_DIGITS_PER_BYTE)?, 16).ok()?;
         }
         Some(Self(key))
     }
@@ -98,14 +111,14 @@ impl Key {
 }
 
 impl fmt::Display for Key {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.iter().try_for_each(|b| write!(f, "{b:02x}"))
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|b| write!(formatter, "{b:02x}"))
     }
 }
 
 impl fmt::Debug for Key {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Key({self})")
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Key({self})")
     }
 }
 
@@ -169,11 +182,11 @@ impl Failure {
             Self::Version => {
                 msg_str!("Update the ROME VI launcher to join this server.").to_owned()
             }
-            Self::Refused | Self::Closed(7) => {
+            Self::Refused | Self::Closed(CLOSED_BUSY) => {
                 msg_str!("The server is busy. Try again in a moment.").to_owned()
             }
-            Self::Closed(2) => msg_str!("You are banned from this server.").to_owned(),
-            Self::Closed(6) => {
+            Self::Closed(CLOSED_BANNED) => msg_str!("You are banned from this server.").to_owned(),
+            Self::Closed(CLOSED_RESTARTING) => {
                 msg_str!("The server is restarting or shutting down. Try again in a moment.")
                     .to_owned()
             }
@@ -553,9 +566,9 @@ impl Line {
             if self.buffer.len() > FRAME_LIMIT {
                 return Err(no_answer());
             }
-            let mut chunk = [0u8; 4096];
+            let mut chunk = [0u8; READ_CHUNK];
             match self.recv.read(&mut chunk).await.map_err(read_failure)? {
-                Some(n) => self.buffer.extend_from_slice(&chunk[..n]),
+                Some(read) => self.buffer.extend_from_slice(&chunk[..read]),
                 None => return Err(no_answer()),
             }
         }
@@ -824,15 +837,14 @@ pub(crate) mod tests {
     fn nothing_on_the_udp_port_times_out_and_says_udp() {
         let silent = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = silent.local_addr().unwrap();
+        /// The connection's timeout here.
+        const TIMEOUT: Duration = Duration::from_millis(600);
+        /// It gives up well within this.
+        const GIVEN_UP_WITHIN: Duration = Duration::from_secs(3);
         let started = std::time::Instant::now();
-        let failure = Link::connect(
-            address,
-            Trust::Key(Key([7; 32])),
-            Duration::from_millis(600),
-        )
-        .unwrap_err();
+        let failure = Link::connect(address, Trust::Key(Key([7; KEY_LEN])), TIMEOUT).unwrap_err();
         assert_eq!(failure, Failure::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(started.elapsed() < GIVEN_UP_WITHIN);
         let text = failure.message(address);
         assert!(
             text.contains(&address.to_string()) && text.contains("UDP"),
@@ -844,7 +856,9 @@ pub(crate) mod tests {
     fn a_silent_stream_gives_up_after_its_timeout() {
         let fake = Fake::start(Arc::new(|_: &str| None));
         let link = Link::connect(fake.address, Trust::Key(fake.key), SHORT).unwrap();
-        let mut line = link.open(Duration::from_millis(400)).unwrap();
+        /// The stream's timeout here.
+        const LINE_TIMEOUT: Duration = Duration::from_millis(400);
+        let mut line = link.open(LINE_TIMEOUT).unwrap();
         assert_eq!(
             line.exchange("PUBLIC 1").unwrap_err(),
             "The server did not answer in time."

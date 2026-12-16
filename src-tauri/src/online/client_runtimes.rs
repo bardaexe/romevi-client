@@ -21,6 +21,16 @@ pub(crate) const RUNTIME_HTTP: crate::net::http::Http = crate::net::http::Http::
 
 /// The largest download accepted (the Agility SDK's package is the biggest, far below).
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
+/// How much of a file is hashed at a time, in bytes.
+const HASH_CHUNK: usize = 1 << 20;
+/// How much of a download is read at a time, in bytes.
+const READ_CHUNK: usize = 256 * 1024;
+/// A download's progress is told this many times.
+const PROGRESS_STEPS: u64 = 5;
+/// A whole, in percent.
+const PERCENT: u64 = 100;
+/// Shifting bytes right by this many bits gives megabytes (MiB).
+const BYTES_TO_MB_SHIFT: u32 = 20;
 
 /// The archive a runtime file is taken out of.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -105,7 +115,7 @@ fn inside(path: &str) -> bool {
 pub(crate) fn file_sha256(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut chunk = vec![0u8; 1 << 20];
+    let mut chunk = vec![0u8; HASH_CHUNK];
     loop {
         let read = match file.read(&mut chunk) {
             Ok(0) => break,
@@ -231,7 +241,7 @@ impl Fetch for Http {
             .and_then(|len| len.parse().ok());
         let mut reader = response.into_reader().take(MAX_DOWNLOAD + 1);
         let mut out = std::fs::File::create(to).map_err(|error| error.to_string())?;
-        let mut chunk = vec![0u8; 256 * 1024];
+        let mut chunk = vec![0u8; READ_CHUNK];
         let (mut got, mut told) = (0u64, 0u64);
         loop {
             let read = match reader.read(&mut chunk) {
@@ -244,9 +254,13 @@ impl Fetch for Http {
                 .map_err(|error| error.to_string())?;
             got += read as u64;
             if let Some(size) = size.filter(|size| *size > 0) {
-                if got - told >= (size / 5).max(1) {
+                if got - told >= (size / PROGRESS_STEPS).max(1) {
                     told = got;
-                    say(format!("  {}% of {} MB", got * 100 / size, size >> 20));
+                    say(format!(
+                        "  {}% of {} MB",
+                        got * PERCENT / size,
+                        size >> BYTES_TO_MB_SHIFT
+                    ));
                 }
             }
         }
@@ -508,9 +522,9 @@ mod tests {
     }
 
     /// DLSS as a file of its own; Streamline's two files from one archive.
-    fn pinned(dll: &[u8], sl: &[u8]) -> (Vec<Runtime>, Files) {
+    fn pinned(dll: &[u8], interposer: &[u8]) -> (Vec<Runtime>, Files) {
         let archive = zip_of(&[
-            ("bin/x64/sl.interposer.dll", sl),
+            ("bin/x64/sl.interposer.dll", interposer),
             ("bin/x64/sl.common.dll", b"common"),
             ("readme.txt", b"r"),
         ]);
@@ -525,7 +539,7 @@ mod tests {
             entry(
                 "Streamline",
                 "https://example.com/sl.zip",
-                sl,
+                interposer,
                 "streamline/sl.interposer.dll",
                 Some((&archive, "bin/x64/sl.interposer.dll")),
             ),

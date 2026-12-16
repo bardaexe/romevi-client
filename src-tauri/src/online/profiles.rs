@@ -36,6 +36,12 @@ pub(crate) const FIELDS: [&str; 5] = ["avatar", "username", "nickname", "email",
 const LONGEST: Duration = Duration::from_secs(120);
 /// The most requests remembered as read, so a ping that lists one again does not read it again.
 const REMEMBERED: usize = 64;
+/// The longest request id, in bytes.
+const REQUEST_ID_MAX_LEN: usize = 64;
+/// The most requests one lease answer may name.
+const ASKS_MAX: usize = 8;
+/// The longest server name shown in a prompt, in characters.
+const SERVER_NAME_MAX_CHARS: usize = 100;
 
 /// A prompt the player is answering.
 #[derive(Clone, Debug, PartialEq)]
@@ -121,12 +127,16 @@ impl Book {
 
     fn current(&mut self, now: Instant) -> Option<PromptView> {
         self.expire(now);
-        self.prompts.first().map(|p| PromptView {
-            id: p.id.clone(),
-            server: p.server.clone(),
-            fields: p.fields.clone(),
-            email_verified: p.email_verified,
-            expires_in: p.until.saturating_duration_since(now).as_secs_f64().ceil() as u64,
+        self.prompts.first().map(|prompt| PromptView {
+            id: prompt.id.clone(),
+            server: prompt.server.clone(),
+            fields: prompt.fields.clone(),
+            email_verified: prompt.email_verified,
+            expires_in: prompt
+                .until
+                .saturating_duration_since(now)
+                .as_secs_f64()
+                .ceil() as u64,
         })
     }
 
@@ -150,7 +160,7 @@ fn book() -> std::sync::MutexGuard<'static, Book> {
 /// A request id as the portal makes them (a UUID): nothing else is put in an address.
 fn request_id(text: &str) -> Option<&str> {
     (!text.is_empty()
-        && text.len() <= 64
+        && text.len() <= REQUEST_ID_MAX_LEN
         && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
     .then_some(text)
 }
@@ -162,7 +172,7 @@ fn asks_of(reply: &Value) -> Vec<String> {
         .map(|asks| {
             asks.iter()
                 .filter_map(|id| request_id(id.as_str()?))
-                .take(8)
+                .take(ASKS_MAX)
                 .map(str::to_owned)
                 .collect()
         })
@@ -186,7 +196,7 @@ fn prompt_of(id: &str, value: &Value, now: Instant) -> Option<Prompt> {
         .as_str()?
         .chars()
         .filter(|c| !c.is_control())
-        .take(100)
+        .take(SERVER_NAME_MAX_CHARS)
         .collect();
     let left = value["expires_in"]
         .as_u64()
