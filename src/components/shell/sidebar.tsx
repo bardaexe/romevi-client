@@ -28,7 +28,7 @@ import { pickable } from "./bulk-targets"
 import { JobCard } from "./job-card"
 import { sidebarGroups } from "./sidebar-groups"
 import { SidebarSkeleton } from "./skeleton"
-import { problemLine } from "@/features/library/vicemods"
+import { problemLine } from "@/features/mods/vicemods"
 
 const ROW = "[data-row]"
 

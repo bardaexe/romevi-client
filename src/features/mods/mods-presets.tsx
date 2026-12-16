@@ -14,7 +14,7 @@ import type { Project, ViceModsBuild, ViceModsPresetMod, ViceModsView } from "@/
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useAlias, useProjects } from "@/state/snapshot"
-import { startPlay } from "./primary-action"
+import { startPlay } from "@/features/shared/start-play"
 import { choosable, NewPresetDialog, PresetSelect, ProblemButton, problemLine, sendLink, StepButton, type ViceMods } from "./vicemods"
 
 /**

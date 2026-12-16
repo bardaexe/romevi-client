@@ -51,9 +51,10 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        quic.rs, servers.rs)
      src/components/shell/backdrop.tsx, src/components/ui/picture.tsx
      src/features/friends/ (friends-panel.tsx, friends-rail.tsx, friends-store.ts)
-     src/features/library/controls-settings.tsx, custom-build.ts,
-       game-settings-rules.ts, game-settings-rules.test.ts, key-capture.ts,
-       key-capture.test.ts, launch-options.tsx, shaders-settings.tsx
+     src/features/game-settings/ (controls-settings.tsx, game-settings-rules.ts,
+       game-settings-rules.test.ts, key-capture.ts, key-capture.test.ts,
+       launch-options.tsx, shaders-settings.tsx)
+     src/features/library/custom-build.ts
      src/features/servers/ (connect-link.tsx, local-server.ts, local-server.test.tsx,
        open-server.ts, parts.tsx, profile-prompt.tsx, profile-prompt.test.tsx,
        server-page.tsx, servers-view.tsx)

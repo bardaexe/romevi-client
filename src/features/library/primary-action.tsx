@@ -2,24 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Download, Play, RefreshCw, Square, Wrench } from "lucide-react"
-import { toast } from "sonner"
 import { fixProject } from "@/api/fix"
 import { rollbackProject, unqueue } from "@/api/install"
-import { selectProject, stopJob } from "@/api/library"
-import { playProject } from "@/api/play"
+import { stopJob } from "@/api/library"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatList, t, Trans, useT } from "@/i18n"
 import { shortCommit, shortStage } from "@/lib/format"
 import { useShallow } from "zustand/react/shallow"
 import type { Project, Snapshot } from "@/lib/types"
-import { isChannel } from "@/lib/utils"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { run } from "@/state/refresh"
 import { useAlias, useJob } from "@/state/snapshot"
 import { allProjects, useStore } from "@/state/store"
 import { UpdateButton } from "./update-button"
 import { progressLabel, progressShare } from "@/components/shell/job-progress"
+import { startPlay } from "@/features/shared/start-play"
 
 export type ActionState =
   /** `share`: how much of the stage is done (0 to 1) when its tools say; null otherwise. */
@@ -63,35 +61,6 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
 /** A running job's button: "Building · 120 of 340" when its tools say how far it is, else its short stage. */
 function busy(job: Snapshot["job"]): ActionState {
   return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
-}
-
-const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
-
-export async function startPlay(repo: string) {
-  // A ROME VI channel build starts only into a server: Join on the Servers page starts it.
-  // The build Join then starts is the selected one: this one.
-  if (isChannel(repo)) {
-    await run(selectProject(repo))
-    useStore.getState().setView("servers")
-    toast(t("servers.pickServer"))
-    return
-  }
-  const next = await run(playProject(repo))
-  if (!next) return
-  const open = useStore.getState().open
-  if (next.next === "presets") open({ kind: "presets", repo, choice: next.choice })
-  else if (next.next === "saves") open({ kind: "saves", repo })
-  else if (next.next === "vicemods_signin") open({ kind: "vicemods_signin", repo })
-  else {
-    toast(t("library.action.starting"))
-    // The first Play with a preset: Vice Mods VI asks before it starts a build from the launcher,
-    // which its own setting can skip. Said once on this PC.
-    const p = useStore.getState().snap?.list.items.find((x) => x.repo === repo)
-    if (p?.vicemods?.preset && !localStorage.getItem(ALWAYS_ALLOW_TOLD)) {
-      localStorage.setItem(ALWAYS_ALLOW_TOLD, "1")
-      toast(t("library.mods.alwaysAllow"), { duration: 12_000 })
-    }
-  }
 }
 
 export function PrimaryAction({ project: p }: { project: Project }) {

@@ -186,6 +186,8 @@ app = 6
 [ui.neighbours]
 "features/friends" = ["features/servers"]
 "features/project" = ["features/bench", "features/game-settings", "features/mods"]
+# The Library page holds the selected build's tabs (and reads their activity helpers).
+"features/library" = ["features/project"]
 
 # Areas that must not import these areas, though the layers would allow it.
 [ui.forbid]

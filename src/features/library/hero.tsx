@@ -11,6 +11,7 @@ import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { fps, gpuText } from "@/lib/format"
+import { leadSentence } from "@/lib/lead-sentence"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAlias } from "@/state/snapshot"
@@ -18,17 +19,6 @@ import { useStore } from "@/state/store"
 import { ActionNote, PrimaryAction } from "./primary-action"
 import { ProjectMenuItems } from "./project-menu"
 import { CUSTOM_BUILD } from "./custom-build"
-
-/**
- * The summary's first sentence, whole, or nothing: never cut mid-word. Too
- * long for two lines under the title, or no full sentence at all (the
- * tracker's text can be clipped), and it is left to Overview > About.
- */
-export function leadSentence(summary: string): string | null {
-  const m = summary.trim().match(/^[\s\S]+?[.!?](?=["”’)]?(\s+["“(]?[A-Z0-9]|\s*$))/)
-  const s = m?.[0].trim()
-  return s && s.length <= 170 ? s : null
-}
 
 const NO_PICTURES: string[] = []
 

@@ -8,7 +8,7 @@ import { t } from "@/i18n"
 import { run } from "@/state/refresh"
 import { useAlias } from "@/state/snapshot"
 import { allProjects, useStore } from "@/state/store"
-import { startPlay } from "./primary-action"
+import { startPlay } from "@/features/shared/start-play"
 
 /** How long the countdown gives to cancel, in seconds. */
 const COUNTDOWN = 5
