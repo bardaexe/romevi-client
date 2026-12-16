@@ -19,6 +19,7 @@ mod agent_runner;
 mod api_golden_tests;
 mod backgrounds;
 mod bench;
+mod build;
 mod build_activity;
 mod build_zip;
 mod cli;

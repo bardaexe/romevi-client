@@ -1,0 +1,97 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Git steps of an install: stale locks, sparse checkout, submodules, the remote's head.
+
+use crate::build::download::run_download;
+use crate::core::notify::Ctx;
+use crate::launcher::run;
+use crate::launcher::stage;
+use crate::launcher::Job;
+use crate::platform::hide_window;
+use crate::projects::Project;
+use crate::tools;
+use crate::Mutex;
+use std::path::Path;
+use std::sync::Arc;
+/// The newest commit of `p`'s branch online (`git ls-remote`, no download).
+pub(crate) fn remote_head(p: &Project) -> Option<String> {
+    let url = p.clone_url();
+    let mut c = tools::git();
+    c.args(["ls-remote", "--"]).arg(&url);
+    match &p.branch {
+        Some(b) => c.arg(format!("refs/heads/{b}")),
+        None => c.arg("HEAD"),
+    };
+    hide_window(&mut c);
+    let out = c.output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.split_whitespace()
+        .next()
+        .filter(|hash| {
+            matches!(hash.len(), 40 | 64) && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(str::to_string)
+}
+
+/// Removes the lock files an ended git left in the project folder `dir` (#362, #372: an update
+/// stopped part way left `shallow.lock`, and every later fetch refused with exit code 128).
+pub(crate) fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
+    let removed = crate::git_locks::clear_stale(dir);
+    if !removed.is_empty() {
+        job.lock().unwrap().state.log.push(format!(
+            "Removed lock files a stopped git run left in the project folder: {}.",
+            removed.join(", ")
+        ));
+    }
+}
+
+/// Checks out only `folder` (and the files at the repo's root) for a project that is one
+/// folder of a bigger repo, so the build finds that folder's workspace one level down.
+pub(crate) fn sparse_checkout(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    dir: &std::path::Path,
+    folder: &str,
+) -> Result<(), String> {
+    run(
+        job,
+        ctx,
+        tools::git()
+            .args(["sparse-checkout", "set", "--"])
+            .arg(folder)
+            .current_dir(dir),
+    )
+}
+
+/// Fetches a project's git submodules (when it has a `.gitmodules`), shallowly, so the
+/// build finds their sources. A plain clone or fetch leaves them empty.
+pub(crate) fn init_submodules(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    dir: &std::path::Path,
+) -> Result<(), String> {
+    if !dir.join(".gitmodules").is_file() {
+        return Ok(());
+    }
+    stage(job, ctx, "Downloading the project's submodules");
+    run_download(
+        job,
+        ctx,
+        || {
+            let mut c = tools::git();
+            c.args([
+                "submodule",
+                "update",
+                "--init",
+                "--recursive",
+                "--progress",
+                "--depth",
+                "1",
+            ])
+            .current_dir(dir);
+            c
+        },
+        || {},
+    )
+}

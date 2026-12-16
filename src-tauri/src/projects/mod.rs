@@ -6,8 +6,10 @@
 //!
 //! - [`model`]: `Project` and `Listing`.
 //! - [`links`]: repository links read into their parts.
+//! - [`installed`]: what is installed of a project.
 //! - [`list`]: the project list from the sources, the channels and Developer mode.
 
+pub(crate) mod installed;
 pub(crate) mod links;
 pub(crate) mod list;
 pub(crate) mod model;
