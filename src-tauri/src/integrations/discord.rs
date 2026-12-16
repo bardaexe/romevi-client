@@ -47,6 +47,10 @@ const PING: u32 = 3;
 const PONG: u32 = 4;
 /// The largest answer read; anything bigger is not Discord.
 const MAX_FRAME: usize = 1 << 20;
+/// A frame's header: its kind and its length, four bytes each.
+const HEADER_LEN: usize = 8;
+/// The most buttons Discord shows under an activity.
+const MAX_BUTTONS: usize = 2;
 /// How long an answer from Discord is waited for.
 const REPLY_WAIT: Duration = Duration::from_secs(2);
 /// How often a missing Discord is looked for again.
@@ -113,21 +117,38 @@ pub(crate) struct Custom {
 /// The rules, the same as romevi-server's `presence.rs`: Discord's own limits, and a size that
 /// fits the lease's answer.
 mod rules {
+    /// A Discord application ID (a snowflake) has 17 to 20 digits.
+    const APP_ID_DIGITS: std::ops::RangeInclusive<usize> = 17..=20;
+    /// A line's length in characters.
+    const TEXT_CHARS: std::ops::RangeInclusive<usize> = 2..=128;
+    /// The most bytes of a line or an image's key or address.
+    const TEXT_MAX_BYTES: usize = 256;
+    /// The most characters of a button's label.
+    pub const LABEL_MAX_CHARS: usize = 32;
+    /// The most bytes of a button's label.
+    const LABEL_MAX_BYTES: usize = 96;
+    /// The most characters of a button's address.
+    const URL_MAX_LEN: usize = 512;
+    /// The shortest host an https address may have after `https://`, in bytes.
+    const HOST_MIN_LEN: usize = 3;
+
     /// A Discord application ID: a snowflake, 17 to 20 digits.
     pub fn app_id(text: &str) -> bool {
-        (17..=20).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+        APP_ID_DIGITS.contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
     }
 
     /// A line (details, state, an image's text): 2 to 128 characters, at most 256 bytes, no
     /// control characters.
     pub fn text(text: &str) -> bool {
         let chars = text.chars().count();
-        (2..=128).contains(&chars) && text.len() <= 256 && !text.chars().any(char::is_control)
+        TEXT_CHARS.contains(&chars)
+            && text.len() <= TEXT_MAX_BYTES
+            && !text.chars().any(char::is_control)
     }
 
     /// An image: one of the application's asset keys, or an https address.
     pub fn image(text: &str) -> bool {
-        text.len() <= 256
+        text.len() <= TEXT_MAX_BYTES
             && (https(text)
                 || (!text.is_empty()
                     && text
@@ -138,18 +159,20 @@ mod rules {
     /// A button's label: 1 to 32 characters, at most 96 bytes, no control characters.
     pub fn label(text: &str) -> bool {
         let chars = text.chars().count();
-        (1..=32).contains(&chars) && text.len() <= 96 && !text.chars().any(char::is_control)
+        (1..=LABEL_MAX_CHARS).contains(&chars)
+            && text.len() <= LABEL_MAX_BYTES
+            && !text.chars().any(char::is_control)
     }
 
     /// A button's address: https, at most 512 characters, printable ASCII without quotes,
     /// backslashes or spaces.
     pub fn url(text: &str) -> bool {
-        text.len() <= 512 && https(text)
+        text.len() <= URL_MAX_LEN && https(text)
     }
 
     fn https(text: &str) -> bool {
         text.strip_prefix("https://")
-            .is_some_and(|rest| rest.len() > 2 && !rest.starts_with('/'))
+            .is_some_and(|rest| rest.len() >= HOST_MIN_LEN && !rest.starts_with('/'))
             && text
                 .bytes()
                 .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\\'))
@@ -170,13 +193,13 @@ impl Custom {
             .as_array()
             .map(|all| {
                 all.iter()
-                    .filter_map(|b| {
-                        let label = b["label"].as_str()?.trim();
-                        let url = b["url"].as_str()?.trim();
+                    .filter_map(|button| {
+                        let label = button["label"].as_str()?.trim();
+                        let url = button["url"].as_str()?.trim();
                         (rules::label(label) && rules::url(url))
                             .then(|| (label.to_owned(), url.to_owned()))
                     })
-                    .take(2)
+                    .take(MAX_BUTTONS)
                     .collect()
             })
             .unwrap_or_default();
@@ -335,8 +358,8 @@ fn worker() {
                         link = Link::connect(&app);
                     }
                     shown = None;
-                    if let Some(l) = link.as_mut() {
-                        match l.set_activity(Some(&activity)) {
+                    if let Some(open) = link.as_mut() {
+                        match open.set_activity(Some(&activity)) {
                             Ok(()) => {
                                 shown = Some(Shown {
                                     app,
@@ -354,8 +377,8 @@ fn worker() {
             None => {
                 // Off, or nothing to show: cleared at once (closing alone would clear it too,
                 // a little later).
-                if let Some(mut l) = link.take() {
-                    let _ = l.set_activity(None);
+                if let Some(mut open) = link.take() {
+                    let _ = open.set_activity(None);
                 }
                 shown = None;
             }
@@ -447,7 +470,10 @@ fn server_activity(server: &OnServer, platform: bool) -> Value {
         let page = format!("{}/browse/{}", brand::portal_url(), server.id);
         (!server.id.is_empty() && rules::url(&page))
             .then(|| {
-                let label: String = localize(msg_str!("View server")).chars().take(32).collect();
+                let label: String = localize(msg_str!("View server"))
+                    .chars()
+                    .take(rules::LABEL_MAX_CHARS)
+                    .collect();
                 json!({ "label": label, "url": page })
             })
             .into_iter()
@@ -470,17 +496,17 @@ fn cut(text: &str) -> String {
 }
 
 /// One frame: its kind and length (little-endian), then the JSON.
-fn encode(op: u32, body: &str) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(8 + body.len());
-    frame.extend_from_slice(&op.to_le_bytes());
+fn encode(opcode: u32, body: &str) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(HEADER_LEN + body.len());
+    frame.extend_from_slice(&opcode.to_le_bytes());
     frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
     frame.extend_from_slice(body.as_bytes());
     frame
 }
 
 /// A frame's kind and length from its 8-byte header.
-fn decode_header(head: [u8; 8]) -> io::Result<(u32, usize)> {
-    let op = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
+fn decode_header(head: [u8; HEADER_LEN]) -> io::Result<(u32, usize)> {
+    let opcode = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
     let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
     if len > MAX_FRAME {
         return Err(io::Error::new(
@@ -488,7 +514,7 @@ fn decode_header(head: [u8; 8]) -> io::Result<(u32, usize)> {
             "frame too large",
         ));
     }
-    Ok((op, len))
+    Ok((opcode, len))
 }
 
 /// A connection to the Discord app.
@@ -537,20 +563,20 @@ impl Link {
         self.reply().map(drop)
     }
 
-    fn send(&mut self, op: u32, body: &Value) -> io::Result<()> {
-        self.stream.write_all(&encode(op, &body.to_string()))?;
+    fn send(&mut self, opcode: u32, body: &Value) -> io::Result<()> {
+        self.stream.write_all(&encode(opcode, &body.to_string()))?;
         self.stream.flush()
     }
 
     /// The next answer, after any pings (answered). A close frame is an error.
     fn reply(&mut self) -> io::Result<Value> {
         loop {
-            let mut head = [0u8; 8];
+            let mut head = [0u8; HEADER_LEN];
             self.stream.read_exact(&mut head)?;
-            let (op, len) = decode_header(head)?;
+            let (opcode, len) = decode_header(head)?;
             let mut body = vec![0u8; len];
             self.stream.read_exact(&mut body)?;
-            match op {
+            match opcode {
                 CLOSE => {
                     return Err(io::Error::new(
                         io::ErrorKind::ConnectionAborted,
@@ -601,7 +627,7 @@ mod tests {
     ) -> (Box<dyn crate::platform::IpcStream>, Arc<StdMutex<Vec<u8>>>) {
         let bytes = answers
             .iter()
-            .flat_map(|(op, body)| encode(*op, body))
+            .flat_map(|(opcode, body)| encode(*opcode, body))
             .collect();
         let written = Arc::new(StdMutex::new(Vec::new()));
         let stream = FakeDiscord {
@@ -616,9 +642,12 @@ mod tests {
         let mut out = Vec::new();
         let mut rest = bytes;
         while !rest.is_empty() {
-            let (op, len) = decode_header(rest[..8].try_into().unwrap()).unwrap();
-            out.push((op, serde_json::from_slice(&rest[8..8 + len]).unwrap()));
-            rest = &rest[8 + len..];
+            let (opcode, len) = decode_header(rest[..HEADER_LEN].try_into().unwrap()).unwrap();
+            out.push((
+                opcode,
+                serde_json::from_slice(&rest[HEADER_LEN..HEADER_LEN + len]).unwrap(),
+            ));
+            rest = &rest[HEADER_LEN + len..];
         }
         out
     }
@@ -676,8 +705,8 @@ mod tests {
         link.set_activity(None).unwrap();
         let sent = frames(&written.lock().unwrap());
         assert_eq!(sent.len(), 4);
-        let (op, set) = &sent[1];
-        assert_eq!(*op, FRAME);
+        let (opcode, set) = &sent[1];
+        assert_eq!(*opcode, FRAME);
         assert_eq!(set["cmd"], "SET_ACTIVITY");
         assert_eq!(set["args"]["pid"], std::process::id());
         assert_eq!(set["args"]["activity"], shown);

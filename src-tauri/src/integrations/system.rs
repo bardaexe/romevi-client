@@ -108,6 +108,18 @@ pub(crate) fn vendor(name: &str) -> Vendor {
 }
 
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+/// Bytes in a kibibyte.
+const KIB: f64 = 1024.0;
+/// Video memory this close to a whole number of gigabytes is shown as that number.
+const WHOLE_GB_TOLERANCE: f64 = 0.1;
+/// Other video memory is shown to a tenth of a gigabyte.
+const GB_TENTHS: f64 = 10.0;
+/// The least video memory shown, in gigabytes.
+const VRAM_MIN_GB: f64 = 0.1;
+/// The most characters of a graphics card's model name kept from the PCI list.
+const MODEL_MAX_CHARS: usize = 96;
+/// Which dot-separated part of a Windows version is its build ("10.0.26100").
+const BUILD_PART: usize = 2;
 
 /// System memory in whole gigabytes.
 pub(crate) fn ram_gb(bytes: f64) -> Option<f64> {
@@ -120,19 +132,19 @@ pub(crate) fn vram_gb(bytes: f64) -> Option<f64> {
     if !bytes.is_finite() || bytes <= 0.0 {
         return None;
     }
-    let gb = bytes / GIB;
-    let whole = gb.round();
-    if whole >= 1.0 && (gb - whole).abs() < 0.1 {
+    let size_gb = bytes / GIB;
+    let whole = size_gb.round();
+    if whole >= 1.0 && (size_gb - whole).abs() < WHOLE_GB_TOLERANCE {
         Some(whole)
     } else {
-        Some(((gb * 10.0).round() / 10.0).max(0.1))
+        Some(((size_gb * GB_TENTHS).round() / GB_TENTHS).max(VRAM_MIN_GB))
     }
 }
 
 /// Adapters that are not graphics cards: remote desktop, streaming and
 /// virtual displays, and Windows' stand-in when no driver is installed.
 fn not_a_card(name: &str) -> bool {
-    let l = name.to_lowercase();
+    let lower = name.to_lowercase();
     [
         "virtual",
         "indirect display",
@@ -144,7 +156,7 @@ fn not_a_card(name: &str) -> bool {
         "paravirtual",
     ]
     .iter()
-    .any(|w| l.contains(w))
+    .any(|w| lower.contains(w))
 }
 
 /// The cards, matched with the video memory the drivers wrote down (by name).
@@ -186,9 +198,11 @@ pub(crate) fn is_integrated(gpu: &Gpu) -> bool {
     match gpu.vendor {
         Vendor::Intel => {
             // Arc A380, A770, B580: a card. "Arc Graphics" and "Arc 140V": the processor's.
-            let model = words.iter().any(|w| {
-                let b = w.as_bytes();
-                b.len() == 4 && matches!(b[0], b'a' | b'b') && b[1..].iter().all(u8::is_ascii_digit)
+            let model = words.iter().any(|word| {
+                let bytes = word.as_bytes();
+                bytes.len() == 4
+                    && matches!(bytes[0], b'a' | b'b')
+                    && bytes[1..].iter().all(u8::is_ascii_digit)
             });
             !(has(&["arc"]) && model)
         }
@@ -219,15 +233,16 @@ pub(crate) fn sort_main_first(gpus: &mut [Gpu]) {
     gpus.sort_by(main_order);
 }
 
-fn main_order(a: &Gpu, b: &Gpu) -> std::cmp::Ordering {
-    is_integrated(a)
-        .cmp(&is_integrated(b))
+fn main_order(left: &Gpu, right: &Gpu) -> std::cmp::Ordering {
+    is_integrated(left)
+        .cmp(&is_integrated(right))
         .then(
-            b.vram_gb
+            right
+                .vram_gb
                 .unwrap_or(0.0)
-                .total_cmp(&a.vram_gb.unwrap_or(0.0)),
+                .total_cmp(&left.vram_gb.unwrap_or(0.0)),
         )
-        .then(vendor_rank(a.vendor).cmp(&vendor_rank(b.vendor)))
+        .then(vendor_rank(left.vendor).cmp(&vendor_rank(right.vendor)))
 }
 
 /// The main card (see [`sort_main_first`]).
@@ -261,7 +276,7 @@ pub(crate) fn detect() -> SystemInfo {
 pub(crate) fn windows_build(version: &str) -> Option<u32> {
     version
         .split('.')
-        .nth(2)?
+        .nth(BUILD_PART)?
         .trim()
         .parse()
         .ok()
@@ -288,9 +303,11 @@ const UNIFIED_SHARE: f64 = 0.7;
 /// The graphics memory budget to report for a chip with unified memory.
 #[cfg(target_os = "macos")]
 fn unified_budget(ram_gb: Option<f64>) -> Option<f64> {
+    /// Unified memory's budget goes in half-gigabyte steps: this many to a gigabyte.
+    const BUDGET_STEPS_PER_GB: f64 = 2.0;
     let ram = ram_gb?;
     // Half-gigabyte steps, never less than one.
-    Some(((ram * UNIFIED_SHARE * 2.0).round() / 2.0).max(1.0))
+    Some(((ram * UNIFIED_SHARE * BUDGET_STEPS_PER_GB).round() / BUDGET_STEPS_PER_GB).max(1.0))
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -429,7 +446,7 @@ fn pci_model(ids: &str, vendor_id: &str, device_id: &str) -> Option<String> {
             (Some(open), Some(close)) if close > open + 1 => &name[open + 1..close],
             _ => name,
         };
-        let model: String = model.trim().chars().take(96).collect();
+        let model: String = model.trim().chars().take(MODEL_MAX_CHARS).collect();
         return (!model.is_empty()).then_some(model);
     }
     None
@@ -451,45 +468,46 @@ fn pci_ids() -> Option<String> {
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn meminfo_bytes(text: &str) -> Option<f64> {
     let line = text.lines().find(|l| l.starts_with("MemTotal:"))?;
-    let kb: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb * 1024.0)
+    let kilobytes: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kilobytes * KIB)
 }
 
 /// What the PowerShell script prints, as JSON.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn parse_report(json: &str) -> Option<SystemInfo> {
-    let v: serde_json::Value =
+    let value: serde_json::Value =
         serde_json::from_str(json.trim().trim_start_matches('\u{feff}')).ok()?;
     // PowerShell writes a list of one as the item itself, and none as null.
-    let list = |v: &serde_json::Value| -> Vec<serde_json::Value> {
-        match v {
+    let list = |value: &serde_json::Value| -> Vec<serde_json::Value> {
+        match value {
             serde_json::Value::Array(items) => items.clone(),
             serde_json::Value::Null => Vec::new(),
             other => vec![other.clone()],
         }
     };
-    let number = |v: &serde_json::Value| {
-        v.as_f64()
-            .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+    let number = |value: &serde_json::Value| {
+        value
+            .as_f64()
+            .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
     };
-    let names: Vec<String> = list(&v["gpus"])
+    let names: Vec<String> = list(&value["gpus"])
         .iter()
         .filter_map(|n| n.as_str().map(str::to_owned))
         .collect();
-    let adapters: Vec<(String, f64)> = list(&v["adapters"])
+    let adapters: Vec<(String, f64)> = list(&value["adapters"])
         .iter()
         .filter_map(|a| Some((a["desc"].as_str()?.to_owned(), number(&a["bytes"])?)))
         .collect();
     // The memory modules' total, else what Windows can use (a little less).
-    let ram = number(&v["installed"])
+    let ram = number(&value["installed"])
         .filter(|b| *b > 0.0)
-        .or_else(|| number(&v["ram"]));
-    let cpu = v["cpu"]
+        .or_else(|| number(&value["ram"]));
+    let cpu = value["cpu"]
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
-    let cpu_cores = number(&v["cpu_cores"])
+    let cpu_cores = number(&value["cpu_cores"])
         .filter(|n| *n >= 1.0)
         .map(|n| n.round() as u32);
     Some(SystemInfo {
@@ -500,19 +518,19 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
         translated: false,
         commit_limit_gb: None,
         commit_used_gb: None,
-        os_build: number(&v["build"])
+        os_build: number(&value["build"])
             .map(|n| n.round() as u32)
             .filter(|n| *n > 0),
-        drivers: list(&v["drivers"])
+        drivers: list(&value["drivers"])
             .iter()
-            .filter_map(|d| {
-                let name = d["name"].as_str()?.trim();
-                let version = d["version"].as_str()?.trim();
+            .filter_map(|driver| {
+                let name = driver["name"].as_str()?.trim();
+                let version = driver["version"].as_str()?.trim();
                 (!name.is_empty() && !version.is_empty())
                     .then(|| (name.to_owned(), version.to_owned()))
             })
             .collect(),
-        os_version: v["version"]
+        os_version: value["version"]
             .as_str()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -559,6 +577,8 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
 "#;
 
     const TIMEOUT: Duration = Duration::from_secs(8);
+    /// How often the report's process is looked at while it runs.
+    const POLL: Duration = Duration::from_millis(50);
 
     pub(super) fn detect() -> SystemInfo {
         run().and_then(|out| parse_report(&out)).unwrap_or_default()
@@ -583,19 +603,20 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
     fn run() -> Option<String> {
         let utf16: Vec<u8> = SCRIPT.encode_utf16().flat_map(u16::to_le_bytes).collect();
         let encoded = base64(&utf16);
-        let mut c = Command::new(powershell());
-        c.args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            encoded.as_str(),
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-        crate::platform::hide_window(&mut c);
-        let mut child = c.spawn().ok()?;
+        let mut command = Command::new(powershell());
+        command
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-EncodedCommand",
+                encoded.as_str(),
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        crate::platform::hide_window(&mut command);
+        let mut child = command.spawn().ok()?;
         let mut stdout = child.stdout.take()?;
         let reader = std::thread::spawn(move || {
             let mut out = String::new();
@@ -606,9 +627,7 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
         loop {
             match child.try_wait() {
                 Ok(Some(_)) => break,
-                Ok(None) if start.elapsed() < TIMEOUT => {
-                    std::thread::sleep(Duration::from_millis(50))
-                }
+                Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(POLL),
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -621,14 +640,22 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
 
     pub(crate) fn base64(bytes: &[u8]) -> String {
         const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-        for chunk in bytes.chunks(3) {
-            let n = (chunk[0] as u32) << 16
-                | (*chunk.get(1).unwrap_or(&0) as u32) << 8
-                | *chunk.get(2).unwrap_or(&0) as u32;
-            for i in 0..4 {
+        /// Base64 turns each group of this many bytes into [`GROUP_CHARS`] characters.
+        const GROUP_BYTES: usize = 3;
+        /// The characters of one group.
+        const GROUP_CHARS: usize = 4;
+        /// The bits one character holds.
+        const CHAR_BITS: usize = 6;
+        /// The bits of one character.
+        const CHAR_MASK: u32 = (1 << CHAR_BITS) - 1;
+        let mut out = String::with_capacity(bytes.len().div_ceil(GROUP_BYTES) * GROUP_CHARS);
+        for chunk in bytes.chunks(GROUP_BYTES) {
+            let byte = |at: usize| *chunk.get(at).unwrap_or(&0);
+            let group = u32::from_be_bytes([0, byte(0), byte(1), byte(2)]);
+            for i in 0..GROUP_CHARS {
                 if i <= chunk.len() {
-                    out.push(ABC[(n >> (18 - 6 * i) & 63) as usize] as char);
+                    let shift = (GROUP_CHARS - 1 - i) * CHAR_BITS;
+                    out.push(ABC[(group >> shift & CHAR_MASK) as usize] as char);
                 } else {
                     out.push('=');
                 }
@@ -653,6 +680,11 @@ mod macos {
     use std::io::Read;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
+
+    /// The longest `system_profiler` may take.
+    const PROFILER_TIMEOUT: Duration = Duration::from_secs(3);
+    /// How often `system_profiler` is looked at while it runs.
+    const PROFILER_POLL: Duration = Duration::from_millis(50);
 
     /// One `sysctl` value, trimmed; `None` when the key is unknown.
     fn sysctl(key: &str) -> Option<String> {
@@ -680,7 +712,7 @@ mod macos {
         let factor = if unit.contains("gb") {
             GIB
         } else if unit.contains("mb") {
-            GIB / 1024.0
+            GIB / KIB
         } else {
             return None;
         };
@@ -721,12 +753,13 @@ mod macos {
     /// The graphics cards `system_profiler` lists (a couple of seconds; gives
     /// up after three so a wedged profiler never holds the start).
     fn displays() -> Vec<(String, Option<f64>)> {
-        let mut c = Command::new("/usr/sbin/system_profiler");
-        c.args(["SPDisplaysDataType", "-json"])
+        let mut command = Command::new("/usr/sbin/system_profiler");
+        command
+            .args(["SPDisplaysDataType", "-json"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let Ok(mut child) = c.spawn() else {
+        let Ok(mut child) = command.spawn() else {
             return Vec::new();
         };
         let mut stdout = child.stdout.take().expect("piped");
@@ -739,9 +772,7 @@ mod macos {
         loop {
             match child.try_wait() {
                 Ok(Some(_)) => break,
-                Ok(None) if start.elapsed() < Duration::from_secs(3) => {
-                    std::thread::sleep(Duration::from_millis(50))
-                }
+                Ok(None) if start.elapsed() < PROFILER_TIMEOUT => std::thread::sleep(PROFILER_POLL),
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
