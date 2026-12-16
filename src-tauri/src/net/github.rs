@@ -20,7 +20,7 @@ use std::io::Read;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// GitHub's API.
+/// GitHub's API: the whole request within 20 s, no redirects.
 pub(crate) const API_HTTP: crate::net::http::Http = crate::net::http::Http::total(20).redirects(0);
 
 /// How long a limit without a time of its own lasts (a 429 or a "secondary" limit).
@@ -30,6 +30,19 @@ const DEFAULT_WAIT: u64 = 60;
 const MAX_WAIT: u64 = 60 * 60;
 /// Answers remembered for their `ETag`; the oldest go first.
 const MAX_CACHED: usize = 32;
+/// The most bytes of an error answer read for what it says about a limit.
+const MAX_ERROR_BODY: u64 = 64 * 1024;
+
+/// HTTP 304 Not Modified: the answer remembered for its `ETag` still stands.
+const HTTP_NOT_MODIFIED: u16 = 304;
+/// HTTP 403 Forbidden: a rate limit, or a private or blocked repository.
+const HTTP_FORBIDDEN: u16 = 403;
+/// HTTP 429 Too Many Requests.
+const HTTP_TOO_MANY_REQUESTS: u16 = 429;
+/// The HTTP statuses of a success.
+const HTTP_SUCCESS: std::ops::Range<u16> = 200..300;
+/// The HTTP statuses of a success or a redirect: not an error.
+const HTTP_NOT_AN_ERROR: std::ops::Range<u16> = 200..400;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Error {
@@ -88,19 +101,23 @@ pub(crate) fn limit_of(
 ) -> Option<u64> {
     let number = |name: &str| header(name).and_then(|value| value.trim().parse::<u64>().ok());
     let clamp = |until: u64| until.clamp(now + 1, now + MAX_WAIT);
-    if matches!(status, 403 | 429) {
+    if matches!(status, HTTP_FORBIDDEN | HTTP_TOO_MANY_REQUESTS) {
         if let Some(seconds) = number("retry-after") {
             return Some(clamp(now + seconds));
         }
     }
     let spent = number("x-ratelimit-remaining") == Some(0);
-    if spent && (matches!(status, 403 | 429) || (200..400).contains(&status)) {
+    if spent
+        && (matches!(status, HTTP_FORBIDDEN | HTTP_TOO_MANY_REQUESTS)
+            || HTTP_NOT_AN_ERROR.contains(&status))
+    {
         return Some(clamp(
             number("x-ratelimit-reset").unwrap_or(now + DEFAULT_WAIT),
         ));
     }
     let said = body.to_ascii_lowercase().contains("rate limit");
-    (status == 429 || (status == 403 && said)).then(|| clamp(now + DEFAULT_WAIT))
+    (status == HTTP_TOO_MANY_REQUESTS || (status == HTTP_FORBIDDEN && said))
+        .then(|| clamp(now + DEFAULT_WAIT))
 }
 
 fn agent() -> ureq::Agent {
@@ -146,16 +163,16 @@ pub(crate) fn get(url: &str, max_bytes: u64) -> Result<Vec<u8>, Error> {
             if let Some(until) = limit_of(response.status(), header, "", now()) {
                 limit_until(until);
             }
-            if response.status() == 304 {
+            if response.status() == HTTP_NOT_MODIFIED {
                 return cache()
                     .lock()
                     .unwrap()
                     .1
                     .get(url)
                     .map(|cached| cached.body.clone())
-                    .ok_or(Error::Status(304));
+                    .ok_or(Error::Status(HTTP_NOT_MODIFIED));
             }
-            if !(200..300).contains(&response.status()) {
+            if !HTTP_SUCCESS.contains(&response.status()) {
                 return Err(Error::Status(response.status()));
             }
             let etag = response.header("ETag").map(str::to_owned);
@@ -184,13 +201,13 @@ pub(crate) fn get(url: &str, max_bytes: u64) -> Result<Vec<u8>, Error> {
             }
             Ok(body)
         }
-        Err(ureq::Error::Status(304, _)) => cache()
+        Err(ureq::Error::Status(HTTP_NOT_MODIFIED, _)) => cache()
             .lock()
             .unwrap()
             .1
             .get(url)
             .map(|cached| cached.body.clone())
-            .ok_or(Error::Status(304)),
+            .ok_or(Error::Status(HTTP_NOT_MODIFIED)),
         Err(ureq::Error::Status(status, response)) => {
             let headers: Vec<(String, String)> =
                 ["retry-after", "x-ratelimit-remaining", "x-ratelimit-reset"]
@@ -201,7 +218,7 @@ pub(crate) fn get(url: &str, max_bytes: u64) -> Result<Vec<u8>, Error> {
                             .map(|v| (name.to_string(), v.to_owned()))
                     })
                     .collect();
-            let text = body_of(response, 64 * 1024)
+            let text = body_of(response, MAX_ERROR_BODY)
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                 .unwrap_or_default();
             let header = |name: &str| {

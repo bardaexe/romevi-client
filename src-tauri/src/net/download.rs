@@ -25,7 +25,8 @@ use std::path::Path;
 use std::time::Duration;
 use url::Url;
 
-/// A download link and its files.
+/// A download link and its files: connecting within 20 s, each read within 60 s, at most 10
+/// redirects.
 pub(crate) const LINK_HTTP: crate::net::http::Http =
     crate::net::http::Http::split(20, 60).redirects(10);
 
@@ -39,6 +40,92 @@ const MAX_TEXT: u64 = 1024 * 1024;
 const MAX_FILES: usize = 12;
 /// ZIPs looked inside per link.
 const MAX_SCANNED: usize = 8;
+/// The most bytes of a file's start read to tell what it is.
+const SNIFF_BYTES: usize = 512;
+/// The first kilobyte of a link asked for (a ranged GET) to tell what the file is.
+const HEAD_BYTES: u64 = 1024;
+/// The longest file name taken from a link, in characters.
+const MAX_NAME_CHARS: usize = 120;
+/// The longest manifest name or version kept, in characters.
+const MAX_LABEL_CHARS: usize = 100;
+/// The most file links taken from a web page (a folder listing).
+const MAX_LISTED_LINKS: usize = 50;
+/// The most text files (`Cargo.toml`s, READMEs) read inside a ZIP for clues.
+const MAX_ZIP_TEXTS: usize = 10;
+/// How deep in a ZIP a `Cargo.toml` is read for clues (folders down).
+const CARGO_TOML_DEPTH: usize = 3;
+/// How deep in a ZIP a README or notes file is read for clues (folders down).
+const README_DEPTH: usize = 1;
+/// How many of a ZIP's top folder levels count their names as clues.
+const CLUE_FOLDER_LEVELS: usize = 2;
+/// The most bytes of a `<file>.sha256` beside a download read.
+const MAX_SUMS_BYTES: u64 = 4096;
+/// A SHA-256 written as hex, in characters.
+const SHA256_HEX_LEN: usize = 64;
+/// The characters of an ETag or a SHA-256 kept as a file's version stamp.
+const STAMP_CHARS: usize = 12;
+/// The smallest ZIP: its end-of-central-directory record alone, in bytes.
+const MIN_ZIP_BYTES: u64 = 22;
+/// Bytes in a gigabyte, for sizes shown to the player.
+const BYTES_PER_GB: f64 = 1e9;
+/// How long asking a page whether it is a Git repository may take.
+const GIT_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+/// The largest GitHub API answer read for a release.
+const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
+/// How many graphics card makers there are ([`Vendor`]): the length of a score.
+const VENDOR_COUNT: usize = 3;
+
+/// HTTP 200 OK.
+const HTTP_OK: u16 = 200;
+/// HTTP 206 Partial Content: the server answered a range.
+const HTTP_PARTIAL_CONTENT: u16 = 206;
+/// HTTP 401 Unauthorized.
+const HTTP_UNAUTHORIZED: u16 = 401;
+/// HTTP 403 Forbidden.
+const HTTP_FORBIDDEN: u16 = 403;
+/// HTTP 404 Not Found.
+const HTTP_NOT_FOUND: u16 = 404;
+/// HTTP 407 Proxy Authentication Required.
+const HTTP_PROXY_AUTH: u16 = 407;
+/// HTTP 410 Gone.
+const HTTP_GONE: u16 = 410;
+/// HTTP 451 Unavailable For Legal Reasons: GitHub's answer for a repository taken down.
+const HTTP_LEGAL_REASONS: u16 = 451;
+
+/// Shared address space (100.64.0.0/10, carrier-grade NAT): its first octet...
+const SHARED_SPACE_FIRST: u8 = 100;
+/// ...and the range of its second.
+const SHARED_SPACE_SECOND: std::ops::Range<u8> = 64..128;
+/// IPv6 unique local addresses (fc00::/7): the mask on the first segment and its value.
+const UNIQUE_LOCAL_MASK: u16 = 0xfe00;
+const UNIQUE_LOCAL_PREFIX: u16 = 0xfc00;
+/// IPv6 link-local addresses (fe80::/10): the mask on the first segment and its value.
+const LINK_LOCAL_MASK: u16 = 0xffc0;
+const LINK_LOCAL_PREFIX: u16 = 0xfe80;
+
+/// A GitHub file page's path: owner, repository, `blob`, branch, then the file.
+const GITHUB_BLOB_AT: usize = 2;
+const GITHUB_FILE_PAGE_MIN_SEGMENTS: usize = 5;
+/// A repository page's path on a Git host: owner and name.
+const REPO_PAGE_SEGMENTS: usize = 2;
+
+/// How a file starts, by kind: ZIP (and an empty ZIP), MSI (OLE), ELF, and the archives the
+/// launcher cannot unpack (7-Zip, RAR, gzip, bzip2, xz).
+const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
+const EMPTY_ZIP_MAGIC: &[u8] = b"PK\x05\x06";
+const MSI_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0];
+const WINDOWS_PROGRAM_MAGIC: &[u8] = b"MZ";
+const ELF_MAGIC: &[u8] = b"\x7FELF";
+const SEVEN_ZIP_MAGIC: &[u8] = b"7z\xBC\xAF\x27\x1C";
+const RAR_MAGIC: &[u8] = b"Rar!\x1A\x07";
+const GZIP_MAGIC: &[u8] = &[0x1F, 0x8B];
+const BZIP2_MAGIC: &[u8] = b"BZh";
+const XZ_MAGIC: &[u8] = &[0xFD, b'7', b'z', b'X', b'Z'];
+
+/// A percent escape in a link (`%20`), in bytes.
+const PERCENT_ESCAPE_LEN: usize = 3;
+/// `HH:MM` of a time, in characters.
+const HOURS_MINUTES_LEN: usize = 5;
 
 /// A graphics card maker a build can be made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -207,27 +294,28 @@ pub(crate) struct Source {
 /// Whether an address is this PC or a private network.
 pub(crate) fn private_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || a == 0
-                || (a == 100 && (64..128).contains(&b))
+        IpAddr::V4(ipv4) => {
+            let [first_octet, second_octet, ..] = ipv4.octets();
+            ipv4.is_loopback()
+                || ipv4.is_private()
+                || ipv4.is_link_local()
+                || ipv4.is_unspecified()
+                || ipv4.is_broadcast()
+                || ipv4.is_multicast()
+                || first_octet == 0
+                || (first_octet == SHARED_SPACE_FIRST
+                    && SHARED_SPACE_SECOND.contains(&second_octet))
         }
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return private_ip(IpAddr::V4(v4));
+        IpAddr::V6(ipv6) => {
+            if let Some(ipv4) = ipv6.to_ipv4_mapped() {
+                return private_ip(IpAddr::V4(ipv4));
             }
-            let first = v6.segments()[0];
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (first & 0xfe00) == 0xfc00
-                || (first & 0xffc0) == 0xfe80
+            let first = ipv6.segments()[0];
+            ipv6.is_loopback()
+                || ipv6.is_unspecified()
+                || ipv6.is_multicast()
+                || (first & UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX
+                || (first & LINK_LOCAL_MASK) == LINK_LOCAL_PREFIX
         }
     }
 }
@@ -307,12 +395,15 @@ pub(crate) fn direct(url: &Url) -> Url {
         url.query_pairs_mut().clear().extend_pairs(pairs);
         return url;
     }
-    if host == "github.com" && segments.len() > 4 && segments[2] == "blob" {
+    if host == "github.com"
+        && segments.len() >= GITHUB_FILE_PAGE_MIN_SEGMENTS
+        && segments[GITHUB_BLOB_AT] == "blob"
+    {
         let mut url = url.clone();
         let path: Vec<&str> = segments
             .iter()
             .enumerate()
-            .map(|(i, s)| if i == 2 { "raw" } else { s })
+            .map(|(i, s)| if i == GITHUB_BLOB_AT { "raw" } else { s })
             .collect();
         url.set_path(&format!("/{}", path.join("/")));
         return url;
@@ -360,16 +451,16 @@ pub(crate) fn is_git_page(url: &Url) -> bool {
     let file = segments.last().is_some_and(|last| {
         extension(last).is_some_and(|ext| FILE_EXTENSIONS.contains(&ext.as_str()) || ext == "gz")
     });
-    let download_part = segments.iter().any(|s| {
+    let download_part = segments.iter().any(|segment| {
         matches!(
-            *s,
+            *segment,
             "releases" | "archive" | "raw" | "blob" | "download" | "uploads"
         )
     });
-    if segments.len() < 2 || file || download_part {
+    if segments.len() < REPO_PAGE_SEGMENTS || file || download_part {
         return false;
     }
-    segments.len() == 2 || segments.contains(&"tree") || segments.contains(&"src")
+    segments.len() == REPO_PAGE_SEGMENTS || segments.contains(&"tree") || segments.contains(&"src")
 }
 
 /// Whether a list project's link is a download (a file, a release, a share) rather than a
@@ -444,10 +535,10 @@ pub(crate) fn agent() -> ureq::Agent {
 /// The player's message for a failed request.
 pub(crate) fn request_error(error: ureq::Error) -> String {
     match error {
-        ureq::Error::Status(code @ (401 | 403 | 407), _) => {
+        ureq::Error::Status(code @ (HTTP_UNAUTHORIZED | HTTP_FORBIDDEN | HTTP_PROXY_AUTH), _) => {
             msg!("The file needs a login or is not shared publicly (the server answered {code}).")
         }
-        ureq::Error::Status(404 | 410, _) => {
+        ureq::Error::Status(HTTP_NOT_FOUND | HTTP_GONE, _) => {
             msg_str!("Nothing was found at that link (the server answered 404).").into()
         }
         ureq::Error::Status(code, _) => msg!("The server answered {code} for that link."),
@@ -489,11 +580,11 @@ fn percent_decode(text: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+        if bytes[i] == b'%' && i + PERCENT_ESCAPE_LEN <= bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + PERCENT_ESCAPE_LEN]).unwrap_or("");
             if let Ok(byte) = u8::from_str_radix(hex, 16) {
                 out.push(byte);
-                i += 3;
+                i += PERCENT_ESCAPE_LEN;
                 continue;
             }
         }
@@ -506,7 +597,7 @@ fn percent_decode(text: &str) -> String {
 /// A name safe to save a file under, from the last part of a path.
 pub(crate) fn safe_name(name: &str) -> Option<String> {
     let last = name.rsplit(['/', '\\']).next()?.trim();
-    let last: String = last.chars().take(120).collect();
+    let last: String = last.chars().take(MAX_NAME_CHARS).collect();
     crate::build::zip::valid_component(&last).then_some(last)
 }
 
@@ -514,7 +605,7 @@ pub(crate) fn safe_name(name: &str) -> Option<String> {
 pub(crate) fn classify(name: &str, content_type: &str, start: &[u8]) -> Result<Sniffed, String> {
     let ext = extension(name).unwrap_or_default();
     let content_type = content_type.to_ascii_lowercase();
-    let text = String::from_utf8_lossy(&start[..start.len().min(512)]).to_string();
+    let text = String::from_utf8_lossy(&start[..start.len().min(SNIFF_BYTES)]).to_string();
     let trimmed = text.trim_start_matches('\u{feff}').trim_start();
     let words = name.to_ascii_lowercase();
     let setup_name = ["setup", "install", "installer"]
@@ -524,27 +615,27 @@ pub(crate) fn classify(name: &str, content_type: &str, start: &[u8]) -> Result<S
         let name = name.to_owned();
         msg!("{name} is a 7-Zip, RAR or tar archive, which the launcher cannot unpack. Use a ZIP, a program or a setup instead.")
     };
-    if start.starts_with(b"PK\x03\x04") || start.starts_with(b"PK\x05\x06") {
+    if start.starts_with(ZIP_MAGIC) || start.starts_with(EMPTY_ZIP_MAGIC) {
         return Ok(Sniffed::File(Format::Zip));
     }
-    if start.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+    if start.starts_with(MSI_MAGIC) {
         return Ok(Sniffed::File(Format::Msi));
     }
-    if start.starts_with(b"MZ") {
+    if start.starts_with(WINDOWS_PROGRAM_MAGIC) {
         return Ok(Sniffed::File(if setup_name {
             Format::Setup
         } else {
             Format::Program
         }));
     }
-    if start.starts_with(b"\x7FELF") {
+    if start.starts_with(ELF_MAGIC) {
         return Ok(Sniffed::File(Format::Program));
     }
-    if start.starts_with(b"7z\xBC\xAF\x27\x1C")
-        || start.starts_with(b"Rar!\x1A\x07")
-        || start.starts_with(&[0x1F, 0x8B])
-        || start.starts_with(b"BZh")
-        || start.starts_with(&[0xFD, b'7', b'z', b'X', b'Z'])
+    if start.starts_with(SEVEN_ZIP_MAGIC)
+        || start.starts_with(RAR_MAGIC)
+        || start.starts_with(GZIP_MAGIC)
+        || start.starts_with(BZIP2_MAGIC)
+        || start.starts_with(XZ_MAGIC)
     {
         return Err(unsupported());
     }
@@ -592,14 +683,14 @@ pub(crate) fn parse_manifest(
     let newest = versions
         .into_iter()
         .filter(|v| v["files"].is_object() || v["files"].is_array())
-        .max_by(|a, b| {
-            let key = |v: &serde_json::Value| {
+        .max_by(|first, second| {
+            let key = |version: &serde_json::Value| {
                 (
-                    v["date"].as_str().unwrap_or_default().to_owned(),
-                    version_parts(v["version"].as_str().unwrap_or_default()),
+                    version["date"].as_str().unwrap_or_default().to_owned(),
+                    version_parts(version["version"].as_str().unwrap_or_default()),
                 )
             };
-            key(a).cmp(&key(b))
+            key(first).cmp(&key(second))
         })?;
     let version = newest["version"].as_str().map(clean);
     let entries: Vec<(Option<String>, &serde_json::Value)> = match &newest["files"] {
@@ -625,7 +716,7 @@ pub(crate) fn parse_manifest(
             let sha256 = file["sha256"]
                 .as_str()
                 .map(|s| s.trim().to_ascii_lowercase())
-                .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+                .filter(|s| s.len() == SHA256_HEX_LEN && s.bytes().all(|b| b.is_ascii_hexdigit()));
             let extra = is_extra(key.as_deref().unwrap_or_default()) || is_extra(&name);
             let mut clues = name_clues(&name, ClueKind::Name);
             if let Some(key) = &key {
@@ -651,7 +742,7 @@ pub(crate) fn parse_manifest(
 fn clean(text: &str) -> String {
     text.chars()
         .filter(|c| !c.is_control())
-        .take(100)
+        .take(MAX_LABEL_CHARS)
         .collect::<String>()
         .trim()
         .to_owned()
@@ -679,15 +770,16 @@ pub(crate) fn listing_links(base: &Url, html: &str) -> Vec<Url> {
     let mut found: Vec<Url> = Vec::new();
     let lower = html.to_ascii_lowercase();
     let mut at = 0;
-    while let Some(start) = lower[at..].find("href=") {
-        let begin = at + start + 5;
+    const HREF: &str = "href=";
+    while let Some(start) = lower[at..].find(HREF) {
+        let begin = at + start + HREF.len();
         let rest = &html[begin..];
         let (quote, rest) = match rest.chars().next() {
-            Some(q @ ('"' | '\'')) => (Some(q), &rest[1..]),
+            Some(quote_mark @ ('"' | '\'')) => (Some(quote_mark), &rest[1..]),
             _ => (None, rest),
         };
         let end = match quote {
-            Some(q) => rest.find(q),
+            Some(quote_mark) => rest.find(quote_mark),
             None => rest.find(|c: char| c.is_whitespace() || c == '>'),
         }
         .unwrap_or(rest.len());
@@ -701,7 +793,7 @@ pub(crate) fn listing_links(base: &Url, html: &str) -> Vec<Url> {
         if wanted && matches!(url.scheme(), "http" | "https") && !found.contains(&url) {
             found.push(url);
         }
-        if found.len() >= 50 {
+        if found.len() >= MAX_LISTED_LINKS {
             break;
         }
     }
@@ -803,7 +895,11 @@ pub(crate) fn zip_clues(names: &[String], texts: &[(String, String)]) -> Vec<Clu
         }
         // A folder's name (`Whiplash-NVIDIA/`), the top two levels.
         let folders: Vec<&str> = name.split('/').collect();
-        for folder in folders.iter().take(folders.len().saturating_sub(1)).take(2) {
+        for folder in folders
+            .iter()
+            .take(folders.len().saturating_sub(1))
+            .take(CLUE_FOLDER_LEVELS)
+        {
             for word in words_of(folder) {
                 if word == "nv" || word == "arc" {
                     continue;
@@ -903,8 +999,8 @@ pub(crate) fn binary_clues(bytes: &[u8]) -> Vec<Clue> {
 }
 
 /// A file's score for each maker: its distinct clues' weights.
-pub(crate) fn scores(clues: &[Clue]) -> [u32; 3] {
-    let mut scores = [0; 3];
+pub(crate) fn scores(clues: &[Clue]) -> [u32; VENDOR_COUNT] {
+    let mut scores = [0; VENDOR_COUNT];
     for clue in clues {
         scores[clue.vendor.index()] += clue.kind.weight();
     }
@@ -925,21 +1021,23 @@ pub(crate) fn decide(files: &[Candidate], vendor: Option<Vendor>) -> (Option<usi
     if pool.len() == 1 {
         return (Some(pool[0]), Decision::Only);
     }
-    let score: Vec<[u32; 3]> = files.iter().map(|f| scores(&f.clues)).collect();
+    let score: Vec<[u32; VENDOR_COUNT]> = files.iter().map(|f| scores(&f.clues)).collect();
     if let Some(vendor) = vendor {
-        let v = vendor.index();
+        let wanted = vendor.index();
         let leaning: Vec<usize> = pool
             .iter()
             .copied()
             .filter(|&i| {
-                let s = score[i];
-                s[v] > 0 && (0..3).all(|other| other == v || s[other] < s[v])
+                let file_score = score[i];
+                file_score[wanted] > 0
+                    && (0..VENDOR_COUNT)
+                        .all(|other| other == wanted || file_score[other] < file_score[wanted])
             })
             .collect();
-        if let Some(best) = leaning.iter().map(|&i| score[i][v]).max() {
+        if let Some(best) = leaning.iter().map(|&i| score[i][wanted]).max() {
             let top: Vec<usize> = leaning
                 .into_iter()
-                .filter(|&i| score[i][v] == best)
+                .filter(|&i| score[i][wanted] == best)
                 .collect();
             return match top.as_slice() {
                 [one] => (Some(*one), Decision::Matched),
@@ -950,7 +1048,7 @@ pub(crate) fn decide(files: &[Candidate], vendor: Option<Vendor>) -> (Option<usi
     let neutral: Vec<usize> = pool
         .iter()
         .copied()
-        .filter(|&i| score[i] == [0; 3])
+        .filter(|&i| score[i] == [0; VENDOR_COUNT])
         .collect();
     match neutral.as_slice() {
         [one] if pool.len() > neutral.len() => (Some(*one), Decision::Neutral),
@@ -961,8 +1059,8 @@ pub(crate) fn decide(files: &[Candidate], vendor: Option<Vendor>) -> (Option<usi
 /// The card maker `clues` point to: the one that scores above the others.
 pub(crate) fn leaning(clues: &[Clue]) -> Option<Vendor> {
     let score = scores(clues);
-    let best = (0..3).max_by_key(|&i| score[i])?;
-    (score[best] > 0 && (0..3).all(|i| i == best || score[i] < score[best]))
+    let best = (0..VENDOR_COUNT).max_by_key(|&i| score[i])?;
+    (score[best] > 0 && (0..VENDOR_COUNT).all(|i| i == best || score[i] < score[best]))
         .then(|| [Vendor::Nvidia, Vendor::Amd, Vendor::Intel][best])
 }
 
@@ -1017,7 +1115,9 @@ pub(crate) struct Remote {
     requests: u32,
 }
 
+/// The size of a block of a [`Remote`] file read in one range request.
 const BLOCK: u64 = 256 * 1024;
+/// The most range requests one [`Remote`] file makes.
 const MAX_REQUESTS: u32 = 24;
 
 impl Remote {
@@ -1046,7 +1146,7 @@ impl Remote {
                 .set("Range", &format!("bytes={start}-{end}"))
                 .call()
                 .map_err(std::io::Error::other)?;
-            if response.status() != 206 {
+            if response.status() != HTTP_PARTIAL_CONTENT {
                 return Err(std::io::Error::other("the server does not take ranges"));
             }
             let mut bytes = Vec::new();
@@ -1071,10 +1171,10 @@ impl Read for Remote {
         if offset >= block.len() {
             return Ok(0);
         }
-        let n = (block.len() - offset).min(buf.len());
-        buf[..n].copy_from_slice(&block[offset..offset + n]);
-        self.pos += n as u64;
-        Ok(n)
+        let count = (block.len() - offset).min(buf.len());
+        buf[..count].copy_from_slice(&block[offset..offset + count]);
+        self.pos += count as u64;
+        Ok(count)
     }
 }
 
@@ -1107,8 +1207,8 @@ pub(crate) fn clues_in_zip<R: Read + Seek>(reader: R) -> Option<Vec<Clue>> {
         .filter(|name| {
             let depth = name.matches('/').count();
             let file = name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase();
-            (file == "cargo.toml" && depth <= 3)
-                || (depth <= 1
+            (file == "cargo.toml" && depth <= CARGO_TOML_DEPTH)
+                || (depth <= README_DEPTH
                     && (file.starts_with("readme")
                         || file.starts_with("notes")
                         || file.ends_with(".md")
@@ -1117,7 +1217,7 @@ pub(crate) fn clues_in_zip<R: Read + Seek>(reader: R) -> Option<Vec<Clue>> {
         .collect();
     // The top first: a workspace's own Cargo.toml says more than a crate's.
     wanted.sort_by_key(|name| name.matches('/').count());
-    wanted.truncate(10);
+    wanted.truncate(MAX_ZIP_TEXTS);
     let mut texts = Vec::new();
     for name in wanted {
         let Ok(mut entry) = zip.by_name(name) else {
@@ -1161,9 +1261,12 @@ fn head(agent: &ureq::Agent, url: &str) -> Result<Head, String> {
     };
     match agent.head(url).call() {
         Ok(response) => read_headers(&mut head, &response),
-        Err(ureq::Error::Status(code @ (401 | 403 | 404 | 410), response)) => {
+        Err(ureq::Error::Status(
+            code @ (HTTP_UNAUTHORIZED | HTTP_FORBIDDEN | HTTP_NOT_FOUND | HTTP_GONE),
+            response,
+        )) => {
             // Some file hosts refuse HEAD only: the GET below says for sure.
-            if !matches!(code, 403) {
+            if code != HTTP_FORBIDDEN {
                 return Err(request_error(ureq::Error::Status(code, response)));
             }
         }
@@ -1172,12 +1275,12 @@ fn head(agent: &ureq::Agent, url: &str) -> Result<Head, String> {
     }
     let response = agent
         .get(url)
-        .set("Range", "bytes=0-1023")
+        .set("Range", &format!("bytes=0-{}", HEAD_BYTES - 1))
         .call()
         .map_err(request_error)?;
     let status = response.status();
     read_headers(&mut head, &response);
-    if status == 206 {
+    if status == HTTP_PARTIAL_CONTENT {
         head.ranges = true;
         if let Some(total) = response
             .header("content-range")
@@ -1190,7 +1293,7 @@ fn head(agent: &ureq::Agent, url: &str) -> Result<Head, String> {
     let mut start = Vec::new();
     response
         .into_reader()
-        .take(1024)
+        .take(HEAD_BYTES)
         .read_to_end(&mut start)
         .map_err(|error| msg!("Could not reach that link: {error}"))?;
     head.start = start;
@@ -1208,7 +1311,7 @@ fn read_headers(head: &mut Head, response: &ureq::Response) {
     {
         head.name = Some(name);
     }
-    if response.status() == 200 {
+    if response.status() == HTTP_OK {
         if let Some(len) = response
             .header("content-length")
             .and_then(|l| l.parse().ok())
@@ -1226,9 +1329,12 @@ fn read_headers(head: &mut Head, response: &ureq::Response) {
         .header("last-modified")
         .map(short_date)
         .or_else(|| {
-            response
-                .header("etag")
-                .map(|e| e.trim_matches(['"', 'W', '/']).chars().take(12).collect())
+            response.header("etag").map(|e| {
+                e.trim_matches(['"', 'W', '/'])
+                    .chars()
+                    .take(STAMP_CHARS)
+                    .collect()
+            })
         });
     if stamp.is_some() {
         head.stamp = stamp;
@@ -1242,12 +1348,12 @@ pub(crate) fn short_date(date: &str) -> String {
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     if let [_, day, month, year, time, ..] = parts.as_slice() {
-        if let Some(m) = MONTHS.iter().position(|name| name == month) {
+        if let Some(month_index) = MONTHS.iter().position(|name| name == month) {
             return format!(
                 "{year}-{:02}-{:0>2} {}",
-                m + 1,
+                month_index + 1,
                 day,
-                time.get(..5).unwrap_or(time)
+                time.get(..HOURS_MINUTES_LEN).unwrap_or(time)
             );
         }
     }
@@ -1290,7 +1396,8 @@ fn drive_confirm(page: &str, base: &Url) -> Option<Url> {
 }
 
 fn attribute(tag: &str, name: &str) -> Option<String> {
-    let at = tag.find(&format!("{name}=\""))? + name.len() + 2;
+    let opening = format!("{name}=\"");
+    let at = tag.find(&opening)? + opening.len();
     let end = tag[at..].find('"')?;
     Some(tag[at..at + end].to_owned())
 }
@@ -1303,10 +1410,11 @@ fn serves_git(agent: &ureq::Agent, url: &Url) -> bool {
     );
     agent
         .get(&probe)
-        .timeout(Duration::from_secs(8))
+        .timeout(GIT_PROBE_TIMEOUT)
         .call()
-        .is_ok_and(|r| {
-            r.header("content-type")
+        .is_ok_and(|response| {
+            response
+                .header("content-type")
                 .is_some_and(|t| t.contains("git-upload-pack"))
         })
 }
@@ -1325,16 +1433,16 @@ fn github_release(url: &Url) -> Option<Result<(String, Vec<Candidate>), String>>
     };
     let repo = format!("{}/{}", segments[0], segments[1]);
     let found = match &tag {
-        None => crate::build::release::latest(&repo).map(|r| {
-            r.ok_or_else(|| {
+        None => crate::build::release::latest(&repo).map(|latest| {
+            latest.ok_or_else(|| {
                 msg_str!("Nothing was found at that link (the server answered 404).").to_owned()
             })
         }),
         Some(tag) => {
             let api = format!("https://api.github.com/repos/{repo}/releases/tags/{tag}");
-            crate::net::github::get(&api, 4 * 1024 * 1024)
+            crate::net::github::get(&api, MAX_API_BYTES)
                 .map_err(|error| match error {
-                    crate::net::github::Error::Status(451) => {
+                    crate::net::github::Error::Status(HTTP_LEGAL_REASONS) => {
                         crate::build::release::TAKEN_DOWN.to_owned()
                     }
                     _ => msg_str!("Nothing was found at that link (the server answered 404).")
@@ -1445,7 +1553,7 @@ pub(crate) fn probe(
                 .ok()
                 .and_then(|base| drive_confirm(&page, &base))
                 .ok_or_else(|| {
-                    let code = 403;
+                    let code = HTTP_FORBIDDEN;
                     msg!("The file needs a login or is not shared publicly (the server answered {code}).")
                 })?;
             head = self::head(&agent, next.as_str())?;
@@ -1538,8 +1646,8 @@ pub(crate) fn probe(
         return Err(msg_str!("The link offers no file the launcher can install.").into());
     }
     if let Some(big) = files.iter().find(|f| f.size.is_some_and(|s| s > MAX_BYTES)) {
-        let gb = big.size.unwrap_or(0) as f64 / 1e9;
-        let size = format!("{gb:.1}");
+        let gigabytes = big.size.unwrap_or(0) as f64 / BYTES_PER_GB;
+        let size = format!("{gigabytes:.1}");
         return Err(msg!(
             "The file is {size} GB, more than the 8 GB the launcher downloads."
         ));
@@ -1549,11 +1657,14 @@ pub(crate) fn probe(
         let sums = format!("{}.sha256", files[0].url);
         if let Ok(response) = agent.get(&sums).call() {
             let mut text = String::new();
-            let _ = response.into_reader().take(4096).read_to_string(&mut text);
+            let _ = response
+                .into_reader()
+                .take(MAX_SUMS_BYTES)
+                .read_to_string(&mut text);
             if let Some(hex) = text
                 .split_whitespace()
                 .next()
-                .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .filter(|s| s.len() == SHA256_HEX_LEN && s.bytes().all(|b| b.is_ascii_hexdigit()))
             {
                 files[0].sha256 = Some(hex.to_ascii_lowercase());
             }
@@ -1565,7 +1676,7 @@ pub(crate) fn probe(
             .filter(|f| f.format == Format::Zip)
             .take(MAX_SCANNED)
         {
-            let Some(len) = file.size.filter(|&len| len > 22) else {
+            let Some(len) = file.size.filter(|&len| len > MIN_ZIP_BYTES) else {
                 continue;
             };
             let remote = Remote::new(agent.clone(), file.url.clone(), len);
@@ -1624,9 +1735,11 @@ pub(crate) fn current_tag(source: &Source) -> Option<String> {
 
 /// The version recorded for a file: the manifest's or release's, else the server's date.
 pub(crate) fn tag_of(file: &Candidate) -> Option<String> {
-    file.version
-        .clone()
-        .or_else(|| file.sha256.as_ref().map(|sha| sha[..12].to_owned()))
+    file.version.clone().or_else(|| {
+        file.sha256
+            .as_ref()
+            .map(|sha| sha[..STAMP_CHARS].to_owned())
+    })
 }
 
 /// Downloads `file` to `to`, checking its size and SHA-256 when known; returns its SHA-256.
@@ -1639,7 +1752,7 @@ pub(crate) fn fetch(file: &Candidate, to: &Path, say: &dyn Fn(String)) -> Result
             .and_then(|l| l.parse().ok())
     });
     if size.is_some_and(|size| size > MAX_BYTES) {
-        let size = format!("{:.1}", size.unwrap_or(0) as f64 / 1e9);
+        let size = format!("{:.1}", size.unwrap_or(0) as f64 / BYTES_PER_GB);
         return Err(msg!(
             "The file is {size} GB, more than the 8 GB the launcher downloads."
         ));
@@ -1877,7 +1990,7 @@ mod tests {
     #[test]
     fn what_is_inside_a_zip_says_its_maker_without_names() {
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let a = zip_clues(
+        let nvidia_zip = zip_clues(
             &names(&[
                 "build/game.exe",
                 "build/nvngx_dlss.dll",
@@ -1885,21 +1998,21 @@ mod tests {
             ]),
             &[],
         );
-        assert_eq!(scores(&a), [12, 0, 0]);
-        assert!(a
+        assert_eq!(scores(&nvidia_zip), [12, 0, 0]);
+        assert!(nvidia_zip
             .iter()
             .any(|c| c.kind == ClueKind::Dll && c.detail == "nvngx_dlss.dll"));
-        let b = zip_clues(
+        let amd_zip = zip_clues(
             &names(&["game.exe", "amd_fidelityfx_dx12.dll", "amd_ags_x64.dll"]),
             &[],
         );
-        assert_eq!(scores(&b)[1], 12);
+        assert_eq!(scores(&amd_zip)[1], 12);
         let cargo = "[package]\nname = \"victory-gpu\"\ndescription = \"works with nvidia and amd\"\n[features]\ndefault = [\"fsr\"]\n[dependencies]\nfidelityfx-sys = \"1\"\n";
-        let c = zip_clues(
+        let cargo_zip = zip_clues(
             &names(&["Cargo.toml", "crates/gpu/Cargo.toml"]),
             &[("crates/gpu/Cargo.toml".into(), cargo.into())],
         );
-        assert_eq!(scores(&c), [0, 4 + 4, 0], "{c:?}");
+        assert_eq!(scores(&cargo_zip), [0, 4 + 4, 0], "{cargo_zip:?}");
         let readme = zip_clues(
             &names(&["README.md"]),
             &[("README.md".into(), "Needs an RTX card (NVIDIA).".into())],
@@ -1907,13 +2020,13 @@ mod tests {
         assert_eq!(scores(&readme), [4, 0, 0]);
         let xess = zip_clues(&names(&["bin/libxess.dll"]), &[]);
         assert_eq!(scores(&xess), [0, 0, 6]);
-        // A folder named for the maker counts as a name.
+        // A folder named for the maker counts as nvidia_zip name.
         let folder = zip_clues(&names(&["Whiplash-AMD/Cargo.toml"]), &[]);
         assert_eq!(scores(&folder), [0, 3, 0]);
 
         let files = vec![
-            file("build-a.zip", a),
-            file("build-b.zip", b),
+            file("build-nvidia_zip.zip", nvidia_zip),
+            file("build-amd_zip.zip", amd_zip),
             file("build-c.zip", Vec::new()),
         ];
         assert_eq!(
@@ -1933,12 +2046,15 @@ mod tests {
 
     #[test]
     fn a_tie_or_no_clues_leaves_the_choice_to_the_player() {
-        let nv = |detail: &str| Clue {
+        let nvidia_clue = |detail: &str| Clue {
             vendor: Vendor::Nvidia,
             kind: ClueKind::Name,
             detail: detail.into(),
         };
-        let tied = vec![file("a.zip", vec![nv("a")]), file("b.zip", vec![nv("b")])];
+        let tied = vec![
+            file("a.zip", vec![nvidia_clue("a")]),
+            file("b.zip", vec![nvidia_clue("b")]),
+        ];
         assert_eq!(
             decide(&tied, Some(Vendor::Nvidia)),
             (None, Decision::Unsure)
@@ -1959,7 +2075,7 @@ mod tests {
             &["x/amd_ags_x64.dll".to_string()],
             &[("README.md".into(), "Runs on NVIDIA and AMD".into())],
         );
-        let files = vec![file("x.zip", mixed), file("y.zip", vec![nv("y")])];
+        let files = vec![file("x.zip", mixed), file("y.zip", vec![nvidia_clue("y")])];
         assert_eq!(
             decide(&files, Some(Vendor::Amd)),
             (Some(0), Decision::Matched)
@@ -2092,7 +2208,7 @@ mod tests {
         assert_eq!(found, crate::build::zip::Extracted::Source);
         // A wrong checksum is refused and the file removed.
         let mut wrong = file.clone();
-        wrong.sha256 = Some("0".repeat(64));
+        wrong.sha256 = Some("0".repeat(SHA256_HEX_LEN));
         let bad = dir.join("bad.zip");
         assert!(fetch(&wrong, &bad, &|_| {})
             .unwrap_err()
