@@ -34,8 +34,8 @@ pub(crate) fn default_workspace() -> PathBuf {
 static INSTALL_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub(crate) fn set_install_dir(dir: &str) {
-    let d = dir.trim();
-    *lock(&INSTALL_DIR) = (!d.is_empty()).then(|| PathBuf::from(d));
+    let trimmed = dir.trim();
+    *lock(&INSTALL_DIR) = (!trimmed.is_empty()).then(|| PathBuf::from(trimmed));
 }
 
 /// Points the workspace at `dir`, for tests outside this module that run in a process of their
@@ -58,13 +58,13 @@ static FOUND_DATA: Mutex<std::collections::BTreeMap<String, PathBuf>> =
     Mutex::new(std::collections::BTreeMap::new());
 
 pub(crate) fn set_cache_dir(dir: &str) {
-    let d = dir.trim();
-    *lock(&CACHE_DIR) = (!d.is_empty()).then(|| PathBuf::from(d));
+    let trimmed = dir.trim();
+    *lock(&CACHE_DIR) = (!trimmed.is_empty()).then(|| PathBuf::from(trimmed));
 }
 
 pub(crate) fn set_saves_dir(dir: &str) {
-    let d = dir.trim();
-    *lock(&SAVES_DIR) = (!d.is_empty()).then(|| PathBuf::from(d));
+    let trimmed = dir.trim();
+    *lock(&SAVES_DIR) = (!trimmed.is_empty()).then(|| PathBuf::from(trimmed));
 }
 
 pub(crate) fn cache_root() -> PathBuf {
@@ -156,13 +156,13 @@ pub(crate) fn move_dir(from: &Path, to: &Path, log: &dyn Fn(String)) -> std::io:
 
 pub(crate) fn copy_dir(from: &Path, to: &Path, log: &dyn Fn(String)) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let target = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            copy_dir(&e.path(), &target, log)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target, log)?;
         } else {
-            std::fs::copy(e.path(), &target)?;
+            std::fs::copy(entry.path(), &target)?;
         }
     }
     log(format!("copied {}", from.display()));

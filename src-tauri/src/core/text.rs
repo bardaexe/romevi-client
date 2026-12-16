@@ -5,10 +5,10 @@
 //! branch a player may build, text cleaned for the window, launch arguments split as typed.
 
 /// Launch arguments as the player typed them: split at spaces, "double quotes" keeping one together.
-pub(crate) fn split_args(s: &str) -> Vec<String> {
+pub(crate) fn split_args(typed: &str) -> Vec<String> {
     let (mut out, mut cur, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
-    for ch in s.chars() {
-        match ch {
+    for character in typed.chars() {
+        match character {
             '"' => {
                 quoted = !quoted;
                 any = true;
@@ -33,9 +33,12 @@ pub(crate) fn split_args(s: &str) -> Vec<String> {
 
 /// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
 /// rules for branch names (no `..`, no empty parts, no leading `-`), checked before git sees it.
+/// The longest branch name a player may build, in bytes.
+const MAX_BRANCH_LEN: usize = 200;
+
 pub(crate) fn valid_branch(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 200
+        && name.len() <= MAX_BRANCH_LEN
         && !name.starts_with(['-', '/'])
         && !name.ends_with(['/', '.'])
         && !name.ends_with(".lock")
@@ -54,10 +57,13 @@ pub(crate) fn project_key(repo: &str) -> String {
     }
 }
 
+/// How many bytes of a git link's SHA-256 name its folder (`git-<hex>`).
+const SLUG_HASH_BYTES: usize = 16;
+
 pub(crate) fn slug(repo: &str) -> String {
     if repo.contains("://") {
         let hash = ring::digest::digest(&ring::digest::SHA256, repo.as_bytes());
-        let hex: String = hash.as_ref()[..16]
+        let hex: String = hash.as_ref()[..SLUG_HASH_BYTES]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -67,8 +73,8 @@ pub(crate) fn slug(repo: &str) -> String {
 }
 
 /// Text from other sites without the game's name: "the game" in its place.
-pub(crate) fn clean_text(s: &str) -> String {
-    let mut out = s.to_string();
+pub(crate) fn clean_text(text: &str) -> String {
+    let mut out = text.to_string();
     for pat in hidden(NAMES) {
         let pat = pat.as_str();
         for (from, to) in [
@@ -84,7 +90,7 @@ pub(crate) fn clean_text(s: &str) -> String {
 
 /// Words kept out of the source as text: the game's name in the ways other
 /// sites write it, to replace or skip (`clean_text`, `names_the_game`), and
-/// PortWatch's field name for scores. Each byte is XORed with 0x5A.
+/// PortWatch's field name for scores. Each byte is XORed with [`NAMES_KEY`].
 const NAMES: &[&[u8]] = &[
     &[
         29, 40, 59, 52, 62, 122, 14, 50, 63, 60, 46, 122, 27, 47, 46, 53, 122, 12, 19,
@@ -100,10 +106,13 @@ const NAMES: &[&[u8]] = &[
     &[61, 46, 59, 122, 108],
 ];
 
+/// The byte [`NAMES`] is XORed with.
+const NAMES_KEY: u8 = 0x5A;
+
 fn hidden(words: &[&[u8]]) -> Vec<String> {
     words
         .iter()
-        .map(|w| w.iter().map(|b| (b ^ 0x5A) as char).collect())
+        .map(|w| w.iter().map(|b| (b ^ NAMES_KEY) as char).collect())
         .collect()
 }
 

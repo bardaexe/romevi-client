@@ -26,8 +26,8 @@ pub(crate) fn pieces(text: &str) -> Option<Vec<Piece>> {
     let mut literal = String::new();
     let mut next_index = 0;
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(character) = chars.next() {
+        match character {
             '{' if chars.peek() == Some(&'{') => {
                 chars.next();
                 literal.push('{');
@@ -41,7 +41,7 @@ pub(crate) fn pieces(text: &str) -> Option<Vec<Piece>> {
                 loop {
                     match chars.next()? {
                         '}' => break,
-                        c => inside.push(c),
+                        name_char => inside.push(name_char),
                     }
                 }
                 let name = inside.split(':').next().unwrap_or("").trim().to_owned();
@@ -56,7 +56,7 @@ pub(crate) fn pieces(text: &str) -> Option<Vec<Piece>> {
                 }
                 out.push(Piece::Slot(name));
             }
-            c => literal.push(c),
+            character => literal.push(character),
         }
     }
     if !literal.is_empty() {
@@ -71,7 +71,7 @@ pub(crate) fn normalize(text: &str) -> Option<String> {
         pieces(text)?
             .iter()
             .map(|piece| match piece {
-                Piece::Text(t) => t.replace('{', "{{").replace('}', "}}"),
+                Piece::Text(fixed) => fixed.replace('{', "{{").replace('}', "}}"),
                 Piece::Slot(name) => format!("{{{name}}}"),
             })
             .collect(),
@@ -99,6 +99,8 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 // Read by build.rs and the tests, not by the launcher itself.
 #[cfg_attr(not(test), allow(dead_code))]
 fn string_literal(code: &str) -> Option<(String, &str)> {
+    /// A backslash and the line break after it, in bytes.
+    const CONTINUATION_LEN: usize = 2;
     let code = code.trim_start();
     if let Some(raw) = code.strip_prefix('r') {
         let hashes = raw.chars().take_while(|c| *c == '#').count();
@@ -110,8 +112,8 @@ fn string_literal(code: &str) -> Option<(String, &str)> {
     let body = code.strip_prefix('"')?;
     let mut out = String::new();
     let mut chars = body.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match c {
+    while let Some((i, character)) = chars.next() {
+        match character {
             '"' => return Some((out, &body[i + 1..])),
             '\\' => match chars.next()?.1 {
                 'n' => out.push('\n'),
@@ -123,18 +125,18 @@ fn string_literal(code: &str) -> Option<(String, &str)> {
                 '\'' => out.push('\''),
                 'u' => {
                     let mut hex = String::new();
-                    for (_, c) in chars.by_ref() {
-                        match c {
+                    for (_, digit) in chars.by_ref() {
+                        match digit {
                             '{' => {}
                             '}' => break,
-                            c => hex.push(c),
+                            digit => hex.push(digit),
                         }
                     }
                     out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
                 }
                 '\n' | '\r' => {
                     // A line continuation: the line break and the next line's indent go.
-                    let rest = &body[i + 2..];
+                    let rest = &body[i + CONTINUATION_LEN..];
                     let skip = rest.len() - rest.trim_start().len();
                     for _ in 0..rest[..skip].chars().count() {
                         chars.next();
@@ -142,7 +144,7 @@ fn string_literal(code: &str) -> Option<(String, &str)> {
                 }
                 _ => return None,
             },
-            c => out.push(c),
+            character => out.push(character),
         }
     }
     None

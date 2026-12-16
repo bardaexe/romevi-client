@@ -50,6 +50,18 @@ pub(crate) mod scan;
 /// The tag of English, the built-in language.
 pub const ENGLISH: &str = "en";
 
+/// How deep a message is looked for in the values of another (or in the lines of a text).
+const MAX_DEPTH: u8 = 4;
+
+/// Unicode FIRST STRONG ISOLATE: starts a run whose direction is kept apart from the text's.
+const ISOLATE_START: char = '\u{2068}';
+
+/// Unicode POP DIRECTIONAL ISOLATE: ends a run [`ISOLATE_START`] began.
+const ISOLATE_END: char = '\u{2069}';
+
+/// Latin letters with accents (Latin-1 Supplement to Latin Extended-B), read left to right.
+const ACCENTED_LATIN: std::ops::RangeInclusive<char> = '\u{00C0}'..='\u{024F}';
+
 /// The player's choice (a tag; none: follow the system), else the first of the
 /// system's languages an installed pack speaks, else English (None).
 pub fn resolve(choice: Option<&str>, system: &[String]) -> Option<Arc<Pack>> {
@@ -101,8 +113,8 @@ pub fn matching(wanted: &str, available: &[String]) -> Option<String> {
     lower
         .iter()
         .filter(|(l, _)| same_language(l))
-        .max_by_key(|(l, _)| {
-            let subtags: Vec<&str> = l.split('-').skip(1).collect();
+        .max_by_key(|(lower_tag, _)| {
+            let subtags: Vec<&str> = lower_tag.split('-').skip(1).collect();
             let all_wanted = subtags.iter().all(|s| parts[1..].contains(s));
             (all_wanted, std::cmp::Reverse(subtags.len()))
         })
@@ -183,7 +195,7 @@ impl Catalog {
             return found;
         }
         // Several messages, one per line (errors are sometimes joined that way).
-        if text.contains('\n') && depth < 4 {
+        if text.contains('\n') && depth < MAX_DEPTH {
             return text
                 .split('\n')
                 .map(|line| self.localize(line, depth + 1))
@@ -211,7 +223,9 @@ impl Catalog {
             let mut score = fixed_len(from);
             let mut filled: HashMap<&str, String> = HashMap::new();
             for (name, value) in &values {
-                let read = (depth < 4).then(|| self.best(value, depth + 1)).flatten();
+                let read = (depth < MAX_DEPTH)
+                    .then(|| self.best(value, depth + 1))
+                    .flatten();
                 let (value_score, translated) = read.unwrap_or((0, (*value).to_owned()));
                 score += value_score;
                 filled.insert(name.as_str(), translated);
@@ -223,9 +237,9 @@ impl Catalog {
             let out = to
                 .iter()
                 .map(|piece| match piece {
-                    Piece::Text(t) => t.clone(),
+                    Piece::Text(fixed) => fixed.clone(),
                     Piece::Slot(name) => match filled.get(name.as_str()) {
-                        Some(value) if self.rtl => format!("\u{2068}{value}\u{2069}"),
+                        Some(value) if self.rtl => format!("{ISOLATE_START}{value}{ISOLATE_END}"),
                         Some(value) => value.clone(),
                         None => format!("{{{name}}}"),
                     },
@@ -238,13 +252,13 @@ impl Catalog {
 }
 
 /// A letter or digit that starts and continues an LTR run.
-fn is_ltr_core(c: char) -> bool {
-    c.is_ascii_alphanumeric() || ('\u{00C0}'..='\u{024F}').contains(&c)
+fn is_ltr_core(character: char) -> bool {
+    character.is_ascii_alphanumeric() || ACCENTED_LATIN.contains(&character)
 }
 
 /// A character allowed between LTR core characters, never at an end.
-fn is_ltr_join(c: char) -> bool {
-    " ._:/\\%+,#@&=?;~$|'’-".contains(c)
+fn is_ltr_join(character: char) -> bool {
+    " ._:/\\%+,#@&=?;~$|'’-".contains(character)
 }
 
 /// Wrap each Latin run in an isolate so numbers and units keep their order in RTL.
@@ -252,19 +266,19 @@ fn isolate_ltr_runs(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.char_indices().peekable();
     let mut inside = 0usize;
-    while let Some((_, c)) = chars.next() {
-        match c {
-            '\u{2068}' => {
+    while let Some((_, character)) = chars.next() {
+        match character {
+            ISOLATE_START => {
                 inside += 1;
-                out.push(c);
+                out.push(character);
             }
-            '\u{2069}' => {
+            ISOLATE_END => {
                 inside = inside.saturating_sub(1);
-                out.push(c);
+                out.push(character);
             }
-            _ if inside > 0 => out.push(c),
-            _ if is_ltr_core(c) => {
-                let mut run = String::from(c);
+            _ if inside > 0 => out.push(character),
+            _ if is_ltr_core(character) => {
+                let mut run = String::from(character);
                 let mut joins = String::new();
                 while let Some(&(_, next)) = chars.peek() {
                     if is_ltr_core(next) {
@@ -282,12 +296,12 @@ fn isolate_ltr_runs(text: &str) -> String {
                 while matches!(joins.chars().next(), Some('%' | '+' | '#' | '/' | '\\')) {
                     run.push(joins.remove(0));
                 }
-                out.push('\u{2068}');
+                out.push(ISOLATE_START);
                 out.push_str(&run);
-                out.push('\u{2069}');
+                out.push(ISOLATE_END);
                 out.push_str(&joins);
             }
-            _ => out.push(c),
+            _ => out.push(character),
         }
     }
     out
@@ -296,8 +310,8 @@ fn isolate_ltr_runs(text: &str) -> String {
 fn text_of(pieces: &[Piece]) -> String {
     pieces
         .iter()
-        .map(|p| match p {
-            Piece::Text(t) => t.clone(),
+        .map(|piece| match piece {
+            Piece::Text(fixed) => fixed.clone(),
             Piece::Slot(name) => format!("{{{name}}}"),
         })
         .collect()
@@ -306,8 +320,8 @@ fn text_of(pieces: &[Piece]) -> String {
 fn fixed_len(pieces: &[Piece]) -> usize {
     pieces
         .iter()
-        .map(|p| match p {
-            Piece::Text(t) => t.len(),
+        .map(|piece| match piece {
+            Piece::Text(fixed) => fixed.len(),
             Piece::Slot(_) => 0,
         })
         .sum()
@@ -319,8 +333,8 @@ fn fixed_len(pieces: &[Piece]) -> usize {
 fn matches<'t>(pattern: &[Piece], text: &'t str, values: &mut HashMap<String, &'t str>) -> bool {
     match pattern {
         [] => text.is_empty(),
-        [Piece::Text(t), rest @ ..] => {
-            text.starts_with(t.as_str()) && matches(rest, &text[t.len()..], values)
+        [Piece::Text(fixed), rest @ ..] => {
+            text.starts_with(fixed.as_str()) && matches(rest, &text[fixed.len()..], values)
         }
         [Piece::Slot(name)] => {
             values.insert(name.clone(), text);
@@ -367,19 +381,19 @@ mod tests {
     #[test]
     fn system_languages_match_the_closest_installed_pack() {
         let installed = tags(&["de", "zh-TW", "zh-CN", "pt-BR", "fa", "sr-Latn"]);
-        let m = |wanted: &str| matching(wanted, &installed);
-        assert_eq!(m("de-AT").as_deref(), Some("de"));
-        assert_eq!(m("de_Latn_DE").as_deref(), Some("de"));
-        assert_eq!(m("zh-Hant-HK").as_deref(), Some("zh-TW"));
-        assert_eq!(m("zh_TW").as_deref(), Some("zh-TW"));
-        assert_eq!(m("zh-SG").as_deref(), Some("zh-CN"));
-        assert_eq!(m("zh").as_deref(), Some("zh-CN"));
-        assert_eq!(m("pt-PT").as_deref(), Some("pt-BR"));
-        assert_eq!(m("FA-ir").as_deref(), Some("fa"));
-        assert_eq!(m("sr").as_deref(), Some("sr-Latn"));
-        assert_eq!(m("en-GB").as_deref(), Some("en"));
-        assert_eq!(m("ja-JP"), None);
-        assert_eq!(m(""), None);
+        let best = |wanted: &str| matching(wanted, &installed);
+        assert_eq!(best("de-AT").as_deref(), Some("de"));
+        assert_eq!(best("de_Latn_DE").as_deref(), Some("de"));
+        assert_eq!(best("zh-Hant-HK").as_deref(), Some("zh-TW"));
+        assert_eq!(best("zh_TW").as_deref(), Some("zh-TW"));
+        assert_eq!(best("zh-SG").as_deref(), Some("zh-CN"));
+        assert_eq!(best("zh").as_deref(), Some("zh-CN"));
+        assert_eq!(best("pt-PT").as_deref(), Some("pt-BR"));
+        assert_eq!(best("FA-ir").as_deref(), Some("fa"));
+        assert_eq!(best("sr").as_deref(), Some("sr-Latn"));
+        assert_eq!(best("en-GB").as_deref(), Some("en"));
+        assert_eq!(best("ja-JP"), None);
+        assert_eq!(best(""), None);
         // The pack for the wanted region wins over the language's other packs.
         let both = tags(&["es", "es-MX"]);
         assert_eq!(matching("es-MX", &both).as_deref(), Some("es-MX"));
@@ -399,30 +413,30 @@ mod tests {
             std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../languages/de.json"))
                 .unwrap();
         let pack = crate::core::i18n::pack::parse(&text).unwrap();
-        let c = &pack.catalog;
+        let catalog = &pack.catalog;
         assert_eq!(
-            c.localize("Updated 3 days ago", 0),
+            catalog.localize("Updated 3 days ago", 0),
             "Aktualisiert: vor 3 Tagen"
         );
         assert_eq!(
-            c.localize("Installed 1 minute ago", 0),
+            catalog.localize("Installed 1 minute ago", 0),
             "Installiert: vor 1 Minute"
         );
-        assert_eq!(c.localize("1 hour ago", 0), "vor 1 Stunde");
-        assert_eq!(c.localize("2 hours ago", 0), "vor 2 Stunden");
+        assert_eq!(catalog.localize("1 hour ago", 0), "vor 1 Stunde");
+        assert_eq!(catalog.localize("2 hours ago", 0), "vor 2 Stunden");
         assert_eq!(
-            c.localize("Could not open the link: Stopped", 0),
+            catalog.localize("Could not open the link: Stopped", 0),
             "Der Link konnte nicht geöffnet werden: Gestoppt"
         );
         assert_eq!(
-            c.localize("git: external diagnostic", 0),
+            catalog.localize("git: external diagnostic", 0),
             "git: external diagnostic"
         );
     }
 
     #[test]
     fn messages_are_found_with_their_values() {
-        let c = catalog_of(&[
+        let catalog = catalog_of(&[
             ("Stopped", "已停止"),
             ("Could not open {path}: {error}", "無法開啟 {path}：{error}"),
             ("Install failed: {error}", "安裝失敗：{error}"),
@@ -430,33 +444,36 @@ mod tests {
             ("{days} days ago", "{days} 天前"),
             ("{{literal}} {name}", "{{字面}} {name}"),
         ]);
-        assert_eq!(c.localize("Stopped", 0), "已停止");
-        assert_eq!(c.localize("Unknown text", 0), "Unknown text");
+        assert_eq!(catalog.localize("Stopped", 0), "已停止");
+        assert_eq!(catalog.localize("Unknown text", 0), "Unknown text");
         // A placeholder takes as little as it can: the path stops at the first ": ".
         assert_eq!(
-            c.localize(
+            catalog.localize(
                 "Could not open C:\\a\\c.txt: os error 5: Access is denied.",
                 0
             ),
             "無法開啟 C:\\a\\c.txt：os error 5: Access is denied."
         );
-        assert_eq!(c.localize("Install failed: Stopped", 0), "安裝失敗：已停止");
-        assert_eq!(c.localize("Updated 3 days ago", 0), "3 天前更新");
-        assert_eq!(c.localize("{literal} x", 0), "{字面} x");
         assert_eq!(
-            c.localize("Stopped\nInstall failed: x", 0),
+            catalog.localize("Install failed: Stopped", 0),
+            "安裝失敗：已停止"
+        );
+        assert_eq!(catalog.localize("Updated 3 days ago", 0), "3 天前更新");
+        assert_eq!(catalog.localize("{literal} x", 0), "{字面} x");
+        assert_eq!(
+            catalog.localize("Stopped\nInstall failed: x", 0),
             "已停止\n安裝失敗：x"
         );
     }
 
     #[test]
     fn values_are_isolated_in_a_right_to_left_catalog() {
-        let c = Catalog::new(
+        let catalog = Catalog::new(
             [("Updated {when}".to_owned(), "به‌روز شد {when}".to_owned())],
             true,
         );
         assert_eq!(
-            c.localize("Updated 3 GB", 0),
+            catalog.localize("Updated 3 GB", 0),
             "به‌روز شد \u{2068}3 GB\u{2069}"
         );
     }
@@ -512,7 +529,7 @@ mod tests {
         pieces(text)
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|p| match p {
+            .filter_map(|piece| match piece {
                 Piece::Slot(name) => Some(name),
                 Piece::Text(_) => None,
             })
@@ -526,15 +543,16 @@ mod tests {
                 .unwrap();
         let mut problems = Vec::new();
         for (message, file) in &messages {
-            let p = pieces(message).unwrap();
-            if p.windows(2)
+            let message_pieces = pieces(message).unwrap();
+            if message_pieces
+                .windows(2)
                 .any(|w| matches!(w, [Piece::Slot(_), Piece::Slot(_)]))
             {
                 problems.push(format!(
                     "{file}: two placeholders side by side in {message:?}"
                 ));
             }
-            if matches!(p.as_slice(), [Piece::Slot(_)]) {
+            if matches!(message_pieces.as_slice(), [Piece::Slot(_)]) {
                 problems.push(format!(
                     "{file}: {message:?} is only a placeholder, not a message"
                 ));
@@ -578,13 +596,13 @@ mod tests {
             let bytes = std::fs::read(&path).unwrap();
             let file: crate::core::i18n::pack::PackFile = match serde_json::from_slice(&bytes) {
                 Ok(file) => file,
-                Err(e) => {
-                    problems.push(format!("{name}: {e}"));
+                Err(error) => {
+                    problems.push(format!("{name}: {error}"));
                     continue;
                 }
             };
-            if let Err(e) = crate::core::i18n::pack::parse(&bytes) {
-                problems.push(format!("{name}: {e}"));
+            if let Err(error) = crate::core::i18n::pack::parse(&bytes) {
+                problems.push(format!("{name}: {error}"));
             }
             if name != format!("{}.json", file.tag) {
                 problems.push(format!("{name}: its tag is {:?}", file.tag));

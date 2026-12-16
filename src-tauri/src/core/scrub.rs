@@ -30,25 +30,46 @@ pub(crate) fn scrub(text: &str, private: &[String]) -> String {
 
 pub(crate) const PRIVATE: &str = "<private>";
 
-pub(crate) fn is_separator(c: u8) -> bool {
-    c == b'\\' || c == b'/'
+/// A private name shorter than this many characters is cut only as a whole path segment.
+const SHORT_NAME_CHARS: usize = 3;
+
+/// The capture group of the home-folder pattern that holds the folder's name.
+const HOME_NAME_GROUP: usize = 2;
+
+/// How every 64-bit Steam ID starts.
+const STEAM_ID_START: &[u8] = b"7656119";
+
+/// The number of digits in a 64-bit Steam ID.
+const STEAM_ID_DIGITS: usize = 17;
+
+/// How a Steam ID in its `[U:1:n]` form starts.
+const STEAM3_START: &[u8] = b"[U:1:";
+
+/// The characters of a MAC address written out (`00:1A:2B:3C:4D:5E`).
+const MAC_CHARS: usize = 17;
+
+/// The characters each byte of a written MAC address takes: two hex digits and a separator.
+const MAC_GROUP_CHARS: usize = 3;
+
+pub(crate) fn is_separator(byte: u8) -> bool {
+    byte == b'\\' || byte == b'/'
 }
 
 /// `text` with every `secret` made `<private>`: ASCII letters in any case, any run of
 /// slashes for any other, on word or (for a short name) path-segment boundaries.
 pub(crate) fn replace_secret(text: &str, secret: &str) -> String {
-    let (t, s) = (text.as_bytes(), secret.as_bytes());
-    let short = secret.chars().count() < 3;
+    let (text_bytes, secret_bytes) = (text.as_bytes(), secret.as_bytes());
+    let short = secret.chars().count() < SHORT_NAME_CHARS;
     let mut out = String::with_capacity(text.len());
     let (mut i, mut last) = (0, 0);
-    while i < t.len() {
+    while i < text_bytes.len() {
         // What an earlier, longer secret left is never cut again.
-        if t[i..].starts_with(PRIVATE.as_bytes()) {
+        if text_bytes[i..].starts_with(PRIVATE.as_bytes()) {
             i += PRIVATE.len();
             continue;
         }
-        match secret_end(t, i, s) {
-            Some(end) if on_boundaries(t, i, end, s, short) => {
+        match secret_end(text_bytes, i, secret_bytes) {
+            Some(end) if on_boundaries(text_bytes, i, end, secret_bytes, short) => {
                 out.push_str(&text[last..i]);
                 out.push_str(PRIVATE);
                 i = end;
@@ -61,23 +82,23 @@ pub(crate) fn replace_secret(text: &str, secret: &str) -> String {
     out
 }
 
-/// Where `secret` ends if it starts at `start` in `t`.
-pub(crate) fn secret_end(t: &[u8], start: usize, s: &[u8]) -> Option<usize> {
+/// Where `secret` ends if it starts at `start` in `text`.
+pub(crate) fn secret_end(text: &[u8], start: usize, secret: &[u8]) -> Option<usize> {
     let (mut i, mut j) = (start, 0);
-    while j < s.len() {
-        if is_separator(s[j]) {
-            while j < s.len() && is_separator(s[j]) {
+    while j < secret.len() {
+        if is_separator(secret[j]) {
+            while j < secret.len() && is_separator(secret[j]) {
                 j += 1;
             }
             let from = i;
-            while i < t.len() && is_separator(t[i]) {
+            while i < text.len() && is_separator(text[i]) {
                 i += 1;
             }
             if i == from {
                 return None;
             }
         } else {
-            if i >= t.len() || !t[i].eq_ignore_ascii_case(&s[j]) {
+            if i >= text.len() || !text[i].eq_ignore_ascii_case(&secret[j]) {
                 return None;
             }
             i += 1;
@@ -87,19 +108,27 @@ pub(crate) fn secret_end(t: &[u8], start: usize, s: &[u8]) -> Option<usize> {
     Some(i)
 }
 
-/// Whether a match of `s` at `start..end` stands on its own: not inside a longer word
+/// Whether a match of `secret` at `start..end` stands on its own: not inside a longer word
 /// (`User` in `Users`) and, for a short name, between path separators (`\LQ\`, `/LQ"`).
-pub(crate) fn on_boundaries(t: &[u8], start: usize, end: usize, s: &[u8], short: bool) -> bool {
-    let before = start.checked_sub(1).map(|k| t[k]);
-    let after = t.get(end).copied();
+pub(crate) fn on_boundaries(
+    text: &[u8],
+    start: usize,
+    end: usize,
+    secret: &[u8],
+    short: bool,
+) -> bool {
+    let before = start.checked_sub(1).map(|k| text[k]);
+    let after = text.get(end).copied();
     if short {
         return before.is_some_and(is_separator)
-            && after.is_none_or(|c| {
-                is_separator(c) || matches!(c, b'"' | b'\'' | b'`') || c.is_ascii_whitespace()
+            && after.is_none_or(|next| {
+                is_separator(next)
+                    || matches!(next, b'"' | b'\'' | b'`')
+                    || next.is_ascii_whitespace()
             });
     }
     let word = |c: u8| c.is_ascii_alphanumeric();
-    let (first, last) = (s[0], s[s.len() - 1]);
+    let (first, last) = (secret[0], secret[secret.len() - 1]);
     !(word(first) && before.is_some_and(word)) && !(word(last) && after.is_some_and(word))
 }
 
@@ -118,8 +147,11 @@ pub(crate) fn scrub_home_folders(text: &str) -> String {
     });
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
-    for c in home.captures_iter(text) {
-        let (whole, name) = (c.get(0).unwrap(), c.get(2).unwrap());
+    for captures in home.captures_iter(text) {
+        let (whole, name) = (
+            captures.get(0).unwrap(),
+            captures.get(HOME_NAME_GROUP).unwrap(),
+        );
         // A web link (`https://example.com/home/page`) is not a folder.
         let token_start = text[..whole.start()]
             .rfind(char::is_whitespace)
@@ -154,18 +186,18 @@ pub(crate) fn scrub_home_folders(text: &str) -> String {
 /// `text` with MAC addresses (`00:1A:2B:3C:4D:5E`, `00-1a-...`) and Steam IDs (the
 /// 17-digit `7656119...` form and `[U:1:n]`) made `<private>`.
 pub(crate) fn scrub_identifiers(text: &str) -> String {
-    let b = text.as_bytes();
+    let bytes = text.as_bytes();
     let joined = |c: u8| c.is_ascii_alphanumeric() || c == b':' || c == b'-';
     let mut out = String::with_capacity(text.len());
     let (mut i, mut last) = (0, 0);
-    while i < b.len() {
-        let len = if i > 0 && joined(b[i - 1]) {
+    while i < bytes.len() {
+        let len = if i > 0 && joined(bytes[i - 1]) {
             None
         } else {
-            identifier_at(b, i)
+            identifier_at(bytes, i)
         };
         match len {
-            Some(len) if b.get(i + len).is_none_or(|&c| !joined(c)) => {
+            Some(len) if bytes.get(i + len).is_none_or(|&c| !joined(c)) => {
                 out.push_str(&text[last..i]);
                 out.push_str("<private>");
                 i += len;
@@ -179,25 +211,29 @@ pub(crate) fn scrub_identifiers(text: &str) -> String {
 }
 
 /// The length of a MAC address or Steam ID starting at `i`, if one does.
-pub(crate) fn identifier_at(b: &[u8], i: usize) -> Option<usize> {
-    let rest = &b[i..];
-    if rest.starts_with(b"7656119") {
+pub(crate) fn identifier_at(bytes: &[u8], i: usize) -> Option<usize> {
+    let rest = &bytes[i..];
+    if rest.starts_with(STEAM_ID_START) {
         let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-        return (digits == 17).then_some(17);
+        return (digits == STEAM_ID_DIGITS).then_some(STEAM_ID_DIGITS);
     }
-    if rest.starts_with(b"[U:1:") {
-        let digits = rest[5..].iter().take_while(|c| c.is_ascii_digit()).count();
-        return (digits > 0 && rest.get(5 + digits) == Some(&b']')).then_some(6 + digits);
+    if rest.starts_with(STEAM3_START) {
+        let digits = rest[STEAM3_START.len()..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        let close = STEAM3_START.len() + digits;
+        return (digits > 0 && rest.get(close) == Some(&b']')).then_some(close + 1);
     }
-    let mac = rest.get(..17)?;
-    let sep = mac[2];
+    let mac = rest.get(..MAC_CHARS)?;
+    let sep = mac[MAC_GROUP_CHARS - 1];
     let ok = (sep == b':' || sep == b'-')
-        && mac.iter().enumerate().all(|(k, &c)| {
-            if k % 3 == 2 {
-                c == sep
+        && mac.iter().enumerate().all(|(position, &byte)| {
+            if position % MAC_GROUP_CHARS == MAC_GROUP_CHARS - 1 {
+                byte == sep
             } else {
-                c.is_ascii_hexdigit()
+                byte.is_ascii_hexdigit()
             }
         });
-    ok.then_some(17)
+    ok.then_some(MAC_CHARS)
 }

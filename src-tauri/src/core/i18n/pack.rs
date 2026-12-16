@@ -37,6 +37,14 @@ const FORMAT: &str = "romevi-language";
 const VERSION: u32 = 1;
 /// The largest pack read: the shipped ones are about 300 KB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// The longest language tag a pack may have, in bytes.
+const MAX_TAG_LEN: usize = 35;
+/// How many letters a tag's language has (`de`, `fil`).
+const LANGUAGE_LETTERS: std::ops::RangeInclusive<usize> = 2..=3;
+/// How many letters or digits each of a tag's other subtags has (`BR`, `Latn`, `419`).
+const SUBTAG_CHARS: std::ops::RangeInclusive<usize> = 2..=8;
+/// The longest name a pack may give its language, in characters.
+const MAX_NAME_CHARS: usize = 64;
 
 /// A pack file as written.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,11 +92,14 @@ pub struct Info {
 fn valid_tag(tag: &str) -> bool {
     let mut parts = tag.split('-');
     let language = parts.next().unwrap_or_default();
-    tag.len() <= 35
-        && (2..=3).contains(&language.len())
+    tag.len() <= MAX_TAG_LEN
+        && LANGUAGE_LETTERS.contains(&language.len())
         && language.bytes().all(|b| b.is_ascii_alphabetic())
         && !language.eq_ignore_ascii_case(crate::core::i18n::ENGLISH)
-        && parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+        && parts.all(|subtag| {
+            SUBTAG_CHARS.contains(&subtag.len())
+                && subtag.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
 }
 
 /// Counts the messages in a window tree: each string, and each plural object (`other` set).
@@ -131,7 +142,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Pack, String> {
         ));
     }
     let name = file.name.trim();
-    if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+    if name.is_empty()
+        || name.chars().count() > MAX_NAME_CHARS
+        || name.chars().any(char::is_control)
+    {
         return Err(msg_str!("The language file needs a name of 1 to 64 characters.").into());
     }
     let window = match file.window {
@@ -240,12 +254,12 @@ pub(crate) fn list() -> Vec<Info> {
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .values()
-        .map(|p| Info {
-            tag: p.tag.clone(),
-            name: p.name.clone(),
-            rtl: p.rtl,
-            window_count: p.window_count,
-            launcher_count: p.launcher_count,
+        .map(|pack| Info {
+            tag: pack.tag.clone(),
+            name: pack.name.clone(),
+            rtl: pack.rtl,
+            window_count: pack.window_count,
+            launcher_count: pack.launcher_count,
             launcher_total: total,
         })
         .collect();
@@ -291,7 +305,7 @@ fn remove_from(tag: &str, dir: &Path) -> Result<(), String> {
     let file = dir.join(format!("{}.json", pack.tag));
     match std::fs::remove_file(&file) {
         Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(msg!("Could not remove the language: {error}")),
     }
     INSTALLED
@@ -322,18 +336,18 @@ mod tests {
             "Install failed: {error}": "Installatie mislukt",
             "Stopped": "   "
         }));
-        let p = parse(&bytes).unwrap();
-        assert_eq!(p.window_count, 2);
+        let parsed = parse(&bytes).unwrap();
+        assert_eq!(parsed.window_count, 2);
         assert_eq!(
-            p.catalog.localize("Updated 3 days ago", 0),
+            parsed.catalog.localize("Updated 3 days ago", 0),
             "Bijgewerkt 3 days ago"
         );
         // A dropped placeholder or an empty translation is English, not wrong.
         assert_eq!(
-            p.catalog.localize("Install failed: disk full", 0),
+            parsed.catalog.localize("Install failed: disk full", 0),
             "Install failed: disk full"
         );
-        assert_eq!(p.catalog.localize("Stopped", 0), "Stopped");
+        assert_eq!(parsed.catalog.localize("Stopped", 0), "Stopped");
     }
 
     #[test]
@@ -364,8 +378,10 @@ mod tests {
     #[test]
     fn the_template_has_every_launcher_message_in_english() {
         let english: Vec<String> = serde_json::from_str(ENGLISH_MESSAGES).unwrap();
+        /// Fewer messages than this means the build's scan missed the code.
+        const FEWEST_MESSAGES: usize = 100;
         assert!(
-            english.len() > 100,
+            english.len() > FEWEST_MESSAGES,
             "the build found {} messages",
             english.len()
         );
