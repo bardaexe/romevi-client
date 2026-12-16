@@ -222,7 +222,7 @@ impl Fetch for Http {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(60))
-            .user_agent(crate::brand::USER_AGENT)
+            .user_agent(crate::core::brand::USER_AGENT)
             .build();
         let response = agent.get(url).call().map_err(|error| match error {
             ureq::Error::Status(status, _) => format!("HTTP {status}"),

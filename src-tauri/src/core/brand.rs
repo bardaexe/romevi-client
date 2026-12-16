@@ -45,18 +45,18 @@ pub const FEED_BASE: &str = "http://127.0.0.1:46060/";
 #[allow(dead_code)] // The channel library, in the channels step.
 pub const FEED_KEY: &str = "MCowBQYDK2VwAyEAIQ7ffirsotTNCBfcPLDPr9ijBh+AozWFFEI1FX5S1HM=";
 
-/// The feeds' address and key. The address can be pointed elsewhere with `ROMEVI_FEED_BASE`
-/// (a test host); the key only in a debug build (`ROMEVI_FEED_KEY`), so a release launcher
-/// trusts nothing but the key built into it.
+/// The feeds' address and key (for romevi/feed.rs `Config::new`). The address can be pointed
+/// elsewhere with `ROMEVI_FEED_BASE` (a test host); the key only in a debug build
+/// (`ROMEVI_FEED_KEY`), so a release launcher trusts nothing but the key built into it.
 #[allow(dead_code)] // The channel library, in the channels step.
-pub fn feed_config() -> Result<crate::romevi::feed::Config, String> {
+pub fn feed_source() -> (String, String) {
     let base = std::env::var("ROMEVI_FEED_BASE").unwrap_or_else(|_| FEED_BASE.to_owned());
     let key = if cfg!(debug_assertions) {
         std::env::var("ROMEVI_FEED_KEY").unwrap_or_else(|_| FEED_KEY.to_owned())
     } else {
         FEED_KEY.to_owned()
     };
-    crate::romevi::feed::Config::new(&base, &key)
+    (base, key)
 }
 
 /// The ROME VI portal: accounts, the server list, licenses. `ROMEVI_PORTAL_URL` overrides it

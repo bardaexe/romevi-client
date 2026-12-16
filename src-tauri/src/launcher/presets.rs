@@ -5,7 +5,7 @@
 //! read from a project's PowerShell launch scripts (scripts/play*.ps1).
 
 use super::{project_key, repo_dir, LaunchPreset, Project, ProjectLaunch};
-use crate::i18n::localize;
+use crate::core::i18n::localize;
 use crate::script_preset;
 use serde::Serialize;
 use std::fs::File;

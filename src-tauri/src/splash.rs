@@ -200,7 +200,7 @@ fn open(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     SHOWN.lock().unwrap().closing = false;
     let url = format!("http://{SCHEME}.localhost/").parse().ok()?;
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(url))
-        .title(crate::brand::NAME)
+        .title(crate::core::brand::NAME)
         .decorations(false)
         .transparent(true)
         .shadow(false)

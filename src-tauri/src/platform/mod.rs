@@ -234,7 +234,7 @@ fn discord_ipc_dirs(env: impl Fn(&'static str) -> Option<std::ffi::OsString>) ->
 
 /// Whether a spawned program gets a console window. Windows: never (a
 /// detached console would flash); elsewhere a console is not a thing.
-pub(crate) fn configure_background_command(c: &mut Command) {
+pub(crate) fn hide_window(c: &mut Command) {
     #[cfg(windows)]
     windows::hide_window(c);
     #[cfg(not(windows))]

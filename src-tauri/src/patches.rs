@@ -112,7 +112,7 @@ pub(crate) fn rotate(folder: &Path, slug: &str, keep: usize) -> Result<usize, St
 fn git(repo: &Path, args: &[&str]) -> Result<Output, String> {
     let mut command = crate::tools::git();
     command.args(args).current_dir(repo);
-    crate::launcher::hide_window(&mut command);
+    crate::platform::hide_window(&mut command);
     command
         .output()
         .map_err(|error| format!("could not run git {}: {error}", args.join(" ")))

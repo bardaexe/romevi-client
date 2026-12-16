@@ -57,14 +57,14 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build()
 }
 
 /// A GET to the portal's API, with the account's token when signed in. A token the portal no
 /// longer takes is dropped for this request, so the public channels still read.
 fn portal_get(path: &str) -> Result<ureq::Response, String> {
-    let url = format!("{}{path}", crate::brand::portal_url());
+    let url = format!("{}{path}", crate::core::brand::portal_url());
     let token = super::account::token();
     let mut request = agent().get(&url);
     if let Some(token) = &token {

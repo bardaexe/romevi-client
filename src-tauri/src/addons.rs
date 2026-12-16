@@ -265,7 +265,7 @@ pub fn with_args(current: &str, args: &[String], on: bool) -> String {
 }
 
 fn git_output(mut c: Command) -> Result<String, String> {
-    crate::launcher::hide_window(&mut c);
+    crate::platform::hide_window(&mut c);
     let output = c
         .output()
         .map_err(|error| format!("could not run git: {error}"))?;

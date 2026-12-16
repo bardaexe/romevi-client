@@ -50,7 +50,7 @@ pub(crate) struct Report {
 fn first_line(program: &str, args: &[&str]) -> Option<String> {
     let mut c = Command::new(program);
     c.args(args).stdin(Stdio::null()).stderr(Stdio::null());
-    crate::platform::configure_background_command(&mut c);
+    crate::platform::hide_window(&mut c);
     let out = c.output().ok().filter(|o| o.status.success())?;
     String::from_utf8_lossy(&out.stdout)
         .lines()
@@ -62,7 +62,7 @@ fn first_line(program: &str, args: &[&str]) -> Option<String> {
 fn output_of(program: &str, args: &[&str]) -> Option<String> {
     let mut c = Command::new(program);
     c.args(args).stdin(Stdio::null()).stderr(Stdio::null());
-    crate::platform::configure_background_command(&mut c);
+    crate::platform::hide_window(&mut c);
     let out = c.output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }

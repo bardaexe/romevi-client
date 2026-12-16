@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::notify::Ctx;
+use crate::core::notify::Ctx;
 use serde::Deserialize;
 use std::fs;
 use std::io::Read;
@@ -15,7 +15,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::brand::RELEASE_ASSET as ASSET;
+use crate::core::brand::RELEASE_ASSET as ASSET;
 
 /// The portal's Downloads page, where every system's launcher is published (Linux updates there).
 pub const RELEASES: &str = "https://portal.romevi.net/downloads";
@@ -175,7 +175,7 @@ impl Updater {
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(30))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build()
 }
 
@@ -193,7 +193,7 @@ fn version(tag: &str) -> Option<[u32; 3]> {
 }
 
 fn check_release() -> Result<State, String> {
-    let url = format!("{}/api/v1/downloads", crate::brand::portal_url());
+    let url = format!("{}/api/v1/downloads", crate::core::brand::portal_url());
     let bytes = match get(&url)? {
         Fetched::Bytes(bytes) => bytes,
         Fetched::Limited(until) => return Ok(State::Limited(until)),
@@ -309,7 +309,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
     let digest = release.sha256.as_str();
-    let portal = crate::brand::portal_url();
+    let portal = crate::core::brand::portal_url();
     // A short-lived link to the file in storage (or, on a development portal, a path on it).
     let link = match get(&format!("{portal}/api/v1/downloads/{}", release.id))? {
         Fetched::Bytes(bytes) => {
@@ -350,7 +350,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
             msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
-    let folder = crate::default_workspace()
+    let folder = crate::core::dirs::default_workspace()
         .join("updates")
         .join(&release.tag_name);
     fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
@@ -682,7 +682,10 @@ fn matches_asset(bytes: &[u8], size: u64, sha256: &str) -> bool {
 #[cfg(test)]
 #[test]
 fn release_links_follow_the_brand() {
-    assert_eq!(RELEASES, format!("{}/downloads", crate::brand::PORTAL_URL));
+    assert_eq!(
+        RELEASES,
+        format!("{}/downloads", crate::core::brand::PORTAL_URL)
+    );
 }
 
 #[cfg(test)]

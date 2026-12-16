@@ -155,7 +155,7 @@ const LIST_FOLDER: &str = "LeonidaMP";
 
 /// The list's path: `%APPDATA%\LeonidaMP\vicemods.json`, where Vice Mods VI reads it.
 pub(crate) fn list_path() -> PathBuf {
-    crate::brand::roaming_base()
+    crate::core::brand::roaming_base()
         .join(LIST_FOLDER)
         .join("vicemods.json")
 }

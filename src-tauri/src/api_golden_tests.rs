@@ -165,7 +165,7 @@ fn snapshot_keys_are_unchanged() {
     let Some(root) = in_own_process("api_golden_tests::snapshot_keys_are_unchanged") else {
         return;
     };
-    crate::launcher::set_workspace_for_tests(&root.join("workspace"));
+    crate::core::dirs::set_workspace_for_tests(&root.join("workspace"));
     let full: Saved = serde_json::from_str(&golden("settings-full.json")).unwrap();
     let keys = serde_json::json!({
         "default": snapshot_keys(Saved::default()),

@@ -78,7 +78,7 @@ impl Friends {
 fn url(path: &str) -> String {
     format!(
         "{}/api/v1/launcher/friends{path}",
-        crate::brand::portal_url()
+        crate::core::brand::portal_url()
     )
 }
 
@@ -136,7 +136,7 @@ pub fn list() -> Result<Option<Friends>, String> {
     {
         Ok(response) => response
             .into_json::<Friends>()
-            .map(|f| Some(f.absolute(&crate::brand::portal_url())))
+            .map(|f| Some(f.absolute(&crate::core::brand::portal_url())))
             .map_err(|_| msg_str!("Your friends could not be loaded.").into()),
         Err(ureq::Error::Status(401, _)) => {
             account::forget();

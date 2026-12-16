@@ -33,7 +33,10 @@ const AGGREGATE_LIMIT: u64 = 8_000_000;
 
 /// The published aggregate, from the portal.
 fn aggregate_url() -> String {
-    format!("{}/api/v1/bench/aggregate", crate::brand::portal_url())
+    format!(
+        "{}/api/v1/bench/aggregate",
+        crate::core::brand::portal_url()
+    )
 }
 
 // --- The payload ------------------------------------------------------------------
@@ -859,7 +862,10 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
         msg_str!("Sign in to your ROME VI account to share sessions.").to_string()
     })?;
     let response = crate::romevi::account::agent()
-        .post(&format!("{}/api/v1/bench", crate::brand::portal_url()))
+        .post(&format!(
+            "{}/api/v1/bench",
+            crate::core::brand::portal_url()
+        ))
         .set("Authorization", &format!("Bearer {token}"))
         .set("Content-Type", "application/json")
         .send_string(payload);
@@ -1539,7 +1545,7 @@ enum Fetched {
 fn fetch(etag: Option<&str>) -> Fetched {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build();
     let mut request = agent.get(&aggregate_url());
     if let Some(token) = crate::romevi::account::token() {

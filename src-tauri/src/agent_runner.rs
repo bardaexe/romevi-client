@@ -12,7 +12,7 @@
 //! threads. The agent's output is parsed into a few kinds of events, the newest [`KEEP`] kept in
 //! memory, and the whole stream is kept, scrubbed, in `logs/agent-runs/<slug>-<stamp>.jsonl`.
 
-use crate::notify::Ctx;
+use crate::core::notify::Ctx;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};

@@ -166,7 +166,7 @@ impl Places {
         Places {
             home,
             path: crate::platform::with_tool_dirs(std::env::var_os("PATH")),
-            compat: crate::launcher::workspace().join("proton"),
+            compat: crate::core::dirs::workspace().join("proton"),
             protons,
         }
     }

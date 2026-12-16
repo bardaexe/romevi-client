@@ -82,8 +82,8 @@ impl Wanted {
         let (kind, value) = id.split_once(':')?;
         match kind {
             "commit" if is_sha(value) => Some(Wanted::Commit(value.to_ascii_lowercase())),
-            "tag" if crate::launcher::valid_branch(value) => Some(Wanted::Tag(value.to_owned())),
-            "release" if crate::launcher::valid_branch(value) => {
+            "tag" if crate::core::text::valid_branch(value) => Some(Wanted::Tag(value.to_owned())),
+            "release" if crate::core::text::valid_branch(value) => {
                 Some(Wanted::Release(value.to_owned()))
             }
             _ => None,
@@ -195,7 +195,7 @@ fn api(url: &str) -> Result<Vec<u8>, String> {
 /// `git ls-remote` of the branch's head and the tags, for a project on another host.
 fn ls_remote(source: &Source) -> Result<String, String> {
     let head = match &source.branch {
-        Some(b) if crate::launcher::valid_branch(b) => format!("refs/heads/{b}"),
+        Some(b) if crate::core::text::valid_branch(b) => format!("refs/heads/{b}"),
         _ => "HEAD".to_owned(),
     };
     let mut c = crate::tools::git();
@@ -204,7 +204,7 @@ fn ls_remote(source: &Source) -> Result<String, String> {
         .arg(head)
         .arg("refs/tags/*")
         .env("GIT_TERMINAL_PROMPT", "0");
-    crate::launcher::hide_window(&mut c);
+    crate::platform::hide_window(&mut c);
     let out = c.output().map_err(|_| "error".to_owned())?;
     if !out.status.success() {
         return Err("unavailable".into());
@@ -233,7 +233,7 @@ fn parse_ls_remote(text: &str, branch: Option<&str>) -> Vec<Version> {
                 Some(tag) => (tag, true),
                 None => (tag, false),
             };
-            if !crate::launcher::valid_branch(tag) {
+            if !crate::core::text::valid_branch(tag) {
                 continue;
             }
             match tags.iter_mut().find(|(name, _)| name == tag) {
@@ -308,7 +308,7 @@ fn parse_commits(commits: &[u8], tags: &[u8]) -> Result<Vec<Version>, String> {
         .filter_map(|tag| {
             let name = tag["name"].as_str()?.trim();
             let sha = tag["commit"]["sha"].as_str()?;
-            (crate::launcher::valid_branch(name) && is_sha(sha))
+            (crate::core::text::valid_branch(name) && is_sha(sha))
                 .then(|| (name.to_owned(), sha.to_ascii_lowercase()))
         })
         .collect();
@@ -372,7 +372,7 @@ fn parse_releases(body: &[u8], pc: &crate::release::Pc) -> Result<Vec<Version>, 
         .filter_map(|r| {
             let release = crate::release::parse(&serde_json::to_vec(r).ok()?).ok()?;
             crate::release::choose(&release.assets, pc)?;
-            if !crate::launcher::valid_branch(&release.tag) {
+            if !crate::core::text::valid_branch(&release.tag) {
                 return None;
             }
             let name = r["name"].as_str().unwrap_or("").trim();

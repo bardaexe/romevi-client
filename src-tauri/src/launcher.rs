@@ -9,9 +9,15 @@
 //!
 //! No game files are included or downloaded: the player supplies their own.
 
-use crate::notify::Ctx;
+use crate::core::dirs::{
+    cache_root, default_workspace, project_cache, project_data, project_state, repo_dir,
+    set_cache_dir, set_install_dir, set_saves_dir, shared_saves, target_dir, workspace,
+};
+use crate::core::notify::Ctx;
+use crate::core::text::{project_key, slug, split_args, valid_branch};
+use crate::platform::hide_window;
 use crate::{
-    brand, build_activity, build_zip, diagnose, fullscreen, job_log, own_launcher, patches,
+    build_activity, build_zip, core::brand, diagnose, fullscreen, job_log, own_launcher, patches,
     previous, release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
@@ -1042,33 +1048,6 @@ const WARM_FILES: &[&str] = &[
     "amd_fidelityfx_upscaler_xbox.dll",
 ];
 
-/// Launch arguments as the player typed them: split at spaces, "double quotes" keeping one together.
-fn split_args(s: &str) -> Vec<String> {
-    let (mut out, mut cur, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
-    for ch in s.chars() {
-        match ch {
-            '"' => {
-                quoted = !quoted;
-                any = true;
-            }
-            c if c.is_whitespace() && !quoted => {
-                if any {
-                    out.push(std::mem::take(&mut cur));
-                    any = false;
-                }
-            }
-            c => {
-                cur.push(c);
-                any = true;
-            }
-        }
-    }
-    if any {
-        out.push(cur);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::split_args;
@@ -1442,21 +1421,6 @@ pub(crate) enum Kind {
     ShaderHeap,
 }
 
-/// Whether `name` is a branch a player may build: letters, digits and `._/-`, in git's
-/// rules for branch names (no `..`, no empty parts, no leading `-`), checked before git sees it.
-pub(crate) fn valid_branch(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 200
-        && !name.starts_with(['-', '/'])
-        && !name.ends_with(['/', '.'])
-        && !name.ends_with(".lock")
-        && !name.contains("..")
-        && !name.contains("//")
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
-}
-
 /// Adds `repo` to a list of projects (the favourites) or takes it off; adding twice keeps one.
 fn mark(list: &mut Vec<String>, repo: &str, on: bool) {
     let key = project_key(repo);
@@ -1489,26 +1453,6 @@ fn a_mark_is_kept_once_whatever_the_case_of_its_repo() {
         !json.contains("favorites") && !json.contains("watched"),
         "{json}"
     );
-}
-
-fn project_key(repo: &str) -> String {
-    if repo.contains("://") {
-        repo.to_owned()
-    } else {
-        repo.to_ascii_lowercase()
-    }
-}
-
-pub(crate) fn slug(repo: &str) -> String {
-    if repo.contains("://") {
-        let hash = ring::digest::digest(&ring::digest::SHA256, repo.as_bytes());
-        let hex: String = hash.as_ref()[..16]
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        return format!("git-{hex}");
-    }
-    repo.replace('/', "_")
 }
 
 /// A build's id for Vice Mods VI (vicemods.json and its links): the project's folder name in
@@ -1565,12 +1509,6 @@ fn project_installed(repo: &str) -> bool {
             .is_none_or(|exe| target_dir(repo).join(exe).is_file()),
         None => built_exe(repo).is_file(),
     }
-}
-fn repo_dir(repo: &str) -> PathBuf {
-    workspace().join("repos").join(slug(repo))
-}
-fn target_dir(repo: &str) -> PathBuf {
-    workspace().join("target").join(slug(repo))
 }
 
 /// Puts what the build scripts of a build made here left in the source's own `target` folder
@@ -2406,56 +2344,6 @@ fn search_drives() -> Result<String, String> {
     }
 }
 
-/// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\romevi` unless moved.
-pub(crate) fn workspace() -> PathBuf {
-    INSTALL_DIR
-        .lock()
-        .unwrap()
-        .clone()
-        .unwrap_or_else(default_workspace)
-}
-
-/// `%LOCALAPPDATA%\romevi`: where projects go unless the player chose
-/// another folder (Settings: Install folder).
-pub(crate) fn default_workspace() -> PathBuf {
-    brand::local_base().join(brand::FOLDER)
-}
-
-/// The install folder the player chose, if any.
-static INSTALL_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-fn set_install_dir(dir: &str) {
-    let d = dir.trim();
-    *INSTALL_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
-}
-
-/// Points the workspace at `dir`, for tests outside this module that run in a process of their
-/// own (api_golden_tests.rs).
-#[cfg(test)]
-pub(crate) fn set_workspace_for_tests(dir: &Path) {
-    set_install_dir(dir.to_str().unwrap());
-}
-
-/// The shader cache folder the player chose, if any (Settings: Shader cache folder).
-static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
-/// The shared saves folder the player chose, if any (Settings: Saves folder).
-static SAVES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
-/// The save folders of builds found on this PC (found_programs), by project key: the `data`
-/// folder beside the program, where the build and its own launcher keep its saves. Kept in step
-/// with the list by `use_found_programs`.
-static FOUND_DATA: Mutex<std::collections::BTreeMap<String, PathBuf>> =
-    Mutex::new(std::collections::BTreeMap::new());
-
-fn set_cache_dir(dir: &str) {
-    let d = dir.trim();
-    *CACHE_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
-}
-
-fn set_saves_dir(dir: &str) {
-    let d = dir.trim();
-    *SAVES_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
-}
-
 /// Where every build's shader and pipeline cache lives: the chosen folder, else
 /// `<workspace>\cache`. Each build has its own folder inside ([`project_cache`]).
 /// A folder the player chose that is on a drive that is not connected now (an unplugged
@@ -2529,19 +2417,6 @@ fn drive_labels_name_the_drive() {
     assert_eq!(drive_label(Path::new("/home/me/VIL")), "/home/me/VIL");
 }
 
-fn cache_root() -> PathBuf {
-    CACHE_DIR
-        .lock()
-        .unwrap()
-        .clone()
-        .unwrap_or_else(|| workspace().join("cache"))
-}
-
-/// The build's shader cache (`VICTORY_CACHE_DIR`).
-fn project_cache(repo: &str) -> PathBuf {
-    cache_root().join(slug(repo))
-}
-
 /// The cache folder a run of `repo` gets: [`project_cache`], unless that is inside the game
 /// folder (a workspace placed in it), which builds refuse to keep the game files untouched (#244);
 /// then the default workspace's cache, else one in the system's temporary folder.
@@ -2554,26 +2429,6 @@ fn run_cache(repo: &str, game_dir: &Path) -> PathBuf {
             std::env::temp_dir().join("romevi-cache").join(slug(repo)),
         ],
     )
-}
-
-/// The shared saves folder, when the player chose one.
-fn shared_saves() -> Option<PathBuf> {
-    SAVES_DIR.lock().unwrap().clone()
-}
-
-/// The folder a build plays from (`VICTORY_DATA_DIR` / `LARP_DATA_DIR`, its save profiles): the
-/// shared saves folder when one is set; for a build found on this PC, the `data` folder beside
-/// its program, so Continue plays the save it already has; else `<workspace>\data\<build>`.
-fn project_data(repo: &str) -> PathBuf {
-    shared_saves()
-        .or_else(|| FOUND_DATA.lock().unwrap().get(&project_key(repo)).cloned())
-        .unwrap_or_else(|| project_state(repo))
-}
-
-/// The launcher's own notes on a build (`last-run.txt`): always `<workspace>\data\<build>`,
-/// so builds that share a saves folder still keep their own.
-fn project_state(repo: &str) -> PathBuf {
-    workspace().join("data").join(slug(repo))
 }
 
 /// The parts of an install folder that belong to projects.
@@ -2652,47 +2507,6 @@ fn legacy_workspace() -> Option<PathBuf> {
         .iter()
         .map(|name| base.join(name))
         .find(|dir| has_projects(dir))
-}
-
-/// Words kept out of the source as text: the game's name in the ways other
-/// sites write it, to replace or skip (`clean_text`, `names_the_game`), and
-/// PortWatch's field name for scores. Each byte is XORed with 0x5A.
-const NAMES: &[&[u8]] = &[
-    &[
-        29, 40, 59, 52, 62, 122, 14, 50, 63, 60, 46, 122, 27, 47, 46, 53, 122, 12, 19,
-    ],
-    &[
-        29, 40, 59, 52, 62, 122, 14, 50, 63, 60, 46, 122, 27, 47, 46, 53, 122, 108,
-    ],
-    &[29, 14, 27, 122, 12, 19],
-    &[29, 14, 27, 122, 108],
-    &[29, 14, 27, 108],
-    &[29, 14, 27, 12, 19],
-    &[61, 46, 59, 108],
-    &[61, 46, 59, 122, 108],
-];
-
-fn hidden(words: &[&[u8]]) -> Vec<String> {
-    words
-        .iter()
-        .map(|w| w.iter().map(|b| (b ^ 0x5A) as char).collect())
-        .collect()
-}
-
-/// Text from other sites without the game's name: "the game" in its place.
-pub(crate) fn clean_text(s: &str) -> String {
-    let mut out = s.to_string();
-    for pat in hidden(NAMES) {
-        let pat = pat.as_str();
-        for (from, to) in [
-            (format!("{pat}'s"), "the game's".to_string()),
-            (pat.to_string(), "the game".to_string()),
-        ] {
-            out = out.replace(&from, &to);
-        }
-    }
-    out.replace(" PC port of the game", " PC port")
-        .replace("the game PC", "the game on PC")
 }
 
 /// A repo link the player pasted: the project id, and the branch the link pointed at.
@@ -3040,11 +2854,6 @@ fn channel_project(channel: crate::romevi::feed::Channel, line: String) -> Proje
     }
 }
 
-/// Runs a spawned program without a console window opening (Windows).
-pub(crate) fn hide_window(c: &mut Command) {
-    crate::platform::configure_background_command(c);
-}
-
 impl App {
     fn import_build_zip(&mut self, ctx: &Ctx, input: PathBuf) {
         if self.builds.running() > 0 {
@@ -3225,7 +3034,7 @@ impl App {
             saved.render_scale = 0.5;
         }
         let mut app = App::without_background(ctx.clone(), saved);
-        crate::language_pack::load_all();
+        crate::core::i18n::pack::load_all();
         app.apply_language();
         if !app.saved.defaults_set {
             app.saved.defaults_set = true;
@@ -3239,11 +3048,13 @@ impl App {
                 app.saved.install_dir = old.display().to_string();
             }
         }
-        set_install_dir(&app.saved.install_dir);
-        set_cache_dir(&app.saved.cache_dir);
+        crate::core::dirs::apply(&crate::core::dirs::Folders {
+            install: &app.saved.install_dir,
+            cache: &app.saved.cache_dir,
+            saves: &app.saved.saves_dir,
+        });
         // Folders an uninstall moved aside before the launcher closed are deleted now.
         empty_trash_in_background();
-        set_saves_dir(&app.saved.saves_dir);
         app.updater.check(&ctx);
         app.refresh_projects(&ctx);
         let (system, system_ctx) = (app.system.clone(), ctx.clone());
@@ -3369,7 +3180,7 @@ impl App {
                 }
             }
         }
-        *FOUND_DATA.lock().unwrap() = data;
+        crate::core::dirs::set_found_data(data);
     }
 
     fn kept_missing(&self, list: &[Project]) -> Vec<Project> {
@@ -7477,7 +7288,7 @@ fn ensure_replacements(
         let response = ureq::AgentBuilder::new()
             .timeout_connect(std::time::Duration::from_secs(30))
             .timeout_read(std::time::Duration::from_secs(120))
-            .user_agent(crate::brand::USER_AGENT)
+            .user_agent(crate::core::brand::USER_AGENT)
             .build()
             .get(&url)
             .call()

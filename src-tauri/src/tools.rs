@@ -117,7 +117,7 @@ fn answers(program: &Path) -> bool {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    platform::configure_background_command(&mut c);
+    platform::hide_window(&mut c);
     c.status().map(|s| s.success()).unwrap_or(false)
 }
 

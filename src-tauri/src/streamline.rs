@@ -22,7 +22,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::notify::Ctx;
+use crate::core::notify::Ctx;
 
 pub(crate) const URL: &str = "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip";
 const ZIP_SIZE: u64 = 276_016_170;
@@ -177,7 +177,7 @@ fn signed_by_nvidia(path: &Path) -> Result<(), String> {
         ])
         .env("VL_SIGNED_FILE", path)
         .stdin(std::process::Stdio::null());
-    crate::launcher::hide_window(&mut command);
+    crate::platform::hide_window(&mut command);
     let output = command
         .output()
         .map_err(|error| msg!("{name}: could not run the signature check ({error})"))?;

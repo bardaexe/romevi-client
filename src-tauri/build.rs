@@ -6,7 +6,7 @@ use std::process::Command;
 
 // Shared with the launcher: the scan for its English messages.
 #[allow(dead_code)]
-#[path = "src/i18n_scan.rs"]
+#[path = "src/core/i18n/scan.rs"]
 mod i18n_scan;
 
 fn main() {
@@ -22,7 +22,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// Writes the launcher's English messages (i18n_scan.rs) to `OUT_DIR/english-messages.json`,
+/// Writes the launcher's English messages (core/i18n/scan.rs) to `OUT_DIR/english-messages.json`,
 /// for a language pack's template (language_pack.rs). A message the scan can't read stops the
 /// build: the tests would refuse it anyway.
 fn english_messages() {

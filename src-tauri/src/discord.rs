@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::brand;
+use crate::core::brand;
 
 /// Discord's frame kinds.
 const HANDSHAKE: u32 = 0;
@@ -381,7 +381,7 @@ fn wanted(doing: &Doing) -> Option<(String, Value)> {
 /// The activity Discord shows for `doing`, in the window's language. `platform`: it goes to
 /// ROME VI's own application, whose pictures it may name.
 fn activity(doing: &Doing, platform: bool) -> Value {
-    use crate::i18n::localize;
+    use crate::core::i18n::localize;
     let mut activity = match doing {
         Doing::Launcher => json!({ "details": cut(&localize(msg_str!("In the launcher"))) }),
         Doing::Playing { name, since } => {
@@ -405,7 +405,7 @@ fn activity(doing: &Doing, platform: bool) -> Value {
 
 /// On a server: its own presence where it set one, ROME VI's for the rest.
 fn server_activity(server: &OnServer, platform: bool) -> Value {
-    use crate::i18n::localize;
+    use crate::core::i18n::localize;
     let custom = server.custom.clone().unwrap_or_default();
     let details = custom.details.unwrap_or_else(|| server.name.clone());
     let state = custom

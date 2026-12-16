@@ -526,7 +526,7 @@ fn out(json: bool, mut data: Value, lines: Vec<String>, private: &[String]) {
 
 fn new_app() -> App {
     App::new(
-        crate::notify::Ctx::new(|| {}),
+        crate::core::notify::Ctx::new(|| {}),
         crate::settings_store::load(),
     )
 }
@@ -778,8 +778,8 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
         }
         Cmd::Logs { repo, tail } => {
             let lines = crate::job_log::read_tail(
-                &crate::launcher::workspace(),
-                &crate::launcher::slug(&repo),
+                &crate::core::dirs::workspace(),
+                &crate::core::text::slug(&repo),
                 tail.unwrap_or(usize::MAX),
             );
             match lines {

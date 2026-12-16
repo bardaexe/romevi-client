@@ -333,7 +333,7 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(60))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build()
 }
 

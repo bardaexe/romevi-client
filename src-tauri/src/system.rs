@@ -594,7 +594,7 @@ $drivers = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomo
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-        crate::hide_window(&mut c);
+        crate::platform::hide_window(&mut c);
         let mut child = c.spawn().ok()?;
         let mut stdout = child.stdout.take()?;
         let reader = std::thread::spawn(move || {

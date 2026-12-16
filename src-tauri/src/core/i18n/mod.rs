@@ -24,8 +24,8 @@
 //! tests check the messages themselves; packs may be partial. docs/I18N.md says
 //! how to add a message or make a language.
 
-use crate::i18n_scan::{pieces, Piece};
-use crate::language_pack::Pack;
+use crate::core::i18n::pack::Pack;
+use crate::core::i18n::scan::{pieces, Piece};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -44,6 +44,9 @@ macro_rules! msg_str {
     };
 }
 
+pub(crate) mod pack;
+pub(crate) mod scan;
+
 /// The tag of English, the built-in language.
 pub const ENGLISH: &str = "en";
 
@@ -54,17 +57,17 @@ pub fn resolve(choice: Option<&str>, system: &[String]) -> Option<Arc<Pack>> {
         if choice.trim().eq_ignore_ascii_case(ENGLISH) {
             return None;
         }
-        if let Some(pack) = crate::language_pack::installed(choice) {
+        if let Some(pack) = crate::core::i18n::pack::installed(choice) {
             return Some(pack);
         }
     }
-    let tags = crate::language_pack::installed_tags();
+    let tags = crate::core::i18n::pack::installed_tags();
     system.iter().find_map(|tag| {
         let tag = matching(tag, &tags)?;
         if tag.eq_ignore_ascii_case(ENGLISH) {
             return None;
         }
-        crate::language_pack::installed(&tag)
+        crate::core::i18n::pack::installed(&tag)
     })
 }
 
@@ -346,7 +349,7 @@ fn matches<'t>(pattern: &[Piece], text: &'t str, values: &mut HashMap<String, &'
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n_scan::normalize;
+    use crate::core::i18n::scan::normalize;
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -395,7 +398,7 @@ mod tests {
         let text =
             std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../languages/de.json"))
                 .unwrap();
-        let pack = crate::language_pack::parse(&text).unwrap();
+        let pack = crate::core::i18n::pack::parse(&text).unwrap();
         let c = &pack.catalog;
         assert_eq!(
             c.localize("Updated 3 days ago", 0),
@@ -519,7 +522,8 @@ mod tests {
     #[test]
     fn every_message_can_be_translated() {
         let messages =
-            crate::i18n_scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+            crate::core::i18n::scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR")))
+                .unwrap();
         let mut problems = Vec::new();
         for (message, file) in &messages {
             let p = pieces(message).unwrap();
@@ -538,7 +542,7 @@ mod tests {
         }
         // The list built into the launcher for templates is the same list.
         let built: Vec<String> =
-            serde_json::from_str(crate::language_pack::ENGLISH_MESSAGES).unwrap();
+            serde_json::from_str(crate::core::i18n::pack::ENGLISH_MESSAGES).unwrap();
         let scanned: Vec<&String> = messages.keys().filter(|m| !m.is_empty()).collect();
         assert_eq!(
             built.iter().collect::<Vec<_>>(),
@@ -559,7 +563,8 @@ mod tests {
     #[test]
     fn the_repo_s_language_packs_are_valid() {
         let messages =
-            crate::i18n_scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+            crate::core::i18n::scan::marked_messages(Path::new(env!("CARGO_MANIFEST_DIR")))
+                .unwrap();
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../languages");
         let mut problems = Vec::new();
         let mut count = 0;
@@ -571,14 +576,14 @@ mod tests {
             count += 1;
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             let bytes = std::fs::read(&path).unwrap();
-            let file: crate::language_pack::PackFile = match serde_json::from_slice(&bytes) {
+            let file: crate::core::i18n::pack::PackFile = match serde_json::from_slice(&bytes) {
                 Ok(file) => file,
                 Err(e) => {
                     problems.push(format!("{name}: {e}"));
                     continue;
                 }
             };
-            if let Err(e) = crate::language_pack::parse(&bytes) {
+            if let Err(e) = crate::core::i18n::pack::parse(&bytes) {
                 problems.push(format!("{name}: {e}"));
             }
             if name != format!("{}.json", file.tag) {

@@ -243,7 +243,7 @@ fn open(app: &AppHandle) -> Option<isize> {
         return Some(native(&window)).filter(|hwnd| *hwnd != 0);
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title(crate::brand::NAME)
+        .title(crate::core::brand::NAME)
         .inner_size(WIDTH, HEIGHT)
         .decorations(false)
         .transparent(true)

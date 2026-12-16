@@ -30,7 +30,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     let app = app.clone();
     std::thread::spawn(move || {
         let built = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("index.html".into()))
-            .title(crate::brand::NAME)
+            .title(crate::core::brand::NAME)
             .inner_size(WIDTH, HEIGHT)
             .resizable(false)
             .maximizable(false)

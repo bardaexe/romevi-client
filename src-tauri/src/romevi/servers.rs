@@ -170,7 +170,7 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
     let id = server_id(id).ok_or(msg_str!("That is not a ROME VI server link."))?;
     let url = format!(
         "{}/api/v1/public/servers/{id}/page",
-        crate::brand::portal_url()
+        crate::core::brand::portal_url()
     );
     match agent().get(&url).call() {
         Ok(response) => {
@@ -190,7 +190,7 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
                 server.address = None;
                 server.port = None;
             }
-            let base = crate::brand::portal_url();
+            let base = crate::core::brand::portal_url();
             server.icon_url = absolute(&base, server.icon_url.take());
             server.banner_url = absolute(&base, server.banner_url.take());
             Ok(server)
@@ -229,7 +229,7 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
         .try_proxy_from_env(true)
         .build();
     let response = agent
-        .get(&url(&crate::brand::portal_url(), query, offset))
+        .get(&url(&crate::core::brand::portal_url(), query, offset))
         .call();
     match response {
         Ok(response) => {
@@ -243,7 +243,7 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
             let mut page: Page = serde_json::from_slice(&body)
                 .map_err(|_| msg_str!("The server list could not be read.").to_owned())?;
             page.servers.retain(|s| s.port > 0 && !s.address.is_empty());
-            let base = crate::brand::portal_url();
+            let base = crate::core::brand::portal_url();
             for server in &mut page.servers {
                 server.icon_url = absolute(&base, server.icon_url.take());
             }

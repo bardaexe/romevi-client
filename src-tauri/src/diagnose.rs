@@ -605,7 +605,7 @@ fn package_url(version: &str) -> String {
 fn download(url: &str) -> Result<Vec<u8>, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(180))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build();
     let response = agent
         .get(url)

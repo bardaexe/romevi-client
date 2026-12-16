@@ -6,7 +6,7 @@
 //! launcher along (finished jobs, update checks, the game folder check).
 
 use super::*;
-use crate::i18n::{localize, localize_opt};
+use crate::core::i18n::{localize, localize_opt};
 use crate::updater::State as UpdaterState;
 use serde::Serialize;
 
@@ -18,7 +18,7 @@ pub(crate) struct Snapshot {
     /// Whether that language reads right to left.
     locale_rtl: bool,
     /// The installed language packs (language_pack.rs); English is always there and not listed.
-    languages: Vec<crate::language_pack::Info>,
+    languages: Vec<crate::core::i18n::pack::Info>,
     /// Whether the player agreed to the current legal notice.
     notice_accepted: bool,
     brand: BrandView,
@@ -168,7 +168,7 @@ impl super::App {
                 Some(AdviceView {
                     id: entry.id.clone(),
                     switch: advice.switch.clone(),
-                    summary: crate::i18n::localize(&entry.summary),
+                    summary: crate::core::i18n::localize(&entry.summary),
                     source: advice.source.clone(),
                     recommended: crate::known_problems::presentation(advice.evidence)
                         == crate::known_problems::Presentation::Recommended,
@@ -642,7 +642,7 @@ fn shader_preparation_uses_the_compact_stage_without_changing_the_detail() {
         };
         let view = JobView::from(&job);
         assert_eq!(view.stage_kind, "warming");
-        assert_eq!(view.stage, crate::i18n::localize(detail));
+        assert_eq!(view.stage, crate::core::i18n::localize(detail));
         assert_eq!(job.stage, detail);
     }
     assert_eq!(stage_kind("Playing"), "playing");
@@ -669,7 +669,7 @@ fn failed_jobs_have_compact_kinds_but_keep_their_detail_and_running_state() {
             };
             let view = JobView::from(&job);
             assert_eq!(view.stage_kind, kind);
-            assert_eq!(view.stage, crate::i18n::localize(detail));
+            assert_eq!(view.stage, crate::core::i18n::localize(detail));
             assert!(view.failed);
             assert_eq!(view.running, running);
             assert_eq!(job.stage, detail);
@@ -764,9 +764,9 @@ impl App {
         let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
         Snapshot {
             version: env!("CARGO_PKG_VERSION"),
-            locale: crate::i18n::current_tag(),
-            locale_rtl: crate::i18n::current().is_some_and(|pack| pack.rtl),
-            languages: crate::language_pack::list(),
+            locale: crate::core::i18n::current_tag(),
+            locale_rtl: crate::core::i18n::current().is_some_and(|pack| pack.rtl),
+            languages: crate::core::i18n::pack::list(),
             notice_accepted: self.saved.notice_accepted >= NOTICE_VERSION,
             brand: BrandView {
                 name: brand::NAME,

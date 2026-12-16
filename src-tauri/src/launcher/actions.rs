@@ -7,7 +7,7 @@
 use super::presets::{self, PlayPresetPicker};
 use super::*;
 use crate::addons;
-use crate::i18n::localize;
+use crate::core::i18n::localize;
 use crate::save_zip;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1673,7 +1673,7 @@ impl App {
             Action::SetProjectBranch { repo, value } => {
                 let value = value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
                 if let Some(branch) = &value {
-                    if !crate::launcher::valid_branch(branch) {
+                    if !crate::core::text::valid_branch(branch) {
                         return Err(msg_str!("That is not a branch name.").into());
                     }
                 }
@@ -2279,10 +2279,10 @@ impl App {
             }
             Action::SetLanguage { language } => {
                 if let Some(tag) = &language {
-                    let tag = if tag.trim().eq_ignore_ascii_case(crate::i18n::ENGLISH) {
-                        crate::i18n::ENGLISH.to_owned()
+                    let tag = if tag.trim().eq_ignore_ascii_case(crate::core::i18n::ENGLISH) {
+                        crate::core::i18n::ENGLISH.to_owned()
                     } else {
-                        crate::language_pack::installed(tag)
+                        crate::core::i18n::pack::installed(tag)
                             .ok_or_else(|| msg!("Unknown language: {tag}"))?
                             .tag
                             .clone()
@@ -2295,13 +2295,13 @@ impl App {
                 Value::Null
             }
             Action::ImportLanguage { path } => {
-                let tag = crate::language_pack::install(Path::new(&path))?;
+                let tag = crate::core::i18n::pack::install(Path::new(&path))?;
                 self.saved.language = Some(tag.clone());
                 self.apply_language();
                 json!(tag)
             }
             Action::RemoveLanguage { tag } => {
-                crate::language_pack::remove(&tag)?;
+                crate::core::i18n::pack::remove(&tag)?;
                 if self
                     .saved
                     .language
@@ -2318,13 +2318,13 @@ impl App {
                 if destination.extension().is_none() {
                     destination.set_extension("json");
                 }
-                let file = crate::language_pack::template(window);
+                let file = crate::core::i18n::pack::template(window);
                 let bytes = serde_json::to_vec_pretty(&file).expect("a pack serializes");
                 std::fs::write(&destination, bytes)
                     .map_err(|error| msg!("Could not save the language template: {error}"))?;
                 json!(destination.display().to_string())
             }
-            Action::LanguageWindow { tag } => crate::language_pack::installed(&tag)
+            Action::LanguageWindow { tag } => crate::core::i18n::pack::installed(&tag)
                 .ok_or_else(|| msg!("Unknown language: {tag}"))?
                 .window
                 .clone(),
@@ -2345,7 +2345,7 @@ impl App {
 
     /// Shows the window in the player's language: their choice, else the system's.
     pub(crate) fn apply_language(&self) {
-        crate::i18n::set_current(crate::i18n::resolve(
+        crate::core::i18n::set_current(crate::core::i18n::resolve(
             self.saved.language.as_deref(),
             &self.system_languages,
         ));

@@ -8,8 +8,8 @@
 use std::path::{Path, PathBuf};
 
 pub fn folder() -> PathBuf {
-    crate::brand::local_base()
-        .join(crate::brand::FOLDER)
+    crate::core::brand::local_base()
+        .join(crate::core::brand::FOLDER)
         .join("backgrounds")
 }
 
@@ -17,8 +17,8 @@ pub fn folder() -> PathBuf {
 pub fn pictures() -> Vec<PathBuf> {
     let mut files = in_folder(&folder());
     if files.is_empty() {
-        let base = crate::brand::local_base();
-        files = crate::brand::LEGACY_FOLDERS
+        let base = crate::core::brand::local_base();
+        files = crate::core::brand::LEGACY_FOLDERS
             .iter()
             .map(|name| in_folder(&base.join(name).join("backgrounds")))
             .find(|found| !found.is_empty())

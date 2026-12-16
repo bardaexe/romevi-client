@@ -384,7 +384,7 @@ pub(crate) fn fetch(
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
         .redirects(0)
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build();
     let mut request = agent
         .request_url("GET", &config.feed_url(product))

@@ -1011,7 +1011,7 @@ fn get(url: &str, max: u64, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(60))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build();
     let response = agent.get(url).call().map_err(|e| unreachable(&e))?;
     if !allowed(response.get_url()) {

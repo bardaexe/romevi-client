@@ -10,7 +10,7 @@
 //! everywhere. Anything else opens the tool's own page. An install runs on its own thread; its
 //! state is shown in the section until the launcher restarts.
 
-use crate::notify::Ctx;
+use crate::core::notify::Ctx;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -362,7 +362,7 @@ fn install(via: Via) -> Result<(), String> {
         Via::Page => return Err("no installer".into()),
     };
     command.stdin(Stdio::null());
-    crate::platform::configure_background_command(&mut command);
+    crate::platform::hide_window(&mut command);
     let output = command.output().map_err(|e| e.to_string())?;
     if output.status.success() {
         return Ok(());

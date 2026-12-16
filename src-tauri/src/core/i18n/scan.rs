@@ -160,10 +160,11 @@ pub(crate) fn marked_messages(manifest_dir: &Path) -> Result<BTreeMap<String, St
     let mut found = BTreeMap::new();
     for file in files {
         // These files' own examples and markers are not messages.
-        if file
-            .file_name()
-            .is_some_and(|n| n == "i18n.rs" || n == "i18n_scan.rs")
-        {
+        let own = [
+            Path::new("core/i18n/mod.rs"),
+            Path::new("core/i18n/scan.rs"),
+        ];
+        if file.strip_prefix(&root).is_ok_and(|p| own.contains(&p)) {
             continue;
         }
         let code =

@@ -20,8 +20,8 @@
 //! Installed packs are kept as `<settings folder>/languages/<tag>.json` and read at start. The
 //! repo's `languages/` folder keeps the translations VILauncher shipped, as packs.
 
-use crate::i18n::Catalog;
-use crate::i18n_scan::{normalize, pieces, Piece};
+use crate::core::i18n::scan::{normalize, pieces, Piece};
+use crate::core::i18n::Catalog;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,7 +87,7 @@ fn valid_tag(tag: &str) -> bool {
     tag.len() <= 35
         && (2..=3).contains(&language.len())
         && language.bytes().all(|b| b.is_ascii_alphabetic())
-        && !language.eq_ignore_ascii_case(crate::i18n::ENGLISH)
+        && !language.eq_ignore_ascii_case(crate::core::i18n::ENGLISH)
         && parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
@@ -181,7 +181,7 @@ static INSTALLED: RwLock<BTreeMap<String, Arc<Pack>>> = RwLock::new(BTreeMap::ne
 
 /// `<settings folder>/languages`.
 pub(crate) fn folder() -> PathBuf {
-    crate::settings_store::folder().join("languages")
+    crate::core::dirs::settings_folder().join("languages")
 }
 
 /// Reads the installed packs, replacing what was read before. A file that doesn't read as a

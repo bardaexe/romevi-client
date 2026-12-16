@@ -9,9 +9,9 @@
 //! No game files are included or downloaded: the player supplies their own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// First, so its `msg!` and `msg_str!` are there for every module below.
+// First, so its `msg!` and `msg_str!` (core/i18n) are there for every module below.
 #[macro_use]
-mod i18n;
+mod core;
 mod activity_api;
 mod addons;
 mod agent_runner;
@@ -19,7 +19,6 @@ mod agent_runner;
 mod api_golden_tests;
 mod backgrounds;
 mod bench;
-mod brand;
 mod build_activity;
 mod build_zip;
 mod cli;
@@ -37,11 +36,9 @@ mod fullscreen;
 mod git_locks;
 mod github;
 mod harness;
-mod i18n_scan;
 mod ingame_bar;
 mod job_log;
 mod known_problems;
-mod language_pack;
 mod larp_settings;
 mod launch_options;
 mod launch_profile;
@@ -49,7 +46,6 @@ mod launcher;
 mod links;
 mod mnk_bindings;
 mod mods;
-mod notify;
 mod own_launcher;
 mod package_features;
 mod pad_bridge;
@@ -92,7 +88,6 @@ mod vice_mods;
 mod vicemods_bridge;
 mod vicemods_status;
 
-pub(crate) use launcher::{default_workspace, hide_window};
 use launcher::{Action, App};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -165,7 +160,7 @@ async fn friends_list() -> Result<Option<romevi::friends::Friends>, String> {
     tauri::async_runtime::spawn_blocking(romevi::friends::list)
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 /// Asks a player to be friends, by username: `requested`, or `friends` when they had asked.
@@ -174,7 +169,7 @@ async fn friends_request(username: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || romevi::friends::request(&username))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -182,7 +177,7 @@ async fn friends_accept(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || romevi::friends::accept(&id))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 /// Removes a friend, declines their request or cancels the player's own.
@@ -191,7 +186,7 @@ async fn friends_remove(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || romevi::friends::remove(&id))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 /// The signed-in ROME VI account (romevi/account.rs), refreshed from the portal; null when
@@ -210,7 +205,7 @@ async fn account_sign_in() -> Result<romevi::account::Account, String> {
     tauri::async_runtime::spawn_blocking(romevi::account::sign_in)
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -228,7 +223,7 @@ async fn profile_answer(answer: romevi::profiles::Answer) -> Result<(), String> 
     tauri::async_runtime::spawn_blocking(move || romevi::profiles::answer(&answer))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 /// Shares a benchmark payload, exactly as the share dialog showed it (bench.rs `send`).
@@ -237,7 +232,7 @@ async fn bench_send(payload: String) -> Result<bench::Sent, String> {
     tauri::async_runtime::spawn_blocking(move || bench::send(&payload))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -254,7 +249,7 @@ fn act_now(
     let outcome = app.act(action);
     state.persist(&app);
     // The launcher's messages are English; the window shows them in the player's language.
-    match outcome.map_err(|error| i18n::localize(&error))? {
+    match outcome.map_err(|error| core::i18n::localize(&error))? {
         launcher::Outcome::Value(value) => Ok(value),
         launcher::Outcome::Exit => {
             update_screen::QUITTING.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -311,7 +306,7 @@ async fn probe_link(
     tauri::async_runtime::spawn_blocking(move || download::probe(&link, vendor, os_build, true))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 #[tauri::command]
@@ -336,7 +331,7 @@ async fn build_activity_feed(id: String) -> Result<activity_api::Feed, String> {
     tauri::async_runtime::spawn_blocking(move || activity_api::feed(&id))
         .await
         .map_err(|_| "unavailable".to_string())?
-        .map_err(|error| i18n::localize(&error))
+        .map_err(|error| core::i18n::localize(&error))
 }
 
 /// The Changes tab's versions of a project (versions.rs), read when the player asks.
@@ -440,7 +435,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             install_macos_menu(&tauri_app.handle().clone())?;
             let handle = tauri_app.handle().clone();
-            let ctx = notify::Ctx::new(move || {
+            let ctx = core::notify::Ctx::new(move || {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings_store::load());
@@ -514,7 +509,7 @@ fn main() {
 fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
 
-    let name = brand::NAME;
+    let name = core::brand::NAME;
     let app_menu = Submenu::with_items(
         app,
         name,

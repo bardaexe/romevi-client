@@ -172,7 +172,7 @@ pub(crate) fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(8))
         .timeout(Duration::from_secs(20))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .try_proxy_from_env(true)
         .build()
 }
@@ -308,7 +308,7 @@ fn token_request(form: &[(&str, &str)]) -> Result<Issued, TokenError> {
     let response = agent()
         .post(&format!(
             "{}/api/v1/oauth/token",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .send_form(form);
     match response {
@@ -338,7 +338,7 @@ fn who(access_token: &str) -> Result<Account, Who> {
     let response = agent()
         .get(&format!(
             "{}/api/v1/launcher/me",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .set("Authorization", &format!("Bearer {access_token}"))
         .call();
@@ -361,7 +361,7 @@ pub(crate) fn sign_in() -> Result<Account, String> {
         TcpListener::bind("127.0.0.1:0").map_err(|e| msg!("Could not start the sign-in: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{port}/callback");
-    let portal = crate::brand::portal_url();
+    let portal = crate::core::brand::portal_url();
     let mut page =
         url::Url::parse(&format!("{portal}/oauth/authorize")).map_err(|e| e.to_string())?;
     page.query_pairs_mut()
@@ -491,7 +491,7 @@ pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, St
     let response = agent()
         .post(&format!(
             "{}/api/v1/launcher/join",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(join_body(audience, server));
@@ -534,7 +534,7 @@ pub(crate) fn profile_request(id: &str) -> Result<Option<serde_json::Value>, Str
     let response = agent()
         .get(&format!(
             "{}/api/v1/launcher/profile-requests/{id}",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .set("Authorization", &format!("Bearer {token}"))
         .call();
@@ -558,7 +558,7 @@ pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Resu
     let response = agent()
         .post(&format!(
             "{}/api/v1/launcher/profile-requests/{id}",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(body.clone());
@@ -586,7 +586,7 @@ pub(crate) fn send_report(subject: &str, body: &str) -> Result<(i64, String), St
     let response = agent()
         .post(&format!(
             "{}/api/v1/launcher/reports",
-            crate::brand::portal_url()
+            crate::core::brand::portal_url()
         ))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(serde_json::json!({ "subject": subject, "body": body }));
@@ -623,7 +623,7 @@ pub(crate) fn telemetry_token(server: &str) -> Result<serde_json::Value, Telemet
     let token = token().ok_or_else(|| {
         TelemetryRefused::Failed(msg_str!("Sign in to your ROME VI account to play online.").into())
     })?;
-    let answer = ask_telemetry(&agent(), &crate::brand::portal_url(), &token, server);
+    let answer = ask_telemetry(&agent(), &crate::core::brand::portal_url(), &token, server);
     if answer == Err(TelemetryRefused::SignedOut) {
         forget();
     }
@@ -683,7 +683,7 @@ pub(crate) fn sign_out() {
         let _ = agent()
             .post(&format!(
                 "{}/api/v1/oauth/revoke",
-                crate::brand::portal_url()
+                crate::core::brand::portal_url()
             ))
             .send_form(&[
                 ("token", saved.refresh_token.as_str()),

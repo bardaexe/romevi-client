@@ -311,7 +311,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
         .redirects(0)
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build();
     let failed = |error: ureq::Error| match error {
         ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
@@ -706,7 +706,7 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
     let response = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(30))
         .timeout_read(Duration::from_secs(120))
-        .user_agent(crate::brand::USER_AGENT)
+        .user_agent(crate::core::brand::USER_AGENT)
         .build()
         .get(&asset.url)
         .call()

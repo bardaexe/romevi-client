@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::brand;
+use crate::core::brand;
 
 /// What actiVIty says about one build, beside the name, frame rate and cards the list keeps.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -91,7 +91,9 @@ pub(crate) fn parse_feed(body: &serde_json::Value) -> Feed {
                 .filter_map(|e| {
                     Some(Event {
                         kind: text(&e["kind"])?.to_ascii_lowercase(),
-                        title: crate::launcher::clean_text(&text(&e["title"]).unwrap_or_default()),
+                        title: crate::core::text::clean_text(
+                            &text(&e["title"]).unwrap_or_default(),
+                        ),
                         actor: text(&e["actor"]),
                         created_at: text(&e["createdAt"])?,
                         time_is_estimate: e["timeIsEstimate"].as_bool() == Some(true),

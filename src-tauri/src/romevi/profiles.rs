@@ -331,14 +331,14 @@ pub(crate) fn game_prompt() -> Value {
             "email_verified": prompt.email_verified,
             "expires_in": prompt.expires_in,
             "text": game_text(),
-            "rtl": crate::i18n::current().is_some_and(|pack| pack.rtl),
+            "rtl": crate::core::i18n::current().is_some_and(|pack| pack.rtl),
         })
     }) })
 }
 
 /// The game page's words. `{server}` and `{seconds}` stay for the page to fill.
 fn game_text() -> Value {
-    use crate::i18n::localize;
+    use crate::core::i18n::localize;
     json!({
         "title": localize(msg_str!("Share your ROME VI profile?")),
         "asks": localize(&msg!("{server} asks to see:", server = "{server}")),
