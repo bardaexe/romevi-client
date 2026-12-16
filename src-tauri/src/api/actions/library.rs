@@ -20,6 +20,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+/// The highest of the library's GPU filters (0 is none).
+pub(crate) const GPU_FILTER_MAX: usize = 2;
+/// The highest of the library's sort orders: catalog, name, reported FPS, stars, recent
+/// commits, personal FPS.
+pub(crate) const LIST_SORT_MAX: usize = 5;
+/// The highest of the library's tier filters: 0 all, 1 tracked, 2 watchlist.
+pub(crate) const LIST_TIER_MAX: usize = 2;
+/// The most memory, in GB, a player can say the PC has (RAM or video memory).
+const SPEC_MAX_GB: f64 = 1024.0;
+/// The most characters of a download's name kept for the player's own project.
+const DOWNLOAD_NAME_MAX_CHARS: usize = 80;
+/// How long Stop waits after the forced stop before it ends what runs in the runner.
+const RUNNER_END_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The list of builds: choosing, adding, favourites, notes, links and reports.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -130,7 +144,7 @@ impl App {
                 Value::Null
             }
             LibraryAction::SetGpuFilter { value } => {
-                self.settings.saved.gpu_filter = value.min(2);
+                self.settings.saved.gpu_filter = value.min(GPU_FILTER_MAX);
                 Value::Null
             }
             LibraryAction::SetListOptions {
@@ -139,20 +153,24 @@ impl App {
                 tier,
             } => {
                 self.settings.saved.show_nuked = show_nuked;
-                self.settings.saved.list_sort = sort.min(5);
-                self.settings.saved.list_tier = tier.min(2);
+                self.settings.saved.list_sort = sort.min(LIST_SORT_MAX);
+                self.settings.saved.list_tier = tier.min(LIST_TIER_MAX);
                 Value::Null
             }
             LibraryAction::SetSpec { ram_gb, vram_gb } => {
                 // Only plausible amounts are kept; anything else goes back to what the launcher found.
-                let keep = |v: Option<f64>| v.filter(|g| g.is_finite() && *g > 0.0 && *g <= 1024.0);
+                let keep = |amount: Option<f64>| {
+                    amount.filter(|size_gb| {
+                        size_gb.is_finite() && *size_gb > 0.0 && *size_gb <= SPEC_MAX_GB
+                    })
+                };
                 self.settings.saved.spec_ram_gb = keep(ram_gb);
                 self.settings.saved.spec_vram_gb = keep(vram_gb);
                 Value::Null
             }
             LibraryAction::CheckRepo { repo } => {
-                let p = self.project(&repo)?;
-                self.check_repo(&ctx, &p);
+                let project = self.project(&repo)?;
+                self.check_repo(&ctx, &project);
                 Value::Null
             }
             LibraryAction::Later { repo, remote } => {
@@ -189,9 +207,9 @@ impl App {
                 Value::Null
             }
             LibraryAction::TrustProject { repo } => {
-                let p = self.project(&repo)?;
-                if !self.settings.saved.trusted.contains(&p.repo) {
-                    self.settings.saved.trusted.push(p.repo);
+                let project = self.project(&repo)?;
+                if !self.settings.saved.trusted.contains(&project.repo) {
+                    self.settings.saved.trusted.push(project.repo);
                 }
                 Value::Null
             }
@@ -255,14 +273,14 @@ impl App {
                         .unwrap_or_default()
                         .chars()
                         .filter(|c| !c.is_control())
-                        .take(80)
+                        .take(DOWNLOAD_NAME_MAX_CHARS)
                         .collect();
                     if !name.trim().is_empty() {
                         added.name = name.trim().to_owned();
                     }
                 }
-                let p = self.project(&repo)?;
-                self.start(&ctx, p, Kind::Install);
+                let project = self.project(&repo)?;
+                self.start(&ctx, project, Kind::Install);
                 json!(repo)
             }
             LibraryAction::ImportBuildZip { path } => {
@@ -344,7 +362,7 @@ pub(crate) fn stop_play(job: &Arc<Mutex<Job>>) {
         if let (true, Some(runner)) = (through_runner, crate::play::runner::current()) {
             let job = job.clone();
             std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(10));
+                std::thread::sleep(RUNNER_END_WAIT);
                 if job.lock().unwrap().process.pid == Some(pid) {
                     runner.end_all();
                 }

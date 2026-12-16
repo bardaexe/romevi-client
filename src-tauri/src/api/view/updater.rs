@@ -8,6 +8,9 @@ use crate::core::i18n::{localize, localize_opt};
 use crate::selfupdate::State as UpdaterState;
 use serde::Serialize;
 
+/// Milliseconds in a second: the window counts time in milliseconds.
+const MS_PER_SEC: u64 = 1000;
+
 #[derive(Serialize)]
 pub(crate) struct UpdaterView {
     /// "idle", "checking", "current", "available", "downloading", "downloaded" or "failed".
@@ -56,7 +59,7 @@ impl App {
             ),
         };
         let limited_until = match &self.services.updater.state {
-            UpdaterState::Limited(until) => Some(until.saturating_mul(1000)),
+            UpdaterState::Limited(until) => Some(until.saturating_mul(MS_PER_SEC)),
             _ => None,
         };
         let (got, total) = self.services.updater.progress.read();

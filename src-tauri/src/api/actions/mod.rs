@@ -136,9 +136,9 @@ impl App {
         }
     }
 
-    /// Deletes `p`'s folder under the workspace's `part` folder (`cache` or `previous`).
+    /// Deletes `project`'s folder under the workspace's `part` folder (`cache` or `previous`).
     /// Saves (`data`) and sources are never touched.
-    pub(crate) fn clear_folder(&self, p: &Project, part: &str) -> Result<(), String> {
+    pub(crate) fn clear_folder(&self, project: &Project, part: &str) -> Result<(), String> {
         if self.job_running().0 {
             return Err(msg_str!("Wait until the current job finishes.").into());
         }
@@ -148,7 +148,7 @@ impl App {
         } else {
             workspace().join(part)
         };
-        let dir = root.join(slug(&p.repo));
+        let dir = root.join(slug(&project.repo));
         let inside = if part == "cache" {
             crate::play::shader_cache::is_inside(&root, &dir)
         } else {

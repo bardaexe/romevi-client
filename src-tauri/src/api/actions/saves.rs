@@ -94,8 +94,8 @@ impl App {
     pub(super) fn act_saves(&mut self, action: SavesAction, ctx: Ctx) -> Result<Outcome, String> {
         let value = match action {
             SavesAction::SavesList { repo } => {
-                let p = self.project(&repo)?;
-                saves_list(&p)
+                let project = self.project(&repo)?;
+                saves_list(&project)
             }
             SavesAction::Checkpoint { name, source } => {
                 let root = workspace().join("checkpoints");
@@ -110,8 +110,8 @@ impl App {
                 json!(name)
             }
             SavesAction::SaveWgsScan { repo, folder } => {
-                let p = self.project(&repo)?;
-                crate::saves::import::scan(&p.repo, Path::new(&folder))?
+                let project = self.project(&repo)?;
+                crate::saves::import::scan(&project.repo, Path::new(&folder))?
             }
             SavesAction::SaveWgsImport {
                 repo,
@@ -119,22 +119,25 @@ impl App {
                 names,
                 at,
             } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                crate::saves::import::import(&p.repo, Path::new(&folder), &names, at)?
+                crate::saves::import::import(&project.repo, Path::new(&folder), &names, at)?
             }
             SavesAction::SaveTransferScan { repo, folder } => {
-                let p = self.project(&repo)?;
-                crate::saves::import::transfer_scan(&p.repo, folder.as_deref().map(Path::new))?
+                let project = self.project(&repo)?;
+                crate::saves::import::transfer_scan(
+                    &project.repo,
+                    folder.as_deref().map(Path::new),
+                )?
             }
             SavesAction::SaveTransferImport { repo, path, at } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                crate::saves::import::transfer_import(&p.repo, Path::new(&path), at)?
+                crate::saves::import::transfer_import(&project.repo, Path::new(&path), at)?
             }
             SavesAction::SaveSlots { repo } => {
-                let p = self.project(&repo)?;
-                crate::saves::import::slots(&p.repo)?
+                let project = self.project(&repo)?;
+                crate::saves::import::slots(&project.repo)?
             }
             SavesAction::SaveRename {
                 repo,
@@ -142,22 +145,22 @@ impl App {
                 name,
                 at,
             } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                crate::saves::import::rename(&p.repo, &slot, &name, at)?
+                crate::saves::import::rename(&project.repo, &slot, &name, at)?
             }
             SavesAction::SavePicture { repo, slot } => {
-                let p = self.project(&repo)?;
-                crate::saves::import::picture(&p.repo, &slot)?
+                let project = self.project(&repo)?;
+                crate::saves::import::picture(&project.repo, &slot)?
             }
             SavesAction::SaveBackups { repo } => {
-                let p = self.project(&repo)?;
-                crate::saves::import::backups(&p.repo)
+                let project = self.project(&repo)?;
+                crate::saves::import::backups(&project.repo)
             }
             SavesAction::SaveRestore { repo, id, at } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 refuse_while_job(self.job_running().0)?;
-                crate::saves::import::restore(&p.repo, &id, at)?
+                crate::saves::import::restore(&project.repo, &id, at)?
             }
             SavesAction::ExportSave { source, path } => {
                 let destination = PathBuf::from(path);
@@ -183,12 +186,12 @@ impl App {
 
 /// The saves a project can start from: this build's, other builds' and the favourites.
 pub(crate) fn saves_list(project: &Project) -> Value {
-    let ws = workspace();
+    let workspace_dir = workspace();
     // Builds' own saves stay in `<workspace>\data`; with a shared saves folder this
     // build plays from that one, and the builds' own saves are offered to copy from.
-    let data = ws.join("data");
+    let data = workspace_dir.join("data");
     let project_data = project_data(&project.repo);
-    let checkpoint_root = ws.join("checkpoints");
+    let checkpoint_root = workspace_dir.join("checkpoints");
     let current = saves::save_folder(&project_data);
     // The details, and the titles the launcher makes itself, in the player's language.
     // Other builds' and checkpoints' names are shown as they are.

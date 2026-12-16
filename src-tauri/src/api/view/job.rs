@@ -201,13 +201,13 @@ impl App {
                 omitted: 0,
             };
         };
-        let j = job.lock().unwrap();
-        let start = from.max(j.state.omitted_log_lines);
-        let skip = start - j.state.omitted_log_lines;
+        let locked = job.lock().unwrap();
+        let start = from.max(locked.state.omitted_log_lines);
+        let skip = start - locked.state.omitted_log_lines;
         LogView {
             from: start,
-            lines: j.state.log.iter().skip(skip).cloned().collect(),
-            omitted: j.state.omitted_log_lines,
+            lines: locked.state.log.iter().skip(skip).cloned().collect(),
+            omitted: locked.state.omitted_log_lines,
         }
     }
 

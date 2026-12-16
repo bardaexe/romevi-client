@@ -179,8 +179,8 @@ impl App {
                 name,
                 include_switches,
             } => {
-                let p = self.project(&repo)?;
-                let standalone = p.runs_standalone();
+                let project = self.project(&repo)?;
+                let standalone = project.runs_standalone();
                 let key = project_key(&repo);
                 let (global_args, global_switches) = (
                     self.settings.saved.launch_args.clone(),
@@ -215,7 +215,7 @@ impl App {
                 json!(self.settings.saved.launch_presets[index].name)
             }
             LaunchAction::ApplyPreset { repo, name } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 let preset = match name {
                     Some(name) => self
                         .settings
@@ -224,7 +224,7 @@ impl App {
                         .iter()
                         .find(|x| x.name == name)
                         .cloned(),
-                    None => presets::detected_preset(&p),
+                    None => presets::detected_preset(&project),
                 }
                 .ok_or(msg_str!("That preset is gone."))?;
                 let key = project_key(&repo);
@@ -291,10 +291,10 @@ impl App {
                 json!(presets::encode(preset)?)
             }
             LaunchAction::DetectedPreset { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 let key = project_key(&repo);
-                let detected = (!p.runs_standalone())
-                    .then(|| presets::detected_preset(&p))
+                let detected = (!project.runs_standalone())
+                    .then(|| presets::detected_preset(&project))
                     .flatten()
                     .filter(|candidate| {
                         !self.settings.saved.launch_presets.iter().any(|saved| {
@@ -305,7 +305,7 @@ impl App {
                 json!(detected.map(|d| d.name))
             }
             LaunchAction::SwitchGuide { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 let vram_gb = self.settings.saved.spec_vram_gb.or_else(|| {
                     self.services
                         .system
@@ -315,7 +315,7 @@ impl App {
                         .and_then(|system| crate::integrations::system::main_gpu(&system.gpus))
                         .and_then(|gpu| gpu.vram_gb)
                 });
-                let roots = [repo_dir(&p.repo), target_dir(&p.repo)];
+                let roots = [repo_dir(&project.repo), target_dir(&project.repo)];
                 json!(crate::play::switch_guide::for_build(&roots, vram_gb))
             }
         };
@@ -326,8 +326,8 @@ impl App {
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts
     /// are translated; a player's own manifest shows as its author wrote it.
     pub(crate) fn addons_for(&self, repo: &str) -> Result<Vec<AddonView>, String> {
-        let p = self.project(repo)?;
-        let dir = repo_dir(&p.repo);
+        let project = self.project(repo)?;
+        let dir = repo_dir(&project.repo);
         let launch = self.settings.saved.project_launch.get(&project_key(repo));
         let (catalog, _) = crate::mods::addons::catalog(&workspace().join("add-ons"));
         Ok(catalog
@@ -344,7 +344,10 @@ impl App {
                     .guide
                     .as_deref()
                     .and_then(|guide| crate::mods::addons::source_page(&addon, Some(guide))),
-                base: addon.patches.as_ref().and_then(|p| p.base.clone()),
+                base: addon
+                    .patches
+                    .as_ref()
+                    .and_then(|project| project.base.clone()),
                 switches: addon
                     .switches
                     .iter()
@@ -367,8 +370,8 @@ impl App {
         if self.job_running().0 {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
-        let p = self.project(repo)?;
-        let dir = repo_dir(&p.repo);
+        let project = self.project(repo)?;
+        let dir = repo_dir(&project.repo);
         let key = project_key(repo);
         let turned_on = self
             .settings

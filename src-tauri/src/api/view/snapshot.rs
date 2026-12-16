@@ -109,7 +109,7 @@ impl App {
         }
         let (status, error, mut listed) = match projects {
             None => ("loading", None, Vec::new()),
-            Some(Err(e)) => ("error", Some(e), Vec::new()),
+            Some(Err(error)) => ("error", Some(error), Vec::new()),
             Some(Ok(list)) => ("ready", None, list),
         };
         // Installed projects the list does not carry (or not yet, while it loads) stay in the list.

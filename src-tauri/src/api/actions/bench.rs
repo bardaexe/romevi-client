@@ -38,19 +38,20 @@ impl App {
                 Value::Null
             }
             BenchAction::BenchMine { repo } => {
-                let p = self.project(&repo)?;
-                let kept = crate::bench::kept(&workspace().join("bench"), &project_key(&p.repo));
+                let project = self.project(&repo)?;
+                let kept =
+                    crate::bench::kept(&workspace().join("bench"), &project_key(&project.repo));
                 json!(crate::bench::mine(&kept))
             }
             BenchAction::BenchShare { repo, at } => {
-                let p = self.project(&repo)?;
-                let channel = crate::online::channels::of(&p.repo)
+                let project = self.project(&repo)?;
+                let channel = crate::online::channels::of(&project.repo)
                     .ok_or(msg_str!("Only ROME VI channel builds can be shared."))?;
                 let record = self
                     .settings
                     .saved
                     .play_stats
-                    .sessions(&project_key(&p.repo))
+                    .sessions(&project_key(&project.repo))
                     .into_iter()
                     .find(|r| r.at == at)
                     .ok_or(msg_str!("That session is no longer recorded."))?;
@@ -69,12 +70,12 @@ impl App {
                     .map_err(|error| error.to_string())?
             }
             BenchAction::BenchCommunity { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 let sessions = self
                     .settings
                     .saved
                     .play_stats
-                    .sessions(&project_key(&p.repo));
+                    .sessions(&project_key(&project.repo));
                 let last = sessions.last();
                 let wanted = crate::bench::Wanted {
                     rt: last.and_then(|r| r.cfg.rt),
@@ -82,16 +83,22 @@ impl App {
                     fg: last.and_then(|r| r.cfg.fg),
                     run: last.and_then(|r| r.run.clone()),
                 };
-                let build = build_identity(&p).or_else(|| last.and_then(|r| r.b.clone()));
-                let gpu = self.services.system.lock().unwrap().as_ref().and_then(|s| {
-                    crate::integrations::system::main_gpu(&s.gpus).map(|g| g.name.clone())
-                });
+                let build = build_identity(&project).or_else(|| last.and_then(|r| r.b.clone()));
+                let gpu = self
+                    .services
+                    .system
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|system| {
+                        crate::integrations::system::main_gpu(&system.gpus).map(|g| g.name.clone())
+                    });
                 let ctx = self.ctx.clone();
                 let (aggregate, fetching) =
                     crate::bench::aggregate(&workspace().join("bench"), move || {
                         ctx.request_repaint()
                     });
-                let channel = crate::online::channels::of(&p.repo).map_or("", |c| c.id());
+                let channel = crate::online::channels::of(&project.repo).map_or("", |c| c.id());
                 let mut view = crate::bench::community(
                     aggregate.as_deref(),
                     channel,
