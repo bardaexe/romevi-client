@@ -15,7 +15,7 @@ const fetchingPacks = new Set<string>()
  */
 export function followLanguage(fresh: Snapshot) {
   keepLanguages(fresh.languages.map((l) => l.tag))
-  for (const l of fresh.languages) registerLanguage(l.tag, { name: l.name, rtl: l.rtl })
+  for (const language of fresh.languages) registerLanguage(language.tag, { name: language.name, rtl: language.rtl })
   const tag = fresh.locale
   if (tag !== ENGLISH && !hasCatalog(tag) && !fetchingPacks.has(tag)) {
     const info = fresh.languages.find((l) => l.tag === tag) ?? { name: tag, rtl: fresh.locale_rtl }

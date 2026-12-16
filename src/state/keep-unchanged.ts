@@ -11,23 +11,23 @@ export function keepUnchanged<T>(prev: T, next: T): T {
   if (typeof prev !== "object" || typeof next !== "object" || prev === null || next === null) return next
   if (Array.isArray(prev) !== Array.isArray(next)) return next
   if (Array.isArray(prev)) {
-    const a = next as unknown[]
-    let same = a.length === prev.length
-    const out = a.map((item, i) => {
+    const nextItems = next as unknown[]
+    let same = nextItems.length === prev.length
+    const out = nextItems.map((item, i) => {
       const kept = i < prev.length ? keepUnchanged(prev[i], item) : item
       if (kept !== prev[i]) same = false
       return kept
     })
     return (same ? prev : out) as T
   }
-  const p = prev as Record<string, unknown>
-  const n = next as Record<string, unknown>
-  const keys = Object.keys(n)
-  let same = keys.length === Object.keys(p).length
+  const prevFields = prev as Record<string, unknown>
+  const nextFields = next as Record<string, unknown>
+  const keys = Object.keys(nextFields)
+  let same = keys.length === Object.keys(prevFields).length
   const out: Record<string, unknown> = {}
-  for (const k of keys) {
-    out[k] = k in p ? keepUnchanged(p[k], n[k]) : n[k]
-    if (out[k] !== p[k]) same = false
+  for (const key of keys) {
+    out[key] = key in prevFields ? keepUnchanged(prevFields[key], nextFields[key]) : nextFields[key]
+    if (out[key] !== prevFields[key]) same = false
   }
   return (same ? prev : out) as T
 }
