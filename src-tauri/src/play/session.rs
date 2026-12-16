@@ -34,26 +34,26 @@ impl PlaySession {
     }
 
     /// What this start of the game was given, while a session runs.
-    pub(crate) fn spawned(&mut self, c: &Command) {
+    pub(crate) fn spawned(&mut self, command: &Command) {
         if self.session.is_none() {
             return;
         }
         if let Some(telemetry) = self.telemetry.as_mut() {
-            let set = c.get_envs().filter(|(_, value)| value.is_some());
+            let set = command.get_envs().filter(|(_, value)| value.is_some());
             telemetry.spawned(crate::bench::telemetry::switch_count(
                 set.map(|(name, _)| name),
             ));
         }
-        self.launch_env = c
+        self.launch_env = command
             .get_envs()
-            .filter_map(|(k, v)| {
+            .filter_map(|(key, value)| {
                 Some((
-                    k.to_string_lossy().into_owned(),
-                    v?.to_string_lossy().into_owned(),
+                    key.to_string_lossy().into_owned(),
+                    value?.to_string_lossy().into_owned(),
                 ))
             })
             .collect();
-        self.launch_args = c
+        self.launch_args = command
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();

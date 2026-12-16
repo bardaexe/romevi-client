@@ -42,13 +42,13 @@ pub(crate) fn has_native_play(help: &str) -> bool {
 /// The `victory play` arguments for this start, and notes for the log. Err: a launch argument
 /// `play` does not take, so the start goes through `run`, where the F1 menu's choices do not apply.
 pub(crate) fn native_nvidia_args(
-    l: &Launch,
+    launch: &Launch,
     help: &str,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let supports = |flag: &str| help.split_whitespace().any(|word| word == flag);
     let mut notes = Vec::new();
     let mut given: Vec<String> = Vec::new();
-    let mut args = l.args.iter();
+    let mut args = launch.args.iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = arg
             .split_once('=')
@@ -89,12 +89,12 @@ pub(crate) fn native_nvidia_args(
     }
     let has = |flag: &str| given.iter().any(|arg| arg.split('=').next() == Some(flag));
     let mut native = Vec::new();
-    if l.series_s && !has("--series-s") {
+    if launch.series_s && !has("--series-s") {
         native.push("--series-s".into());
     }
     if !has("--res") {
         // The F1 menu's own picture size wins over this one; it is only the first start's.
-        match l.output {
+        match launch.output {
             OutputResolution::Default | OutputResolution::P1440 => {}
             OutputResolution::P1080 => native.extend(["--res".into(), "1080to1440".into()]),
             OutputResolution::P2160 => native.extend(["--res".into(), "4k".into()]),
@@ -104,7 +104,7 @@ pub(crate) fn native_nvidia_args(
         }
     }
     native.extend(given);
-    if !extra_names(&l.extra, "VICTORY_NATIVE_SIZE") {
+    if !extra_names(&launch.extra, "VICTORY_NATIVE_SIZE") {
         if let Some(size) = native_size_for_screen(screen_for_native_size()) {
             notes.push(format!(
                 "this screen is not 16:9: the picture is {size} (VICTORY_NATIVE_SIZE), against this build stopping at the start on such screens; set VICTORY_NATIVE_SIZE in Launch options for another size"
@@ -155,11 +155,19 @@ pub(crate) fn screen_for_native_size() -> Option<(u32, u32)> {
 }
 
 pub(crate) fn native_size_for_screen(screen: Option<(u32, u32)>) -> Option<&'static str> {
-    let (w, h) = screen?;
-    if w == 0 || h == 0 {
+    /// The width parts of the 16:9 shape the build is made for.
+    const SHAPE_WIDTH: u64 = 16;
+    /// The height parts of that shape.
+    const SHAPE_HEIGHT: u64 = 9;
+    /// A screen is 16:9 when its shape is within one part in this many (1%).
+    const SHAPE_TOLERANCE: u64 = 100;
+    let (width, height) = screen?;
+    if width == 0 || height == 0 {
         return None;
     }
-    let off = (u64::from(w) * 9).abs_diff(u64::from(h) * 16) * 100 > u64::from(h) * 16;
+    let off = (u64::from(width) * SHAPE_HEIGHT).abs_diff(u64::from(height) * SHAPE_WIDTH)
+        * SHAPE_TOLERANCE
+        > u64::from(height) * SHAPE_WIDTH;
     off.then_some("2560x1440")
 }
 
@@ -190,20 +198,20 @@ pub(crate) fn native_memory_switches(
     }
 }
 
-/// Whether a start of `exe` with `l` goes through the build's own `victory play`, as [`play`]
+/// Whether a start of `exe` with `launch` goes through the build's own `victory play`, as [`play`]
 /// decides it: the build offers it, and `play` takes this start's launch arguments.
-pub(crate) fn starts_native(exe: &Path, l: &Launch) -> bool {
+pub(crate) fn starts_native(exe: &Path, launch: &Launch) -> bool {
     victory_help(exe, "play")
         .filter(|help| has_native_play(help))
-        .is_some_and(|help| native_nvidia_args(l, &help).is_ok())
+        .is_some_and(|help| native_nvidia_args(launch, &help).is_ok())
 }
 
 /// What Fix and verify's commit fix (Series S and the memory saver) reaches when [`play`] starts
-/// `p`, so the advice after a crash names only that (#444): another build was told about
+/// `project`, so the advice after a crash names only that (#444): another build was told about
 /// VIctory-NVIDIA.
-pub(crate) fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
-    if p.runs_standalone() {
-        match standalone_start(p, l) {
+pub(crate) fn commit_fix_reach(project: &Project, launch: &Launch) -> diagnose::CommitFix {
+    if project.runs_standalone() {
+        match standalone_start(project, launch) {
             // Started bare: neither the console nor the switches are given.
             (false, None) => return diagnose::CommitFix::Nothing,
             (false, Some(start_fixes::RunCli::GameDir { console, .. })) => {
@@ -216,14 +224,14 @@ pub(crate) fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
             _ => {}
         }
     }
-    let Ok(exe) = project_exe(p) else {
+    let Ok(exe) = project_exe(project) else {
         return diagnose::CommitFix::default();
     };
     commit_fix_for(
-        &p.repo,
+        &project.repo,
         &exe,
         crate::play::profile::for_program(&exe).is_some(),
-        || starts_native(&exe, l),
+        || starts_native(&exe, launch),
     )
 }
 
@@ -258,11 +266,11 @@ pub(crate) fn commit_fix_for(
 pub(crate) fn native_nvidia_command(
     exe: &Path,
     root: &Path,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     args: &[String],
 ) -> Command {
-    let baseline = if l.foxhound_preset {
+    let baseline = if launch.foxhound_preset {
         std::fs::read_to_string(root.join("scripts/play-foxhound.ps1"))
             .ok()
             .and_then(|script| crate::play::script_preset::parse(&script).ok())
@@ -280,12 +288,13 @@ pub(crate) fn native_nvidia_command(
         .current_dir(root)
         .stdin(Stdio::null())
         .arg("play")
-        .arg(l.game_dir.join(EXE_NAME));
+        .arg(launch.game_dir.join(EXE_NAME));
     let mut switches = std::collections::BTreeMap::new();
     // Every switch the player's lines name, also one left out below for equalling the preset's.
     let mut named = std::collections::BTreeSet::new();
-    switches.insert("VICTORY_FULLSCREEN", if l.fullscreen { "1" } else { "0" });
-    for (key, value) in l.extra.lines().filter_map(|line| line.split_once('=')) {
+    let fullscreen = if launch.fullscreen { "1" } else { "0" };
+    switches.insert("VICTORY_FULLSCREEN", fullscreen);
+    for (key, value) in launch.extra.lines().filter_map(|line| line.split_once('=')) {
         let (key, value) = (key.trim(), value.trim());
         if key.starts_with("VICTORY_")
             && !matches!(
@@ -309,7 +318,7 @@ pub(crate) fn native_nvidia_command(
     }
     // The memory saver's own switches are mostly KLBF Lab's, which this build does not read.
     // These are the ones it does read for the same need; a player's own value wins.
-    for (key, value) in native_memory_switches(l.graphics.memory) {
+    for (key, value) in native_memory_switches(launch.graphics.memory) {
         if !named.contains(key) {
             switches.insert(key, value);
         }
@@ -334,10 +343,12 @@ pub(crate) fn native_nvidia_command(
     if saved_auto && !named.contains("VICTORY_DLSS_PRESET") {
         switches.insert("VICTORY_DLSS_PRESET", "default");
     }
+    let data = project_data(&project.repo);
+    let cache = run_cache(&project.repo, &launch.game_dir);
     command
-        .env("VICTORY_GAME_DIR", &l.game_dir)
-        .env("VICTORY_DATA_DIR", project_data(&p.repo))
-        .env("VICTORY_CACHE_DIR", run_cache(&p.repo, &l.game_dir));
+        .env("VICTORY_GAME_DIR", &launch.game_dir)
+        .env("VICTORY_DATA_DIR", data)
+        .env("VICTORY_CACHE_DIR", cache);
     // NVIDIA's files: the build's own copy, else the ones the player got with "Get NVIDIA's
     // files" (checked as NVIDIA's). Without either the build says frame generation is off.
     if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none() {

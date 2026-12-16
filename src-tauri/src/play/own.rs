@@ -37,9 +37,9 @@ pub(crate) fn launcher_name(file: &str) -> String {
 
 /// The installed project's own launcher: on this PC, else in its latest release (not looked
 /// for online when the project was taken down).
-pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
-    let target = target_dir(&p.repo);
-    let play = project_exe(p).ok();
+pub(crate) fn own_launcher_of(project: &Project) -> Option<OwnLauncher> {
+    let target = target_dir(&project.repo);
+    let play = project_exe(project).ok();
     if let Some(program) = crate::play::own_launcher::installed(&target, play.as_deref()) {
         let name = program.file_name()?.to_string_lossy().into_owned();
         return Some(OwnLauncher {
@@ -47,10 +47,10 @@ pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
             ready: true,
         });
     }
-    if p.off_github() || p.local_exe.is_some() {
+    if project.off_github() || project.local_exe.is_some() {
         return None;
     }
-    let repo = crate::build::release::github_repo(&p.repo)?;
+    let repo = crate::build::release::github_repo(&project.repo)?;
     let latest = crate::build::release::latest(&repo).ok().flatten()?;
     let installed_from = crate::build::release::read(&target).map(|record| record.asset);
     let asset = crate::play::own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
@@ -65,14 +65,14 @@ pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
 pub(crate) fn open_own_launcher(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
 ) -> Result<(), String> {
-    let target = target_dir(&p.repo);
-    let play = project_exe(p).ok();
+    let target = target_dir(&project.repo);
+    let play = project_exe(project).ok();
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     let mut program = crate::play::own_launcher::installed(&target, play.as_deref());
-    let online = (!p.off_github() && p.local_exe.is_none())
-        .then(|| crate::build::release::github_repo(&p.repo))
+    let online = (!project.off_github() && project.local_exe.is_none())
+        .then(|| crate::build::release::github_repo(&project.repo))
         .flatten();
     if let Some(repo) = online {
         match crate::build::release::latest(&repo) {

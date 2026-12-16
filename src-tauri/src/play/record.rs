@@ -44,16 +44,22 @@ pub(crate) fn record_pc(
     system: Option<&crate::integrations::system::SystemInfo>,
 ) -> crate::bench::session_record::SessionRecord {
     use crate::integrations::system::Vendor;
-    let gpu = system.and_then(|s| crate::integrations::system::main_gpu(&s.gpus));
+    let gpu = system.and_then(|info| crate::integrations::system::main_gpu(&info.gpus));
     crate::bench::session_record::SessionRecord {
         os: std::env::consts::OS.to_owned(),
-        osb: system.and_then(|s| s.os_version.clone()),
-        gpu: gpu.map(|g| g.name.clone()),
-        gvend: crate::bench::vendor_word(gpu.map_or(Vendor::Other, |g| g.vendor)).to_owned(),
-        drv: system.zip(gpu).and_then(|(s, g)| s.driver_of(&g.name)),
-        vram: gpu.and_then(|g| g.vram_gb).map(|gb| gb.round() as u32),
-        ram: system.and_then(|s| s.ram_gb).map(|gb| gb.round() as u32),
-        cpu: system.and_then(|s| s.cpu.clone()),
+        osb: system.and_then(|info| info.os_version.clone()),
+        gpu: gpu.map(|card| card.name.clone()),
+        gvend: crate::bench::vendor_word(gpu.map_or(Vendor::Other, |card| card.vendor)).to_owned(),
+        drv: system
+            .zip(gpu)
+            .and_then(|(info, card)| info.driver_of(&card.name)),
+        vram: gpu
+            .and_then(|card| card.vram_gb)
+            .map(|vram_gb| vram_gb.round() as u32),
+        ram: system
+            .and_then(|info| info.ram_gb)
+            .map(|ram_gb| ram_gb.round() as u32),
+        cpu: system.and_then(|info| info.cpu.clone()),
         ..Default::default()
     }
 }
@@ -62,47 +68,47 @@ pub(crate) fn record_pc(
 /// ones, and returned.
 pub(crate) fn finish_session(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     system: Option<&crate::integrations::system::SystemInfo>,
     preset: Option<&str>,
 ) -> Option<crate::bench::session_record::SessionRecord> {
-    let mut j = job.lock().unwrap();
-    let session = j.play.session.take()?;
+    let mut locked_job = job.lock().unwrap();
+    let session = locked_job.play.session.take()?;
     let mut cfg =
         crate::bench::session_record::launch_cfg(&crate::bench::session_record::LaunchFacts {
-            envs: &j.play.launch_env,
-            args: &j.play.launch_args,
-            native_menu: j.play.native_menu.as_deref(),
-            metalfx: l.metalfx.is_some(),
+            envs: &locked_job.play.launch_env,
+            args: &locked_job.play.launch_args,
+            native_menu: locked_job.play.native_menu.as_deref(),
+            metalfx: launch.metalfx.is_some(),
             preset,
-            memory_saver: Some(memory_saver_name(l.graphics.memory)),
+            memory_saver: Some(memory_saver_name(launch.graphics.memory)),
         });
     // A channel build is set up in its own settings file, not by switches.
-    if p.is_channel() {
-        let settings = channel_package(&p.repo).and_then(|package| {
+    if project.is_channel() {
+        let settings = channel_package(&project.repo).and_then(|package| {
             std::fs::read_to_string(crate::game_settings::larp::package_file(&package)).ok()
         });
-        channel_cfg(&mut cfg, settings.as_deref(), l.series_s);
+        channel_cfg(&mut cfg, settings.as_deref(), launch.series_s);
     }
-    let run = j
+    let run = locked_job
         .process
         .through_runner
         .then(crate::play::runner::current)
         .flatten()
         .map(|runner| runner.kind_word().to_owned());
-    let (tel, diag) = j
+    let (tel, diag) = locked_job
         .play
         .telemetry
         .take()
         .map(|telemetry| telemetry.finish())
         .unzip();
     let finish = crate::bench::play_stats::Finish {
-        stopped_by_player: j.process.stopped,
-        through_runner: j.process.through_runner,
+        stopped_by_player: locked_job.process.stopped,
+        through_runner: locked_job.process.through_runner,
         record: crate::bench::session_record::SessionRecord {
-            b: build_identity(p),
-            bv: build_version(p),
+            b: build_identity(project),
+            bv: build_version(project),
             run,
             cfg,
             tel,
@@ -110,7 +116,7 @@ pub(crate) fn finish_session(
             ..record_pc(system)
         },
     };
-    drop(j);
+    drop(locked_job);
     let record = session.finish(finish);
     if let (Some(tel), Some(diag)) = (&record.tel, &record.diag) {
         job.lock()
@@ -127,13 +133,13 @@ pub(crate) fn finish_session(
 /// sending runs apart, so the job ends at once.
 pub(crate) fn keep_and_share(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     record: crate::bench::session_record::SessionRecord,
     sharing: bool,
     private: &[String],
 ) {
-    let key = project_key(&p.repo);
-    let channel = crate::online::channels::of(&p.repo);
+    let key = project_key(&project.repo);
+    let channel = crate::online::channels::of(&project.repo);
     let (job, private) = (job.clone(), private.to_vec());
     std::thread::spawn(move || {
         let outcome = match channel {
@@ -159,15 +165,18 @@ pub(crate) fn keep_and_share(
     });
 }
 
-pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
+pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, project: &Project, pid: u32) {
     let mut job = job.lock().unwrap();
     crate::job::process::started(&mut *job, pid);
     // One Play is one session: a start after the F1 menu's restart adds to it.
-    if job.play.begin(|| project_key(&p.repo)) {
+    if job.play.begin(|| project_key(&project.repo)) {
         // Discord names only a listed project: a custom one may be a private repository.
         let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        crate::integrations::discord::playing((!p.custom).then_some(p.name.as_str()), since);
+            .map_or(0, |since_epoch| since_epoch.as_secs());
+        crate::integrations::discord::playing(
+            (!project.custom).then_some(project.name.as_str()),
+            since,
+        );
     }
 }

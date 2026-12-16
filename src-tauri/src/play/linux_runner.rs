@@ -21,36 +21,41 @@ use std::sync::Mutex;
 /// Nothing for any other program or system.
 pub(crate) fn prepare_linux_runner(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     exe: &Path,
     root: &Path,
-    c: &mut Command,
+    command: &mut Command,
 ) -> Result<(), String> {
     let Some(runner) = crate::play::runner::for_program(exe).filter(|runner| runner.is_linux())
     else {
         return Ok(());
     };
-    let repo = repo_dir(&p.repo);
+    let repo = repo_dir(&project.repo);
     let roots: Vec<&Path> = if repo == root {
         vec![root]
     } else {
         vec![root, &repo]
     };
-    let (mut vars, preset) = crate::play::env_preset::for_build(&roots, l.vram_gb);
-    let vendors: Vec<Option<&str>> = l.hardware.gpus.iter().map(|(vendor, _)| *vendor).collect();
+    let (mut vars, preset) = crate::play::env_preset::for_build(&roots, launch.vram_gb);
+    let vendors: Vec<Option<&str>> = launch
+        .hardware
+        .gpus
+        .iter()
+        .map(|(vendor, _)| *vendor)
+        .collect();
     vars.extend(
         crate::play::env_preset::offload(&vendors)
             .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string())),
+            .map(|(key, value)| (key.to_string(), value.to_string())),
     );
     let mut lines = vec![match &preset {
         Some(preset) => format!("Wine settings from the project's {}.", preset.display()),
         None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
     }];
-    crate::play::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
+    crate::play::env_preset::fill(command, &vars, |key| std::env::var_os(key).is_some());
     // The overrides the launcher set (the preset's or its defaults), else the player's own.
-    let ours = c
+    let ours = command
         .get_envs()
         .find(|(key, _)| *key == "WINEDLLOVERRIDES")
         .and_then(|(_, value)| value)
@@ -66,7 +71,7 @@ pub(crate) fn prepare_linux_runner(
         match crate::play::proton::place_d3dcompiler(
             exe,
             runner.prefix().as_deref(),
-            &l.game_dir,
+            &launch.game_dir,
             &others,
         ) {
             Ok(Some(line)) => lines.push(line),
@@ -74,7 +79,7 @@ pub(crate) fn prepare_linux_runner(
             // No copy of Microsoft's on this PC (#407): with the launcher's own settings, play
             // with Wine's compiler rather than not at all, and say where Microsoft's goes.
             Err(folder) if ours.is_some() => {
-                c.env(
+                command.env(
                     "WINEDLLOVERRIDES",
                     crate::play::proton::allow_wines_d3dcompiler(&overrides),
                 );
@@ -94,10 +99,10 @@ pub(crate) fn prepare_linux_runner(
     }
     // The first start through the runner: Proton makes its prefix, and the shaders are
     // translated while the game loads.
-    let started = project_state(&p.repo).join("runner-started");
+    let started = project_state(&project.repo).join("runner-started");
     if !started.exists() {
         lines.push(FIRST_RUNNER_START.to_owned());
-        let _ = std::fs::create_dir_all(project_state(&p.repo))
+        let _ = std::fs::create_dir_all(project_state(&project.repo))
             .and_then(|_| std::fs::write(&started, b""));
     }
     job.lock().unwrap().state.log.extend(lines);

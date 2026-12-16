@@ -18,6 +18,18 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// The lowest F1 menu multiplier that generates frames (2x).
+const LOWEST_MULTIPLIER: u32 = 2;
+/// The most generated frames per rendered one the runtime takes (6x).
+const MOST_GENERATED_FRAMES: u32 = 5;
+/// The first RTX generation (the 20 series).
+const FIRST_RTX: u32 = 20;
+/// The first RTX generation with frame generation (the 40 series).
+const FRAME_GENERATION_RTX: u32 = 40;
+/// The first RTX generation with more than one generated frame (the 50 series).
+const MULTI_FRAME_RTX: u32 = 50;
+
 /// The DLSS and frame-generation switches for one run, set the way Neptune's own launcher sets them:
 /// the F1 menu's saved choice, only on NVIDIA RTX cards, with NVIDIA's files in `dir`. The player's own
 /// Launch options that name these switches win (nothing is set then). Returns the switches and, for the
@@ -35,9 +47,10 @@ pub(crate) fn streamline_switches(
     let names_own = ["VICTORY_STREAMLINE_DIR", "VICTORY_DLSS", "VICTORY_FRAMEGEN"]
         .iter()
         .any(|name| {
-            extra
-                .lines()
-                .any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == *name))
+            extra.lines().any(|line| {
+                line.split_once('=')
+                    .is_some_and(|(key, _)| key.trim() == *name)
+            })
         });
     if names_own {
         return (Vec::new(), notes);
@@ -45,22 +58,22 @@ pub(crate) fn streamline_switches(
     let value = |name: &str| {
         menu.iter()
             .rev()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
     };
     let dlss = value("VICTORY_DLSS") == Some("1");
     let mut frames: u32 = if value("VICTORY_FRAMEGEN") == Some("1") {
         value("VICTORY_FRAMEGEN_X")
-            .and_then(|x| x.trim().parse::<u32>().ok())
-            .filter(|x| *x >= 2)
-            .map_or(1, |x| (x - 1).min(5))
+            .and_then(|multiplier| multiplier.trim().parse::<u32>().ok())
+            .filter(|multiplier| *multiplier >= LOWEST_MULTIPLIER)
+            .map_or(1, |multiplier| (multiplier - 1).min(MOST_GENERATED_FRAMES))
     } else {
         0
     };
     if !dlss && frames == 0 {
         return (Vec::new(), notes);
     }
-    let gen = gpus
+    let generation = gpus
         .iter()
         .filter(|(vendor, _)| *vendor == Some("nvidia"))
         .map(|(_, name)| rtx_generation(name))
@@ -70,10 +83,10 @@ pub(crate) fn streamline_switches(
         fit_through_metalfx(dlss, &mut frames, &mut notes)
     } else if !windows {
         Some("NVIDIA's files are checked on Windows only".into())
-    } else if gen < 20 {
+    } else if generation < FIRST_RTX {
         Some("no NVIDIA RTX card found".into())
     } else {
-        fit_to_rtx(gen, dlss, series_s, extra, &mut frames, &mut notes)
+        fit_to_rtx(generation, dlss, series_s, extra, &mut frames, &mut notes)
     };
     if why.is_none() {
         let files = crate::play::streamline::needed(frames > 0, dlss);
@@ -119,22 +132,22 @@ fn fit_through_metalfx(dlss: bool, frames: &mut u32, notes: &mut Vec<String>) ->
     (!dlss).then(|| "nothing left to turn on".into())
 }
 
-/// What an RTX card of generation `gen` runs: frame generation from the 40 series, more than
+/// What an RTX card of generation `generation` runs: frame generation from the 40 series, more than
 /// 2x from the 50 series, only with Extra draw threads, and on Series X only with DLSS
 /// upscaling. Why nothing is turned on, if so.
 fn fit_to_rtx(
-    gen: u32,
+    generation: u32,
     dlss: bool,
     series_s: bool,
     extra: &str,
     frames: &mut u32,
     notes: &mut Vec<String>,
 ) -> Option<String> {
-    if *frames > 0 && gen < 40 {
+    if *frames > 0 && generation < FRAME_GENERATION_RTX {
         notes.push("frame generation needs an RTX 40 or 50 card: off".into());
         *frames = 0;
     }
-    if *frames > 1 && gen < 50 {
+    if *frames > 1 && generation < MULTI_FRAME_RTX {
         notes.push("more than 2x needs an RTX 50 card: 2x".into());
         *frames = 1;
     }
@@ -180,25 +193,25 @@ fn streamline_env(
     env
 }
 
-/// Sets this run's Streamline switches on `c` from the F1 menu's file `menu` (see [`streamline_switches`]),
+/// Sets this run's Streamline switches on `command` from the F1 menu's file `menu` (see [`streamline_switches`]),
 /// logs why any are off, and returns the names it set so the next start can clear them.
 pub(crate) fn set_streamline_switches(
-    c: &mut Command,
+    command: &mut Command,
     job: &Arc<Mutex<Job>>,
-    l: &Launch,
+    launch: &Launch,
     menu: &str,
 ) -> Vec<String> {
-    let dir = l
+    let dir = launch
         .metalfx
         .clone()
         .unwrap_or_else(crate::play::streamline::default_dir);
     let (mut env, notes) = streamline_switches(
         &f1_menu_switches(menu),
-        &l.extra,
-        &l.hardware.gpus,
-        l.hardware.windows,
-        l.series_s,
-        l.metalfx.is_some(),
+        &launch.extra,
+        &launch.hardware.gpus,
+        launch.hardware.windows,
+        launch.series_s,
+        launch.metalfx.is_some(),
         &dir,
     );
     // The FSR upscaler DLL (Settings › Graphics): only when DLSS upscaling is off, as in Neptune's launcher,
@@ -207,14 +220,14 @@ pub(crate) fn set_streamline_switches(
     let dlss_on = env
         .iter()
         .any(|(name, value)| name == "VICTORY_DLSS" && value == "1")
-        || extra_sets(&l.extra, "VICTORY_DLSS", "1");
-    let names_fsr = l
+        || extra_sets(&launch.extra, "VICTORY_DLSS", "1");
+    let names_fsr = launch
         .extra
         .lines()
         .filter_map(|line| line.split_once('='))
-        .any(|(k, _)| k.trim() == "VICTORY_FSR_DLL");
+        .any(|(key, _)| key.trim() == "VICTORY_FSR_DLL");
     let mut notes = notes;
-    if let Some(path) = l.fsr_dll.as_ref() {
+    if let Some(path) = launch.fsr_dll.as_ref() {
         if names_fsr {
             // The player's own line wins.
         } else if dlss_on {
@@ -228,14 +241,14 @@ pub(crate) fn set_streamline_switches(
             ));
         }
     }
-    let mut j = job.lock().unwrap();
+    let mut locked_job = job.lock().unwrap();
     for note in notes {
-        j.state.log.push(note);
+        locked_job.state.log.push(note);
     }
-    drop(j);
+    drop(locked_job);
     env.into_iter()
         .map(|(name, value)| {
-            c.env(&name, value);
+            command.env(&name, value);
             name
         })
         .collect()
@@ -267,10 +280,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("romevi-dlss-preset-{}", std::process::id()));
         let mut launch = test_launch(root.clone());
         launch.extra = "VICTORY_DLSS_PRESET=auto\nVICTORY_AMBIENT=0.6".into();
-        let p = test_project();
+        let project = test_project();
         let help = "--series-s --res --dlss --set --no-framegen-ready";
         let (args, _) = native_nvidia_args(&launch, help).unwrap();
-        let command = native_nvidia_command(&root.join("victory.exe"), &root, &p, &launch, &args);
+        let command =
+            native_nvidia_command(&root.join("victory.exe"), &root, &project, &launch, &args);
         let command_args: Vec<_> = command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -280,7 +294,7 @@ mod tests {
             .any(|a| a == "VICTORY_DLSS_PRESET=default"));
         assert!(!command_args.iter().any(|a| a == "VICTORY_DLSS_PRESET=auto"));
         let mut run = Command::new("victory");
-        victory_env(&mut run, &p, &launch);
+        victory_env(&mut run, &project, &launch);
         let preset = run
             .get_envs()
             .find(|(key, _)| *key == "VICTORY_DLSS_PRESET")
@@ -290,10 +304,11 @@ mod tests {
         // A model letter is left as it is.
         launch.extra = "VICTORY_DLSS_PRESET=k".into();
         let mut run = Command::new("victory");
-        victory_env(&mut run, &p, &launch);
+        victory_env(&mut run, &project, &launch);
         assert!(run
             .get_envs()
-            .any(|(key, value)| key == "VICTORY_DLSS_PRESET" && value.is_some_and(|v| v == "k")));
+            .any(|(key, value)| key == "VICTORY_DLSS_PRESET"
+                && value.is_some_and(|model| model == "k")));
     }
 }
 

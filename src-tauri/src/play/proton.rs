@@ -66,11 +66,12 @@ pub(crate) fn find(home: &Path) -> Vec<Install> {
             }
         }
     }
-    found.sort_by(|a, b| {
-        b.is_ge()
-            .cmp(&a.is_ge())
-            .then_with(|| version(&b.name).cmp(&version(&a.name)))
-            .then_with(|| a.name.cmp(&b.name))
+    found.sort_by(|left, right| {
+        right
+            .is_ge()
+            .cmp(&left.is_ge())
+            .then_with(|| version(&right.name).cmp(&version(&left.name)))
+            .then_with(|| left.name.cmp(&right.name))
     });
     found
 }
@@ -79,7 +80,7 @@ pub(crate) fn find(home: &Path) -> Vec<Install> {
 /// Experimental, which has none, counts as newest of Valve's.
 fn version(name: &str) -> Vec<u64> {
     let numbers: Vec<u64> = name
-        .split(|c: char| !c.is_ascii_digit())
+        .split(|character: char| !character.is_ascii_digit())
         .filter(|part| !part.is_empty())
         .filter_map(|part| part.parse().ok())
         .collect();
@@ -145,10 +146,12 @@ fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
 /// Whether a DLL is one of Wine's own (its built-in or placeholder files say so in the DOS
 /// header): not Microsoft's, so no use as the native copy.
 fn is_wines_own(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(1024)];
+    /// The bytes at the file's start looked at for Wine's mark (its DOS header and stub).
+    const WINE_MARK_SEARCH_BYTES: usize = 1024;
+    let head = &bytes[..bytes.len().min(WINE_MARK_SEARCH_BYTES)];
     [&b"Wine builtin DLL"[..], &b"Wine placeholder DLL"[..]]
         .iter()
-        .any(|mark| head.windows(mark.len()).any(|w| w == *mark))
+        .any(|mark| head.windows(mark.len()).any(|window| window == *mark))
 }
 
 /// Other Wine prefixes under `home` that may hold Microsoft's d3dcompiler_47.dll (#407): the
@@ -211,7 +214,7 @@ pub(crate) fn place_d3dcompiler(
     if file_in(beside, D3DCOMPILER).is_some() {
         return Ok(None);
     }
-    let system32 = prefix.map(|p| p.join("drive_c").join("windows").join("system32"));
+    let system32 = prefix.map(|prefix| prefix.join("drive_c").join("windows").join("system32"));
     let source = system32
         .iter()
         .map(PathBuf::as_path)

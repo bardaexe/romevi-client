@@ -168,17 +168,17 @@ pub fn default_settings(script: &str) -> Vec<(String, String)> {
     for line in script.lines() {
         let mut text = String::new();
         let mut quote = None;
-        for ch in line.chars() {
-            match (quote, ch) {
-                (Some(open), ch) => {
-                    if open == ch {
+        for character in line.chars() {
+            match (quote, character) {
+                (Some(open), character) => {
+                    if open == character {
                         quote = None;
                     }
-                    text.push(ch);
+                    text.push(character);
                 }
                 (None, '\'' | '"') => {
-                    quote = Some(ch);
-                    text.push(ch);
+                    quote = Some(character);
+                    text.push(character);
                 }
                 (None, '#') => break,
                 (None, '{') => {
@@ -215,16 +215,17 @@ pub fn default_settings(script: &str) -> Vec<(String, String)> {
                     text.clear();
                     closed_chain = stack.pop().and_then(|block| block.chain);
                 }
-                (None, ch) => {
-                    if !ch.is_whitespace() && closed_chain.is_some() {
+                (None, character) => {
+                    if !character.is_whitespace() && closed_chain.is_some() {
                         // Something other than `else` after a closed chain ends it; `else`
                         // and `elseif` reach `{` with their head still in `text`.
-                        let head = format!("{text}{ch}").trim_start().to_ascii_lowercase();
+                        let head = format!("{text}{character}");
+                        let head = head.trim_start().to_ascii_lowercase();
                         if !"elseif".starts_with(head.as_str()) && !head.starts_with("elseif") {
                             closed_chain = None;
                         }
                     }
-                    text.push(ch);
+                    text.push(character);
                 }
             }
         }
@@ -248,7 +249,9 @@ fn switches_on_by_default(script: &str) -> Vec<String> {
                 .skip(1)
                 .filter_map(|rest| {
                     let (name, value) = rest.split_once('=')?;
-                    let name_ok = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+                    let name_ok = name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
                     (name_ok && value.starts_with("$true")).then(|| name.to_owned())
                 })
                 .collect::<Vec<_>>()
@@ -272,7 +275,11 @@ fn condition_holds(condition: &str, on_by_default: &[String]) -> bool {
             None => (false, term),
         };
         let name = name.strip_prefix('$')?;
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
             return None;
         }
         Some(on_by_default.iter().any(|on| on == name) != negated)
@@ -283,10 +290,10 @@ fn condition_holds(condition: &str, on_by_default: &[String]) -> bool {
     loop {
         let next = [("-and", rest.find("-and")), ("-or", rest.find("-or"))]
             .into_iter()
-            .filter_map(|(op, at)| at.map(|at| (op, at)))
+            .filter_map(|(operator, at)| at.map(|at| (operator, at)))
             .min_by_key(|(_, at)| *at);
         let (piece, after) = match next {
-            Some((op, at)) => (&rest[..at], Some((op, &rest[at + op.len()..]))),
+            Some((operator, at)) => (&rest[..at], Some((operator, &rest[at + operator.len()..]))),
             None => (rest, None),
         };
         let Some(this) = term(piece) else {
@@ -298,8 +305,8 @@ fn condition_holds(condition: &str, on_by_default: &[String]) -> bool {
             (Some(left), _) => left || this,
         });
         match after {
-            Some((op, tail)) => {
-                join = Some(op);
+            Some((operator, tail)) => {
+                join = Some(operator);
                 rest = tail;
             }
             None => return value.unwrap_or(false),
@@ -311,10 +318,10 @@ fn assignments(line: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut quote = None;
     let mut start = 0;
-    for (index, ch) in line.char_indices() {
-        match (quote, ch) {
-            (Some(open), ch) if open == ch => quote = None,
-            (None, '\'' | '"') => quote = Some(ch),
+    for (index, character) in line.char_indices() {
+        match (quote, character) {
+            (Some(open), character) if open == character => quote = None,
+            (None, '\'' | '"') => quote = Some(character),
             (None, ';') => {
                 parts.push(&line[start..index]);
                 start = index + 1;
@@ -347,7 +354,7 @@ fn literal_assignment<'a>(assignment: &'a str, prefix: Option<&str>) -> Option<(
     if (!tail.is_empty() && !tail.starts_with('#'))
         || literal
             .chars()
-            .any(|ch| ch.is_control() || matches!(ch, '$' | '`'))
+            .any(|character| character.is_control() || matches!(character, '$' | '`'))
     {
         return None;
     }
@@ -505,7 +512,10 @@ $env:KLBF_LAUNCHER = 'scripts/play.ps1'
 $env:VICTORY_LOG = 'trace'
 "#;
     let found = default_settings(simple);
-    let names: Vec<_> = found.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let names: Vec<_> = found
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
     assert_eq!(
         names,
         [
@@ -530,7 +540,10 @@ if ($RayTracing) { $set.VICTORY_A = '1' } elseif (-not $Hooks) { $set.VICTORY_B 
 if ($Build -eq 'release') { $set.VICTORY_D = '1' }
 "#;
     let found = default_settings(guarded);
-    let names: Vec<_> = found.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let names: Vec<_> = found
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
     assert_eq!(
         names,
         [

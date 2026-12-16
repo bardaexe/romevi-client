@@ -254,6 +254,8 @@ pub(crate) fn for_program(exe: &Path) -> Option<&'static Profile> {
 /// A fork renamed from the profile's program (vodka.exe is larp's): the program reads the
 /// profile's data folder setting (`LARP_DATA_DIR`). Read once per program, size and time.
 fn is_fork_of(exe: &Path, profile: &Profile) -> bool {
+    /// The largest program read for the setting's name, in bytes (512 MiB).
+    const FORK_CHECK_MAX_BYTES: u64 = 512 * 1024 * 1024;
     use std::collections::HashMap;
     use std::sync::Mutex;
     type Seen = HashMap<(PathBuf, u64, Option<std::time::SystemTime>, &'static str), bool>;
@@ -261,7 +263,7 @@ fn is_fork_of(exe: &Path, profile: &Profile) -> bool {
     let Ok(meta) = std::fs::metadata(exe) else {
         return false;
     };
-    if !meta.is_file() || meta.len() > 512 * 1024 * 1024 {
+    if !meta.is_file() || meta.len() > FORK_CHECK_MAX_BYTES {
         return false;
     }
     let key = (
@@ -280,7 +282,7 @@ fn is_fork_of(exe: &Path, profile: &Profile) -> bool {
     }
     let found = std::fs::read(exe).is_ok_and(|bytes| {
         let needle = profile.data_var.as_bytes();
-        bytes.windows(needle.len()).any(|w| w == needle)
+        bytes.windows(needle.len()).any(|window| window == needle)
     });
     SEEN.lock()
         .unwrap()
@@ -297,7 +299,7 @@ fn a_renamed_fork_of_larp_is_larp() {
     std::fs::write(&fork, b"MZ...reads LARP_DATA_DIR at start...").unwrap();
     let other = dir.join("victory.exe");
     std::fs::write(&other, b"MZ...reads VICTORY_DATA_DIR...").unwrap();
-    assert_eq!(for_program(&fork).map(|p| p.id), Some("larp"));
+    assert_eq!(for_program(&fork).map(|profile| profile.id), Some("larp"));
     assert!(for_program(&other).is_none());
     assert!(for_program(&dir.join("missing.exe")).is_none());
     std::fs::remove_dir_all(dir).unwrap();
@@ -309,8 +311,9 @@ pub(crate) fn has_compiled_replacements(dir: &Path) -> bool {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|e| {
-            e.path()
+        .any(|entry| {
+            entry
+                .path()
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("dxil"))
         })
@@ -398,22 +401,29 @@ impl Profile {
     /// Whether `version` is known broken.
     /// The stream budget (MB) for a card with `vram_gb` of video memory.
     pub(crate) fn stream_budget_mb(&self, vram_gb: Option<f64>) -> u32 {
-        let Some(vram) = vram_gb.filter(|gb| *gb > 0.0) else {
+        let Some(vram) = vram_gb.filter(|vram| *vram > 0.0) else {
             return self.default_stream_budget;
         };
         self.stream_budgets
             .iter()
             .find(|(below, _)| vram < f64::from(*below))
-            .map_or(self.default_stream_budget, |(_, mb)| *mb)
+            .map_or(self.default_stream_budget, |(_, budget_mb)| *budget_mb)
     }
 
     /// The NVIDIA driver shader heap (MB) larp's setup guide gives a card with `vram_gb`:
     /// 2048 from 12 GB of video memory, else 1024 (also when the launcher does not know).
     pub(crate) fn shader_heap_mb(vram_gb: Option<f64>) -> u32 {
-        if vram_gb.is_some_and(|gb| gb >= 11.0) {
-            2048
+        /// Video memory (GB) from which the larger heap is given: a 12 GB card, with room for
+        /// how the system rounds it.
+        const LARGE_HEAP_FROM_GB: f64 = 11.0;
+        /// The heap for a card with that much video memory, in MB.
+        const LARGE_HEAP_MB: u32 = 2048;
+        /// The heap for a smaller card, or one not known, in MB.
+        const SMALL_HEAP_MB: u32 = 1024;
+        if vram_gb.is_some_and(|vram| vram >= LARGE_HEAP_FROM_GB) {
+            LARGE_HEAP_MB
         } else {
-            1024
+            SMALL_HEAP_MB
         }
     }
 
@@ -499,7 +509,11 @@ impl Profile {
             command.env(var, found);
         }
         // The controls choice, under the player's own switches.
-        if let Some((_, vars)) = self.controls.iter().find(|(c, _)| *c == options.controls) {
+        if let Some((_, vars)) = self
+            .controls
+            .iter()
+            .find(|(controls, _)| *controls == options.controls)
+        {
             for (name, value) in *vars {
                 command.env(name, value);
             }
@@ -579,6 +593,9 @@ impl Profile {
 mod tests {
     use super::*;
 
+    /// A SHA-256 digest's length in hex digits.
+    const SHA256_HEX_CHARS: usize = 64;
+
     fn larp() -> &'static Profile {
         for_program(Path::new("x/release/LARP.exe")).unwrap()
     }
@@ -601,7 +618,7 @@ mod tests {
         command
             .get_envs()
             .find(|(key, _)| *key == name)
-            .map(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+            .map(|(_, value)| value.map(|set| set.to_string_lossy().into_owned()))
     }
 
     #[test]
@@ -610,7 +627,7 @@ mod tests {
         assert!(for_program(Path::new("victory.exe")).is_none());
         let prebuilt = larp().prebuilt.as_ref().unwrap();
         assert!(prebuilt.url().contains("/larp/2026.12.05.3/larp-win64.zip"));
-        assert_eq!(prebuilt.sha256.len(), 64);
+        assert_eq!(prebuilt.sha256.len(), SHA256_HEX_CHARS);
         assert!(larp().is_broken("2026.12.05") && !larp().is_broken(prebuilt.tag));
         assert_eq!(larp().offered_prebuilt().is_some(), OFFER_PREBUILT);
     }
@@ -704,14 +721,14 @@ mod tests {
 
     #[test]
     fn the_stream_budget_follows_the_cards_video_memory() {
-        let p = larp();
-        assert_eq!(p.stream_budget_mb(None), 2000);
-        assert_eq!(p.stream_budget_mb(Some(0.0)), 2000);
-        assert_eq!(p.stream_budget_mb(Some(6.0)), 1500);
-        assert_eq!(p.stream_budget_mb(Some(7.8)), 2500);
-        assert_eq!(p.stream_budget_mb(Some(10.0)), 2500);
-        assert_eq!(p.stream_budget_mb(Some(11.9)), 3000);
-        assert_eq!(p.stream_budget_mb(Some(24.0)), 3000);
+        let profile = larp();
+        assert_eq!(profile.stream_budget_mb(None), 2000);
+        assert_eq!(profile.stream_budget_mb(Some(0.0)), 2000);
+        assert_eq!(profile.stream_budget_mb(Some(6.0)), 1500);
+        assert_eq!(profile.stream_budget_mb(Some(7.8)), 2500);
+        assert_eq!(profile.stream_budget_mb(Some(10.0)), 2500);
+        assert_eq!(profile.stream_budget_mb(Some(11.9)), 3000);
+        assert_eq!(profile.stream_budget_mb(Some(24.0)), 3000);
         assert_eq!(Profile::shader_heap_mb(Some(8.0)), 1024);
         assert_eq!(Profile::shader_heap_mb(Some(11.9)), 2048);
         assert_eq!(Profile::shader_heap_mb(None), 1024);
@@ -726,7 +743,7 @@ mod tests {
             ..Options::default()
         };
         let exe = root.join("larp.exe");
-        let command = p.command(
+        let command = profile.command(
             &exe,
             Path::new("g.exe"),
             true,
@@ -782,8 +799,8 @@ mod tests {
         // Old settings without the choice load as Auto.
         let old: Options = serde_json::from_str(r#"{"frame_rate":30}"#).unwrap();
         assert_eq!(old.controls, Controls::Auto);
-        let ps: Options = serde_json::from_str(r#"{"controls":"playstation"}"#).unwrap();
-        assert_eq!(ps.controls, Controls::PlayStation);
+        let playstation: Options = serde_json::from_str(r#"{"controls":"playstation"}"#).unwrap();
+        assert_eq!(playstation.controls, Controls::PlayStation);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -831,9 +848,10 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("kept.dxil"), b"old").unwrap();
         let prebuilt = larp().prebuilt.as_ref().unwrap();
-        assert!(!checksum_matches(prebuilt, &"0".repeat(64)));
+        assert!(!checksum_matches(prebuilt, &"0".repeat(SHA256_HEX_CHARS)));
         assert!(checksum_matches(prebuilt, &prebuilt.sha256.to_uppercase()));
-        let error = install_replacements(prebuilt, &zip, &"0".repeat(64), &dest).unwrap_err();
+        let error =
+            install_replacements(prebuilt, &zip, &"0".repeat(SHA256_HEX_CHARS), &dest).unwrap_err();
         assert!(error.contains("SHA-256"), "{error}");
         // What was there stays, and nothing was unpacked.
         assert!(dest.join("kept.dxil").is_file());
@@ -851,10 +869,10 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("stale.dxil"), b"old").unwrap();
         let prebuilt = Prebuilt {
-            sha256: "ab".repeat(32).leak(),
+            sha256: "ab".repeat(SHA256_HEX_CHARS / 2).leak(),
             ..*larp().prebuilt.as_ref().unwrap()
         };
-        let digest = "AB".repeat(32);
+        let digest = "AB".repeat(SHA256_HEX_CHARS / 2);
         assert_eq!(
             install_replacements(&prebuilt, &zip, &digest, &dest).unwrap(),
             2

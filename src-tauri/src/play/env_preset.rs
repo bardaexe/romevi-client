@@ -65,8 +65,8 @@ pub(crate) fn presets_in(dir: &Path) -> Vec<PathBuf> {
 pub(crate) fn pick(presets: &[PathBuf], vram_gb: Option<f64>) -> Option<&PathBuf> {
     let small = |path: &&PathBuf| file_name(path).to_ascii_lowercase().contains("8gb");
     let smalls: Vec<&PathBuf> = presets.iter().filter(small).collect();
-    let mains: Vec<&PathBuf> = presets.iter().filter(|p| !small(p)).collect();
-    let want_small = vram_gb.is_none_or(|gb| gb < SMALL_CARD_GB);
+    let mains: Vec<&PathBuf> = presets.iter().filter(|preset| !small(preset)).collect();
+    let want_small = vram_gb.is_none_or(|vram| vram < SMALL_CARD_GB);
     let (first, second) = if want_small {
         (smalls, mains)
     } else {
@@ -91,13 +91,13 @@ fn read_into(script: &Path, root: &Path, depth: usize, out: &mut Vec<(String, St
         if let Some(other) = include(line) {
             // Only a preset beside this one: no other folder, no climbing out.
             let sibling = script.parent().map(|dir| dir.join(&other));
-            if let Some(sibling) = sibling.filter(|s| s.is_file() && depth < MAX_INCLUDES) {
+            if let Some(sibling) = sibling.filter(|found| found.is_file() && depth < MAX_INCLUDES) {
                 read_into(&sibling, root, depth + 1, out);
             }
             continue;
         }
         if let Some((key, value)) = assignment(line, root) {
-            out.retain(|(k, _)| *k != key);
+            out.retain(|(name, _)| *name != key);
             out.push((key, value));
         }
     }
@@ -111,16 +111,16 @@ fn include(line: &str) -> Option<String> {
         .strip_prefix(". ")
         .or_else(|| line.strip_prefix("source "))?
         .trim();
-    let rest = rest.trim_matches(|c| c == '"' || c == '\'');
+    let rest = rest.trim_matches(|character| character == '"' || character == '\'');
     let name = rest
         .strip_prefix("./scripts/")
         .or_else(|| rest.strip_prefix("scripts/"))
         .or_else(|| rest.strip_prefix("./"))
         .unwrap_or(rest);
     let plain = name.ends_with(".sh")
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        })
         && !name.starts_with('.');
     plain.then(|| name.to_string())
 }
@@ -136,7 +136,7 @@ fn assignment(line: &str, root: &Path) -> Option<(String, String)> {
     let mut chars = key.chars();
     let first = chars.next()?;
     if !(first.is_ascii_alphabetic() || first == '_')
-        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        || !chars.all(|character| character.is_ascii_alphanumeric() || character == '_')
         || NOT_FROM_A_PRESET.contains(&key)
     {
         return None;
@@ -158,8 +158,8 @@ fn value<'a>(rest: &'a str, root: &Path) -> Option<(String, &'a str)> {
     if let Some(inner) = rest.strip_prefix('"') {
         let mut out = String::new();
         let mut chars = inner.char_indices();
-        while let Some((at, c)) = chars.next() {
-            match c {
+        while let Some((at, character)) = chars.next() {
+            match character {
                 '"' => return Some((out, &inner[at + 1..])),
                 '`' => return None,
                 '\\' => out.push(chars.next()?.1),
@@ -170,7 +170,9 @@ fn value<'a>(rest: &'a str, root: &Path) -> Option<(String, &'a str)> {
                         .find(|name| tail.starts_with(name))?;
                     // `$PWDX` is another variable.
                     let next = tail[name.len()..].chars().next();
-                    if next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    if next.is_some_and(|character| {
+                        character.is_ascii_alphanumeric() || character == '_'
+                    }) {
                         return None;
                     }
                     out.push_str(&root.to_string_lossy());
@@ -178,16 +180,16 @@ fn value<'a>(rest: &'a str, root: &Path) -> Option<(String, &'a str)> {
                         chars.next();
                     }
                 }
-                _ => out.push(c),
+                _ => out.push(character),
             }
         }
         return None;
     }
     let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
     let word = &rest[..end];
-    let shell = |c: char| {
+    let shell = |character: char| {
         matches!(
-            c,
+            character,
             '$' | '`' | ';' | '(' | ')' | '|' | '&' | '<' | '>' | '\'' | '"' | '\\' | '*' | '?'
         )
     };
@@ -206,7 +208,7 @@ pub(crate) fn for_build(
 ) -> (Vec<(String, String)>, Option<PathBuf>) {
     let mut vars: Vec<(String, String)> = DEFAULTS
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect();
     for root in roots {
         let presets = presets_in(&root.join("scripts"));
@@ -214,7 +216,7 @@ pub(crate) fn for_build(
             continue;
         };
         for (key, value) in read(preset, root) {
-            vars.retain(|(k, _)| *k != key);
+            vars.retain(|(name, _)| *name != key);
             vars.push((key, value));
         }
         return (vars, Some(preset.clone()));
@@ -222,17 +224,17 @@ pub(crate) fn for_build(
     (vars, None)
 }
 
-/// Sets each of `vars` on `c` that neither `c` already sets (the launcher's and the player's
+/// Sets each of `vars` on `command` that neither `command` already sets (the launcher's and the player's
 /// own switches) nor `outside` says the player set where the launcher was started.
 pub(crate) fn fill(
-    c: &mut std::process::Command,
+    command: &mut std::process::Command,
     vars: &[(String, String)],
     outside: impl Fn(&str) -> bool,
 ) {
     for (key, value) in vars {
-        let set = c.get_envs().any(|(k, _)| k == key.as_str());
+        let set = command.get_envs().any(|(name, _)| name == key.as_str());
         if !set && !outside(key) {
-            c.env(key, value);
+            command.env(key, value);
         }
     }
 }
@@ -257,7 +259,7 @@ pub(crate) fn offload(vendors: &[Option<&str>]) -> &'static [(&'static str, &'st
 
 fn file_name(path: &Path) -> String {
     path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+        .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
@@ -266,18 +268,18 @@ pub(crate) fn natural_key(name: &str) -> Vec<(u64, String)> {
     let mut key = Vec::new();
     let mut digits = String::new();
     let mut text = String::new();
-    for c in name.chars() {
-        if c.is_ascii_digit() {
+    for character in name.chars() {
+        if character.is_ascii_digit() {
             if !text.is_empty() {
                 key.push((0, std::mem::take(&mut text)));
             }
-            digits.push(c);
+            digits.push(character);
         } else {
             if !digits.is_empty() {
                 key.push((digits.parse().unwrap_or(u64::MAX), String::new()));
                 digits.clear();
             }
-            text.push(c.to_ascii_lowercase());
+            text.push(character.to_ascii_lowercase());
         }
     }
     if !digits.is_empty() {
@@ -302,7 +304,9 @@ mod tests {
     }
 
     fn get<'a>(vars: &'a [(String, String)], key: &str) -> Option<&'a str> {
-        vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+        vars.iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
     }
 
     #[test]
@@ -402,21 +406,27 @@ mod tests {
 
     #[test]
     fn the_small_card_preset_is_picked_below_12_gb() {
-        let p = |n: &str| PathBuf::from(format!("/r/scripts/{n}"));
+        let script = |name: &str| PathBuf::from(format!("/r/scripts/{name}"));
         let presets = vec![
-            p("next15-env.sh"),
-            p("next16-env-8gb.sh"),
-            p("next16-env.sh"),
+            script("next15-env.sh"),
+            script("next16-env-8gb.sh"),
+            script("next16-env.sh"),
         ];
-        assert_eq!(pick(&presets, Some(6.0)), Some(&p("next16-env-8gb.sh")));
-        assert_eq!(pick(&presets, None), Some(&p("next16-env-8gb.sh")));
-        assert_eq!(pick(&presets, Some(12.0)), Some(&p("next16-env.sh")));
-        assert_eq!(pick(&presets, Some(24.0)), Some(&p("next16-env.sh")));
-        // Only one kind: that one.
-        assert_eq!(pick(&presets[..1], Some(6.0)), Some(&p("next15-env.sh")));
         assert_eq!(
-            pick(&[p("a-env-8gb.sh")], Some(16.0)),
-            Some(&p("a-env-8gb.sh"))
+            pick(&presets, Some(6.0)),
+            Some(&script("next16-env-8gb.sh"))
+        );
+        assert_eq!(pick(&presets, None), Some(&script("next16-env-8gb.sh")));
+        assert_eq!(pick(&presets, Some(12.0)), Some(&script("next16-env.sh")));
+        assert_eq!(pick(&presets, Some(24.0)), Some(&script("next16-env.sh")));
+        // Only one kind: that one.
+        assert_eq!(
+            pick(&presets[..1], Some(6.0)),
+            Some(&script("next15-env.sh"))
+        );
+        assert_eq!(
+            pick(&[script("a-env-8gb.sh")], Some(16.0)),
+            Some(&script("a-env-8gb.sh"))
         );
         assert_eq!(pick(&[], Some(16.0)), None);
     }
@@ -434,7 +444,10 @@ mod tests {
         ] {
             std::fs::write(scripts.join(name), "").unwrap();
         }
-        let names: Vec<String> = presets_in(&scripts).iter().map(|p| file_name(p)).collect();
+        let names: Vec<String> = presets_in(&scripts)
+            .iter()
+            .map(|preset| file_name(preset))
+            .collect();
         assert_eq!(
             names,
             ["next9-env.sh", "next16-env-8gb.sh", "next16-env.sh"]
@@ -477,7 +490,7 @@ mod tests {
         assert_eq!(
             small
                 .iter()
-                .filter(|(k, _)| k == "VICTORY_RENDER_SCALE")
+                .filter(|(key, _)| key == "VICTORY_RENDER_SCALE")
                 .count(),
             1
         );
@@ -521,7 +534,7 @@ mod tests {
             "GE-Proton10-25",
             "GE-Proton11-14",
         ];
-        names.sort_by_key(|n| natural_key(n));
+        names.sort_by_key(|name| natural_key(name));
         assert_eq!(
             names,
             [
@@ -535,23 +548,24 @@ mod tests {
 
     #[test]
     fn the_launchers_and_the_players_own_settings_win() {
-        let mut c = std::process::Command::new("victory.exe");
-        c.env("VICTORY_RENDER_SCALE", "0.5");
+        let mut command = std::process::Command::new("victory.exe");
+        command.env("VICTORY_RENDER_SCALE", "0.5");
         let vars: Vec<(String, String)> = [
             ("VICTORY_RENDER_SCALE", "1.0"),
             ("WINEDEBUG", "-all"),
             ("VKD3D_CONFIG", "descriptor_heap"),
         ]
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(name, value)| (name.to_string(), value.to_string()))
         .collect();
         // The player started the launcher with their own WINEDEBUG.
-        fill(&mut c, &vars, |key| key == "WINEDEBUG");
+        fill(&mut command, &vars, |key| key == "WINEDEBUG");
         let env = |name: &str| {
-            c.get_envs()
-                .find(|(k, _)| *k == name)
-                .and_then(|(_, v)| v)
-                .map(|v| v.to_string_lossy().into_owned())
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
         };
         assert_eq!(env("VICTORY_RENDER_SCALE").as_deref(), Some("0.5"));
         assert_eq!(env("WINEDEBUG"), None);
