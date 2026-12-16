@@ -157,37 +157,38 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
             "--json" => json = true,
             "--installed" => installed = true,
             "--tail" => {
-                let Some(n) = args.get(i + 1).and_then(|n| n.parse::<usize>().ok()) else {
+                let Some(lines) = args.get(i + 1).and_then(|word| word.parse::<usize>().ok())
+                else {
                     return usage("--tail needs a number".into());
                 };
-                tail = Some(n);
+                tail = Some(lines);
                 i += 1;
             }
             "--scenario" => {
-                let Some(name) = args.get(i + 1).filter(|n| !n.starts_with('-')) else {
+                let Some(name) = args.get(i + 1).filter(|word| !word.starts_with('-')) else {
                     return usage("--scenario needs a name".into());
                 };
                 scenario = Some(name.clone());
                 i += 1;
             }
             "--minutes" | "--last" => {
-                let Some(n) = args
+                let Some(number) = args
                     .get(i + 1)
-                    .and_then(|n| n.parse::<u32>().ok())
-                    .filter(|n| *n > 0)
+                    .and_then(|word| word.parse::<u32>().ok())
+                    .filter(|number| *number > 0)
                 else {
                     return usage(format!("{arg} needs a number"));
                 };
                 if arg == "--minutes" {
-                    minutes = Some(n);
+                    minutes = Some(number);
                 } else {
-                    last = Some(n as usize);
+                    last = Some(number as usize);
                 }
                 i += 1;
             }
             "--help" | "-h" => words.insert(0, "help"),
-            a if a.starts_with("--") => return usage(format!("unknown option {a}")),
-            a => words.push(a),
+            option if option.starts_with("--") => return usage(format!("unknown option {option}")),
+            word => words.push(word),
         }
         i += 1;
     }
@@ -203,7 +204,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
                 "{name} takes {} argument(s). Run: romevi cli help",
                 allowed
                     .iter()
-                    .map(|n| n.to_string())
+                    .map(|count| count.to_string())
                     .collect::<Vec<_>>()
                     .join(" or ")
             )))
@@ -250,7 +251,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, ParseError> {
         "deps" => {
             count(&[0, 1])?;
             Cmd::Deps {
-                repo: rest.first().map(|r| r.to_string()),
+                repo: rest.first().map(|repo| repo.to_string()),
             }
         }
         "snapshot" => {
@@ -323,8 +324,12 @@ pub(crate) fn from_process_args(args: &[String]) -> Option<Result<Parsed, ParseE
     if args.get(1).map(String::as_str) == Some("cli") {
         return Some(parse(&args[2..]));
     }
-    let at = |flag: &str| args.iter().position(|a| a == flag);
-    let next = |at: usize| args.get(at + 1).filter(|a| !a.starts_with("--")).cloned();
+    let at = |flag: &str| args.iter().position(|arg| arg == flag);
+    let next = |at: usize| {
+        args.get(at + 1)
+            .filter(|arg| !arg.starts_with("--"))
+            .cloned()
+    };
     for (flag, kind) in [("--fix", JobKind::Fix), ("--dev-run", JobKind::DevRun)] {
         if let Some(at) = at(flag) {
             return Some(match next(at) {

@@ -16,6 +16,9 @@ pub const LABEL: &str = "updater";
 /// The window's size, in logical pixels. Kept in step with the page's layout.
 const WIDTH: f64 = 460.0;
 const HEIGHT: f64 = 280.0;
+/// The window's colour before its page draws (red, green, blue, alpha): the dark theme's
+/// background.
+const BACKGROUND: tauri::window::Color = tauri::window::Color(11, 9, 16, 255);
 
 /// Set as the launcher quits into its update: the screen closing then brings nothing back.
 pub static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -36,7 +39,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
             .maximizable(false)
             .minimizable(false)
             .decorations(false)
-            .background_color(tauri::window::Color(11, 9, 16, 255))
+            .background_color(BACKGROUND)
             .center()
             .focused(true)
             .build();

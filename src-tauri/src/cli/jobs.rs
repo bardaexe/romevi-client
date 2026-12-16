@@ -25,6 +25,13 @@ use serde_json::{json, Value};
 use std::io::Write;
 use std::time::Duration;
 
+/// How often a running job's log and stage are read.
+const JOB_POLL: Duration = Duration::from_millis(200);
+/// How many of a job's last log lines its JSON answer carries.
+const JOB_LOG_TAIL: usize = 400;
+/// How many of a harness run's last log lines its JSON answer carries.
+const HARNESS_LOG_TAIL: usize = 200;
+
 /// Starts a job, prints its log as it comes, and ends with its stage.
 pub(crate) fn run_job(
     app: &mut App,
@@ -108,14 +115,14 @@ pub(crate) fn run_job(
             None if !seen_running => break (String::new(), true),
             None => break (String::new(), false),
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(JOB_POLL);
     };
     let _ = app.snapshot();
     crate::settings::store::save(&app.settings.saved, &mut String::new());
     let stage = crate::fix::report::scrub(&stage, private);
     let failed = failed || stage.to_ascii_lowercase().contains("fail");
     if json {
-        let keep = log.len().saturating_sub(400);
+        let keep = log.len().saturating_sub(JOB_LOG_TAIL);
         out(
             true,
             json!({
@@ -193,7 +200,7 @@ pub(crate) fn run_harness(
         if !matches!(state, Some((true, _, _))) {
             break;
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(JOB_POLL);
     }
     let _ = app.snapshot();
     let Some((verdict, file)) = app.harness_verdict() else {
@@ -208,7 +215,7 @@ pub(crate) fn run_harness(
         crate::dev::harness::Outcome::Fail => VERDICT_FAIL,
         crate::dev::harness::Outcome::Error => FAILURE,
     };
-    let file = file.map(|f| f.display().to_string());
+    let file = file.map(|path| path.display().to_string());
     let mut lines = vec![format!(
         "VERDICT: {} ({}, {} s)",
         verdict.result.word().to_uppercase(),
@@ -219,7 +226,7 @@ pub(crate) fn run_harness(
     if let Some(file) = &file {
         lines.push(format!("Verdict file: {file}"));
     }
-    let keep = log.len().saturating_sub(200);
+    let keep = log.len().saturating_sub(HARNESS_LOG_TAIL);
     out(
         json,
         json!({

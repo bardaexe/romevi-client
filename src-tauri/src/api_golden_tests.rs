@@ -21,6 +21,9 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// How many actions the window can send: one sample of each is in `actions.jsonl`.
+const ACTION_COUNT: usize = 168;
+
 const SNAPSHOT_ROOT: &str = "ROMEVI_TEST_GOLDEN_SNAPSHOT_ROOT";
 
 fn golden_path(name: &str) -> PathBuf {
@@ -59,7 +62,7 @@ fn every_action_sample_is_read() {
     for (number, line) in text
         .lines()
         .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
+        .filter(|(_, sample)| !sample.trim().is_empty())
     {
         let value: Value = serde_json::from_str(line).unwrap();
         let kind = format!(
@@ -72,7 +75,7 @@ fn every_action_sample_is_read() {
             panic!("line {}: {kind}: {error}", number + 1);
         }
     }
-    assert_eq!(kinds.len(), 168, "one sample per action");
+    assert_eq!(kinds.len(), ACTION_COUNT, "one sample per action");
 }
 
 #[test]

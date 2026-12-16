@@ -21,6 +21,11 @@ use crate::app::App;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
+/// How often a queue of projects (bulk actions) is moved on.
+const BULK_TICK: std::time::Duration = std::time::Duration::from_secs(2);
+/// How often the launcher asks whether an update check of installed projects is due.
+const AUTO_CHECK_TICK: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The window: the Tauri app with its plugins, links and commands, until it exits.
 pub(crate) fn run() {
     tauri::Builder::default()
@@ -126,7 +131,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // for no snapshot.
     let handle = tauri_app.handle().clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        std::thread::sleep(BULK_TICK);
         handle.state::<Shared>().app.lock().unwrap().advance_bulk();
     });
     // The launcher looks for updates of installed projects on its own: this loop is the
@@ -134,7 +139,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // 15 minutes), so it looks often enough to catch the first one soon after start.
     let handle = tauri_app.handle().clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(10));
+        std::thread::sleep(AUTO_CHECK_TICK);
         let state = handle.state::<Shared>();
         let mut app = state.app.lock().unwrap();
         let ctx = app.ctx.clone();

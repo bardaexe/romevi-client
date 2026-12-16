@@ -150,42 +150,50 @@ fn old_flags_are_aliases() {
 
 #[test]
 fn changes_need_developer_mode_agent_access_and_no_window() {
-    let s = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    let settings = |text: &str| serde_json::from_str::<Value>(text).unwrap();
     assert!(change_allowed(&Value::Null, false)
         .unwrap_err()
         .contains("Developer mode is off"));
-    assert!(change_allowed(&s(r#"{"developer_mode":true}"#), false)
-        .unwrap_err()
-        .contains("agent access is off"));
     assert!(
-        change_allowed(&s(r#"{"developer_mode":true,"agent_access":true}"#), true)
+        change_allowed(&settings(r#"{"developer_mode":true}"#), false)
             .unwrap_err()
-            .contains("is running")
+            .contains("agent access is off")
     );
-    assert!(change_allowed(&s(r#"{"developer_mode":true,"agent_access":true}"#), false).is_ok());
+    assert!(change_allowed(
+        &settings(r#"{"developer_mode":true,"agent_access":true}"#),
+        true
+    )
+    .unwrap_err()
+    .contains("is running"));
+    assert!(change_allowed(
+        &settings(r#"{"developer_mode":true,"agent_access":true}"#),
+        false
+    )
+    .is_ok());
     // Agent access from before Developer mode existed counts as Developer mode.
-    assert!(change_allowed(&s(r#"{"agent_access":true}"#), false).is_ok());
-    assert!(change_allowed(&s(r#"{"agent_access":"yes"}"#), false).is_err());
+    assert!(change_allowed(&settings(r#"{"agent_access":true}"#), false).is_ok());
+    assert!(change_allowed(&settings(r#"{"agent_access":"yes"}"#), false).is_err());
 }
 
 #[test]
 fn job_prechecks() {
-    let p = |text: &str| serde_json::from_str::<Value>(text).unwrap();
-    let fresh = p(r#"{"repo":"a/b","installed":false,"kind":"git","custom":false}"#);
+    let project = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    let fresh = project(r#"{"repo":"a/b","installed":false,"kind":"git","custom":false}"#);
     assert!(job_precheck(JobKind::Install, &fresh, &[]).is_err());
     assert!(job_precheck(JobKind::Install, &fresh, &["a/b".into()]).is_ok());
     assert!(job_precheck(JobKind::Update, &fresh, &["a/b".into()]).is_err());
     assert!(job_precheck(JobKind::Fix, &fresh, &[]).is_err());
-    let zip = p(r#"{"repo":"a/z","installed":false,"kind":"zip","custom":false}"#);
+    let zip = project(r#"{"repo":"a/z","installed":false,"kind":"zip","custom":false}"#);
     assert!(job_precheck(JobKind::Install, &zip, &[]).is_ok());
     // ROME VI's own channels are never asked about.
-    let channel = p(r#"{"repo":"romevi://beta","installed":false,"kind":"git","custom":false}"#);
+    let channel =
+        project(r#"{"repo":"romevi://beta","installed":false,"kind":"git","custom":false}"#);
     assert!(job_precheck(JobKind::Install, &channel, &[]).is_ok());
-    let built = p(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":true}"#);
+    let built = project(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":true}"#);
     assert!(job_precheck(JobKind::Install, &built, &[]).is_err());
     assert!(job_precheck(JobKind::Update, &built, &[]).is_ok());
     assert!(job_precheck(JobKind::Play, &built, &[]).is_ok());
-    let idle = p(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":false}"#);
+    let idle = project(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":false}"#);
     assert!(job_precheck(JobKind::Play, &idle, &[]).is_err());
     assert!(job_precheck(JobKind::Fix, &idle, &[]).is_ok());
 }

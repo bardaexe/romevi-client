@@ -21,21 +21,34 @@ use crate::cli::OK;
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// How many times a snapshot is asked for before the CLI goes on without the project list
+/// (with [`SNAPSHOT_POLL`], 20 s).
+const SNAPSHOT_TRIES: u32 = 80;
+/// The try after which the CLI stops waiting for the PC's look (about 19 s): the last
+/// second is left for the list.
+const SYSTEM_LAST_TRY: u32 = 76;
+/// How long the CLI waits between two snapshots.
+const SNAPSHOT_POLL: Duration = Duration::from_millis(250);
+/// How many of a built commit's characters the CLI shows as its version.
+const SHORT_COMMIT_CHARS: usize = 10;
+/// How many verdicts `harness-results` lists when not told.
+const DEFAULT_VERDICTS: usize = 10;
+
 /// A snapshot once the project list arrived (or after 20 s); with `system`, also the PC's look.
 pub(crate) fn wait_snapshot(app: &mut App, system: bool) -> Value {
     let mut snapshot = Value::Null;
-    for tries in 0..80 {
+    for tries in 0..SNAPSHOT_TRIES {
         let ready = app.list_ready();
         snapshot = serde_json::to_value(app.snapshot()).unwrap_or(Value::Null);
         if ready && !system {
             break;
         }
         if snapshot["list"]["status"] != "loading"
-            && (!system || !snapshot["system"].is_null() || tries >= 76)
+            && (!system || !snapshot["system"].is_null() || tries >= SYSTEM_LAST_TRY)
         {
             break;
         }
-        std::thread::sleep(Duration::from_millis(250));
+        std::thread::sleep(SNAPSHOT_POLL);
     }
     snapshot
 }
@@ -50,12 +63,12 @@ pub(crate) fn all_projects(snapshot: &Value) -> Vec<&Value> {
 pub(crate) fn find_project<'a>(snapshot: &'a Value, repo: &str) -> Option<&'a Value> {
     let all = all_projects(snapshot);
     all.iter()
-        .find(|p| p["repo"] == repo)
+        .find(|project| project["repo"] == repo)
         .or_else(|| {
-            all.iter().find(|p| {
-                p["repo"]
+            all.iter().find(|project| {
+                project["repo"]
                     .as_str()
-                    .is_some_and(|r| r.eq_ignore_ascii_case(repo))
+                    .is_some_and(|name| name.eq_ignore_ascii_case(repo))
             })
         })
         .copied()
@@ -67,7 +80,7 @@ pub(crate) fn version_of(project: &Value) -> Option<String> {
     }
     project["built"]
         .as_str()
-        .map(|c| c.chars().take(10).collect())
+        .map(|commit| commit.chars().take(SHORT_COMMIT_CHARS).collect())
 }
 
 /// The commands that need the launcher itself.
@@ -107,22 +120,22 @@ pub(crate) fn deps_lines(report: &Value) -> Vec<String> {
         "Runtime on this PC ({}):",
         report["system"].as_str().unwrap_or("unknown")
     )];
-    for d in report["deps"].as_array().into_iter().flatten() {
-        let mark = if d["found"] == true {
+    for dep in report["deps"].as_array().into_iter().flatten() {
+        let mark = if dep["found"] == true {
             "ok     "
-        } else if d["required"] == true {
+        } else if dep["required"] == true {
             "MISSING"
         } else {
             "absent "
         };
-        let detail = d["detail"]
+        let detail = dep["detail"]
             .as_str()
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("  ({s})"))
+            .filter(|text| !text.is_empty())
+            .map(|text| format!("  ({text})"))
             .unwrap_or_default();
         lines.push(format!(
             "  {mark} {}{detail}",
-            d["name"].as_str().unwrap_or_default()
+            dep["name"].as_str().unwrap_or_default()
         ));
     }
     if let Some(program) = report["program"].as_str() {
@@ -130,12 +143,12 @@ pub(crate) fn deps_lines(report: &Value) -> Vec<String> {
             "Program: {program} ({})",
             report["program_kind"].as_str().unwrap_or("unknown")
         ));
-        for l in report["libraries"].as_array().into_iter().flatten() {
-            let found = l["path"].as_str().is_some();
+        for library in report["libraries"].as_array().into_iter().flatten() {
+            let found = library["path"].as_str().is_some();
             lines.push(format!(
                 "  {} {}",
                 if found { "ok     " } else { "MISSING" },
-                l["name"].as_str().unwrap_or_default()
+                library["name"].as_str().unwrap_or_default()
             ));
         }
     }
@@ -146,7 +159,7 @@ pub(crate) fn deps_lines(report: &Value) -> Vec<String> {
 }
 
 pub(super) fn status(app: &mut App, json: bool, private: &[String]) -> i32 {
-    let s = settings_json();
+    let settings = settings_json();
     let snap = wait_snapshot(app, false);
     let projects = all_projects(&snap);
     let installed = projects.iter().filter(|p| p["installed"] == true).count();
@@ -166,8 +179,8 @@ pub(super) fn status(app: &mut App, json: bool, private: &[String]) -> i32 {
     let data = json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
-        "developer_mode": on(&s, "developer_mode") || on(&s, "agent_access"),
-        "agent_access": on(&s, "agent_access"),
+        "developer_mode": on(&settings, "developer_mode") || on(&settings, "agent_access"),
+        "agent_access": on(&settings, "agent_access"),
         "workspace": workspace,
         "list": snap["list"]["status"],
         "job": job,
@@ -212,27 +225,31 @@ pub(super) fn projects(app: &mut App, installed: bool, json: bool, private: &[St
     let snap = wait_snapshot(app, false);
     let rows: Vec<Value> = all_projects(&snap)
         .into_iter()
-        .filter(|p| !installed || p["installed"] == true)
-        .map(|p| {
+        .filter(|project| !installed || project["installed"] == true)
+        .map(|project| {
             json!({
-                "repo": p["repo"],
-                "name": p["name"],
-                "installed": p["installed"],
-                "version": version_of(p),
-                "kind": p["kind"],
+                "repo": project["repo"],
+                "name": project["name"],
+                "installed": project["installed"],
+                "version": version_of(project),
+                "kind": project["kind"],
             })
         })
         .collect();
     let lines = rows
         .iter()
-        .map(|r| {
+        .map(|row| {
             format!(
                 "{:<44} {:<5} {:<12} {:<6} {}",
-                r["repo"].as_str().unwrap_or_default(),
-                if r["installed"] == true { "yes" } else { "no" },
-                r["version"].as_str().unwrap_or("-"),
-                r["kind"].as_str().unwrap_or_default(),
-                r["name"].as_str().unwrap_or_default(),
+                row["repo"].as_str().unwrap_or_default(),
+                if row["installed"] == true {
+                    "yes"
+                } else {
+                    "no"
+                },
+                row["version"].as_str().unwrap_or("-"),
+                row["kind"].as_str().unwrap_or_default(),
+                row["name"].as_str().unwrap_or_default(),
             )
         })
         .collect();
@@ -361,13 +378,13 @@ pub(super) fn harness_list(app: &mut App, repo: String, json: bool, private: &[S
     })) {
         Ok(Outcome::Value(mut found)) => {
             let mut lines = vec![format!("Test harness scenarios for {repo}:")];
-            for s in found["scenarios"].as_array().into_iter().flatten() {
+            for scenario in found["scenarios"].as_array().into_iter().flatten() {
                 lines.push(format!(
                     "  {:<16} {:<9} {:>6} s  {}",
-                    s["name"].as_str().unwrap_or_default(),
-                    s["source"].as_str().unwrap_or_default(),
-                    s["timeout_s"],
-                    s["description"].as_str().unwrap_or_default()
+                    scenario["name"].as_str().unwrap_or_default(),
+                    scenario["source"].as_str().unwrap_or_default(),
+                    scenario["timeout_s"],
+                    scenario["description"].as_str().unwrap_or_default()
                 ));
             }
             for problem in found["problems"].as_array().into_iter().flatten() {
@@ -393,7 +410,7 @@ pub(super) fn harness_results(
     wait_snapshot(app, false);
     match app.act(Action::Developer(DeveloperAction::HarnessResults {
         repo: Some(repo.clone()),
-        last: Some(last.unwrap_or(10)),
+        last: Some(last.unwrap_or(DEFAULT_VERDICTS)),
     })) {
         Ok(Outcome::Value(list)) => {
             let items = list.as_array().cloned().unwrap_or_default();
@@ -402,13 +419,16 @@ pub(super) fn harness_results(
             } else {
                 format!("Test harness verdicts for {repo} (newest first):")
             }];
-            for v in &items {
+            for verdict in &items {
                 lines.push(format!(
                     "  {:<5} {:<16} {:>7} s  {}",
-                    v["result"].as_str().unwrap_or_default().to_uppercase(),
-                    v["scenario"].as_str().unwrap_or_default(),
-                    v["duration_s"],
-                    v["file"].as_str().unwrap_or_default()
+                    verdict["result"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_uppercase(),
+                    verdict["scenario"].as_str().unwrap_or_default(),
+                    verdict["duration_s"],
+                    verdict["file"].as_str().unwrap_or_default()
                 ));
             }
             out(

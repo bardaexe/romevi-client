@@ -51,7 +51,7 @@ pub(crate) fn job_precheck(
             let custom = project["custom"] == Value::Bool(true);
             let git = project["kind"] == "git";
             let channel = crate::online::channels::of(repo).is_some();
-            if git && !custom && !channel && !trusted.iter().any(|t| t == repo) {
+            if git && !custom && !channel && !trusted.iter().any(|trusted| trusted == repo) {
                 Err(format!("{repo} was never trusted on this PC. Install it once in the window, which asks whether you trust its author."))
             } else {
                 Ok(())
