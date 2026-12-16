@@ -136,7 +136,6 @@ prefixes = [
   ["src/app/", "app"],
   ["src/components/ui/", "components/ui"],
   ["src/components/", "components"],
-  ["src/lib/store", "state"],
   ["src/lib/types", "api"],
   ["src/lib/", "lib"],
   ["src/state/", "state"],

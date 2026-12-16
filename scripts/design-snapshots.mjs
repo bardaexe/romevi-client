@@ -47,7 +47,7 @@ const mod = async (path) => {
   const hit = performance.getEntriesByType("resource").map((e) => e.name).find((n) => new URL(n).pathname === path)
   return import(hit ?? path)
 }
-const store = async () => (await mod("/src/lib/store.ts")).useStore.getState()
+const store = async () => (await mod("/src/state/store.ts")).useStore.getState()
 const sections = async () => (await mod("/src/features/settings/sections.tsx")).useSettingsSection.getState()
 const details = () => document.getElementById("library-details")?.scrollIntoView({ block: "start" })
 `
