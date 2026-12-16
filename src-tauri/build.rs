@@ -23,14 +23,14 @@ fn main() {
 }
 
 /// Writes the launcher's English messages (core/i18n/scan.rs) to `OUT_DIR/english-messages.json`,
-/// for a language pack's template (language_pack.rs). A message the scan can't read stops the
+/// for a language pack's template (core/i18n/pack.rs). A message the scan can't read stops the
 /// build: the tests would refuse it anyway.
 fn english_messages() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     for path in ["src", "known-problems/known-problems.json", "addons"] {
         println!("cargo:rerun-if-changed={}", dir.join(path).display());
     }
-    let messages = i18n_scan::marked_messages(dir).unwrap_or_else(|e| panic!("{e}"));
+    let messages = i18n_scan::marked_messages(dir).unwrap_or_else(|error| panic!("{error}"));
     let list: Vec<&String> = messages.keys().filter(|m| !m.is_empty()).collect();
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(
@@ -40,7 +40,7 @@ fn english_messages() {
     .expect("write english-messages.json");
 }
 
-/// Builds `pad-bridge` (the xinput1_4.dll for PS4 and PS5 pads, pad_bridge.rs) for a Windows
+/// Builds `pad-bridge` (the xinput1_4.dll for PS4 and PS5 pads, play/pad_bridge.rs) for a Windows
 /// launcher and hands its path to `include_bytes!` as `PAD_BRIDGE_DLL`: it ships inside
 /// the launcher's exe, so the in-app update, which replaces only the exe, brings it too. Other
 /// systems get an empty file and no bridge.
@@ -61,21 +61,29 @@ fn pad_bridge() {
     println!("cargo:rustc-env=PAD_BRIDGE_DLL={}", dll.display());
 }
 
+/// How many folders up from OUT_DIR the build's profile folder (`<target>/<profile>`) is.
+const OUT_DIR_TO_PROFILE: usize = 4;
+
 fn build_pad_bridge(source: &Path, out: &Path) -> PathBuf {
     let target = std::env::var("TARGET").expect("TARGET");
     let host = std::env::var("HOST").expect("HOST");
     // Its own target folder near the top of the launcher's (OUT_DIR is `<target>/<profile>/build/
     // <crate>-<hash>/out`, or `.../<crate>/<hash>/out` on newer Cargo): the linker fails on paths
     // over 260 characters, and the folders a build inside OUT_DIR makes are long.
-    let target_dir = out.ancestors().nth(4).unwrap_or(out).join("pad-bridge");
+    let target_dir = out
+        .ancestors()
+        .nth(OUT_DIR_TO_PROFILE)
+        .unwrap_or(out)
+        .join("pad-bridge");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let mut c = Command::new(cargo);
-    c.args(["build", "--release", "--locked", "--target-dir"])
+    let mut command = Command::new(cargo);
+    command
+        .args(["build", "--release", "--locked", "--target-dir"])
         .arg(&target_dir)
         .arg("--manifest-path")
         .arg(source.join("Cargo.toml"));
     if target != host {
-        c.args(["--target", &target]);
+        command.args(["--target", &target]);
     }
     // The launcher's own build settings are not the DLL's; the C runtime goes inside it so
     // it loads in any game's folder.
@@ -87,10 +95,10 @@ fn build_pad_bridge(source: &Path, out: &Path) -> PathBuf {
         "CARGO_MAKEFLAGS",
         "CARGO_PRIMARY_PACKAGE",
     ] {
-        c.env_remove(var);
+        command.env_remove(var);
     }
-    c.env("CARGO_ENCODED_RUSTFLAGS", "-Ctarget-feature=+crt-static");
-    let status = c.status().expect("run cargo for pad-bridge");
+    command.env("CARGO_ENCODED_RUSTFLAGS", "-Ctarget-feature=+crt-static");
+    let status = command.status().expect("run cargo for pad-bridge");
     assert!(status.success(), "building pad-bridge failed");
     let release = if target != host {
         target_dir.join(&target).join("release")

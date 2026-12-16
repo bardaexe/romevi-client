@@ -312,8 +312,8 @@ fn read(device: HidDevice, model: Model, usb: bool) {
                     slot.alive.store(false, Ordering::Relaxed);
                 }
             }
-            Ok(n) => {
-                if let Some(pad) = report::parse(&buf[..n], model, usb) {
+            Ok(read) => {
+                if let Some(pad) = report::parse(&buf[..read], model, usb) {
                     silent = 0;
                     let mut current = lock(&slot.pad);
                     if *current != pad {
@@ -381,7 +381,7 @@ unsafe fn state(index: u32, out: *mut XInputState, ex: bool) -> u32 {
     } else {
         system.get_state
     } {
-        Some(f) => f(index, out),
+        Some(system_function) => system_function(index, out),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -425,13 +425,13 @@ pub unsafe extern "system" fn XInputSetState(index: u32, vibration: *mut XInputV
         if vibration.is_null() {
             return ERROR_BAD_ARGUMENTS;
         }
-        let v = &*vibration;
-        let value = u32::from(v.left >> 8) << 8 | u32::from(v.right >> 8);
+        let motors = &*vibration;
+        let value = u32::from(motors.left >> 8) << 8 | u32::from(motors.right >> 8);
         slot.rumble.store(value, Ordering::Relaxed);
         return ERROR_SUCCESS;
     }
     match system().set_state {
-        Some(f) => f(index, vibration),
+        Some(system_function) => system_function(index, vibration),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -451,7 +451,7 @@ pub unsafe extern "system" fn XInputGetCapabilities(
         return ERROR_SUCCESS;
     }
     match system().get_caps {
-        Some(f) => f(index, flags, out),
+        Some(system_function) => system_function(index, flags, out),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -480,7 +480,7 @@ pub unsafe extern "system" fn PadBridgeGetCapabilitiesEx(
         return ERROR_SUCCESS;
     }
     match system().get_caps_ex {
-        Some(f) => f(unknown, index, flags, out),
+        Some(system_function) => system_function(unknown, index, flags, out),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -489,8 +489,8 @@ pub unsafe extern "system" fn PadBridgeGetCapabilitiesEx(
 pub unsafe extern "system" fn XInputEnable(enable: i32) {
     start();
     ENABLED.store(enable != 0, Ordering::Relaxed);
-    if let Some(f) = system().enable {
-        f(enable);
+    if let Some(system_enable) = system().enable {
+        system_enable(enable);
     }
 }
 
@@ -520,7 +520,7 @@ pub unsafe extern "system" fn XInputGetBatteryInformation(
         return ERROR_SUCCESS;
     }
     match system().battery {
-        Some(f) => f(index, device, out),
+        Some(system_function) => system_function(index, device, out),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -536,7 +536,7 @@ pub unsafe extern "system" fn XInputGetKeystroke(
         return ERROR_EMPTY;
     }
     match system().keystroke {
-        Some(f) => f(index, reserved, out),
+        Some(system_function) => system_function(index, reserved, out),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -559,7 +559,9 @@ pub unsafe extern "system" fn XInputGetAudioDeviceIds(
         return ERROR_SUCCESS;
     }
     match system().audio_ids {
-        Some(f) => f(index, render, render_count, capture, capture_count),
+        Some(system_function) => {
+            system_function(index, render, render_count, capture, capture_count)
+        }
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -576,7 +578,7 @@ pub unsafe extern "system" fn PadBridgeWaitForGuideButton(
         return ERROR_DEVICE_NOT_CONNECTED;
     }
     match system().wait_guide {
-        Some(f) => f(index, flags, listen),
+        Some(system_function) => system_function(index, flags, listen),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -586,7 +588,7 @@ pub unsafe extern "system" fn PadBridgeWaitForGuideButton(
 pub unsafe extern "system" fn PadBridgeCancelGuideButtonWait(index: u32) -> u32 {
     start();
     match system().cancel_guide {
-        Some(f) if ps_pad(index).is_none() => f(index),
+        Some(system_function) if ps_pad(index).is_none() => system_function(index),
         _ => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -599,7 +601,7 @@ pub unsafe extern "system" fn PadBridgePowerOffController(index: u32) -> u32 {
         return ERROR_SUCCESS;
     }
     match system().power_off {
-        Some(f) => f(index),
+        Some(system_function) => system_function(index),
         None => ERROR_DEVICE_NOT_CONNECTED,
     }
 }
@@ -609,7 +611,7 @@ pub unsafe extern "system" fn PadBridgePowerOffController(index: u32) -> u32 {
 pub unsafe extern "system" fn PadBridgeGetBaseBusInformation(index: u32, out: *mut c_void) -> u32 {
     start();
     match system().bus_info {
-        Some(f) if ps_pad(index).is_none() => f(index, out),
+        Some(system_function) if ps_pad(index).is_none() => system_function(index, out),
         _ => ERROR_DEVICE_NOT_CONNECTED,
     }
 }

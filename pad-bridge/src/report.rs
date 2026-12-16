@@ -98,12 +98,17 @@ const BUTTONS: [(usize, u8, u16); 12] = [
     (2, 0x02, BACK),  // touchpad click
 ];
 
+/// What a stick byte is multiplied by to span XInput's 16 bits (255 * 257 = 65535).
+const BYTE_TO_AXIS: i32 = 257;
+/// The middle of that span, taken off to centre it on 0.
+const AXIS_CENTRE: i32 = 32768;
+
 /// 0 to 255 with 128 centred to XInput's -32768 to 32767. Down is positive on Sony's pads
 /// and negative in XInput, hence `flip` for the Y axes.
 fn axis(value: u8, flip: bool) -> i16 {
-    let centred = i32::from(value) * 257 - 32768;
-    let v = if flip { -centred - 1 } else { centred };
-    v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+    let centred = i32::from(value) * BYTE_TO_AXIS - AXIS_CENTRE;
+    let signed = if flip { -centred - 1 } else { centred };
+    signed.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
 }
 
 /// The pad in one input report (its first byte the report id), `None` for a report of
@@ -161,11 +166,26 @@ pub fn crc32(parts: &[&[u8]]) -> u32 {
     !crc
 }
 
+/// The length of the CRC-32 at the end of a Bluetooth output report, in bytes.
+const CRC_LEN: usize = 4;
+/// The HID output header the CRC of a Bluetooth output report starts with.
+const BLUETOOTH_OUTPUT_HEADER: u8 = 0xA2;
+/// The length of the DualShock 4's USB output report, with its id.
+const DUALSHOCK4_USB_OUTPUT_LEN: usize = 32;
+/// The length of the DualSense's USB output report, with its id.
+const DUALSENSE_USB_OUTPUT_LEN: usize = 48;
+/// The length of either pad's Bluetooth output report, with its id and CRC.
+const BLUETOOTH_OUTPUT_LEN: usize = 78;
+/// The DualSense's Bluetooth reports count in the high nibble, 0 to 15.
+const SEQUENCE_MASK: u8 = 0x0F;
+/// Where the DualSense's third flag byte is, counted from the common block's start.
+const DUALSENSE_THIRD_FLAG: usize = 38;
+
 /// Seals a Bluetooth output report: CRC-32 over 0xA2 (the HID output header) and all but
 /// the last four bytes, written into those four.
 fn seal(report: &mut [u8]) {
-    let end = report.len() - 4;
-    let crc = crc32(&[&[0xA2], &report[..end]]);
+    let end = report.len() - CRC_LEN;
+    let crc = crc32(&[&[BLUETOOTH_OUTPUT_HEADER], &report[..end]]);
     report[end..].copy_from_slice(&crc.to_le_bytes());
 }
 
@@ -175,44 +195,44 @@ fn seal(report: &mut [u8]) {
 pub fn rumble_report(model: Model, usb: bool, strong: u8, weak: u8, seq: u8) -> Vec<u8> {
     match (model, usb) {
         (Model::DualShock4, true) => {
-            let mut r = vec![0u8; 32];
-            r[0] = 0x05;
-            r[1] = 0x01; // rumble only: the light bar keeps its colour
-            r[4] = weak;
-            r[5] = strong;
-            r
+            let mut output = vec![0u8; DUALSHOCK4_USB_OUTPUT_LEN];
+            output[0] = 0x05;
+            output[1] = 0x01; // rumble only: the light bar keeps its colour
+            output[4] = weak;
+            output[5] = strong;
+            output
         }
         (Model::DualShock4, false) => {
-            let mut r = vec![0u8; 78];
-            r[0] = 0x11;
-            r[1] = 0xC0; // HID report with CRC
-            r[3] = 0x01;
-            r[6] = weak;
-            r[7] = strong;
-            seal(&mut r);
-            r
+            let mut output = vec![0u8; BLUETOOTH_OUTPUT_LEN];
+            output[0] = 0x11;
+            output[1] = 0xC0; // HID report with CRC
+            output[3] = 0x01;
+            output[6] = weak;
+            output[7] = strong;
+            seal(&mut output);
+            output
         }
         (Model::DualSense, usb) => {
             // The common block: two flag bytes, the two motors, and a third flag byte at 38.
-            let (mut r, common) = if usb {
-                (vec![0u8; 48], 1)
+            let (mut output, common) = if usb {
+                (vec![0u8; DUALSENSE_USB_OUTPUT_LEN], 1)
             } else {
-                let mut r = vec![0u8; 78];
-                r[1] = (seq & 0x0F) << 4;
-                r[2] = 0x10;
-                (r, 3)
+                let mut output = vec![0u8; BLUETOOTH_OUTPUT_LEN];
+                output[1] = (seq & SEQUENCE_MASK) << 4;
+                output[2] = 0x10;
+                (output, 3)
             };
-            r[0] = if usb { 0x02 } else { 0x31 };
+            output[0] = if usb { 0x02 } else { 0x31 };
             // Compatible vibration and haptics select (older firmware); the third flag's
             // compatible vibration 2 for firmware 2.24 and later.
-            r[common] = 0x03;
-            r[common + 2] = weak;
-            r[common + 3] = strong;
-            r[common + 38] = 0x04;
+            output[common] = 0x03;
+            output[common + 2] = weak;
+            output[common + 3] = strong;
+            output[common + DUALSENSE_THIRD_FLAG] = 0x04;
             if !usb {
-                seal(&mut r);
+                seal(&mut output);
             }
-            r
+            output
         }
     }
 }
