@@ -57,8 +57,8 @@ export function ThemeRows() {
           {builtIns.map((id) => (
             <Card key={id} spec={BUILT_IN[id]} name={themeLabel(id)} on={look.id === id} onPick={() => setTheme(id)} />
           ))}
-          {custom.map((c) => (
-            <Card key={c.id} spec={c} name={c.name || t("settings.theme.untitled")} on={look.id === c.id} onPick={() => setTheme(c.id)} />
+          {custom.map((theme) => (
+            <Card key={theme.id} spec={theme} name={theme.name || t("settings.theme.untitled")} on={look.id === theme.id} onPick={() => setTheme(theme.id)} />
           ))}
           {!full && (
             <button
@@ -81,7 +81,7 @@ export function ThemeRows() {
 
 /** A look as a small window: its ground, sidebar, text and accent. */
 function Card({ spec, name, on, onPick }: { spec: ThemeSpec; name: string; on: boolean; onPick(): void }) {
-  const p = palette(spec)
+  const colours = palette(spec)
   return (
     <button
       type="button"
@@ -93,12 +93,12 @@ function Card({ spec, name, on, onPick }: { spec: ThemeSpec; name: string; on: b
         on ? "ring-2 ring-accent" : "ring-line hover:ring-line-2",
       )}
     >
-      <span aria-hidden className="flex aspect-[16/10] w-full" style={{ background: p["--color-ground"] }}>
-        <span className="h-full w-[28%]" style={{ background: p["--color-page"], borderRight: `1px solid ${p["--color-line"]}` }} />
+      <span aria-hidden className="flex aspect-[16/10] w-full" style={{ background: colours["--color-ground"] }}>
+        <span className="h-full w-[28%]" style={{ background: colours["--color-page"], borderRight: `1px solid ${colours["--color-line"]}` }} />
         <span className="flex flex-1 flex-col justify-end gap-1 p-2">
-          <span className="h-1.5 w-3/4 rounded-full" style={{ background: p["--color-fg"] }} />
-          <span className="h-1.5 w-1/2 rounded-full" style={{ background: p["--color-fg-3"] }} />
-          <span className="mt-1 h-3 w-10 rounded-[3px]" style={{ background: p["--color-accent"] }} />
+          <span className="h-1.5 w-3/4 rounded-full" style={{ background: colours["--color-fg"] }} />
+          <span className="h-1.5 w-1/2 rounded-full" style={{ background: colours["--color-fg-3"] }} />
+          <span className="mt-1 h-3 w-10 rounded-[3px]" style={{ background: colours["--color-accent"] }} />
         </span>
       </span>
       <span className="flex items-center justify-between gap-1 border-t border-line bg-fill-1 px-2 py-1.5 text-caption text-fg">
@@ -110,45 +110,45 @@ function Card({ spec, name, on, onPick }: { spec: ThemeSpec; name: string; on: b
 }
 
 /** The player's own theme, changed as they go (it applies at once). */
-function Editor({ theme: c }: { theme: CustomTheme }) {
+function Editor({ theme }: { theme: CustomTheme }) {
   const t = useT()
   const platform = useStore((s) => s.snap?.brand.platform) ?? platformName()
   const glassHint = platform === "windows" ? t("settings.theme.glassWindows") : platform === "macos" ? t("settings.theme.glassMac") : t("settings.theme.glassOther")
-  const set = (patch: Partial<ThemeSpec>) => updateTheme(c.id, patch)
+  const set = (patch: Partial<ThemeSpec>) => updateTheme(theme.id, patch)
   return (
     <>
       <Row label={t("settings.theme.name")}>
-        <Input value={c.name} maxLength={32} onChange={(e) => set({ name: e.target.value })} aria-label={t("settings.theme.name")} className="w-56" />
+        <Input value={theme.name} maxLength={32} onChange={(e) => set({ name: e.target.value })} aria-label={t("settings.theme.name")} className="w-56" />
       </Row>
       <Row label={t("settings.theme.base")} hint={t("settings.theme.baseHint")}>
         <Segmented
           label={t("settings.theme.base")}
           size="sm"
-          value={c.base}
+          value={theme.base}
           options={[
             { value: "dark", label: themeLabel("dark") },
             { value: "light", label: themeLabel("light") },
           ]}
           // A new base starts from its own background; the accent stays.
-          onChange={(base: Base) => base !== c.base && set({ base, ground: BUILT_IN[base].ground })}
+          onChange={(base: Base) => base !== theme.base && set({ base, ground: BUILT_IN[base].ground })}
         />
       </Row>
-      <ColourRow label={t("settings.theme.accent")} hint={t("settings.theme.accentHint")} pick={t("settings.theme.accentPick")} value={usableAccent(c)} raw={c.accent} swatches={ACCENTS} onChange={(accent) => set({ accent })} />
-      <ColourRow label={t("settings.theme.background")} hint={t("settings.theme.backgroundHint")} pick={t("settings.theme.backgroundPick")} value={usableGround(c)} raw={c.ground} swatches={GROUNDS[c.base]} onChange={(ground) => set({ ground })} />
-      <SliderRow label={t("settings.theme.glass")} hint={glassHint} min={0} max={100} value={c.glass} shown={c.glass === 0 ? t("settings.theme.flat") : `${c.glass}%`} onChange={(glass) => set({ glass })} />
-      <SliderRow label={t("settings.theme.roundness")} hint={t("settings.theme.roundnessHint")} min={0} max={150} value={c.roundness} shown={`${c.roundness}%`} onChange={(roundness) => set({ roundness })} />
-      <Row label={c.name || t("settings.theme.untitled")}>
+      <ColourRow label={t("settings.theme.accent")} hint={t("settings.theme.accentHint")} pick={t("settings.theme.accentPick")} value={usableAccent(theme)} raw={theme.accent} swatches={ACCENTS} onChange={(accent) => set({ accent })} />
+      <ColourRow label={t("settings.theme.background")} hint={t("settings.theme.backgroundHint")} pick={t("settings.theme.backgroundPick")} value={usableGround(theme)} raw={theme.ground} swatches={GROUNDS[theme.base]} onChange={(ground) => set({ ground })} />
+      <SliderRow label={t("settings.theme.glass")} hint={glassHint} min={0} max={100} value={theme.glass} shown={theme.glass === 0 ? t("settings.theme.flat") : `${theme.glass}%`} onChange={(glass) => set({ glass })} />
+      <SliderRow label={t("settings.theme.roundness")} hint={t("settings.theme.roundnessHint")} min={0} max={150} value={theme.roundness} shown={`${theme.roundness}%`} onChange={(roundness) => set({ roundness })} />
+      <Row label={theme.name || t("settings.theme.untitled")}>
         <Button
           size="sm"
           onClick={() =>
-            copyText(shareCode(c))
+            copyText(shareCode(theme))
               .then(() => toast.success(t("settings.theme.shared")))
               .catch((e) => toast.error(String(e)))
           }
         >
           <Share2 /> {t("settings.theme.share")}
         </Button>
-        <Button size="sm" variant="ghost" className="text-bad" onClick={() => deleteTheme(c.id)}>
+        <Button size="sm" variant="ghost" className="text-bad" onClick={() => deleteTheme(theme.id)}>
           <Trash2 /> {t("settings.theme.delete")}
         </Button>
       </Row>

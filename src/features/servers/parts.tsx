@@ -11,6 +11,9 @@ import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { joinLocal, joinServer } from "./connect-link"
 
+/** How long a copy button shows it copied, in milliseconds. */
+const COPIED_MS = 1600
+
 // The pieces Servers' list and a server's page share.
 
 /** Join: starts the build the player is on into the server (api/actions/play.rs join_channel);
@@ -41,7 +44,7 @@ export function CopyButton({ value, label, className }: { value: string; label: 
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1600)
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
     return () => clearTimeout(timer)
   }, [copied])
   return (

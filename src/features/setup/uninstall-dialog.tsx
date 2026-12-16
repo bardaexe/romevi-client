@@ -12,12 +12,12 @@ import { useAlias, useProject } from "@/state/snapshot"
 export function UninstallDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
   const alias = useAlias()
-  const p = useProject(repo)
+  const project = useProject(repo)
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={p ? t("dialogs.uninstall.title", { name: alias(p).name }) : t("dialogs.uninstall.titleUnknown")}
+      title={project ? t("dialogs.uninstall.title", { name: alias(project).name }) : t("dialogs.uninstall.titleUnknown")}
       description={t("dialogs.uninstall.description")}
       footer={
         <>

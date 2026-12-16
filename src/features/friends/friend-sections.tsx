@@ -36,18 +36,18 @@ export function FriendSections({ all, error, query, busy, act, onRemove }: {
   // Online first; the portal's order (by name) within each.
   const resting = (data?.friends.filter((f) => !f.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online))
 
-  const friendMenu = (f: Friend) => (
+  const friendMenu = (friend: Friend) => (
     <Menu>
       <MenuTrigger asChild>
         <button
           className={cn(iconButton, "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100")}
-          aria-label={t("friends.actions", { name: f.nickname })}
+          aria-label={t("friends.actions", { name: friend.nickname })}
         >
           <Ellipsis />
         </button>
       </MenuTrigger>
       <MenuContent align="end" className="min-w-44">
-        <MenuItem onSelect={() => onRemove(f)}>
+        <MenuItem onSelect={() => onRemove(friend)}>
           <UserMinus /> {t("friends.remove")}
         </MenuItem>
       </MenuContent>
@@ -71,30 +71,30 @@ export function FriendSections({ all, error, query, busy, act, onRemove }: {
         <section aria-label={t("friends.requestsLabel")}>
           <Label count={data.incoming.length}>{t("friends.requests")}</Label>
           <ul>
-            {data.incoming.map((p) => (
+            {data.incoming.map((person) => (
               <Row
-                key={p.id}
-                person={p}
+                key={person.id}
+                person={person}
                 below={t("friends.wantsToBeFriends")}
                 actions={
                   <>
                     <button
                       className={cn(iconButton, "text-ok hover:text-ok")}
-                      aria-label={t("friends.accept", { name: p.nickname })}
-                      title={t("friends.accept", { name: p.nickname })}
+                      aria-label={t("friends.accept", { name: person.nickname })}
+                      title={t("friends.accept", { name: person.nickname })}
                       disabled={busy !== null}
-                      onClick={() => void act(`accept-${p.id}`, () => friendsAccept(p.id))}
+                      onClick={() => void act(`accept-${person.id}`, () => friendsAccept(person.id))}
                     >
-                      {busy === `accept-${p.id}` ? <Spinner className="size-3.5" /> : <Check />}
+                      {busy === `accept-${person.id}` ? <Spinner className="size-3.5" /> : <Check />}
                     </button>
                     <button
                       className={iconButton}
-                      aria-label={t("friends.decline", { name: p.nickname })}
-                      title={t("friends.decline", { name: p.nickname })}
+                      aria-label={t("friends.decline", { name: person.nickname })}
+                      title={t("friends.decline", { name: person.nickname })}
                       disabled={busy !== null}
-                      onClick={() => void act(`remove-${p.id}`, () => friendsRemove(p.id))}
+                      onClick={() => void act(`remove-${person.id}`, () => friendsRemove(person.id))}
                     >
-                      {busy === `remove-${p.id}` ? <Spinner className="size-3.5" /> : <X />}
+                      {busy === `remove-${person.id}` ? <Spinner className="size-3.5" /> : <X />}
                     </button>
                   </>
                 }
@@ -108,16 +108,16 @@ export function FriendSections({ all, error, query, busy, act, onRemove }: {
         <section aria-label={t("friends.playingLabel")}>
           <Label count={playing.length}>{t("friends.playing")}</Label>
           <ul>
-            {playing.map((f) => (
+            {playing.map((friend) => (
               <Row
-                key={f.id}
-                person={f}
+                key={friend.id}
+                person={friend}
                 online
-                below={<Where friend={f} />}
+                below={<Where friend={friend} />}
                 actions={
                   <>
-                    {f.server && <JoinFriend server={f.server} />}
-                    {friendMenu(f)}
+                    {friend.server && <JoinFriend server={friend.server} />}
+                    {friendMenu(friend)}
                   </>
                 }
               />
@@ -130,8 +130,8 @@ export function FriendSections({ all, error, query, busy, act, onRemove }: {
         <section aria-label={t("friends.title")}>
           <Label count={resting.length}>{playing.length ? t("friends.notPlaying") : t("friends.title")}</Label>
           <ul>
-            {resting.map((f) => (
-              <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? t("friends.online") : undefined} actions={friendMenu(f)} />
+            {resting.map((friend) => (
+              <Row key={friend.id} person={friend} online={friend.online} dim={!friend.online} below={friend.online ? t("friends.online") : undefined} actions={friendMenu(friend)} />
             ))}
           </ul>
         </section>
@@ -151,21 +151,21 @@ export function FriendSections({ all, error, query, busy, act, onRemove }: {
         <section aria-label={t("friends.sentRequests")}>
           <Label count={data.outgoing.length}>{t("friends.sentLabel")}</Label>
           <ul>
-            {data.outgoing.map((p) => (
+            {data.outgoing.map((person) => (
               <Row
-                key={p.id}
-                person={p}
+                key={person.id}
+                person={person}
                 dim
                 below={t("friends.requestSent")}
                 actions={
                   <button
                     className={iconButton}
-                    aria-label={t("friends.cancel", { name: p.nickname })}
-                    title={t("friends.cancel", { name: p.nickname })}
+                    aria-label={t("friends.cancel", { name: person.nickname })}
+                    title={t("friends.cancel", { name: person.nickname })}
                     disabled={busy !== null}
-                    onClick={() => void act(`remove-${p.id}`, () => friendsRemove(p.id))}
+                    onClick={() => void act(`remove-${person.id}`, () => friendsRemove(person.id))}
                   >
-                    {busy === `remove-${p.id}` ? <Spinner className="size-3.5" /> : <X />}
+                    {busy === `remove-${person.id}` ? <Spinner className="size-3.5" /> : <X />}
                   </button>
                 }
               />

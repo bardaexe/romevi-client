@@ -12,6 +12,9 @@ import type { LanguageInfo } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
+/** A whole, in %. */
+const PERCENT = 100
+
 /**
  * The window's language: the system's (named in its own language), English, or an installed
  * language pack. The launcher keeps the choice (`set_language`) and sends the result as the
@@ -50,7 +53,7 @@ const WINDOW_TOTAL = countMessages(en)
 /** A pack's share of all messages, whole percent. */
 export function coverage(pack: LanguageInfo): number {
   const total = WINDOW_TOTAL + pack.launcher_total
-  return total ? Math.min(100, Math.round(((pack.window_count + pack.launcher_count) * 100) / total)) : 0
+  return total ? Math.min(PERCENT, Math.round(((pack.window_count + pack.launcher_count) * PERCENT) / total)) : 0
 }
 
 const PACK_FILTER = () => [{ name: translate("settings.language.packType"), extensions: ["json"] }]

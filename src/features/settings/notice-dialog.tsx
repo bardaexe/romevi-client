@@ -17,11 +17,11 @@ import { useStore } from "@/state/store"
  */
 const POINTS = ["game", "buildsLicense", "devCode", "asIs", "affiliation", "licenses", "takedowns", "yourData"] as const
 
-function Point({ n, id }: { n: number; id: (typeof POINTS)[number] }) {
+function Point({ pointNumber, id }: { pointNumber: number; id: (typeof POINTS)[number] }) {
   // "<b>You must provide the game.</b> Rest…": the lead sentence carries the point.
   return (
     <li className="flex gap-3">
-      <span className="w-4 shrink-0 text-body font-semibold text-fg-3 tabular-nums">{n}</span>
+      <span className="w-4 shrink-0 text-body font-semibold text-fg-3 tabular-nums">{pointNumber}</span>
       <p className="text-body text-fg-2">
         <Trans k={`legal.notice.points.${id}`} tags={{ b: (s) => <span className="font-semibold text-fg">{s}</span> }} />
       </p>
@@ -84,7 +84,7 @@ export function NoticeDialog() {
     >
       <ol className="space-y-4" data-selectable>
         {POINTS.map((id, i) => (
-          <Point key={id} n={i + 1} id={id} />
+          <Point key={id} pointNumber={i + 1} id={id} />
         ))}
       </ol>
       <p className="mt-5 text-secondary text-fg-3">{t("legal.notice.closing")}</p>

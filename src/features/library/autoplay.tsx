@@ -10,6 +10,9 @@ import { run } from "@/state/refresh"
 import { useAlias } from "@/state/snapshot"
 import { allProjects, useStore } from "@/state/store"
 
+/** The countdown before autoplay ticks once a second. */
+const COUNTDOWN_STEP_MS = 1000
+
 /** How long the countdown gives to cancel, in seconds. */
 const COUNTDOWN = 5
 
@@ -48,7 +51,7 @@ export function useAutoplay() {
       if (left > 0) return show()
       finish()
       void startPlay(repo)
-    }, 1000)
+    }, COUNTDOWN_STEP_MS)
     show()
     return () => {
       // Gone from the snapshot (or the window drawn again): no Cancel is sent for it.

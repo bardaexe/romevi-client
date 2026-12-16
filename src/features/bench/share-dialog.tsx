@@ -48,10 +48,10 @@ export function ShareDialog() {
     if (!target) return
     let live = true
     setPreview(null)
-    void run(prepareBenchShare(target.repo, target.at)).then((p) => {
+    void run(prepareBenchShare(target.repo, target.at)).then((preview) => {
       if (!live) return
-      if (!p) return close()
-      setPreview(p)
+      if (!preview) return close()
+      setPreview(preview)
     })
     return () => {
       live = false

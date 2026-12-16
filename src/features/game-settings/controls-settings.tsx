@@ -16,6 +16,13 @@ import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { fromKey, fromMouse, fromWheel, withKey, withoutKey } from "./key-capture"
 
+/** Decimal places shown for aim sensitivity, which moves in small steps. */
+const AIM_DECIMALS = 4
+/** Decimal places shown for the other sliders. */
+const SLIDER_DECIMALS = 3
+/** How long Reset waits for its confirming second click, in milliseconds. */
+const RESET_ARMED_MS = 4000
+
 type ControlKey = keyof typeof larpMessages.controls.keys
 type OptionKey = keyof typeof larpMessages.controls.options
 type ValueKey = keyof typeof larpMessages.controls.values
@@ -59,7 +66,7 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
   const option = (key: OptionKey) => view.options.find((o) => o.key === key)
   const control = (key: ControlKey) => view.controls.find((c) => c.key === key)
   const note = view.running ? (view.live ? t("larp.controls.runningLive") : t("larp.controls.running")) : !view.exists ? t("larp.controls.missing") : null
-  const setKeys = (c: BindingControl, keys: string[]) => void apply(setBinding(repo, c.key, keys))
+  const setKeys = (control: BindingControl, keys: string[]) => void apply(setBinding(repo, control.key, keys))
   const keyRows = (keys: ControlKey[]) =>
     keys.flatMap((key) => control(key) ?? []).map((c) => <KeyRow key={c.key} control={c} locked={locked} onChange={(keys) => setKeys(c, keys)} />)
 
@@ -69,16 +76,16 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
       {[
         { title: t("larp.controls.mouse"), keys: MOUSE },
         { title: t("larp.controls.keyboard"), keys: KEYBOARD },
-      ].map((g) => (
-        <Group key={g.title} title={g.title}>
-          {g.keys.flatMap((key) => option(key) ?? []).map((o) => (
-            <OptionRow key={o.key} option={o} locked={locked} onChange={(value) => void apply(setBindingOption(repo, o.key, value))} />
+      ].map((group) => (
+        <Group key={group.title} title={group.title}>
+          {group.keys.flatMap((key) => option(key) ?? []).map((option) => (
+            <OptionRow key={option.key} option={option} locked={locked} onChange={(value) => void apply(setBindingOption(repo, option.key, value))} />
           ))}
         </Group>
       ))}
-      {KEY_GROUPS.map((g) => (
-        <Group key={g.id} title={t(`larp.controls.groups.${g.id}`)}>
-          {keyRows(g.keys)}
+      {KEY_GROUPS.map((group) => (
+        <Group key={group.id} title={t(`larp.controls.groups.${group.id}`)}>
+          {keyRows(group.keys)}
         </Group>
       ))}
       <Group title={minigames ? t("larp.controls.groups.minigames") : undefined}>
@@ -99,46 +106,46 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
 }
 
 /** A mouse or keyboard option: a slider over its steps, a switch, or a list. */
-function OptionRow({ option: o, locked, onChange }: { option: BindingOption; locked: boolean; onChange(value: string): void }) {
+function OptionRow({ option, locked, onChange }: { option: BindingOption; locked: boolean; onChange(value: string): void }) {
   const t = useT()
-  const key = o.key as OptionKey
+  const key = option.key as OptionKey
   const label = t(`larp.controls.options.${key}.label`)
   const hint = t(`larp.controls.options.${key}.hint`)
-  if (o.steps.length > 0) {
-    const value = Number(o.value)
+  if (option.steps.length > 0) {
+    const value = Number(option.value)
     // The nearest step: a file's own value between two shows on the closer one.
-    const at = o.steps.reduce((best, step, i) => (Math.abs(step - value) < Math.abs(o.steps[best] - value) ? i : best), 0)
-    const places = key === "AimSensitivity" ? 4 : 3
+    const at = option.steps.reduce((best, step, i) => (Math.abs(step - value) < Math.abs(option.steps[best] - value) ? i : best), 0)
+    const places = key === "AimSensitivity" ? AIM_DECIMALS : SLIDER_DECIMALS
     return (
       <Row label={label} hint={hint}>
         <div className="flex items-center gap-3">
           <input
             type="range"
             min={0}
-            max={o.steps.length - 1}
+            max={option.steps.length - 1}
             value={at}
             disabled={locked}
             aria-label={label}
-            aria-valuetext={o.value}
-            onChange={(e) => onChange(o.steps[Number(e.target.value)].toFixed(places))}
+            aria-valuetext={option.value}
+            onChange={(e) => onChange(option.steps[Number(e.target.value)].toFixed(places))}
             className="w-40 cursor-pointer accent-accent disabled:cursor-default disabled:opacity-45"
           />
-          <span className="w-14 text-right text-secondary text-fg-2 tabular-nums">{o.value}</span>
+          <span className="w-14 text-right text-secondary text-fg-2 tabular-nums">{option.value}</span>
         </div>
       </Row>
     )
   }
-  if (o.choices.length === 0) {
+  if (option.choices.length === 0) {
     return (
       <Row label={label} hint={hint}>
-        <Switch checked={o.value === "on"} disabled={locked} onCheckedChange={(on) => onChange(on ? "on" : "off")} aria-label={label} />
+        <Switch checked={option.value === "on"} disabled={locked} onCheckedChange={(on) => onChange(on ? "on" : "off")} aria-label={label} />
       </Row>
     )
   }
-  const options = o.choices.map((c) => ({ value: c, label: c in larpMessages.controls.values ? t(`larp.controls.values.${c as ValueKey}`) : c }))
+  const options = option.choices.map((c) => ({ value: c, label: c in larpMessages.controls.values ? t(`larp.controls.values.${c as ValueKey}`) : c }))
   return (
     <Row label={label} hint={hint}>
-      <Select label={label} value={o.value} options={options} disabled={locked} onChange={onChange} />
+      <Select label={label} value={option.value} options={options} disabled={locked} onChange={onChange} />
     </Row>
   )
 }
@@ -147,26 +154,26 @@ function OptionRow({ option: o, locked, onChange }: { option: BindingOption; loc
  * One control: its keys as chips, each a button that waits for a new key (a key, a mouse button
  * or the wheel; Delete removes it, Esc cancels), and a chip to add one.
  */
-function KeyRow({ control: c, locked, onChange }: { control: BindingControl; locked: boolean; onChange(keys: string[]): void }) {
+function KeyRow({ control, locked, onChange }: { control: BindingControl; locked: boolean; onChange(keys: string[]): void }) {
   const t = useT()
   const [waiting, setWaiting] = useState<number | null>(null)
-  if (!isControl(c.key)) return null
-  const label = t(`larp.controls.keys.${c.key}`)
-  const isDefault = c.keys.length === c.default.length && c.keys.every((k, i) => k === c.default[i])
-  const addAt = c.single && c.keys.length > 0 ? null : c.keys.length
+  if (!isControl(control.key)) return null
+  const label = t(`larp.controls.keys.${control.key}`)
+  const isDefault = control.keys.length === control.default.length && control.keys.every((k, i) => k === control.default[i])
+  const addAt = control.single && control.keys.length > 0 ? null : control.keys.length
   const finish = (name: string | null, clear = false) => {
     const at = waiting
     setWaiting(null)
     if (at === null) return
     if (clear) {
-      if (at < c.keys.length) onChange(withoutKey(c.keys, at))
-    } else if (name) onChange(withKey(c.keys, at, name, c.single))
+      if (at < control.keys.length) onChange(withoutKey(control.keys, at))
+    } else if (name) onChange(withKey(control.keys, at, name, control.single))
   }
   return (
     <Row label={label} hint={waiting !== null ? t("larp.controls.pressHint") : undefined}>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {c.keys.length === 0 && waiting === null && <span className="text-secondary text-fg-4">{t("larp.controls.none")}</span>}
-        {c.keys.map((key, i) => (
+        {control.keys.length === 0 && waiting === null && <span className="text-secondary text-fg-4">{t("larp.controls.none")}</span>}
+        {control.keys.map((key, i) => (
           <KeyChip key={key} label={key} title={t("larp.controls.changeKey", { key })} waiting={waiting === i} locked={locked} onStart={() => setWaiting(i)} onDone={finish} />
         ))}
         {addAt !== null && (
@@ -174,7 +181,7 @@ function KeyRow({ control: c, locked, onChange }: { control: BindingControl; loc
         )}
         {!isDefault && (
           <Tooltip label={t("larp.controls.toDefault")}>
-            <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={t("larp.controls.toDefault")} onClick={() => onChange(c.default)}>
+            <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={t("larp.controls.toDefault")} onClick={() => onChange(control.default)}>
               <RotateCcw />
             </Button>
           </Tooltip>
@@ -192,25 +199,25 @@ function KeyChip({ label, title, waiting, locked, onStart, onDone }: { label: st
     if (!waiting) return
     const node = ref.current
     node?.focus()
-    const key = (e: KeyboardEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      const got = fromKey(e.code)
+    const key = (event: KeyboardEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const got = fromKey(event.code)
       if (got.kind === "key") onDone(got.name)
       else if (got.kind === "cancel") onDone(null)
       else if (got.kind === "clear") onDone(null, true)
     }
-    const mouse = (e: MouseEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      onDone(fromMouse(e.button))
+    const mouse = (event: MouseEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      onDone(fromMouse(event.button))
     }
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const name = fromWheel(e.deltaY)
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const name = fromWheel(event.deltaY)
       if (name) onDone(name)
     }
-    const menu = (e: Event) => e.preventDefault()
+    const menu = (event: Event) => event.preventDefault()
     // Pressed after this click: the click that started waiting is not a key.
     const start = window.setTimeout(() => {
       window.addEventListener("keydown", key, true)
@@ -250,7 +257,7 @@ function ResetButton({ disabled, onReset }: { disabled: boolean; onReset(): void
   const [armed, setArmed] = useState(false)
   useEffect(() => {
     if (!armed) return
-    const off = window.setTimeout(() => setArmed(false), 4000)
+    const off = window.setTimeout(() => setArmed(false), RESET_ARMED_MS)
     return () => window.clearTimeout(off)
   }, [armed])
   return (

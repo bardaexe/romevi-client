@@ -22,6 +22,11 @@ const CONTROL_IDS = [
 type ControlId = (typeof CONTROL_IDS)[number]
 
 const ESCAPE = 27
+/** Windows virtual-key codes of the digits 0 and 9 and the letters A and Z (their ASCII codes). */
+const VK_0 = 0x30
+const VK_9 = 0x39
+const VK_A = 0x41
+const VK_Z = 0x5a
 /** Pressed alone, these do not choose a key. */
 const MODIFIERS = [16, 17, 18, 91, 92]
 /** Keys whose names are printed on the keyboard, not translated. */
@@ -29,7 +34,7 @@ const NAMED: Record<number, string> = { 8: "Backspace", 9: "Tab", 13: "Enter", 3
 
 /** Virtual-key codes VIctory reads: letters and digits are their own character. */
 function isLetterOrDigit(code: number): boolean {
-  return (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a)
+  return (code >= VK_0 && code <= VK_9) || (code >= VK_A && code <= VK_Z)
 }
 
 /** PS4 and PS5 pads as Xbox pads (src-tauri/src/pad_bridge.rs); Windows launchers only. */

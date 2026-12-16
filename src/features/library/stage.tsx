@@ -9,6 +9,24 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 
+/** How near the hero's bottom, in pixels, the pointer shows the hint toward the details. */
+const NEAR_END_PX = 160
+/** The window size, in CSS pixels, at which the library is drawn at full size; smaller windows scale it down. */
+const FULL_SIZE_WIDTH = 1320
+const FULL_SIZE_HEIGHT = 860
+/** The smallest the library is scaled. */
+const SMALLEST_UI = 0.72
+/** How far, as a share of the window's height, the page scrolls while the hero shrinks. */
+const SQUISH_SPAN = 0.8
+/** How shrunk the hero is when it stops taking clicks and focus. */
+const INERT_SQUISH = 0.45
+/** Going down, the share of the way to the details past which the sheet snaps open. */
+const OPEN_PULL = 0.12
+/** Going up, the share of the way to the details under which the sheet snaps closed. */
+const CLOSE_PUSH = 0.88
+/** How long scrolling rests before the sheet snaps, in milliseconds. */
+const SETTLE_MS = 140
+
 /**
  * The page frame: the art fills the page and stays put, with the project's column over its left
  * side. Scrolling moves the column up with the details sheet below it, so both stay readable,
@@ -19,8 +37,8 @@ export function Stage({ below, children }: { below?: React.ReactNode; children: 
   const t = useT()
   // The pointer is near the bottom of the hero, heading for the details: only then the hint shows.
   const [nearEnd, setNearEnd] = useState(false)
-  const onHeroPointer = (e: React.PointerEvent<HTMLElement>) =>
-    setNearEnd(e.clientY > e.currentTarget.getBoundingClientRect().bottom - 160)
+  const onHeroPointer = (event: React.PointerEvent<HTMLElement>) =>
+    setNearEnd(event.clientY > event.currentTarget.getBoundingClientRect().bottom - NEAR_END_PX)
   const column = useRef<HTMLDivElement>(null)
   // The sheet settles like a drawer: let go partway and it glides open (or shut, going back up).
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -33,8 +51,8 @@ export function Stage({ below, children }: { below?: React.ReactNode; children: 
     const box = page.current
     if (!box) return
     const fit = () => {
-      const ui = Math.min(1, Math.max(0.72, Math.min(box.clientWidth / 1320, box.clientHeight / 860)))
-      box.style.setProperty("--ui", ui.toFixed(3))
+      const uiScale = Math.min(1, Math.max(SMALLEST_UI, Math.min(box.clientWidth / FULL_SIZE_WIDTH, box.clientHeight / FULL_SIZE_HEIGHT)))
+      box.style.setProperty("--ui", uiScale.toFixed(3))
     }
     fit()
     const watch = new ResizeObserver(fit)
@@ -45,16 +63,16 @@ export function Stage({ below, children }: { below?: React.ReactNode; children: 
   useEffect(() => () => document.getElementById("app-shell")?.style.setProperty("--cover", "0"), [])
   // Set straight from the scroll, not through React: 0 at rest, 1 a page down. On the shell, so the
   // window-wide art under the glass moves with the page.
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const box = e.currentTarget
+  const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const box = event.currentTarget
     const cover = String(Math.min(1, box.scrollTop / Math.max(1, box.clientHeight)))
     box.style.setProperty("--cover", cover)
     document.getElementById("app-shell")?.style.setProperty("--cover", cover)
     // The hero shrinks and fades as the page scrolls: the logo, summary and downloads line first, then the
     // whole column. Once it is mostly gone it takes no clicks or focus, so nothing unseen can be pressed.
-    const squish = Math.min(1, box.scrollTop / Math.max(1, box.clientHeight * 0.8))
+    const squish = Math.min(1, box.scrollTop / Math.max(1, box.clientHeight * SQUISH_SPAN))
     box.style.setProperty("--squish", String(squish))
-    if (column.current) column.current.inert = squish > 0.45
+    if (column.current) column.current.inert = squish > INERT_SQUISH
     const top = box.scrollTop
     if (top !== last.current.top) last.current = { top, down: top > last.current.top }
     clearTimeout(settle.current)
@@ -65,10 +83,10 @@ export function Stage({ below, children }: { below?: React.ReactNode; children: 
       const now = box.scrollTop
       if (now <= 0 || now >= open - 1) return
       // A small pull opens it; going back up, a small push closes it.
-      const opening = last.current.down ? now > open * 0.12 : now > open * 0.88
+      const opening = last.current.down ? now > open * OPEN_PULL : now > open * CLOSE_PUSH
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       box.scrollTo({ top: opening ? open : 0, behavior: still ? "auto" : "smooth" })
-    }, 140)
+    }, SETTLE_MS)
   }
   return (
     <div
@@ -141,8 +159,8 @@ function CommunityLink() {
         href={FLUXER_INVITE}
         aria-label={t("library.hero.community")}
         data-shown={shown}
-        onClick={(e) => {
-          e.preventDefault()
+        onClick={(event) => {
+          event.preventDefault()
           openLink(FLUXER_INVITE)
         }}
         onPointerEnter={() => setStirred(true)}

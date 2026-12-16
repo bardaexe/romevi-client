@@ -16,32 +16,32 @@ import { useT } from "@/i18n"
 /** Settings › Graphics: the default graphics, the runtime and upscaling. */
 export function GraphicsSection() {
   const t = useT()
-  const s = useSettings()
+  const settings = useSettings()
   const projects = useProjects()
   const mac = useStore((x) => x.snap!.brand.platform === "macos")
   return (
     <>
-      <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
+      <GraphicsGroups graphics={settings.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
       {projects.some((p) => p.launch_profile) && (
-        <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
+        <RuntimeGroup graphics={settings.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
       )}
       <Group
         title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
         description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
       >
         {mac ? (
-          <MetalfxRows runner={s.mac_runner} />
+          <MetalfxRows runner={settings.mac_runner} />
         ) : (
           <Row
             label={t("settings.nvidia.title")}
-            hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
+            hint={settings.nvidia.busy ? settings.nvidia.status ?? "" : settings.nvidia.status ?? (settings.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
           >
-            <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run(downloadNvidiaFiles())}>
+            <Button size="sm" variant="primary" disabled={settings.nvidia.busy} onClick={() => void run(downloadNvidiaFiles())}>
               {t("settings.nvidia.get")}
             </Button>
           </Row>
         )}
-        <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
+        <Row label={t("settings.fsr.title")} hint={settings.fsr_dll ? (settings.fsr_ok ? settings.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -52,7 +52,7 @@ export function GraphicsSection() {
             >
               {t("settings.fsr.choose")}
             </Button>
-            {s.fsr_dll && (
+            {settings.fsr_dll && (
               <Button size="sm" variant="ghost" onClick={() => void run(setFsrDll(null))}>
                 {t("settings.fsr.clear")}
               </Button>

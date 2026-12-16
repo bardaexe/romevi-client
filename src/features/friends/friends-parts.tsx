@@ -71,9 +71,9 @@ export function Where({ friend }: { friend: Friend }) {
 
 /** Whether a person matches the search: their nickname or username contains it. */
 export function matching<T extends FriendPerson>(people: T[], query: string): T[] {
-  const q = query.trim().replace(/^@/, "").toLowerCase()
-  if (!q) return people
-  return people.filter((p) => p.nickname.toLowerCase().includes(q) || p.username.toLowerCase().includes(q))
+  const needle = query.trim().replace(/^@/, "").toLowerCase()
+  if (!needle) return people
+  return people.filter((p) => p.nickname.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle))
 }
 
 /** Join the server a friend plays on, with the build the player is on. */

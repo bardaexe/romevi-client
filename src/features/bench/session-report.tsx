@@ -10,7 +10,7 @@ import { formatNumber, isRtl, Trans, useLocale, useT } from "@/i18n"
 import type { BenchMine, Project, SessionRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
-import { buildShort, duration, fps, gb, num1, sessionWhen } from "./format"
+import { buildShort, duration, fps, formatGigabytes, num1, sessionWhen } from "./format"
 import { useShare } from "./share-store"
 import { BuildComparison } from "./build-comparison"
 import { Details, FpsSummary } from "./session-details"
@@ -38,9 +38,9 @@ export function SessionReports({ project }: { project: Project }) {
         <>
           <BuildComparison sessions={sessions} />
           <ul className="space-y-2">
-            {sessions.map((s, i) => (
-              <li key={s.at}>
-                <SessionCard project={project} session={s} open={i === 0} />
+            {sessions.map((session, i) => (
+              <li key={session.at}>
+                <SessionCard project={project} session={session} open={i === 0} />
               </li>
             ))}
           </ul>
@@ -60,16 +60,16 @@ export function ExitMark({ exit }: { exit: SessionRecord["exit"] }) {
   )
 }
 
-function SessionCard({ project, session: s, open: initiallyOpen }: { project: Project; session: SessionRecord; open: boolean }) {
+function SessionCard({ project, session, open: initiallyOpen }: { project: Project; session: SessionRecord; open: boolean }) {
   const t = useT()
   const rtl = isRtl(useLocale())
   const [open, setOpen] = useState(initiallyOpen)
   const share = useShare((x) => x.open)
-  const build = s.b ? buildShort(s.b) : null
+  const build = session.b ? buildShort(session.b) : null
   return (
     <article className="rounded-lg border border-line bg-fill-1">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3">
-        <h4 className="text-body font-medium text-fg">{sessionWhen(s.at)}</h4>
+        <h4 className="text-body font-medium text-fg">{sessionWhen(session.at)}</h4>
         <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-3">
           {build ? (
             rtl ? (
@@ -86,19 +86,19 @@ function SessionCard({ project, session: s, open: initiallyOpen }: { project: Pr
               </span>
             </Tooltip>
           )}
-          <span className="tabular-nums">{duration(s.len)}</span>
-          <ExitMark exit={s.exit} />
+          <span className="tabular-nums">{duration(session.len)}</span>
+          <ExitMark exit={session.exit} />
         </p>
-        {s.b && (
-          <Button size="sm" variant="ghost" className="ms-auto -me-2" onClick={() => share({ repo: project.repo, at: s.at })}>
+        {session.b && (
+          <Button size="sm" variant="ghost" className="ms-auto -me-2" onClick={() => share({ repo: project.repo, at: session.at })}>
             <Share2 /> {t("bench.report.share")}
           </Button>
         )}
       </header>
       <div className="px-4 pt-2 pb-3">
-        {s.fps ? <FpsSummary fps={s.fps} /> : <p className="text-secondary text-fg-3">{t("bench.report.fps.notMeasured")}</p>}
+        {session.fps ? <FpsSummary fps={session.fps} /> : <p className="text-secondary text-fg-3">{t("bench.report.fps.notMeasured")}</p>}
       </div>
-      {open && <Details session={s} />}
+      {open && <Details session={session} />}
       <button
         type="button"
         aria-expanded={open}
@@ -129,8 +129,8 @@ function MySessions({ project }: { project: Project }) {
       note: mine.fps_worst != null && mine.fps_best != null && mine.measured > 1 ? t("bench.mine.range", { worst: num1(mine.fps_worst), best: num1(mine.fps_best) }) : undefined,
     })
   if (mine.fps_low != null) figures.push({ label: t("bench.mine.low"), value: fps(mine.fps_low) })
-  if (mine.ram_peak != null) figures.push({ label: t("bench.mine.ram"), value: gb(mine.ram_peak) })
-  if (mine.vram_peak != null) figures.push({ label: t("bench.mine.vram"), value: gb(mine.vram_peak) })
+  if (mine.ram_peak != null) figures.push({ label: t("bench.mine.ram"), value: formatGigabytes(mine.ram_peak) })
+  if (mine.vram_peak != null) figures.push({ label: t("bench.mine.vram"), value: formatGigabytes(mine.vram_peak) })
   figures.push({ label: t("bench.mine.crashes"), value: formatNumber(mine.crashes) })
   figures.push({ label: t("bench.mine.shared"), value: t("bench.mine.sharedOf", { shared: formatNumber(mine.shared), count: formatNumber(mine.sessions) }) })
   return (
@@ -143,11 +143,11 @@ function MySessions({ project }: { project: Project }) {
         </p>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
-        {figures.map((f) => (
-          <div key={f.label} className="min-w-0">
-            <dt className="text-caption text-fg-3">{f.label}</dt>
-            <dd className="text-body font-medium text-fg tabular-nums">{f.value}</dd>
-            {f.note && <dd className="text-caption text-fg-4 tabular-nums">{f.note}</dd>}
+        {figures.map((figure) => (
+          <div key={figure.label} className="min-w-0">
+            <dt className="text-caption text-fg-3">{figure.label}</dt>
+            <dd className="text-body font-medium text-fg tabular-nums">{figure.value}</dd>
+            {figure.note && <dd className="text-caption text-fg-4 tabular-nums">{figure.note}</dd>}
           </div>
         ))}
       </dl>

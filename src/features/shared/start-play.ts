@@ -9,6 +9,9 @@ import { isChannel } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
+/** How long the note about Vice Mods VI's start prompt stays, in milliseconds. */
+const ALWAYS_ALLOW_TOAST_MS = 12_000
+
 const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
 
 export async function startPlay(repo: string) {
@@ -30,10 +33,10 @@ export async function startPlay(repo: string) {
     toast(t("library.action.starting"))
     // The first Play with a preset: Vice Mods VI asks before it starts a build from the launcher,
     // which its own setting can skip. Said once on this PC.
-    const p = useStore.getState().snap?.list.items.find((x) => x.repo === repo)
-    if (p?.vicemods?.preset && !localStorage.getItem(ALWAYS_ALLOW_TOLD)) {
+    const project = useStore.getState().snap?.list.items.find((x) => x.repo === repo)
+    if (project?.vicemods?.preset && !localStorage.getItem(ALWAYS_ALLOW_TOLD)) {
       localStorage.setItem(ALWAYS_ALLOW_TOLD, "1")
-      toast(t("library.mods.alwaysAllow"), { duration: 12_000 })
+      toast(t("library.mods.alwaysAllow"), { duration: ALWAYS_ALLOW_TOAST_MS })
     }
   }
 }

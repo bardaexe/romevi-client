@@ -8,9 +8,9 @@ import { useDraft } from "@/lib/hooks"
 import type { Project } from "@/lib/types"
 import { run } from "@/state/refresh"
 
-export function NotesTab({ project: p }: { project: Project }) {
+export function NotesTab({ project }: { project: Project }) {
   const t = useT()
-  const [notes, setNotes] = useDraft(p.launch.notes, (v) => void run(setProjectNotes(p.repo, v)))
+  const [notes, setNotes] = useDraft(project.launch.notes, (v) => void run(setProjectNotes(project.repo, v)))
   return (
     <div>
       <p className="mb-3 text-secondary text-fg-3">{t("library.notes.hint")}</p>

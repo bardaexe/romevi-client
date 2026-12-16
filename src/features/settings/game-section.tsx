@@ -18,7 +18,7 @@ import { Dot, FilesStatus } from "./files-status"
 /** Settings › Game: the game files, the build tools (Developer mode) and the Mac or Linux runner. */
 export function GameSection({ gameDir, setGameDirDraft }: { gameDir: string; setGameDirDraft(value: string): void }) {
   const t = useT()
-  const s = useSettings()
+  const settings = useSettings()
   const files = useFiles()
   const { tools, brand } = useSnap((x) => ({ tools: x.tools, brand: x.brand }))!
   const busy = useStore((x) => x.snap!.job.running || x.snap!.active_builds > 0)
@@ -29,7 +29,7 @@ export function GameSection({ gameDir, setGameDirDraft }: { gameDir: string; set
       <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
         <Row stacked label={t("settings.gameFiles.folder")}>
           <Input dir="ltr" value={gameDir} onChange={(e) => setGameDirDraft(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
-          <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run(setGameDir(d)) }}>
+          <Button size="md" onClick={async () => { const folder = await pickFolder(t("settings.gameFiles.pickTitle")); if (folder) void run(setGameDir(folder)) }}>
             <FolderOpen /> {t("common.choose")}
           </Button>
           <Button size="md" variant="ghost" disabled={files.searching} onClick={() => void run(findGameFiles())}>
@@ -41,7 +41,7 @@ export function GameSection({ gameDir, setGameDirDraft }: { gameDir: string; set
         </Row>
       </Group>
       {/* Build tools are for developers: players install channels, they don't build them. */}
-      {s.developer.on && (
+      {settings.developer.on && (
         <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
           <Row
             label={!tools ? t("common.checking") : tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(tools.missing) })}
@@ -52,8 +52,8 @@ export function GameSection({ gameDir, setGameDirDraft }: { gameDir: string; set
           </Row>
         </Group>
       )}
-      {mac && <MacRunnerGroup runner={s.mac_runner} />}
-      {brand.platform === "linux" && <LinuxRunnerGroup runner={s.mac_runner} />}
+      {mac && <MacRunnerGroup runner={settings.mac_runner} />}
+      {brand.platform === "linux" && <LinuxRunnerGroup runner={settings.mac_runner} />}
     </>
   )
 }

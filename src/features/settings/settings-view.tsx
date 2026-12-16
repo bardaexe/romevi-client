@@ -26,15 +26,18 @@ import { NetworkSection } from "./network-section"
 import { StorageSection } from "./storage-section"
 import { type SectionId, useCurrentSection } from "./sections"
 
+/** How long after the last key the typed game folder is saved, in milliseconds (longer than other fields: a path is checked). */
+const GAME_DIR_DRAFT_MS = 600
+
 /** One Settings section as a flat list of rows; the sidebar (SettingsNav) chooses which. */
 export function SettingsView() {
-  const s = useSettings()
+  const settings = useSettings()
   // The drafts live here, so a section left before its draft is saved still saves it.
-  const [gameDir, setGameDirDraft] = useDraft(s.game_dir, (v) => void run(setGameDir(v)), 600)
-  const [args, setArgs] = useDraft(s.launch_args, (v) => void run(setSettings({ launch_args: v })))
-  const [env, setEnv] = useDraft(s.extra_env, (v) => void run(setSettings({ extra_env: v })))
-  const [proxy, setProxy] = useState(s.proxy_url)
-  useEffect(() => setProxy(s.proxy_url), [s.proxy_url])
+  const [gameDir, setGameDirDraft] = useDraft(settings.game_dir, (v) => void run(setGameDir(v)), GAME_DIR_DRAFT_MS)
+  const [args, setArgs] = useDraft(settings.launch_args, (v) => void run(setSettings({ launch_args: v })))
+  const [env, setEnv] = useDraft(settings.extra_env, (v) => void run(setSettings({ extra_env: v })))
+  const [proxy, setProxy] = useState(settings.proxy_url)
+  useEffect(() => setProxy(settings.proxy_url), [settings.proxy_url])
 
   const current = useCurrentSection()
   const pane = useRef<HTMLDivElement>(null)

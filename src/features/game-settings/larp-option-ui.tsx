@@ -25,37 +25,37 @@ export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, 
     if (key === "exposure") return `${value} EV`
     return value
   }
-  const select = (o: LarpOption, label: string) => {
-    const current = o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
-    if (o.key === "perf_overlay") {
-      const modes = OVERLAY_MODES.filter((m) => o.choices.includes(m))
+  const select = (option: LarpOption, label: string) => {
+    const current = option.value.toLowerCase() === "default" ? "default" : (option.choices.find((c) => c.toLowerCase() === option.value.toLowerCase()) ?? option.value)
+    if (option.key === "perf_overlay") {
+      const modes = OVERLAY_MODES.filter((m) => option.choices.includes(m))
       return (
         <Segmented
           label={label}
           value={current === "default" ? "off" : current}
           options={modes.map((m) => ({ value: m, label: t(`larp.values.${m}`) }))}
-          onChange={(value) => !locked && void set(o.key, value)}
+          onChange={(value) => !locked && void set(option.key, value)}
         />
       )
     }
     // What Default gives: the title's own value where the running game said it, else larp's
     // where it names one (a documented file's runtime may choose otherwise).
-    const fallback = o.title ?? (isPicture(o.key) && !view?.documented ? DEFAULTS[o.key] : undefined)
+    const fallback = option.title ?? (isPicture(option.key) && !view?.documented ? DEFAULTS[option.key] : undefined)
     const options = [
-      { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(o.key, fallback) }) : t("larp.default") },
-      ...o.choices.map((c) => ({ value: c, label: valueLabel(o.key, c) })),
+      { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(option.key, fallback) }) : t("larp.default") },
+      ...option.choices.map((c) => ({ value: c, label: valueLabel(option.key, c) })),
     ]
-    return <Select label={label} value={current} options={options} disabled={locked} onChange={(value) => void set(o.key, value)} />
+    return <Select label={label} value={current} options={options} disabled={locked} onChange={(value) => void set(option.key, value)} />
   }
 
   /** An option's name: the window's own, else the file's. */
-  const label = (o: LarpOption) => (isPicture(o.key) ? t(`larp.picture.${o.key}.label`) : isUntested(o.key) ? t(`larp.untestedOptions.${o.key}`) : (o.name ?? o.key))
+  const label = (option: LarpOption) => (isPicture(option.key) ? t(`larp.picture.${option.key}.label`) : isUntested(option.key) ? t(`larp.untestedOptions.${option.key}`) : (option.name ?? option.key))
   /** What the running game says of it, and whether the change waits for the next start: plain lines under the hint. */
-  const lines = (o: LarpOption) => [o.status, waits(o) ? t("larp.nextStart") : null].filter((l): l is string => !!l)
+  const lines = (option: LarpOption) => [option.status, waits(option) ? t("larp.nextStart") : null].filter((l): l is string => !!l)
   /** The line under it: the file's own where it documents its options, else the window's; then the lines above. */
-  const hint = (o: LarpOption, own = true) => {
-    const base = own ? (view?.documented && o.about) || (isPicture(o.key) ? t(`larp.picture.${o.key}.hint`) : undefined) : undefined
-    const extra = lines(o)
+  const hint = (option: LarpOption, own = true) => {
+    const base = own ? (view?.documented && option.about) || (isPicture(option.key) ? t(`larp.picture.${option.key}.hint`) : undefined) : undefined
+    const extra = lines(option)
     if (!extra.length) return base
     return (
       <>
@@ -69,9 +69,9 @@ export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, 
     )
   }
   /** One settings.ini option as a row. */
-  const fileRow = (o: LarpOption) => (
-    <Row key={o.key} label={label(o)} hint={hint(o)}>
-      {select(o, label(o))}
+  const fileRow = (option: LarpOption) => (
+    <Row key={option.key} label={label(option)} hint={hint(option)}>
+      {select(option, label(option))}
     </Row>
   )
   return { valueLabel, select, label, hint, fileRow }

@@ -17,33 +17,33 @@ import { useStore } from "@/state/store"
  */
 export function LauncherUpdate() {
   const t = useT()
-  const u = useStore((s) => s.snap?.updater)
+  const updater = useStore((s) => s.snap?.updater)
 
-  if (!u || !u.tag) return null
-  const tag = u.tag
-  if (u.state === "available") {
+  if (!updater || !updater.tag) return null
+  const tag = updater.tag
+  if (updater.state === "available") {
     return (
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.out", { tag })}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("common.update")}</Button>
-          <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.notes")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(updater.releases)}>{t("shell.update.notes")}</Button>
         </div>
       </Card>
     )
   }
-  if (u.state === "downloading") {
+  if (updater.state === "downloading") {
     return (
       <Card>
         <p className="flex items-center gap-2 text-caption text-fg-2"><Spinner className="size-3" /> {t("shell.update.downloading", { tag })}</p>
       </Card>
     )
   }
-  if (u.state === "downloaded") {
+  if (updater.state === "downloaded") {
     return (
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.ready", { tag })}</p>
-        {u.restart_error && <p className="mt-1 text-caption text-fg-3">{u.restart_error}</p>}
+        {updater.restart_error && <p className="mt-1 text-caption text-fg-3">{updater.restart_error}</p>}
         <div className="mt-2">
           <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("shell.update.restart")}</Button>
         </div>
@@ -51,14 +51,14 @@ export function LauncherUpdate() {
     )
   }
   // A download that failed says why, and can be tried again or fetched from the Releases page.
-  if (u.state === "failed") {
+  if (updater.state === "failed") {
     return (
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.failed", { tag })}</p>
-        {updateError(u, t) && <p className="mt-1 text-caption text-fg-3">{updateError(u, t)}</p>}
+        {updateError(updater, t) && <p className="mt-1 text-caption text-fg-3">{updateError(updater, t)}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("common.retry")}</Button>
-          <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => openLink(updater.releases)}>{t("shell.update.page")}</Button>
         </div>
       </Card>
     )
@@ -70,12 +70,12 @@ export function LauncherUpdate() {
  * Why the update or its check failed. While GitHub limits requests from the player's network, the
  * time it stops, in the player's clock; otherwise the launcher's own words.
  */
-export function updateError(u: Snapshot["updater"], t: ReturnType<typeof useT>): string | null {
-  if (u.state === "failed" && u.limited_until && u.limited_until > Date.now()) {
-    const time = new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(u.limited_until))
+export function updateError(updater: Snapshot["updater"], t: ReturnType<typeof useT>): string | null {
+  if (updater.state === "failed" && updater.limited_until && updater.limited_until > Date.now()) {
+    const time = new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(updater.limited_until))
     return t("shell.update.limited", { time })
   }
-  return u.error
+  return updater.error
 }
 
 function Card({ children }: { children: React.ReactNode }) {

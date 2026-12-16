@@ -29,8 +29,8 @@ export async function scanFolder(folder: string, set: (f: (s: FoundState) => Fou
     const found = await findBuilds(folder)
     const picked = new Set(found.filter((f) => !f.skip && f.how === "remote").map((f) => f.folder))
     set((s) => ({ ...s, scanning: false, found, picked }))
-  } catch (e) {
-    set((s) => ({ ...s, scanning: false, error: String(e) }))
+  } catch (error) {
+    set((s) => ({ ...s, scanning: false, error: String(error) }))
   }
 }
 
@@ -60,43 +60,43 @@ export function FoundBuilds({ state, set }: { state: FoundState; set: (f: (s: Fo
   const found = state.found ?? []
   if (found.length === 0) return <p className="mt-5 text-body text-fg-2">{t("dialogs.found.none")}</p>
   const toggle = (folder: string) =>
-    set((s) => {
-      const picked = new Set(s.picked)
+    set((current) => {
+      const picked = new Set(current.picked)
       if (picked.has(folder)) picked.delete(folder)
       else picked.add(folder)
-      return { ...s, picked }
+      return { ...current, picked }
     })
   return (
     <div className="mt-5">
       <p className="text-secondary text-fg-3">{t("dialogs.found.inPlace")}</p>
       <ul className="mt-3 max-h-[320px] divide-y divide-line overflow-y-auto border-y border-line">
-        {found.map((f) => (
-          <FoundRow key={f.folder} build={f} picked={state.picked.has(f.folder)} failed={state.failed.get(f.folder)} onToggle={() => toggle(f.folder)} />
+        {found.map((build) => (
+          <FoundRow key={build.folder} build={build} picked={state.picked.has(build.folder)} failed={state.failed.get(build.folder)} onToggle={() => toggle(build.folder)} />
         ))}
       </ul>
     </div>
   )
 }
 
-function FoundRow({ build: f, picked, failed, onToggle }: { build: FoundBuild; picked: boolean; failed?: string; onToggle(): void }) {
+function FoundRow({ build, picked, failed, onToggle }: { build: FoundBuild; picked: boolean; failed?: string; onToggle(): void }) {
   const t = useT()
-  const id = `found-${f.folder}`
-  const what = f.checkout ? (f.program ? t("dialogs.found.checkoutBuilt") : t("dialogs.found.checkout")) : t("dialogs.found.program")
-  const why = f.skip === "installed" ? t("dialogs.found.installed") : f.skip === "duplicate" ? t("dialogs.found.duplicate") : f.how === "name" ? t("dialogs.found.guess") : null
+  const id = `found-${build.folder}`
+  const what = build.checkout ? (build.program ? t("dialogs.found.checkoutBuilt") : t("dialogs.found.checkout")) : t("dialogs.found.program")
+  const why = build.skip === "installed" ? t("dialogs.found.installed") : build.skip === "duplicate" ? t("dialogs.found.duplicate") : build.how === "name" ? t("dialogs.found.guess") : null
   return (
-    <li className={cn("flex items-start gap-3 py-3", f.skip && "opacity-50")}>
+    <li className={cn("flex items-start gap-3 py-3", build.skip && "opacity-50")}>
       <input
         id={id}
         type="checkbox"
-        disabled={!!f.skip}
+        disabled={!!build.skip}
         checked={picked}
         onChange={onToggle}
         className="mt-1 size-4 shrink-0 cursor-pointer accent-[var(--color-accent)] disabled:cursor-default"
       />
-      <label htmlFor={id} className={cn("min-w-0 flex-1", !f.skip && "cursor-pointer")}>
-        <span className="block text-body text-fg">{f.name}</span>
+      <label htmlFor={id} className={cn("min-w-0 flex-1", !build.skip && "cursor-pointer")}>
+        <span className="block text-body text-fg">{build.name}</span>
         <span dir="ltr" className="block truncate text-[12px] leading-[16px] text-fg-3">
-          {f.folder}
+          {build.folder}
         </span>
         <span className="mt-0.5 block text-[12px] leading-[16px] text-fg-3">{[what, why].filter(Boolean).join(" · ")}</span>
         {failed && <span className="mt-1 block text-secondary text-bad">{failed}</span>}

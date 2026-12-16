@@ -36,8 +36,8 @@ export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos
   const go = async () => {
     setBusy(true)
     // run() reports a failure as undefined (and shows the error): only saved trust goes on.
-    for (const p of untrusted) {
-      if ((await run(trustProject(p.repo))) === undefined) {
+    for (const project of untrusted) {
+      if ((await run(trustProject(project.repo))) === undefined) {
         setBusy(false)
         return
       }
@@ -69,17 +69,17 @@ export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos
       }
     >
       <ul className="max-h-64 space-y-1 overflow-y-auto">
-        {rows.map((p) => (
-          <li key={p.repo} className="flex min-h-9 items-center gap-2 rounded-md bg-fill-1 py-1 pe-1 ps-3">
+        {rows.map((project) => (
+          <li key={project.repo} className="flex min-h-9 items-center gap-2 rounded-md bg-fill-1 py-1 pe-1 ps-3">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-body text-fg">{alias(p).name}</span>
-              {untrusted.includes(p) && !screenshot && <span className="block truncate text-caption text-fg-3">{source(p)}</span>}
+              <span className="block truncate text-body text-fg">{alias(project).name}</span>
+              {untrusted.includes(project) && !screenshot && <span className="block truncate text-caption text-fg-3">{source(project)}</span>}
             </span>
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("dialogs.bulk.remove", { name: alias(p).name })}
-              onClick={() => setChosen((list) => list.filter((repo) => repo !== p.repo))}
+              aria-label={t("dialogs.bulk.remove", { name: alias(project).name })}
+              onClick={() => setChosen((list) => list.filter((repo) => repo !== project.repo))}
             >
               <X />
             </Button>

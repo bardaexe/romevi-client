@@ -50,9 +50,9 @@ export function ControlsSkeleton() {
       </div>
       <Bone className="mt-[16px] h-[14px] w-[280px]" />
       <div className="mt-[28px] flex gap-[22px]">
-        {[64, 52, 56].map((w) => (
-          <div key={w} className="space-y-2">
-            <Bone className="h-5" style={{ width: w }} />
+        {[64, 52, 56].map((width) => (
+          <div key={width} className="space-y-2">
+            <Bone className="h-5" style={{ width }} />
             <Bone className="h-3 w-14" />
           </div>
         ))}

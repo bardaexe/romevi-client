@@ -21,60 +21,60 @@ const LOOKS: ReshadeLook[] = ["none", "sharp", "vivid", "cinematic", "own"]
  * ReShade on a larp build's Graphics tab (src-tauri/src/reshade.rs): offered, never there by
  * itself. Install, on or off, the look, the effect packages behind a drill-in, Remove.
  */
-export function ReshadeGroup({ project: p, openPackages }: { project: Project; openPackages(): void }) {
+export function ReshadeGroup({ project, openPackages }: { project: Project; openPackages(): void }) {
   const t = useT()
-  const r = p.reshade
+  const reshade = project.reshade
   const [confirming, setConfirming] = useState(false)
-  const checked = r?.checked ?? true
+  const checked = reshade?.checked ?? true
   useEffect(() => {
     if (!checked) void run(checkReshade())
   }, [checked])
-  if (!r) return null
-  const working = !!r.busy || r.waiting
-  const install = () => void run(installReshade(p.repo))
-  const update = r.update
+  if (!reshade) return null
+  const working = !!reshade.busy || reshade.waiting
+  const install = () => void run(installReshade(project.repo))
+  const update = reshade.update
   const lookLabel = (look: ReshadeLook) => t(`library.graphics.reshade.looks.${look}`)
-  const status = r.busy ? (
+  const status = reshade.busy ? (
     <p className="flex items-center gap-2 px-1 text-secondary text-fg-3">
       <Spinner className="size-3.5" />
-      {r.busy}
+      {reshade.busy}
     </p>
-  ) : r.waiting ? (
+  ) : reshade.waiting ? (
     <p className="px-1 text-secondary text-fg-3">{t("library.graphics.reshade.waiting")}</p>
-  ) : r.error ? (
-    <p className="px-1 text-secondary text-bad">{r.error}</p>
+  ) : reshade.error ? (
+    <p className="px-1 text-secondary text-bad">{reshade.error}</p>
   ) : null
 
   return (
     <div className="space-y-2">
       <Group title={t("library.graphics.reshade.title")} description={t("library.graphics.reshade.description")}>
-        {!r.installed && r.foreign && <Row label={t("library.graphics.reshade.foreign")} hint={t("library.graphics.reshade.foreignHint")} />}
-        {!r.installed && !r.foreign && (
+        {!reshade.installed && reshade.foreign && <Row label={t("library.graphics.reshade.foreign")} hint={t("library.graphics.reshade.foreignHint")} />}
+        {!reshade.installed && !reshade.foreign && (
           <Row
             label={t("library.graphics.reshade.install")}
-            hint={r.latest ? t("library.graphics.reshade.installHintVersion", { version: r.latest }) : t("library.graphics.reshade.installHint")}
+            hint={reshade.latest ? t("library.graphics.reshade.installHintVersion", { version: reshade.latest }) : t("library.graphics.reshade.installHint")}
           >
             <Button size="sm" disabled={working} onClick={install}>
               {t("library.graphics.reshade.installButton")}
             </Button>
           </Row>
         )}
-        {r.installed && (
+        {reshade.installed && (
           <>
             <Row
               label={t("library.graphics.reshade.title")}
               hint={
-                r.missing
+                reshade.missing
                   ? t("library.graphics.reshade.missing")
-                  : r.on
-                    ? t("library.graphics.reshade.onHint", { version: r.version ?? "" })
-                    : t("library.graphics.reshade.offHint", { version: r.version ?? "" })
+                  : reshade.on
+                    ? t("library.graphics.reshade.onHint", { version: reshade.version ?? "" })
+                    : t("library.graphics.reshade.offHint", { version: reshade.version ?? "" })
               }
             >
               <Switch
-                checked={r.on}
-                disabled={working || r.missing}
-                onCheckedChange={(on) => void run(setReshadeOn(p.repo, on))}
+                checked={reshade.on}
+                disabled={working || reshade.missing}
+                onCheckedChange={(on) => void run(setReshadeOn(project.repo, on))}
                 aria-label={t("library.graphics.reshade.title")}
               />
             </Row>
@@ -82,34 +82,34 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
               label={t("library.graphics.reshade.update")}
               hint={
                 update
-                  ? t("library.graphics.reshade.updateNewer", { version: r.latest ?? "" })
-                  : r.latest
+                  ? t("library.graphics.reshade.updateNewer", { version: reshade.latest ?? "" })
+                  : reshade.latest
                     ? t("library.graphics.reshade.updateCurrent")
-                    : r.checked
+                    : reshade.checked
                       ? t("library.graphics.reshade.updateUnknown")
                       : t("library.graphics.reshade.updateChecking")
               }
             >
               {update ? (
                 <Button size="sm" disabled={working} onClick={install}>
-                  {t("library.graphics.reshade.updateButton", { version: r.latest ?? "" })}
+                  {t("library.graphics.reshade.updateButton", { version: reshade.latest ?? "" })}
                 </Button>
               ) : (
-                <Button size="sm" variant="ghost" disabled={!r.checked} onClick={() => void run(checkReshade(true))}>
+                <Button size="sm" variant="ghost" disabled={!reshade.checked} onClick={() => void run(checkReshade(true))}>
                   {t("library.graphics.reshade.checkAgain")}
                 </Button>
               )}
             </Row>
-            <Row label={t("library.graphics.reshade.look")} hint={`${t(`library.graphics.reshade.lookHints.${r.look}`)} ${t("library.graphics.reshade.lookCredit")}`}>
+            <Row label={t("library.graphics.reshade.look")} hint={`${t(`library.graphics.reshade.lookHints.${reshade.look}`)} ${t("library.graphics.reshade.lookCredit")}`}>
               <Select
                 label={t("library.graphics.reshade.look")}
-                value={r.look}
+                value={reshade.look}
                 options={LOOKS.map((look) => ({ value: look, label: lookLabel(look) }))}
-                onChange={(look) => void run(setReshadeLook(p.repo, look as ReshadeLook))}
+                onChange={(look) => void run(setReshadeLook(project.repo, look as ReshadeLook))}
               />
             </Row>
             <button type="button" onClick={openPackages} className="group block w-full cursor-pointer text-start">
-              <Row label={t("library.graphics.reshade.packages")} hint={t("library.graphics.reshade.packagesHint", { count: r.packages.length })}>
+              <Row label={t("library.graphics.reshade.packages")} hint={t("library.graphics.reshade.packagesHint", { count: reshade.packages.length })}>
                 <ChevronRight className="size-4 text-fg-4 group-hover:text-fg" aria-hidden />
               </Row>
             </button>
@@ -125,7 +125,7 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
                     disabled={working}
                     onClick={() => {
                       setConfirming(false)
-                      void run(removeReshade(p.repo))
+                      void run(removeReshade(project.repo))
                     }}
                   >
                     {t("library.graphics.reshade.removeButton")}
@@ -146,33 +146,33 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
 }
 
 /** The drill-in: ReShade's own list of effect packages, the ones its setup ticks first. */
-export function ReshadePackages({ project: p, back }: { project: Project; back(): void }) {
+export function ReshadePackages({ project, back }: { project: Project; back(): void }) {
   const t = useT()
   const [all, setAll] = useState(false)
-  const r: ReshadeView | null = p.reshade
-  if (!r) return null
-  const working = !!r.busy || r.waiting
-  const shown = all ? r.package_list : r.package_list.filter((x) => x.recommended || x.installed)
+  const reshade: ReshadeView | null = project.reshade
+  if (!reshade) return null
+  const working = !!reshade.busy || reshade.waiting
+  const shown = all ? reshade.package_list : reshade.package_list.filter((x) => x.recommended || x.installed)
   return (
     <div className="space-y-4">
       <button type="button" onClick={back} className="flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
         <ChevronLeft className="size-4" /> {t("common.back")}
       </button>
       <Group title={t("library.graphics.reshade.packages")} description={t("library.graphics.reshade.packagesDescription")}>
-        {r.package_list.length === 0 && (
-          <Row label={r.checked ? t("library.graphics.reshade.packagesNone") : t("library.graphics.reshade.updateChecking")} />
+        {reshade.package_list.length === 0 && (
+          <Row label={reshade.checked ? t("library.graphics.reshade.packagesNone") : t("library.graphics.reshade.updateChecking")} />
         )}
-        {shown.map((x) => (
+        {shown.map((reshadePackage) => (
           <Row
-            key={x.name}
-            label={x.name}
+            key={reshadePackage.name}
+            label={reshadePackage.name}
             hint={
               <>
-                {x.description}
-                {x.repository && (
+                {reshadePackage.description}
+                {reshadePackage.repository && (
                   <>
                     {" "}
-                    <button type="button" className="cursor-pointer text-accent-fg hover:underline" onClick={() => void run(openLinkInBrowser(x.repository!))}>
+                    <button type="button" className="cursor-pointer text-accent-fg hover:underline" onClick={() => void run(openLinkInBrowser(reshadePackage.repository!))}>
                       {t("library.graphics.reshade.source")}
                     </button>
                   </>
@@ -181,26 +181,26 @@ export function ReshadePackages({ project: p, back }: { project: Project; back()
             }
           >
             <Switch
-              checked={x.installed}
-              disabled={working || !r.installed}
-              onCheckedChange={(on) => void run(setReshadePackage(p.repo, x.name, on))}
-              aria-label={x.name}
+              checked={reshadePackage.installed}
+              disabled={working || !reshade.installed}
+              onCheckedChange={(on) => void run(setReshadePackage(project.repo, reshadePackage.name, on))}
+              aria-label={reshadePackage.name}
             />
           </Row>
         ))}
       </Group>
-      {!all && r.package_list.length > shown.length && (
+      {!all && reshade.package_list.length > shown.length && (
         <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
-          {t("library.graphics.reshade.showAll", { count: r.package_list.length })}
+          {t("library.graphics.reshade.showAll", { count: reshade.package_list.length })}
         </Button>
       )}
-      {r.busy && (
+      {reshade.busy && (
         <p className="flex items-center gap-2 px-1 text-secondary text-fg-3">
           <Spinner className="size-3.5" />
-          {r.busy}
+          {reshade.busy}
         </p>
       )}
-      {!r.busy && r.error && <p className="px-1 text-secondary text-bad">{r.error}</p>}
+      {!reshade.busy && reshade.error && <p className="px-1 text-secondary text-bad">{reshade.error}</p>}
     </div>
   )
 }

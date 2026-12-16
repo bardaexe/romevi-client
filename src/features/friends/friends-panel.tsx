@@ -44,8 +44,8 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
       setUsername("")
       setAdding(false)
       void load()
-    } catch (e) {
-      setAddError(typeof e === "string" ? e : t("friends.failed"))
+    } catch (error) {
+      setAddError(typeof error === "string" ? error : t("friends.failed"))
     } finally {
       setSending(false)
     }
@@ -57,8 +57,8 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
       await work()
       setRemoving(null)
       await load()
-    } catch (e) {
-      toast.error(typeof e === "string" ? e : t("friends.failed"))
+    } catch (error) {
+      toast.error(typeof error === "string" ? error : t("friends.failed"))
     } finally {
       setBusy(null)
     }
@@ -105,9 +105,9 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape" && query) {
-                      e.stopPropagation()
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && query) {
+                      event.stopPropagation()
                       setQuery("")
                     }
                   }}
@@ -124,8 +124,8 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
           {adding && (
             <form
               className="px-[14px] pt-3"
-              onSubmit={(e) => {
-                e.preventDefault()
+              onSubmit={(event) => {
+                event.preventDefault()
                 const name = username.trim()
                 if (name) void add(name)
               }}
@@ -135,12 +135,12 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
                 <input
                   ref={input}
                   value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value)
+                  onChange={(event) => {
+                    setUsername(event.target.value)
                     setAddError(null)
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") setAdding(false)
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setAdding(false)
                   }}
                   placeholder={t("friends.username")}
                   aria-label={t("friends.usernameLabel")}

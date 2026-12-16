@@ -34,26 +34,26 @@ export type ActionState =
   | { kind: "nothing" }
 
 /** What the main button does for `p` now: never off without a way forward. Texts are in the current language. */
-export function actionState(p: Project, snap: Snapshot, name: (p: Project) => string): ActionState {
+export function actionState(project: Project, snap: Snapshot, name: (project: Project) => string): ActionState {
   const job = snap.job
-  if (p.build_job?.running) return busy(p.build_job)
-  if (snap.bulk?.waiting.includes(p.repo)) return { kind: "queued" }
+  if (project.build_job?.running) return busy(project.build_job)
+  if (snap.bulk?.waiting.includes(project.repo)) return { kind: "queued" }
   // While the game runs, the main button stops it, as Steam does. "Playing" is the stage a game run sets.
-  if (job.running && job.repo === p.repo && job.stoppable && job.stage_kind === "playing") return { kind: "stop" }
-  if (job.running && job.repo === p.repo) return busy(job)
+  if (job.running && job.repo === project.repo && job.stoppable && job.stage_kind === "playing") return { kind: "stop" }
+  if (job.running && job.repo === project.repo) return busy(job)
   if (job.running) {
     const other = job.repo ? allProjects(snap).find((q) => q.repo === job.repo) : undefined
     return { kind: "waiting", other: other ? name(other) : null }
   }
-  const needsTools = !p.installed && p.kind === "git" && !!snap.tools && !snap.tools.ready
-  const needsFiles = !p.standalone && !snap.files.ok
-  if (!p.installed) {
+  const needsTools = !project.installed && project.kind === "git" && !!snap.tools && !snap.tools.ready
+  const needsFiles = !project.standalone && !snap.files.ok
+  if (!project.installed) {
     if (needsTools) return { kind: "setup", reason: t("library.action.needsTools", { tools: formatList(snap.tools?.missing ?? []) }) }
-    return p.kind === "git" ? { kind: "install" } : { kind: "nothing" }
+    return project.kind === "git" ? { kind: "install" } : { kind: "nothing" }
   }
-  if (p.update) return { kind: "update" }
+  if (project.update) return { kind: "update" }
   if (snap.active_builds > 0) return { kind: "waiting", other: null }
-  if (!p.runnable) return { kind: "nothing" }
+  if (!project.runnable) return { kind: "nothing" }
   if (needsFiles) return { kind: "setup", reason: t("library.action.needsFiles") }
   return { kind: "play" }
 }
@@ -63,12 +63,12 @@ function busy(job: Snapshot["job"]): ActionState {
   return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
 }
 
-export function PrimaryAction({ project: p }: { project: Project }) {
+export function PrimaryAction({ project }: { project: Project }) {
   const t = useT()
   const open = useStore((s) => s.open)
   const alias = useAlias()
   // Worked out in the selector: drawn again only when the button itself would change, not for each snapshot.
-  const state = useStore(useShallow((s) => actionState(p, s.snap!, (q) => alias(q).name)))
+  const state = useStore(useShallow((s) => actionState(project, s.snap!, (q) => alias(q).name)))
   switch (state.kind) {
     case "busy":
       return (
@@ -98,25 +98,25 @@ export function PrimaryAction({ project: p }: { project: Project }) {
       )
     case "setup":
       return (
-        <Button variant="primary" size="lg" onClick={() => open({ kind: "setup", repo: p.repo })}>
+        <Button variant="primary" size="lg" onClick={() => open({ kind: "setup", repo: project.repo })}>
           <Wrench /> {t("library.action.setUp")}
         </Button>
       )
     case "install":
       return (
-        <Button variant="primary" size="lg" onClick={() => requestInstall(p)}>
+        <Button variant="primary" size="lg" onClick={() => requestInstall(project)}>
           <Download /> {t("library.action.install")}
         </Button>
       )
     case "update":
       return (
-        <UpdateButton repo={p.repo} variant="primary" size="lg">
+        <UpdateButton repo={project.repo} variant="primary" size="lg">
           <RefreshCw /> {t("library.action.update")}
         </UpdateButton>
       )
     case "play":
       return (
-        <Button variant="primary" size="lg" onClick={() => void startPlay(p.repo)}>
+        <Button variant="primary" size="lg" onClick={() => void startPlay(project.repo)}>
           <Play className="fill-current" /> {t("library.action.play")}
         </Button>
       )
@@ -136,12 +136,12 @@ export function PrimaryAction({ project: p }: { project: Project }) {
 }
 
 /** One quiet line under the main button: what it will do, or what it waits for. */
-export function ActionNote({ project: p }: { project: Project }) {
+export function ActionNote({ project }: { project: Project }) {
   const t = useT()
   const job = useJob()!
   const setTab = useStore((s) => s.setTab)
   const alias = useAlias()
-  const state = useStore(useShallow((s) => actionState(p, s.snap!, (q) => alias(q).name)))
+  const state = useStore(useShallow((s) => actionState(project, s.snap!, (q) => alias(q).name)))
   const link = (label: React.ReactNode, onClick: () => void) => (
     <button type="button" onClick={onClick} className="cursor-pointer font-medium text-fg-2 underline-offset-2 hover:text-fg hover:underline">
       {label}
@@ -150,13 +150,13 @@ export function ActionNote({ project: p }: { project: Project }) {
   let text: React.ReactNode
   switch (state.kind) {
     case "busy":
-      text = <>{p.build_job?.stage ?? job.stage} · {link(t("library.note.viewLog"), () => setTab("activity"))}</>
+      text = <>{project.build_job?.stage ?? job.stage} · {link(t("library.note.viewLog"), () => setTab("activity"))}</>
       break
     case "waiting":
       text = state.other ? t("library.note.waitingFor", { name: state.other }) : t("library.note.waitingForJob")
       break
     case "queued":
-      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run(unqueue(p.repo))) }} />
+      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run(unqueue(project.repo))) }} />
       break
     case "setup":
       text = state.reason
@@ -165,17 +165,17 @@ export function ActionNote({ project: p }: { project: Project }) {
       text = t("library.note.install")
       break
     case "update":
-      text = <Trans k="library.note.update" tags={{ link: (label) => link(label, () => void startPlay(p.repo)) }} />
+      text = <Trans k="library.note.update" tags={{ link: (label) => link(label, () => void startPlay(project.repo)) }} />
       break
     case "play":
       text =
-        (p.build_job ?? (job.repo === p.repo ? job : null))?.failed ? (
+        (project.build_job ?? (job.repo === project.repo ? job : null))?.failed ? (
           <>
-            {p.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
+            {project.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run(fixProject(project.repo)))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
           </>
-        ) : p.activity ? (
-          [p.activity.updated_ago, p.activity.last_run ? t("library.note.lastPlayed", { time: p.activity.last_run }) : p.activity.pending].filter(Boolean).join(" · ")
-        ) : p.standalone ? (
+        ) : project.activity ? (
+          [project.activity.updated_ago, project.activity.last_run ? t("library.note.lastPlayed", { time: project.activity.last_run }) : project.activity.pending].filter(Boolean).join(" · ")
+        ) : project.standalone ? (
           t("library.note.standalone")
         ) : (
           t("library.note.play")
@@ -190,11 +190,11 @@ export function ActionNote({ project: p }: { project: Project }) {
   }
   // Going back to the build before the last update: offered next to the update and play notes.
   const restore =
-    p.previous_build !== null && (state.kind === "update" || state.kind === "play") ? (
+    project.previous_build !== null && (state.kind === "update" || state.kind === "play") ? (
       <p className="text-caption text-fg-3">
         {link(
-          p.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(p.previous_build)! }) : t("library.note.restore"),
-          () => void run(rollbackProject(p.repo)),
+          project.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(project.previous_build)! }) : t("library.note.restore"),
+          () => void run(rollbackProject(project.repo)),
         )}
       </p>
     ) : null

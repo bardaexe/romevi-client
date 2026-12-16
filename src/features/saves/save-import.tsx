@@ -14,15 +14,20 @@ import type { SaveBackup, WgsScan } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 
-const seconds = () => Math.floor(Date.now() / 1000)
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** How long the toast after an import stays, in milliseconds (it offers to undo). */
+const DONE_TOAST_MS = 10_000
+
+const seconds = () => Math.floor(Date.now() / MS_PER_SECOND)
 
 function when(at: number): string {
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * 1000))
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * MS_PER_SECOND))
 }
 
 /** A backup's name for the player: what it was made before, and when. */
-export function backupName(b: Pick<SaveBackup, "at" | "reason">): string {
-  return translate(`saveImport.backupName.${b.reason}`, { time: when(b.at) })
+export function backupName(backup: Pick<SaveBackup, "at" | "reason">): string {
+  return translate(`saveImport.backupName.${backup.reason}`, { time: when(backup.at) })
 }
 
 /** The system's folder picker; the browser mock has none, so it answers with a sample folder. */
@@ -79,7 +84,7 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
     toast.success(t("saveImport.imported", { count: done.imported }), {
       description: backup ? t("saveImport.kept", { backup: nameOfId(backup) }) : undefined,
       action: backup ? { label: t("saveImport.restore"), onClick: () => void restoreBackup(repo, backup) } : undefined,
-      duration: 10_000,
+      duration: DONE_TOAST_MS,
     })
     onBack()
   }
@@ -120,19 +125,19 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
       ) : (
         slots.length > 0 && (
           <div role="group" aria-label={t("saveImport.slots")} className="divide-y divide-line border-y border-line">
-            {slots.map((s) => {
-              const on = chosen.includes(s.name)
-              const facts = [s.modified != null ? when(s.modified) : null, formatBytes(s.bytes), s.replaces ? t("saveImport.replaces") : null].filter(Boolean)
+            {slots.map((slot) => {
+              const on = chosen.includes(slot.name)
+              const facts = [slot.modified != null ? when(slot.modified) : null, formatBytes(slot.bytes), slot.replaces ? t("saveImport.replaces") : null].filter(Boolean)
               return (
-                <label key={s.name} className="flex cursor-pointer items-center gap-3 py-3 transition-colors duration-150 hover:bg-fill-1">
+                <label key={slot.name} className="flex cursor-pointer items-center gap-3 py-3 transition-colors duration-150 hover:bg-fill-1">
                   <input
                     type="checkbox"
                     className="size-4 shrink-0"
                     checked={on}
-                    onChange={() => setChosen((c) => (on ? c.filter((n) => n !== s.name) : [...c, s.name]))}
+                    onChange={() => setChosen((c) => (on ? c.filter((n) => n !== slot.name) : [...c, slot.name]))}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate text-body font-medium", on ? "text-fg" : "text-fg-2")}>{s.display}</span>
+                    <span className={cn("block truncate text-body font-medium", on ? "text-fg" : "text-fg-2")}>{slot.display}</span>
                     <span className="block truncate text-secondary text-fg-3 tabular-nums">{facts.join(" · ")}</span>
                   </span>
                 </label>
@@ -145,9 +150,9 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
         <div className="mt-4">
           <p className="text-secondary text-fg-2">{t("saveImport.skipped", { count: scan.skipped.length })}</p>
           <ul className="mt-1 space-y-1">
-            {scan.skipped.map((s, i) => (
+            {scan.skipped.map((skipped, i) => (
               <li key={i} className="text-caption text-fg-3">
-                <span className="text-fg-2">{s.name}</span> {t(`saveImport.reasons.${s.reason}`)}
+                <span className="text-fg-2">{skipped.name}</span> {t(`saveImport.reasons.${skipped.reason}`)}
               </li>
             ))}
           </ul>
@@ -203,13 +208,13 @@ export function SaveBackupsDialog({ repo, eyebrow, onBack, onClose }: { repo: st
         list &&
         list.length > 0 && (
           <div className="divide-y divide-line border-y border-line">
-            {list.map((b) => (
-              <div key={b.id} className="flex items-center gap-3 py-3">
+            {list.map((backup) => (
+              <div key={backup.id} className="flex items-center gap-3 py-3">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body font-medium text-fg">{backupName(b)}</span>
-                  <span className="block text-secondary text-fg-3 tabular-nums">{formatBytes(b.bytes)}</span>
+                  <span className="block truncate text-body font-medium text-fg">{backupName(backup)}</span>
+                  <span className="block text-secondary text-fg-3 tabular-nums">{formatBytes(backup.bytes)}</span>
                 </span>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(b)}>{t("saveImport.restore")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirming(backup)}>{t("saveImport.restore")}</Button>
               </div>
             ))}
           </div>

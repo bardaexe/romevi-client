@@ -24,9 +24,9 @@ type Page = "logs" | "agents" | "runner" | "runtime" | "harness" | "tools"
  */
 export function DeveloperGroups() {
   const t = useT()
-  const s = useSettings()
+  const settings = useSettings()
   const projects = useProjects()
-  const dev = s.developer
+  const dev = settings.developer
   const [page, setPage] = useState<Page | null>(null)
   const [asking, setAsking] = useState<ResponsibilityId | null>(null)
   const after: Record<string, () => void> = {
@@ -34,7 +34,7 @@ export function DeveloperGroups() {
     "agent-access": () => void run(setAgentAccess(true)),
   }
   // Each warning is asked once; the switch only moves after Continue.
-  const ask = (id: ResponsibilityId) => (s.acknowledged.includes(id) ? after[id]() : setAsking(id))
+  const ask = (id: ResponsibilityId) => (settings.acknowledged.includes(id) ? after[id]() : setAsking(id))
   const dialog = asking && (
     <ResponsibilityDialog open onOpenChange={(open) => !open && setAsking(null)} id={asking} onAccept={() => after[asking]()} />
   )
@@ -63,7 +63,7 @@ export function DeveloperGroups() {
   const runnerAgent = runner?.agents.find((a) => a.id === runner.agent)
   const runnerProject = runner?.run?.running ? (projects.find((p) => p.repo === runner.run?.repo)?.name) ?? runner.run.repo : null
   const runnerHint =
-    !runner?.on || !s.agent_access
+    !runner?.on || !settings.agent_access
       ? t("settings.developer.nav.runnerOff")
       : runnerProject
         ? t("settings.developer.nav.runnerRunning", { project: runnerProject })
@@ -91,7 +91,7 @@ export function DeveloperGroups() {
       {dev.on && (
         <Group>
           <NavRow label={t("settings.developer.logs.title")} hint={logsOn.length ? formatList(logsOn) : t("settings.developer.nav.allOff")} open={() => setPage("logs")} />
-          <NavRow label={t("settings.developer.agents.title")} hint={s.agent_access ? t("settings.developer.nav.agentsOn") : t("settings.developer.nav.agentsOff")} open={() => setPage("agents")} />
+          <NavRow label={t("settings.developer.agents.title")} hint={settings.agent_access ? t("settings.developer.nav.agentsOn") : t("settings.developer.nav.agentsOff")} open={() => setPage("agents")} />
           <NavRow label={t("settings.developer.runner.title")} hint={runnerHint} open={() => setPage("runner")} />
           <NavRow label={t("settings.developer.runtime.title")} hint={t("settings.developer.nav.runtime")} open={() => setPage("runtime")} />
           <NavRow label={t("settings.developer.harness.title")} hint={harnessStatus(dev.harness_on, dev.harness_last)} open={() => setPage("harness")} />

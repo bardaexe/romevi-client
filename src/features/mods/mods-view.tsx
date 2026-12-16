@@ -35,11 +35,11 @@ export function ModsView() {
   const t = useT()
   // Watched while the tab is open: the player changes presets and signs in over in the app.
   const vice = useViceMods(true)
-  const v = vice.view
-  const steps = useSetupSteps(v)
+  const view = vice.view
+  const steps = useSetupSteps(view)
   // Under the panel, the installed builds once the app is there and signed in (or can't say).
-  const list = !!v && v.builds.length > 0 && (!steps || (v.installed && v.state !== "signed_out" && v.state !== "missing"))
-  const wide = list && !steps && !!v?.available
+  const list = !!view && view.builds.length > 0 && (!steps || (view.installed && view.state !== "signed_out" && view.state !== "missing"))
+  const wide = list && !steps && !!view?.available
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-6 shrink-0" />
@@ -48,23 +48,23 @@ export function ModsView() {
           <h2 className="font-display text-section font-semibold text-fg">{t("library.mods.title")}</h2>
           <p className="mt-1 text-secondary text-fg-3">{t("library.mods.description")}</p>
         </div>
-        {v?.available && v.installed && (
+        {view?.available && view.installed && (
           <Button size="sm" className="mt-0.5" onClick={() => void openApp()}>
             {t("library.mods.open")}
           </Button>
         )}
       </header>
-      {!v ? null : !v.available ? (
+      {!view ? null : !view.available ? (
         <Elsewhere />
       ) : (
         <div className={cn(wide ? WIDE : COLUMN, "space-y-10 pt-8 pb-12")}>
-          {steps && <Setup steps={steps} view={v} vice={vice} />}
+          {steps && <Setup steps={steps} view={view} vice={vice} />}
           {list && steps && (
             <FlatGroups>
-              <Builds view={v} vice={vice} locked onOpen={() => {}} />
+              <Builds view={view} vice={vice} locked onOpen={() => {}} />
             </FlatGroups>
           )}
-          {list && !steps && <PresetsPage view={v} vice={vice} />}
+          {list && !steps && <PresetsPage view={view} vice={vice} />}
         </div>
       )}
     </div>
@@ -82,13 +82,13 @@ function Elsewhere() {
 }
 
 /** The app takes preset links: an older one (no status file, or no `profile` in it) does not. */
-function presetsKnown(v: ViceModsView): boolean {
-  return v.state !== "unknown" && v.builds.some((b) => b.supports.includes("profile"))
+function presetsKnown(view: ViceModsView): boolean {
+  return view.state !== "unknown" && view.builds.some((b) => b.supports.includes("profile"))
 }
 
 /** An older Vice Mods VI, without presets: no status file, or one whose builds don't list `profile`. */
-function older(v: ViceModsView): boolean {
-  return v.installed && (v.state === "unknown" || (v.builds.length > 0 && !presetsKnown(v)))
+function older(view: ViceModsView): boolean {
+  return view.installed && (view.state === "unknown" || (view.builds.length > 0 && !presetsKnown(view)))
 }
 
 type StepId = "app" | "signin" | "update" | "build" | "setup" | "pick"
@@ -102,21 +102,21 @@ interface Step {
  * there, signed in and new enough, and a build set up in it). Sign-in is listed only when the
  * status file says, and Update only for an older app.
  */
-function useSetupSteps(v: ViceModsView | null): Step[] | null {
-  if (!v || !v.available) return null
-  const known = v.state === "signed_out" || v.state === "ready"
-  const old = older(v)
-  const built = v.builds.some((b) => b.loader)
-  const linked = v.builds.some((b) => b.loader && (b.step === "ready" || !!b.install))
+function useSetupSteps(view: ViceModsView | null): Step[] | null {
+  if (!view || !view.available) return null
+  const known = view.state === "signed_out" || view.state === "ready"
+  const old = older(view)
+  const built = view.builds.some((b) => b.loader)
+  const linked = view.builds.some((b) => b.loader && (b.step === "ready" || !!b.install))
   const steps: (Step | false)[] = [
-    { id: "app", done: v.installed },
-    known && { id: "signin", done: v.state === "ready" },
+    { id: "app", done: view.installed },
+    known && { id: "signin", done: view.state === "ready" },
     old && { id: "update", done: false },
     { id: "build", done: built },
     { id: "setup", done: linked && !old },
     { id: "pick", done: false },
   ]
-  const ready = v.installed && v.state === "ready" && !old && built && linked
+  const ready = view.installed && view.state === "ready" && !old && built && linked
   return ready ? null : steps.filter((s): s is Step => !!s)
 }
 
@@ -125,7 +125,7 @@ function useSetupSteps(v: ViceModsView | null): Step[] | null {
  * and Play, then the numbered steps. Done steps are checked and muted, later ones muted; only the
  * next step has its button, the page's one primary button.
  */
-function Setup({ steps, view: v, vice }: { steps: Step[]; view: ViceModsView; vice: ViceMods }) {
+function Setup({ steps, view, vice }: { steps: Step[]; view: ViceModsView; vice: ViceMods }) {
   const t = useT()
   const next = steps.find((s) => !s.done)?.id
   const tile = next === "build" ? "build" : next === "pick" ? "play" : "preset"
@@ -135,42 +135,42 @@ function Setup({ steps, view: v, vice }: { steps: Step[]; view: ViceModsView; vi
       <h3 className="mt-6 font-semibold text-fg text-lead">{t("library.mods.setup.title")}</h3>
       <p className="mt-1 max-w-[520px] text-body text-fg-3">{t("library.mods.setup.body")}</p>
       <ol className="mt-7 divide-y divide-line border-line border-t">
-        {steps.map((s, i) => (
-          <StepRow key={s.id} n={i + 1} step={s} next={s.id === next} view={v} vice={vice} />
+        {steps.map((step, i) => (
+          <StepRow key={step.id} stepNumber={i + 1} step={step} next={step.id === next} view={view} vice={vice} />
         ))}
       </ol>
     </section>
   )
 }
 
-function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; next: boolean; view: ViceModsView; vice: ViceMods }) {
+function StepRow({ stepNumber, step, next, view, vice }: { stepNumber: number; step: Step; next: boolean; view: ViceModsView; vice: ViceMods }) {
   const t = useT()
-  const setView = useStore((st) => st.setView)
-  const unplugged = useStore((st) => st.snap?.offline.find((f) => f.what === "install")?.drive)
+  const setView = useStore((state) => state.setView)
+  const unplugged = useStore((state) => state.snap?.offline.find((f) => f.what === "install")?.drive)
   let label = ""
   let aside: string | null = null
   let note: string | null = null
   let button: React.ReactNode = null
-  switch (s.id) {
+  switch (step.id) {
     case "app":
-      label = s.done ? t("library.mods.setup.installed") : v.install.state === "idle" || v.install.state === "failed" ? t("library.mods.setup.install") : stepLine(t, "missing", v)
-      if (s.done) aside = v.version
+      label = step.done ? t("library.mods.setup.installed") : view.install.state === "idle" || view.install.state === "failed" ? t("library.mods.setup.install") : stepLine(t, "missing", view)
+      if (step.done) aside = view.version
       button = <StepButton step="missing" vice={vice} variant="primary" />
       break
     case "signin":
-      label = t(s.done ? "library.mods.setup.signedIn" : "library.mods.setup.signIn")
+      label = t(step.done ? "library.mods.setup.signedIn" : "library.mods.setup.signIn")
       button = <StepButton step="signed_out" vice={vice} variant="primary" />
       break
     case "update": {
       // Version-free: the Vice Mods VI that reads presets isn't out yet (#452).
       label = t("library.mods.newer")
       note = t("library.mods.newerNote")
-      const busy = v.install.state === "downloading"
+      const busy = view.install.state === "downloading"
       // Downloading, or its setup open: say so; else the version this PC has.
-      aside = busy || v.install.state === "started" ? stepLine(t, "missing", v) : v.version && t("library.mods.setup.have", { version: v.version })
+      aside = busy || view.install.state === "started" ? stepLine(t, "missing", view) : view.version && t("library.mods.setup.have", { version: view.version })
       // A newer setup on Vice Mods' host: install it over the older app, as Get Vice Mods VI does (#458).
       // Otherwise open the app.
-      if (v.offer && v.offer.version !== v.version) {
+      if (view.offer && view.offer.version !== view.version) {
         const update = () => void run(installViceMods()).then(() => vice.ask(false))
         button = (
           <Button size="sm" variant="primary" disabled={busy} onClick={update}>
@@ -181,9 +181,9 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       break
     }
     case "build":
-      if (!s.done && unplugged) label = t("library.mods.setup.connect", { drive: unplugged })
+      if (!step.done && unplugged) label = t("library.mods.setup.connect", { drive: unplugged })
       else {
-        label = t(s.done ? "library.mods.setup.built" : "library.mods.setup.build")
+        label = t(step.done ? "library.mods.setup.built" : "library.mods.setup.build")
         button = (
           <Button size="sm" variant="primary" onClick={() => setView("library")}>
             {t("library.mods.setup.goBuilds")}
@@ -192,29 +192,29 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       }
       break
     case "setup":
-      label = t(s.done ? "library.mods.setup.linked" : "library.mods.setup.link")
+      label = t(step.done ? "library.mods.setup.linked" : "library.mods.setup.link")
       button = <StepButton step="not_linked" vice={vice} variant="primary" />
       break
     case "pick":
       label = t("library.mods.setup.pick")
       break
   }
-  const failed = (s.id === "app" || s.id === "update") && next && v.install.state === "failed" ? v.install.error : null
+  const failed = (step.id === "app" || step.id === "update") && next && view.install.state === "failed" ? view.install.error : null
   return (
     <li className="flex min-h-14 items-center gap-4 py-3">
       <span
         className={cn(
           "grid size-6 shrink-0 place-items-center rounded-full border text-caption tabular-nums",
-          s.done ? "border-transparent text-fg-3" : next ? "border-fg-3 text-fg" : "border-line text-fg-4",
+          step.done ? "border-transparent text-fg-3" : next ? "border-fg-3 text-fg" : "border-line text-fg-4",
         )}
         aria-hidden
       >
-        {s.done ? <Check className="size-4" strokeWidth={2.25} /> : n}
+        {step.done ? <Check className="size-4" strokeWidth={2.25} /> : stepNumber}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-3">
-          <span className={cn("text-body", !note && "truncate", s.done ? "text-fg-3" : next ? "text-fg" : "text-fg-4")}>
-            <span className="sr-only">{s.done ? t("library.mods.setup.done") : ""}</span>
+          <span className={cn("text-body", !note && "truncate", step.done ? "text-fg-3" : next ? "text-fg" : "text-fg-4")}>
+            <span className="sr-only">{step.done ? t("library.mods.setup.done") : ""}</span>
             {label}
           </span>
           {aside && <span className={cn("shrink-0 text-secondary tabular-nums", next ? "text-fg-3" : "text-fg-4")}>{aside}</span>}
@@ -258,38 +258,38 @@ function SetupArt({ current }: { current: "build" | "preset" | "play" }) {
  * The installed builds, each with its preset; dimmed when no Vice Mods VI loader starts it. Under
  * the setup panel (`locked`) they are listed without controls: the panel holds the next step.
  */
-function Builds({ view: v, vice, locked, onOpen }: { view: ViceModsView; vice: ViceMods; locked: boolean; onOpen(repo: string): void }) {
+function Builds({ view, vice, locked, onOpen }: { view: ViceModsView; vice: ViceMods; locked: boolean; onOpen(repo: string): void }) {
   const t = useT()
-  const old = !presetsKnown(v)
+  const old = !presetsKnown(view)
   return (
     <Group title={t("library.mods.builds")}>
-      {v.builds.map((b) => (
-        <BuildRow key={b.repo} build={b} old={old} locked={locked} vice={vice} onOpen={() => onOpen(b.repo)} />
+      {view.builds.map((build) => (
+        <BuildRow key={build.repo} build={build} old={old} locked={locked} vice={vice} onOpen={() => onOpen(build.repo)} />
       ))}
     </Group>
   )
 }
 
-function BuildRow({ build: b, old, locked, vice, onOpen }: { build: ViceModsBuild; old: boolean; locked: boolean; vice: ViceMods; onOpen(): void }) {
+function BuildRow({ build, old, locked, vice, onOpen }: { build: ViceModsBuild; old: boolean; locked: boolean; vice: ViceMods; onOpen(): void }) {
   const t = useT()
-  const name = useBuildName(b)
-  const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === b.repo) : undefined))
+  const name = useBuildName(build)
+  const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === build.repo) : undefined))
   const alias = useAlias()
   // Like a build's own problem: the mark by the name, the line under it, and one way out.
-  const problem = b.loader && !old ? b.problem : null
-  const hint = !b.loader ? t("library.mods.noLoader") : old ? undefined : problem ? problemLine(t, problem) : b.step === "not_linked" ? t("library.mods.stateNotLinked") : ownSaves(t, b)
+  const problem = build.loader && !old ? build.problem : null
+  const hint = !build.loader ? t("library.mods.noLoader") : old ? undefined : problem ? problemLine(t, problem) : build.step === "not_linked" ? t("library.mods.stateNotLinked") : ownSaves(t, build)
   let control: React.ReactNode = null
   if (locked) control = null
-  else if (b.loader && !old && b.step === "not_linked") control = <StepButton step="not_linked" vice={vice} />
+  else if (build.loader && !old && build.step === "not_linked") control = <StepButton step="not_linked" vice={vice} />
   else if (problem && problem.kind !== "preset_gone") control = <ProblemButton problem={problem} vice={vice} />
-  else if (b.loader && !old && choosable(b))
+  else if (build.loader && !old && choosable(build))
     control = (
       <>
-        <PresetSelect build={b} onChanged={() => vice.ask(false)} className="w-48" />
-        <span className="w-16 text-secondary text-fg-3 tabular-nums">{b.preset ? t("library.mods.count", { count: b.count }) : ""}</span>
-        {b.preset ? (
-          <Tooltip label={t("library.mods.showMods", { preset: b.preset_name ?? "" })}>
-            <Button size="icon-sm" variant="ghost" aria-label={t("library.mods.showMods", { preset: b.preset_name ?? "" })} onClick={onOpen}>
+        <PresetSelect build={build} onChanged={() => vice.ask(false)} className="w-48" />
+        <span className="w-16 text-secondary text-fg-3 tabular-nums">{build.preset ? t("library.mods.count", { count: build.count }) : ""}</span>
+        {build.preset ? (
+          <Tooltip label={t("library.mods.showMods", { preset: build.preset_name ?? "" })}>
+            <Button size="icon-sm" variant="ghost" aria-label={t("library.mods.showMods", { preset: build.preset_name ?? "" })} onClick={onOpen}>
               <ChevronRight className="rtl:rotate-180" />
             </Button>
           </Tooltip>
@@ -299,7 +299,7 @@ function BuildRow({ build: b, old, locked, vice, onOpen }: { build: ViceModsBuil
       </>
     )
   return (
-    <div className={cn("flex min-h-16 items-center gap-4 py-3", !b.loader && "opacity-50")}>
+    <div className={cn("flex min-h-16 items-center gap-4 py-3", !build.loader && "opacity-50")}>
       {project ? <ProjectAvatar project={project} owner={alias(project).owner} size={32} /> : <span className="size-8 shrink-0 rounded-lg bg-fill-2" aria-hidden />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -314,8 +314,8 @@ function BuildRow({ build: b, old, locked, vice, onOpen }: { build: ViceModsBuil
 }
 
 /** A build's name as the sidebar shows it (Screenshot mode's example names included). */
-function useBuildName(b: ViceModsBuild): string {
-  const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === b.repo) : undefined))
+function useBuildName(build: ViceModsBuild): string {
+  const project = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === build.repo) : undefined))
   const alias = useAlias()
-  return project ? alias(project).name : b.name
+  return project ? alias(project).name : build.name
 }

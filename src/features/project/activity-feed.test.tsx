@@ -33,7 +33,7 @@ const info: ActivityInfo = {
   updated_at: null,
 }
 const project = (activity: ActivityInfo | null) => ({ repo: "o/r", listing: { url: "https://activity.wtf/builds/b1", activity } }) as unknown as Project
-const render = (p: Project) => renderToStaticMarkup(<TooltipProvider><ActivityGroup project={p} /></TooltipProvider>)
+const render = (project: Project) => renderToStaticMarkup(<TooltipProvider><ActivityGroup project={project} /></TooltipProvider>)
 
 it("reads actiVIty's system names and compares them with the player's", () => {
   expect(buildSystem("Windows")).toBe("windows")

@@ -15,28 +15,28 @@ import { useT } from "@/i18n"
 /** Settings › Launch: what happens around a start, and the extra arguments and switches. */
 export function LaunchSection({ args, setArgs, env, setEnv }: { args: string; setArgs(value: string): void; env: string; setEnv(value: string): void }) {
   const t = useT()
-  const s = useSettings()
+  const settings = useSettings()
   const platform = useStore((x) => x.snap!.brand.platform)
   return (
     <Group>
       <Row label={t("settings.shaders.playOnOpen")} hint={t("settings.shaders.playOnOpenHint")}>
-        <Switch checked={s.play_on_open} onCheckedChange={(v) => void run(setSettings({ play_on_open: v }))} aria-label={t("settings.shaders.playOnOpen")} />
+        <Switch checked={settings.play_on_open} onCheckedChange={(v) => void run(setSettings({ play_on_open: v }))} aria-label={t("settings.shaders.playOnOpen")} />
       </Row>
       <IngameBarRow />
       <QuitHotkeyRow />
       {platform === "windows" && (
         <Row label={t("settings.shaders.strictHandles")} hint={t("settings.shaders.strictHandlesHint")}>
-          <Switch checked={s.pages_strict_handles} onCheckedChange={(v) => void run(setSettings({ pages_strict_handles: v }))} aria-label={t("settings.shaders.strictHandles")} />
+          <Switch checked={settings.pages_strict_handles} onCheckedChange={(v) => void run(setSettings({ pages_strict_handles: v }))} aria-label={t("settings.shaders.strictHandles")} />
         </Row>
       )}
       {/* The launcher's own warm-up acts on VIctory builds a developer runs; a ROME VI build prepares its shaders in its Game settings. */}
-      {s.developer.on && (
+      {settings.developer.on && (
         <>
           <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
-            <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run(setSettings({ warm_before_play: v }))} aria-label={t("settings.shaders.warm")} />
+            <Switch checked={settings.warm_before_play} onCheckedChange={(v) => void run(setSettings({ warm_before_play: v }))} aria-label={t("settings.shaders.warm")} />
           </Row>
           <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
-            <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run(setSettings({ warm_pipelines: v }))} aria-label={t("settings.shaders.pipelines")} />
+            <Switch checked={settings.warm_pipelines} onCheckedChange={(v) => void run(setSettings({ warm_pipelines: v }))} aria-label={t("settings.shaders.pipelines")} />
           </Row>
         </>
       )}

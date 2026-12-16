@@ -12,6 +12,11 @@ import { Trans, useT } from "@/i18n"
 import type { ProfileField, ProfilePrompt } from "@/lib/types"
 import { useStore } from "@/state/store"
 
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** How often the countdown is redrawn, in milliseconds. */
+const TICK_MS = 500
+
 /** Every field but the email address starts ticked: that one needs the player's own tick. */
 export function initialChoice(prompt: ProfilePrompt): Set<ProfileField> {
   return new Set(prompt.fields.filter((field) => field !== "email"))
@@ -19,13 +24,13 @@ export function initialChoice(prompt: ProfilePrompt): Set<ProfileField> {
 
 /** Seconds left of `prompt`, counted from when this window first saw it. */
 function useSecondsLeft(prompt: ProfilePrompt): number {
-  const [deadline] = useState(() => Date.now() + prompt.expires_in * 1000)
+  const [deadline] = useState(() => Date.now() + prompt.expires_in * MS_PER_SECOND)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500)
+    const timer = setInterval(() => setNow(Date.now()), TICK_MS)
     return () => clearInterval(timer)
   }, [])
-  return Math.max(0, Math.ceil((deadline - now) / 1000))
+  return Math.max(0, Math.ceil((deadline - now) / MS_PER_SECOND))
 }
 
 /**

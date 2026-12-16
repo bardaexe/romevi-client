@@ -3,7 +3,7 @@
 
 import { useT } from "@/i18n"
 import type { SessionRecord } from "@/lib/types"
-import { buildShort, cacheHitRate, duration, fps, gb, percent } from "./format"
+import { buildShort, cacheHitRate, duration, fps, formatGigabytes, percent } from "./format"
 import { ExitMark } from "./session-report"
 
 /**
@@ -21,8 +21,8 @@ export function BuildComparison({ sessions }: { sessions: SessionRecord[] }) {
     { label: t("bench.report.fps.med"), a: before.fps && fps(before.fps.med), b: now.fps && fps(now.fps.med) },
     { label: t("bench.report.fps.p1"), a: before.fps && fps(before.fps.p1), b: now.fps && fps(now.fps.p1) },
     { label: t("bench.report.length"), a: duration(before.len), b: duration(now.len) },
-    { label: t("bench.report.memory.ram"), a: before.mem.ram == null ? null : gb(before.mem.ram), b: now.mem.ram == null ? null : gb(now.mem.ram) },
-    { label: t("bench.report.memory.vram"), a: before.mem.vram == null ? null : gb(before.mem.vram), b: now.mem.vram == null ? null : gb(now.mem.vram) },
+    { label: t("bench.report.memory.ram"), a: before.mem.ram == null ? null : formatGigabytes(before.mem.ram), b: now.mem.ram == null ? null : formatGigabytes(now.mem.ram) },
+    { label: t("bench.report.memory.vram"), a: before.mem.vram == null ? null : formatGigabytes(before.mem.vram), b: now.mem.vram == null ? null : formatGigabytes(now.mem.vram) },
     { label: t("bench.report.tel.ttff"), a: before.tel?.ttff == null ? null : duration(before.tel.ttff), b: now.tel?.ttff == null ? null : duration(now.tel.ttff) },
     { label: t("bench.report.tel.pcache"), a: hitBefore == null ? null : percent(hitBefore), b: hitNow == null ? null : percent(hitNow) },
   ].filter((r) => r.a != null || r.b != null)
@@ -41,11 +41,11 @@ export function BuildComparison({ sessions }: { sessions: SessionRecord[] }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
-          {rows.map((r) => (
-            <tr key={r.label}>
-              <td className="py-1.5 text-fg-2">{r.label}</td>
-              <td className="py-1.5 text-right text-fg-3 tabular-nums">{r.a ?? t("bench.unit.unknown")}</td>
-              <td className="py-1.5 text-right font-medium text-fg tabular-nums">{r.b ?? t("bench.unit.unknown")}</td>
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <td className="py-1.5 text-fg-2">{row.label}</td>
+              <td className="py-1.5 text-right text-fg-3 tabular-nums">{row.a ?? t("bench.unit.unknown")}</td>
+              <td className="py-1.5 text-right font-medium text-fg tabular-nums">{row.b ?? t("bench.unit.unknown")}</td>
             </tr>
           ))}
           {now.exit !== before.exit && (

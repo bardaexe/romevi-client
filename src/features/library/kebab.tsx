@@ -22,7 +22,7 @@ import { askUpdate } from "./update-button"
 import { CUSTOM_BUILD, chooseCustomBuild } from "./custom-build"
 
 /** The square button beside the main one: everything else the project can do. */
-export function Kebab({ project: p }: { project: Project }) {
+export function Kebab({ project }: { project: Project }) {
   const t = useT()
   const snap = useSnap((s) => ({ settings: s.settings, files: s.files, job: s.job, active_builds: s.active_builds }))!
   const open = useStore((s) => s.open)
@@ -44,7 +44,7 @@ export function Kebab({ project: p }: { project: Project }) {
         </button>
       </MenuTrigger>
       <MenuContent className="font-sans">
-        {p.repo === CUSTOM_BUILD && (
+        {project.repo === CUSTOM_BUILD && (
           <>
             <MenuItem onSelect={() => void chooseCustomBuild(t("shell.list.pickCustom"))}>
               <FolderSync /> {t("library.menu.customFolder")}
@@ -55,9 +55,9 @@ export function Kebab({ project: p }: { project: Project }) {
             <MenuSeparator />
           </>
         )}
-        {p.playtime && (
+        {project.playtime && (
           <>
-            <MenuItem disabled={busy} onSelect={() => void run(resetPersonalFps(p.repo))}>
+            <MenuItem disabled={busy} onSelect={() => void run(resetPersonalFps(project.repo))}>
               {t("library.hero.startAverageOver")}
             </MenuItem>
             <MenuItem onSelect={() => void run(setIncludeExact60Fps(!snap.settings.include_exact_60_fps))}>
@@ -66,65 +66,65 @@ export function Kebab({ project: p }: { project: Project }) {
             <MenuSeparator />
           </>
         )}
-        {p.installed && p.kind === "git" && (
-          <MenuItem disabled={p.checking} onSelect={() => void run(checkRepo(p.repo))}>
+        {project.installed && project.kind === "git" && (
+          <MenuItem disabled={project.checking} onSelect={() => void run(checkRepo(project.repo))}>
             <RefreshCw /> {t("library.menu.checkUpdates")}
           </MenuItem>
         )}
-        {p.installed && (
-          <MenuItem disabled={busy} onSelect={() => void run(fixProject(p.repo))}>
+        {project.installed && (
+          <MenuItem disabled={busy} onSelect={() => void run(fixProject(project.repo))}>
             <ShieldCheck /> {t("library.fix")}
           </MenuItem>
         )}
-        {p.installed && snap.settings.developer.on && (
-          <MenuItem disabled={busy} onSelect={() => void run(devRun(p.repo))}>
+        {project.installed && snap.settings.developer.on && (
+          <MenuItem disabled={busy} onSelect={() => void run(devRun(project.repo))}>
             <SquareTerminal /> {t("library.menu.devRun")}
           </MenuItem>
         )}
-        {p.single_player && snap.settings.developer.on && (
+        {project.single_player && snap.settings.developer.on && (
           // The plain game with this build's runtime and shader cache: no framework, no server.
-          <MenuItem disabled={busy} onSelect={() => void run(playSinglePlayer(p.repo))}>
+          <MenuItem disabled={busy} onSelect={() => void run(playSinglePlayer(project.repo))}>
             <Gamepad2 /> {t("library.menu.singlePlayer")}
           </MenuItem>
         )}
-        {p.installed && !p.standalone && p.kind !== "local" && (
-          <MenuItem disabled={busy || !snap.files.ok} onSelect={() => void run(warmProject(p.repo))}>
+        {project.installed && !project.standalone && project.kind !== "local" && (
+          <MenuItem disabled={busy || !snap.files.ok} onSelect={() => void run(warmProject(project.repo))}>
             <Wrench /> {t("library.menu.warm")}
           </MenuItem>
         )}
-        {p.previous_build !== null && (
-          <MenuItem disabled={busy} onSelect={() => void run(rollbackProject(p.repo))}>
-            <Undo2 /> {p.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(p.previous_build)! }) : t("library.note.restore")}
+        {project.previous_build !== null && (
+          <MenuItem disabled={busy} onSelect={() => void run(rollbackProject(project.repo))}>
+            <Undo2 /> {project.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(project.previous_build)! }) : t("library.note.restore")}
           </MenuItem>
         )}
-        {p.installed && p.kind === "git" && (
-          <MenuItem disabled={snap.job.running || !!p.build_job?.running} onSelect={() => askUpdate(p.repo)}>
+        {project.installed && project.kind === "git" && (
+          <MenuItem disabled={snap.job.running || !!project.build_job?.running} onSelect={() => askUpdate(project.repo)}>
             <RotateCcw /> {t("library.menu.reinstall")}
           </MenuItem>
         )}
         {!screenshot && (
-          <MenuItem disabled={!p.installed} onSelect={() => void run(openFolder("project_folder", p.repo))}>
+          <MenuItem disabled={!project.installed} onSelect={() => void run(openFolder("project_folder", project.repo))}>
             <FolderOpen /> {t("library.menu.showInFolder")}
           </MenuItem>
         )}
-        {p.web_url && !screenshot && (
+        {project.web_url && !screenshot && (
           <>
-            <MenuItem onSelect={() => openLink(p.web_url!)}>
+            <MenuItem onSelect={() => openLink(project.web_url!)}>
               <ExternalLink /> {t("library.hero.openRepo")}
             </MenuItem>
-            <MenuItem onSelect={() => copyText(p.web_url!).then(() => toast.success(t("library.menu.linkCopied"))).catch((e) => toast.error(String(e)))}>
+            <MenuItem onSelect={() => copyText(project.web_url!).then(() => toast.success(t("library.menu.linkCopied"))).catch((e) => toast.error(String(e)))}>
               <Copy /> {t("library.menu.copyLink")}
             </MenuItem>
           </>
         )}
-        {(p.installed && p.kind !== "local") || p.custom ? <MenuSeparator /> : null}
-        {p.installed && p.kind !== "local" && (
-          <MenuItem tone="danger" disabled={busy} onSelect={() => open({ kind: "uninstall", repo: p.repo })}>
+        {(project.installed && project.kind !== "local") || project.custom ? <MenuSeparator /> : null}
+        {project.installed && project.kind !== "local" && (
+          <MenuItem tone="danger" disabled={busy} onSelect={() => open({ kind: "uninstall", repo: project.repo })}>
             <Trash2 /> {t("library.menu.uninstall")}
           </MenuItem>
         )}
-        {p.custom && p.kind === "git" && (
-          <MenuItem tone="danger" onSelect={() => void run(removeCustom(p.repo), t("library.menu.removed"))}>
+        {project.custom && project.kind === "git" && (
+          <MenuItem tone="danger" onSelect={() => void run(removeCustom(project.repo), t("library.menu.removed"))}>
             <X /> {t("library.menu.remove")}
           </MenuItem>
         )}

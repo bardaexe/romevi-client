@@ -23,53 +23,53 @@ import { useSettings } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { SwitchGuideRows } from "./switch-guide"
 
-export function LaunchTab({ project: p }: { project: Project }) {
+export function LaunchTab({ project }: { project: Project }) {
   const t = useT()
   const global = useSettings()
-  const l = p.launch
-  const [args, setArgs] = useDraft(l.args ?? (p.standalone ? "" : global.launch_args), (v) => void run(setProjectArgs(p.repo, v)))
-  const [switches, setSwitches] = useDraft(l.switches ?? global.extra_env, (v) => void run(setProjectSwitches(p.repo, v)))
-  const options = l.script_options
+  const launch = project.launch
+  const [args, setArgs] = useDraft(launch.args ?? (project.standalone ? "" : global.launch_args), (v) => void run(setProjectArgs(project.repo, v)))
+  const [switches, setSwitches] = useDraft(launch.switches ?? global.extra_env, (v) => void run(setProjectSwitches(project.repo, v)))
+  const options = launch.script_options
   return (
     <div className="space-y-8">
-      <Group title={t("library.launch.args")} description={p.standalone ? t("library.launch.argsStandalone") : t("library.launch.argsHint")}>
-        <Row stacked label={l.args == null && !p.standalone ? t("library.launch.usingDefaultArgs") : t("library.launch.projectArgs")}>
+      <Group title={t("library.launch.args")} description={project.standalone ? t("library.launch.argsStandalone") : t("library.launch.argsHint")}>
+        <Row stacked label={launch.args == null && !project.standalone ? t("library.launch.usingDefaultArgs") : t("library.launch.projectArgs")}>
           <Input
             value={args}
             onChange={(e) => setArgs(e.target.value)}
             // i18n-ignore: an example command line
-            placeholder={p.standalone ? t("library.launch.programArgs") : "--strict -- -windowed"}
+            placeholder={project.standalone ? t("library.launch.programArgs") : "--strict -- -windowed"}
             className="font-mono text-secondary"
             aria-label={t("library.launch.argsLabel")}
             dir="ltr"
           />
-          {l.args != null && !p.standalone && (
-            <Button size="sm" variant="ghost" onClick={() => void run(setProjectArgs(p.repo, null))}>{t("library.launch.useDefault")}</Button>
+          {launch.args != null && !project.standalone && (
+            <Button size="sm" variant="ghost" onClick={() => void run(setProjectArgs(project.repo, null))}>{t("library.launch.useDefault")}</Button>
           )}
         </Row>
       </Group>
-      {!p.standalone && (
+      {!project.standalone && (
         <Group title={t("library.launch.switches")} description={t("library.launch.switchesHint")}>
           {options && (options.ray_tracing || options.probe_rays || options.hooks) && (
             <>
               {options.ray_tracing && (
                 <Row label={t("library.launch.rayTracing")}>
-                  <Switch checked={l.script_state.ray_tracing} onCheckedChange={(v) => void run(setScriptOption(p.repo, "ray_tracing", v))} aria-label={t("library.launch.rayTracing")} />
+                  <Switch checked={launch.script_state.ray_tracing} onCheckedChange={(v) => void run(setScriptOption(project.repo, "ray_tracing", v))} aria-label={t("library.launch.rayTracing")} />
                 </Row>
               )}
               {options.probe_rays && (
                 <Row label={t("library.launch.probeRays")} hint={t("library.launch.probeRaysHint")}>
-                  <Switch disabled={l.script_state.ray_tracing} checked={!l.script_state.ray_tracing && l.script_state.probe_rays} onCheckedChange={(v) => void run(setScriptOption(p.repo, "probe_rays", v))} aria-label={t("library.launch.probeRays")} />
+                  <Switch disabled={launch.script_state.ray_tracing} checked={!launch.script_state.ray_tracing && launch.script_state.probe_rays} onCheckedChange={(v) => void run(setScriptOption(project.repo, "probe_rays", v))} aria-label={t("library.launch.probeRays")} />
                 </Row>
               )}
               {options.hooks && (
                 <Row label={t("library.launch.hooks")}>
-                  <Switch checked={l.script_state.hooks} onCheckedChange={(v) => void run(setScriptOption(p.repo, "hooks", v))} aria-label={t("library.launch.hooks")} />
+                  <Switch checked={launch.script_state.hooks} onCheckedChange={(v) => void run(setScriptOption(project.repo, "hooks", v))} aria-label={t("library.launch.hooks")} />
                 </Row>
               )}
             </>
           )}
-          <Row stacked label={l.switches == null ? t("library.launch.usingDefaultSwitches") : t("library.launch.projectSwitches")}>
+          <Row stacked label={launch.switches == null ? t("library.launch.usingDefaultSwitches") : t("library.launch.projectSwitches")}>
             <Textarea
               value={switches}
               onChange={(e) => setSwitches(e.target.value)}
@@ -80,36 +80,36 @@ export function LaunchTab({ project: p }: { project: Project }) {
               aria-label={t("library.launch.switchesLabel")}
               dir="ltr"
             />
-            {l.switches != null && (
-              <Button size="sm" variant="ghost" onClick={() => void run(setProjectSwitches(p.repo, null))}>{t("library.launch.useDefault")}</Button>
+            {launch.switches != null && (
+              <Button size="sm" variant="ghost" onClick={() => void run(setProjectSwitches(project.repo, null))}>{t("library.launch.useDefault")}</Button>
             )}
           </Row>
-          <SwitchGuideRows project={p} text={switches} onChange={setSwitches} />
+          <SwitchGuideRows project={project} text={switches} onChange={setSwitches} />
         </Group>
       )}
-      {p.kind === "git" && !p.standalone && <Addons project={p} />}
-      <Presets project={p} />
+      {project.kind === "git" && !project.standalone && <Addons project={project} />}
+      <Presets project={project} />
     </div>
   )
 }
 
 
 /** The add-ons for this project (addons.rs): each puts a patch series on a branch of the project's code and sets its switches. */
-function Addons({ project: p }: { project: Project }) {
+function Addons({ project }: { project: Project }) {
   const t = useT()
   const busy = useStore((s) => s.snap!.job.running || s.snap!.active_builds > 0)
   const [list, setList] = useState<AddonView[] | null>(null)
   const [asking, setAsking] = useState<AddonView | null>(null)
   const [working, setWorking] = useState<string | null>(null)
   const load = useCallback(() => {
-    void run(getAddons(p.repo)).then((found) => setList(found ?? []))
-  }, [p.repo])
-  useEffect(load, [load, p.installed, p.built, p.launch.switches])
+    void run(getAddons(project.repo)).then((found) => setList(found ?? []))
+  }, [project.repo])
+  useEffect(load, [load, project.installed, project.built, project.launch.switches])
   if (!list || list.length === 0) return null
 
   const set = async (addon: AddonView, on: boolean) => {
     setWorking(addon.id)
-    const done = await run(setAddon(p.repo, addon.id, on, on), t(on ? "library.addons.turnedOn" : "library.addons.turnedOff", { name: addon.name }))
+    const done = await run(setAddon(project.repo, addon.id, on, on), t(on ? "library.addons.turnedOn" : "library.addons.turnedOff", { name: addon.name }))
     setWorking(null)
     if (done !== undefined) setAsking(null)
     load()
@@ -121,8 +121,8 @@ function Addons({ project: p }: { project: Project }) {
       {list.map((addon) => {
         const status = addon.on ? (
           t("library.addons.on", { id: addon.id })
-        ) : !p.installed || addon.fits === null ? (
-          p.installed ? null : t("library.addons.needsInstall")
+        ) : !project.installed || addon.fits === null ? (
+          project.installed ? null : t("library.addons.needsInstall")
         ) : addon.fits ? (
           addon.base && t("library.addons.fits", { base: addon.base })
         ) : addon.guide_url ? (
@@ -134,7 +134,7 @@ function Addons({ project: p }: { project: Project }) {
         ) : (
           t("library.addons.notFitNoGuide", { base: addon.base ?? "" })
         )
-        const canTurnOn = p.installed && addon.fits !== false
+        const canTurnOn = project.installed && addon.fits !== false
         return (
           <Row
             key={addon.id}
@@ -186,18 +186,18 @@ function Addons({ project: p }: { project: Project }) {
   )
 }
 
-function Presets({ project: p }: { project: Project }) {
+function Presets({ project }: { project: Project }) {
   const t = useT()
   const presets = useStore((s) => s.snap!.presets)
-  const compatible = presets.filter((x) => !p.standalone || x.switches == null)
+  const compatible = presets.filter((x) => !project.standalone || x.switches == null)
   const [detected, setDetected] = useState<string | null>(null)
   const [picked, setPicked] = useState<string>("")
   const [saving, setSaving] = useState<{ name: string; argsOnly: boolean } | null>(null)
   const [pasting, setPasting] = useState<string | null>(null)
   useEffect(() => {
-    void run(getDetectedPreset(p.repo)).then((d) => setDetected(d ?? null))
-  }, [p.repo, presets.length])
-  useEffect(() => setPicked(p.launch.selected_preset ?? ""), [p.launch.selected_preset])
+    void run(getDetectedPreset(project.repo)).then((d) => setDetected(d ?? null))
+  }, [project.repo, presets.length])
+  useEffect(() => setPicked(project.launch.selected_preset ?? ""), [project.launch.selected_preset])
   const choices = [
     ...(detected ? [{ value: "__detected", label: t("library.presets.detected", { name: detected }) }] : []),
     ...compatible.map((x) => ({ value: x.name, label: x.name })),
@@ -217,7 +217,7 @@ function Presets({ project: p }: { project: Project }) {
             <MenuItem
               onSelect={async () => {
                 const path = await pickFile(t("library.presets.importTitle"), [{ name: t("library.presets.importFilter"), extensions: ["json", "ps1"] }])
-                if (path) void run(importPresetFile(p.repo, path)).then((n) => n && toast.success(t("library.presets.imported", { name: n })))
+                if (path) void run(importPresetFile(project.repo, path)).then((n) => n && toast.success(t("library.presets.imported", { name: n })))
               }}
             >
               <FileUp /> {t("library.presets.importFile")}
@@ -229,13 +229,13 @@ function Presets({ project: p }: { project: Project }) {
         </Menu>
       }
     >
-      <Row label={t("library.presets.preset")} hint={p.launch.selected_preset ? t("library.presets.applied", { name: p.launch.selected_preset }) : t("library.presets.noneApplied")}>
+      <Row label={t("library.presets.preset")} hint={project.launch.selected_preset ? t("library.presets.applied", { name: project.launch.selected_preset }) : t("library.presets.noneApplied")}>
         {choices.length > 0 ? (
           <Select label={t("library.presets.preset")} value={value || choices[0].value} options={choices} onChange={setPicked} />
         ) : (
           <span className="text-secondary text-fg-3">{t("library.presets.noSaved")}</span>
         )}
-        <Button size="sm" variant="secondary" disabled={choices.length === 0} onClick={() => void run(applyPreset(p.repo, selectedName ?? (value ? null : choices[0]?.value ?? null))).then((n) => n && toast.success(t("library.presets.appliedToast", { name: n })))}>
+        <Button size="sm" variant="secondary" disabled={choices.length === 0} onClick={() => void run(applyPreset(project.repo, selectedName ?? (value ? null : choices[0]?.value ?? null))).then((n) => n && toast.success(t("library.presets.appliedToast", { name: n })))}>
           {t("library.presets.apply")}
         </Button>
         {selectedName && (
@@ -257,7 +257,7 @@ function Presets({ project: p }: { project: Project }) {
                 <Copy /> {t("library.presets.copyText")}
               </MenuItem>
               <MenuSeparator />
-              <MenuItem tone="danger" onSelect={() => void run(deletePreset(p.repo, selectedName), t("library.presets.deleted", { name: selectedName })).then(() => setPicked(""))}>
+              <MenuItem tone="danger" onSelect={() => void run(deletePreset(project.repo, selectedName), t("library.presets.deleted", { name: selectedName })).then(() => setPicked(""))}>
                 <Trash2 /> {t("library.presets.delete")}
               </MenuItem>
             </MenuContent>
@@ -267,12 +267,12 @@ function Presets({ project: p }: { project: Project }) {
       {saving ? (
         <Row stacked label={t("library.presets.saveTitle")}>
           <Input autoFocus value={saving.name} onChange={(e) => setSaving({ ...saving, name: e.target.value })} placeholder={t("library.presets.name")} aria-label={t("library.presets.name")} />
-          {!p.standalone && (
+          {!project.standalone && (
             <label className="flex shrink-0 items-center gap-2 text-secondary text-fg-2">
               <Switch checked={saving.argsOnly} onCheckedChange={(argsOnly) => setSaving({ ...saving, argsOnly })} aria-label={t("library.presets.argsOnly")} /> {t("library.presets.argsOnly")}
             </label>
           )}
-          <Button size="sm" variant="primary" disabled={!saving.name.trim()} onClick={() => void run(savePreset(p.repo, saving.name, !saving.argsOnly)).then((n) => { if (n) { toast.success(t("library.presets.saved", { name: n })); setSaving(null); setPicked(n) } })}>
+          <Button size="sm" variant="primary" disabled={!saving.name.trim()} onClick={() => void run(savePreset(project.repo, saving.name, !saving.argsOnly)).then((n) => { if (n) { toast.success(t("library.presets.saved", { name: n })); setSaving(null); setPicked(n) } })}>
             {t("common.save")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setSaving(null)}>{t("common.cancel")}</Button>
@@ -280,7 +280,7 @@ function Presets({ project: p }: { project: Project }) {
       ) : pasting != null ? (
         <Row stacked label={t("library.presets.pasteTitle")}>
           <Textarea autoFocus value={pasting} onChange={(e) => setPasting(e.target.value)} rows={3} className="font-mono text-secondary" aria-label={t("library.presets.text")} dir="ltr" />
-          <Button size="sm" variant="primary" disabled={!pasting.trim()} onClick={() => void run(importPresetText(p.repo, pasting)).then((n) => { if (n) { toast.success(t("library.presets.imported", { name: n })); setPasting(null) } })}>
+          <Button size="sm" variant="primary" disabled={!pasting.trim()} onClick={() => void run(importPresetText(project.repo, pasting)).then((n) => { if (n) { toast.success(t("library.presets.imported", { name: n })); setPasting(null) } })}>
             {t("library.presets.import")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setPasting(null)}>{t("common.cancel")}</Button>

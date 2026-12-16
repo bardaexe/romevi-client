@@ -26,7 +26,7 @@ const commits: UpdateNotes["commits"] = [
   { sha: "4444444d", title: "Octopus integration", parent_count: 3 },
 ]
 const notes: UpdateNotes = { base: project.built!, head: project.update!, url: "https://github.com/owner/repo/compare/base...head", total: 25, files: 12, partial: false, category: "maintenance", commits }
-const render = (n = notes) => renderToStaticMarkup(<TooltipProvider><UpdateNotesContent notes={n} error={null} /></TooltipProvider>)
+const render = (shownNotes = notes) => renderToStaticMarkup(<TooltipProvider><UpdateNotesContent notes={shownNotes} error={null} /></TooltipProvider>)
 
 it("starts collapsed, says what is offered and does not expose endpoints on first render", () => {
   const html = renderToStaticMarkup(<ProjectUpdateCard project={project} />)

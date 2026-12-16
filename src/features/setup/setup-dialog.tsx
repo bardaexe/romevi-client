@@ -20,11 +20,11 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
   const { tools, job, platform } = useSnap((s) => ({ tools: s.tools, job: s.job, platform: s.brand.platform }))!
   const files = useFiles()
   const alias = useAlias()
-  const p = useProject(repo)
-  if (!p) return null
+  const project = useProject(repo)
+  if (!project) return null
   const toolsBusy = job.running && !job.repo
-  const needTools = !p.installed && p.kind === "git"
-  const needFiles = !p.standalone
+  const needTools = !project.installed && project.kind === "git"
+  const needFiles = !project.standalone
   const toolsOk = !needTools || !!tools?.ready
   const filesOk = !needFiles || files.ok
   const ready = toolsOk && filesOk
@@ -32,8 +32,8 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      eyebrow={alias(p).name}
-      title={p.installed ? t("dialogs.setup.titlePlay") : t("dialogs.setup.titleInstall")}
+      eyebrow={alias(project).name}
+      title={project.installed ? t("dialogs.setup.titlePlay") : t("dialogs.setup.titleInstall")}
       description={ready ? t("dialogs.setup.ready") : t("dialogs.setup.needed")}
       footer={
         <>
@@ -42,11 +42,11 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
             disabled={!ready || job.running}
             onClick={() => {
               onClose()
-              if (p.installed) void startPlay(p.repo)
-              else requestInstall(p)
+              if (project.installed) void startPlay(project.repo)
+              else requestInstall(project)
             }}
           >
-            {p.installed ? t("common.play") : t("common.install")}
+            {project.installed ? t("common.play") : t("common.install")}
           </Button>
           <Button variant="ghost" onClick={onClose}>{ready ? t("dialogs.setup.notNow") : t("common.later")}</Button>
         </>
@@ -55,7 +55,7 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
       <ol className="space-y-2">
         {needTools && (
           <Step
-            n={1}
+            stepNumber={1}
             done={toolsOk}
             title={t("dialogs.setup.tools.title")}
             detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? job.stage : t(platform === "macos" ? "dialogs.setup.tools.missingMac" : platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
@@ -69,7 +69,7 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
         )}
         {needFiles && (
           <Step
-            n={needTools ? 2 : 1}
+            stepNumber={needTools ? 2 : 1}
             done={filesOk}
             title={t("dialogs.setup.files.title")}
             detail={files.ok ? t("dialogs.setup.files.found") : files.unplugged ? t("dialogs.setup.files.unplugged") : files.find_error ?? (files.chosen ? t("dialogs.setup.files.missing", { files: formatList(files.missing) }) : t("dialogs.setup.files.hint"))}
@@ -79,7 +79,7 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
                 <Button size="sm" variant="ghost" disabled={files.searching} onClick={() => void run(findGameFiles())}>
                   {files.searching ? <Spinner /> : <Search />} {t("common.find")}
                 </Button>
-                <Button size="sm" onClick={async () => { const d = await pickFolder(t("dialogs.setup.files.pick")); if (d) void run(setGameDir(d)) }}>
+                <Button size="sm" onClick={async () => { const folder = await pickFolder(t("dialogs.setup.files.pick")); if (folder) void run(setGameDir(folder)) }}>
                   <FolderOpen /> {t("common.choose")}
                 </Button>
               </>
@@ -91,11 +91,11 @@ export function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }
   )
 }
 
-function Step({ n, done, title, detail, children }: { n: number; done: boolean; title: string; detail: string; children?: React.ReactNode }) {
+function Step({ stepNumber, done, title, detail, children }: { stepNumber: number; done: boolean; title: string; detail: string; children?: React.ReactNode }) {
   return (
     <li className="flex items-center gap-3.5 rounded-lg border border-line bg-fill-1 p-3.5">
       <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-secondary font-semibold", done ? "bg-ok/15 text-ok" : "bg-fill-3 text-fg-2")}>
-        {done ? <Check className="size-4" /> : n}
+        {done ? <Check className="size-4" /> : stepNumber}
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-body font-medium text-fg">{title}</p>

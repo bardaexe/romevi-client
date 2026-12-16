@@ -22,25 +22,25 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
   const screenshot = useStore((s) => s.screenshot)
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const p = useProject(repo)
+  const project = useProject(repo)
   useEffect(() => setAgreed(false), [repo])
-  if (!p) return null
+  if (!project) return null
 
   const install = async () => {
     setBusy(true)
     // run() reports a failure as undefined (and shows the error), so only a saved trust goes on.
-    const saved = await run(trustProject(p.repo))
+    const saved = await run(trustProject(project.repo))
     setBusy(false)
     if (saved === undefined) return
     onClose()
-    void run(installProject(p.repo))
+    void run(installProject(project.repo))
   }
 
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      eyebrow={alias(p).name}
+      eyebrow={alias(project).name}
       title={t("dialogs.trust.title")}
       footer={
         <>
@@ -53,13 +53,13 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
         </>
       }
     >
-      <p className="text-body text-fg-2">{t("dialogs.trust.body", { source: source(p) })}</p>
-      {p.web_url && !screenshot && (
+      <p className="text-body text-fg-2">{t("dialogs.trust.body", { source: source(project) })}</p>
+      {project.web_url && !screenshot && (
         <Button
           variant="secondary"
           size="sm"
           className="mt-3"
-          onClick={() => openLink(p.web_url!)}
+          onClick={() => openLink(project.web_url!)}
         >
           <ExternalLink /> {t("dialogs.trust.openSource")}
         </Button>

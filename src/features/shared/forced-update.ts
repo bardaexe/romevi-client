@@ -34,8 +34,8 @@ export function useForcedUpdate() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const u = useStore.getState().snap?.updater
-      if (!u || ["checking", "available", "downloading", "downloaded"].includes(u.state)) return
+      const updater = useStore.getState().snap?.updater
+      if (!updater || ["checking", "available", "downloading", "downloaded"].includes(updater.state)) return
       void checkUpdate().catch(() => undefined)
     }, RECHECK_MS)
     return () => window.clearInterval(timer)

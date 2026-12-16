@@ -18,6 +18,11 @@ import { useStore } from "@/state/store"
 import { onlineFor, useOpenServer } from "./open-server"
 import { CopyIcon, Empty, JoinButton } from "./parts"
 
+/** How often an open server page reads the server again, in milliseconds. */
+const REFRESH_MS = 15_000
+/** How long a copy button shows it copied, in milliseconds. */
+const COPIED_MS = 1600
+
 type Loaded = { id: string; server: ServerJoinable | null; error: string | null }
 
 /**
@@ -42,7 +47,7 @@ export function ServerPage({ id, local = null }: { id: string; local?: ServerJoi
         .catch((error) => live && setLoaded((l) => (l?.id === id && l.server ? l : { id, server: null, error: String(error) })))
     void load()
     // The players and whether it runs, kept current while the page shows.
-    const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), 15_000)
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS)
     return () => {
       live = false
       window.clearInterval(timer)
@@ -112,8 +117,8 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
             </span>
             <span>{t("servers.by", { owner: server.owner })}</span>
             {country && <Country code={server.region} />}
-            {server.tags.map((x) => (
-              <Badge key={x}>{x}</Badge>
+            {server.tags.map((tag) => (
+              <Badge key={tag}>{tag}</Badge>
             ))}
           </div>
         </div>
@@ -134,11 +139,11 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
             <Card className="overflow-hidden">
               <h2 className="border-b border-line px-5 py-4 text-lead font-semibold text-fg">{t("servers.page.details")}</h2>
               <dl className="divide-y divide-line">
-                {server.details.map((d, i) => (
-                  <div key={`${d.label}-${i}`} className="grid gap-1 px-5 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
-                    <dt className="truncate text-secondary text-fg-3">{d.label}</dt>
+                {server.details.map((detail, i) => (
+                  <div key={`${detail.label}-${i}`} className="grid gap-1 px-5 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+                    <dt className="truncate text-secondary text-fg-3">{detail.label}</dt>
                     <dd className="min-w-0 text-body break-words text-fg">
-                      <DetailValue value={d.value} />
+                      <DetailValue value={detail.value} />
                     </dd>
                   </div>
                 ))}
@@ -226,7 +231,7 @@ function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1600)
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
     return () => clearTimeout(timer)
   }, [copied])
   return (

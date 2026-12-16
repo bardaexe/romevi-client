@@ -12,7 +12,7 @@ export function MoveDialog() {
   const t = useT()
   const pending = useStore((s) => s.snap!.pending_move)
   if (!pending) return null
-  const answer = (a: "move" | "keep" | "cancel") => void run(confirmMove(a))
+  const answer = (choice: "move" | "keep" | "cancel") => void run(confirmMove(choice))
   return (
     <Dialog
       open

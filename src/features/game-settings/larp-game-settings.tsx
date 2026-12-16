@@ -26,7 +26,7 @@ import { useLarpSettings } from "./use-larp-settings"
  * the file as it read it.
  */
 export function LarpGameSettings({
-  project: p,
+  project: project,
   back,
   effects,
   advanced,
@@ -40,12 +40,12 @@ export function LarpGameSettings({
 }) {
   const t = useT()
   const [more, setMore] = useState(false)
-  const [section, setSection] = useState<SectionId>(() => lastSection.get(p.repo) ?? "display")
+  const [section, setSection] = useState<SectionId>(() => lastSection.get(project.repo) ?? "display")
   const open = (id: SectionId) => {
-    lastSection.set(p.repo, id)
+    lastSection.set(project.repo, id)
     setSection(id)
   }
-  const { view, setView, playing, running, live, locked, set, waits } = useLarpSettings(p.repo)
+  const { view, setView, playing, running, live, locked, set, waits } = useLarpSettings(project.repo)
   const { valueLabel, select, label, hint, fileRow } = useLarpOptionUi(view, locked, set, waits)
 
   const byKey = new Map((view?.options ?? []).map((o) => [o.key, o]))
@@ -54,39 +54,39 @@ export function LarpGameSettings({
   const other = (view?.options ?? []).filter((o) => o.section === "picture" && !GROUPED.has(o.key))
   const note = !view ? null : running ? (live ? t("larp.runningLive") : t("larp.running")) : !view.exists ? t("larp.missing") : null
   // A channel build's launch options (its package's options.ini), read at each start.
-  const channel = isChannel(p.repo)
-  const launch = useLaunchOptions(p.repo, playing)
+  const channel = isChannel(project.repo)
+  const launch = useLaunchOptions(project.repo, playing)
   const openSystem = useStore((s) => s.openSystem)
   /** A row by its key in SECTIONS: the build's own, a launch option, or a settings.ini option; null where the build has none. */
   const rowFor = (key: string): ReactNode => {
-    if (key === "console") return <ConsoleRow key={key} project={p} />
-    if (key === "skip_intro") return <SkipIntroRow key={key} project={p} />
+    if (key === "console") return <ConsoleRow key={key} project={project} />
+    if (key === "skip_intro") return <SkipIntroRow key={key} project={project} />
     const started = launch.view?.options.find((o) => o.key === key)
     if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} set={(k, value) => void launch.set(k, value)} />
-    const o = view ? byKey.get(key) : undefined
+    const option = view ? byKey.get(key) : undefined
     // Ray Reconstruction needs its optional runtime: where the build lists it uninstalled, the
     // row says so and links to the System page, which installs it.
-    if (o && key === "ray_reconstruction" && launch.view?.ray_reconstruction === false)
+    if (option && key === "ray_reconstruction" && launch.view?.ray_reconstruction === false)
       return (
         <Row
           key={key}
-          label={label(o)}
+          label={label(option)}
           hint={
             <>
-              {hint(o)}
+              {hint(option)}
               <span className="mt-1 block">
                 {t("larp.rayReconstructionMissing")}{" "}
-                <button type="button" onClick={() => openSystem(p.repo)} className="cursor-pointer text-accent-fg underline-offset-2 hover:underline">
+                <button type="button" onClick={() => openSystem(project.repo)} className="cursor-pointer text-accent-fg underline-offset-2 hover:underline">
                   {t("larp.rayReconstructionInstall")}
                 </button>
               </span>
             </>
           }
         >
-          {select(o, label(o))}
+          {select(option, label(option))}
         </Row>
       )
-    return o ? fileRow(o) : null
+    return option ? fileRow(option) : null
   }
   const untestedGroup = untested.length > 0 && (
     <Group title={more ? t("larp.untested") : undefined}>
@@ -96,14 +96,14 @@ export function LarpGameSettings({
         </Row>
       </button>
       {more &&
-        untested.map((o) => (
-          <Row key={o.key} label={label(o)} hint={hint(o, false)}>
-            {select(o, label(o))}
+        untested.map((option) => (
+          <Row key={option.key} label={label(option)} hint={hint(option, false)}>
+            {select(option, label(option))}
           </Row>
         ))}
     </Group>
   )
-  const configure = <ConfigureForPc project={p} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
+  const configure = <ConfigureForPc project={project} locked={running && !live} valueLabel={valueLabel} labelOf={(key) => { const o = byKey.get(key); return o ? label(o) : key }} onApplied={setView} />
 
   if (channel && !back) {
     // A documented file's options no sub-section names go under Advanced, by the file's own names.
@@ -118,25 +118,25 @@ export function LarpGameSettings({
     return (
       <div className="space-y-8">
         <nav aria-label={t("larp.sections.label")} className="-mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          {shown.map((s) => (
+          {shown.map((section) => (
             <button
-              key={s.id}
+              key={section.id}
               type="button"
-              aria-current={s.id === current ? "true" : undefined}
-              onClick={() => open(s.id)}
-              className={cn("h-8 cursor-pointer text-secondary font-medium transition-colors duration-150", s.id === current ? "text-fg" : "text-fg-3 hover:text-fg-2")}
+              aria-current={section.id === current ? "true" : undefined}
+              onClick={() => open(section.id)}
+              className={cn("h-8 cursor-pointer text-secondary font-medium transition-colors duration-150", section.id === current ? "text-fg" : "text-fg-3 hover:text-fg-2")}
             >
-              {t(`larp.sections.${s.id}`)}
+              {t(`larp.sections.${section.id}`)}
             </button>
           ))}
         </nav>
         {note && <p className="text-body text-fg-2">{note}</p>}
         {current === "display" && configure}
-        {current === "controls" && <ControlsSettings repo={p.repo} playing={playing} />}
-        {current === "shaders" && <ShadersSettings project={p} playing={running} />}
-        {groupsOf(current).map((g, i) => (
-          <Group key={g.group ?? i} title={g.group ? t(`larp.groups.${g.group}`) : undefined}>
-            {g.rows}
+        {current === "controls" && <ControlsSettings repo={project.repo} playing={playing} />}
+        {current === "shaders" && <ShadersSettings project={project} playing={running} />}
+        {groupsOf(current).map((group, i) => (
+          <Group key={group.group ?? i} title={group.group ? t(`larp.groups.${group.group}`) : undefined}>
+            {group.rows}
           </Group>
         ))}
         {current === "effects" && effects}
