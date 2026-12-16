@@ -20,17 +20,29 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// How often the watcher looks at the F1 menu's file, in milliseconds.
+const MENU_CHECK_MS: u64 = 500;
+/// How long the game gets to finish writing the F1 menu's file before it is read again, in
+/// milliseconds.
+const MENU_SETTLE_MS: u64 = 1500;
+/// The most game log lines the job keeps; past it, it is cut to [`LOG_KEEP_AFTER_TRIM`].
+const LOG_KEEP_LINES: usize = 4000;
+/// The game log lines left after a cut.
+const LOG_KEEP_AFTER_TRIM: usize = 3000;
+
 /// Runs the game. When the F1 menu saves a choice that applies at the next Play, the game is
 /// closed (it saves first) and started again, so the player does not have to restart it.
 /// At most a few restarts in one Play. Each start gets the menu's current Streamline switches.
 pub(crate) fn run_until_f1_restart(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    c: &mut Command,
-    l: &Launch,
+    command: &mut Command,
+    launch: &Launch,
     spawned: impl Fn(u32),
 ) -> Result<(), String> {
     use std::sync::atomic::{AtomicBool, Ordering};
+    /// The most restarts for the F1 menu in one Play.
     const RESTARTS_AT_MOST: u32 = 3;
     let mut restarts = 0;
     let mut set_here: Vec<String> = Vec::new();
@@ -38,21 +50,21 @@ pub(crate) fn run_until_f1_restart(
         let menu = f1_menu_text();
         let before = menu.clone();
         for name in set_here.drain(..) {
-            c.env_remove(name);
+            command.env_remove(name);
         }
-        set_here = set_streamline_switches(c, job, l, menu.as_deref().unwrap_or(""));
+        set_here = set_streamline_switches(command, job, launch, menu.as_deref().unwrap_or(""));
         let finished = Arc::new(AtomicBool::new(false));
         let changed = Arc::new(AtomicBool::new(false));
         let watcher = {
             let (job, finished, changed) = (job.clone(), finished.clone(), changed.clone());
             std::thread::spawn(move || {
                 while !finished.load(Ordering::Relaxed) {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    std::thread::sleep(std::time::Duration::from_millis(MENU_CHECK_MS));
                     let pid = job.lock().unwrap().process.pid;
                     if let Some(pid) = pid {
                         if f1_menu_text() != before {
                             // Give the game time to finish writing the file, and check it still differs.
-                            std::thread::sleep(std::time::Duration::from_millis(1500));
+                            std::thread::sleep(std::time::Duration::from_millis(MENU_SETTLE_MS));
                             if finished.load(Ordering::Relaxed) || f1_menu_text() == before {
                                 continue;
                             }
@@ -65,7 +77,7 @@ pub(crate) fn run_until_f1_restart(
                 }
             })
         };
-        let result = run_with(job, ctx, c, &spawned);
+        let result = run_with(job, ctx, command, &spawned);
         // The process has exited: no pid is left for the watcher to end.
         job.lock().unwrap().process.pid = None;
         finished.store(true, Ordering::Relaxed);
@@ -118,20 +130,20 @@ impl PlayLogFollower {
                     let lines = tail.read(&path, last);
                     if !lines.is_empty() {
                         let mut guard = job.lock().unwrap();
-                        let j = &mut *guard;
+                        let locked_job = &mut *guard;
                         for line in lines {
-                            if let Some(session) = &j.play.session {
+                            if let Some(session) = &locked_job.play.session {
                                 session.observe(&line);
-                                if let Some(telemetry) = j.play.telemetry.as_mut() {
+                                if let Some(telemetry) = locked_job.play.telemetry.as_mut() {
                                     telemetry.observe(&line);
                                 }
                             }
-                            j.state.log.push(line);
+                            locked_job.state.log.push(line);
                         }
-                        if j.state.log.len() > 4000 {
-                            let extra = j.state.log.len() - 3000;
-                            j.state.log.drain(..extra);
-                            j.state.omitted_log_lines += extra;
+                        if locked_job.state.log.len() > LOG_KEEP_LINES {
+                            let extra = locked_job.state.log.len() - LOG_KEEP_AFTER_TRIM;
+                            locked_job.state.log.drain(..extra);
+                            locked_job.state.omitted_log_lines += extra;
                         }
                         drop(guard);
                         ctx.request_repaint();
@@ -163,7 +175,7 @@ pub(crate) struct LogTail {
 }
 
 impl LogTail {
-    /// The most read at once, so a huge file does not hold the job's lock long.
+    /// The most read at once, in bytes (8 MiB), so a huge file does not hold the job's lock long.
     const MOST: u64 = 8 << 20;
 
     /// The whole lines added to `path` since the last read, without their line endings; with
@@ -172,7 +184,7 @@ impl LogTail {
         use std::io::{Read, Seek, SeekFrom};
         let mut lines = Vec::new();
         if let Ok(mut file) = std::fs::File::open(path) {
-            let len = file.metadata().map_or(0, |m| m.len());
+            let len = file.metadata().map_or(0, |metadata| metadata.len());
             if len < self.at {
                 self.at = 0;
                 self.partial.clear();
@@ -186,7 +198,7 @@ impl LogTail {
                 self.at += read as u64;
                 self.partial.extend_from_slice(&buf[..read]);
             }
-            while let Some(end) = self.partial.iter().position(|b| *b == b'\n') {
+            while let Some(end) = self.partial.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<u8> = self.partial.drain(..=end).collect();
                 let text = String::from_utf8_lossy(&line);
                 lines.push(text.trim_end_matches(['\r', '\n']).to_owned());
@@ -205,7 +217,7 @@ impl LogTail {
 /// `started`: when Play started it, kept across the F1 menu's restarts.
 pub(crate) fn follow_with_bar(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     on: bool,
     pid: u32,
     started: u64,
@@ -213,10 +225,10 @@ pub(crate) fn follow_with_bar(
     if !on {
         return;
     }
-    let built = std::fs::read_to_string(built_file(&p.repo)).ok();
+    let built = std::fs::read_to_string(built_file(&project.repo)).ok();
     let build = crate::window::ingame_bar::build_label(built.as_deref());
     let job = job.clone();
-    crate::window::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
+    crate::window::ingame_bar::follow(pid, project.name.clone(), build, started, move || {
         job.lock().unwrap().process.pid == Some(pid)
     });
 }
@@ -233,8 +245,8 @@ pub(crate) fn follow_quit_hotkey(
     crate::play::quit_hotkey::follow(
         pid,
         move || {
-            let j = running.lock().unwrap();
-            j.process.pid == Some(pid) && !j.process.stopped
+            let locked_job = running.lock().unwrap();
+            locked_job.process.pid == Some(pid) && !locked_job.process.stopped
         },
         move |line| log.lock().unwrap().state.log.push(line),
         move |combo| {

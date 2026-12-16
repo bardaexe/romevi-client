@@ -164,13 +164,13 @@ pub(crate) fn runnable(path: PathBuf) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The program `p` runs with: its build (under whatever name the project gives it), or a
+/// The program `project` runs with: its build (under whatever name the project gives it), or a
 /// build already on this PC.
-pub(crate) fn project_exe(p: &Project) -> Result<PathBuf, String> {
-    let exe = p
+pub(crate) fn project_exe(project: &Project) -> Result<PathBuf, String> {
+    let exe = project
         .archive_program()
-        .or_else(|| p.local_exe.as_ref().map(PathBuf::from))
-        .unwrap_or_else(|| installed_exe(&p.repo));
+        .or_else(|| project.local_exe.as_ref().map(PathBuf::from))
+        .unwrap_or_else(|| installed_exe(&project.repo));
     if crate::platform::is_program(&exe) {
         Ok(exe)
     } else {
@@ -183,11 +183,11 @@ pub(crate) fn project_exe(p: &Project) -> Result<PathBuf, String> {
 /// the mode, its data and cache folders, and the player's switches.
 /// The `VICTORY_OUTPUT` a start sends: the chosen output size, but none on Series S (see
 /// [`victory_env`]), where the title keeps its own.
-pub(crate) fn output_switch(l: &Launch) -> Option<String> {
-    if l.series_s {
+pub(crate) fn output_switch(launch: &Launch) -> Option<String> {
+    if launch.series_s {
         return None;
     }
-    l.output.dimensions()
+    launch.output.dimensions()
 }
 
 #[cfg(test)]
@@ -196,17 +196,17 @@ mod tests {
 
     #[test]
     fn series_s_starts_keep_the_titles_output_size() {
-        let mut l = test_launch(std::env::temp_dir());
-        l.output = OutputResolution::P1440;
-        l.series_s = true;
+        let mut launch = test_launch(std::env::temp_dir());
+        launch.output = OutputResolution::P1440;
+        launch.series_s = true;
         assert_eq!(
-            output_switch(&l),
+            output_switch(&launch),
             None,
             "#237: Series S with 2560x1440 stopped at start"
         );
-        l.series_s = false;
-        assert_eq!(output_switch(&l).as_deref(), Some("2560x1440"));
-        l.output = OutputResolution::Default;
-        assert_eq!(output_switch(&l), None);
+        launch.series_s = false;
+        assert_eq!(output_switch(&launch).as_deref(), Some("2560x1440"));
+        launch.output = OutputResolution::Default;
+        assert_eq!(output_switch(&launch), None);
     }
 }

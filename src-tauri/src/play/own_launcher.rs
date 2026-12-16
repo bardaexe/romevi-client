@@ -52,7 +52,8 @@ pub(crate) fn installed(target: &Path, play: Option<&Path>) -> Option<PathBuf> {
     }
     let same = |path: &Path| {
         play.is_some_and(|play| {
-            let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            let canon =
+                |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
             canon(play) == canon(path)
         })
     };
@@ -71,7 +72,9 @@ pub(crate) fn installed(target: &Path, play: Option<&Path>) -> Option<PathBuf> {
 }
 
 fn walk(dir: &Path, depth: usize, on_file: &mut dyn FnMut(usize, &Path)) {
-    if depth > 4 {
+    /// The deepest folder level looked in, below the build's folder.
+    const DEEPEST: usize = 4;
+    if depth > DEEPEST {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {

@@ -48,22 +48,31 @@ pub(crate) struct Report {
 
 /// The first line a program prints, or None when it cannot run.
 fn first_line(program: &str, args: &[&str]) -> Option<String> {
-    let mut c = Command::new(program);
-    c.args(args).stdin(Stdio::null()).stderr(Stdio::null());
-    crate::platform::hide_window(&mut c);
-    let out = c.output().ok().filter(|o| o.status.success())?;
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    crate::platform::hide_window(&mut command);
+    let out = command
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(str::trim)
-        .find(|l| !l.is_empty())
+        .find(|line| !line.is_empty())
         .map(str::to_string)
 }
 
 fn output_of(program: &str, args: &[&str]) -> Option<String> {
-    let mut c = Command::new(program);
-    c.args(args).stdin(Stdio::null()).stderr(Stdio::null());
-    crate::platform::hide_window(&mut c);
-    let out = c.output().ok()?;
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    crate::platform::hide_window(&mut command);
+    let out = command.output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
@@ -97,26 +106,26 @@ fn ldconfig_has(cache: &str, stem: &str) -> Option<String> {
     cache
         .lines()
         .map(str::trim)
-        .find(|l| l.starts_with(stem))
-        .and_then(|l| l.split("=>").nth(1))
-        .map(|p| p.trim().to_string())
+        .find(|line| line.starts_with(stem))
+        .and_then(|line| line.split("=>").nth(1))
+        .map(|path| path.trim().to_string())
 }
 
 /// The Vulkan drivers (ICD files) the loader would find.
 fn vulkan_icds() -> Vec<String> {
     let mut dirs: Vec<PathBuf> = vec!["/usr/share/vulkan/icd.d".into(), "/etc/vulkan/icd.d".into()];
     if let Some(data) = std::env::var_os("XDG_DATA_DIRS") {
-        dirs.extend(std::env::split_paths(&data).map(|d| d.join("vulkan/icd.d")));
+        dirs.extend(std::env::split_paths(&data).map(|dir| dir.join("vulkan/icd.d")));
     }
     if let Some(home) = std::env::var_os("HOME") {
         dirs.push(Path::new(&home).join(".local/share/vulkan/icd.d"));
     }
     let mut out: Vec<String> = dirs
         .iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
         .flatten()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.ends_with(".json"))
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".json"))
         .collect();
     out.sort();
     out.dedup();
@@ -139,7 +148,7 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|s| s.success());
+            .is_ok_and(|status| status.success());
         deps.push(dep("rosetta", "Rosetta 2", rosetta, None, true));
         if !rosetta {
             notes.push("Windows builds run through an x86-64 Wine: install Rosetta with `softwareupdate --install-rosetta --agree-to-license`.".into());
@@ -148,13 +157,17 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
     let crossover = crate::play::runner::crossover_wine();
     let app = crossover.as_deref().and_then(|wine| {
         wine.ancestors()
-            .find(|p| p.extension().is_some_and(|e| e == "app"))
+            .find(|folder| {
+                folder
+                    .extension()
+                    .is_some_and(|extension| extension == "app")
+            })
             .map(Path::to_path_buf)
     });
     let version = app
         .as_ref()
-        .and_then(|a| std::fs::read_to_string(a.join("Contents/Info.plist")).ok())
-        .and_then(|t| plist_string(&t, "CFBundleShortVersionString"));
+        .and_then(|bundle| std::fs::read_to_string(bundle.join("Contents/Info.plist")).ok())
+        .and_then(|plist| plist_string(&plist, "CFBundleShortVersionString"));
     deps.push(dep(
         "crossover",
         "CrossOver",
@@ -175,25 +188,27 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         "wine",
         "Wine / Game Porting Toolkit",
         wine.is_some(),
-        wine.as_ref().map(|p| p.display().to_string()),
+        wine.as_ref().map(|path| path.display().to_string()),
         false,
     ));
     let support = app
         .as_ref()
-        .map(|a| a.join("Contents/SharedSupport/CrossOver"));
+        .map(|bundle| bundle.join("Contents/SharedSupport/CrossOver"));
     let d3dmetal = support
         .as_ref()
-        .map(|s| s.join("lib64/apple_gptk/external/D3DMetal.framework"))
-        .filter(|p| p.exists());
+        .map(|shared| shared.join("lib64/apple_gptk/external/D3DMetal.framework"))
+        .filter(|path| path.exists());
     deps.push(dep("d3dmetal", "D3DMetal", d3dmetal.is_some(), None, false));
     let moltenvk = [
-        support.as_ref().map(|s| s.join("lib64/libMoltenVK.dylib")),
+        support
+            .as_ref()
+            .map(|shared| shared.join("lib64/libMoltenVK.dylib")),
         Some(PathBuf::from("/opt/homebrew/lib/libMoltenVK.dylib")),
         Some(PathBuf::from("/usr/local/lib/libMoltenVK.dylib")),
     ]
     .into_iter()
     .flatten()
-    .find(|p| p.is_file());
+    .find(|path| path.is_file());
     deps.push(dep("moltenvk", "MoltenVK", moltenvk.is_some(), None, false));
     deps.push(dep(
         "metalfx",
@@ -207,7 +222,7 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         "runner",
         "Runner in use",
         runner.is_some(),
-        runner.map(|r| r.describe()),
+        runner.map(|found| found.describe()),
         true,
     ));
     if crossover.is_none() && wine.is_none() {
@@ -244,12 +259,13 @@ fn linux_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         (!icds.is_empty()).then(|| icds.join(", ")),
         true,
     ));
-    let gpus = output_of("vulkaninfo", &["--summary"]).map(|t| {
-        t.lines()
-            .filter_map(|l| {
-                l.trim()
+    let gpus = output_of("vulkaninfo", &["--summary"]).map(|summary| {
+        summary
+            .lines()
+            .filter_map(|line| {
+                line.trim()
                     .strip_prefix("deviceName")
-                    .map(|r| r.trim_start_matches([' ', '=']).trim().to_string())
+                    .map(|rest| rest.trim_start_matches([' ', '=']).trim().to_string())
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -258,7 +274,7 @@ fn linux_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         "vulkaninfo",
         "vulkaninfo (vulkan-tools)",
         gpus.is_some(),
-        gpus.filter(|g| !g.is_empty()),
+        gpus.filter(|names| !names.is_empty()),
         false,
     ));
     let webkit = ldconfig_has(&cache, "libwebkit2gtk-4.1.so");
@@ -285,7 +301,7 @@ fn linux_deps(notes: &mut Vec<String>) -> Vec<Dep> {
 
 fn windows_deps() -> Vec<Dep> {
     let system = std::env::var_os("SystemRoot")
-        .map(|r| Path::new(&r).join("System32"))
+        .map(|root| Path::new(&root).join("System32"))
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows\System32"));
     let has = |dll: &str| system.join(dll).is_file();
     vec![
@@ -321,8 +337,8 @@ fn libraries(program: &Path) -> Vec<Library> {
         let text = output_of("otool", &["-L", &path]).unwrap_or_default();
         text.lines()
             .skip(1)
-            .filter_map(|l| l.trim().split(" (").next().map(str::to_string))
-            .filter(|n| !n.is_empty())
+            .filter_map(|line| line.trim().split(" (").next().map(str::to_string))
+            .filter(|name| !name.is_empty())
             .map(|name| {
                 let found = !name.starts_with('/')
                     || Path::new(&name).exists()
@@ -344,11 +360,11 @@ fn libraries(program: &Path) -> Vec<Library> {
 
 fn parse_ldd(text: &str) -> Vec<Library> {
     text.lines()
-        .filter_map(|l| {
-            let l = l.trim();
-            let (name, rest) = l
+        .filter_map(|line| {
+            let line = line.trim();
+            let (name, rest) = line
                 .split_once("=>")
-                .map_or((l, ""), |(a, b)| (a.trim(), b.trim()));
+                .map_or((line, ""), |(left, right)| (left.trim(), right.trim()));
             let name = name.split(" (").next()?.trim().to_string();
             if name.is_empty() || name.starts_with("linux-vdso") {
                 return None;
@@ -357,7 +373,7 @@ fn parse_ldd(text: &str) -> Vec<Library> {
                 None
             } else {
                 Some(rest.split(" (").next().unwrap_or(&name).trim().to_string())
-                    .filter(|p| !p.is_empty())
+                    .filter(|path| !path.is_empty())
                     .or(Some(name.clone()))
             };
             Some(Library { name, path })
@@ -375,21 +391,24 @@ pub(crate) fn report(program: Option<&Path>) -> Report {
     } else {
         ("linux", linux_deps(&mut notes))
     };
-    let program = program.filter(|p| p.is_file());
-    let windows_program = program.is_some_and(|p| {
+    let program = program.filter(|path| path.is_file());
+    let windows_program = program.is_some_and(|path| {
         matches!(
-            crate::platform::binary_kind(p),
+            crate::platform::binary_kind(path),
             crate::platform::Binary::Windows
         )
     });
     let libraries = match program {
-        Some(p) if !windows_program => libraries(p),
+        Some(path) if !windows_program => libraries(path),
         _ => Vec::new(),
     };
     if windows_program && !cfg!(windows) {
         notes.push("The build is a Windows program: it runs through the runner, so its libraries are the runner's.".into());
     }
-    let missing = libraries.iter().filter(|l| l.path.is_none()).count();
+    let missing = libraries
+        .iter()
+        .filter(|library| library.path.is_none())
+        .count();
     if missing > 0 {
         notes.push(format!(
             "{missing} librar{} the program links cannot be found.",
@@ -399,7 +418,7 @@ pub(crate) fn report(program: Option<&Path>) -> Report {
     Report {
         system,
         deps,
-        program: program.map(|p| p.display().to_string()),
+        program: program.map(|path| path.display().to_string()),
         program_kind: program.map(|_| if windows_program { "windows" } else { "native" }),
         libraries,
         notes,

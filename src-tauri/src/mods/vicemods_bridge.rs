@@ -30,6 +30,14 @@ use crate::mods::vicemods_status::{Install, Status};
 const SCHEMA: u32 = 1;
 /// The launcher profile's largest size, as the bootstrap reads it.
 const PROFILE_LIMIT: usize = 64 * 1024;
+/// The longest value, id or preset name the app takes, in characters.
+const VALUE_MAX_CHARS: usize = 64;
+/// Seconds the registry's answer on whether the app is installed is kept.
+const INSTALLED_CHECK_SECS: u64 = 5;
+/// How many folders, the program's own included, may hold the package's settings files.
+const SETTINGS_SEARCH_FOLDERS: usize = 3;
+/// How many folders, the program's own included, are looked at for a `bin` folder.
+const BIN_SEARCH_FOLDERS: usize = 2;
 /// The larp options a launcher profile carries (§2; vm6's `ENV_KEYS`, uppercase). Left out:
 /// `LARP_PROMPTS` and `LARP_DS_TRIGGERS`, which Vice Mods VI's package options always set.
 pub(crate) const PROFILE_ENV: &[&str] = &[
@@ -55,12 +63,12 @@ pub(crate) const PROFILE_FILE: &str = "launcher-profile.json";
 pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
     let stem = program
         .file_stem()
-        .and_then(|s| s.to_str())
+        .and_then(|stem| stem.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if stem == "vodka" || stem == "vodka-launcher" {
         "vodka"
-    } else if crate::play::profile::for_program(program).is_some_and(|p| p.id == "larp")
+    } else if crate::play::profile::for_program(program).is_some_and(|profile| profile.id == "larp")
         || stem == "larp"
         || stem == "larp-nerr"
     {
@@ -126,8 +134,8 @@ pub(crate) fn list_json(
         launcher_version: env!("CARGO_PKG_VERSION"),
         updated_at: updated_at.to_owned(),
         game_root: game_root
-            .filter(|p| p.is_absolute())
-            .map(|p| p.display().to_string()),
+            .filter(|root| root.is_absolute())
+            .map(|root| root.display().to_string()),
         builds,
     };
     serde_json::to_string_pretty(&list).unwrap_or_default()
@@ -176,28 +184,79 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 pub(crate) fn utc_now() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+        .map_or(0, |since_epoch| since_epoch.as_secs());
     utc(secs)
 }
 
+// The numbers of Howard Hinnant's civil-from-days (howardhinnant.github.io/date_algorithms.html),
+// whose years start on 1 March so that February, with the leap day, comes last.
+/// Seconds in a day.
+const SECS_PER_DAY: u64 = 86_400;
+/// Seconds in an hour.
+const SECS_PER_HOUR: u64 = 3600;
+/// Seconds in a minute.
+const SECS_PER_MINUTE: u64 = 60;
+/// Minutes in an hour.
+const MINUTES_PER_HOUR: u64 = 60;
+/// Days from 0000-03-01, the algorithm's day 0, to 1970-01-01.
+const DAYS_TO_UNIX_EPOCH: i64 = 719_468;
+/// Days in an era: 400 Gregorian years, after which the calendar repeats.
+const DAYS_PER_ERA: i64 = 146_097;
+/// Years in an era.
+const YEARS_PER_ERA: i64 = 400;
+/// Days in a year without a leap day.
+const DAYS_PER_YEAR: i64 = 365;
+/// Days in four years without a leap day.
+const DAYS_PER_FOUR_YEARS: i64 = 1460;
+/// Days in a century whose hundredth year has no leap day.
+const DAYS_PER_CENTURY: i64 = 36_524;
+/// Every fourth year has a leap day...
+const LEAP_YEAR_EVERY: i64 = 4;
+/// ...except every hundredth (the era's 400th has one again).
+const CENTURY_YEARS: i64 = 100;
+/// Days in five months from March (March to July, and August to December): the month formula's
+/// cycle.
+const DAYS_PER_FIVE_MONTHS: i64 = 153;
+/// Months in that cycle.
+const FIVE_MONTHS: i64 = 5;
+/// The month formula's rounding term.
+const MONTH_ROUNDING: i64 = 2;
+/// Months from March to December: a later month is in the next calendar year.
+const MONTHS_MARCH_TO_DECEMBER: i64 = 10;
+/// March, the algorithm's first month, in the calendar.
+const MARCH: i64 = 3;
+/// Months in a year.
+const MONTHS_PER_YEAR: i64 = 12;
+/// February, the last month of the algorithm's year.
+const FEBRUARY: i64 = 2;
+
 fn utc(secs: u64) -> String {
-    let days = (secs / 86_400) as i64;
-    let rest = secs % 86_400;
-    // Howard Hinnant's civil-from-days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let days = (secs / SECS_PER_DAY) as i64;
+    let rest = secs % SECS_PER_DAY;
+    let shifted = days + DAYS_TO_UNIX_EPOCH;
+    let era = shifted.div_euclid(DAYS_PER_ERA);
+    let day_of_era = shifted.rem_euclid(DAYS_PER_ERA);
+    let year_of_era = (day_of_era - day_of_era / DAYS_PER_FOUR_YEARS
+        + day_of_era / DAYS_PER_CENTURY
+        - day_of_era / (DAYS_PER_ERA - 1))
+        / DAYS_PER_YEAR;
+    let day_of_year = day_of_era
+        - (DAYS_PER_YEAR * year_of_era + year_of_era / LEAP_YEAR_EVERY
+            - year_of_era / CENTURY_YEARS);
+    let month_from_march = (FIVE_MONTHS * day_of_year + MONTH_ROUNDING) / DAYS_PER_FIVE_MONTHS;
+    let day =
+        day_of_year - (DAYS_PER_FIVE_MONTHS * month_from_march + MONTH_ROUNDING) / FIVE_MONTHS + 1;
+    let month = if month_from_march < MONTHS_MARCH_TO_DECEMBER {
+        month_from_march + MARCH
+    } else {
+        month_from_march + MARCH - MONTHS_PER_YEAR
+    };
+    let year = year_of_era + era * YEARS_PER_ERA + i64::from(month <= FEBRUARY);
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60
+        rest / SECS_PER_HOUR,
+        rest / SECS_PER_MINUTE % MINUTES_PER_HOUR,
+        rest % SECS_PER_MINUTE
     )
 }
 
@@ -214,10 +273,18 @@ pub(crate) struct LauncherProfile {
     env: std::collections::BTreeMap<String, String>,
 }
 
+/// The first printable ASCII character (space).
+const PRINTABLE_FIRST: u8 = 0x20;
+/// DEL, the first ASCII character after the printable ones.
+const PRINTABLE_END: u8 = 0x7f;
+
 /// A value the bootstrap takes: 1 to 64 printable ASCII characters. An empty value is left
 /// out, never written.
-fn plain_value(v: &str) -> bool {
-    (1..=64).contains(&v.len()) && v.bytes().all(|b| (0x20..0x7f).contains(&b))
+fn plain_value(value: &str) -> bool {
+    (1..=VALUE_MAX_CHARS).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| (PRINTABLE_FIRST..PRINTABLE_END).contains(&byte))
 }
 
 /// Why modded Play keeps its own saves: a folder the profile would name goes through a
@@ -241,14 +308,17 @@ pub(crate) fn redirection(
 ) -> Option<OwnSaves> {
     let mut found = None;
     for part in path.ancestors() {
-        let named = part.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-            let n = n.to_ascii_lowercase();
-            n == "onedrive" || n.starts_with("onedrive - ")
-        });
+        let named = part
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                let name = name.to_ascii_lowercase();
+                name == "onedrive" || name.starts_with("onedrive - ")
+            });
         if named
             || onedrive_roots
                 .iter()
-                .any(|r| !r.as_os_str().is_empty() && part == r)
+                .any(|root| !root.as_os_str().is_empty() && part == root)
         {
             return Some(OwnSaves::OneDrive);
         }
@@ -267,17 +337,18 @@ pub(crate) fn redirection_here(path: &Path) -> Option<OwnSaves> {
         .map(PathBuf::from)
         .collect();
     redirection(path, &roots, |part| {
-        std::fs::symlink_metadata(part)
-            .is_ok_and(|m| m.file_type().is_symlink() || crate::platform::is_reparse_point(&m))
+        std::fs::symlink_metadata(part).is_ok_and(|meta| {
+            meta.file_type().is_symlink() || crate::platform::is_reparse_point(&meta)
+        })
     })
 }
 
 /// A folder's exact long form, as the bootstrap compares it: made when missing, resolved
 /// (no `.`, `..`, 8.3 short names, subst or mapped drive letters) and without `\\?\`.
 pub(crate) fn long_form(folder: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let canonical =
-        std::fs::canonicalize(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        std::fs::canonicalize(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     Ok(plain_spelling(&canonical))
 }
 
@@ -314,16 +385,16 @@ pub(crate) fn profile_root(program: &Path) -> Option<PathBuf> {
     };
     let bin = |dir: &Path| {
         dir.file_name()
-            .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+            .is_some_and(|name| name.eq_ignore_ascii_case("bin"))
     };
     let root = runtime
         .ancestors()
-        .take(3)
+        .take(SETTINGS_SEARCH_FOLDERS)
         .find(|dir| configured(dir))
         .unwrap_or_else(|| {
             runtime
                 .ancestors()
-                .take(2)
+                .take(BIN_SEARCH_FOLDERS)
                 .find(|dir| bin(dir))
                 .and_then(Path::parent)
                 .unwrap_or(runtime)
@@ -341,7 +412,7 @@ pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
     let mut replace = None;
     let mut env = std::collections::BTreeMap::new();
     for (key, value) in command.get_envs() {
-        let (Some(key), Some(value)) = (key.to_str(), value.and_then(|v| v.to_str())) else {
+        let (Some(key), Some(value)) = (key.to_str(), value.and_then(|text| text.to_str())) else {
             continue;
         };
         match key {
@@ -354,7 +425,7 @@ pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
             _ => {}
         }
     }
-    let absolute = |p: &String| Path::new(p).is_absolute();
+    let absolute = |path: &String| Path::new(path).is_absolute();
     let (data, cache) = (data.filter(absolute)?, cache.filter(absolute)?);
     Some(LauncherProfile {
         schema: SCHEMA,
@@ -403,15 +474,15 @@ fn write_profile_checked(
             .shader_replace_dir
             .as_deref()
             .map(Path::new)
-            .filter(|p| p.is_dir())
-            .and_then(|p| std::fs::canonicalize(p).ok())
-            .map(|p| plain_spelling(&p).display().to_string()),
+            .filter(|path| path.is_dir())
+            .and_then(|path| std::fs::canonicalize(path).ok())
+            .map(|path| plain_spelling(&path).display().to_string()),
         env: profile.env.clone(),
     };
-    profile.env.retain(|k, v| {
-        PROFILE_ENV.contains(&k.as_str())
-            && k.bytes().all(|b| !b.is_ascii_lowercase())
-            && plain_value(v)
+    profile.env.retain(|key, value| {
+        PROFILE_ENV.contains(&key.as_str())
+            && key.bytes().all(|byte| !byte.is_ascii_lowercase())
+            && plain_value(value)
     });
     let folders = [
         Some(&profile.data_dir),
@@ -421,37 +492,39 @@ fn write_profile_checked(
     if let Some(why) = folders
         .into_iter()
         .flatten()
-        .find_map(|f| redirected(Path::new(f)))
+        .find_map(|folder| redirected(Path::new(folder)))
     {
         return Ok(Written::Refused(why));
     }
-    let text = serde_json::to_string_pretty(&profile).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&profile).map_err(|error| error.to_string())?;
     if text.len() > PROFILE_LIMIT {
         return Err("the launcher profile is larger than 64 KiB".into());
     }
     let path = dir.join(PROFILE_FILE);
-    write_atomic(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+    write_atomic(&path, &text).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(Written::At(path))
 }
 
 // --- §3 links -------------------------------------------------------------------------------
 
 /// A profile's or an install's id in Vice Mods VI: 1 to 64 letters, digits, `-` and `_`.
-pub(crate) fn is_id(s: &str) -> bool {
-    (1..=64).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+pub(crate) fn is_id(text: &str) -> bool {
+    (1..=VALUE_MAX_CHARS).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 /// A build's id (§1): `[a-z0-9_.-]{1,64}`.
-pub(crate) fn is_build_id(s: &str) -> bool {
-    (1..=64).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+pub(crate) fn is_build_id(text: &str) -> bool {
+    (1..=VALUE_MAX_CHARS).contains(&text.len())
+        && text.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
+        })
 }
 
-fn encode(s: &str) -> String {
-    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+fn encode(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
 }
 
 /// A link the window asks the launcher to send.
@@ -469,13 +542,16 @@ pub(crate) enum Link {
 /// The `vicemods://` text of `link`, or Err for anything the app would refuse.
 pub(crate) fn link_text(link: &Link) -> Result<String, String> {
     let bad = || msg_str!("Vice Mods VI would not take this link.").to_owned();
-    let id = |s: &str| is_id(s).then(|| s.to_owned()).ok_or_else(bad);
+    let id = |text: &str| is_id(text).then(|| text.to_owned()).ok_or_else(bad);
     Ok(match link {
         Link::Detect => "vicemods://games/detect?src=leonidamp".to_owned(),
         Link::Profile { profile } => format!("vicemods://profile/{}?src=leonidamp", id(profile)?),
         Link::ProfileNew { install, name } => {
             let name = name.trim();
-            if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+            if name.is_empty()
+                || name.chars().count() > VALUE_MAX_CHARS
+                || name.chars().any(char::is_control)
+            {
                 return Err(bad());
             }
             format!(
@@ -489,12 +565,12 @@ pub(crate) fn link_text(link: &Link) -> Result<String, String> {
 
 /// The modded Play link (§3): `build` resolved by the app through vicemods.json.
 pub(crate) fn play_link(build: &str, profile: Option<&str>) -> Result<String, String> {
-    if !is_build_id(build) || profile.is_some_and(|p| !is_id(p)) {
+    if !is_build_id(build) || profile.is_some_and(|preset| !is_id(preset)) {
         return Err(msg_str!("Vice Mods VI would not take this link.").to_owned());
     }
     let mut link = format!("vicemods://play?mode=modded&build={build}");
-    if let Some(p) = profile {
-        link.push_str(&format!("&profile={p}"));
+    if let Some(preset) = profile {
+        link.push_str(&format!("&profile={preset}"));
     }
     link.push_str("&src=leonidamp");
     Ok(link)
@@ -540,7 +616,7 @@ pub(crate) fn step(installed: bool, status: Option<&Status>, install: Option<&In
     match (installed, status) {
         (false, _) => Step::Missing,
         (true, None) => Step::Unknown,
-        (true, Some(s)) if !s.signed_in() => Step::SignedOut,
+        (true, Some(known)) if !known.signed_in() => Step::SignedOut,
         (true, Some(_)) if install.is_none() => Step::NotLinked,
         _ => Step::Ready,
     }
@@ -571,7 +647,10 @@ pub(crate) struct PresetView {
 
 /// Whether a mod's `loaders` load on `runtime`; an empty list (an app that did not say) does.
 pub(crate) fn works_on(loaders: &[String], runtime: &str) -> bool {
-    loaders.is_empty() || loaders.iter().any(|l| l == runtime || l == "vm6-native-v1")
+    loaders.is_empty()
+        || loaders
+            .iter()
+            .any(|loader| loader == runtime || loader == "vm6-native-v1")
 }
 
 /// The presets of `install`, and the mods of `preset` with whether each loads on `runtime`.
@@ -580,40 +659,41 @@ pub(crate) fn presets_of(
     preset: Option<&str>,
     runtime: &str,
 ) -> (Vec<PresetView>, Vec<PresetMod>) {
-    let mods_of = |p: &crate::mods::vicemods_status::Profile| -> Vec<PresetMod> {
-        p.mods
+    let mods_of = |profile: &crate::mods::vicemods_status::Profile| -> Vec<PresetMod> {
+        profile
+            .mods
             .iter()
-            .map(|m| PresetMod {
-                reference: m.reference.clone(),
-                name: m
+            .map(|one| PresetMod {
+                reference: one.reference.clone(),
+                name: one
                     .name
                     .clone()
-                    .filter(|n| !n.trim().is_empty())
+                    .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| {
-                        m.reference
+                        one.reference
                             .rsplit('/')
                             .next()
                             .unwrap_or_default()
                             .to_owned()
                     }),
-                version: m.version.clone(),
-                on: m.on,
-                works: works_on(&m.loaders, runtime),
+                version: one.version.clone(),
+                on: one.on,
+                works: works_on(&one.loaders, runtime),
             })
             .collect()
     };
     let presets = install
         .profiles
         .iter()
-        .map(|p| PresetView {
-            id: p.id.clone(),
-            name: p.name.clone(),
-            count: p.mods.iter().filter(|m| m.on).count(),
-            mods: mods_of(p),
+        .map(|profile| PresetView {
+            id: profile.id.clone(),
+            name: profile.name.clone(),
+            count: profile.mods.iter().filter(|one| one.on).count(),
+            mods: mods_of(profile),
         })
         .collect();
     let mods = preset
-        .and_then(|id| install.profiles.iter().find(|p| p.id == id))
+        .and_then(|id| install.profiles.iter().find(|profile| profile.id == id))
         .map(mods_of)
         .unwrap_or_default();
     (presets, mods)
@@ -626,7 +706,7 @@ pub(crate) fn app_installed() -> bool {
     static LAST: OnceLock<Mutex<Option<(Instant, bool)>>> = OnceLock::new();
     let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap();
     if let Some((at, installed)) = *last {
-        if at.elapsed() < Duration::from_secs(5) {
+        if at.elapsed() < Duration::from_secs(INSTALLED_CHECK_SECS) {
             return installed;
         }
     }
@@ -646,16 +726,16 @@ pub(crate) struct ModsFolder {
 }
 
 fn mods_folder(install: &Install) -> Option<ModsFolder> {
-    let some = |s: &Option<String>| s.clone().filter(|p| !p.trim().is_empty());
-    let f = &install.folders;
-    some(&f.launcher)
+    let some = |folder: &Option<String>| folder.clone().filter(|path| !path.trim().is_empty());
+    let folders = &install.folders;
+    some(&folders.launcher)
         .map(|path| ModsFolder {
             path,
             kind: "loader",
         })
-        .or_else(|| some(&f.mods).map(|path| ModsFolder { path, kind: "mods" }))
+        .or_else(|| some(&folders.mods).map(|path| ModsFolder { path, kind: "mods" }))
         .or_else(|| {
-            some(&f.game)
+            some(&folders.game)
                 .or_else(|| some(&install.root))
                 .map(|path| ModsFolder { path, kind: "game" })
         })
@@ -690,7 +770,7 @@ fn problem(
     presets_known: bool,
     exists: &dyn Fn(&Path) -> bool,
 ) -> Option<Problem> {
-    if let Some(root) = install.root.as_deref().filter(|r| !r.is_empty()) {
+    if let Some(root) = install.root.as_deref().filter(|root| !root.is_empty()) {
         if !exists(Path::new(root)) {
             return Some(Problem::FolderMissing {
                 folder: root.to_owned(),
@@ -702,12 +782,16 @@ fn problem(
     }
     // Only for the build the install starts now, and only when its old program is gone: a
     // different path alone is a move the app follows at its next look.
-    let same = |a: &str, b: &Path| {
-        let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
-        norm(a) == norm(&b.to_string_lossy())
+    let same = |written: &str, path: &Path| {
+        let norm = |text: &str| {
+            text.replace('/', "\\")
+                .trim_end_matches('\\')
+                .to_lowercase()
+        };
+        norm(written) == norm(&path.to_string_lossy())
     };
     if install.romevi_build.as_deref() == Some(id) {
-        if let Some(old) = install.program.as_deref().filter(|p| !p.is_empty()) {
+        if let Some(old) = install.program.as_deref().filter(|path| !path.is_empty()) {
             if !same(old, program) && !exists(Path::new(old)) {
                 return Some(Problem::Moved);
             }
@@ -764,9 +848,16 @@ pub(crate) fn build_view(
     installed: bool,
     status: Option<&Status>,
 ) -> BuildView {
-    build_view_with(repo, name, id, program, chosen, installed, status, &|p| {
-        p.exists()
-    })
+    build_view_with(
+        repo,
+        name,
+        id,
+        program,
+        chosen,
+        installed,
+        status,
+        &|path| path.exists(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -781,23 +872,30 @@ fn build_view_with(
     exists: &dyn Fn(&Path) -> bool,
 ) -> BuildView {
     let runtime = runtime_of(repo, program);
-    let install = status.and_then(|s| s.linked(id));
-    let presets_known = status.is_some_and(|s| s.supports("profile"));
+    let install = status.and_then(|known| known.linked(id));
+    let presets_known = status.is_some_and(|known| known.supports("profile"));
     let preset = chosen
         .filter(|_| presets_known)
-        .and_then(|c| install?.profiles.iter().find(|p| p.id == c))
-        .map(|p| p.id.clone());
+        .and_then(|wanted| {
+            install?
+                .profiles
+                .iter()
+                .find(|profile| profile.id == wanted)
+        })
+        .map(|profile| profile.id.clone());
     let (presets, mods) = install
         .filter(|_| presets_known)
-        .map(|i| presets_of(i, preset.as_deref(), runtime))
+        .map(|linked| presets_of(linked, preset.as_deref(), runtime))
         .unwrap_or_default();
-    let found = presets.iter().find(|p| Some(&p.id) == preset.as_ref());
+    let found = presets
+        .iter()
+        .find(|view| Some(&view.id) == preset.as_ref());
     let step = step(installed, status, install);
     let problem = install
         .filter(|_| step == Step::Ready && has_loader(runtime))
-        .and_then(|i| {
+        .and_then(|linked| {
             problem(
-                i,
+                linked,
                 id,
                 program,
                 chosen,
@@ -814,10 +912,14 @@ fn build_view_with(
         loader: has_loader(runtime),
         step,
         presets_known,
-        supports: status.map(|s| s.supports.clone()).unwrap_or_default(),
-        install: install.map(|i| i.id.clone()).filter(|i| is_id(i)),
-        preset_name: found.map(|p| p.name.clone()),
-        count: found.map_or(0, |p| p.count),
+        supports: status
+            .map(|known| known.supports.clone())
+            .unwrap_or_default(),
+        install: install
+            .map(|linked| linked.id.clone())
+            .filter(|id| is_id(id)),
+        preset_name: found.map(|view| view.name.clone()),
+        count: found.map_or(0, |view| view.count),
         preset,
         presets,
         mods,
@@ -872,13 +974,13 @@ mod tests {
             Some(Path::new(r"D:\GTA VI")),
             "2026-12-08T20:00:00Z",
         );
-        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(v["schema"], 1);
-        assert_eq!(v["launcher"], "LeonidaMP");
-        assert_eq!(v["builds"][0]["id"], "larpcity_larp");
-        assert_eq!(v["builds"][0]["runtime"], "cnf-larp");
-        assert_eq!(v["builds"][0]["profile"], "p1");
-        assert!(v["builds"][0]["launcherProfile"]
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["schema"], 1);
+        assert_eq!(json["launcher"], "LeonidaMP");
+        assert_eq!(json["builds"][0]["id"], "larpcity_larp");
+        assert_eq!(json["builds"][0]["runtime"], "cnf-larp");
+        assert_eq!(json["builds"][0]["profile"], "p1");
+        assert!(json["builds"][0]["launcherProfile"]
             .as_str()
             .unwrap()
             .ends_with("launcher-profile.json"));
@@ -900,8 +1002,9 @@ mod tests {
         } else {
             ("/v/data/x/default", "/v/cache/x")
         };
-        let mut c = Command::new("larp");
-        c.env("LARP_DATA_DIR", data)
+        let mut command = Command::new("larp");
+        command
+            .env("LARP_DATA_DIR", data)
             .env("LARP_CACHE_DIR", cache)
             .env("LARP_FRAME_RATE", "60")
             .env("LARP_CONTROLS", "pad")
@@ -910,12 +1013,12 @@ mod tests {
             .env("LARP_CONSOLE", "")
             .env("LARP_PROMPTS", "ps")
             .env("VICEMODS_PLAY_MODE", "clean");
-        let p = profile_from(&c).expect("a profile");
-        assert_eq!(p.data_dir, data);
-        assert_eq!(p.cache_dir, cache);
-        assert_eq!(p.shader_replace_dir, None);
+        let profile = profile_from(&command).expect("a profile");
+        assert_eq!(profile.data_dir, data);
+        assert_eq!(profile.cache_dir, cache);
+        assert_eq!(profile.shader_replace_dir, None);
         assert_eq!(
-            p.env.keys().collect::<Vec<_>>(),
+            profile.env.keys().collect::<Vec<_>>(),
             ["LARP_CONTROLS", "LARP_FRAME_RATE"]
         );
         let mut relative = Command::new("larp");
@@ -962,32 +1065,35 @@ mod tests {
     fn the_profile_is_written_once_at_the_root_in_long_form() {
         let dir = scratch("profile");
         let exe = program_at(&dir, "pkg/bin/x64/larp.exe");
-        let mut c = Command::new("larp");
+        let mut command = Command::new("larp");
         // A `..` in the folder the launch names: written resolved.
-        c.env("LARP_DATA_DIR", dir.join("pkg").join("..").join("data"))
+        command
+            .env("LARP_DATA_DIR", dir.join("pkg").join("..").join("data"))
             .env("LARP_CACHE_DIR", dir.join("cache"))
             .env("LARP_SHADER_REPLACE", dir.join("not-there"))
             .env("LARP_FRAME_RATE", "40")
             .env("LARP_CONTROLS", "");
-        let p = profile_from(&c).unwrap();
-        let written = write_profile_checked(&exe, &p, |_| None).unwrap();
+        let profile = profile_from(&command).unwrap();
+        let written = write_profile_checked(&exe, &profile, |_| None).unwrap();
         assert_eq!(written, Written::At(dir.join("pkg").join(PROFILE_FILE)));
         assert!(!dir.join("pkg/bin/x64").join(PROFILE_FILE).exists());
         assert!(!dir.join("pkg/bin").join(PROFILE_FILE).exists());
-        let v: serde_json::Value = serde_json::from_str(
+        let json: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(dir.join("pkg").join(PROFILE_FILE)).unwrap(),
         )
         .unwrap();
-        assert_eq!(v["schema"], 1);
-        assert_eq!(v["owner"], "LeonidaMP");
-        assert_eq!(v["dataDir"], dir.join("data").display().to_string());
-        assert!(!v["dataDir"].as_str().unwrap().starts_with(r"\?\"));
-        assert_eq!(v["cacheDir"], dir.join("cache").display().to_string());
-        assert!(v["shaderReplaceDir"].is_null());
+        assert_eq!(json["schema"], 1);
+        assert_eq!(json["owner"], "LeonidaMP");
+        assert_eq!(json["dataDir"], dir.join("data").display().to_string());
+        assert!(!json["dataDir"].as_str().unwrap().starts_with(r"\?\"));
+        assert_eq!(json["cacheDir"], dir.join("cache").display().to_string());
+        assert!(json["shaderReplaceDir"].is_null());
         // Only uppercase keys with a value; an empty one is left out.
-        let env = v["env"].as_object().unwrap();
+        let env = json["env"].as_object().unwrap();
         assert_eq!(env.keys().collect::<Vec<_>>(), ["LARP_FRAME_RATE"]);
-        assert!(env.values().all(|v| !v.as_str().unwrap().is_empty()));
+        assert!(env
+            .values()
+            .all(|value| !value.as_str().unwrap().is_empty()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -995,11 +1101,12 @@ mod tests {
     fn a_folder_through_onedrive_or_a_link_is_never_written() {
         let dir = scratch("refused");
         let exe = program_at(&dir, "release/larp.exe");
-        let mut c = Command::new("larp");
-        c.env("LARP_DATA_DIR", dir.join("data"))
+        let mut command = Command::new("larp");
+        command
+            .env("LARP_DATA_DIR", dir.join("data"))
             .env("LARP_CACHE_DIR", dir.join("cache"));
-        let p = profile_from(&c).unwrap();
-        let written = write_profile_checked(&exe, &p, |_| Some(OwnSaves::OneDrive)).unwrap();
+        let profile = profile_from(&command).unwrap();
+        let written = write_profile_checked(&exe, &profile, |_| Some(OwnSaves::OneDrive)).unwrap();
         assert_eq!(written, Written::Refused(OwnSaves::OneDrive));
         assert!(!dir.join("release").join(PROFILE_FILE).exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1027,7 +1134,7 @@ mod tests {
             Some(OwnSaves::OneDrive)
         );
         // A junction anywhere above the folder.
-        let junction = |p: &Path| p == Path::new("/home/p/romevi");
+        let junction = |path: &Path| path == Path::new("/home/p/romevi");
         assert_eq!(redirection(base, &[], junction), Some(OwnSaves::Link));
         assert_eq!(redirection(base, &[PathBuf::new()], none), None);
     }
@@ -1087,12 +1194,12 @@ mod tests {
 
     #[test]
     fn a_build_steps_from_missing_to_ready() {
-        let s = parse(SAMPLE.as_bytes()).unwrap();
-        let install = s.linked("larpcity_larp");
-        assert_eq!(step(false, Some(&s), install), Step::Missing);
+        let status = parse(SAMPLE.as_bytes()).unwrap();
+        let install = status.linked("larpcity_larp");
+        assert_eq!(step(false, Some(&status), install), Step::Missing);
         assert_eq!(step(true, None, None), Step::Unknown);
-        assert_eq!(step(true, Some(&s), None), Step::NotLinked);
-        assert_eq!(step(true, Some(&s), install), Step::Ready);
+        assert_eq!(step(true, Some(&status), None), Step::NotLinked);
+        assert_eq!(step(true, Some(&status), install), Step::Ready);
         let out = parse(br#"{"schema": 1, "auth": "signedOut", "tester": true}"#).unwrap();
         assert_eq!(step(true, Some(&out), None), Step::SignedOut);
         // Signed in without the closed-alpha tester role: signed in all the same.
@@ -1102,37 +1209,43 @@ mod tests {
 
     #[test]
     fn the_mods_folder_is_the_loaders_then_mods_then_the_game_folder() {
-        let s = parse(SAMPLE.as_bytes()).unwrap();
-        let mut i = s.installs[0].clone();
+        let status = parse(SAMPLE.as_bytes()).unwrap();
+        let mut install = status.installs[0].clone();
         // An app that names no folders: the game folder it has.
         assert_eq!(
-            mods_folder(&i),
+            mods_folder(&install),
             Some(ModsFolder {
                 path: "D:\\GTA VI".into(),
                 kind: "game"
             })
         );
-        i.folders.mods = Some("D:\\GTA VI\\mods".into());
-        assert_eq!(mods_folder(&i).map(|f| f.kind), Some("mods"));
-        i.folders.launcher = Some("D:\\larp\\plugins".into());
+        install.folders.mods = Some("D:\\GTA VI\\mods".into());
         assert_eq!(
-            mods_folder(&i),
+            mods_folder(&install).map(|folder| folder.kind),
+            Some("mods")
+        );
+        install.folders.launcher = Some("D:\\larp\\plugins".into());
+        assert_eq!(
+            mods_folder(&install),
             Some(ModsFolder {
                 path: "D:\\larp\\plugins".into(),
                 kind: "loader"
             })
         );
         // Blank entries don't count; nothing at all gives no button.
-        i.folders.launcher = Some(" ".into());
-        assert_eq!(mods_folder(&i).map(|f| f.kind), Some("mods"));
-        i.folders.mods = None;
-        i.root = None;
-        assert_eq!(mods_folder(&i), None);
+        install.folders.launcher = Some(" ".into());
+        assert_eq!(
+            mods_folder(&install).map(|folder| folder.kind),
+            Some("mods")
+        );
+        install.folders.mods = None;
+        install.root = None;
+        assert_eq!(mods_folder(&install), None);
     }
 
     #[test]
     fn a_set_up_build_says_what_in_vice_mods_is_in_the_way() {
-        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let status = parse(SAMPLE.as_bytes()).unwrap();
         let exe = Path::new("D:/romevi/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status: &Status, exists: &dyn Fn(&Path) -> bool| {
             build_view_with(
@@ -1149,33 +1262,33 @@ mod tests {
         };
         let all = |_: &Path| true;
         // Everything there, the preset listed: nothing to say.
-        assert_eq!(view(Some("p1"), &s, &all), None);
-        assert_eq!(view(None, &s, &all), None);
+        assert_eq!(view(Some("p1"), &status, &all), None);
+        assert_eq!(view(None, &status, &all), None);
         // The game folder is gone: that first, whatever else.
-        let no_game = |p: &Path| !p.to_string_lossy().starts_with("D:\\GTA VI");
+        let no_game = |path: &Path| !path.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(
-            view(Some("gone"), &s, &no_game),
+            view(Some("gone"), &status, &no_game),
             Some(Problem::FolderMissing {
                 folder: "D:\\GTA VI".into()
             })
         );
         // The chosen preset deleted in the app.
-        assert_eq!(view(Some("gone"), &s, &all), Some(Problem::PresetGone));
+        assert_eq!(view(Some("gone"), &status, &all), Some(Problem::PresetGone));
         // No mod loader on the install anymore.
-        let mut bare = s.clone();
+        let mut bare = status.clone();
         bare.installs[0].method = None;
         assert_eq!(view(Some("p1"), &bare, &all), Some(Problem::NoLoader));
         // The launcher moved the build: only a problem while the old program is gone.
-        let mut moved = s.clone();
+        let mut moved = status.clone();
         moved.installs[0].program = Some("E:\\Old\\larp.exe".into());
         assert_eq!(view(Some("p1"), &moved, &all), None);
-        let old_gone = |p: &Path| !p.to_string_lossy().starts_with("E:\\Old");
+        let old_gone = |path: &Path| !path.to_string_lossy().starts_with("E:\\Old");
         assert_eq!(view(Some("p1"), &moved, &old_gone), Some(Problem::Moved));
         // The same program written another way is not a move.
-        let mut spelled = s.clone();
+        let mut spelled = status.clone();
         spelled.installs[0].program =
             Some("d:/romevi/target/larpcity_larp/release/LARP.exe".into());
-        let none_but_game = |p: &Path| p.to_string_lossy().starts_with("D:\\GTA VI");
+        let none_but_game = |path: &Path| path.to_string_lossy().starts_with("D:\\GTA VI");
         assert_eq!(view(Some("p1"), &spelled, &none_but_game), None);
         // Not set up, or signed out: the step says it, not a problem.
         let out = parse(br#"{"schema": 1, "auth": "signedOut"}"#).unwrap();
@@ -1184,7 +1297,7 @@ mod tests {
 
     #[test]
     fn a_build_shows_its_preset_only_when_the_app_lists_it() {
-        let s = parse(SAMPLE.as_bytes()).unwrap();
+        let status = parse(SAMPLE.as_bytes()).unwrap();
         let exe = Path::new("D:/romevi/target/larpcity_larp/release/larp.exe");
         let view = |chosen, status| {
             build_view(
@@ -1197,30 +1310,30 @@ mod tests {
                 status,
             )
         };
-        let v = view(Some("p1"), Some(&s));
+        let row = view(Some("p1"), Some(&status));
         assert_eq!(
-            (v.preset.as_deref(), v.preset_name.as_deref()),
+            (row.preset.as_deref(), row.preset_name.as_deref()),
             (Some("p1"), Some("Driving"))
         );
         assert_eq!(
-            (v.count, v.step, v.loader, v.runtime),
+            (row.count, row.step, row.loader, row.runtime),
             (1, Step::Ready, true, "larp")
         );
-        assert_eq!(v.install.as_deref(), Some("01M"));
+        assert_eq!(row.install.as_deref(), Some("01M"));
         // A preset deleted in the app, or none chosen: clean Play.
-        assert_eq!(view(Some("gone"), Some(&s)).preset, None);
-        assert_eq!(view(None, Some(&s)).preset, None);
+        assert_eq!(view(Some("gone"), Some(&status)).preset, None);
+        assert_eq!(view(None, Some(&status)).preset, None);
         // An older app (no `profile` in supports, or no status file): no presets at all.
         let old = parse(br#"{"schema": 1, "auth": "signedIn", "tester": true}"#).unwrap();
-        let v = view(Some("p1"), Some(&old));
-        assert!(!v.presets_known && v.preset.is_none() && v.presets.is_empty());
+        let row = view(Some("p1"), Some(&old));
+        assert!(!row.presets_known && row.preset.is_none() && row.presets.is_empty());
         assert_eq!(view(Some("p1"), None).step, Step::Unknown);
     }
 
     #[test]
     fn a_preset_says_which_mods_load_on_the_build() {
-        let s = parse(SAMPLE.as_bytes()).unwrap();
-        let install = s.linked("larpcity_larp").unwrap();
+        let status = parse(SAMPLE.as_bytes()).unwrap();
+        let install = status.linked("larpcity_larp").unwrap();
         let (presets, mods) = presets_of(install, Some("p1"), "cnf-larp");
         assert_eq!(presets[0].name, "Driving");
         assert_eq!(presets[0].count, 1);

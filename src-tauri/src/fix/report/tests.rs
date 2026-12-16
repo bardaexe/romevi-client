@@ -95,7 +95,7 @@ fn body_of(url: &str) -> String {
     url::Url::parse(url)
         .unwrap()
         .query_pairs()
-        .find(|(k, _)| k == "body")
+        .find(|(key, _)| key == "body")
         .unwrap()
         .1
         .into_owned()
@@ -109,14 +109,19 @@ fn links_stay_short_and_encoded_for_a_log_full_of_colour_codes() {
             format!("\x1b[2m2026-11-30T00:01:46Z\x1b[0m \x1b[32m INFO\x1b[0m line {i} & 50% #x ?a=b \"q\"")
         })
         .collect();
-    let repo = format!("{}/{}", "o".repeat(39), "n".repeat(100));
+    let repo = format!(
+        "{}/{}",
+        "o".repeat(GITHUB_OWNER_MAX_CHARS),
+        "n".repeat(GITHUB_REPO_MAX_CHARS)
+    );
     let report = make(&facts(&log, &repo));
     let url = report.build_url.as_deref().unwrap();
     assert!(url.len() <= LINK_LIMIT, "{}", url.len());
     assert!(url.is_ascii());
     assert!(
-        !url.chars()
-            .any(|c| c.is_whitespace() || c.is_control() || c == '"'),
+        !url.chars().any(|character| character.is_whitespace()
+            || character.is_control()
+            || character == '"'),
         "{url}"
     );
     let body = body_of(url);
@@ -290,9 +295,9 @@ fn the_last_error_line_with_an_escaped_exe_path_is_scrubbed() {
             .to_string(),
         line.to_string(),
     ];
-    let mut f = facts(&log, "owner/larp");
-    f.private = workspace;
-    let report = make(&f);
+    let mut report_facts = facts(&log, "owner/larp");
+    report_facts.private = workspace;
+    let report = make(&report_facts);
     assert!(!report.text.contains("Alexi"), "{}", report.text);
     assert!(!report.ticket.contains("Alexi"));
 }

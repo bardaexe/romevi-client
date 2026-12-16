@@ -9,8 +9,12 @@
 pub(crate) use crate::core::scrub::scrub;
 use serde::Serialize;
 
+/// The longest ticket the portal takes, in characters.
+const PORTAL_TICKET_LIMIT: usize = 10_000;
+/// Characters kept for the heading above the player's note.
+const NOTE_HEADING_ROOM: usize = 64;
 /// The longest ticket the portal takes, in characters, less room for the player's own words.
-const TICKET_LIMIT: usize = 10_000 - NOTE_LIMIT - 64;
+const TICKET_LIMIT: usize = PORTAL_TICKET_LIMIT - NOTE_LIMIT - NOTE_HEADING_ROOM;
 /// The longest note the player adds to a ticket ("What happened"), in characters.
 pub(crate) const NOTE_LIMIT: usize = 1_000;
 /// The longest issue link, encoded. Windows does not take a much longer link as
@@ -19,6 +23,14 @@ pub(crate) const NOTE_LIMIT: usize = 1_000;
 pub(crate) const LINK_LIMIT: usize = 2000;
 /// The last lines of the log that go in the report.
 const LOG_LINES: usize = 150;
+/// Characters of the last stage kept in the report's title.
+const TITLE_STAGE_CHARS: usize = 120;
+/// The shortest account or organisation name taken from a cloud folder's name.
+const CLOUD_ACCOUNT_MIN_CHARS: usize = 3;
+/// The longest owner name GitHub allows.
+const GITHUB_OWNER_MAX_CHARS: usize = 39;
+/// The longest repository name GitHub allows.
+const GITHUB_REPO_MAX_CHARS: usize = 100;
 
 #[derive(Serialize)]
 pub(crate) struct Report {
@@ -54,7 +66,7 @@ pub(crate) fn private_text(
 ) -> Vec<String> {
     let mut private = private_paths(workspace);
     private.extend(chosen);
-    private.retain(|s| !s.trim().is_empty());
+    private.retain(|text| !text.trim().is_empty());
     private
 }
 
@@ -117,7 +129,7 @@ fn private_paths(workspace: &std::path::Path) -> Vec<String> {
     private.push(workspace.to_string_lossy().into_owned());
     // A proxy in the environment, with any user name and password in it.
     private.extend(crate::net::proxy::private_values());
-    private.retain(|s| !s.trim().is_empty());
+    private.retain(|text| !text.trim().is_empty());
     private
 }
 
@@ -187,7 +199,7 @@ fn cloud_names(name: &str) -> Vec<String> {
     let mut out = vec![name.to_string()];
     if let Some((_, rest)) = name.split_once('-') {
         let rest = rest.trim();
-        if rest.len() >= 3 {
+        if rest.len() >= CLOUD_ACCOUNT_MIN_CHARS {
             out.push(rest.to_string());
         }
     }
@@ -207,10 +219,11 @@ fn issue_url(repo: &str, title: &str, body: &str) -> Option<String> {
 fn github_repo(repo: &str) -> Option<&str> {
     let mut parts = repo.split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
-    let plain = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    let plain = |part: &str| {
+        !part.is_empty()
+            && part.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+            })
     };
     (parts.next().is_none() && !repo.contains("://") && plain(owner) && plain(name)).then_some(repo)
 }
@@ -237,37 +250,42 @@ fn system_name(os: &str) -> &str {
     }
 }
 
-pub(crate) fn make(f: &Facts) -> Report {
-    let scrubbed: Vec<String> = f
+pub(crate) fn make(facts: &Facts) -> Report {
+    let scrubbed: Vec<String> = facts
         .log
         .iter()
-        .map(|line| scrub(&plain(line), &f.private))
+        .map(|line| scrub(&plain(line), &facts.private))
         .collect();
     let tail = &scrubbed[scrubbed.len().saturating_sub(LOG_LINES)..];
-    let stage = scrub(f.stage, &f.private);
-    let title = format!("{}: {}", f.project, cut(stage.trim(), 120));
+    let stage = scrub(facts.stage, &facts.private);
+    let title = format!(
+        "{}: {}",
+        facts.project,
+        cut(stage.trim(), TITLE_STAGE_CHARS)
+    );
 
-    let gpus = if f.gpus.is_empty() {
+    let gpus = if facts.gpus.is_empty() {
         "not found".to_string()
     } else {
-        f.gpus.join(", ")
+        facts.gpus.join(", ")
     };
-    let cpu = f.cpu.clone().unwrap_or_else(|| "not found".to_string());
-    let ram = f
+    let cpu = facts.cpu.clone().unwrap_or_else(|| "not found".to_string());
+    let ram = facts
         .ram_gb
-        .map(|g| format!("{g} GB"))
+        .map(|ram| format!("{ram} GB"))
         .unwrap_or_else(|| "not found".to_string());
     // The system, so a build error is read for the right one (#345 was taken for Windows).
     let system = system_name(std::env::consts::OS);
-    let facts = format!(
+    let facts_markdown = format!(
         "## Launcher\n- ROME VI {}\n- System: {system}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
          ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n",
         env!("CARGO_PKG_VERSION"),
-        scrub(f.project, &f.private),
-        scrub(f.repo, &f.private),
+        scrub(facts.project, &facts.private),
+        scrub(facts.repo, &facts.private),
     );
-    let head =
-        format!("## What happened\n<!-- What did you do, and what did you expect? -->\n\n{facts}");
+    let head = format!(
+        "## What happened\n<!-- What did you do, and what did you expect? -->\n\n{facts_markdown}"
+    );
     let text = format!(
         "{head}## Log (last {} lines)\n```text\n{}\n```\n",
         tail.len(),
@@ -275,8 +293,8 @@ pub(crate) fn make(f: &Facts) -> Report {
     );
     let link_body = link_body(&head, tail, &title);
     Report {
-        ticket: ticket_text(&facts, tail),
-        build_url: github_repo(f.repo).and_then(|r| issue_url(r, &title, &link_body)),
+        ticket: ticket_text(&facts_markdown, tail),
+        build_url: github_repo(facts.repo).and_then(|repo| issue_url(repo, &title, &link_body)),
         title,
         text,
     }
@@ -313,8 +331,13 @@ const CUT_NOTE: &str =
 /// The body for the issue link: the facts and as many of the last log lines as keep the
 /// link to either repo (up to the longest name GitHub allows) within `LINK_LIMIT`.
 fn link_body(head: &str, tail: &[String], title: &str) -> String {
-    let repo = format!("{}/{}", "o".repeat(39), "n".repeat(100));
-    let fits = |body: &str| issue_url(&repo, title, body).is_some_and(|u| u.len() <= LINK_LIMIT);
+    let repo = format!(
+        "{}/{}",
+        "o".repeat(GITHUB_OWNER_MAX_CHARS),
+        "n".repeat(GITHUB_REPO_MAX_CHARS)
+    );
+    let fits =
+        |body: &str| issue_url(&repo, title, body).is_some_and(|url| url.len() <= LINK_LIMIT);
     let whole = format!(
         "{head}## Log (last {} lines)\n```text\n{}\n```\n",
         tail.len(),
@@ -348,15 +371,15 @@ fn link_body(head: &str, tail: &[String], title: &str) -> String {
 pub(crate) fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' {
-            out.push(c);
+    while let Some(character) = chars.next() {
+        if character != '\u{1b}' {
+            out.push(character);
             continue;
         }
         if chars.peek() == Some(&'[') {
             chars.next();
-            for c in chars.by_ref() {
-                if c.is_ascii_alphabetic() {
+            for character in chars.by_ref() {
+                if character.is_ascii_alphabetic() {
                     break;
                 }
             }
@@ -405,7 +428,7 @@ fn switch_lines(extra: &str) -> Vec<String> {
             }
             let plain = value
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
             Some(if plain {
                 format!("{name}={value}")
             } else {
@@ -416,28 +439,31 @@ fn switch_lines(extra: &str) -> Vec<String> {
 }
 
 /// The plain-text summary for a bug report, in a fixed order, English throughout.
-pub(crate) fn diagnostic_summary(f: &SummaryFacts) -> String {
+pub(crate) fn diagnostic_summary(facts: &SummaryFacts) -> String {
     let mut lines: Vec<String> = vec![
         "ROME VI diagnostic summary".to_string(),
-        format!("Launcher: ROME VI {}", f.launcher_version),
-        format!("Project: {}", f.project),
-        format!("Project folder: {}", f.slug),
-        format!("Commit: {}", f.commit.as_deref().unwrap_or("not recorded")),
+        format!("Launcher: ROME VI {}", facts.launcher_version),
+        format!("Project: {}", facts.project),
+        format!("Project folder: {}", facts.slug),
+        format!(
+            "Commit: {}",
+            facts.commit.as_deref().unwrap_or("not recorded")
+        ),
         "Switches:".to_string(),
     ];
-    let switches = switch_lines(f.switches);
+    let switches = switch_lines(facts.switches);
     if switches.is_empty() {
         lines.push("  none set".to_string());
     }
-    lines.extend(switches.into_iter().map(|s| format!("  {s}")));
+    lines.extend(switches.into_iter().map(|switch| format!("  {switch}")));
     lines.push("Graphics:".to_string());
-    if f.gpus.is_empty() {
+    if facts.gpus.is_empty() {
         lines.push("  not found".to_string());
     }
-    for gpu in &f.gpus {
+    for gpu in &facts.gpus {
         let vram = gpu
             .vram_gb
-            .map(|gb| format!("{gb} GB"))
+            .map(|vram_gb| format!("{vram_gb} GB"))
             .unwrap_or_else(|| "not found".to_string());
         lines.push(format!(
             "  {}; driver: not recorded; video memory: {vram}",
@@ -446,25 +472,26 @@ pub(crate) fn diagnostic_summary(f: &SummaryFacts) -> String {
     }
     lines.push(format!(
         "Memory: {}",
-        f.ram_gb
-            .map(|gb| format!("{gb} GB"))
+        facts
+            .ram_gb
+            .map(|ram_gb| format!("{ram_gb} GB"))
             .unwrap_or_else(|| "not found".to_string())
     ));
     lines.push("OS build: not recorded".to_string());
-    match &f.log_tail {
+    match &facts.log_tail {
         Some(tail) => {
             let start = tail.len().saturating_sub(SUMMARY_LOG_LINES);
             lines.push(format!(
                 "Log (last {} lines of {}.log):",
                 tail.len() - start,
-                f.slug
+                facts.slug
             ));
             lines.extend(tail[start..].iter().cloned());
         }
         None => lines.push("Log: no log yet".to_string()),
     }
     let text = lines.join("\n");
-    scrub(&text, &f.private) + "\n"
+    scrub(&text, &facts.private) + "\n"
 }
 
 #[cfg(test)]

@@ -18,10 +18,10 @@ const PLACES: &[&str] = &[
     "launch-options.json",
 ];
 
-/// A larger file is not read: KLBF Lab's, with 563 switches, is about 300 KB.
+/// A larger file is not read, in bytes (4 MiB): KLBF Lab's, with 563 switches, is about 300 KB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// Longest text kept from one field.
+/// Longest text kept from one field, in bytes.
 const MAX_FIELD: usize = 2000;
 
 /// At or below this much video memory, the small-card switches are suggested.
@@ -64,7 +64,7 @@ pub struct Guide {
 pub fn for_build(roots: &[PathBuf], vram_gb: Option<f64>) -> Option<Guide> {
     let switches = roots
         .iter()
-        .find_map(|root| find(root).and_then(|f| read(&f)))?;
+        .find_map(|root| find(root).and_then(|file| read(&file)))?;
     let suggested = suggested(&switches, vram_gb);
     Some(Guide {
         switches,
@@ -105,15 +105,15 @@ fn parse(text: &str) -> Option<Vec<Switch>> {
     let mut switches: Vec<Switch> = raw
         .into_iter()
         .filter_map(|value| serde_json::from_value::<Switch>(value).ok())
-        .filter(|s| crate::play::script_preset::is_switch_name(&s.name))
-        .map(|mut s| {
+        .filter(|switch| crate::play::script_preset::is_switch_name(&switch.name))
+        .map(|mut switch| {
             for field in [
-                &mut s.values,
-                &mut s.default,
-                &mut s.category,
-                &mut s.summary,
-                &mut s.expect,
-                &mut s.risk,
+                &mut switch.values,
+                &mut switch.default,
+                &mut switch.category,
+                &mut switch.summary,
+                &mut switch.expect,
+                &mut switch.risk,
             ] {
                 if field.len() > MAX_FIELD {
                     let mut end = MAX_FIELD;
@@ -123,22 +123,22 @@ fn parse(text: &str) -> Option<Vec<Switch>> {
                     field.truncate(end);
                 }
             }
-            s
+            switch
         })
         .collect();
-    switches.sort_by(|a, b| a.name.cmp(&b.name));
-    switches.dedup_by(|a, b| a.name == b.name);
+    switches.sort_by(|left, right| left.name.cmp(&right.name));
+    switches.dedup_by(|later, kept| later.name == kept.name);
     (!switches.is_empty()).then_some(switches)
 }
 
 /// The small-card switches this build lists, for a card with 8 GB of video memory or less.
 fn suggested(switches: &[Switch], vram_gb: Option<f64>) -> Vec<Suggestion> {
-    if !vram_gb.is_some_and(|gb| gb <= SMALL_CARD_GB) {
+    if !vram_gb.is_some_and(|vram| vram <= SMALL_CARD_GB) {
         return Vec::new();
     }
     SMALL_CARD
         .iter()
-        .filter(|(name, _)| switches.iter().any(|s| s.name == *name))
+        .filter(|(name, _)| switches.iter().any(|switch| switch.name == *name))
         .map(|(name, value)| Suggestion {
             name: name.to_string(),
             value: value.to_string(),
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn reads_the_switches_the_launcher_passes_on_sorted_once_each() {
         let list = parse(LIST).unwrap();
-        let names: Vec<&str> = list.iter().map(|s| s.name.as_str()).collect();
+        let names: Vec<&str> = list.iter().map(|switch| switch.name.as_str()).collect();
         assert_eq!(
             names,
             ["KLBF_8GB_SAFE", "KLBF_FPS_CAP", "VICTORY_TEXTURE_MIP_DROP"]
@@ -177,10 +177,10 @@ mod tests {
     #[test]
     fn suggests_the_small_card_switches_the_build_lists_only_for_8_gb_or_less() {
         let list = parse(LIST).unwrap();
-        let names = |gb| {
-            suggested(&list, gb)
+        let names = |vram_gb| {
+            suggested(&list, vram_gb)
                 .into_iter()
-                .map(|s| s.name)
+                .map(|suggestion| suggestion.name)
                 .collect::<Vec<_>>()
         };
         assert_eq!(
@@ -191,7 +191,7 @@ mod tests {
         assert!(names(None).is_empty());
         let only_cap: Vec<Switch> = list
             .into_iter()
-            .filter(|s| s.name == "KLBF_FPS_CAP")
+            .filter(|switch| switch.name == "KLBF_FPS_CAP")
             .collect();
         assert!(suggested(&only_cap, Some(6.0)).is_empty());
     }

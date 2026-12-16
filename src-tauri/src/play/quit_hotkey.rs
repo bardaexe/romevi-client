@@ -23,6 +23,31 @@ const POLL: Duration = Duration::from_millis(100);
 /// The id the quit hotkey is registered under on its own thread.
 const HOTKEY_ID: i32 = 0x5651; // "VQ"
 
+/// Failed registrations in a row after which the player is told the keys are taken.
+const FAILURES_BEFORE_WARNING: u32 = 10;
+
+// Windows' virtual-key codes (the "Virtual-Key Codes" page of the Windows docs).
+/// The `0` key; the digits follow it up to [`VK_9`].
+const VK_0: u16 = 0x30;
+/// The `9` key.
+const VK_9: u16 = 0x39;
+/// The `A` key; the letters follow it up to [`VK_Z`].
+const VK_A: u16 = 0x41;
+/// The `Z` key.
+const VK_Z: u16 = 0x5A;
+/// SPACEBAR (`VK_SPACE`).
+const VK_SPACE: u16 = 0x20;
+/// ENTER (`VK_RETURN`).
+const VK_RETURN: u16 = 0x0D;
+/// DEL (`VK_DELETE`).
+const VK_DELETE: u16 = 0x2E;
+/// F1 (`VK_F1`); the function keys follow it up to [`VK_F24`].
+const VK_F1: u16 = 0x70;
+/// F4 (`VK_F4`).
+const VK_F4: u16 = 0x73;
+/// F24 (`VK_F24`).
+const VK_F24: u16 = 0x87;
+
 /// The keys a combination may end with: their names as saved and shown, and Windows' virtual
 /// key codes. Escape, Backspace and Tab are left out: the Settings row uses the first two, and
 /// Alt+Tab belongs to the system.
@@ -57,7 +82,7 @@ impl Combo {
         ctrl: false,
         alt: true,
         shift: false,
-        key: 0x73,
+        key: VK_F4,
     };
 
     /// "Alt+F4", "ctrl + shift + q": `None` for "off", an empty text or nonsense.
@@ -89,27 +114,27 @@ impl Combo {
     /// Whether the combination can be a quit hotkey: a letter, digit, Space or Enter needs Ctrl
     /// or Alt (alone or with Shift it is typing), and Ctrl+Alt+Delete is the system's.
     fn usable(&self) -> bool {
-        let typed = matches!(self.key, 0x30..=0x39 | 0x41..=0x5A | 0x20 | 0x0D);
+        let typed = matches!(self.key, VK_0..=VK_9 | VK_A..=VK_Z | VK_SPACE | VK_RETURN);
         if typed && !self.ctrl && !self.alt {
             return false;
         }
-        !(self.ctrl && self.alt && self.key == 0x2E)
+        !(self.ctrl && self.alt && self.key == VK_DELETE)
     }
 }
 
 /// "Ctrl+Alt+Shift+Key", as saved and as Settings shows it.
 impl fmt::Display for Combo {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (on, name) in [
             (self.ctrl, "Ctrl+"),
             (self.alt, "Alt+"),
             (self.shift, "Shift+"),
         ] {
             if on {
-                f.write_str(name)?;
+                formatter.write_str(name)?;
             }
         }
-        f.write_str(&key_name(self.key))
+        formatter.write_str(&key_name(self.key))
     }
 }
 
@@ -117,13 +142,18 @@ impl fmt::Display for Combo {
 fn key_code(name: &str) -> Option<u16> {
     let upper = name.to_ascii_uppercase();
     let mut chars = upper.chars();
-    if let (Some(c), None) = (chars.next(), chars.next()) {
-        if c.is_ascii_uppercase() || c.is_ascii_digit() {
-            return Some(c as u16);
+    if let (Some(only), None) = (chars.next(), chars.next()) {
+        if only.is_ascii_uppercase() || only.is_ascii_digit() {
+            return Some(only as u16);
         }
     }
-    if let Some(n) = upper.strip_prefix('F').and_then(|n| n.parse::<u16>().ok()) {
-        return (1..=24).contains(&n).then_some(0x6F + n);
+    if let Some(number) = upper
+        .strip_prefix('F')
+        .and_then(|digits| digits.parse::<u16>().ok())
+    {
+        return (1..=VK_F24 - VK_F1 + 1)
+            .contains(&number)
+            .then_some(VK_F1 - 1 + number);
     }
     KEYS.iter()
         .find(|(known, _)| known.eq_ignore_ascii_case(name))
@@ -132,8 +162,8 @@ fn key_code(name: &str) -> Option<u16> {
 
 fn key_name(code: u16) -> String {
     match code {
-        0x30..=0x39 | 0x41..=0x5A => char::from(code as u8).to_string(),
-        0x70..=0x87 => format!("F{}", code - 0x6F),
+        VK_0..=VK_9 | VK_A..=VK_Z => char::from(code as u8).to_string(),
+        VK_F1..=VK_F24 => format!("F{}", code - VK_F1 + 1),
         _ => KEYS
             .iter()
             .find(|(_, known)| *known == code)
@@ -153,10 +183,10 @@ impl Default for Setting {
 }
 
 impl fmt::Display for Setting {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            Some(combo) => combo.fmt(f),
-            None => f.write_str("off"),
+            Some(combo) => combo.fmt(formatter),
+            None => formatter.write_str("off"),
         }
     }
 }
@@ -237,7 +267,7 @@ fn watch(
                 )
                 .map(|keys| (combo, keys));
                 failures = if held.is_some() { 0 } else { failures + 1 };
-                if failures >= 10 && refused != Some(combo) {
+                if failures >= FAILURES_BEFORE_WARNING && refused != Some(combo) {
                     log(format!(
                         "The quit hotkey ({combo}) is in use by another program, so it does not close the game."
                     ));
@@ -291,7 +321,7 @@ mod tests {
             })
         );
         assert_eq!(
-            Combo::parse("Ctrl+Shift+Q").map(|c| c.to_string()),
+            Combo::parse("Ctrl+Shift+Q").map(|character| character.to_string()),
             Some("Ctrl+Shift+Q".into())
         );
     }

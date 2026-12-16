@@ -13,12 +13,14 @@
 //! - [`from_log`]: what a game's log shows after it stopped.
 //! - [`agility`]: the D3D12 Agility SDK files.
 //! - [`agility_package`]: the Agility SDK package and its download.
+//! - [`pe_export`]: a data export read from a Windows program.
 //! - [`signs`]: what a log line shows.
 //! - [`repo_switches`]: the switches a project's docs name.
 
 pub(crate) mod agility;
 pub(crate) mod agility_package;
 pub(crate) mod from_log;
+pub(crate) mod pe_export;
 pub(crate) mod preflight;
 pub(crate) mod repo_switches;
 pub(crate) mod signs;

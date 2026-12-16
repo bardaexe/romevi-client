@@ -49,8 +49,12 @@ use std::path::{Path, PathBuf};
 /// The file, in the package's `bin` folder.
 pub(crate) const FILE: &str = "features.json";
 
-/// The largest file read.
+/// The largest file read, in bytes (1 MiB).
 const MOST: u64 = 1 << 20;
+/// The most decimals a number option is shown with.
+const MAX_DECIMALS: u64 = 6;
+/// The longest option key taken, in characters.
+const KEY_MAX_CHARS: usize = 64;
 
 /// What the package's runtime can do.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -101,7 +105,7 @@ impl Features {
     pub(crate) fn file(&self, package: &Path, named: Option<&String>, fallback: &str) -> PathBuf {
         let relative = named
             .map(String::as_str)
-            .filter(|p| inside(p))
+            .filter(|path| inside(path))
             .unwrap_or(fallback);
         relative
             .split('/')
@@ -122,9 +126,9 @@ fn inside(path: &str) -> bool {
 /// A value that is true, or a non-empty list or text: the file's way of saying yes.
 fn yes(value: Option<&Value>) -> bool {
     match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0),
-        Some(Value::String(s)) => matches!(s.trim(), "1" | "true" | "on" | "yes"),
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|number| number != 0.0),
+        Some(Value::String(text)) => matches!(text.trim(), "1" | "true" | "on" | "yes"),
         _ => false,
     }
 }
@@ -135,12 +139,12 @@ fn values(value: Option<&Value>) -> Vec<String> {
         Some(Value::Array(items)) => items
             .iter()
             .filter_map(|item| match item {
-                Value::String(s) => Some(s.trim().to_owned()),
-                Value::Number(n) => Some(n.to_string()),
-                Value::Bool(b) => Some(if *b { "on" } else { "off" }.to_owned()),
+                Value::String(text) => Some(text.trim().to_owned()),
+                Value::Number(number) => Some(number.to_string()),
+                Value::Bool(flag) => Some(if *flag { "on" } else { "off" }.to_owned()),
                 _ => None,
             })
-            .filter(|s| !s.is_empty())
+            .filter(|text| !text.is_empty())
             .collect(),
         _ => Vec::new(),
     }
@@ -151,16 +155,16 @@ fn text(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|text| !text.is_empty())
         .map(str::to_owned)
 }
 
 /// One option's entry: an object as built, or an older plain list of values.
 fn spec(value: &Value) -> OptionSpec {
-    let listed = |v: Option<&Value>| -> Vec<String> {
-        values(v)
+    let listed = |list: Option<&Value>| -> Vec<String> {
+        values(list)
             .into_iter()
-            .filter(|v| !v.eq_ignore_ascii_case("default"))
+            .filter(|word| !word.eq_ignore_ascii_case("default"))
             .collect()
     };
     let Value::Object(map) = value else {
@@ -169,22 +173,29 @@ fn spec(value: &Value) -> OptionSpec {
             ..OptionSpec::default()
         };
     };
-    let number = map.get("number").and_then(Value::as_object).and_then(|n| {
-        let min = n.get("min")?.as_f64()?;
-        let max = n.get("max")?.as_f64()?;
-        (min.is_finite() && max.is_finite() && min <= max).then(|| NumberSpec {
-            min,
-            max,
-            decimals: n
-                .get("decimals")
-                .and_then(Value::as_u64)
-                .map_or(0, |d| d.min(6) as u32),
-            unit: text(n.get("unit")),
-        })
-    });
+    let number = map
+        .get("number")
+        .and_then(Value::as_object)
+        .and_then(|spec| {
+            let min = spec.get("min")?.as_f64()?;
+            let max = spec.get("max")?.as_f64()?;
+            (min.is_finite() && max.is_finite() && min <= max).then(|| NumberSpec {
+                min,
+                max,
+                decimals: spec
+                    .get("decimals")
+                    .and_then(Value::as_u64)
+                    .map_or(0, |decimals| decimals.min(MAX_DECIMALS) as u32),
+                unit: text(spec.get("unit")),
+            })
+        });
     let words = listed(map.get("values"));
-    let default_is = text(map.get("default_is"))
-        .and_then(|d| words.iter().find(|v| v.eq_ignore_ascii_case(&d)).cloned());
+    let default_is = text(map.get("default_is")).and_then(|named| {
+        words
+            .iter()
+            .find(|word| word.eq_ignore_ascii_case(&named))
+            .cloned()
+    });
     let presets = map
         .get("theme")
         .and_then(Value::as_object)
@@ -218,7 +229,7 @@ pub(crate) fn parse(text_in: &str) -> Option<Features> {
             .collect(),
         _ => BTreeMap::new(),
     };
-    let path = |key: &str| text(raw.get(key)).filter(|p| inside(p));
+    let path = |key: &str| text(raw.get(key)).filter(|relative| inside(relative));
     Some(Features {
         settings_live: yes(raw.get("settings_live")),
         bindings_live: yes(raw.get("bindings_live")),
@@ -237,8 +248,10 @@ pub(crate) fn parse(text_in: &str) -> Option<Features> {
 /// A key `options.ini` may hold: letters, digits and `_`, as `launch.ps1` reads them.
 fn safe_key(key: &str) -> bool {
     !key.is_empty()
-        && key.len() <= 64
-        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && key.len() <= KEY_MAX_CHARS
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 /// The file of a package (the folder holding `bin\launch.ps1`).
@@ -262,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_packages_file_reads_as_built() {
-        let f = parse(
+        let features = parse(
             r#"{ "format": 1, "settings_live": true, "status_file": "preferences/7952987A/settings.status.json",
                  "frame_rate_in_settings": true, "perf_overlay": ["off","simple","advanced"],
                  "bindings_live": true, "menu_keys": false, "prepare_shaders": true,
@@ -279,27 +292,31 @@ mod tests {
         )
         .unwrap();
         assert!(
-            f.settings_live
-                && f.bindings_live
-                && f.prepare_shaders
-                && f.frame_rate_in_settings
-                && f.cache_from_launcher
-                && f.single_player
-                && !f.menu_keys
+            features.settings_live
+                && features.bindings_live
+                && features.prepare_shaders
+                && features.frame_rate_in_settings
+                && features.cache_from_launcher
+                && features.single_player
+                && !features.menu_keys
         );
-        assert_eq!(f.perf_overlay, ["off", "simple", "advanced"]);
+        assert_eq!(features.perf_overlay, ["off", "simple", "advanced"]);
         assert_eq!(
-            f.prepare_shaders_script.as_deref(),
+            features.prepare_shaders_script.as_deref(),
             Some("bin/prepare-shaders.ps1")
         );
         // A path out of the package is not taken.
-        assert_eq!(f.runtimes, None);
+        assert_eq!(features.runtimes, None);
         assert_eq!(
-            f.file(Path::new("pkg"), f.runtimes.as_ref(), "bin/runtimes.json"),
+            features.file(
+                Path::new("pkg"),
+                features.runtimes.as_ref(),
+                "bin/runtimes.json"
+            ),
             Path::new("pkg").join("bin").join("runtimes.json")
         );
         assert_eq!(
-            f.options.keys().collect::<Vec<_>>(),
+            features.options.keys().collect::<Vec<_>>(),
             [
                 "game_language",
                 "mip_bias",
@@ -308,25 +325,25 @@ mod tests {
                 "vsync"
             ]
         );
-        assert_eq!(f.options["vsync"].values, ["off", "on"]);
-        assert_eq!(f.options["vsync"].default_is.as_deref(), Some("off"));
-        assert_eq!(f.options["game_language"].values, ["auto", "en-US"]);
-        let mip = &f.options["mip_bias"];
+        assert_eq!(features.options["vsync"].values, ["off", "on"]);
+        assert_eq!(features.options["vsync"].default_is.as_deref(), Some("off"));
+        assert_eq!(features.options["game_language"].values, ["auto", "en-US"]);
+        let mip = &features.options["mip_bias"];
         assert_eq!(mip.values, ["auto", "auto-soft", "off"]);
-        let n = mip.number.as_ref().unwrap();
-        assert_eq!((n.min, n.max, n.decimals), (-4.0, 4.0, 2));
-        let budget = f.options["stream_budget"].number.as_ref().unwrap();
+        let number = mip.number.as_ref().unwrap();
+        assert_eq!((number.min, number.max, number.decimals), (-4.0, 4.0, 2));
+        let budget = features.options["stream_budget"].number.as_ref().unwrap();
         assert_eq!((budget.decimals, budget.unit.as_deref()), (0, Some("MB")));
-        assert!(f.options["stream_budget"].values.is_empty());
-        assert_eq!(f.options["overlay_theme"].presets, ["ember", "zinc"]);
+        assert!(features.options["stream_budget"].values.is_empty());
+        assert_eq!(features.options["overlay_theme"].presets, ["ember", "zinc"]);
     }
 
     #[test]
     fn the_older_list_form_reads_too() {
-        let f = parse(r#"{ "options": { "resolution": ["auto","3840x2160"], "rendering_threads": [5, 6], "mip_bias": [] } }"#).unwrap();
-        assert_eq!(f.options["resolution"].values, ["auto", "3840x2160"]);
-        assert_eq!(f.options["rendering_threads"].values, ["5", "6"]);
-        assert!(f.options["mip_bias"].values.is_empty());
+        let features = parse(r#"{ "options": { "resolution": ["auto","3840x2160"], "rendering_threads": [5, 6], "mip_bias": [] } }"#).unwrap();
+        assert_eq!(features.options["resolution"].values, ["auto", "3840x2160"]);
+        assert_eq!(features.options["rendering_threads"].values, ["5", "6"]);
+        assert!(features.options["mip_bias"].values.is_empty());
     }
 
     #[test]
@@ -346,9 +363,9 @@ mod tests {
             "{\r\n\"settings_live\": 1, \"options\": [\"vsync\", \"a=b\"]}",
         )
         .unwrap();
-        let f = read(&dir).unwrap();
-        assert!(f.settings_live);
-        assert_eq!(f.options.keys().collect::<Vec<_>>(), ["vsync"]);
+        let features = read(&dir).unwrap();
+        assert!(features.settings_live);
+        assert_eq!(features.options.keys().collect::<Vec<_>>(), ["vsync"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

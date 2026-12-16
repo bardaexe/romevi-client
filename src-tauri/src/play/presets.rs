@@ -19,7 +19,10 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+/// The largest preset file read, in bytes (128 KiB).
 const MAX_PRESET_BYTES: usize = 128 * 1024;
+/// The most launch scripts of the project's own offered.
+const MAX_REPO_SCRIPTS: usize = 32;
 
 /// What Play offers before it starts, the first time: the project's own
 /// launch scripts and the presets saved for it. `recommended` is preselected.
@@ -175,7 +178,7 @@ fn scripts(folder: &Path, project_name: &str) -> Vec<LaunchPreset> {
     });
     files
         .iter()
-        .take(32)
+        .take(MAX_REPO_SCRIPTS)
         .filter_map(|path| {
             let mut preset = import_file(path).ok()?;
             preset.repo_script = Some(preset.name.clone());

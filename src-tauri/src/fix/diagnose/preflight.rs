@@ -23,6 +23,12 @@ use crate::fix::diagnose::FIX_QUARANTINE;
 use crate::fix::diagnose::FIX_REPO_SWITCH;
 use crate::fix::diagnose::FIX_TOOLS;
 use std::path::Path;
+
+/// Bytes the install drive needs free (6 GB); less is the "nearly full" finding.
+pub(crate) const MIN_FREE_BYTES: u64 = 6 * 1024 * 1024 * 1024;
+/// Characters of a project doc's line kept as a finding's title.
+const DOC_TITLE_CHARS: usize = 120;
+
 /// Whether a small file can be written, read back and removed in `dir`.
 pub(crate) fn writable(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
@@ -149,10 +155,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
                 advice: None,
             });
         }
-        if check
-            .free_bytes
-            .is_some_and(|free| free < 6 * 1024 * 1024 * 1024)
-        {
+        if check.free_bytes.is_some_and(|free| free < MIN_FREE_BYTES) {
             found.push(Finding {
                 title: "The install drive is nearly full.".to_string(),
                 detail: "Fix and verify removes the shader caches of other projects and checks the free space again.".to_string(),
@@ -186,7 +189,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
                 .map(|(name, value)| format!("{name}={value}"))
                 .collect::<Vec<_>>()
                 .join(" ");
-            let title: String = text.chars().take(120).collect();
+            let title: String = text.chars().take(DOC_TITLE_CHARS).collect();
             found.push(Finding {
                 title,
                 detail: format!(
@@ -220,8 +223,8 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
                 check.switches,
             ) {
                 let name = entry.switch_name();
-                let named = found.iter().any(|f| {
-                    f.data.as_deref().is_some_and(|data| {
+                let named = found.iter().any(|have| {
+                    have.data.as_deref().is_some_and(|data| {
                         data.lines()
                             .any(|line| line.split('=').next() == Some(name))
                     })
@@ -322,7 +325,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
             continue;
         }
         let duplicate = found.iter().any(|have| match (have.fix, finding.fix) {
-            (Some(a), Some(b)) => a == b,
+            (Some(have_fix), Some(new_fix)) => have_fix == new_fix,
             _ => have.title == finding.title,
         });
         if !duplicate {

@@ -25,11 +25,23 @@ use std::time::{Duration, Instant};
 use crate::core::notify::Ctx;
 
 pub(crate) const URL: &str = "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip";
+/// The release's file size, in bytes.
 const ZIP_SIZE: u64 = 276_016_170;
+/// The release file's SHA-256.
 const ZIP_SHA256: &str = "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b";
+/// Who must have signed the files.
 #[cfg(windows)]
 const SIGNER: &str = "NVIDIA Corporation";
+/// The file written beside the files once they were checked.
 const MARKER: &str = "verified.txt";
+/// The read buffer for hashing and downloading, in bytes (1 MiB).
+const BUFFER_BYTES: usize = 1 << 20;
+/// The longest the download may take, in seconds.
+const DOWNLOAD_SECS: u64 = 3600;
+/// The least time between two progress lines, in milliseconds.
+const PROGRESS_EVERY_MS: u64 = 400;
+/// Bytes shifted off for megabytes (2^20 bytes each).
+const MB_SHIFT: u32 = 20;
 
 /// Always: the interposer and its common plugin.
 const BASE: [&str; 2] = ["sl.interposer.dll", "sl.common.dll"];
@@ -119,7 +131,7 @@ fn read_record(dir: &Path) -> HashMap<String, (u64, String)> {
 fn file_sha256(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let mut context = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0u8; 1 << 20];
+    let mut buffer = vec![0u8; BUFFER_BYTES];
     loop {
         let read = file.read(&mut buffer)?;
         if read == 0 {
@@ -131,7 +143,7 @@ fn file_sha256(path: &Path) -> io::Result<String> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Checks each of `files` in `dir` (presence and NVIDIA's signature), and records them as checked.
@@ -306,7 +318,7 @@ fn download_and_check(
     let zip_path = work.join("streamline-sdk.zip");
     let response = ureq::get(URL)
         .set("User-Agent", "ROMEVI")
-        .timeout(Duration::from_secs(3600))
+        .timeout(Duration::from_secs(DOWNLOAD_SECS))
         .call()
         .map_err(|error| match error {
             ureq::Error::Status(code, _) => msg!("GitHub answered {code}: nothing was downloaded."),
@@ -316,7 +328,7 @@ fn download_and_check(
     let mut out = File::create(&zip_path)
         .map_err(|error| msg!("Could not write the download: {error}. Nothing was kept."))?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0u8; 1 << 20];
+    let mut buffer = vec![0u8; BUFFER_BYTES];
     let mut got: u64 = 0;
     let mut shown = Instant::now();
     loop {
@@ -335,10 +347,10 @@ fn download_and_check(
         digest.update(&buffer[..read]);
         out.write_all(&buffer[..read])
             .map_err(|error| msg!("Could not write the download: {error}. Nothing was kept."))?;
-        if shown.elapsed() > Duration::from_millis(400) {
+        if shown.elapsed() > Duration::from_millis(PROGRESS_EVERY_MS) {
             shown = Instant::now();
             progress(got);
-            let (done, total) = (got >> 20, ZIP_SIZE >> 20);
+            let (done, total) = (got >> MB_SHIFT, ZIP_SIZE >> MB_SHIFT);
             say(msg!(
                 "Downloading NVIDIA's Streamline SDK: {done} of {total} MB"
             ));

@@ -20,6 +20,42 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// Seconds to wait for an installer that refused to start to show its window anyway.
+const INSTALLER_START_SECS: u64 = 5;
+/// Seconds to wait for the player to finish Apple's Command Line Tools installer.
+const APPLE_INSTALLER_SECS: u64 = 900;
+/// Seconds to wait for the Visual Studio Installer's own window to finish adding the tools.
+const VS_INSTALLER_SECS: u64 = 600;
+
+// The Visual Studio Installer's exit codes, from Microsoft's table
+// (learn.microsoft.com/visualstudio/install/use-command-line-parameters-to-install-visual-studio,
+// "Error codes").
+/// Done; a restart of Windows is needed to finish.
+const VS_DONE_RESTART_NEEDED: i32 = 3010;
+/// Operation was blocked: the computer does not meet the requirements.
+const VS_BLOCKED: i32 = 5007;
+/// The Visual Studio Installer is already running.
+const VS_INSTALLER_OPEN: i32 = 1001;
+/// Visual Studio processes are running.
+const VS_RUNNING: i32 = 1003;
+/// Visual Studio processes are running (another code for it).
+const VS_RUNNING_TOO: i32 = 8006;
+/// Another installation is running.
+const ANOTHER_INSTALL_RUNNING: i32 = 1618;
+/// Windows' elevation was required and not given.
+const ELEVATION_REQUIRED: i32 = 740;
+/// The player cancelled.
+const USER_CANCELLED: i32 = 1602;
+/// The operation was cancelled.
+const OPERATION_CANCELLED: i32 = 5004;
+/// The process was ended by Ctrl+C (`0xC000013A`).
+const ENDED_BY_CTRL_C: i32 = -1073741510;
+/// This version of Windows is not supported.
+const WINDOWS_NOT_SUPPORTED: i32 = 8010;
+/// Microsoft's servers could not be reached (`0xC0005291`).
+const NO_NETWORK: i32 = -1073720687;
+
 /// Installs the missing build tools with the system's own installer and looks again.
 pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
     let mut have = crate::build::tools::detect();
@@ -78,15 +114,15 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
             }
             continue;
         }
-        let mut c = Command::new(step.program);
-        c.args(&step.args);
-        if let Err(error) = run(job, ctx, &mut c) {
+        let mut command = Command::new(step.program);
+        command.args(&step.args);
+        if let Err(error) = run(job, ctx, &mut command) {
             // `xcode-select --install` refuses when it thinks the tools are there (a
             // Command Line Tools folder left by an old or moved Xcode): no window opens.
             if !step.opens_installer {
                 return Err(format!("{what}: {error}"));
             }
-            if !crate::build::tools::wait_until_installed(what, 5) {
+            if !crate::build::tools::wait_until_installed(what, INSTALLER_START_SECS) {
                 return Err(format!(
                     "{what}: the installer did not start ({error}). In Terminal run `sudo xcode-select --reset`, then `xcode-select --install`, finish Apple's installer and press Install again."
                 ));
@@ -101,7 +137,7 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
                 ctx,
                 msg_str!("Waiting for the Command Line Tools installer"),
             );
-            if !crate::build::tools::wait_until_installed(what, 900) {
+            if !crate::build::tools::wait_until_installed(what, APPLE_INSTALLER_SECS) {
                 return Err(msg!(
                     "the {what} installer was not finished (its window may still be open). Run Install missing tools again when it is."
                 ));
@@ -149,10 +185,9 @@ pub(crate) fn add_build_tools_parts(
         installer.display()
     ));
     match crate::platform::run_setup(installer, arguments) {
-        // 3010: done, a restart of Windows is needed to finish.
-        Ok(0 | 3010) => {
+        Ok(0 | VS_DONE_RESTART_NEEDED) => {
             // The installer can hand the work to its own window and return first.
-            if !crate::build::tools::wait_until_installed(what, 600) {
+            if !crate::build::tools::wait_until_installed(what, VS_INSTALLER_SECS) {
                 job.lock().unwrap().state.log.push(
                     "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
                 );
@@ -180,25 +215,25 @@ pub(crate) fn add_build_tools_parts(
 /// requirements" (#342).
 pub(crate) fn vs_installer_failure(code: i32) -> String {
     let reason = match code {
-        5007 => msg_str!(
+        VS_BLOCKED => msg_str!(
             "it refused the change because this PC does not meet one of its requirements (a restart Windows is still waiting for can cause this). Restart Windows, then press Fix and verify again. If it refuses again, open the Visual Studio Installer and press Modify on your Visual Studio: it shows what is missing."
         ),
-        1001 => msg_str!(
+        VS_INSTALLER_OPEN => msg_str!(
             "the Visual Studio Installer is already open. Close it, then press Fix and verify again."
         ),
-        1003 | 8006 => msg_str!(
+        VS_RUNNING | VS_RUNNING_TOO => msg_str!(
             "Visual Studio is open. Close it, then press Fix and verify again."
         ),
-        1618 => msg_str!(
+        ANOTHER_INSTALL_RUNNING => msg_str!(
             "another installation is running. Let it finish (or restart Windows), then press Fix and verify again."
         ),
-        740 | 1602 | 5004 | -1073741510 => msg_str!(
+        ELEVATION_REQUIRED | USER_CANCELLED | OPERATION_CANCELLED | ENDED_BY_CTRL_C => msg_str!(
             "the change was cancelled, or Windows' permission prompt was declined. Press Fix and verify again and choose Yes when Windows asks."
         ),
-        8010 => msg_str!(
+        WINDOWS_NOT_SUPPORTED => msg_str!(
             "this version of Windows is not supported by that Visual Studio. Update Windows, then press Fix and verify again."
         ),
-        -1073720687 => msg_str!(
+        NO_NETWORK => msg_str!(
             "it could not reach Microsoft's servers. Check the internet connection, then press Fix and verify again."
         ),
         _ => msg_str!(
@@ -240,9 +275,9 @@ pub(crate) fn install_with_winget(
             Failed => None,
         }
     };
-    let mut c = Command::new("winget");
-    c.args(args);
-    let error = match run(job, ctx, &mut c) {
+    let mut command = Command::new("winget");
+    command.args(args);
+    let error = match run(job, ctx, &mut command) {
         Ok(()) => return Ok(()),
         Err(error) => error,
     };
@@ -329,35 +364,35 @@ pub(crate) fn fix_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<String, Stri
 pub(crate) fn fix_build(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &mut Launch,
+    project: &Project,
+    launch: &mut Launch,
 ) -> Result<String, String> {
-    if project_exe(p).is_ok() {
+    if project_exe(project).is_ok() {
         return Ok("The build and its program are still there.".into());
     }
     stage(job, ctx, msg_str!("Rebuilding the missing program"));
-    install(job, ctx, p, project_installed(&p.repo), l)?;
+    install(job, ctx, project, project_installed(&project.repo), launch)?;
     // The build just ran, so a missing program is not "not installed": the file is gone
     // (antivirus often removes a new program) or the build left it elsewhere.
-    let expected = installed_exe(&p.repo);
-    let found = project_exe(p).map_err(|_| {
+    let expected = installed_exe(&project.repo);
+    let found = project_exe(project).map_err(|_| {
         format!(
             "The build finished, but its program is not at {}. Check whether antivirus removed it, then press Fix and verify again.",
             expected.display()
         )
     })?;
     // A release's program is a finished app: started with --version, it would open.
-    if crate::build::release::read(&target_dir(&p.repo)).is_some() {
+    if crate::build::release::read(&target_dir(&project.repo)).is_some() {
         return Ok(format!(
             "Installed again from its release: {}.",
             found.display()
         ));
     }
     let (exe, _) = crate::platform::program_for(&found);
-    let mut c = Command::new(&exe);
-    c.arg("--version");
-    hide_window(&mut c);
-    let answers = c.output().is_ok_and(|out| out.status.success());
+    let mut command = Command::new(&exe);
+    command.arg("--version");
+    hide_window(&mut command);
+    let answers = command.output().is_ok_and(|out| out.status.success());
     if !answers {
         return Err(format!(
             "{} was rebuilt but did not answer --version.",

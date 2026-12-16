@@ -33,6 +33,13 @@ const LEGACY_MARKER: &[u8] = b"LEONIDAMP-PAD-BRIDGE/";
 const LIST: &str = "pad-bridge-folders.txt";
 /// IMAGE_FILE_MACHINE_AMD64: the only programs the bridge can load into.
 const X64: u16 = 0x8664;
+/// The bytes of a program read for its header.
+const HEADER_READ_BYTES: usize = 4096;
+// Offsets in a PE file, from Microsoft's PE/COFF specification.
+/// Where the DOS header keeps the PE signature's offset (`e_lfanew`).
+const PE_SIGNATURE_POINTER: usize = 0x3C;
+/// The PE signature's length (`PE\0\0`); the COFF header's machine field follows it.
+const PE_SIGNATURE_BYTES: usize = 4;
 
 static ON: AtomicBool = AtomicBool::new(false);
 
@@ -49,13 +56,13 @@ pub fn available() -> bool {
 fn ours(bytes: &[u8]) -> bool {
     [MARKER, LEGACY_MARKER]
         .iter()
-        .any(|marker| bytes.windows(marker.len()).any(|w| w == *marker))
+        .any(|marker| bytes.windows(marker.len()).any(|window| window == *marker))
 }
 
 /// The machine a Windows program is built for (its PE header), `None` if it is not one.
 fn machine(program: &Path) -> Option<u16> {
     use std::io::Read;
-    let mut head = [0u8; 4096];
+    let mut head = [0u8; HEADER_READ_BYTES];
     let mut file = std::fs::File::open(program).ok()?;
     let len = file.read(&mut head).ok()?;
     machine_of(&head[..len])
@@ -65,12 +72,19 @@ fn machine_of(head: &[u8]) -> Option<u16> {
     if head.get(..2)? != b"MZ" {
         return None;
     }
-    let pe = u32::from_le_bytes(head.get(0x3C..0x40)?.try_into().ok()?) as usize;
-    if head.get(pe..pe + 4)? != b"PE\0\0" {
+    let signature = u32::from_le_bytes(
+        head.get(PE_SIGNATURE_POINTER..PE_SIGNATURE_POINTER + std::mem::size_of::<u32>())?
+            .try_into()
+            .ok()?,
+    ) as usize;
+    if head.get(signature..signature + PE_SIGNATURE_BYTES)? != b"PE\0\0" {
         return None;
     }
+    let machine = signature + PE_SIGNATURE_BYTES;
     Some(u16::from_le_bytes(
-        head.get(pe + 4..pe + 6)?.try_into().ok()?,
+        head.get(machine..machine + std::mem::size_of::<u16>())?
+            .try_into()
+            .ok()?,
     ))
 }
 

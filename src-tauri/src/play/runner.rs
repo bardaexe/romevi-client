@@ -81,7 +81,7 @@ fn home() -> Option<PathBuf> {
 /// CrossOver's `wine`, from /Applications or ~/Applications.
 pub(crate) fn crossover_wine() -> Option<PathBuf> {
     let mut apps = vec![PathBuf::from("/Applications")];
-    apps.extend(home().map(|h| h.join("Applications")));
+    apps.extend(home().map(|home_dir| home_dir.join("Applications")));
     apps.into_iter()
         .map(|dir| dir.join("CrossOver.app").join(CROSSOVER_WINE))
         .find(|wine| wine.is_file())
@@ -89,7 +89,7 @@ pub(crate) fn crossover_wine() -> Option<PathBuf> {
 
 /// Where CrossOver keeps its bottles.
 fn bottles_dir() -> Option<PathBuf> {
-    home().map(|h| h.join("Library/Application Support/CrossOver/Bottles"))
+    home().map(|home_dir| home_dir.join("Library/Application Support/CrossOver/Bottles"))
 }
 
 /// The names of the CrossOver bottles on this Mac, sorted.
@@ -150,11 +150,15 @@ static FOUND: Mutex<Option<(std::time::Instant, Vec<crate::play::proton::Install
 
 impl Places {
     pub(crate) fn here() -> Self {
+        /// How long a search for Proton installs is reused, in seconds.
+        const PROTONS_FRESH_SECS: u64 = 5;
         let home = home();
         let protons = {
             let mut found = FOUND.lock().unwrap();
             match found.as_ref() {
-                Some((at, protons)) if at.elapsed() < std::time::Duration::from_secs(5) => {
+                Some((at, protons))
+                    if at.elapsed() < std::time::Duration::from_secs(PROTONS_FRESH_SECS) =>
+                {
                     protons.clone()
                 }
                 _ => {
@@ -372,14 +376,14 @@ impl Runner {
         }
     }
 
-    /// `c` started through this runner: its program, its arguments and the `VICTORY_*`
+    /// `command` started through this runner: its program, its arguments and the `VICTORY_*`
     /// folders it is given, as the Windows program sees them, and its working folder.
-    pub(crate) fn wrap(&self, c: &Command) -> Command {
-        let mut out = self.start(Path::new(c.get_program()));
-        for arg in c.get_args() {
+    pub(crate) fn wrap(&self, command: &Command) -> Command {
+        let mut out = self.start(Path::new(command.get_program()));
+        for arg in command.get_args() {
             out.arg(translate_arg(&arg.to_string_lossy()));
         }
-        for (name, value) in c.get_envs() {
+        for (name, value) in command.get_envs() {
             match value {
                 Some(value) => {
                     let text = value.to_string_lossy();
@@ -396,7 +400,7 @@ impl Runner {
                 }
             }
         }
-        if let Some(dir) = c.get_current_dir() {
+        if let Some(dir) = command.get_current_dir() {
             out.current_dir(dir);
         }
         out
@@ -524,11 +528,11 @@ pub(crate) fn for_program(program: &Path) -> Option<Runner> {
     (crate::platform::binary_kind(program) == crate::platform::Binary::Windows).then_some(runner)
 }
 
-/// Rewrites `c` to start through the runner when its program needs one; the runner when it did.
-pub(crate) fn adapt(c: &mut Command) -> Option<Runner> {
-    let runner = for_program(Path::new(c.get_program()))?;
+/// Rewrites `command` to start through the runner when its program needs one; the runner when it did.
+pub(crate) fn adapt(command: &mut Command) -> Option<Runner> {
+    let runner = for_program(Path::new(command.get_program()))?;
     runner.prepare();
-    *c = runner.wrap(c);
+    *command = runner.wrap(command);
     Some(runner)
 }
 
@@ -569,13 +573,14 @@ mod tests {
             wine: PathBuf::from("/Applications/CrossOver.app/w"),
             bottle: "Games".into(),
         };
-        let mut c = Command::new("/Users/me/build/victory.exe");
-        c.args(["run", "/Users/me/Game/game.exe", "--execute"]);
-        c.env("VICTORY_DATA_DIR", "/Users/me/data")
+        let mut command = Command::new("/Users/me/build/victory.exe");
+        command.args(["run", "/Users/me/Game/game.exe", "--execute"]);
+        command
+            .env("VICTORY_DATA_DIR", "/Users/me/data")
             .env("VICTORY_DLSS", "1")
             .env("PATH", "/usr/bin");
-        c.current_dir("/Users/me/build");
-        let out = runner.wrap(&c);
+        command.current_dir("/Users/me/build");
+        let out = runner.wrap(&command);
         assert_eq!(out.get_program(), "/Applications/CrossOver.app/w");
         let args: Vec<_> = out
             .get_args()
@@ -595,9 +600,9 @@ mod tests {
         );
         let env = |name: &str| {
             out.get_envs()
-                .find(|(k, _)| *k == name)
-                .and_then(|(_, v)| v)
-                .map(|v| v.to_string_lossy().into_owned())
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
         };
         assert_eq!(
             env("VICTORY_DATA_DIR").as_deref(),
@@ -617,17 +622,17 @@ mod tests {
         assert_eq!(args, ["/b/victory.exe"]);
         assert!(out
             .get_envs()
-            .any(|(k, v)| k == "WINEPREFIX" && v == Some("/Users/me/gptk".as_ref())));
+            .any(|(key, value)| key == "WINEPREFIX" && value == Some("/Users/me/gptk".as_ref())));
     }
 
     #[test]
     fn a_removed_switch_stays_removed() {
-        let mut c = Command::new("/b/victory.exe");
-        c.env_remove("VICTORY_DLSS");
-        let out = wine().wrap(&c);
+        let mut command = Command::new("/b/victory.exe");
+        command.env_remove("VICTORY_DLSS");
+        let out = wine().wrap(&command);
         assert!(out
             .get_envs()
-            .any(|(k, v)| k == "VICTORY_DLSS" && v.is_none()));
+            .any(|(key, value)| key == "VICTORY_DLSS" && value.is_none()));
     }
 
     #[test]
@@ -712,17 +717,19 @@ mod tests {
 
     #[test]
     fn a_proton_run_is_proton_run_with_its_folders() {
-        let mut c = Command::new("/home/me/vil/target/x86_64-pc-windows-gnu/release/victory.exe");
-        c.args([
+        let mut command =
+            Command::new("/home/me/vil/target/x86_64-pc-windows-gnu/release/victory.exe");
+        command.args([
             "run",
             "/home/me/Game/game_scarlett_master.exe",
             "--execute",
             "--console",
             "series-s",
         ]);
-        c.env("VICTORY_CACHE_DIR", "/home/me/vil/cache")
+        command
+            .env("VICTORY_CACHE_DIR", "/home/me/vil/cache")
             .env("WINEDEBUG", "-all");
-        let out = proton().wrap(&c);
+        let out = proton().wrap(&command);
         assert_eq!(
             Path::new(out.get_program()),
             Path::new("/home/me/.steam/root/compatibilitytools.d/GE-Proton11-14/proton")
@@ -745,9 +752,9 @@ mod tests {
         );
         let env = |name: &str| {
             out.get_envs()
-                .find(|(k, _)| *k == name)
-                .and_then(|(_, v)| v)
-                .map(|v| v.to_string_lossy().into_owned())
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
         };
         assert_eq!(
             env("STEAM_COMPAT_DATA_PATH").as_deref(),
@@ -789,8 +796,8 @@ mod tests {
             root.join("GE/files/bin/wineserver")
         );
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["-k"]);
-        assert!(command.get_envs().any(|(k, v)| k == "WINEPREFIX"
-            && v.map(Path::new) == Some(root.join("compat/pfx").as_path())));
+        assert!(command.get_envs().any(|(key, value)| key == "WINEPREFIX"
+            && value.map(Path::new) == Some(root.join("compat/pfx").as_path())));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

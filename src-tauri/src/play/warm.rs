@@ -29,8 +29,18 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+/// The longest wait to reach the prebuilt replacements' host, in seconds.
+const PREBUILT_CONNECT_SECS: u64 = 30;
+/// The longest wait for each read of the download, in seconds.
+const PREBUILT_READ_SECS: u64 = 120;
+/// The largest prebuilt replacements download taken, in bytes (4 GiB).
+const PREBUILT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The longest translator fingerprint taken, in hex digits.
+const FINGERPRINT_MAX_CHARS: usize = 64;
+
 /// The prebuilt shader replacements.
-pub(crate) const PREBUILT_HTTP: crate::net::http::Http = crate::net::http::Http::split(30, 120);
+pub(crate) const PREBUILT_HTTP: crate::net::http::Http =
+    crate::net::http::Http::split(PREBUILT_CONNECT_SECS, PREBUILT_READ_SECS);
 /// The game files `victory translate --cache` reads shaders from (those that exist are passed).
 pub(crate) const WARM_FILES: &[&str] = &[
     "shaders.rpf",
@@ -71,11 +81,11 @@ pub(crate) fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
 pub(crate) fn ensure_replacements(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     profile: &crate::play::profile::Profile,
     exe: &Path,
 ) -> Result<PathBuf, NoReplacements> {
-    let others = replacement_places(&p.repo, profile);
+    let others = replacement_places(&project.repo, profile);
     let found = profile.replacements_for(exe, &others);
     if let Some(found) = found
         .as_ref()
@@ -105,7 +115,7 @@ pub(crate) fn ensure_replacements(
         "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by ROME VI), checked against its SHA-256.",
         prebuilt.asset, prebuilt.tag
     ));
-    let downloads = target_dir(&p.repo).join("download");
+    let downloads = target_dir(&project.repo).join("download");
     std::fs::create_dir_all(&downloads)
         .map_err(|error| NoReplacements::Download(error.to_string()))?;
     let file = downloads.join(prebuilt.asset);
@@ -117,7 +127,7 @@ pub(crate) fn ensure_replacements(
             response,
             prebuilt.asset,
             None,
-            4 * 1024 * 1024 * 1024,
+            PREBUILT_MAX_BYTES,
             &file,
             &|line| {
                 job.lock().unwrap().state.log.push(line);
@@ -176,11 +186,11 @@ impl NoReplacements {
 /// (or tag) it was built from.
 pub(crate) fn installed_version(repo: &str) -> Option<String> {
     crate::build::release::read(&target_dir(repo))
-        .filter(|r| r.kind != crate::build::release::Kind::Repo)
-        .map(|r| r.tag)
+        .filter(|release| release.kind != crate::build::release::Kind::Repo)
+        .map(|release| release.tag)
         .or_else(|| std::fs::read_to_string(built_file(repo)).ok())
-        .map(|v| v.trim().to_owned())
-        .filter(|v| !v.is_empty())
+        .map(|version| version.trim().to_owned())
+        .filter(|version| !version.is_empty())
 }
 
 /// Where a launch profile's compiled replacement shaders may be besides the program's own
@@ -213,7 +223,7 @@ pub(crate) fn replacement_places(
 pub(crate) fn profile_command(
     job: &Arc<Mutex<Job>>,
     profile: &crate::play::profile::Profile,
-    l: &Launch,
+    launch: &Launch,
     exe: &Path,
     replacements: &[PathBuf],
     cache: &Path,
@@ -250,13 +260,13 @@ pub(crate) fn profile_command(
     ));
     profile.command(
         exe,
-        &l.game_dir.join(EXE_NAME),
-        l.series_s,
-        l.vram_gb,
-        l.graphics.runtime,
+        &launch.game_dir.join(EXE_NAME),
+        launch.series_s,
+        launch.vram_gb,
+        launch.graphics.runtime,
         &folders,
-        &l.extra,
-        &l.args,
+        &launch.extra,
+        &launch.args,
     )
 }
 
@@ -264,8 +274,13 @@ pub(crate) fn profile_command(
 /// asks the system to run the program about to start on the fast one, when the player has
 /// not chosen for it (platform's `prefer_high_performance_gpu`; #381: started on Intel's
 /// graphics, the game failed). Only a program the launcher installed, in its target folder.
-pub(crate) fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
-    if l.hardware.gpus.len() < 2 || !exe.starts_with(target_dir(&p.repo)) {
+pub(crate) fn prefer_main_gpu(
+    job: &Arc<Mutex<Job>>,
+    project: &Project,
+    launch: &Launch,
+    exe: &Path,
+) {
+    if launch.hardware.gpus.len() < 2 || !exe.starts_with(target_dir(&project.repo)) {
         return;
     }
     let line = match crate::platform::prefer_high_performance_gpu(exe) {
@@ -287,11 +302,11 @@ pub(crate) fn warm_up_failed_line(reason: &str) -> String {
 pub(crate) fn warm(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
 ) -> Result<(), String> {
-    place_build_outputs(job, p);
-    if let Some(profile) = project_exe(p)
+    place_build_outputs(job, project);
+    if let Some(profile) = project_exe(project)
         .ok()
         .and_then(|exe| crate::play::profile::for_program(&exe))
     {
@@ -300,27 +315,27 @@ pub(crate) fn warm(
             profile.id
         ));
     }
-    let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
+    let (exe, _) = crate::platform::program_for(&runnable(project_exe(project)?)?);
     let files: Vec<PathBuf> = WARM_FILES
         .iter()
-        .map(|f| l.game_dir.join(f))
-        .filter(|f| f.is_file())
+        .map(|name| launch.game_dir.join(name))
+        .filter(|path| path.is_file())
         .collect();
     if files.is_empty() {
         return Err("the game files were not found: choose their folder in Settings".into());
     }
-    let commands = warm_commands(job, l, &exe, &files)?;
+    let commands = warm_commands(job, launch, &exe, &files)?;
     stage(
         job,
         ctx,
-        if l.pipelines {
+        if launch.pipelines {
             msg_str!("Warming up shaders and pipelines (this can take hours)")
         } else {
             msg_str!("Warming up shaders (the first time takes minutes)")
         },
     );
     for mut command in commands {
-        victory_env(&mut command, p, l);
+        victory_env(&mut command, project, launch);
         if command.get_args().next().is_some_and(|arg| arg == "warm") {
             prepare_pipeline_cache(&command)?;
         }
@@ -331,10 +346,10 @@ pub(crate) fn warm(
         });
         shader_prep_took(job, began);
         let stopped = {
-            let mut j = job.lock().unwrap();
-            j.process.stoppable = false;
-            j.process.pid = None;
-            j.process.stopped
+            let mut locked_job = job.lock().unwrap();
+            locked_job.process.stoppable = false;
+            locked_job.process.pid = None;
+            locked_job.process.stopped
         };
         if stopped {
             return Err("stopped".into());
@@ -349,7 +364,7 @@ pub(crate) fn warm(
 /// `warm --used`).
 fn warm_commands(
     job: &Arc<Mutex<Job>>,
-    l: &Launch,
+    launch: &Launch,
     exe: &Path,
     files: &[PathBuf],
 ) -> Result<Vec<Command>, String> {
@@ -362,7 +377,7 @@ fn warm_commands(
     let mut shaders = Command::new(exe);
     if let Some(help) = translate_cache {
         shaders.args(["translate", "--cache"]);
-        if l.pipelines && supports_flag(help, "--pipelines") {
+        if launch.pipelines && supports_flag(help, "--pipelines") {
             shaders.arg("--pipelines");
         }
     } else if victory_help(exe, "shaders").is_some() {
@@ -374,7 +389,7 @@ fn warm_commands(
     }
     shaders.args(files);
     commands.push(shaders);
-    if l.pipelines && !translate_cache.is_some_and(|help| supports_flag(help, "--pipelines")) {
+    if launch.pipelines && !translate_cache.is_some_and(|help| supports_flag(help, "--pipelines")) {
         if victory_help(exe, "warm").is_some_and(|help| supports_flag(&help, "--used")) {
             let mut pipelines = Command::new(exe);
             pipelines.args(["warm", "--used"]);
@@ -406,13 +421,13 @@ pub(crate) const PIPELINES_WARMED_MARK: &str = "warmed.txt";
 pub(crate) fn prepare_ahead(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     exe: &Path,
 ) -> Result<(), String> {
-    let cache = run_cache(&p.repo, &l.game_dir);
-    translate_ahead(job, ctx, p, l, exe, &cache)?;
-    warm_pipelines_ahead(job, ctx, p, l, exe, &cache)?;
+    let cache = run_cache(&project.repo, &launch.game_dir);
+    translate_ahead(job, ctx, project, launch, exe, &cache)?;
+    warm_pipelines_ahead(job, ctx, project, launch, exe, &cache)?;
     Ok(())
 }
 
@@ -420,17 +435,17 @@ pub(crate) fn prepare_ahead(
 fn translate_ahead(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     exe: &Path,
     cache: &Path,
 ) -> Result<(), String> {
-    let rpf = l.game_dir.join("shaders.rpf");
+    let rpf = launch.game_dir.join("shaders.rpf");
     // The player's own warm-up (Settings) translated them already for this Play.
-    if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
+    if !launch.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
         let mut command = Command::new(exe);
         command.arg("shaders").arg(&rpf);
-        victory_env(&mut command, p, l);
+        victory_env(&mut command, project, launch);
         let stamp = shader_stamp(exe, &command);
         let mark = cache.join(SHADERS_AHEAD_MARK);
         let have = std::fs::read_to_string(&mark).unwrap_or_default();
@@ -463,8 +478,8 @@ fn translate_ahead(
 fn warm_pipelines_ahead(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     exe: &Path,
     cache: &Path,
 ) -> Result<(), String> {
@@ -481,7 +496,7 @@ fn warm_pipelines_ahead(
         );
         let mut command = Command::new(exe);
         command.arg("warm");
-        victory_env(&mut command, p, l);
+        victory_env(&mut command, project, launch);
         prepare_pipeline_cache(&command)?;
         let began = std::time::Instant::now();
         let ran = run_stoppable(job, ctx, &mut command);
@@ -513,7 +528,8 @@ pub(crate) fn shader_stamp(exe: &Path, command: &Command) -> Option<String> {
     let translator = victory_output(exe, &["shader-fingerprint"])
         .map(|out| out.trim().to_owned())
         .filter(|id| {
-            (1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            (1..=FINGERPRINT_MAX_CHARS).contains(&id.len())
+                && id.bytes().all(|byte| byte.is_ascii_hexdigit())
         })
         .map(|id| format!("translator|{id}"))
         .or_else(|| {

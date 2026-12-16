@@ -34,7 +34,7 @@ pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
     }
     let mut freed = 0;
     for entry in read(dir)? {
-        freed += remove_entry(&entry.map_err(|e| e.to_string())?.path())?;
+        freed += remove_entry(&entry.map_err(|error| error.to_string())?.path())?;
     }
     let left = read(dir)?.count();
     if left > 0 {
@@ -50,7 +50,9 @@ pub(crate) fn clear(root: &Path, dir: &Path) -> Result<u64, String> {
 pub(crate) fn is_inside(root: &Path, dir: &Path) -> bool {
     dir.starts_with(root)
         && dir != root
-        && !dir.components().any(|c| matches!(c, Component::ParentDir))
+        && !dir
+            .components()
+            .any(|character| matches!(character, Component::ParentDir))
 }
 
 fn read(dir: &Path) -> Result<fs::ReadDir, String> {

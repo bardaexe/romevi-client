@@ -7,10 +7,24 @@
 
 #[cfg(windows)]
 pub fn keep_borderless(pid: u32) {
+    /// How long the window is kept borderless once it was made so, in seconds.
+    const KEEP_AFTER_DONE_SECS: u64 = 60;
+    /// How long the window is waited for before it first shows, in seconds.
+    const WAIT_FOR_WINDOW_SECS: u64 = 600;
+    /// The wait between two looks at the window once it was made borderless, in milliseconds.
+    const CHECK_AFTER_DONE_MS: u64 = 2000;
+    /// The wait between two looks for the window before it shows, in milliseconds.
+    const CHECK_BEFORE_MS: u64 = 400;
     std::thread::spawn(move || {
         let started = std::time::Instant::now();
         let mut done_once = false;
-        while started.elapsed() < std::time::Duration::from_secs(if done_once { 60 } else { 600 }) {
+        while started.elapsed()
+            < std::time::Duration::from_secs(if done_once {
+                KEEP_AFTER_DONE_SECS
+            } else {
+                WAIT_FOR_WINDOW_SECS
+            })
+        {
             if let Some(hwnd) = find_window(pid) {
                 if !is_borderless(hwnd) {
                     make_borderless(hwnd);
@@ -21,9 +35,9 @@ pub fn keep_borderless(pid: u32) {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(if done_once {
-                2000
+                CHECK_AFTER_DONE_MS
             } else {
-                400
+                CHECK_BEFORE_MS
             }));
         }
     });
@@ -49,18 +63,18 @@ pub fn game_window(_pid: u32) -> Option<bool> {
 #[cfg(windows)]
 pub fn game_rect(pid: u32) -> Option<(i32, i32, i32, i32)> {
     let hwnd = find_window(pid)?;
-    let mut r = RECT {
+    let mut rect = RECT {
         left: 0,
         top: 0,
         right: 0,
         bottom: 0,
     };
     // SAFETY: a live window handle and an out pointer.
-    (unsafe { GetWindowRect(hwnd, &mut r) } != 0).then_some((
-        r.left,
-        r.top,
-        r.right - r.left,
-        r.bottom - r.top,
+    (unsafe { GetWindowRect(hwnd, &mut rect) } != 0).then_some((
+        rect.left,
+        rect.top,
+        rect.right - rect.left,
+        rect.bottom - rect.top,
     ))
 }
 
@@ -87,6 +101,9 @@ use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessagin
 /// The biggest visible top-level window of process `pid`.
 #[cfg(windows)]
 fn find_window(pid: u32) -> Option<HWND> {
+    /// The smallest window taken for the game's, as a side of a square, in pixels: smaller ones
+    /// are splash or helper windows.
+    const MIN_WINDOW_SIDE: i64 = 200;
     struct Search {
         pid: u32,
         best: HWND,
@@ -94,35 +111,36 @@ fn find_window(pid: u32) -> Option<HWND> {
     }
     unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> BOOL {
         // SAFETY: `data` is the `Search` below, alive during the enumeration.
-        let s = unsafe { &mut *(data as *mut Search) };
+        let search = unsafe { &mut *(data as *mut Search) };
         let mut owner = 0u32;
         // SAFETY: a window handle from the enumeration.
         unsafe { GetWindowThreadProcessId(hwnd, &mut owner) };
-        if owner == s.pid && unsafe { IsWindowVisible(hwnd) } != 0 {
-            let mut r = RECT {
+        if owner == search.pid && unsafe { IsWindowVisible(hwnd) } != 0 {
+            let mut rect = RECT {
                 left: 0,
                 top: 0,
                 right: 0,
                 bottom: 0,
             };
             // SAFETY: as above, and an out pointer.
-            unsafe { GetWindowRect(hwnd, &mut r) };
-            let area = i64::from(r.right - r.left) * i64::from(r.bottom - r.top);
-            if area > s.area {
-                s.area = area;
-                s.best = hwnd;
+            unsafe { GetWindowRect(hwnd, &mut rect) };
+            let area = i64::from(rect.right - rect.left) * i64::from(rect.bottom - rect.top);
+            if area > search.area {
+                search.area = area;
+                search.best = hwnd;
             }
         }
         1
     }
-    let mut s = Search {
+    let mut search = Search {
         pid,
         best: std::ptr::null_mut(),
         area: 0,
     };
-    // SAFETY: the callback reads `s` only during this call.
-    unsafe { EnumWindows(Some(each), &mut s as *mut Search as LPARAM) };
-    (!s.best.is_null() && s.area > 200 * 200).then_some(s.best)
+    // SAFETY: the callback reads `search` only during this call.
+    unsafe { EnumWindows(Some(each), &mut search as *mut Search as LPARAM) };
+    (!search.best.is_null() && search.area > MIN_WINDOW_SIDE * MIN_WINDOW_SIDE)
+        .then_some(search.best)
 }
 
 #[cfg(windows)]
@@ -143,21 +161,21 @@ fn make_borderless(hwnd: HWND) {
             GWL_STYLE,
             ((style & !frame) | WS_POPUP | WS_VISIBLE) as isize,
         );
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let extended_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
         let edges = WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE;
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex & !edges) as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (extended_style & !edges) as isize);
         let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if GetMonitorInfoW(monitor, &mut info) != 0 {
-            let r = info.rcMonitor;
+            let bounds = info.rcMonitor;
             SetWindowPos(
                 hwnd,
                 HWND_TOP,
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
+                bounds.left,
+                bounds.top,
+                bounds.right - bounds.left,
+                bounds.bottom - bounds.top,
                 SWP_FRAMECHANGED | SWP_SHOWWINDOW,
             );
         }

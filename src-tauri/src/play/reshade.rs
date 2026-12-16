@@ -12,14 +12,14 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-/// The folder ReShade goes in for `p` (reshade.rs): its program's, for a build started through
+/// The folder ReShade goes in for `project` (reshade.rs): its program's, for a build started through
 /// a launch profile (larp, which loads `dxgi.dll` from beside it), on Windows only. None for
 /// every other build: VIctory is not known to load a `dxgi.dll` from beside its program.
-pub(crate) fn reshade_dir(p: &Project) -> Option<PathBuf> {
+pub(crate) fn reshade_dir(project: &Project) -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;
     }
-    let exe = project_exe(p).ok()?;
+    let exe = project_exe(project).ok()?;
     crate::play::profile::for_program(&exe)?;
     exe.parent().map(Path::to_path_buf)
 }
@@ -32,11 +32,11 @@ pub(crate) fn reshade_store(repo: &str) -> PathBuf {
 
 /// After a job that may have replaced the program folder (an update, a reinstall, a restore),
 /// and before Play: ReShade's files go back from the launcher's copy (reshade.rs, `follow`).
-pub(crate) fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
-    let Some(dir) = reshade_dir(p) else {
+pub(crate) fn follow_reshade(job: &Arc<Mutex<Job>>, project: &Project) {
+    let Some(dir) = reshade_dir(project) else {
         return;
     };
-    if let Some(line) = crate::mods::reshade::follow(&dir, &reshade_store(&p.repo)) {
+    if let Some(line) = crate::mods::reshade::follow(&dir, &reshade_store(&project.repo)) {
         job.lock().unwrap().state.log.push(line);
     }
 }

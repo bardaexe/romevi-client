@@ -34,8 +34,13 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// Seconds to connect to ReShade's site.
+const CONNECT_SECS: u64 = 20;
+/// Seconds each read from ReShade's site may take.
+const READ_SECS: u64 = 60;
 /// ReShade's site.
-pub(crate) const RESHADE_HTTP: crate::net::http::Http = crate::net::http::Http::split(20, 60);
+pub(crate) const RESHADE_HTTP: crate::net::http::Http =
+    crate::net::http::Http::split(CONNECT_SECS, READ_SECS);
 
 /// ReShade's site: its page names the newest setup.
 pub(crate) const SITE: &str = "https://reshade.me";
@@ -43,15 +48,22 @@ pub(crate) const SITE: &str = "https://reshade.me";
 const PACKAGE_LIST: &str =
     "https://raw.githubusercontent.com/crosire/reshade-shaders/list/EffectPackages.ini";
 
+/// The largest reshade.me page read, in bytes (4 MiB).
 const MAX_PAGE: u64 = 4 << 20;
+/// The largest effect package list read, in bytes (1 MiB).
 const MAX_LIST: u64 = 1 << 20;
 /// The setup is about 4 MB; anything far larger is not it.
 const MAX_SETUP: u64 = 64 << 20;
+/// The largest ReShade DLL taken out of the setup, in bytes (64 MiB).
 const MAX_DLL: u64 = 64 << 20;
 /// An effect package's ZIP, and everything taken out of it.
 const MAX_PACKAGE: u64 = 256 << 20;
+/// Bytes taken out of one effect package in all (1 GiB).
 const MAX_PACKAGE_FILES: u64 = 1 << 30;
+/// The most entries read from one effect package's ZIP.
 const MAX_ENTRIES: usize = 20_000;
+/// Bytes read from a download at a time (64 KiB).
+const DOWNLOAD_BUFFER_BYTES: usize = 1 << 16;
 
 const DLL: &str = "dxgi.dll";
 const DLL_OFF: &str = "dxgi.dll.off";
@@ -99,18 +111,23 @@ pub(crate) fn setup_link(page: &str) -> Option<(String, String)> {
     })
 }
 
+/// The most digits in one number of a ReShade version.
+const VERSION_PART_MAX_DIGITS: usize = 6;
+
 /// `6.8.0` as numbers; None for anything else.
 fn parse_version(text: &str) -> Option<[u32; 3]> {
     let parts: Vec<&str> = text.split('.').collect();
-    let [a, b, c] = parts.as_slice() else {
+    let [major, minor, patch] = parts.as_slice() else {
         return None;
     };
     let number = |part: &str| {
-        (!part.is_empty() && part.len() <= 6 && part.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| part.parse().ok())
-            .flatten()
+        (!part.is_empty()
+            && part.len() <= VERSION_PART_MAX_DIGITS
+            && part.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| part.parse().ok())
+        .flatten()
     };
-    Some([number(a)?, number(b)?, number(c)?])
+    Some([number(major)?, number(minor)?, number(patch)?])
 }
 
 /// Whether `latest` is a newer version than `installed`.
@@ -121,24 +138,59 @@ pub(crate) fn is_newer(latest: &str, installed: &str) -> bool {
     }
 }
 
+// The ZIP format's end of central directory record, from PKWARE's APPNOTE.TXT (section 4.3.16).
+/// Bytes in the end record without its comment.
+const ZIP_END_RECORD_BYTES: usize = 22;
+/// The longest comment after the end record (its length is a 16-bit number).
+const ZIP_COMMENT_MAX_BYTES: usize = 0xFFFF;
+/// Offset of the central directory's size in the end record.
+const ZIP_END_DIRECTORY_SIZE: usize = 12;
+/// Offset of the central directory's offset in the end record.
+const ZIP_END_DIRECTORY_OFFSET: usize = 16;
+
 /// The ZIP appended to a setup program, cut out of it: the central directory's offsets count
 /// from the ZIP's own start, so the start is the end record's place less the directory's size
 /// and offset. None when there is no ZIP at the end.
 pub(crate) fn appended_zip(bytes: &[u8]) -> Option<&[u8]> {
     const END: &[u8; 4] = b"PK\x05\x06";
-    if bytes.len() < 22 {
+    if bytes.len() < ZIP_END_RECORD_BYTES {
         return None;
     }
     // The end record is 22 bytes, followed by a comment of at most 65535.
-    let lowest = bytes.len().saturating_sub(22 + 0xFFFF);
-    let end = (lowest..=bytes.len() - 22)
+    let lowest = bytes
+        .len()
+        .saturating_sub(ZIP_END_RECORD_BYTES + ZIP_COMMENT_MAX_BYTES);
+    let end = (lowest..=bytes.len() - ZIP_END_RECORD_BYTES)
         .rev()
-        .find(|&at| &bytes[at..at + 4] == END)?;
+        .find(|&at| &bytes[at..at + END.len()] == END)?;
     let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
-    let (size, offset) = (word(end + 12), word(end + 16));
+    let (size, offset) = (
+        word(end + ZIP_END_DIRECTORY_SIZE),
+        word(end + ZIP_END_DIRECTORY_OFFSET),
+    );
     let start = end.checked_sub(size)?.checked_sub(offset)?;
     (start < end).then(|| &bytes[start..])
 }
+
+// From Microsoft's PE/COFF format specification (the "PE Format" page of the Windows docs).
+/// Where the DOS header keeps the file offset of the `PE\0\0` signature (`e_lfanew`).
+const PE_SIGNATURE_POINTER: usize = 0x3c;
+/// Bytes in the `PE\0\0` signature.
+const PE_SIGNATURE_BYTES: usize = 4;
+/// Offset of the COFF header's `Machine` from the signature.
+const PE_MACHINE: usize = 4;
+/// Offset of the COFF header's `Characteristics` from the signature.
+const PE_CHARACTERISTICS: usize = 22;
+/// Offset of the optional header's magic number from the signature.
+const PE_OPTIONAL_MAGIC: usize = 24;
+/// `Machine` for x64 (`IMAGE_FILE_MACHINE_AMD64`).
+const MACHINE_AMD64: u16 = 0x8664;
+/// The characteristics flag of a DLL (`IMAGE_FILE_DLL`).
+const FLAG_DLL: u16 = 0x2000;
+/// The characteristics flag of a runnable image (`IMAGE_FILE_EXECUTABLE_IMAGE`).
+const FLAG_EXECUTABLE: u16 = 0x0002;
+/// The optional header's magic number for a 64-bit program (PE32+).
+const PE32_PLUS_MAGIC: u16 = 0x20b;
 
 /// Whether `bytes` are a 64-bit (x64) Windows DLL: MZ, then PE, machine AMD64, the DLL and
 /// executable flags, and the PE32+ optional header.
@@ -146,27 +198,29 @@ pub(crate) fn is_pe64_dll(bytes: &[u8]) -> bool {
     let half = |at: usize| {
         bytes
             .get(at..at + 2)
-            .map(|s| u16::from_le_bytes([s[0], s[1]]))
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
     };
     let word = |at: usize| {
         bytes
             .get(at..at + 4)
-            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
+            .map(|quad| u32::from_le_bytes([quad[0], quad[1], quad[2], quad[3]]) as usize)
     };
     if bytes.get(..2) != Some(b"MZ") {
         return false;
     }
-    let Some(pe) = word(0x3c) else {
+    let Some(signature) = word(PE_SIGNATURE_POINTER) else {
         return false;
     };
-    if pe.checked_add(26).is_none() || bytes.get(pe..pe + 4) != Some(b"PE\0\0") {
+    if signature.checked_add(PE_OPTIONAL_MAGIC + 2).is_none()
+        || bytes.get(signature..signature + PE_SIGNATURE_BYTES) != Some(b"PE\0\0")
+    {
         return false;
     }
-    let flags = half(pe + 22).unwrap_or(0);
-    half(pe + 4) == Some(0x8664)
-        && flags & 0x2000 != 0
-        && flags & 0x0002 != 0
-        && half(pe + 24) == Some(0x20b)
+    let flags = half(signature + PE_CHARACTERISTICS).unwrap_or(0);
+    half(signature + PE_MACHINE) == Some(MACHINE_AMD64)
+        && flags & FLAG_DLL != 0
+        && flags & FLAG_EXECUTABLE != 0
+        && half(signature + PE_OPTIONAL_MAGIC) == Some(PE32_PLUS_MAGIC)
 }
 
 /// Whether the DLL names ReShade in its file details (UTF-16 text, as its version resource
@@ -320,13 +374,16 @@ pub(crate) fn ini_get(text: &str, section: &str, key: &str) -> Option<String> {
     let mut current = "";
     for line in text.lines() {
         let line = line.trim();
-        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|inner| inner.strip_suffix(']'))
+        {
             current = name.trim();
             continue;
         }
-        if let Some((k, v)) = line.split_once('=') {
-            if current.eq_ignore_ascii_case(section) && k.trim().eq_ignore_ascii_case(key) {
-                return Some(v.trim().to_owned());
+        if let Some((name, value)) = line.split_once('=') {
+            if current.eq_ignore_ascii_case(section) && name.trim().eq_ignore_ascii_case(key) {
+                return Some(value.trim().to_owned());
             }
         }
     }
@@ -341,10 +398,10 @@ pub(crate) fn ini_set(text: &str, section: &str, key: &str, value: &str) -> Stri
     let line = format!("{key}={value}");
     let start = lines
         .iter()
-        .position(|l| l.trim().eq_ignore_ascii_case(&header));
+        .position(|have| have.trim().eq_ignore_ascii_case(&header));
     match start {
         None => {
-            while lines.last().is_some_and(|l| l.trim().is_empty()) {
+            while lines.last().is_some_and(|last| last.trim().is_empty()) {
                 lines.pop();
             }
             if !lines.is_empty() {
@@ -360,7 +417,7 @@ pub(crate) fn ini_set(text: &str, section: &str, key: &str, value: &str) -> Stri
             let found = (start + 1..end).find(|&i| {
                 lines[i]
                     .split_once('=')
-                    .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+                    .is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case(key))
             });
             match found {
                 Some(at) => lines[at] = line,
@@ -542,7 +599,7 @@ fn sha256(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes)
         .as_ref()
         .iter()
-        .map(|b| format!("{b:02x}"))
+        .map(|byte| format!("{byte:02x}"))
         .collect()
 }
 
@@ -554,7 +611,7 @@ fn is_ours(path: &Path, record: &Record) -> bool {
 
 /// A quick look for the window: the file is there with the recorded size.
 fn looks_ours(path: &Path, record: &Record) -> bool {
-    fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == record.dll_bytes)
+    fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == record.dll_bytes)
 }
 
 /// ReShade in a program folder, for the window.
@@ -738,8 +795,8 @@ fn source_folder(files: &[Vec<String>], kind: &str, extensions: &[&str]) -> Opti
         .iter()
         .flat_map(|parts| {
             (1..parts.len())
-                .filter(|&n| parts[n - 1].eq_ignore_ascii_case(kind))
-                .map(|n| parts[..n].to_vec())
+                .filter(|&depth| parts[depth - 1].eq_ignore_ascii_case(kind))
+                .map(|depth| parts[..depth].to_vec())
         })
         .min_by_key(Vec::len);
     named.or_else(|| {
@@ -902,7 +959,7 @@ pub(crate) fn remove_package(dir: &Path, store: &Path, name: &str) -> Result<(),
         .packages
         .values()
         .flatten()
-        .map(|f| f.to_ascii_lowercase())
+        .map(|file| file.to_ascii_lowercase())
         .collect();
     for relative in files {
         if kept.contains(&relative.to_ascii_lowercase()) {
@@ -1011,7 +1068,7 @@ fn get(url: &str, max: u64, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String> {
         return Err(unreachable(&"not an allowed address"));
     }
     let agent = RESHADE_HTTP.agent();
-    let response = agent.get(url).call().map_err(|e| unreachable(&e))?;
+    let response = agent.get(url).call().map_err(|error| unreachable(&error))?;
     if !allowed(response.get_url()) {
         return Err(unreachable(&"sent on to another site"));
     }
@@ -1024,9 +1081,11 @@ fn get(url: &str, max: u64, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String> {
     }
     let mut reader = response.into_reader().take(max + 1);
     let mut bytes = Vec::new();
-    let mut buffer = vec![0u8; 1 << 16];
+    let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
     loop {
-        let read = reader.read(&mut buffer).map_err(|e| unreachable(&e))?;
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| unreachable(&error))?;
         if read == 0 {
             break;
         }
@@ -1247,7 +1306,10 @@ mod tests {
 [04]\r\nPackageName=Not GitHub\r\nInstallPath=.\\reshade-shaders\\Shaders\r\nDownloadUrl=https://example.com/a.zip\r\n\r\n\
 [05]\r\nPackageName=Outside\r\nInstallPath=.\\Shaders\r\nDownloadUrl=https://github.com/x/y/archive/master.zip\r\n";
         let packages = parse_packages(list);
-        let names: Vec<&str> = packages.iter().map(|p| p.name.as_str()).collect();
+        let names: Vec<&str> = packages
+            .iter()
+            .map(|package| package.name.as_str())
+            .collect();
         assert_eq!(names, ["Standard effects", SWEETFX, "OtisFX by Otis_Inf"]);
         assert!(packages[0].required && packages[0].recommended);
         assert!(!packages[1].required && packages[1].recommended);
@@ -1301,8 +1363,8 @@ mod tests {
         let dll = fake_dll();
         install(&program, &store, "6.8.0", &dll).unwrap();
         assert!(program.join(DLL).is_file());
-        let s = state(&program, &store);
-        assert!(s.installed && s.on && !s.foreign && !s.missing);
+        let status = state(&program, &store);
+        assert!(status.installed && status.on && !status.foreign && !status.missing);
         set_on(&program, &store, false).unwrap();
         assert!(!program.join(DLL).exists() && program.join(DLL_OFF).is_file());
         assert!(!state(&program, &store).on);
@@ -1380,7 +1442,7 @@ mod tests {
         remove(&program, &store).unwrap();
         let left: Vec<_> = fs::read_dir(&program)
             .unwrap()
-            .map(|e| e.unwrap().file_name())
+            .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(left, ["larp.exe"], "only the launcher's files were removed");
         let _ = fs::remove_dir_all(dir);

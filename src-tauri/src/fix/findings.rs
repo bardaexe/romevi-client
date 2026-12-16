@@ -40,6 +40,10 @@ use crate::projects::Project;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// The game's last output lines read for known problems after it stopped.
+const KNOWN_PROBLEM_TAIL_LINES: usize = 400;
+
 pub(crate) fn open_driver_page(vendor: Option<&str>) -> Result<String, String> {
     let url = match vendor {
         Some("nvidia") => "https://www.nvidia.com/Download/index.aspx",
@@ -59,8 +63,8 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
 pub(crate) fn apply_finding(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &mut Launch,
+    project: &Project,
+    launch: &mut Launch,
     exe: &Path,
     finding: &diagnose::Finding,
 ) -> Result<Option<String>, String> {
@@ -85,31 +89,34 @@ pub(crate) fn apply_finding(
         diagnose::FIX_AGILITY => diagnose::fix_logging(
             id,
             exe,
-            &repo_dir(&p.repo),
+            &repo_dir(&project.repo),
             &workspace().join("cache").join("agility"),
             &logger,
         ),
-        diagnose::FIX_GAME_FILES => fix_game_files(l, &logger).inspect(|_| {
+        diagnose::FIX_GAME_FILES => fix_game_files(launch, &logger).inspect(|_| {
             // The window moves the game folder setting to the folder found.
             job.lock()
                 .unwrap()
-                .set_fixed_game_dir(Some(l.game_dir.display().to_string()));
+                .set_fixed_game_dir(Some(launch.game_dir.display().to_string()));
         }),
         diagnose::FIX_TOOLS => fix_tools(job, ctx),
-        diagnose::FIX_BUILD => fix_build(job, ctx, p, l),
-        diagnose::FIX_CACHE => fix_cache(p, job, &l.game_dir),
-        diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(p),
-        diagnose::FIX_IMAGE_CACHE => fix_image_cache(&run_cache(&p.repo, &l.game_dir), job),
-        diagnose::FIX_PERMISSIONS => fix_permissions(p, &l.game_dir),
-        diagnose::FIX_DISK => fix_disk(p, job, &l.game_dir),
-        diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
-        diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
-        diagnose::FIX_GRAPHICS_DEVICE => {
-            let larp = crate::play::profile::for_program(exe).is_some_and(|pr| pr.id == "larp");
-            fix_graphics_device(job, p, l, larp)
+        diagnose::FIX_BUILD => fix_build(job, ctx, project, launch),
+        diagnose::FIX_CACHE => fix_cache(project, job, &launch.game_dir),
+        diagnose::FIX_CLEAR_SHADER_CACHE => clear_shader_cache(project),
+        diagnose::FIX_IMAGE_CACHE => {
+            fix_image_cache(&run_cache(&project.repo, &launch.game_dir), job)
         }
-        diagnose::FIX_DRIVER_PAGE => open_driver_page(l.gpu_vendor),
-        diagnose::FIX_REPO_SWITCH => fix_repo_switch(job, p, l, finding.data.as_deref()),
+        diagnose::FIX_PERMISSIONS => fix_permissions(project, &launch.game_dir),
+        diagnose::FIX_DISK => fix_disk(project, job, &launch.game_dir),
+        diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, project, launch, true),
+        diagnose::FIX_COMMIT_MEMORY => fix_commit(job, project, launch),
+        diagnose::FIX_GRAPHICS_DEVICE => {
+            let larp =
+                crate::play::profile::for_program(exe).is_some_and(|profile| profile.id == "larp");
+            fix_graphics_device(job, project, launch, larp)
+        }
+        diagnose::FIX_DRIVER_PAGE => open_driver_page(launch.gpu_vendor),
+        diagnose::FIX_REPO_SWITCH => fix_repo_switch(job, project, launch, finding.data.as_deref()),
         diagnose::FIX_QUARANTINE => fix_quarantine(exe),
         diagnose::FIX_EXEC_BIT => fix_exec_bit(exe),
         _ => Err(format!("There is no fix called {id}.")),
@@ -126,38 +133,38 @@ pub(crate) fn apply_finding(
     done
 }
 
-/// Checks `p` for every known problem, runs each fix that `all` allows and checks the result.
+/// Checks `project` for every known problem, runs each fix that `all` allows and checks the result.
 pub(crate) fn run_fixes(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &mut Launch,
+    project: &Project,
+    launch: &mut Launch,
     all: bool,
 ) -> Result<(), String> {
-    let exe = project_exe(p)?;
-    let ws = workspace();
-    let data = project_data(&p.repo);
-    let cache = run_cache(&p.repo, &l.game_dir);
+    let exe = project_exe(project)?;
+    let workspace_dir = workspace();
+    let data = project_data(&project.repo);
+    let cache = run_cache(&project.repo, &launch.game_dir);
     let last_log = job.lock().unwrap().state.last_log.clone();
     let check = diagnose::Check {
         exe: &exe,
-        game_dir: &l.game_dir,
-        repo_dir: &repo_dir(&p.repo),
+        game_dir: &launch.game_dir,
+        repo_dir: &repo_dir(&project.repo),
         data: &data,
         cache: &cache,
         last_log: &last_log,
-        switches: &check_switches(l, starts_native(&exe, l)),
+        switches: &check_switches(launch, starts_native(&exe, launch)),
         installed: true,
-        game_ok: game_files_ok(&l.game_dir),
-        unplugged: !drive_connected(&l.game_dir),
+        game_ok: game_files_ok(&launch.game_dir),
+        unplugged: !drive_connected(&launch.game_dir),
         slow: all,
-        free_bytes: all.then(|| free_bytes(&ws)).flatten(),
-        gpu: l.gpu_vendor,
-        hardware: Some(&l.hardware),
+        free_bytes: all.then(|| free_bytes(&workspace_dir)).flatten(),
+        gpu: launch.gpu_vendor,
+        hardware: Some(&launch.hardware),
         commit_fix: if last_log.is_empty() {
             diagnose::CommitFix::default()
         } else {
-            commit_fix_reach(p, l)
+            commit_fix_reach(project, launch)
         },
     };
     let findings = diagnose::preflight(&check);
@@ -171,7 +178,7 @@ pub(crate) fn run_fixes(
     }
     let mut tried = 0;
     let mut failures = Vec::new();
-    let without_game = runs_without_game(p, l);
+    let without_game = runs_without_game(project, launch);
     for finding in &findings {
         if finding.heavy && !all {
             job.lock().unwrap().state.log.push(format!(
@@ -184,18 +191,23 @@ pub(crate) fn run_fixes(
         // VIctory way with the game; and without the Agility SDK when it does not name it.
         // The others cannot.
         if (without_game && finding.fix == Some(diagnose::FIX_GAME_FILES))
-            || (p.runs_standalone()
+            || (project.runs_standalone()
                 && finding.fix == Some(diagnose::FIX_AGILITY)
                 && !diagnose::exe_names_agility(&exe))
         {
             continue;
         }
         tried += 1;
-        match apply_finding(job, ctx, p, l, &exe, finding) {
+        match apply_finding(job, ctx, project, launch, &exe, finding) {
             Ok(Some(done)) => {
-                let mut j = job.lock().unwrap();
-                j.state.log.push(format!("Fixed and checked: {done}"));
-                if let (Some(telemetry), Some(id)) = (j.play.telemetry.as_mut(), finding.fix) {
+                let mut locked_job = job.lock().unwrap();
+                locked_job
+                    .state
+                    .log
+                    .push(format!("Fixed and checked: {done}"));
+                if let (Some(telemetry), Some(id)) =
+                    (locked_job.play.telemetry.as_mut(), finding.fix)
+                {
                     telemetry.fixes(&[id]);
                 }
             }
@@ -218,54 +230,60 @@ pub(crate) fn run_fixes(
 pub(crate) fn fix_known_problems(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &mut Launch,
+    project: &Project,
+    launch: &mut Launch,
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Checking every known problem"));
-    if project_exe(p).is_err() {
-        let done = fix_build(job, ctx, p, l)?;
+    if project_exe(project).is_err() {
+        let done = fix_build(job, ctx, project, launch)?;
         job.lock()
             .unwrap()
             .state
             .log
             .push(format!("Fixed and checked: {done}"));
     }
-    run_fixes(job, ctx, p, l, true)
+    run_fixes(job, ctx, project, launch, true)
 }
 
 /// After the game stopped badly, names the known problems in its output and keeps those
 /// lines for the next start, even across a launcher restart. Nothing is restarted: a fix
 /// that can be repaired runs before the next Play.
-pub(crate) fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: &str) {
-    let mut j = job.lock().unwrap();
-    let mut lines = known_problem_lines(&j);
+pub(crate) fn report_known_problems(
+    job: &Arc<Mutex<Job>>,
+    project: &Project,
+    launch: &Launch,
+    ended: &str,
+) {
+    let mut locked_job = job.lock().unwrap();
+    let mut lines = known_problem_lines(&locked_job);
     // How the game ended, as its exit code can be the only sign of the cause: a game that
     // lost its graphics device may exit with 0x887a0005 without printing it (#400).
     lines.push(ended.to_string());
-    let data = project_state(&p.repo);
+    let data = project_state(&project.repo);
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));
     if let Err(error) = kept {
-        j.state
+        locked_job
+            .state
             .log
             .push(format!("Could not keep the last output: {error}"));
     }
     let context = diagnose::LogContext {
-        script_switches: l.script_switches,
-        agility_in_place: project_exe(p)
-            .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
-        commit_fix: commit_fix_reach(p, l),
-        larp: project_exe(p).is_ok_and(|exe| {
-            crate::play::profile::for_program(&exe).is_some_and(|pr| pr.id == "larp")
+        script_switches: launch.script_switches,
+        agility_in_place: project_exe(project)
+            .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&project.repo))),
+        commit_fix: commit_fix_reach(project, launch),
+        larp: project_exe(project).is_ok_and(|exe| {
+            crate::play::profile::for_program(&exe).is_some_and(|profile| profile.id == "larp")
         }),
-        nvidia: l
+        nvidia: launch
             .hardware
             .gpus
             .iter()
             .any(|(vendor, _)| *vendor == Some("nvidia")),
     };
     for finding in diagnose::from_log_in(&lines, context) {
-        j.state.log.push(found_in_output_line(&finding));
+        locked_job.state.log.push(found_in_output_line(&finding));
     }
 }
 
@@ -289,9 +307,17 @@ pub(crate) fn found_in_output_line(finding: &diagnose::Finding) -> String {
 /// out of the last lines still decides the advice and the fix, as it does the session's
 /// telemetry (#328: Windows' commit ran short long before the end, and only the card's
 /// memory fix was offered).
-pub(crate) fn known_problem_lines(j: &Job) -> Vec<String> {
-    let tail: Vec<String> = j.state.log.iter().rev().take(400).rev().cloned().collect();
-    let mut lines: Vec<String> = j
+pub(crate) fn known_problem_lines(job: &Job) -> Vec<String> {
+    let tail: Vec<String> = job
+        .state
+        .log
+        .iter()
+        .rev()
+        .take(KNOWN_PROBLEM_TAIL_LINES)
+        .rev()
+        .cloned()
+        .collect();
+    let mut lines: Vec<String> = job
         .play
         .telemetry
         .as_ref()
@@ -367,7 +393,7 @@ mod tests {
             ..Default::default()
         };
         let mut log = vec![early.clone()];
-        log.extend((0..500).map(|n| format!("INFO title: streaming {n}")));
+        log.extend((0..500).map(|number| format!("INFO title: streaming {number}")));
         log.push(r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.into());
         log.push("ERROR victory_gpu::device: DXGI_ERROR_DEVICE_REMOVED 0x887A0005".into());
         for line in &log {

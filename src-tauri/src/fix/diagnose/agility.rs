@@ -10,8 +10,25 @@ use std::io::Read;
 use std::path::Path;
 use std::path::PathBuf;
 
+use super::pe_export::pe_export_u32;
+
+/// Seconds the Agility SDK package's download may take in all.
+const PACKAGE_DOWNLOAD_SECS: u64 = 180;
 /// The Agility SDK package.
-pub(crate) const PACKAGE_HTTP: crate::net::http::Http = crate::net::http::Http::total(180);
+pub(crate) const PACKAGE_HTTP: crate::net::http::Http =
+    crate::net::http::Http::total(PACKAGE_DOWNLOAD_SECS);
+/// Characters in a SHA-256 written as hexadecimal.
+const SHA256_HEX_CHARS: usize = 64;
+/// How many folders deep [`project_text_files`] looks.
+const TEXT_SEARCH_DEPTH: u32 = 5;
+/// The most text files [`project_text_files`] returns.
+const TEXT_FILES_MAX: usize = 400;
+/// Bytes over which a project's text file is skipped (2 MB).
+const TEXT_FILE_MAX_BYTES: u64 = 2_000_000;
+/// Lines from a file name, that one included, on which its hash may be written.
+const HASH_WINDOW_LINES: usize = 6;
+/// The first SDK version (the middle number) Microsoft's NuGet package carries.
+const FIRST_PACKAGE_SDK: u32 = 600;
 /// Microsoft's D3D12 Agility SDK files and the package that holds them. Each copy is
 /// checked against a SHA-256: these when the project's own build names no version.
 pub(crate) const AGILITY_PINNED: &[(&str, &str)] = &[
@@ -109,7 +126,7 @@ pub(crate) fn find_agility_build(dir: &Path, depth: u32) -> Option<PathBuf> {
         return None;
     }
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             if let Some(found) = find_agility_build(&entry.path(), depth - 1) {
                 return Some(found);
             }
@@ -129,8 +146,8 @@ pub(crate) fn hashes_near(lines: &[&str], start: usize, window: usize) -> Vec<St
         for (at, byte) in bytes.iter().enumerate() {
             if byte.is_ascii_hexdigit() {
                 run += 1;
-                if run == 64 {
-                    found.push(line[at + 1 - 64..=at].to_ascii_lowercase());
+                if run == SHA256_HEX_CHARS {
+                    found.push(line[at + 1 - SHA256_HEX_CHARS..=at].to_ascii_lowercase());
                     run = 0;
                 }
             } else {
@@ -174,7 +191,7 @@ pub(crate) fn project_text_files(repo: &Path) -> Vec<PathBuf> {
                 }
             } else if path
                 .extension()
-                .and_then(|e| e.to_str())
+                .and_then(|extension| extension.to_str())
                 .is_some_and(|ext| {
                     PROJECT_TEXT_EXTENSIONS
                         .iter()
@@ -187,7 +204,8 @@ pub(crate) fn project_text_files(repo: &Path) -> Vec<PathBuf> {
         }
     }
     let mut files = Vec::new();
-    walk(repo, 5, &mut 400, &mut files);
+    let mut left = TEXT_FILES_MAX;
+    walk(repo, TEXT_SEARCH_DEPTH, &mut left, &mut files);
     files
 }
 
@@ -199,7 +217,7 @@ pub(crate) fn agility_from_project(repo: &Path) -> Agility {
         let Ok(meta) = std::fs::metadata(&path) else {
             continue;
         };
-        if meta.len() > 2_000_000 {
+        if meta.len() > TEXT_FILE_MAX_BYTES {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&path) else {
@@ -213,7 +231,7 @@ pub(crate) fn agility_from_project(repo: &Path) -> Agility {
                 }
                 // Read at most six lines, but stop before the next line that names a
                 // different file, so one file's hash is not taken for another's.
-                let max = 6.min(lines.len() - i);
+                let max = HASH_WINDOW_LINES.min(lines.len() - i);
                 let mut window = max;
                 for ahead in 1..max {
                     if AGILITY_NAMES
@@ -251,7 +269,7 @@ pub(crate) fn agility_from_project(repo: &Path) -> Agility {
 /// part is dropped, and a plain number like `1.0.0` or a Windows build is ignored.
 pub(crate) fn versions_in(line: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for token in line.split(|c: char| c != '.' && !c.is_ascii_digit()) {
+    for token in line.split(|character: char| character != '.' && !character.is_ascii_digit()) {
         let parts: Vec<&str> = token.split('.').collect();
         if parts.len() < 3 || parts[0] != "1" {
             continue;
@@ -259,7 +277,7 @@ pub(crate) fn versions_in(line: &str) -> Vec<String> {
         let Ok(minor) = parts[1].parse::<u32>() else {
             continue;
         };
-        if minor < 600 || parts[2].parse::<u32>().is_err() {
+        if minor < FIRST_PACKAGE_SDK || parts[2].parse::<u32>().is_err() {
             continue;
         }
         let version = format!("1.{minor}.{}", parts[2]);
@@ -280,7 +298,7 @@ pub(crate) fn pinned_versions(repo: &Path) -> Vec<String> {
         let Ok(meta) = std::fs::metadata(&path) else {
             continue;
         };
-        if meta.len() > 2_000_000 {
+        if meta.len() > TEXT_FILE_MAX_BYTES {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&path) else {
@@ -415,65 +433,6 @@ pub(crate) fn known_package(agility: &Agility) -> Option<&'static str> {
         .map(|(_, package, _, _)| *package)
 }
 
-/// The value of a 32-bit data export of a Windows program (`D3D12SDKVersion`), read from its
-/// export table. `None` for another kind of file, or one that does not export `name`.
-pub(crate) fn pe_export_u32(bytes: &[u8], name: &str) -> Option<u32> {
-    let u16_at = |at: usize| {
-        bytes
-            .get(at..at.checked_add(2)?)
-            .map(|s| u16::from_le_bytes([s[0], s[1]]))
-    };
-    let u32_at = |at: usize| {
-        bytes
-            .get(at..at.checked_add(4)?)
-            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-    };
-    if bytes.get(0..2)? != b"MZ" {
-        return None;
-    }
-    let pe = u32_at(0x3c)? as usize;
-    if bytes.get(pe..pe + 4)? != b"PE\0\0" {
-        return None;
-    }
-    let coff = pe + 4;
-    let sections = usize::from(u16_at(coff + 2)?);
-    let optional = coff + 20;
-    let directories = match u16_at(optional)? {
-        0x20b => optional + 112,
-        0x10b => optional + 96,
-        _ => return None,
-    };
-    let section_table = optional + usize::from(u16_at(coff + 16)?);
-    let offset = |rva: u32| -> Option<usize> {
-        (0..sections.min(96)).find_map(|i| {
-            let at = section_table + i * 40;
-            let size = u32_at(at + 8)?.max(u32_at(at + 16)?);
-            let va = u32_at(at + 12)?;
-            let raw = u32_at(at + 20)?;
-            (rva >= va && u64::from(rva) < u64::from(va) + u64::from(size))
-                .then(|| (rva - va) as usize + raw as usize)
-        })
-    };
-    let exports = u32_at(directories)?;
-    if exports == 0 {
-        return None;
-    }
-    let table = offset(exports)?;
-    let count = u32_at(table + 24)? as usize;
-    let functions = offset(u32_at(table + 28)?)?;
-    let names = offset(u32_at(table + 32)?)?;
-    let ordinals = offset(u32_at(table + 36)?)?;
-    for i in 0..count.min(1 << 16) {
-        let at = offset(u32_at(names + i * 4)?)?;
-        let end = at + name.len();
-        if bytes.get(at..end)? == name.as_bytes() && bytes.get(end) == Some(&0) {
-            let ordinal = usize::from(u16_at(ordinals + i * 2)?);
-            return u32_at(offset(u32_at(functions + ordinal * 4)?)?);
-        }
-    }
-    None
-}
-
 /// The Agility SDK version a program asks the D3D12 loader for (614 for 1.614.x).
 pub(crate) fn exe_agility_sdk(exe: &Path) -> Option<u32> {
     pe_export_u32(&std::fs::read(exe).ok()?, "D3D12SDKVersion")
@@ -508,7 +467,7 @@ pub(crate) fn agility_for_exe(exe: &Path, repo: &Path) -> Agility {
         return own;
     }
     exe_agility_sdk(exe)
-        .and_then(|sdk| AGILITY_BY_SDK.iter().find(|(v, ..)| *v == sdk))
+        .and_then(|sdk| AGILITY_BY_SDK.iter().find(|(known, ..)| *known == sdk))
         .map(|(_, _, core, layers)| known_set(core, layers))
         .unwrap_or_else(|| known_set(AGILITY_PINNED[0].1, AGILITY_PINNED[1].1))
 }
@@ -581,7 +540,7 @@ pub(crate) fn package_versions() -> Result<Vec<String>, String> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|v| v.as_str().map(str::to_owned))
+        .filter_map(|version| version.as_str().map(str::to_owned))
         .collect();
     versions.reverse();
     Ok(versions)

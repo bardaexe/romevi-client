@@ -13,46 +13,51 @@ use crate::projects::Project;
 use std::path::PathBuf;
 /// The program of a project that is not started the VIctory way: its archive's program, else
 /// the one its Rust build made.
-pub(crate) fn standalone_program(p: &Project) -> Result<PathBuf, String> {
-    if let Some(exe) = p.archive_program() {
+pub(crate) fn standalone_program(project: &Project) -> Result<PathBuf, String> {
+    if let Some(exe) = project.archive_program() {
         return Ok(exe);
     }
-    let exe = rust_install(&p.repo)
+    let exe = rust_install(&project.repo)
         .and_then(|install| install.executable)
         .ok_or("This Rust workspace has no runnable binary.")?;
-    Ok(target_dir(&p.repo).join(exe))
+    Ok(target_dir(&project.repo).join(exe))
 }
 
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
 /// and the `run` command of another program, when it has one.
-pub(crate) fn standalone_start(p: &Project, l: &Launch) -> (bool, Option<start_fixes::RunCli>) {
-    standalone_start_with(p, &l.program_args)
+pub(crate) fn standalone_start(
+    project: &Project,
+    launch: &Launch,
+) -> (bool, Option<start_fixes::RunCli>) {
+    standalone_start_with(project, &launch.program_args)
 }
 
-/// Whether Play of `p` asks which save to start from: a game build, and a standalone one
+/// Whether Play of `project` asks which save to start from: a game build, and a standalone one
 /// that is started the VIctory way, with the launcher's saves (a renamed fork, or a program
 /// with VIctory's `run` command, such as larp; #413). `program_args` are the player's own
 /// arguments for the program.
-pub(crate) fn asks_for_save(p: &Project, program_args: &[String]) -> bool {
-    if !p.runs_standalone() {
+pub(crate) fn asks_for_save(project: &Project, program_args: &[String]) -> bool {
+    if !project.runs_standalone() {
         return true;
     }
-    let (fork, cli) = standalone_start_with(p, program_args);
+    let (fork, cli) = standalone_start_with(project, program_args);
     fork || cli == Some(start_fixes::RunCli::Victory)
 }
 
 pub(crate) fn standalone_start_with(
-    p: &Project,
+    project: &Project,
     program_args: &[String],
 ) -> (bool, Option<start_fixes::RunCli>) {
     // A Victory fork shipped under another name (RAZDA4A_XEN.exe) is played the Victory way,
     // not run bare: it exports the Agility symbols and has a `run` command.
-    let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
+    let fork = project
+        .archive_program()
+        .is_some_and(|exe| is_victory_fork(&exe));
     // Another program the player gave no arguments of their own to: its `run` command, when it
     // has one, says how it starts a game. Run bare, such a program only prints its help and
     // ends with exit code 2 (a renamed fork such as Leonida or vesper; AnyXboxX's wrapper).
-    let cli = if p.runs_standalone() && !fork && program_args.is_empty() {
-        standalone_program(p)
+    let cli = if project.runs_standalone() && !fork && program_args.is_empty() {
+        standalone_program(project)
             .ok()
             .map(|exe| crate::platform::program_for(&exe).0)
             .filter(|exe| {
@@ -69,8 +74,8 @@ pub(crate) fn standalone_start_with(
 /// A standalone program that starts without the game folder: not a fork, and no `run`
 /// command that is given the game (#285, #292: vesper was started with a game program that
 /// the skipped game-files check would have found missing).
-pub(crate) fn runs_without_game(p: &Project, l: &Launch) -> bool {
-    p.runs_standalone() && standalone_start(p, l) == (false, None)
+pub(crate) fn runs_without_game(project: &Project, launch: &Launch) -> bool {
+    project.runs_standalone() && standalone_start(project, launch) == (false, None)
 }
 
 /// The framework's switch for strict handle checks in the sandbox that draws server pages
