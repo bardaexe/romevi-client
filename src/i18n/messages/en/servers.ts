@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The server list page (src/features/servers/servers-view.tsx) and a server's page
 // (server-page.tsx): listed servers online now, from the portal, as the portal shows them.

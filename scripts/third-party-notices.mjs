@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Writes THIRD-PARTY-LICENSES: every npm package the built program ships (pnpm's or npm's
 // production dependencies) with its license text, and, with --cargo, the Rust libraries of a

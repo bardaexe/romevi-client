@@ -4,9 +4,9 @@
 //! Who the launcher is and where it talks to: one place for the names, links and folders.
 //!
 //! This launcher started as a fork of VILauncher by the VIPortLive team, itself a fork of
-//! Mandyhub by Zettrox (GPL-3.0-or-later), and has been heavily changed since: the files from
-//! them stay under the GPL, the files written for ROME VI are source-available (the root
-//! LICENSE). The credits and licenses are in Settings › About › Licenses.
+//! Mandyhub by Zettrox (GPL-3.0-or-later), and has been heavily changed since. Like all of
+//! ROME VI it is under the GPL (the root LICENSE). The credits and licenses are in Settings ›
+//! About › Licenses.
 
 /// The launcher's name, in the title bar, the folders and the updater.
 pub const NAME: &str = "ROME VI";

@@ -3,10 +3,9 @@
 
 import { ExternalLink } from "lucide-react"
 import { useEffect, useState } from "react"
-import additionalTerms from "../../../ADDITIONAL-TERMS.md?raw"
 import gplText from "../../../LICENSES/GPL-3.0-or-later.txt?raw"
-import romeviText from "../../../LICENSES/ROMEVI-1.0.md?raw"
 import noticeText from "../../../NOTICE.md?raw"
+import trademarksText from "../../../TRADEMARKS.md?raw"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
@@ -14,10 +13,11 @@ import { openLink } from "@/lib/api"
 import { useStore } from "@/lib/store"
 
 /**
- * Settings › About › Licenses: what the launcher is licensed under and where the source code of
- * this version is (GPL section 6), the credits (NOTICE.md), the libraries it is built with
- * (THIRD-PARTY-LICENSES.txt, which a release build puts in public/: scripts/third-party-notices.mjs)
- * and the full license texts. The texts are built in, as they are, in English.
+ * Settings › About › Licenses: that ROME VI is free software under the GPL and where the source
+ * code of this version is (GPL section 6), the credits (NOTICE.md), the libraries it is built with
+ * (THIRD-PARTY-LICENSES.txt, which a release build puts in public/: scripts/third-party-notices.mjs),
+ * the GPL's full text and what it does not cover (TRADEMARKS.md). The texts are built in, as they
+ * are, in English.
  */
 export function LicensesDialog({ onClose }: { onClose(): void }) {
   const t = useT()
@@ -47,8 +47,7 @@ export function LicensesDialog({ onClose }: { onClose(): void }) {
         <Text title={t("legal.licenses.notices")} text={noticeText} />
         <Text title={t("legal.licenses.libraries")} text={libraries ?? t("legal.licenses.librariesMissing")} />
         <Text title={t("legal.licenses.gpl")} text={gplText} />
-        <Text title={t("legal.licenses.additional")} text={additionalTerms} />
-        <Text title={t("legal.licenses.romevi")} text={romeviText} />
+        <Text title={t("legal.licenses.trademarks")} text={trademarksText} />
       </div>
     </Dialog>
   )

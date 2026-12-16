@@ -1,90 +1,21 @@
 # Copyright (c) 2026 ROME VI and the ROME VI contributors.
-# SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Which license each file of this repository is under: the root LICENSE in a form
-# scripts/check-licenses.py reads. The launcher began as a fork of VILauncher, itself a fork of
-# Mandyhub: every file is under the GNU General Public License (version 3 or later) unless a
-# rule below says otherwise. Change this file and the root LICENSE together.
+# Which license each file of this repository is under, in the form scripts/check-licenses.py
+# reads. Everything is under the GNU General Public License, version 3 or later (the root
+# LICENSE): the files that came from VILauncher and Mandyhub, the files written for ROME VI, and
+# the code adapted from XSEmu. The MIT parts adapted from Ignition sit inside GPL files and keep
+# their notice in the files' headers and in NOTICE.md. A third-party file kept whole under its
+# own license would get a [[paths]] rule here.
 
 default = "GPL-3.0-or-later"
-copyright = "Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026."
+# For files added from now on. Files that came from VILauncher and Mandyhub keep their own line,
+# "Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI
+# contributors, 2026."
+copyright = "Copyright (c) 2026 ROME VI and the ROME VI contributors."
 
 # Files with these extensions carry an SPDX-License-Identifier line in their first lines. Other
 # files (documentation, translations, settings, pictures) are covered by the root LICENSE alone.
 headers = ["rs", "ts", "tsx", "js", "mjs", "cjs", "py", "sh", "css", "html", "ps1"]
 
-# Code ported, taken or copied from these projects (GPL-3.0-or-later) may live only in the GPL
-# files.
-gpl_sources = ["VILauncher", "Mandyhub", "VODKA", "larp", "Darner"]
-
-# Files written for ROME VI, each added by the ROME VI contributors and never by another author
-# (checked against its first commit). Phase C of the licensing plan gathers them in
-# src-tauri/crates/romevi-online/ and src/romevi/.
-[[paths]]
-license = "LicenseRef-ROMEVI-1.0"
-copyright = "Copyright (c) 2026 ROME VI and the ROME VI contributors."
-match = [
-    "src-tauri/crates/romevi-online/**",
-    "src/romevi/**",
-    "scripts/check-licenses.py",
-    "scripts/license-map.toml",
-    "scripts/third-party-notices.mjs",
-    "src-tauri/about.toml",
-    "src-tauri/about.hbs",
-    "src-tauri/deny.toml",
-    "scripts/last-tag.sh",
-    "scripts/next-version.sh",
-    "scripts/publish-to-portal.py",
-    "scripts/release-notes.py",
-    "src-tauri/src/i18n_scan.rs",
-    "src-tauri/src/language_pack.rs",
-    "src-tauri/src/launch_options.rs",
-    "src-tauri/src/links.rs",
-    "src-tauri/src/mnk_bindings.rs",
-    "src-tauri/src/package_features.rs",
-    "src-tauri/src/pc_settings.rs",
-    "src-tauri/src/romevi/account.rs",
-    "src-tauri/src/romevi/channels.rs",
-    "src-tauri/src/romevi/client.rs",
-    "src-tauri/src/romevi/client_runtimes.rs",
-    "src-tauri/src/romevi/feed.rs",
-    "src-tauri/src/romevi/friends.rs",
-    "src-tauri/src/romevi/local.rs",
-    "src-tauri/src/romevi/mod.rs",
-    "src-tauri/src/romevi/online.rs",
-    "src-tauri/src/romevi/profiles.rs",
-    "src-tauri/src/romevi/quic.rs",
-    "src-tauri/src/romevi/servers.rs",
-    "src/components/shell/backdrop.tsx",
-    "src/components/ui/picture.tsx",
-    "src/features/friends/friends-panel.tsx",
-    "src/features/friends/friends-rail.tsx",
-    "src/features/friends/friends-store.ts",
-    "src/features/library/controls-settings.tsx",
-    "src/features/library/custom-build.ts",
-    "src/features/library/game-settings-rules.test.ts",
-    "src/features/library/game-settings-rules.ts",
-    "src/features/library/key-capture.test.ts",
-    "src/features/library/key-capture.ts",
-    "src/features/library/launch-options.tsx",
-    "src/features/library/shaders-settings.tsx",
-    "src/features/servers/connect-link.tsx",
-    "src/features/servers/local-server.test.tsx",
-    "src/features/servers/local-server.ts",
-    "src/features/servers/open-server.ts",
-    "src/features/servers/parts.tsx",
-    "src/features/servers/profile-prompt.test.tsx",
-    "src/features/servers/profile-prompt.tsx",
-    "src/features/servers/server-page.tsx",
-    "src/features/servers/servers-view.tsx",
-    "src/features/settings/account.tsx",
-    "src/features/shared/forced-update.ts",
-    "src/features/system/system-view.tsx",
-    "src/i18n/messages/en/friends.ts",
-    "src/i18n/messages/en/servers.ts",
-    "src/i18n/messages/en/system.ts",
-    "src/i18n/test-packs.ts",
-    "src/lib/account.ts",
-    "src/lib/layout.ts",
-    "src/lib/regions.ts",
-]
+skip = ["scripts/__pycache__/**"]

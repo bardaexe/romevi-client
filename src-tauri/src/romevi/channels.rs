@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The library: ROME VI's build channels, one entry each, as `romevi://<channel>`. Nothing
 //! else is listed. Dev is listed only in Developer mode, which needs the developer role. Each

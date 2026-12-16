@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 ROME VI and the ROME VI contributors.
-# SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Prints the next release version of one product. The version in the project's files sets
 # major.minor; the patch counts up from the newest <prefix><major>.<minor>.* tag, whichever of

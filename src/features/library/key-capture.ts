@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A pressed key, mouse button or wheel turn as the game's controls file names it
 // (src-tauri/src/mnk_bindings.rs key_name). Left and right Shift, Ctrl and Alt are one key, as

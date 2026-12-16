@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A channel build's launch options: `<package>\options.ini`, which the package's
 //! `bin\launch.ps1` reads at each start and turns into the runtime's start-up switches
