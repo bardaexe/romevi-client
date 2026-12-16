@@ -10,7 +10,6 @@ use crate::app::Kind;
 use crate::build::install::install;
 use crate::build::uninstall::rollback;
 use crate::build::uninstall::uninstall;
-use crate::build_activity;
 use crate::core::dirs::project_state;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
@@ -186,8 +185,8 @@ impl App {
             }),
             fsr_dll: self.settings.saved.fsr_dll.as_ref().map(PathBuf::from),
             metalfx: {
-                crate::runner::apply(&self.settings.saved.mac_runner);
-                crate::runner::metalfx_dir()
+                crate::play::runner::apply(&self.settings.saved.mac_runner);
+                crate::play::runner::metalfx_dir()
             },
             log_history: self.settings.saved.developer() && self.settings.saved.keep_log_history,
             verbose: self.settings.saved.developer() && self.settings.saved.verbose_builds,
@@ -445,7 +444,8 @@ fn refresh_installs(p: &Project, kind: &Kind, c: &JobContext) {
         c.installed_cache.lock().unwrap().remove(&p.repo);
     } else if matches!(kind, Kind::Play(_)) && p.local_exe.is_none() {
         if let Some(state) = c.repos.lock().unwrap().get_mut(&p.repo) {
-            state.activity = build_activity::BuildActivity::read(&target_dir(&p.repo));
+            state.activity =
+                crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo));
         }
     }
 }

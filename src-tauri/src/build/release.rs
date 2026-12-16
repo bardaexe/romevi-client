@@ -222,7 +222,7 @@ fn parse_release(json: &serde_json::Value) -> Result<Release, String> {
             let name = asset["name"].as_str()?.to_owned();
             let url = asset["browser_download_url"].as_str()?;
             // Only GitHub's own download links: the file comes from the repo's release.
-            if !url.starts_with("https://github.com/") || !crate::build_zip::valid_component(&name)
+            if !url.starts_with("https://github.com/") || !crate::build::zip::valid_component(&name)
             {
                 return None;
             }
@@ -397,7 +397,7 @@ fn assets_of_page(html: &str) -> Vec<Asset> {
             continue;
         };
         let name = percent_decode(href.rsplit('/').next().unwrap_or_default());
-        if !crate::build_zip::valid_component(&name) || assets.iter().any(|a| a.name == name) {
+        if !crate::build::zip::valid_component(&name) || assets.iter().any(|a| a.name == name) {
             continue;
         }
         let digest = row.split("sha256:").skip(1).find_map(|rest| {

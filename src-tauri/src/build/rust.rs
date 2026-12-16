@@ -12,7 +12,6 @@ use crate::build::failures::rust_drive_full;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::platform::hide_window;
-use crate::tools;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -27,9 +26,9 @@ pub(crate) fn prepare_rust(
     ctx: &Ctx,
     workspace: &Path,
 ) -> Result<Option<String>, String> {
-    if tools::cargo_home_override().is_none() {
-        if let Some(home) = tools::player_cargo_home() {
-            if !tools::cargo_home_writable(&home) {
+    if crate::build::tools::cargo_home_override().is_none() {
+        if let Some(home) = crate::build::tools::player_cargo_home() {
+            if !crate::build::tools::cargo_home_writable(&home) {
                 use_own_cargo_home(job);
             }
         }
@@ -38,13 +37,13 @@ pub(crate) fn prepare_rust(
     if !cfg!(windows) {
         return Ok(None);
     }
-    let Some(host) = version.as_deref().and_then(tools::rustc_host) else {
+    let Some(host) = version.as_deref().and_then(crate::build::tools::rustc_host) else {
         return Ok(None);
     };
-    if !tools::is_windows_gnu(host) || !crate::platform::build_tools_installed() {
+    if !crate::build::tools::is_windows_gnu(host) || !crate::platform::build_tools_installed() {
         return Ok(None);
     }
-    let Some(rustup) = tools::rustup() else {
+    let Some(rustup) = crate::build::tools::rustup() else {
         return Ok(None);
     };
     let mut show = Command::new(&rustup);
@@ -62,7 +61,7 @@ pub(crate) fn prepare_rust(
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "stable".into());
-    let msvc = tools::msvc_toolchain(&active);
+    let msvc = crate::build::tools::msvc_toolchain(&active);
     job.lock().unwrap().state.log.push(format!(
         "Rust's active toolchain is {active} (MinGW). The launcher links with Visual C++, so this build uses {msvc}."
     ));
@@ -87,7 +86,7 @@ pub(crate) fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
         "The .cargo folder in your user folder refuses writing, so Cargo keeps this build's downloads in {}.",
         own.display()
     ));
-    tools::use_cargo_home(own);
+    crate::build::tools::use_cargo_home(own);
 }
 
 /// Checks that rustc answers (in `dir`, so a project's rust-toolchain.toml counts) and
@@ -105,7 +104,7 @@ pub(crate) fn repair_rust_toolchain(
     };
     // rustup fetches a project's pinned toolchain when rustc is first asked: on a full drive
     // that fails, and no repair can help (#310).
-    if tools::disk_full(&failure) {
+    if crate::build::tools::disk_full(&failure) {
         job.lock()
             .unwrap()
             .state
@@ -115,7 +114,7 @@ pub(crate) fn repair_rust_toolchain(
     }
     // rustup fetches that toolchain from the internet: a dropped connection is no damage, and
     // the repair (which uninstalls first) would only make things worse (#416).
-    if tools::download_failed(&failure) {
+    if crate::build::tools::download_failed(&failure) {
         job.lock()
             .unwrap()
             .state
@@ -123,11 +122,12 @@ pub(crate) fn repair_rust_toolchain(
             .push(format!("rustc did not answer: {failure}"));
         return Err(RUST_DOWNLOAD_FAILED.to_owned());
     }
-    let Some(rustup) = tools::rustup() else {
+    let Some(rustup) = crate::build::tools::rustup() else {
         // No rustup to repair with: the build reports Rust's own error.
         return Ok(None);
     };
-    let problem = tools::toolchain_problem(&failure).unwrap_or(tools::ToolchainProblem::NoDefault);
+    let problem = crate::build::tools::toolchain_problem(&failure)
+        .unwrap_or(crate::build::tools::ToolchainProblem::NoDefault);
     stage(job, ctx, msg_str!("Repairing the Rust toolchain"));
     job.lock()
         .unwrap()
@@ -143,20 +143,20 @@ pub(crate) fn repair_rust_toolchain(
                 .push("The Rust toolchain answers again.".into());
             Ok(Some(version))
         }
-        Err(still) if tools::disk_full(&still) => {
+        Err(still) if crate::build::tools::disk_full(&still) => {
             job.lock().unwrap().state.log.push(still);
             Err(rust_drive_full())
         }
-        Err(still) if tools::download_failed(&still) => {
+        Err(still) if crate::build::tools::download_failed(&still) => {
             job.lock().unwrap().state.log.push(still);
             Err(RUST_DOWNLOAD_FAILED.to_owned())
         }
         Err(still) => Err(match problem {
-            tools::ToolchainProblem::Broken(toolchain)
-            | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
+            crate::build::tools::ToolchainProblem::Broken(toolchain)
+            | crate::build::tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
                 "Rust's toolchain {toolchain} is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall {toolchain}` and then `rustup toolchain install {toolchain}` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
             ),
-            tools::ToolchainProblem::NoDefault => msg!(
+            crate::build::tools::ToolchainProblem::NoDefault => msg!(
                 "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
             ),
         }),
@@ -166,7 +166,7 @@ pub(crate) fn repair_rust_toolchain(
 /// rustc's `-vV` answer in `dir` (where a project's rust-toolchain.toml counts), or why it
 /// did not answer: its error, or cargo's when cargo of the same toolchain is missing.
 fn rustc_answers(dir: Option<&Path>) -> Result<String, String> {
-    let mut c = tools::rustc();
+    let mut c = crate::build::tools::rustc();
     c.arg("-vV");
     if let Some(dir) = dir {
         c.current_dir(dir);
@@ -187,8 +187,8 @@ fn rustc_answers(dir: Option<&Path>) -> Result<String, String> {
     // short (#321): "the 'cargo.exe' binary … is not applicable to the '1.98.1-…'
     // toolchain". Only a toolchain problem counts: a cargo not found is the build's to say.
     let mut cargo = match dir {
-        Some(dir) => tools::cargo_for(dir),
-        None => tools::cargo(),
+        Some(dir) => crate::build::tools::cargo_for(dir),
+        None => crate::build::tools::cargo(),
     };
     cargo.arg("-V");
     if let Some(dir) = dir {
@@ -197,7 +197,7 @@ fn rustc_answers(dir: Option<&Path>) -> Result<String, String> {
     hide_window(&mut cargo);
     if let Ok(out) = cargo.output() {
         let answer = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        if !out.status.success() && tools::toolchain_problem(&answer).is_some() {
+        if !out.status.success() && crate::build::tools::toolchain_problem(&answer).is_some() {
             return Err(answer);
         }
     }
@@ -210,10 +210,10 @@ fn run_repair(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     rustup: &Path,
-    problem: &tools::ToolchainProblem,
+    problem: &crate::build::tools::ToolchainProblem,
     dir: Option<&Path>,
 ) -> Result<(), String> {
-    for args in tools::toolchain_repair(problem) {
+    for args in crate::build::tools::toolchain_repair(problem) {
         let mut c = Command::new(rustup);
         c.args(&args);
         if let Some(dir) = dir {
@@ -223,9 +223,11 @@ fn run_repair(
         if args.get(1).map(String::as_str) == Some("uninstall") {
             // rustup can refuse to uninstall a toolchain whose manifest is gone: remove
             // its folder, so the install after it starts clean.
-            if let (Err(_), Some(name), Some(toolchains)) =
-                (&result, args.get(2), tools::rustup_toolchains())
-            {
+            if let (Err(_), Some(name), Some(toolchains)) = (
+                &result,
+                args.get(2),
+                crate::build::tools::rustup_toolchains(),
+            ) {
                 let folder = toolchains.join(name);
                 if folder.is_dir() {
                     job.lock().unwrap().state.log.push(format!(

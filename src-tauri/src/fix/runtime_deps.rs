@@ -145,7 +145,7 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
             notes.push("Windows builds run through an x86-64 Wine: install Rosetta with `softwareupdate --install-rosetta --agree-to-license`.".into());
         }
     }
-    let crossover = crate::runner::crossover_wine();
+    let crossover = crate::play::runner::crossover_wine();
     let app = crossover.as_deref().and_then(|wine| {
         wine.ancestors()
             .find(|p| p.extension().is_some_and(|e| e == "app"))
@@ -162,7 +162,7 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         version,
         false,
     ));
-    let bottles = crate::runner::bottles();
+    let bottles = crate::play::runner::bottles();
     deps.push(dep(
         "bottles",
         "CrossOver bottles",
@@ -170,7 +170,7 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
         (!bottles.is_empty()).then(|| bottles.join(", ")),
         false,
     ));
-    let wine = crate::runner::found_wine();
+    let wine = crate::play::runner::found_wine();
     deps.push(dep(
         "wine",
         "Wine / Game Porting Toolkit",
@@ -198,11 +198,11 @@ fn macos_deps(notes: &mut Vec<String>) -> Vec<Dep> {
     deps.push(dep(
         "metalfx",
         "MetalFX (Streamline files)",
-        crate::runner::metalfx_dir().is_some(),
+        crate::play::runner::metalfx_dir().is_some(),
         None,
         false,
     ));
-    let runner = crate::runner::current();
+    let runner = crate::play::runner::current();
     deps.push(dep(
         "runner",
         "Runner in use",

@@ -3,8 +3,6 @@
 
 //! Launch presets (arguments and switches saved under a name) and each project's own launch
 //! settings (ProjectLaunch).
-
-use crate::script_preset;
 use crate::settings::GraphicsSettings;
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +12,7 @@ pub(crate) struct LaunchPreset {
     pub(crate) args: String,
     pub(crate) switches: Option<String>,
     #[serde(default)]
-    pub(crate) script_options: Option<script_preset::Options>,
+    pub(crate) script_options: Option<crate::play::script_preset::Options>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) projects: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,7 +34,7 @@ impl LaunchPreset {
 pub(crate) struct ProjectLaunch {
     pub(crate) args: Option<String>,
     pub(crate) switches: Option<String>,
-    pub(crate) script_options: Option<script_preset::Options>,
+    pub(crate) script_options: Option<crate::play::script_preset::Options>,
     pub(crate) selected_preset: Option<String>,
     pub(crate) preset_choice_confirmed: bool,
     /// Records a custom script accepted by an earlier build.

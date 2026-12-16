@@ -88,7 +88,7 @@ pub(crate) fn finish_session(
     let run = j
         .process
         .through_runner
-        .then(crate::runner::current)
+        .then(crate::play::runner::current)
         .flatten()
         .map(|runner| runner.kind_word().to_owned());
     let (tel, diag) = j

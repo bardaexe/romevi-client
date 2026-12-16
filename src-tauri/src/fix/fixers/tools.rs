@@ -16,22 +16,21 @@ use crate::play::plan::Launch;
 use crate::projects::installed::installed_exe;
 use crate::projects::installed::project_installed;
 use crate::projects::Project;
-use crate::tools;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
 /// Installs the missing build tools with the system's own installer and looks again.
 pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
-    let mut have = tools::detect();
+    let mut have = crate::build::tools::detect();
     if have.ready() {
         return Ok(());
     }
     // rustup is there but cargo does not answer: no default toolchain (#183, a Linux
     // distribution's rustup, #189) or a damaged one (#163). rustup repairs it; no installer.
-    if have.cargo.is_none() && tools::rustup().is_some() {
+    if have.cargo.is_none() && crate::build::tools::rustup().is_some() {
         repair_rust_toolchain(job, ctx, None)?;
-        have = tools::detect();
+        have = crate::build::tools::detect();
         if have.ready() {
             return Ok(());
         }
@@ -48,7 +47,7 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
         }
         if let Some((installer, arguments)) = crate::platform::build_tools_modify() {
             let failure = add_build_tools_parts(job, ctx, &installer, &arguments);
-            have = tools::detect();
+            have = crate::build::tools::detect();
             if have.ready() {
                 return Ok(());
             }
@@ -62,11 +61,11 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
             }
         }
     }
-    let steps = tools::install_steps(&have);
+    let steps = crate::build::tools::install_steps(&have);
     if steps.is_empty() && cfg!(all(unix, not(target_os = "macos"))) {
-        return Err(tools::LINUX_PACKAGES_HINT.to_string());
+        return Err(crate::build::tools::LINUX_PACKAGES_HINT.to_string());
     }
-    if !tools::has_manager() {
+    if !crate::build::tools::has_manager() {
         return Err(install_by_hand());
     }
     for step in steps {
@@ -74,7 +73,7 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
         stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
         if step.program == "winget" {
             install_with_winget(job, ctx, what, &step.args)?;
-            if what == tools::BUILD_TOOLS {
+            if what == crate::build::tools::BUILD_TOOLS {
                 add_cpp_tools_to_visual_studio(job, ctx);
             }
             continue;
@@ -87,7 +86,7 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
             if !step.opens_installer {
                 return Err(format!("{what}: {error}"));
             }
-            if !tools::wait_until_installed(what, 5) {
+            if !crate::build::tools::wait_until_installed(what, 5) {
                 return Err(format!(
                     "{what}: the installer did not start ({error}). In Terminal run `sudo xcode-select --reset`, then `xcode-select --install`, finish Apple's installer and press Install again."
                 ));
@@ -102,7 +101,7 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
                 ctx,
                 msg_str!("Waiting for the Command Line Tools installer"),
             );
-            if !tools::wait_until_installed(what, 900) {
+            if !crate::build::tools::wait_until_installed(what, 900) {
                 return Err(msg!(
                     "the {what} installer was not finished (its window may still be open). Run Install missing tools again when it is."
                 ));
@@ -110,13 +109,13 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
         }
     }
     // Rustup can be present while its stable toolchain is not, and then cargo never appears.
-    if tools::detect().cargo.is_none() && tools::rustup().is_some() {
+    if crate::build::tools::detect().cargo.is_none() && crate::build::tools::rustup().is_some() {
         repair_rust_toolchain(job, ctx, None)?;
     }
     // Every installer ran and Visual Studio still lacks a part (winget says the Build Tools are
     // installed, #303): name the parts, so the player can add them in its installer.
     let missing = crate::platform::build_tools_missing();
-    if !missing.is_empty() && !tools::detect().clt {
+    if !missing.is_empty() && !crate::build::tools::detect().clt {
         let parts = missing.join(", ");
         return Err(msg!(
             "The C++ build tools are still missing {parts}. Open the Visual Studio Installer, press Modify on your Visual Studio, add them under Individual components, then press Install missing tools again."
@@ -126,9 +125,9 @@ pub(crate) fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<
     // compiler need the system's package manager, so say what to run when a tool is
     // still missing.
     if cfg!(all(unix, not(target_os = "macos"))) {
-        let now = tools::detect();
+        let now = crate::build::tools::detect();
         if !now.ready() {
-            return Err(tools::LINUX_PACKAGES_HINT.to_string());
+            return Err(crate::build::tools::LINUX_PACKAGES_HINT.to_string());
         }
     }
     Ok(())
@@ -143,7 +142,7 @@ pub(crate) fn add_build_tools_parts(
     installer: &Path,
     arguments: &str,
 ) -> Option<String> {
-    let what = tools::BUILD_TOOLS;
+    let what = crate::build::tools::BUILD_TOOLS;
     stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
     job.lock().unwrap().state.log.push(format!(
         "Visual Studio is installed without the C++ libraries or the Windows SDK; adding them: {} {arguments}",
@@ -153,7 +152,7 @@ pub(crate) fn add_build_tools_parts(
         // 3010: done, a restart of Windows is needed to finish.
         Ok(0 | 3010) => {
             // The installer can hand the work to its own window and return first.
-            if !tools::wait_until_installed(what, 600) {
+            if !crate::build::tools::wait_until_installed(what, 600) {
                 job.lock().unwrap().state.log.push(
                     "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
                 );
@@ -220,8 +219,8 @@ pub(crate) fn install_with_winget(
 ) -> Result<(), String> {
     let log = |line: String| job.lock().unwrap().state.log.push(line);
     let settled = |error: &str| -> Option<Result<(), String>> {
-        use tools::WingetOutcome::*;
-        match tools::winget_outcome(error) {
+        use crate::build::tools::WingetOutcome::*;
+        match crate::build::tools::winget_outcome(error) {
             AlreadyInstalled => {
                 log(format!("{what} is already installed; checking it."));
                 Some(Ok(()))
@@ -273,7 +272,7 @@ pub(crate) fn install_with_winget(
     settled(&error).unwrap_or_else(|| {
         Err(format!(
             "{what}: {error}. Install {what} by hand from {} and press Fix again.",
-            tools::manual_install_page(what)
+            crate::build::tools::manual_install_page(what)
         ))
     })
 }
@@ -303,26 +302,26 @@ pub(crate) fn install_by_hand() -> String {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        tools::LINUX_PACKAGES_HINT.into()
+        crate::build::tools::LINUX_PACKAGES_HINT.into()
     }
 }
 
 pub(crate) fn fix_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<String, String> {
     install_missing_tools(job, ctx)?;
-    let have = tools::detect();
+    let have = crate::build::tools::detect();
     if have.ready() {
         Ok(format!(
             "Git, Rust and the {} are installed and answer{}. The installed git is {}.",
-            tools::BUILD_TOOLS,
+            crate::build::tools::BUILD_TOOLS,
             if cfg!(windows) { "" } else { " on this Mac" },
-            tools::git_version().unwrap_or_else(|| "git".into())
+            crate::build::tools::git_version().unwrap_or_else(|| "git".into())
         ))
     } else {
         let missing = have.missing();
         Err(format!(
             "these tools still do not answer: {}. {}",
             missing.join(", "),
-            tools::by_hand_hint(&missing)
+            crate::build::tools::by_hand_hint(&missing)
         ))
     }
 }

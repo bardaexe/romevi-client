@@ -41,7 +41,7 @@ pub(crate) struct Launch {
     /// Show the in-game bar over the game (ingame_bar.rs).
     pub(crate) ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs).
-    pub(crate) quit_hotkey: crate::quit_hotkey::Setting,
+    pub(crate) quit_hotkey: crate::play::quit_hotkey::Setting,
     /// A channel build's Play: strict handle checks in the sandbox that draws server pages
     /// (`ROMEVI_PAGES_STRICT_HANDLES`); on unless the player turned them off.
     pub(crate) pages_strict_handles: bool,
@@ -93,7 +93,7 @@ pub(crate) fn test_launch(dir: PathBuf) -> Launch {
         warm_first: false,
         pipelines: false,
         ingame_bar: false,
-        quit_hotkey: crate::quit_hotkey::Setting::default(),
+        quit_hotkey: crate::play::quit_hotkey::Setting::default(),
         pages_strict_handles: true,
         vicemods_preset: None,
         args: Vec::new(),
@@ -136,7 +136,7 @@ pub(crate) fn runnable(path: PathBuf) -> Result<PathBuf, String> {
     if !bundle {
         if crate::platform::binary_kind(&path) == crate::platform::Binary::Windows
             && cfg!(target_os = "macos")
-            && crate::runner::current().is_none()
+            && crate::play::runner::current().is_none()
         {
             let program = path.display();
             return Err(msg!(
@@ -145,9 +145,9 @@ pub(crate) fn runnable(path: PathBuf) -> Result<PathBuf, String> {
         }
         if crate::platform::binary_kind(&path) == crate::platform::Binary::Windows
             && cfg!(target_os = "linux")
-            && crate::runner::current().is_none()
+            && crate::play::runner::current().is_none()
         {
-            return Err(crate::runner::NO_PROTON.to_owned());
+            return Err(crate::play::runner::NO_PROTON.to_owned());
         }
         crate::platform::make_executable(&path);
         if crate::platform::is_quarantined(&path) {

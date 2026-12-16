@@ -8,7 +8,9 @@
 //! - [`presets`]: launch presets and each project's launch settings.
 //! - [`store`]: reading and writing settings.json.
 //! - [`legacy`]: settings and folders of the launcher's earlier versions.
+//! - [`backgrounds`]: the player's own pictures behind each project's page.
 
+pub(crate) mod backgrounds;
 pub(crate) mod graphics;
 pub(crate) mod legacy;
 pub(crate) mod presets;

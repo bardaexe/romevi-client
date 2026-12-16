@@ -7,8 +7,6 @@
 use crate::app::run::stage;
 use crate::app::Job;
 use crate::build::uninstall::remove_tree_forcibly;
-use crate::build_activity;
-use crate::build_zip;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::play::plan::Launch;
@@ -39,7 +37,7 @@ pub(crate) fn release_for(
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().state.log.push(line);
-    let latest = crate::versions::release_wanted(&p.repo, &repo);
+    let latest = crate::projects::versions::release_wanted(&p.repo, &repo);
     if latest
         .as_ref()
         .is_err_and(|error| error == crate::build::release::TAKEN_DOWN)
@@ -182,10 +180,10 @@ pub(crate) fn install_file(
             if p.is_channel() {
                 names.insert(0, crate::online::client::PROGRAM);
             }
-            match build_zip::extract(file, &app, &names)? {
-                build_zip::Extracted::Program(exe) => exe,
-                build_zip::Extracted::Source if source.is_some() => return Ok(false),
-                build_zip::Extracted::Source => {
+            match crate::build::zip::extract(file, &app, &names)? {
+                crate::build::zip::Extracted::Program(exe) => exe,
+                crate::build::zip::Extracted::Source if source.is_some() => return Ok(false),
+                crate::build::zip::Extracted::Source => {
                     return Err(format!(
                         "{asset_name} holds source, not a program, so there is nothing ready to install."
                     ))
@@ -260,7 +258,7 @@ pub(crate) fn install_file(
     record_rust_install(
         &p.repo,
         &RustInstall {
-            victory: build_zip::is_victory(&program),
+            victory: crate::build::zip::is_victory(&program),
             executable: Some(program),
         },
     )?;
@@ -273,8 +271,9 @@ pub(crate) fn install_file(
             source,
         },
     )?;
-    let record = std::fs::write(built_file(&p.repo), tag)
-        .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
+    let record = std::fs::write(built_file(&p.repo), tag).and_then(|_| {
+        crate::projects::build_activity::BuildActivity::record_build(&target, updating)
+    });
     if let Err(error) = record {
         job.lock()
             .unwrap()

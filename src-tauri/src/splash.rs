@@ -237,7 +237,7 @@ fn wait_for_game(pid: u32, fullscreen: bool, running: &impl Fn() -> bool, showin
         && SHOWN.lock().unwrap().current(showing)
         && running()
     {
-        match crate::fullscreen::game_window(pid) {
+        match crate::play::fullscreen::game_window(pid) {
             Some(borderless) => {
                 let since = *shown.get_or_insert_with(Instant::now);
                 let placed = !fullscreen || borderless || since.elapsed() >= FRAME_WAIT;

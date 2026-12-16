@@ -141,11 +141,12 @@ pub(crate) struct Places {
     pub(crate) path: Option<std::ffi::OsString>,
     pub(crate) compat: PathBuf,
     /// The Proton installs, best first (proton.rs).
-    pub(crate) protons: Vec<crate::proton::Install>,
+    pub(crate) protons: Vec<crate::play::proton::Install>,
 }
 
 /// The Proton installs found in the last few seconds: the window asks often.
-static FOUND: Mutex<Option<(std::time::Instant, Vec<crate::proton::Install>)>> = Mutex::new(None);
+static FOUND: Mutex<Option<(std::time::Instant, Vec<crate::play::proton::Install>)>> =
+    Mutex::new(None);
 
 impl Places {
     pub(crate) fn here() -> Self {
@@ -157,7 +158,10 @@ impl Places {
                     protons.clone()
                 }
                 _ => {
-                    let protons = home.as_deref().map(crate::proton::find).unwrap_or_default();
+                    let protons = home
+                        .as_deref()
+                        .map(crate::play::proton::find)
+                        .unwrap_or_default();
                     *found = Some((std::time::Instant::now(), protons.clone()));
                     protons
                 }
@@ -175,14 +179,14 @@ impl Places {
     pub(crate) fn wine(&self) -> Option<PathBuf> {
         ["wine", "wine64"]
             .into_iter()
-            .find_map(|name| crate::proton::on_path(name, self.path.as_deref()))
+            .find_map(|name| crate::play::proton::on_path(name, self.path.as_deref()))
     }
 
     fn proton(&self, proton: PathBuf) -> Runner {
         let steam = self
             .home
             .as_deref()
-            .and_then(crate::proton::steam_root)
+            .and_then(crate::play::proton::steam_root)
             .unwrap_or_else(|| self.compat.clone());
         Runner::Proton {
             proton,
@@ -379,7 +383,7 @@ impl Runner {
             match value {
                 Some(value) => {
                     let text = value.to_string_lossy();
-                    if crate::script_preset::has_switch_prefix(&name.to_string_lossy())
+                    if crate::play::script_preset::has_switch_prefix(&name.to_string_lossy())
                         && text.starts_with('/')
                     {
                         out.env(name, windows_path(&text));
@@ -808,7 +812,7 @@ mod tests {
             path: with_wine.then(|| bin.clone().into_os_string()),
             compat: root.join("compat"),
             protons: if with_protons {
-                crate::proton::find(&home)
+                crate::play::proton::find(&home)
             } else {
                 Vec::new()
             },

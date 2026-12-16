@@ -30,7 +30,6 @@ use crate::fix::fixers::disk::game_running_from;
 use crate::gamefiles::search::search_drives;
 use crate::play::presets::{self, PlayPresetPicker};
 use crate::play::standalone::asks_for_save;
-use crate::previous;
 use crate::projects::installed::build_identity;
 use crate::projects::installed::built_file;
 use crate::projects::installed::channel_package;
@@ -46,7 +45,6 @@ use crate::settings::GraphicsSettings;
 use crate::settings::LaunchPreset;
 use crate::settings::ProjectLaunch;
 use crate::settings::Saved;
-use crate::updater;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -392,7 +390,7 @@ pub(crate) enum Action {
     },
     /// Windows builds on a Mac: the runner, and DLSS through MetalFX (runner.rs).
     SetMacRunner {
-        runner: crate::runner::Choice,
+        runner: crate::play::runner::Choice,
     },
     /// Deletes a project's shader cache. Its saves and sources stay.
     ClearCache {
@@ -1162,7 +1160,7 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                if previous::previous_commit(&previous_dir(&p.repo)).is_none() {
+                if crate::build::previous::previous_commit(&previous_dir(&p.repo)).is_none() {
                     return Err(msg_str!(
                         "There is no previous build to restore for this project."
                     )
@@ -1189,9 +1187,9 @@ impl App {
             }
             Action::SetPsPads { on } => {
                 self.settings.saved.ps_pads_on = on;
-                crate::pad_bridge::configure(on);
+                crate::play::pad_bridge::configure(on);
                 if !on {
-                    crate::pad_bridge::remove_placed(&crate::core::dirs::workspace(), &[]);
+                    crate::play::pad_bridge::remove_placed(&crate::core::dirs::workspace(), &[]);
                 }
                 Value::Null
             }
@@ -1580,7 +1578,7 @@ impl App {
                 let ws = workspace();
                 let projects = self.all_projects();
                 let slugs: Vec<String> = projects.iter().map(|p| slug(&p.repo)).collect();
-                let mut view = crate::storage::scan(&ws, &cache_root(), &slugs);
+                let mut view = crate::fix::storage::scan(&ws, &cache_root(), &slugs);
                 for (row, p) in view.projects.iter_mut().zip(&projects) {
                     row.repo = p.repo.clone();
                     row.label = p.name.clone();
@@ -1620,7 +1618,7 @@ impl App {
             }
             Action::SetMacRunner { runner } => {
                 self.settings.saved.mac_runner = runner;
-                crate::runner::apply(&self.settings.saved.mac_runner);
+                crate::play::runner::apply(&self.settings.saved.mac_runner);
                 Value::Null
             }
             Action::ClearPrevious { repo } => {
@@ -1642,7 +1640,7 @@ impl App {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 self.jobs.builds.0.remove(&ProjectBuilds::key(&repo));
-                crate::pad_bridge::remove_placed(
+                crate::play::pad_bridge::remove_placed(
                     &crate::core::dirs::workspace(),
                     &crate::build::uninstall::pad_bridge_roots(&repo),
                 );
@@ -1742,12 +1740,12 @@ impl App {
                     self.settings.saved.ingame_bar = v;
                 }
                 if let Some(v) = patch.quit_hotkey {
-                    let Some(keys) = crate::quit_hotkey::Setting::from_text(&v) else {
+                    let Some(keys) = crate::play::quit_hotkey::Setting::from_text(&v) else {
                         return Err(msg_str!("Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.").into());
                     };
                     self.settings.saved.quit_hotkey = keys;
                     // A game running now follows the new keys.
-                    crate::quit_hotkey::set_current(keys);
+                    crate::play::quit_hotkey::set_current(keys);
                 }
                 if let Some(v) = patch.pages_strict_handles {
                     self.settings.saved.pages_strict_handles_off = !v;
@@ -1901,7 +1899,7 @@ impl App {
                 option,
                 enabled,
             } => {
-                use crate::script_preset::{set_enabled, HOOKS, PROBE_RAYS, RAY_TRACING};
+                use crate::play::script_preset::{set_enabled, HOOKS, PROBE_RAYS, RAY_TRACING};
                 let global = self.settings.saved.extra_env.clone();
                 let launch = self.launch_mut(&repo);
                 let options = launch.script_options.unwrap_or_default();
@@ -2134,7 +2132,7 @@ impl App {
                                 "This build's files are incomplete: press Fix and verify, or install it again."
                             ))?
                     }
-                    ("backgrounds", _) => crate::backgrounds::folder(),
+                    ("backgrounds", _) => crate::settings::backgrounds::folder(),
                     ("workspace", _) => workspace(),
                     // Settings › Developer: the job logs, their history and the agent tool's record.
                     ("logs", _) => workspace().join("logs"),
@@ -2155,7 +2153,7 @@ impl App {
                         home
                     }
                     ("update", _) => match &self.services.updater.state {
-                        updater::State::Downloaded(update) => update
+                        crate::selfupdate::State::Downloaded(update) => update
                             .path
                             .parent()
                             .map(Path::to_path_buf)
@@ -2186,27 +2184,28 @@ impl App {
                 Value::Null
             }
             Action::DownloadUpdate => {
-                if updater::INSTALLS_UPDATES {
+                if crate::selfupdate::INSTALLS_UPDATES {
                     self.services.updater.download(&ctx);
                 }
                 Value::Null
             }
             // Linux, and a development build, update from the portal's Downloads page
-            // (updater::INSTALLS_UPDATES).
-            Action::UpdateNow if !updater::INSTALLS_UPDATES => {
-                crate::platform::open_url(updater::RELEASES)?;
+            // (crate::selfupdate::INSTALLS_UPDATES).
+            Action::UpdateNow if !crate::selfupdate::INSTALLS_UPDATES => {
+                crate::platform::open_url(crate::selfupdate::RELEASES)?;
                 Value::Null
             }
             Action::UpdateNow => {
                 match &self.services.updater.state {
-                    updater::State::Available(_)
-                    | updater::State::Failed(_)
-                    | updater::State::Limited(_)
+                    crate::selfupdate::State::Available(_)
+                    | crate::selfupdate::State::Failed(_)
+                    | crate::selfupdate::State::Limited(_)
                         if self.services.updater.release.is_some() =>
                     {
                         self.services.updater.download(&ctx)
                     }
-                    updater::State::Downloading | updater::State::Downloaded(_) => {}
+                    crate::selfupdate::State::Downloading
+                    | crate::selfupdate::State::Downloaded(_) => {}
                     _ => return Err(msg_str!("No update is ready.").into()),
                 }
                 return Ok(Outcome::OpenUpdateScreen);
@@ -2216,10 +2215,11 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish first.").into());
                 }
-                let updater::State::Downloaded(update) = &self.services.updater.state else {
+                let crate::selfupdate::State::Downloaded(update) = &self.services.updater.state
+                else {
                     return Err(msg_str!("No update is ready.").into());
                 };
-                match updater::restart_with(update) {
+                match crate::selfupdate::restart_with(update) {
                     Ok(()) => return Ok(Outcome::Exit),
                     Err(error) => {
                         self.services.updater.restart_error = Some(error.clone());
@@ -2300,7 +2300,7 @@ impl App {
                         .and_then(|gpu| gpu.vram_gb)
                 });
                 let roots = [repo_dir(&p.repo), target_dir(&p.repo)];
-                json!(crate::switch_guide::for_build(&roots, vram_gb))
+                json!(crate::play::switch_guide::for_build(&roots, vram_gb))
             }
             Action::SaveRestore { repo, id, at } => {
                 let p = self.project(&repo)?;
@@ -2484,9 +2484,9 @@ impl App {
         };
         let dir = root.join(slug(&p.repo));
         let inside = if part == "cache" {
-            crate::shader_cache::is_inside(&root, &dir)
+            crate::play::shader_cache::is_inside(&root, &dir)
         } else {
-            crate::storage::may_clear(&workspace(), &dir)
+            crate::fix::storage::may_clear(&workspace(), &dir)
         };
         if !inside {
             return Err(msg_str!("That folder is outside the install folder.").into());
@@ -2791,13 +2791,11 @@ impl App {
         };
         let features = crate::game_settings::package_features::read(&package);
         let text =
-            std::fs::read_to_string(crate::launch_options::path(&package)).unwrap_or_default();
+            std::fs::read_to_string(crate::play::options::path(&package)).unwrap_or_default();
         let started = running
             .then(|| {
-                std::fs::read_to_string(crate::launch_options::started_file(&project_state(
-                    &p.repo,
-                )))
-                .ok()
+                std::fs::read_to_string(crate::play::options::started_file(&project_state(&p.repo)))
+                    .ok()
             })
             .flatten();
         // DLSS Ray Reconstruction, an optional runtime: whether its files are there (the System
@@ -2815,7 +2813,7 @@ impl App {
             running,
             prepare_shaders: features.as_ref().is_some_and(|f| f.prepare_shaders),
             ray_reconstruction,
-            options: crate::launch_options::view(&text, features.as_ref(), started.as_deref()),
+            options: crate::play::options::view(&text, features.as_ref(), started.as_deref()),
         })
     }
 
@@ -2837,18 +2835,18 @@ impl App {
                     .to_owned()
             })?;
         let features = crate::game_settings::package_features::read(&package);
-        let path = crate::launch_options::path(&package);
+        let path = crate::play::options::path(&package);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(error) => return Err(msg!("Could not read the build's launch options: {error}")),
         };
-        let changed = crate::launch_options::change(&text, features.as_ref(), key, value).map_err(
+        let changed = crate::play::options::change(&text, features.as_ref(), key, value).map_err(
             |refused| match refused {
-                crate::launch_options::Refused::NotOffered => {
+                crate::play::options::Refused::NotOffered => {
                     msg_str!("This build does not take that option.").to_owned()
                 }
-                crate::launch_options::Refused::UnknownValue => {
+                crate::play::options::Refused::UnknownValue => {
                     msg_str!("That is not a value this build takes for this option.").to_owned()
                 }
             },
@@ -3672,7 +3670,7 @@ pub(crate) fn stop_play(job: &Arc<Mutex<Job>>) {
     let (pid, repo) = crate::job::process::stop(job);
     // A git the job runs ends with the programs it started, not left working on its own.
     if let Some(repo) = &repo {
-        crate::git_locks::stop_for(repo);
+        crate::build::git_locks::stop_for(repo);
     }
     if let Some(pid) = pid {
         // A close first, so the game can save; forced only if it is still running later.
@@ -3680,7 +3678,7 @@ pub(crate) fn stop_play(job: &Arc<Mutex<Job>>) {
         // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
         // Still there after the close and the forced stop: end what runs there.
         let through_runner = job.lock().unwrap().process.through_runner;
-        if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
+        if let (true, Some(runner)) = (through_runner, crate::play::runner::current()) {
             let job = job.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(10));
@@ -3773,7 +3771,7 @@ pub(crate) struct LaunchOptionsView {
     /// Whether DLSS Ray Reconstruction, an optional runtime, is installed; None where the
     /// package does not list it.
     ray_reconstruction: Option<bool>,
-    options: Vec<crate::launch_options::OptionView>,
+    options: Vec<crate::play::options::OptionView>,
 }
 
 /// A ROME VI build's runtimes as the System page shows them (client_runtimes.rs).

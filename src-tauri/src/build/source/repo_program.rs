@@ -6,8 +6,6 @@
 use crate::app::run::stage;
 use crate::app::Job;
 use crate::build::source::from_release::repo_name;
-use crate::build_activity;
-use crate::build_zip;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
@@ -17,7 +15,6 @@ use crate::projects::installed::built_file;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::Project;
-use crate::tools;
 use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
@@ -61,7 +58,7 @@ pub(crate) fn install_repo_program(
         .join(slug(&p.repo))
         .join(program);
     // A VIctory fork under its own name (RAZDA4A_XEN.exe) is played the VIctory way.
-    let victory = build_zip::is_victory(program) || is_victory_fork(&full);
+    let victory = crate::build::zip::is_victory(program) || is_victory_fork(&full);
     record_rust_install(
         &p.repo,
         &RustInstall {
@@ -70,7 +67,7 @@ pub(crate) fn install_repo_program(
         },
     )?;
     let commit = {
-        let mut c = tools::git();
+        let mut c = crate::build::tools::git();
         c.args(["rev-parse", "HEAD"]).current_dir(dir);
         hide_window(&mut c);
         c.output()
@@ -92,8 +89,9 @@ pub(crate) fn install_repo_program(
             source: None,
         },
     )?;
-    let record = std::fs::write(built_file(&p.repo), &commit)
-        .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
+    let record = std::fs::write(built_file(&p.repo), &commit).and_then(|_| {
+        crate::projects::build_activity::BuildActivity::record_build(&target, updating)
+    });
     if let Err(error) = record {
         job.lock()
             .unwrap()

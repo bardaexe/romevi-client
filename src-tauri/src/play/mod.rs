@@ -23,23 +23,45 @@
 //! - [`victory`]: what a VIctory build offers.
 //! - [`streamline`]: NVIDIA's Streamline files for DLSS.
 //! - [`profile`]: launch profiles: how a runtime other than VIctory starts.
+//! - [`env_preset`]: a project's shell env presets.
+//! - [`script_preset`]: a project's script presets.
+//! - [`switch_guide`]: a build's own list of launch switches.
+//! - [`fullscreen`]: borderless fullscreen for a game's window.
+//! - [`options`]: a channel build's launch options.
+//! - [`own_launcher`]: a project's own launcher.
+//! - [`pad_bridge`]: PS4 and PS5 pads as Xbox pads.
+//! - [`quit_hotkey`]: the quit hotkey.
+//! - [`proton`]: Proton on Linux.
+//! - [`runner`]: Windows builds on a Mac or on Linux.
+//! - [`shader_cache`]: the shader cache a project keeps.
 
 pub(crate) mod channel;
 pub(crate) mod env;
+pub(crate) mod env_preset;
 pub(crate) mod follow;
+pub(crate) mod fullscreen;
 pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;
+pub(crate) mod options;
 pub(crate) mod own;
+pub(crate) mod own_launcher;
+pub(crate) mod pad_bridge;
 pub(crate) mod plan;
 pub(crate) mod presets;
 pub(crate) mod profile;
+pub(crate) mod proton;
+pub(crate) mod quit_hotkey;
 pub(crate) mod record;
 pub(crate) mod reshade;
 pub(crate) mod run;
+pub(crate) mod runner;
+pub(crate) mod script_preset;
 pub(crate) mod server;
 pub(crate) mod session;
+pub(crate) mod shader_cache;
 pub(crate) mod standalone;
 pub(crate) mod streamline;
+pub(crate) mod switch_guide;
 pub(crate) mod switches;
 pub(crate) mod vicemods;
 pub(crate) mod victory;

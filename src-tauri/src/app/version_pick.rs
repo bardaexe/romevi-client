@@ -11,12 +11,11 @@ use crate::app::App;
 use crate::build::source::link::is_download;
 use crate::core::dirs::target_dir;
 use crate::projects::installed::project_installed;
-use crate::versions;
 
 impl App {
     /// Where `repo`'s versions come from; None when it has none to pick (an imported build or
     /// source, a download link, a taken-down project).
-    pub(crate) fn versions_source(&self, repo: &str) -> Option<versions::Source> {
+    pub(crate) fn versions_source(&self, repo: &str) -> Option<crate::projects::versions::Source> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
         if !p.is_git()
             || p.is_channel()
@@ -30,7 +29,7 @@ impl App {
             r.kind != crate::build::release::Kind::Repo
                 && r.kind != crate::build::release::Kind::Source
         });
-        Some(versions::Source {
+        Some(crate::projects::versions::Source {
             github: p
                 .listing
                 .mirror
@@ -51,8 +50,8 @@ impl App {
         let source = self
             .versions_source(repo)
             .ok_or(msg_str!("This project has no versions to choose from."))?;
-        let wanted = versions::Wanted::parse(id)
-            .filter(|_| versions::listed(&source, id))
+        let wanted = crate::projects::versions::Wanted::parse(id)
+            .filter(|_| crate::projects::versions::listed(&source, id))
             .ok_or(msg_str!(
                 "That version is not in this project's list. Open the list again and pick it there."
             ))?;
@@ -73,11 +72,11 @@ impl App {
         {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
-        versions::pin(repo, wanted);
+        crate::projects::versions::pin(repo, wanted);
         let started = self.start_install(p);
         let running = running(self);
         if started.is_err() || !running {
-            versions::unpin(repo);
+            crate::projects::versions::unpin(repo);
         }
         started
     }

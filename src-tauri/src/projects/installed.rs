@@ -8,8 +8,6 @@ use crate::build::git::remote_head;
 use crate::build::output::built_exe;
 use crate::build::source::from_release::same_version_as;
 use crate::build::source::link::is_download;
-use crate::build_activity;
-use crate::build_zip;
 use crate::core::dirs::project_state;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
@@ -33,7 +31,7 @@ pub(crate) struct RepoState {
     pub(crate) built: Option<String>,
     /// The newest commit online (`None` while unknown or unreachable).
     pub(crate) remote: Option<String>,
-    pub(crate) activity: Option<build_activity::BuildActivity>,
+    pub(crate) activity: Option<crate::projects::build_activity::BuildActivity>,
     /// The project's own launcher (own_launcher.rs), when it has one.
     pub(crate) own_launcher: Option<OwnLauncher>,
 }
@@ -169,7 +167,7 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
     if let Some(exe) = p.archive_program() {
         return RepoState {
             installed: crate::platform::is_program(&exe),
-            activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
             ..RepoState::default()
         };
     }
@@ -178,7 +176,7 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
         // its repo's latest release. With no version told, no update is claimed.
         let installed = Path::new(exe).is_file();
         let version = installed
-            .then(|| crate::found_update::version_of(Path::new(exe)))
+            .then(|| crate::projects::found_update::version_of(Path::new(exe)))
             .flatten();
         let remote = version
             .as_ref()
@@ -213,7 +211,7 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
                     .map(|latest| same_version_as(built.as_deref(), latest.tag))
             },
             built,
-            activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+            activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
             own_launcher: None,
         };
     }
@@ -236,7 +234,7 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
         } else {
             remote_head(p)
         },
-        activity: build_activity::BuildActivity::read(&target_dir(&p.repo)),
+        activity: crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo)),
         own_launcher: None,
     }
 }
@@ -304,7 +302,7 @@ impl Project {
     pub(crate) fn runs_standalone(&self) -> bool {
         self.archive_exe
             .as_deref()
-            .is_some_and(|exe| !build_zip::is_victory(exe))
+            .is_some_and(|exe| !crate::build::zip::is_victory(exe))
             || rust_install(&self.repo).is_some_and(|install| !install.victory)
     }
 }

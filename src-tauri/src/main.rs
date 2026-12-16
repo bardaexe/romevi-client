@@ -12,56 +12,31 @@
 // First, so its `msg!` and `msg_str!` (core/i18n) are there for every module below.
 #[macro_use]
 mod core;
-mod activity_api;
 mod api;
 #[cfg(test)]
 mod api_golden_tests;
 mod app;
-mod backgrounds;
 mod bench;
 mod build;
-mod build_activity;
-mod build_zip;
 mod cli;
 mod dev;
-mod env_preset;
-mod find_builds;
 mod fix;
-mod found_update;
-mod fullscreen;
 mod game_settings;
 mod gamefiles;
-mod git_locks;
 mod ingame_bar;
 mod integrations;
 mod job;
-mod launch_options;
 mod mods;
 mod net;
 mod online;
-mod own_launcher;
-mod pad_bridge;
-mod patches;
 mod platform;
 mod play;
-mod previous;
 mod projects;
-mod proton;
-mod quit_hotkey;
-mod runner;
-mod rust_project;
 mod saves;
-mod script_preset;
+mod selfupdate;
 mod settings;
-mod shader_cache;
 mod splash;
-mod storage;
-mod switch_guide;
-mod tools;
-mod update_notes;
 mod update_screen;
-mod updater;
-mod versions;
 
 use api::Action;
 use app::App;
@@ -293,22 +268,22 @@ async fn probe_link(
 async fn project_update_notes(
     repo: String,
     state: tauri::State<'_, Shared>,
-) -> Result<update_notes::Notes, String> {
+) -> Result<crate::projects::update_notes::Notes, String> {
     let key = state
         .app
         .lock()
         .unwrap()
         .update_notes_key(&repo)
         .ok_or("unavailable")?;
-    tauri::async_runtime::spawn_blocking(move || update_notes::get(key))
+    tauri::async_runtime::spawn_blocking(move || crate::projects::update_notes::get(key))
         .await
         .map_err(|_| "unavailable".to_string())?
 }
 
 /// A listed build's newest repository events on actiVIty (activity_api.rs), read when its page opens.
 #[tauri::command]
-async fn build_activity_feed(id: String) -> Result<activity_api::Feed, String> {
-    tauri::async_runtime::spawn_blocking(move || activity_api::feed(&id))
+async fn build_activity_feed(id: String) -> Result<crate::projects::activity_api::Feed, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::projects::activity_api::feed(&id))
         .await
         .map_err(|_| "unavailable".to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -319,14 +294,14 @@ async fn build_activity_feed(id: String) -> Result<activity_api::Feed, String> {
 async fn project_versions(
     repo: String,
     state: tauri::State<'_, Shared>,
-) -> Result<versions::Versions, String> {
+) -> Result<crate::projects::versions::Versions, String> {
     let source = state
         .app
         .lock()
         .unwrap()
         .versions_source(&repo)
         .ok_or("unavailable")?;
-    tauri::async_runtime::spawn_blocking(move || versions::get(&source))
+    tauri::async_runtime::spawn_blocking(move || crate::projects::versions::get(&source))
         .await
         .map_err(|_| "unavailable".to_string())?
 }
@@ -391,7 +366,7 @@ fn main() {
         .setup(|tauri_app| {
             splash::init(tauri_app.handle().clone());
             // The launcher an update replaced stays beside this one until it exits.
-            updater::remove_previous();
+            crate::selfupdate::remove_previous();
             // romevi:// links (links.rs): registered for this program, then heard.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -482,7 +457,7 @@ fn main() {
         .run(|_, event| {
             // A git still working for a job would go on alone and could leave its lock files.
             if let tauri::RunEvent::Exit = event {
-                git_locks::stop_all();
+                crate::build::git_locks::stop_all();
             }
         });
 }

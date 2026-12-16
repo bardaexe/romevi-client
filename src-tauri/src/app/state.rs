@@ -13,7 +13,6 @@ use crate::projects::installed::RepoState;
 use crate::projects::reported;
 use crate::projects::Project;
 use crate::settings::Saved;
-use crate::updater;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -111,7 +110,7 @@ pub(crate) struct Jobs {
 /// The background services: the launcher's own update, NVIDIA's files, ReShade, the PC.
 #[derive(Default)]
 pub(crate) struct Services {
-    pub(crate) updater: updater::Updater,
+    pub(crate) updater: crate::selfupdate::Updater,
     /// "Get NVIDIA's files": the background download and its last status.
     pub(crate) streamline: crate::play::streamline::Shared,
     /// ReShade on a larp build's Graphics tab (reshade.rs): the download and check that run.

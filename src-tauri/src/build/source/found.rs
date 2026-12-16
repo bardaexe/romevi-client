@@ -32,7 +32,7 @@ pub(crate) fn update_found(
         return Err(msg_str!("Close the game first: the build found on this PC is running, and its files cannot be replaced while it runs.").into());
     }
     stage(job, ctx, msg_str!("Updating the build found on this PC"));
-    let installed = crate::found_update::version_of(exe);
+    let installed = crate::projects::found_update::version_of(exe);
     let (found, asset, kind) = release_for(job, p, l)?.ok_or_else(|| {
         String::from(msg_str!("Its latest release has no download for this PC, so the build found on this PC was not updated."))
     })?;
@@ -64,8 +64,8 @@ pub(crate) fn update_found(
         let list = downloads.join(&sums.name);
         crate::build::release::download(sums, &list, &|_| {})?;
         let text = std::fs::read_to_string(&list).unwrap_or_default();
-        let hex = crate::found_update::sha256_of(&file)?;
-        match crate::found_update::sums_agree(&text, &asset.name, &hex) {
+        let hex = crate::projects::found_update::sha256_of(&file)?;
+        match crate::projects::found_update::sums_agree(&text, &asset.name, &hex) {
             Some(true) => say(format!(
                 "{} matches the release's {}.",
                 asset.name, sums.name
@@ -90,8 +90,11 @@ pub(crate) fn update_found(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let backup = crate::found_update::backup_dir(&folder, &crate::found_update::stamp_now());
-    let placed = crate::found_update::extract_over(&file, &folder, &program, &backup);
+    let backup = crate::projects::found_update::backup_dir(
+        &folder,
+        &crate::projects::found_update::stamp_now(),
+    );
+    let placed = crate::projects::found_update::extract_over(&file, &folder, &program, &backup);
     let _ = std::fs::remove_file(&file);
     let placed = placed?;
     say(format!(
@@ -107,7 +110,7 @@ pub(crate) fn update_found(
             backup.display()
         ));
     }
-    if let Some(now) = crate::found_update::version_of(exe) {
+    if let Some(now) = crate::projects::found_update::version_of(exe) {
         say(format!("The build now says it is version {now}."));
     }
     Ok(())

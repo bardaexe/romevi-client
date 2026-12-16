@@ -198,7 +198,7 @@ fn ls_remote(source: &Source) -> Result<String, String> {
         Some(b) if crate::core::text::valid_branch(b) => format!("refs/heads/{b}"),
         _ => "HEAD".to_owned(),
     };
-    let mut c = crate::tools::git();
+    let mut c = crate::build::tools::git();
     c.args(["ls-remote", "--"])
         .arg(&source.clone_url)
         .arg(head)

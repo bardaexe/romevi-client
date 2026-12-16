@@ -9,8 +9,6 @@ use crate::core::dirs::target_dir;
 use crate::play::standalone::standalone_program;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;
-use crate::rust_project;
-use crate::script_preset;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,17 +29,19 @@ pub(crate) fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
     let Ok(workspace) = cargo_workspace(&root) else {
         return;
     };
-    let line =
-        match rust_project::place_build_outputs(&workspace.join("target"), &target_dir(&p.repo)) {
-            Ok(names) if names.is_empty() => return,
-            Ok(names) => format!(
-                "Put the build's {} folder beside its program's target folder.",
-                names.join(", ")
-            ),
-            Err(error) => {
-                format!("Could not put the build's own files beside its program: {error}")
-            }
-        };
+    let line = match crate::build::rust_project::place_build_outputs(
+        &workspace.join("target"),
+        &target_dir(&p.repo),
+    ) {
+        Ok(names) if names.is_empty() => return,
+        Ok(names) => format!(
+            "Put the build's {} folder beside its program's target folder.",
+            names.join(", ")
+        ),
+        Err(error) => {
+            format!("Could not put the build's own files beside its program: {error}")
+        }
+    };
     job.lock().unwrap().state.log.push(line);
 }
 
@@ -211,7 +211,7 @@ pub(crate) fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
     };
     // Only what the script sets when run with no arguments: not both sides of `if ($Safe)`,
     // and never a value it fills from a variable (`VICTORY_GAME_DIR = $Game`).
-    script_preset::default_settings(&text)
+    crate::play::script_preset::default_settings(&text)
 }
 
 /// The program the installed build runs: a Rust project's recorded exe, else victory.exe.

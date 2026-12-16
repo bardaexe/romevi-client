@@ -397,7 +397,7 @@ fn switch_lines(extra: &str) -> Vec<String> {
         .map(str::trim)
         .filter_map(|line| {
             let (name, value) = line.split_once('=').unwrap_or((line, ""));
-            if !crate::script_preset::is_switch_name(name) {
+            if !crate::play::script_preset::is_switch_name(name) {
                 return None;
             }
             if value.is_empty() {

@@ -8,7 +8,6 @@ use crate::app::job::Job;
 use crate::app::run::stage;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
-use crate::own_launcher;
 use crate::play::plan::project_exe;
 use crate::projects::Project;
 use serde::Serialize;
@@ -41,7 +40,7 @@ pub(crate) fn launcher_name(file: &str) -> String {
 pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
-    if let Some(program) = own_launcher::installed(&target, play.as_deref()) {
+    if let Some(program) = crate::play::own_launcher::installed(&target, play.as_deref()) {
         let name = program.file_name()?.to_string_lossy().into_owned();
         return Some(OwnLauncher {
             name: launcher_name(&name),
@@ -54,7 +53,7 @@ pub(crate) fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
     let repo = crate::build::release::github_repo(&p.repo)?;
     let latest = crate::build::release::latest(&repo).ok().flatten()?;
     let installed_from = crate::build::release::read(&target).map(|record| record.asset);
-    let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
+    let asset = crate::play::own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
     Some(OwnLauncher {
         name: launcher_name(&asset.name),
         ready: false,
@@ -71,7 +70,7 @@ pub(crate) fn open_own_launcher(
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
     let say = |line: String| job.lock().unwrap().state.log.push(line);
-    let mut program = own_launcher::installed(&target, play.as_deref());
+    let mut program = crate::play::own_launcher::installed(&target, play.as_deref());
     let online = (!p.off_github() && p.local_exe.is_none())
         .then(|| crate::build::release::github_repo(&p.repo))
         .flatten();
@@ -80,10 +79,14 @@ pub(crate) fn open_own_launcher(
             Ok(Some(latest)) => {
                 let installed_from =
                     crate::build::release::read(&target).map(|record| record.asset);
-                let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref());
+                let asset = crate::play::own_launcher::in_release(
+                    &latest.assets,
+                    installed_from.as_deref(),
+                );
                 // A launcher the project installed itself is used as it is; one fetched from
                 // an older release is fetched again.
-                let stale = own_launcher::fetched_tag(&target).is_some_and(|tag| tag != latest.tag);
+                let stale = crate::play::own_launcher::fetched_tag(&target)
+                    .is_some_and(|tag| tag != latest.tag);
                 if let Some(asset) = asset.filter(|_| program.is_none() || stale) {
                     stage(job, ctx, msg_str!("Downloading the project's own launcher"));
                     say(format!(
@@ -94,7 +97,7 @@ pub(crate) fn open_own_launcher(
                         .as_deref()
                         .and_then(Path::parent)
                         .map_or_else(|| target.clone(), Path::to_path_buf);
-                    program = Some(own_launcher::fetch(
+                    program = Some(crate::play::own_launcher::fetch(
                         asset,
                         &latest.tag,
                         &target,
@@ -121,7 +124,7 @@ pub(crate) fn open_own_launcher(
             .parent()
             .map_or_else(|| target.clone(), Path::to_path_buf)
     }));
-    crate::runner::adapt(&mut command);
+    crate::play::runner::adapt(&mut command);
     say(format!("Opening {}.", program.display()));
     match command.spawn() {
         Ok(_) => Ok(()),

@@ -845,7 +845,7 @@ pub(crate) fn other_launcher_running(me: u32) -> Result<bool, String> {
 pub(crate) fn local_time(seconds: u64) -> Option<String> {
     #[cfg(windows)]
     {
-        crate::build_activity::local_time(seconds)
+        crate::projects::build_activity::local_time(seconds)
     }
     #[cfg(target_os = "macos")]
     {

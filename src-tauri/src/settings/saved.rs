@@ -32,7 +32,7 @@ pub(crate) struct Saved {
     /// The FSR upscaler DLL the player chose (Settings › Graphics), for the title's FidelityFX path.
     pub(crate) fsr_dll: Option<String>,
     /// Windows builds on a Mac: the compatibility runner and MetalFX (runner.rs).
-    pub(crate) mac_runner: crate::runner::Choice,
+    pub(crate) mac_runner: crate::play::runner::Choice,
     /// Play in borderless fullscreen (off: a normal window). Off by default.
     pub(crate) fullscreen: bool,
     /// Default output resolution for projects without their own graphics settings.
@@ -81,7 +81,7 @@ pub(crate) struct Saved {
     /// The in-game bar over the game while it plays (ingame_bar.rs). Off by default.
     pub(crate) ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs): Alt+F4 by default, or off.
-    pub(crate) quit_hotkey: crate::quit_hotkey::Setting,
+    pub(crate) quit_hotkey: crate::play::quit_hotkey::Setting,
     /// With the warm-up, also build the GPU pipelines (`--pipelines`; can take hours).
     pub(crate) warm_pipelines: bool,
     /// Extra arguments for `victory run`; the game's own go after `--`.

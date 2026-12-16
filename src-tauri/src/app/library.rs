@@ -8,8 +8,6 @@ use crate::app::App;
 use crate::app::Job;
 use crate::build::output::cargo_workspace;
 use crate::build::uninstall::empty_trash_in_background;
-use crate::build_activity;
-use crate::build_zip;
 use crate::core::dirs::default_workspace;
 use crate::core::dirs::has_projects;
 use crate::core::dirs::repo_dir;
@@ -35,7 +33,6 @@ use crate::projects::list::fetch_projects;
 use crate::projects::Project;
 use crate::settings::legacy::legacy_workspace;
 use crate::settings::Saved;
-use crate::tools;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -83,9 +80,13 @@ impl App {
                 let archive_hash = crate::bench::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
-                let executable = match build_zip::extract(&input, &folder, &[name.as_str()])? {
-                    build_zip::Extracted::Program(exe) => Some(exe),
-                    build_zip::Extracted::Source => {
+                let executable = match crate::build::zip::extract(
+                    &input,
+                    &folder,
+                    &[name.as_str()],
+                )? {
+                    crate::build::zip::Extracted::Program(exe) => Some(exe),
+                    crate::build::zip::Extracted::Source => {
                         let is_victory = cargo_workspace(&folder).is_ok_and(|workspace| {
                             workspace.join("apps/victory/Cargo.toml").is_file()
                         });
@@ -115,7 +116,11 @@ impl App {
                     let target = target_dir(&repo);
                     if let Err(error) = std::fs::create_dir_all(&target)
                         .and_then(|_| std::fs::write(built_file(&repo), "zip"))
-                        .and_then(|_| build_activity::BuildActivity::record_build(&target, false))
+                        .and_then(|_| {
+                            crate::projects::build_activity::BuildActivity::record_build(
+                                &target, false,
+                            )
+                        })
                     {
                         job.lock()
                             .unwrap()
@@ -206,7 +211,7 @@ impl App {
             saved.controller_keys_on,
             &saved.controller_key_bindings,
         );
-        crate::pad_bridge::configure(saved.ps_pads_on);
+        crate::play::pad_bridge::configure(saved.ps_pads_on);
         if saved.render_scale <= 0.0 {
             saved.render_scale = 0.5;
         }
@@ -242,7 +247,7 @@ impl App {
         });
         let job = app.jobs.job.clone();
         std::thread::spawn(move || {
-            let _ = tools::detect();
+            let _ = crate::build::tools::detect();
             job.lock().unwrap().state.stage = String::new();
             ctx.request_repaint();
         });
@@ -416,7 +421,10 @@ impl App {
     }
 
     /// Resolve endpoints here, never trust a webview-supplied base or head.
-    pub(crate) fn update_notes_key(&self, repo: &str) -> Option<crate::update_notes::Key> {
+    pub(crate) fn update_notes_key(
+        &self,
+        repo: &str,
+    ) -> Option<crate::projects::update_notes::Key> {
         let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
         // A release install's versions are tags, not commits to compare; so are a found build's.
         if p.local_exe.is_some()
@@ -506,7 +514,7 @@ impl App {
             .later
             .iter()
             .any(|(r, c)| r == &p.repo && c == &remote);
-        (crate::found_update::is_newer(&remote, &built) && !later).then_some(remote)
+        (crate::projects::found_update::is_newer(&remote, &built) && !later).then_some(remote)
     }
 
     /// Development only: whether the current job runs, and its stage.

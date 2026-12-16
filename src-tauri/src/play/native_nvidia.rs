@@ -17,7 +17,6 @@ use crate::play::standalone::standalone_start;
 use crate::play::switches::native_streamline_dir;
 use crate::play::victory::victory_help;
 use crate::projects::Project;
-use crate::script_preset;
 use crate::settings::MemorySaver;
 use crate::settings::OutputResolution;
 use std::path::Path;
@@ -266,7 +265,7 @@ pub(crate) fn native_nvidia_command(
     let baseline = if l.foxhound_preset {
         std::fs::read_to_string(root.join("scripts/play-foxhound.ps1"))
             .ok()
-            .and_then(|script| script_preset::parse(&script).ok())
+            .and_then(|script| crate::play::script_preset::parse(&script).ok())
             .map(|(switches, _)| switches)
             .unwrap_or_default()
     } else {

@@ -35,7 +35,7 @@ pub(crate) fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
 pub(crate) fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
     let mut command = Command::new(exe);
     command.args([subcommand, "--help"]);
-    crate::runner::adapt(&mut command);
+    crate::play::runner::adapt(&mut command);
     hide_window(&mut command);
     let output = command.output().ok()?;
     output
@@ -54,7 +54,7 @@ pub(crate) fn is_victory_fork(exe: &Path) -> bool {
 pub(crate) fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new(exe);
     command.args(args).stdin(Stdio::null());
-    crate::runner::adapt(&mut command);
+    crate::play::runner::adapt(&mut command);
     hide_window(&mut command);
     let output = command.output().ok()?;
     output

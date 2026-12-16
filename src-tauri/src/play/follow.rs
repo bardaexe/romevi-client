@@ -225,12 +225,12 @@ pub(crate) fn follow_with_bar(
 /// closes the game as Stop does. Watched until the game ends or an F1 restart starts another.
 pub(crate) fn follow_quit_hotkey(
     job: &Arc<Mutex<Job>>,
-    keys: crate::quit_hotkey::Setting,
+    keys: crate::play::quit_hotkey::Setting,
     pid: u32,
 ) {
-    crate::quit_hotkey::set_current(keys);
+    crate::play::quit_hotkey::set_current(keys);
     let (running, log, stop) = (job.clone(), job.clone(), job.clone());
-    crate::quit_hotkey::follow(
+    crate::play::quit_hotkey::follow(
         pid,
         move || {
             let j = running.lock().unwrap();
@@ -252,7 +252,7 @@ pub(crate) fn follow_quit_hotkey(
 /// Puts the PS4/PS5 controller bridge beside the program about to start when the player
 /// turned it on (pad_bridge.rs), every Play, so a project's update cannot lose it.
 pub(crate) fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
-    if let Some(line) = crate::pad_bridge::prepare(exe, &workspace()) {
+    if let Some(line) = crate::play::pad_bridge::prepare(exe, &workspace()) {
         job.lock().unwrap().state.log.push(line);
     }
 }

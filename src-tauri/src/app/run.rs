@@ -73,7 +73,7 @@ pub(crate) fn run_with_output(
     filter: impl Fn(String) -> Option<String> + Send + Sync + 'static,
 ) -> Result<(), String> {
     use crate::job::process::{self, Reader};
-    if let Some(runner) = crate::runner::adapt(c) {
+    if let Some(runner) = crate::play::runner::adapt(c) {
         let mut j = job.lock().unwrap();
         j.process.through_runner = true;
         j.state.log.push(format!(
@@ -94,7 +94,7 @@ pub(crate) fn run_with_output(
     // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
     let _git_run = process::is_git(c).then(|| {
         let repo = job.lock().unwrap().state.repo.clone();
-        crate::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
+        crate::build::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
     });
     spawned(child.id());
     let harness = harness_of(&job.lock().unwrap());

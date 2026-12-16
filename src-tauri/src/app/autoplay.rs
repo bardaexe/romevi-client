@@ -42,7 +42,7 @@ pub(crate) fn choose(candidates: &[(String, Option<u64>)]) -> Option<String> {
 
 /// When `repo`'s installed build last ran, in Unix seconds.
 pub(crate) fn last_run(repo: &str) -> Option<u64> {
-    crate::build_activity::BuildActivity::read(&target_dir(repo)).and_then(|a| a.last_run)
+    crate::projects::build_activity::BuildActivity::read(&target_dir(repo)).and_then(|a| a.last_run)
 }
 
 impl App {

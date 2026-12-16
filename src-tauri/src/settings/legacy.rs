@@ -4,9 +4,9 @@
 //! Settings and folders of the launcher's earlier versions: eframe's app.ron, the settings folder
 //! under an old name, an install folder under an old name.
 
-use crate::backgrounds::folder;
 use crate::core::brand;
 use crate::core::dirs::{copy_dir, has_projects};
+use crate::settings::backgrounds::folder;
 use crate::settings::Saved;
 use std::path::PathBuf;
 

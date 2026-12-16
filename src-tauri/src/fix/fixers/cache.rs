@@ -155,12 +155,12 @@ pub(crate) fn clear_shader_cache_job(
 pub(crate) fn clear_shader_cache(p: &Project) -> Result<String, String> {
     let root = cache_root();
     let dir = project_cache(&p.repo);
-    let mut bytes = crate::shader_cache::clear(&root, &dir)?;
+    let mut bytes = crate::play::shader_cache::clear(&root, &dir)?;
     let mut cleared = vec![dir.display().to_string()];
     if let Some(package) = channel_package(&p.repo) {
         let own = package.join("cache");
         if own.is_dir() {
-            bytes += crate::shader_cache::clear(&package, &own)?;
+            bytes += crate::play::shader_cache::clear(&package, &own)?;
             cleared.push(own.display().to_string());
         }
     }

@@ -15,6 +15,7 @@
 //! - [`fixers::game_files`]: the game folder.
 //! - [`fixers::permissions`]: a build's files and folders.
 //! - [`start_fixes`]: fixes run at a Play's start.
+//! - [`storage`]: how much disk the projects use.
 
 pub(crate) mod diagnose;
 pub(crate) mod findings;
@@ -23,3 +24,4 @@ pub(crate) mod known_problems;
 pub(crate) mod report;
 pub(crate) mod runtime_deps;
 pub(crate) mod start_fixes;
+pub(crate) mod storage;

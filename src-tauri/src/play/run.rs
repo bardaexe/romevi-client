@@ -8,7 +8,6 @@ use crate::app::run::run_with;
 use crate::app::run::stage;
 use crate::build::output::cargo_workspace;
 use crate::build::output::place_build_outputs;
-use crate::build_activity::{self};
 use crate::core::dirs::project_cache;
 use crate::core::dirs::project_data;
 use crate::core::dirs::project_state;
@@ -21,7 +20,6 @@ use crate::fix::findings::report_known_problems;
 use crate::fix::findings::run_fixes;
 use crate::fix::fixers::cache::run_cache;
 use crate::fix::start_fixes;
-use crate::fullscreen;
 use crate::gamefiles::check::game_program_problem;
 use crate::gamefiles::check::larp_game_folder_problem;
 use crate::gamefiles::EXE_NAME;
@@ -57,7 +55,6 @@ use crate::play::warm::warm_up_failed_line;
 use crate::projects::Project;
 use crate::saves;
 use crate::settings::OutputResolution;
-use crate::tools;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -162,7 +159,9 @@ pub(crate) fn play(
     let spawned = |pid| {
         record_play_spawn(job, p, pid);
         if p.local_exe.is_none() {
-            if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
+            if let Err(error) =
+                crate::projects::build_activity::BuildActivity::record_run(&target_dir(&p.repo))
+            {
                 job.lock()
                     .unwrap()
                     .state
@@ -171,7 +170,7 @@ pub(crate) fn play(
             }
         }
         if fullscreen {
-            fullscreen::keep_borderless(pid);
+            crate::play::fullscreen::keep_borderless(pid);
         }
         follow_with_bar(job, p, bar, pid, started);
         follow_quit_hotkey(job, quit, pid);
@@ -245,7 +244,7 @@ fn play_standalone(
         ));
         // Such a wrapper builds and starts VIctory itself: it gets the tools' PATH, and the
         // launcher's saves and cache folders.
-        let tools = tools::cargo();
+        let tools = crate::build::tools::cargo();
         for (key, value) in tools.get_envs() {
             if let Some(value) = value {
                 command.env(key, value);
@@ -271,7 +270,9 @@ fn play_standalone(
         record_play_spawn(job, p, pid);
         follow_with_bar(job, p, bar, pid, started);
         follow_quit_hotkey(job, quit, pid);
-        if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
+        if let Err(error) =
+            crate::projects::build_activity::BuildActivity::record_run(&target_dir(&p.repo))
+        {
             job.lock()
                 .unwrap()
                 .state

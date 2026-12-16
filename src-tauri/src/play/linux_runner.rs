@@ -27,7 +27,8 @@ pub(crate) fn prepare_linux_runner(
     root: &Path,
     c: &mut Command,
 ) -> Result<(), String> {
-    let Some(runner) = crate::runner::for_program(exe).filter(|runner| runner.is_linux()) else {
+    let Some(runner) = crate::play::runner::for_program(exe).filter(|runner| runner.is_linux())
+    else {
         return Ok(());
     };
     let repo = repo_dir(&p.repo);
@@ -36,10 +37,10 @@ pub(crate) fn prepare_linux_runner(
     } else {
         vec![root, &repo]
     };
-    let (mut vars, preset) = crate::env_preset::for_build(&roots, l.vram_gb);
+    let (mut vars, preset) = crate::play::env_preset::for_build(&roots, l.vram_gb);
     let vendors: Vec<Option<&str>> = l.hardware.gpus.iter().map(|(vendor, _)| *vendor).collect();
     vars.extend(
-        crate::env_preset::offload(&vendors)
+        crate::play::env_preset::offload(&vendors)
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string())),
     );
@@ -47,7 +48,7 @@ pub(crate) fn prepare_linux_runner(
         Some(preset) => format!("Wine settings from the project's {}.", preset.display()),
         None => "The project has no Linux env preset: using the launcher's Wine defaults.".into(),
     }];
-    crate::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
+    crate::play::env_preset::fill(c, &vars, |key| std::env::var_os(key).is_some());
     // The overrides the launcher set (the preset's or its defaults), else the player's own.
     let ours = c
         .get_envs()
@@ -58,11 +59,11 @@ pub(crate) fn prepare_linux_runner(
         .clone()
         .or_else(|| std::env::var("WINEDLLOVERRIDES").ok())
         .unwrap_or_default();
-    if crate::proton::needs_own_d3dcompiler(&overrides) {
+    if crate::play::proton::needs_own_d3dcompiler(&overrides) {
         let others = std::env::var_os("HOME")
-            .map(|home| crate::proton::other_system32s(Path::new(&home)))
+            .map(|home| crate::play::proton::other_system32s(Path::new(&home)))
             .unwrap_or_default();
-        match crate::proton::place_d3dcompiler(
+        match crate::play::proton::place_d3dcompiler(
             exe,
             runner.prefix().as_deref(),
             &l.game_dir,
@@ -75,7 +76,7 @@ pub(crate) fn prepare_linux_runner(
             Err(folder) if ours.is_some() => {
                 c.env(
                     "WINEDLLOVERRIDES",
-                    crate::proton::allow_wines_d3dcompiler(&overrides),
+                    crate::play::proton::allow_wines_d3dcompiler(&overrides),
                 );
                 lines.push(format!(
                     "Microsoft's d3dcompiler_47.dll was not found on this PC, so Wine's own is used. With it the world can draw black while menus show. To get Microsoft's, run `winetricks -q d3dcompiler_47` (it goes into ~/.wine, where the launcher finds it), or put your own copy in {}, then press Play again.",

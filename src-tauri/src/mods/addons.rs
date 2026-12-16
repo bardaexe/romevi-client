@@ -9,8 +9,6 @@
 //! a `romevi/<id>` branch of the project; turning it off goes back to the branch the
 //! project was on. Manifests ship with the launcher, or the player can drop more into
 //! the manifests folder.
-
-use crate::tools;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -282,7 +280,7 @@ fn git_output(mut c: Command) -> Result<String, String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut c = tools::git();
+    let mut c = crate::build::tools::git();
     c.current_dir(dir).args(args);
     git_output(c)
 }
@@ -294,7 +292,7 @@ pub fn fetch_source(addon: &Addon, cache: &Path) -> Result<PathBuf, String> {
             std::fs::create_dir_all(parent)
                 .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
         }
-        let mut c = tools::git();
+        let mut c = crate::build::tools::git();
         c.args(["clone", "--quiet", "--"])
             .arg(&addon.source.repo)
             .arg(cache);
@@ -416,7 +414,7 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
         });
     }
     git(repo, &["checkout", "--quiet", "-b", &branch])?;
-    let mut c = tools::git();
+    let mut c = crate::build::tools::git();
     c.current_dir(repo).args([
         "-c",
         "user.name=ROME VI",

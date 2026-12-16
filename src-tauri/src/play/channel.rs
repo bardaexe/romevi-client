@@ -8,7 +8,6 @@ use crate::app::job::Job;
 use crate::app::run::run_stoppable;
 use crate::app::run::run_with;
 use crate::app::run::stage;
-use crate::build_activity::{self};
 use crate::core::dirs::move_dir;
 use crate::core::dirs::project_state;
 use crate::core::dirs::target_dir;
@@ -309,7 +308,9 @@ pub(crate) fn play_channel(
                 since,
             );
         }
-        if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
+        if let Err(error) =
+            crate::projects::build_activity::BuildActivity::record_run(&target_dir(&p.repo))
+        {
             job.lock()
                 .unwrap()
                 .state
@@ -377,9 +378,9 @@ fn write_start_options(
     // start, then the file as the game starts with it, so the build's Game settings can tell
     // a change made while it runs.
     let features = crate::game_settings::package_features::read(package);
-    let options = crate::launch_options::path(package);
+    let options = crate::play::options::path(package);
     let options_text = std::fs::read_to_string(&options).unwrap_or_default();
-    let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
+    let for_start = crate::play::options::for_start(&options_text, features.as_ref());
     if for_start != options_text {
         if let Err(error) = crate::game_settings::larp::write(&options, &for_start) {
             job.lock()
@@ -391,7 +392,7 @@ fn write_start_options(
     }
     let state = project_state(&p.repo);
     let _ = std::fs::create_dir_all(&state);
-    let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    let _ = std::fs::write(crate::play::options::started_file(&state), &for_start);
     features
 }
 

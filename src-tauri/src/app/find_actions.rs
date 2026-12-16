@@ -17,13 +17,12 @@ use crate::build::output::cargo_workspace;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::text::project_key;
-use crate::find_builds::{self, Candidate, Found};
 use crate::platform::hide_window;
+use crate::projects::find_builds::{Candidate, Found};
 use crate::projects::installed::built_file;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::Project;
-use crate::tools;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::path::PathBuf;
@@ -52,7 +51,7 @@ impl App {
         }
         let projects = self.all_projects();
         let list = candidates(&projects);
-        Ok(find_builds::scan(&root, &list, &|repo| {
+        Ok(crate::projects::find_builds::scan(&root, &list, &|repo| {
             projects
                 .iter()
                 .find(|p| p.repo == repo)
@@ -71,7 +70,7 @@ impl App {
                 let folder = PathBuf::from(&pick.folder);
                 let found = folder
                     .is_dir()
-                    .then(|| find_builds::identify(&folder, &list))
+                    .then(|| crate::projects::find_builds::identify(&folder, &list))
                     .flatten()
                     .filter(|f| f.repo == pick.repo)
                     .ok_or(msg_str!(
@@ -157,8 +156,8 @@ fn adopt_checkout(p: &Project, folder: &Path, program: Option<&Path>) -> Result<
         // workspace, as an install decides it; without Cargo's answer, by the program's name.
         let victory = cargo_workspace(&link)
             .ok()
-            .and_then(|workspace| crate::rust_project::metadata(&workspace).ok())
-            .map(|metadata| crate::rust_project::victory_program(&metadata).is_some())
+            .and_then(|workspace| crate::build::rust_project::metadata(&workspace).ok())
+            .map(|metadata| crate::build::rust_project::victory_program(&metadata).is_some())
             .unwrap_or_else(|| {
                 program
                     .file_stem()
@@ -171,7 +170,7 @@ fn adopt_checkout(p: &Project, folder: &Path, program: Option<&Path>) -> Result<
                 victory,
             },
         )?;
-        let mut c = tools::git();
+        let mut c = crate::build::tools::git();
         c.args(["rev-parse", "HEAD"]).current_dir(folder);
         hide_window(&mut c);
         if let Some(commit) = c

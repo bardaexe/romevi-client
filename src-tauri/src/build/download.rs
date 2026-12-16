@@ -6,7 +6,6 @@
 use crate::app::job::Job;
 use crate::app::run::run_logged;
 use crate::core::notify::Ctx;
-use crate::tools;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -39,13 +38,13 @@ pub(crate) fn run_download_with(
         let (result, lines) = run_logged(job, ctx, &mut make());
         let error = match result {
             Ok(()) => return Ok(()),
-            Err(_) if tools::repository_gone(&lines).is_some() => {
+            Err(_) if crate::build::tools::repository_gone(&lines).is_some() => {
                 return Err(repository_gone_error(job, &lines))
             }
             // #360: git's own certificate list lacks the root of an antivirus or proxy that
             // inspects secure connections. Tried once more with the system's own store (Windows).
-            Err(_) if tools::certificate_problem(&lines) => {
-                if tools::use_system_certificates() {
+            Err(_) if crate::build::tools::certificate_problem(&lines) => {
+                if crate::build::tools::use_system_certificates() {
                     job.lock().unwrap().state.log.push(
                         "Git could not check the server's certificate with its own certificate list; trying again with the system's certificate store.".to_owned(),
                     );
@@ -56,7 +55,7 @@ pub(crate) fn run_download_with(
                 }
                 return Err(msg_str!("The download failed because the connection's security certificate could not be checked. This usually means an antivirus, a firewall or a proxy (at work or school) checks secure connections. Turn off its HTTPS or SSL scanning for a moment, or use another network, then try again.").to_owned());
             }
-            Err(error) if tools::transient_network_error(&lines) => error,
+            Err(error) if crate::build::tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
         let Some(wait) = waits.get(tries - 1).copied() else {
@@ -79,8 +78,8 @@ pub(crate) fn run_download_with(
 /// exit code. A takedown also marks the job's project taken down for this session, so the
 /// list shows it as such and Install is not offered again.
 pub(crate) fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
-    match tools::repository_gone(lines) {
-        Some(tools::RepoGone::TakenDown) => {
+    match crate::build::tools::repository_gone(lines) {
+        Some(crate::build::tools::RepoGone::TakenDown) => {
             let mut j = job.lock().unwrap();
             let repo = j.state.repo.clone();
         j.set_taken_down(repo);
@@ -213,7 +212,7 @@ mod tests {
         assert!(error.contains("security certificate"), "{error}");
         assert!(!error.contains("exit code"), "{error}");
         if cfg!(windows) {
-            let args: Vec<_> = tools::git()
+            let args: Vec<_> = crate::build::tools::git()
                 .get_args()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();

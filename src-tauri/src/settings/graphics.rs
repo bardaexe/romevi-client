@@ -90,7 +90,7 @@ impl MemorySaver {
         self.switches()
             .iter()
             .flat_map(|(name, value)| {
-                crate::script_preset::SWITCH_PREFIXES
+                crate::play::script_preset::SWITCH_PREFIXES
                     .iter()
                     .map(move |prefix| format!("\n{prefix}{name}={value}"))
             })

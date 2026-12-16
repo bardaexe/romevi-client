@@ -29,7 +29,6 @@ use crate::build::source::link::install_from_download;
 use crate::build::source::link::is_download;
 use crate::build::source::repo_program::install_repo_program;
 use crate::build::source::repo_program::repo_program;
-use crate::build_activity;
 use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::shared_saves;
@@ -42,20 +41,17 @@ use crate::fix::findings::apply_finding;
 use crate::fix::fixers::cache::run_cache;
 use crate::gamefiles::check::game_files_ok;
 use crate::gamefiles::search::drive_connected;
-use crate::patches;
 use crate::platform::hide_window;
 use crate::play::env::check_switches;
 use crate::play::native_nvidia::starts_native;
 use crate::play::plan::project_exe;
 use crate::play::plan::Launch;
 use crate::play::warm::ensure_replacements;
-use crate::previous;
 use crate::projects::installed::built_file;
 use crate::projects::installed::installed_exe;
 use crate::projects::installed::previous_dir;
 use crate::projects::Project;
 use crate::saves;
-use crate::tools;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -120,7 +116,7 @@ pub(crate) fn install(
         .into());
     }
     // A version picked in the Changes tab is for this install only (versions.rs).
-    let _picked = crate::versions::hold(&p.repo);
+    let _picked = crate::projects::versions::hold(&p.repo);
     // A build found on this PC is updated where it is, from its release.
     if let Some(exe) = l.found_exe.clone() {
         return update_found(job, ctx, p, &exe, l);
@@ -222,7 +218,7 @@ fn update_checkout(
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Downloading the new version"));
     clear_stale_git_locks(job, dir);
-    let refspec = crate::versions::refspec(&p.repo)
+    let refspec = crate::projects::versions::refspec(&p.repo)
         .unwrap_or_else(|| p.branch.clone().unwrap_or_else(|| "HEAD".into()));
     // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
     // it was cloned from. The remote is left as it is, for when GitHub has it again.
@@ -231,7 +227,7 @@ fn update_checkout(
         job,
         ctx,
         || {
-            let mut c = tools::git();
+            let mut c = crate::build::tools::git();
             c.args(["fetch", "--progress", "--depth", "1", &from, &refspec])
                 .current_dir(dir);
             c
@@ -243,7 +239,7 @@ fn update_checkout(
     }
     // Uncommitted edits in the folder are saved as a patch before the reset discards them.
     let patches_dir = ws.join("patches");
-    match patches::save(dir, &patches_dir, &slug(&p.repo)) {
+    match crate::build::patches::save(dir, &patches_dir, &slug(&p.repo)) {
         Ok(None) => {}
         Ok(Some(saved)) => {
             let mut j = job.lock().unwrap();
@@ -257,7 +253,11 @@ fn update_checkout(
                 ));
             }
             drop(j);
-            if let Err(error) = patches::rotate(&patches_dir, &slug(&p.repo), patches::KEEP) {
+            if let Err(error) = crate::build::patches::rotate(
+                &patches_dir,
+                &slug(&p.repo),
+                crate::build::patches::KEEP,
+            ) {
                 job.lock()
                     .unwrap()
                     .state
@@ -275,7 +275,7 @@ fn update_checkout(
     run(
         job,
         ctx,
-        tools::git()
+        crate::build::tools::git()
             .args(["reset", "--hard", "FETCH_HEAD"])
             .current_dir(dir),
     )?;
@@ -292,7 +292,7 @@ fn clone(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, dir: &Path) -> Result<()
         job,
         ctx,
         || {
-            let mut c = tools::git();
+            let mut c = crate::build::tools::git();
             c.args(["clone", "--progress", "--depth", "1"]);
             if p.subdir().is_some() {
                 c.arg("--sparse");
@@ -415,13 +415,13 @@ fn build_or_fall_back(
     // An update keeps the build it replaces, so a failed build can be put back (previous.rs).
     let previous = previous_dir(&p.repo);
     let kept = match replaced {
-        Some(old) => previous::keep_for_update(old, &built_file(&p.repo), &previous)?,
+        Some(old) => crate::build::previous::keep_for_update(old, &built_file(&p.repo), &previous)?,
         None => false,
     };
     let mut built = build_project(job, ctx, p, dir, &target, l.verbose, l.diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
-        && tools::cargo_home_override().is_none()
+        && crate::build::tools::cargo_home_override().is_none()
         && cargo_folder_refused(&job.lock().unwrap().state.log)
     {
         use_own_cargo_home(job);
@@ -435,7 +435,7 @@ fn build_or_fall_back(
     if let Err(error) = built {
         let mut old_back = false;
         if replaced.is_some() {
-            match previous::restore_failed(&previous) {
+            match crate::build::previous::restore_failed(&previous) {
                 Ok(()) => old_back = kept,
                 Err(restore) => job
                     .lock()
@@ -560,7 +560,7 @@ fn record_built(
     } else if let Some(tag) = downloaded {
         Some(tag.to_owned())
     } else {
-        let mut c = tools::git();
+        let mut c = crate::build::tools::git();
         c.args(["rev-parse", "HEAD"]).current_dir(dir);
         hide_window(&mut c);
         c.output()
@@ -569,8 +569,9 @@ fn record_built(
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     };
     if let Some(stamp) = stamp {
-        let record = std::fs::write(built_file(&p.repo), stamp)
-            .and_then(|_| build_activity::BuildActivity::record_build(&target, updating));
+        let record = std::fs::write(built_file(&p.repo), stamp).and_then(|_| {
+            crate::projects::build_activity::BuildActivity::record_build(&target, updating)
+        });
         if let Err(error) = record {
             job.lock()
                 .unwrap()

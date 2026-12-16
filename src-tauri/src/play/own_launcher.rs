@@ -158,7 +158,7 @@ pub(crate) fn fetch(
 
 fn place(asset: &Asset, file: &Path, target: &Path, beside: &Path) -> Result<PathBuf, String> {
     if asset.name.to_ascii_lowercase().ends_with(".exe") {
-        if !crate::build_zip::valid_component(&asset.name) {
+        if !crate::build::zip::valid_component(&asset.name) {
             return Err(format!("{} is not a safe file name.", asset.name));
         }
         let to = beside.join(&asset.name);
@@ -172,9 +172,9 @@ fn place(asset: &Asset, file: &Path, target: &Path, beside: &Path) -> Result<Pat
             .map_err(|error| format!("Could not replace the old launcher: {error}"))?;
     }
     let stem = asset.name.trim_end_matches(".zip").trim_end_matches(".ZIP");
-    match crate::build_zip::extract(file, &folder, &[stem])? {
-        crate::build_zip::Extracted::Program(program) => Ok(program),
-        crate::build_zip::Extracted::Source => {
+    match crate::build::zip::extract(file, &folder, &[stem])? {
+        crate::build::zip::Extracted::Program(program) => Ok(program),
+        crate::build::zip::Extracted::Source => {
             let _ = std::fs::remove_dir_all(&folder);
             Err(format!("{} holds source code, not a launcher.", asset.name))
         }

@@ -6,7 +6,6 @@
 
 use crate::app::job::Job;
 use crate::fix::fixers::disk::free_bytes;
-use crate::tools;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -67,7 +66,7 @@ fn has(log: &[String], needle: &str) -> bool {
 
 /// The drive filled up while the build wrote its files or Cargo its downloads.
 fn drive_full(log: &[String]) -> bool {
-    log.iter().any(|line| tools::disk_full(line))
+    log.iter().any(|line| crate::build::tools::disk_full(line))
 }
 
 /// Windows' App Control (Smart App Control or a WDAC policy) refused a program the build made.
@@ -274,13 +273,13 @@ pub(crate) fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
         .iter()
         .rev()
         .take(40)
-        .any(|line| tools::disk_full(line))
+        .any(|line| crate::build::tools::disk_full(line))
 }
 
 /// What to do when rustup could not unpack Rust for want of space: the drive with rustup's
 /// folder (`.rustup`, or `RUSTUP_HOME`) is named, with the space left on it (#310).
 pub(crate) fn rust_drive_full() -> String {
-    let home = tools::rustup_home();
+    let home = crate::build::tools::rustup_home();
     let free = home
         .as_deref()
         .and_then(|home| {

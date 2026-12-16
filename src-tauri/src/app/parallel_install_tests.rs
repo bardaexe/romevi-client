@@ -11,7 +11,6 @@ use crate::core::notify::Ctx;
 use crate::play::plan::project_exe;
 #[cfg(test)]
 use crate::play::plan::test_launch;
-use crate::previous;
 use crate::projects::installed::installed_exe;
 use crate::projects::installed::previous_dir;
 use crate::projects::installed::project_installed;
@@ -19,7 +18,6 @@ use crate::projects::installed::repo_state;
 #[cfg(test)]
 use crate::projects::model::test_project;
 use crate::projects::Project;
-use crate::tools;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -173,7 +171,7 @@ fn two_installs_and_an_update_build_one_at_a_time() {
         }
     }
     assert_eq!(
-        previous::previous_commit(&previous_dir(&update.repo)).as_deref(),
+        crate::build::previous::previous_commit(&previous_dir(&update.repo)).as_deref(),
         Some(prior.as_str())
     );
 }
@@ -252,7 +250,7 @@ pub(crate) fn make_project(root: &Path, name: &str) -> Project {
 }
 
 pub(crate) fn git(dir: &Path, args: &[&str]) {
-    let output = tools::git()
+    let output = crate::build::tools::git()
         .current_dir(dir)
         .args([
             "-c",

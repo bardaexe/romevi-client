@@ -23,8 +23,6 @@ use crate::projects::installed::record_rust_install;
 use crate::projects::installed::rust_install_file;
 use crate::projects::installed::RustInstall;
 use crate::projects::Project;
-use crate::rust_project;
-use crate::tools;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -41,19 +39,19 @@ pub(crate) fn build_project(
     let workspace = cargo_workspace(dir)?;
     let _slot = build_slot(job, ctx);
     let toolchain = prepare_rust(job, ctx, &workspace)?;
-    let metadata = rust_project::metadata(&workspace)?;
+    let metadata = crate::build::rust_project::metadata(&workspace)?;
     // A listed project is built by name only when its workspace has the `victory` program
     // (under any name); otherwise the whole workspace is built and its program found from
     // Cargo's output.
-    let victory = rust_project::victory_program(&metadata)
-        .filter(|_| !p.custom || rust_project::is_victory(&workspace, &metadata));
+    let victory = crate::build::rust_project::victory_program(&metadata)
+        .filter(|_| !p.custom || crate::build::rust_project::is_victory(&workspace, &metadata));
     // VIctory games are Windows-only (their code calls Windows' own libraries), and so is a
     // workspace whose own packages say so (a VIctory layer crate, or a Windows library on every
     // target) whatever its program is called (AnyXboxX, #439). On Linux the program is built
     // for Windows with MinGW and played through Proton (#401); on macOS the build would end in
     // dozens of compile errors (#255, #263), so it is not started.
-    let windows_only = victory.is_some() || rust_project::windows_only(&metadata);
-    let cross = rust_project::cross_target(std::env::consts::OS, windows_only);
+    let windows_only = victory.is_some() || crate::build::rust_project::windows_only(&metadata);
+    let cross = crate::build::rust_project::cross_target(std::env::consts::OS, windows_only);
     if windows_only && !cfg!(windows) && cross.is_none() {
         job.lock()
             .unwrap()
@@ -79,7 +77,7 @@ pub(crate) fn build_project(
     let crates = crate::job::progress::crates_in_lock(&workspace);
     job.lock().unwrap().state.progress.expect_crates(crates);
     let cargo_build = |locked: bool| {
-        let mut cargo = tools::cargo_for(&workspace);
+        let mut cargo = crate::build::tools::cargo_for(&workspace);
         if let Some(toolchain) = &toolchain {
             cargo.env("RUSTUP_TOOLCHAIN", toolchain);
         }
@@ -123,7 +121,7 @@ pub(crate) fn build_project(
         .map_err(|error| explain_build_failure(job, error))?;
         let dir = target.join(profile);
         let executable = if let Some(triple) = cross {
-            rust_project::cross_program(target, triple, profile, program)
+            crate::build::rust_project::cross_program(target, triple, profile, program)
         } else if renamed {
             dir.join(crate::platform::exe_name(program))
         } else {
@@ -180,7 +178,7 @@ pub(crate) fn build_project(
         // target/x86_64-pc-windows-gnu/release/, which Play starts through Proton as it does
         // any Windows program; it is not a VIctory build, so it is played as its own program.
         let artifacts = artifacts.lock().unwrap();
-        let executable = rust_project::select_executable(&metadata, &artifacts)
+        let executable = crate::build::rust_project::select_executable(&metadata, &artifacts)
             .map(|exe| Path::new(exe).strip_prefix(target).map(Path::to_owned))
             .transpose()
             .map_err(|_| "Cargo reported an executable outside the install folder")?;
@@ -207,14 +205,14 @@ pub(crate) fn prepare_cross_build(
 ) -> Result<(), String> {
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     let path = crate::platform::with_tool_dirs(std::env::var_os("PATH"));
-    if let Some(problem) = rust_project::cross_linker_problem(path.as_deref()) {
+    if let Some(problem) = crate::build::rust_project::cross_linker_problem(path.as_deref()) {
         say(problem.to_owned());
         return Err(problem.to_owned());
     }
     say(format!(
         "This project is Windows-only: building it for Windows ({triple}) with MinGW, to play through Proton."
     ));
-    let rustup = tools::rustup().ok_or_else(|| {
+    let rustup = crate::build::tools::rustup().ok_or_else(|| {
         String::from(msg_str!(
             "Building this project for Windows needs rustup, which was not found. Press Fix and verify to set up Rust, then press Install again."
         ))

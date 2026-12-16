@@ -14,7 +14,6 @@ use crate::core::dirs::workspace;
 use crate::core::dirs::PROJECT_PARTS;
 use crate::core::notify::Ctx;
 use crate::fix::fixers::tools::install_missing_tools;
-use crate::tools;
 use std::path::Path;
 use std::path::PathBuf;
 impl App {
@@ -46,7 +45,7 @@ impl App {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result = install_missing_tools(&job, &ctx);
-            let now = tools::detect();
+            let now = crate::build::tools::detect();
             let mut j = job.lock().unwrap();
             j.state.running = false;
             match result {

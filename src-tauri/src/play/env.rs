@@ -5,7 +5,6 @@
 //! player's switches over the memory saver.
 
 use crate::build::output::detect_launch_env;
-use crate::build_zip;
 use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
@@ -16,7 +15,6 @@ use crate::play::plan::output_switch;
 use crate::play::plan::Launch;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;
-use crate::script_preset;
 use std::path::PathBuf;
 use std::process::Command;
 pub(crate) fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
@@ -30,11 +28,11 @@ pub(crate) fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
         if let Some(directory) = program.parent() {
             c.current_dir(directory);
             if !l.use_script_defaults {
-                for (key, value) in build_zip::launch_defaults(directory) {
+                for (key, value) in crate::build::zip::launch_defaults(directory) {
                     c.env(key, value);
                 }
                 // A fork's own launch .bat (RAZDA4A XEN.bat) carries its tuned settings.
-                for (key, value) in build_zip::batch_defaults(directory) {
+                for (key, value) in crate::build::zip::batch_defaults(directory) {
                     c.env(key, value);
                 }
             }
@@ -71,7 +69,9 @@ pub(crate) fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
         if let Some((k, v)) = line.split_once('=') {
             let k = k.trim();
             // KLBF Lab's own switches (KLBF_FPS_CAP, KLBF_DSTORAGE_CACHE_MB...) as well as VICTORY_ ones.
-            if script_preset::has_switch_prefix(k) && k != script_preset::OWN_STARTER_ONLY {
+            if crate::play::script_preset::has_switch_prefix(k)
+                && k != crate::play::script_preset::OWN_STARTER_ONLY
+            {
                 c.env(k, v.trim());
             }
         }
@@ -94,7 +94,7 @@ pub(crate) fn f1_menu_file() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         // On a Mac the game runs in a runner's bottle or prefix, and keeps the file there.
-        .or_else(|| crate::runner::current().and_then(|runner| runner.local_app_data()))
+        .or_else(|| crate::play::runner::current().and_then(|runner| runner.local_app_data()))
         .map(|dir| dir.join("ProjectNeptune").join("menu.txt"))
 }
 
@@ -195,7 +195,7 @@ mod tests {
             name: "play".into(),
             args: String::new(),
             switches: Some("VICTORY_ASYNC_SUBMIT=1".into()),
-            script_options: Some(script_preset::Options::default()),
+            script_options: Some(crate::play::script_preset::Options::default()),
             projects: Vec::new(),
             repo_script: Some("play".into()),
         };

@@ -18,21 +18,17 @@ use crate::play::own::OwnLauncher;
 use crate::play::plan::project_exe;
 use crate::play::reshade::reshade_dir;
 use crate::play::reshade::reshade_store;
-use crate::previous;
 use crate::projects::installed::previous_dir;
 use crate::projects::installed::project_installed;
 use crate::projects::installed::rust_install;
 use crate::projects::installed::RepoState;
 use crate::projects::reported;
 use crate::projects::Project;
-use crate::script_preset;
+use crate::selfupdate::State as UpdaterState;
 use crate::settings::saved::NOTICE_VERSION;
 use crate::settings::GraphicsSettings;
 use crate::settings::LaunchPreset;
 use crate::settings::OfflineFolder;
-use crate::tools;
-use crate::updater;
-use crate::updater::State as UpdaterState;
 use serde::Serialize;
 use std::path::Path;
 use std::path::PathBuf;
@@ -389,7 +385,7 @@ struct ActivityView {
 struct LaunchView {
     args: Option<String>,
     switches: Option<String>,
-    script_options: Option<script_preset::Options>,
+    script_options: Option<crate::play::script_preset::Options>,
     /// Which script toggles are on in the switches.
     script_state: ScriptState,
     selected_preset: Option<String>,
@@ -473,7 +469,7 @@ struct SettingsView {
 #[derive(Serialize, Default)]
 struct MacRunnerView {
     #[serde(flatten)]
-    choice: crate::runner::Choice,
+    choice: crate::play::runner::Choice,
     /// Why the chosen runner cannot start anything (translated), or none.
     problem: Option<String>,
     /// CrossOver is installed, and its bottles.
@@ -868,7 +864,7 @@ impl App {
                 list_tier: self.settings.saved.list_tier.min(2),
                 spec_ram_gb: self.settings.saved.spec_ram_gb,
                 spec_vram_gb: self.settings.saved.spec_vram_gb,
-                backgrounds_dir: crate::backgrounds::folder().display().to_string(),
+                backgrounds_dir: crate::settings::backgrounds::folder().display().to_string(),
                 skip_update_warning: self.settings.saved.skip_update_warning,
                 save_protection: self.settings.saved.save_protection,
                 agent_access: self.settings.saved.agent_access,
@@ -880,7 +876,7 @@ impl App {
                 mods: mods_view(),
                 ps_pads: PsPadsView {
                     on: self.settings.saved.ps_pads_on,
-                    available: crate::pad_bridge::available(),
+                    available: crate::play::pad_bridge::available(),
                 },
                 acknowledged: self.settings.saved.acknowledged.clone(),
                 trusted: self.settings.saved.trusted.clone(),
@@ -902,7 +898,7 @@ impl App {
                 searching,
                 find_error: localize_opt(self.gamefiles.find_error.as_deref()),
             },
-            tools: tools::current().map(|t| ToolsView {
+            tools: crate::build::tools::current().map(|t| ToolsView {
                 ready: t.ready(),
                 missing: t.missing().into_iter().map(localize).collect(),
             }),
@@ -916,7 +912,7 @@ impl App {
                 .as_ref()
                 .map(|(a, b)| (a.display().to_string(), b.display().to_string())),
             presets: self.settings.saved.launch_presets.clone(),
-            backgrounds: crate::backgrounds::pictures()
+            backgrounds: crate::settings::backgrounds::pictures()
                 .iter()
                 .map(|p| p.display().to_string())
                 .collect(),
@@ -968,10 +964,10 @@ impl App {
     fn mac_runner_view(&self) -> MacRunnerView {
         if cfg!(target_os = "linux") {
             let choice = self.settings.saved.mac_runner.clone();
-            let places = crate::runner::Places::here();
+            let places = crate::play::runner::Places::here();
             return MacRunnerView {
                 problem: localize_opt(
-                    crate::runner::resolve_linux(&choice, &places)
+                    crate::play::runner::resolve_linux(&choice, &places)
                         .err()
                         .as_deref(),
                 ),
@@ -994,10 +990,10 @@ impl App {
         let choice = self.settings.saved.mac_runner.clone();
         let streamline = std::path::Path::new(choice.streamline_dir.trim());
         MacRunnerView {
-            problem: localize_opt(crate::runner::resolve(&choice).err().as_deref()),
-            crossover: crate::runner::crossover_wine().is_some(),
-            bottles: crate::runner::bottles(),
-            found_wine: crate::runner::found_wine().map(|wine| wine.display().to_string()),
+            problem: localize_opt(crate::play::runner::resolve(&choice).err().as_deref()),
+            crossover: crate::play::runner::crossover_wine().is_some(),
+            bottles: crate::play::runner::bottles(),
+            found_wine: crate::play::runner::found_wine().map(|wine| wine.display().to_string()),
             streamline_ok: !choice.streamline_dir.trim().is_empty()
                 && crate::play::streamline::present(
                     streamline,
@@ -1047,7 +1043,7 @@ impl App {
             UpdaterState::Limited(until) => (
                 "failed",
                 found(),
-                Some(localize(&updater::limit_message(
+                Some(localize(&crate::selfupdate::limit_message(
                     *until,
                     crate::net::github::now(),
                 ))),
@@ -1063,8 +1059,8 @@ impl App {
             tag,
             error,
             restart_error: localize_opt(self.services.updater.restart_error.as_deref()),
-            releases: updater::RELEASES,
-            self_update: updater::INSTALLS_UPDATES,
+            releases: crate::selfupdate::RELEASES,
+            self_update: crate::selfupdate::INSTALLS_UPDATES,
             got,
             total,
             limited_until,
@@ -1108,9 +1104,18 @@ impl App {
             .clone()
             .unwrap_or_else(|| self.settings.saved.extra_env.clone());
         let script_state = ScriptState {
-            ray_tracing: script_preset::enabled(&effective, script_preset::RAY_TRACING),
-            probe_rays: script_preset::enabled(&effective, script_preset::PROBE_RAYS),
-            hooks: script_preset::enabled(&effective, script_preset::HOOKS),
+            ray_tracing: crate::play::script_preset::enabled(
+                &effective,
+                crate::play::script_preset::RAY_TRACING,
+            ),
+            probe_rays: crate::play::script_preset::enabled(
+                &effective,
+                crate::play::script_preset::PROBE_RAYS,
+            ),
+            hooks: crate::play::script_preset::enabled(
+                &effective,
+                crate::play::script_preset::HOOKS,
+            ),
         };
         let binary = p
             .archive_program()
@@ -1179,7 +1184,7 @@ impl App {
             built: state.built.clone(),
             build_identity,
             update: self.update_for(p),
-            previous_build: previous::previous_commit(&previous_dir(&p.repo)),
+            previous_build: crate::build::previous::previous_commit(&previous_dir(&p.repo)),
             release: crate::build::release::read(&target_dir(&p.repo)),
             own_launcher: state.own_launcher.clone(),
             standalone,

@@ -13,7 +13,6 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::fix::fixers::permissions::stop_programs_under;
-use crate::previous;
 use crate::projects::installed::built_file;
 use crate::projects::installed::previous_dir;
 use crate::projects::Project;
@@ -33,7 +32,7 @@ pub(crate) fn rollback(
         backup_before_port_change(job, ctx, p, "rollback")?;
     }
     stage(job, ctx, msg_str!("Restoring the previous build"));
-    previous::swap(&previous_dir(&p.repo), &built_file(&p.repo))
+    crate::build::previous::swap(&previous_dir(&p.repo), &built_file(&p.repo))
 }
 
 /// The folders a project's programs run from, where the controller bridge may have gone.
@@ -46,7 +45,7 @@ pub(crate) fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result
         return Err("this build was not installed by ROME VI".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
-    crate::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
+    crate::play::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
     uninstall_release(job, p);
     let mut moved = false;
     for dir in [

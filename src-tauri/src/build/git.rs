@@ -10,14 +10,13 @@ use crate::build::download::run_download;
 use crate::core::notify::Ctx;
 use crate::platform::hide_window;
 use crate::projects::Project;
-use crate::tools;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 /// The newest commit of `p`'s branch online (`git ls-remote`, no download).
 pub(crate) fn remote_head(p: &Project) -> Option<String> {
     let url = p.clone_url();
-    let mut c = tools::git();
+    let mut c = crate::build::tools::git();
     c.args(["ls-remote", "--"]).arg(&url);
     match &p.branch {
         Some(b) => c.arg(format!("refs/heads/{b}")),
@@ -37,7 +36,7 @@ pub(crate) fn remote_head(p: &Project) -> Option<String> {
 /// Removes the lock files an ended git left in the project folder `dir` (#362, #372: an update
 /// stopped part way left `shallow.lock`, and every later fetch refused with exit code 128).
 pub(crate) fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
-    let removed = crate::git_locks::clear_stale(dir);
+    let removed = crate::build::git_locks::clear_stale(dir);
     if !removed.is_empty() {
         job.lock().unwrap().state.log.push(format!(
             "Removed lock files a stopped git run left in the project folder: {}.",
@@ -57,7 +56,7 @@ pub(crate) fn sparse_checkout(
     run(
         job,
         ctx,
-        tools::git()
+        crate::build::tools::git()
             .args(["sparse-checkout", "set", "--"])
             .arg(folder)
             .current_dir(dir),
@@ -79,7 +78,7 @@ pub(crate) fn init_submodules(
         job,
         ctx,
         || {
-            let mut c = tools::git();
+            let mut c = crate::build::tools::git();
             c.args([
                 "submodule",
                 "update",

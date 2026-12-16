@@ -19,7 +19,7 @@ pub(crate) struct Listing {
     pub url: Option<String>,
     /// What actiVIty says about the build beyond the play data, when it lists it.
     #[serde(default)]
-    pub activity: Option<crate::activity_api::BuildInfo>,
+    pub activity: Option<crate::projects::activity_api::BuildInfo>,
     pub nuked: Option<String>,
     /// A copy of the repository on another git host (the list's `mirror`), as a clone link.
     /// While the GitHub repo is gone, installs and updates come from it and the project is not

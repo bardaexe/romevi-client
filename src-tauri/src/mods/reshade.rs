@@ -230,7 +230,7 @@ fn inside_shaders(path: &str) -> Option<Vec<String>> {
         .strip_prefix(".\\")
         .or_else(|| path.strip_prefix("./"))
         .unwrap_or(path);
-    let parts = crate::build_zip::entry_parts(path)?;
+    let parts = crate::build::zip::entry_parts(path)?;
     match parts.first() {
         Some(first) if first.eq_ignore_ascii_case(SHADERS) => {
             Some(parts.into_iter().map(str::to_owned).collect())
@@ -838,7 +838,7 @@ pub(crate) fn install_package(
         }
         let raw = entry.name().map_err(broken)?.into_owned();
         // A path that would leave the folder is never taken.
-        let Some(parts) = crate::build_zip::entry_parts(&raw) else {
+        let Some(parts) = crate::build::zip::entry_parts(&raw) else {
             continue;
         };
         if parts.is_empty() {

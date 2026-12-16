@@ -26,7 +26,7 @@ fn every_agent_keeps_its_settings() {
         ),
         ("update feed", crate::online::feed::FEED_HTTP),
         ("server list", crate::online::servers::SERVERS_HTTP),
-        ("launcher update", crate::updater::UPDATE_HTTP),
+        ("launcher update", crate::selfupdate::UPDATE_HTTP),
         ("vice mods", crate::mods::vice_mods::VICE_MODS_HTTP),
     ];
     let shown: Vec<String> = agents

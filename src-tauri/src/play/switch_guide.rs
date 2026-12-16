@@ -7,9 +7,7 @@
 //! what the switches the player typed do, and lets them add one from the list.
 //!
 //! The file is the build's text, shown as it is (English); nothing in it is run. A switch the
-//! launcher would not pass on (see [`script_preset::is_switch_name`]) is left out.
-
-use crate::script_preset;
+//! launcher would not pass on (see [`crate::play::script_preset::is_switch_name`]) is left out.
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -107,7 +105,7 @@ fn parse(text: &str) -> Option<Vec<Switch>> {
     let mut switches: Vec<Switch> = raw
         .into_iter()
         .filter_map(|value| serde_json::from_value::<Switch>(value).ok())
-        .filter(|s| script_preset::is_switch_name(&s.name))
+        .filter(|s| crate::play::script_preset::is_switch_name(&s.name))
         .map(|mut s| {
             for field in [
                 &mut s.values,

@@ -13,7 +13,6 @@ use crate::settings::presets::LaunchPreset;
 use crate::projects::model::Project;
 
 use crate::core::i18n::localize;
-use crate::script_preset;
 use crate::settings::presets::ProjectLaunch;
 use serde::Serialize;
 use std::fs::File;
@@ -262,7 +261,7 @@ pub(crate) fn import_file(path: &Path) -> Result<LaunchPreset, String> {
     {
         return decode(&text);
     }
-    let (switches, options) = script_preset::parse(&text)?;
+    let (switches, options) = crate::play::script_preset::parse(&text)?;
     Ok(LaunchPreset {
         name: path
             .file_stem()
@@ -346,7 +345,7 @@ fn accepting_a_detected_preset_saves_it_to_the_profile_without_duplicates() {
         name: "play-scarlett".into(),
         args: String::new(),
         switches: Some("VICTORY_ASYNC_SUBMIT=1".into()),
-        script_options: Some(script_preset::Options::default()),
+        script_options: Some(crate::play::script_preset::Options::default()),
         projects: Vec::new(),
         repo_script: Some("play-scarlett".into()),
     };

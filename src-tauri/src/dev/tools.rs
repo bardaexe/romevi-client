@@ -373,7 +373,7 @@ fn install(via: Via) -> Result<(), String> {
         String::from_utf8_lossy(&output.stderr)
     );
     // winget's "already installed, no newer version".
-    if matches!(via, Via::Winget(_)) && crate::tools::winget_already_installed(&text) {
+    if matches!(via, Via::Winget(_)) && crate::build::tools::winget_already_installed(&text) {
         return Ok(());
     }
     let last: Vec<&str> = text

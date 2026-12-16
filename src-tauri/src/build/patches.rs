@@ -110,7 +110,7 @@ pub(crate) fn rotate(folder: &Path, slug: &str, keep: usize) -> Result<usize, St
 }
 
 fn git(repo: &Path, args: &[&str]) -> Result<Output, String> {
-    let mut command = crate::tools::git();
+    let mut command = crate::build::tools::git();
     command.args(args).current_dir(repo);
     crate::platform::hide_window(&mut command);
     command

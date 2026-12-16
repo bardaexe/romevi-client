@@ -136,12 +136,12 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
         });
     }
     if check.slow {
-        if !crate::tools::detect().ready() {
+        if !crate::build::tools::detect().ready() {
             found.push(Finding {
                 title: "Building is missing one or more tools.".to_string(),
                 detail: format!(
                     "Fix and verify installs the missing Git, Rust or {} and looks again.",
-                    crate::tools::BUILD_TOOLS.to_lowercase()
+                    crate::build::tools::BUILD_TOOLS.to_lowercase()
                 ),
                 fix: Some(FIX_TOOLS),
                 heavy: true,

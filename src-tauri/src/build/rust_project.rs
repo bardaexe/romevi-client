@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::platform::hide_window;
-use crate::tools;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub fn metadata(workspace: &Path) -> Result<Value, String> {
-    let mut command = tools::cargo_for(workspace);
+    let mut command = crate::build::tools::cargo_for(workspace);
     command
         .args(["metadata", "--no-deps", "--format-version", "1"])
         .current_dir(workspace);
@@ -159,7 +158,7 @@ pub fn cross_program(target: &Path, triple: &str, profile: &str, program: &str) 
 
 /// Why the build for Windows cannot start: MinGW's linker is not on `path`. None when it is.
 pub fn cross_linker_problem(path: Option<&std::ffi::OsStr>) -> Option<&'static str> {
-    crate::proton::on_path(MINGW_LINKER, path)
+    crate::play::proton::on_path(MINGW_LINKER, path)
         .is_none()
         .then_some(MINGW_MISSING)
 }

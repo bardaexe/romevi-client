@@ -507,7 +507,7 @@ fn percent_decode(text: &str) -> String {
 pub(crate) fn safe_name(name: &str) -> Option<String> {
     let last = name.rsplit(['/', '\\']).next()?.trim();
     let last: String = last.chars().take(120).collect();
-    crate::build_zip::valid_component(&last).then_some(last)
+    crate::build::zip::valid_component(&last).then_some(last)
 }
 
 /// What the start of a file and its name say it is. An error names what is not supported.
@@ -2087,9 +2087,9 @@ mod tests {
             hex,
             "7e73b51eee094225e1a9fd2a3acf89557b5bbc3dba7c24e4abd5b880662f36bf"
         );
-        let found = crate::build_zip::extract(&to, &dir.join("x"), &[]).unwrap();
+        let found = crate::build::zip::extract(&to, &dir.join("x"), &[]).unwrap();
         eprintln!("extracted: {found:?}");
-        assert_eq!(found, crate::build_zip::Extracted::Source);
+        assert_eq!(found, crate::build::zip::Extracted::Source);
         // A wrong checksum is refused and the file removed.
         let mut wrong = file.clone();
         wrong.sha256 = Some("0".repeat(64));
