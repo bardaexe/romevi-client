@@ -30,8 +30,8 @@ use crate::settings::{
     Saved,
 };
 use crate::{
-    build_activity, build_zip, core::brand, diagnose, fullscreen, job_log, own_launcher, patches,
-    previous, release, rust_project, saves, script_preset, tools, updater,
+    build_activity, build_zip, core::brand, diagnose, fullscreen, own_launcher, patches, previous,
+    release, rust_project, saves, script_preset, tools, updater,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -180,58 +180,109 @@ fn a_program_without_victory_symbols_is_not_a_victory_fork() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// Shared state of the background job (download, build, play).
+/// The background job (download, build, play): what every area shares (job/), what it leaves
+/// for the window, and what a Play and a developer run keep with it.
 #[derive(Default)]
 pub(crate) struct Job {
-    running: bool,
+    pub(crate) state: crate::job::JobState,
+    pub(crate) process: crate::job::JobProcess,
+    /// What the job leaves for the window to apply on its next look ([`App::apply_job_results`]).
+    pub(crate) results: Vec<JobResult>,
+    pub(crate) play: crate::play::PlaySession,
+    pub(crate) dev: DevJob,
+}
+
+impl crate::job::JobParts for Job {
+    fn state(&mut self) -> &mut crate::job::JobState {
+        &mut self.state
+    }
+    fn process(&mut self) -> &mut crate::job::JobProcess {
+        &mut self.process
+    }
+}
+
+/// What a developer run and a test harness run keep with the job.
+#[derive(Default)]
+pub(crate) struct DevJob {
     /// A developer run (Kind::DevRun): run_with_output records its command and output.
-    dev_run: bool,
+    pub(crate) dev_run: bool,
     /// The developer run's live log file, while its program runs.
-    dev_live: Option<crate::dev_run::LiveLog>,
+    pub(crate) dev_live: Option<crate::dev_run::LiveLog>,
     /// A test harness run (Kind::Harness): the scenario's watch over the game's own start.
-    harness: Option<Arc<crate::harness::Live>>,
+    pub(crate) harness: Option<Arc<crate::harness::Live>>,
     /// The last harness run's verdict, and its file once written.
-    harness_verdict: Option<(crate::harness::Verdict, Option<PathBuf>)>,
-    play_stats: Option<crate::play_stats::History>,
-    session: Option<crate::play_stats::Session>,
-    /// The build's own output and the launcher's steps of this Play, for the benchmark.
-    telemetry: Option<crate::telemetry::Observer>,
-    generation: u64,
-    /// The project the job works on.
-    repo: Option<String>,
-    stage: String,
-    /// How far the stage is, read from its tools' output (progress.rs).
-    progress: crate::progress::Tracker,
-    log: Vec<String>,
-    omitted_log_lines: usize,
-    imported_project: Option<Project>,
-    removed_archive: Option<String>,
+    pub(crate) harness_verdict: Option<(crate::harness::Verdict, Option<PathBuf>)>,
+}
+
+/// What a job leaves for the window. At most one of each kind is kept: a newer one replaces it.
+pub(crate) enum JobResult {
+    /// A build imported from a ZIP.
+    ImportedProject(Box<Project>),
+    /// Why a ZIP could not be imported; shown until the player dismisses it.
+    ImportError(String),
+    /// The imported build whose archive was removed.
+    RemovedArchive(String),
     /// The project whose download found its repository taken down (#282).
-    taken_down: Option<String>,
-    import_error: Option<String>,
-    failed: bool,
-    /// The process running now, while the player may stop it (a warm-up).
-    pid: Option<u32>,
-    stoppable: bool,
-    /// The player pressed Stop.
-    stopped: bool,
-    /// The launcher closed the game itself (the F1 menu's restart): not the player, not a crash.
-    ended_by_launcher: bool,
-    /// The environment and arguments the game's last start was given, for its session record.
-    launch_env: Vec<(String, String)>,
-    launch_args: Vec<String>,
-    /// A build started through its own `play`: the F1 menu's file when the game closed.
-    native_menu: Option<String>,
-    /// The program runs through a runner on a Mac (runner.rs), so Stop can end it in its bottle.
-    through_runner: bool,
-    /// The last job's output, for a finding that is fixed before the next Play.
-    last_log: Vec<String>,
+    TakenDown(String),
     /// A game folder the fixer found: the window moves the setting to it.
-    fixed_game_dir: Option<String>,
-    /// Settings a fixer lowered, applied to the saved project on the next look.
-    adjusted_graphics: Option<(String, GraphicsSettings)>,
-    /// Switches a repo's own docs recommend: merged into the saved project on the next look.
-    adjusted_switches: Option<(String, Vec<(String, String)>)>,
+    FixedGameDir(String),
+    /// Settings a fixer lowered (project, settings), applied to the saved project on the next look.
+    AdjustedGraphics((String, GraphicsSettings)),
+    /// Switches a repo's own docs recommend (project, switches): merged into the saved project
+    /// on the next look.
+    AdjustedSwitches((String, Vec<(String, String)>)),
+}
+
+/// For each kind of [`JobResult`]: read it, take it, and set (or clear) it.
+macro_rules! job_results {
+    ($($variant:ident($ty:ty): $get:ident, $get_mut:ident, $take:ident, $set:ident;)*) => {
+        #[allow(dead_code)]
+        impl Job {
+            $(
+                pub(crate) fn $get(&self) -> Option<&$ty> {
+                    self.results.iter().find_map(|r| match r {
+                        JobResult::$variant(v) => Some(v),
+                        _ => None,
+                    })
+                }
+
+                pub(crate) fn $get_mut(&mut self) -> Option<&mut $ty> {
+                    self.results.iter_mut().find_map(|r| match r {
+                        JobResult::$variant(v) => Some(v),
+                        _ => None,
+                    })
+                }
+
+                pub(crate) fn $take(&mut self) -> Option<$ty> {
+                    let i = self
+                        .results
+                        .iter()
+                        .position(|r| matches!(r, JobResult::$variant(_)))?;
+                    match self.results.remove(i) {
+                        JobResult::$variant(v) => Some(v),
+                        _ => None,
+                    }
+                }
+
+                pub(crate) fn $set(&mut self, value: Option<$ty>) {
+                    self.$take();
+                    if let Some(v) = value {
+                        self.results.push(JobResult::$variant(v));
+                    }
+                }
+            )*
+        }
+    };
+}
+
+job_results! {
+    ImportedProject(Box<Project>): imported_project, imported_project_mut, take_imported_project, set_imported_project;
+    ImportError(String): import_error, import_error_mut, take_import_error, set_import_error;
+    RemovedArchive(String): removed_archive, removed_archive_mut, take_removed_archive, set_removed_archive;
+    TakenDown(String): taken_down, taken_down_mut, take_taken_down, set_taken_down;
+    FixedGameDir(String): fixed_game_dir, fixed_game_dir_mut, take_fixed_game_dir, set_fixed_game_dir;
+    AdjustedGraphics((String, GraphicsSettings)): adjusted_graphics, adjusted_graphics_mut, take_adjusted_graphics, set_adjusted_graphics;
+    AdjustedSwitches((String, Vec<(String, String)>)): adjusted_switches, adjusted_switches_mut, take_adjusted_switches, set_adjusted_switches;
 }
 
 /// How a project is started, read from the settings when its job starts.
@@ -544,14 +595,17 @@ impl ProjectBuilds {
     fn start(&mut self, repo: &str, generation: u64) -> Option<Arc<Mutex<Job>>> {
         if self
             .get(repo)
-            .is_some_and(|job| job.lock().unwrap().running)
+            .is_some_and(|job| job.lock().unwrap().state.running)
         {
             return None;
         }
         let job = Arc::new(Mutex::new(Job {
-            running: true,
-            generation,
-            repo: Some(repo.to_owned()),
+            state: crate::job::JobState {
+                running: true,
+                generation,
+                repo: Some(repo.to_owned()),
+                ..Default::default()
+            },
             ..Job::default()
         }));
         self.0.insert(Self::key(repo), job.clone());
@@ -561,7 +615,7 @@ impl ProjectBuilds {
     fn running(&self) -> usize {
         self.0
             .values()
-            .filter(|job| job.lock().unwrap().running)
+            .filter(|job| job.lock().unwrap().state.running)
             .count()
     }
 }
@@ -572,18 +626,24 @@ fn parallel_builds_reserve_each_install_folder_and_keep_separate_logs() {
     let first = builds.start("owner/example", 1).unwrap();
     let second = builds.start("owner/other", 2).unwrap();
     assert!(builds.start("Owner/EXAMPLE", 3).is_none());
-    first.lock().unwrap().log.push("first".into());
-    second.lock().unwrap().log.push("second".into());
+    first.lock().unwrap().state.log.push("first".into());
+    second.lock().unwrap().state.log.push("second".into());
     assert_eq!(builds.running(), 2);
     assert_eq!(
-        builds.get("owner/example").unwrap().lock().unwrap().log,
+        builds
+            .get("owner/example")
+            .unwrap()
+            .lock()
+            .unwrap()
+            .state
+            .log,
         ["first"]
     );
     assert_eq!(
-        builds.get("owner/other").unwrap().lock().unwrap().log,
+        builds.get("owner/other").unwrap().lock().unwrap().state.log,
         ["second"]
     );
-    first.lock().unwrap().running = false;
+    first.lock().unwrap().state.running = false;
     assert_eq!(builds.running(), 1);
     assert!(builds.start("owner/example", 3).is_some());
 }
@@ -761,7 +821,7 @@ fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
                 format!("Could not put the build's own files beside its program: {error}")
             }
         };
-    job.lock().unwrap().log.push(line);
+    job.lock().unwrap().state.log.push(line);
 }
 /// The folder ReShade goes in for `p` (reshade.rs): its program's, for a build started through
 /// a launch profile (larp, which loads `dxgi.dll` from beside it), on Windows only. None for
@@ -788,7 +848,7 @@ fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
         return;
     };
     if let Some(line) = crate::reshade::follow(&dir, &reshade_store(&p.repo)) {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
     }
 }
 
@@ -1136,7 +1196,7 @@ fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
 fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     let target = target_dir(&p.repo);
     let play = project_exe(p).ok();
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     let mut program = own_launcher::installed(&target, play.as_deref());
     let online = (!p.off_github() && p.local_exe.is_none())
         .then(|| release::github_repo(&p.repo))
@@ -1596,12 +1656,15 @@ impl App {
         let ctx = ctx.clone();
         {
             let mut state = job.lock().unwrap();
-            if state.running {
+            if state.state.running {
                 return;
             }
             *state = Job {
-                running: true,
-                stage: msg_str!("Extracting build ZIP").into(),
+                state: crate::job::JobState {
+                    running: true,
+                    stage: msg_str!("Extracting build ZIP").into(),
+                    ..Default::default()
+                },
                 ..Job::default()
             };
         }
@@ -1631,7 +1694,7 @@ impl App {
                             let _ = std::fs::remove_dir_all(&folder);
                             return Err(msg_str!("The ZIP contains no program.").into());
                         }
-                        job.lock().unwrap().log.push(
+                        job.lock().unwrap().state.log.push(
                             "Source imported. Press Install to build it (the first build takes several minutes)."
                                 .into(),
                         );
@@ -1644,6 +1707,7 @@ impl App {
                     if let Err(error) = kept {
                         job.lock()
                             .unwrap()
+                            .state
                             .log
                             .push(format!("Could not record the archive's hash: {error}"));
                     }
@@ -1656,6 +1720,7 @@ impl App {
                     {
                         job.lock()
                             .unwrap()
+                            .state
                             .log
                             .push(format!("Could not record the import date: {error}"));
                     }
@@ -1679,17 +1744,17 @@ impl App {
                 })
             })();
             let mut state = job.lock().unwrap();
-            state.running = false;
+            state.state.running = false;
             match result {
                 Ok(project) => {
-                    state.stage = msg_str!("Build imported").into();
-                    state.imported_project = Some(project);
+                    state.state.stage = msg_str!("Build imported").into();
+                    state.set_imported_project(Some(Box::new(project)));
                 }
                 Err(error) => {
-                    state.stage = msg_str!("Build import failed").into();
-                    state.failed = true;
-                    state.log.push(format!("ERROR: {error}"));
-                    state.import_error = Some(error);
+                    state.state.stage = msg_str!("Build import failed").into();
+                    state.state.failed = true;
+                    state.state.log.push(format!("ERROR: {error}"));
+                    state.set_import_error(Some(error));
                 }
             }
             ctx.request_repaint();
@@ -1794,7 +1859,7 @@ impl App {
         let job = app.job.clone();
         std::thread::spawn(move || {
             let _ = tools::detect();
-            job.lock().unwrap().stage = String::new();
+            job.lock().unwrap().state.stage = String::new();
             ctx.request_repaint();
         });
         app
@@ -1984,13 +2049,13 @@ impl App {
         if self
             .builds
             .get(&p.repo)
-            .is_some_and(|job| job.lock().unwrap().running)
+            .is_some_and(|job| job.lock().unwrap().state.running)
         {
             return None;
         }
         {
             let j = self.job.lock().unwrap();
-            if j.running && j.repo.as_deref() == Some(p.repo.as_str()) {
+            if j.state.running && j.state.repo.as_deref() == Some(p.repo.as_str()) {
                 return None;
             }
         }
@@ -2026,8 +2091,8 @@ impl App {
 
     /// A newer release than the found build's version (found_update.rs), and not put off.
     fn found_update_for(&self, p: &Project, exe: &str) -> Option<String> {
-        if self.job.lock().unwrap().running
-            && self.job.lock().unwrap().repo.as_deref() == Some(p.repo.as_str())
+        if self.job.lock().unwrap().state.running
+            && self.job.lock().unwrap().state.repo.as_deref() == Some(p.repo.as_str())
         {
             return None;
         }
@@ -2047,26 +2112,29 @@ impl App {
     /// Development only: whether the current job runs, and its stage.
     pub(crate) fn job_running(&self) -> (bool, String) {
         let job = self.job.lock().unwrap();
-        (job.running || self.builds.running() > 0, job.stage.clone())
+        (
+            job.state.running || self.builds.running() > 0,
+            job.state.stage.clone(),
+        )
     }
 
     /// The command line (cli.rs): `repo`'s job, if it has one: whether it runs, its stage (in
     /// English) and whether it failed.
     pub(crate) fn project_job_state(&self, repo: &str) -> Option<(bool, String, bool)> {
         let job = self.project_job(repo)?.lock().unwrap();
-        Some((job.running, job.stage.clone(), job.failed))
+        Some((job.state.running, job.state.stage.clone(), job.state.failed))
     }
 
     /// The command line (cli.rs): the last test harness run's verdict and its file.
     pub(crate) fn harness_verdict(&self) -> Option<(crate::harness::Verdict, Option<PathBuf>)> {
-        self.job.lock().unwrap().harness_verdict.clone()
+        self.job.lock().unwrap().dev.harness_verdict.clone()
     }
 
     fn project_job(&self, repo: &str) -> Option<&Arc<Mutex<Job>>> {
         if let Some(build) = self.builds.get(repo) {
             return Some(build);
         }
-        (self.job.lock().unwrap().repo.as_deref() == Some(repo)).then_some(&self.job)
+        (self.job.lock().unwrap().state.repo.as_deref() == Some(repo)).then_some(&self.job)
     }
 
     /// Development only: whether the project list has arrived.
@@ -2079,7 +2147,7 @@ impl App {
     }
 
     fn start(&mut self, ctx: &Ctx, p: Project, kind: Kind) {
-        if self.job.lock().unwrap().running {
+        if self.job.lock().unwrap().state.running {
             return;
         }
         self.next_generation += 1;
@@ -2101,7 +2169,7 @@ impl App {
         {
             let mut j = job.lock().unwrap();
             let last: Vec<String> =
-                if j.log.is_empty() || j.repo.as_deref() != Some(p.repo.as_str()) {
+                if j.state.log.is_empty() || j.state.repo.as_deref() != Some(p.repo.as_str()) {
                     if skip_save_io {
                         Vec::new()
                     } else {
@@ -2111,23 +2179,33 @@ impl App {
                             .unwrap_or_default()
                     }
                 } else {
-                    j.log.iter().rev().take(800).rev().cloned().collect()
+                    j.state.log.iter().rev().take(800).rev().cloned().collect()
                 };
             *j = Job {
-                running: true,
-                generation: self.next_generation,
-                stage: msg_str!("Starting").into(),
-                repo: Some(p.repo.clone()),
-                play_stats: matches!(kind, Kind::Play(_)).then(|| self.saved.play_stats.clone()),
-                dev_run: matches!(kind, Kind::DevRun | Kind::Harness(_)),
-                last_log: last,
+                state: crate::job::JobState {
+                    running: true,
+                    generation: self.next_generation,
+                    stage: msg_str!("Starting").into(),
+                    repo: Some(p.repo.clone()),
+                    last_log: last,
+                    ..Default::default()
+                },
+                play: crate::play::PlaySession {
+                    play_stats: matches!(kind, Kind::Play(_))
+                        .then(|| self.saved.play_stats.clone()),
+                    ..Default::default()
+                },
+                dev: DevJob {
+                    dev_run: matches!(kind, Kind::DevRun | Kind::Harness(_)),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
         }
         // A channel build whose game settings nobody has chosen yet: set up for this PC first.
         if matches!(kind, Kind::Play(_)) {
             if let Some(line) = self.auto_configure(&p) {
-                job.lock().unwrap().log.push(line);
+                job.lock().unwrap().state.log.push(line);
             }
         }
         let settings = self.saved.project_launch.get(&project_key(&p.repo));
@@ -2257,15 +2335,15 @@ impl App {
             }
             {
                 let mut j = job.lock().unwrap();
-                j.pid = None;
-                j.stoppable = false;
+                j.process.pid = None;
+                j.process.stoppable = false;
                 match r {
-                    _ if j.stopped => j.stage = msg_str!("Stopped").into(),
+                    _ if j.process.stopped => j.state.stage = msg_str!("Stopped").into(),
                     Ok(()) => {
                         if kind == Kind::Uninstall && p.archive_exe.is_some() {
-                            j.removed_archive = Some(p.repo.clone());
+                            j.set_removed_archive(Some(p.repo.clone()));
                         }
-                        j.stage = match kind {
+                        j.state.stage = match kind {
                             Kind::Install if updating => msg_str!("Updated: ready to play").into(),
                             Kind::Install => msg_str!("Installed: ready to play").into(),
                             Kind::Play(_) => {
@@ -2298,8 +2376,8 @@ impl App {
                         }
                     }
                     Err(e) => {
-                        j.failed = true;
-                        j.stage = match kind {
+                        j.state.failed = true;
+                        j.state.stage = match kind {
                             Kind::Install if updating => msg_str!(
                                 "Update failed: the old version is still installed (see the log)"
                             )
@@ -2331,12 +2409,12 @@ impl App {
                             }
                             _ => msg_str!("Failed").into(),
                         };
-                        j.log.push(format!("ERROR: {e}"));
+                        j.state.log.push(format!("ERROR: {e}"));
                     }
                 }
             }
             // The output stays on disk for `log <repo>` after the window closes (logs\<slug>.log).
-            let final_stage = job.lock().unwrap().stage.clone();
+            let final_stage = job.lock().unwrap().state.stage.clone();
             // The game folder the job used, which a fixer may have moved from the saved one.
             chosen.push(launch.game_dir.to_string_lossy().into_owned());
             let private = crate::report::private_text(&workspace(), chosen);
@@ -2344,8 +2422,8 @@ impl App {
             if matches!(kind, Kind::Harness(_)) {
                 write_harness_verdict(&job, &p, &private);
             }
-            let output = job.lock().unwrap().log.clone();
-            job_log::write(
+            let output = job.lock().unwrap().state.log.clone();
+            crate::job::log::write(
                 &workspace(),
                 &slug(&p.repo),
                 &final_stage,
@@ -2368,7 +2446,7 @@ impl App {
                     state.activity = build_activity::BuildActivity::read(&target_dir(&p.repo));
                 }
             }
-            job.lock().unwrap().running = false;
+            job.lock().unwrap().state.running = false;
             ctx.request_repaint();
         });
     }
@@ -2376,9 +2454,9 @@ impl App {
 
 fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
     let mut j = job.lock().unwrap();
-    j.stage = s.to_string();
-    j.progress.reset();
-    j.log.push(format!("== {s}"));
+    j.state.stage = s.to_string();
+    j.state.progress.reset();
+    j.state.log.push(format!("== {s}"));
     ctx.request_repaint();
 }
 
@@ -2387,7 +2465,7 @@ fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, s: &str) {
 fn clear_stale_git_locks(job: &Arc<Mutex<Job>>, dir: &Path) {
     let removed = crate::git_locks::clear_stale(dir);
     if !removed.is_empty() {
-        job.lock().unwrap().log.push(format!(
+        job.lock().unwrap().state.log.push(format!(
             "Removed lock files a stopped git run left in the project folder: {}.",
             removed.join(", ")
         ));
@@ -2450,6 +2528,7 @@ fn backup_before_port_change(
     if p.runs_standalone() {
         job.lock()
             .unwrap()
+            .state
             .log
             .push("Standalone program: save location unknown; back up its saves manually.".into());
         return Ok(());
@@ -2462,6 +2541,7 @@ fn backup_before_port_change(
     }
     job.lock()
         .unwrap()
+        .state
         .log
         .push("Checking active save before changing the build.".into());
     ctx.request_repaint();
@@ -2474,7 +2554,7 @@ fn backup_before_port_change(
             ))
         }
     };
-    job.lock().unwrap().log.push(line);
+    job.lock().unwrap().state.log.push(line);
     ctx.request_repaint();
     Ok(())
 }
@@ -2577,12 +2657,12 @@ fn install(
             Ok(None) => {}
             Ok(Some(saved)) => {
                 let mut j = job.lock().unwrap();
-                j.log.push(format!(
+                j.state.log.push(format!(
                     "Your uncommitted changes were saved to {} before the update.",
                     saved.path.display()
                 ));
                 for (path, why) in &saved.skipped {
-                    j.log.push(format!(
+                    j.state.log.push(format!(
                         "Could not read {path}, so its changes are not in the patch ({why}). Antivirus or another program may be holding it."
                     ));
                 }
@@ -2590,6 +2670,7 @@ fn install(
                 if let Err(error) = patches::rotate(&patches_dir, &slug(&p.repo), patches::KEEP) {
                     job.lock()
                         .unwrap()
+                        .state
                         .log
                         .push(format!("Could not remove old patch files: {error}"));
                 }
@@ -2643,7 +2724,7 @@ fn install(
     // checkout remembers it, so updates and the build find that one workspace.
     if p.subdir().is_none() && dir.join(".git").is_dir() {
         if let Some(folder) = pick_flavour(&dir, l.gpu_vendor)? {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "This repo has a version for each graphics card maker; building {folder} for this PC's card."
             ));
             sparse_checkout(job, ctx, &dir, &folder)?;
@@ -2659,6 +2740,7 @@ fn install(
     if let Some(why) = &unbuildable {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("The launcher cannot build this project: {why}."));
         let lookup_failed = match release_for(job, p, l) {
@@ -2667,6 +2749,7 @@ fn install(
             Err(error) => {
                 job.lock()
                     .unwrap()
+                    .state
                     .log
                     .push(format!("Could not look at its release: {error}"));
                 Some(error)
@@ -2731,7 +2814,7 @@ fn install(
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
         && tools::cargo_home_override().is_none()
-        && cargo_folder_refused(&job.lock().unwrap().log)
+        && cargo_folder_refused(&job.lock().unwrap().state.log)
     {
         use_own_cargo_home(job);
         stage(
@@ -2749,6 +2832,7 @@ fn install(
                 Err(restore) => job
                     .lock()
                     .unwrap()
+                    .state
                     .log
                     .push(format!("Could not put the old version back: {restore}")),
             }
@@ -2757,7 +2841,7 @@ fn install(
             &error,
             old_back,
             unbuildable.is_some(),
-            &job.lock().unwrap().log,
+            &job.lock().unwrap().state.log,
         );
         match next {
             FailedBuild::KeepOld => return Err(UPDATE_CODE_BROKEN.to_owned()),
@@ -2765,8 +2849,8 @@ fn install(
             FailedBuild::TryRelease(why) => {
                 // The build's own explanation first, so a cause on this PC is still seen.
                 let mut job = job.lock().unwrap();
-                job.log.push(format!("The build failed: {error}"));
-                job.log.push(why.to_owned());
+                job.state.log.push(format!("The build failed: {error}"));
+                job.state.log.push(why.to_owned());
             }
         }
         match release_for(job, p, l) {
@@ -2775,6 +2859,7 @@ fn install(
             Err(lookup) => job
                 .lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Could not look at its release: {lookup}")),
         }
@@ -2788,7 +2873,11 @@ fn install(
         .and_then(|exe| crate::launch_profile::for_program(&exe).map(|profile| (profile, exe)))
     {
         if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
-            job.lock().unwrap().log.push(error.reason().to_owned());
+            job.lock()
+                .unwrap()
+                .state
+                .log
+                .push(error.reason().to_owned());
         }
     }
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
@@ -2827,10 +2916,11 @@ fn install(
                 Ok(Some(done)) => job
                     .lock()
                     .unwrap()
+                    .state
                     .log
                     .push(format!("Fixed after building: {done}")),
                 Ok(None) => {}
-                Err(error) => job.lock().unwrap().log.push(format!(
+                Err(error) => job.lock().unwrap().state.log.push(format!(
                     "Could not fix it after building: {error}. Play tries again before starting."
                 )),
             }
@@ -2857,6 +2947,7 @@ fn install(
         if let Err(error) = record {
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Could not record the update: {error}"));
         }
@@ -2892,6 +2983,7 @@ fn build_project(
     if windows_only && !cfg!(windows) && cross.is_none() {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(WINDOWS_ONLY_PROJECT.to_owned());
         return Err(WINDOWS_ONLY_PROJECT.to_owned());
@@ -2910,8 +3002,8 @@ fn build_project(
         "release"
     };
     let has_lockfile = workspace.join("Cargo.lock").is_file();
-    let crates = crate::progress::crates_in_lock(&workspace);
-    job.lock().unwrap().progress.expect_crates(crates);
+    let crates = crate::job::progress::crates_in_lock(&workspace);
+    job.lock().unwrap().state.progress.expect_crates(crates);
     let cargo_build = |locked: bool| {
         let mut cargo = tools::cargo_for(&workspace);
         if let Some(toolchain) = &toolchain {
@@ -2926,7 +3018,7 @@ fn build_project(
             cargo.arg("--locked");
         }
         cargo.current_dir(&workspace);
-        crate::progress::cargo_bar(&mut cargo);
+        crate::job::progress::cargo_bar(&mut cargo);
         // Developer mode: every rustc command line, and a full backtrace when a build script
         // panics.
         if verbose {
@@ -2939,7 +3031,7 @@ fn build_project(
         cargo
     };
     if diagnostics {
-        job.lock().unwrap().log.push(format!(
+        job.lock().unwrap().state.log.push(format!(
             "Developer mode: diagnostics build (--profile {DIAGNOSTICS_PROFILE} --features diagnostics)."
         ));
     }
@@ -3039,7 +3131,7 @@ fn prepare_cross_build(
     toolchain: Option<&str>,
     triple: &str,
 ) -> Result<(), String> {
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     let path = crate::platform::with_tool_dirs(std::env::var_os("PATH"));
     if let Some(problem) = rust_project::cross_linker_problem(path.as_deref()) {
         say(problem.to_owned());
@@ -3074,14 +3166,15 @@ fn release_for(
     let Some(repo) = release::github_repo(&p.repo) else {
         return Ok(None);
     };
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     let latest = crate::versions::release_wanted(&p.repo, &repo);
     if latest
         .as_ref()
         .is_err_and(|error| error == release::TAKEN_DOWN)
     {
         let mut j = job.lock().unwrap();
-        j.taken_down = j.repo.clone();
+        let repo = j.state.repo.clone();
+        j.set_taken_down(repo);
     }
     let Some(found) = latest? else {
         say(format!("{repo} has no GitHub release."));
@@ -3161,7 +3254,7 @@ fn install_repo_program(
         msg_str!("Installing the program in the project's files"),
     );
     let full = dir.join(program);
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Installing {} from the program in its repository: {}.",
         p.name,
         program.display()
@@ -3213,6 +3306,7 @@ fn install_repo_program(
     if let Err(error) = record {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not record the install: {error}"));
     }
@@ -3250,7 +3344,7 @@ fn build_slot(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> std::sync::MutexGuard<'static
         Err(std::sync::TryLockError::Poisoned(slot)) => return slot.into_inner(),
         Err(std::sync::TryLockError::WouldBlock) => {}
     }
-    let stage_before = job.lock().unwrap().stage.clone();
+    let stage_before = job.lock().unwrap().state.stage.clone();
     stage(job, ctx, msg_str!("Waiting for the other build to finish"));
     let slot = BUILD_SLOT
         .lock()
@@ -3280,7 +3374,7 @@ fn install_channel(
     let build = client::latest(channel)?.ok_or_else(|| {
         String::from(msg_str!("No game client is published on this channel yet."))
     })?;
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "{} {}: {} ({} bytes).",
         p.name,
         build.version,
@@ -3292,7 +3386,7 @@ fn install_channel(
     let file = downloads.join(client::FILE);
     stage(job, ctx, msg_str!("Downloading the game client"));
     client::download(&build, &file, &|line| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
     stage(job, ctx, msg_str!("Installing the game client"));
@@ -3315,12 +3409,14 @@ fn install_channel(
     if let Err(error) = std::fs::write(archive_hash_file(&p.repo), &build.sha256) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not record the package's hash: {error}"));
     }
     if let Err(error) = std::fs::write(build_version_file(&p.repo), &build.version) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not record the version: {error}"));
     }
@@ -3352,7 +3448,7 @@ fn install_from_download(
     };
     let file = match download::pick(&offer, saved) {
         Some(file) if file.leans.is_some() && file.leans != vendor => {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "{} looks made for {:?} cards, not this PC's card.",
                 file.name,
                 file.leans.expect("checked")
@@ -3367,6 +3463,7 @@ fn install_from_download(
             let names: Vec<&str> = offer.files.iter().map(|f| f.name.as_str()).collect();
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("The link offers: {}", names.join(", ")));
             return Err(msg_str!(
@@ -3375,7 +3472,7 @@ fn install_from_download(
             .into());
         }
     };
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Installing {} from {}: {}{}.",
         p.name,
         offer.host,
@@ -3408,10 +3505,10 @@ fn install_from_download(
     let path = downloads.join(&file.name);
     stage(job, ctx, msg_str!("Downloading the file"));
     let hex = download::fetch(&file, &path, &|line| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Downloaded {} (SHA-256 {hex}{}).",
         file.name,
         if file.sha256.is_some() {
@@ -3424,6 +3521,7 @@ fn install_from_download(
     if let Err(error) = std::fs::write(archive_hash_file(&p.repo), &hex) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not record the download's hash: {error}"));
     }
@@ -3471,7 +3569,7 @@ fn install_from_download(
     }
     let dir = repo_dir(&p.repo);
     if dir.exists() {
-        remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+        remove_tree_forcibly(&dir, &|line| job.lock().unwrap().state.log.push(line))?;
     }
     std::fs::rename(&app, &dir).map_err(|error| error.to_string())?;
     // A program recorded before (an earlier version's) is not the one the build makes.
@@ -3487,6 +3585,7 @@ fn install_from_download(
     )?;
     job.lock()
         .unwrap()
+        .state
         .log
         .push("The download is source: building it.".to_owned());
     Ok(Some(tag))
@@ -3503,7 +3602,7 @@ fn install_from_release(
     (found, asset, kind): (release::Release, release::Asset, release::Kind),
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Installing from the project's release"));
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Installing {} from its GitHub release {}: {}.",
         p.name, found.tag, asset.name
     ));
@@ -3514,7 +3613,7 @@ fn install_from_release(
     let file = downloads.join(&asset.name);
     stage(job, ctx, msg_str!("Downloading the project's release"));
     release::download(&asset, &file, &|line| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
     install_file(
@@ -3541,7 +3640,7 @@ fn update_found(
     exe: &Path,
     l: &Launch,
 ) -> Result<(), String> {
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     let folder = exe
         .parent()
         .ok_or_else(|| format!("{} is not in a folder", exe.display()))?
@@ -3568,7 +3667,7 @@ fn update_found(
     let file = downloads.join(&asset.name);
     stage(job, ctx, msg_str!("Downloading the project's release"));
     release::download(&asset, &file, &|line| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
     // The release's own checksums, when it lists them, as well as GitHub's.
@@ -3655,7 +3754,7 @@ fn install_file(
     let program = match kind {
         release::Kind::Zip => {
             if app.exists() {
-                remove_tree_forcibly(&app, &|line| job.lock().unwrap().log.push(line))?;
+                remove_tree_forcibly(&app, &|line| job.lock().unwrap().state.log.push(line))?;
             }
             let repo_name = repo_name(p);
             let mut names = vec![repo_name.as_str(), p.name.as_str(), asset_name];
@@ -3708,7 +3807,7 @@ fn install_file(
                 })?;
                 (file.to_path_buf(), release::setup_arguments(maker, &app))
             };
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "Running {asset_name} quietly into {}",
                 app.display()
             ));
@@ -3730,6 +3829,7 @@ fn install_file(
     let program = Path::new(release::FOLDER).join("app").join(program);
     job.lock()
         .unwrap()
+        .state
         .log
         .push(format!("Installed {}", target.join(&program).display()));
     record_rust_install(
@@ -3753,6 +3853,7 @@ fn install_file(
     if let Err(error) = record {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not record the install: {error}"));
     }
@@ -3762,7 +3863,7 @@ fn install_file(
 /// A failed build's error, or what to do when its log shows a known cause: the linker could
 /// not find the Windows SDK's `kernel32.lib` (LNK1181), so the SDK is not installed (#87).
 fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> String {
-    let log = &job.lock().unwrap().log;
+    let log = &job.lock().unwrap().state.log;
     build_failure_hint(log).map_or(error, str::to_owned)
 }
 
@@ -4067,7 +4168,7 @@ fn prepare_rust(
         })
         .unwrap_or_else(|| "stable".into());
     let msvc = tools::msvc_toolchain(&active);
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Rust's active toolchain is {active} (MinGW). The launcher links with Visual C++, so this build uses {msvc}."
     ));
     stage(job, ctx, msg_str!("Setting up the Rust toolchain"));
@@ -4076,7 +4177,7 @@ fn prepare_rust(
     match run(job, ctx, &mut install) {
         Ok(()) => Ok(Some(msvc)),
         Err(error) => {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "Could not install {msvc} ({error}); building with {active}."
             ));
             Ok(None)
@@ -4087,7 +4188,7 @@ fn prepare_rust(
 /// From now on the launcher's builds keep Cargo's downloads in `<workspace>/cargo-home`.
 fn use_own_cargo_home(job: &Arc<Mutex<Job>>) {
     let own = workspace().join("cargo-home");
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "The .cargo folder in your user folder refuses writing, so Cargo keeps this build's downloads in {}.",
         own.display()
     ));
@@ -4149,6 +4250,7 @@ fn repair_rust_toolchain(
     if tools::disk_full(&failure) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("rustc did not answer: {failure}"));
         return Err(rust_drive_full());
@@ -4158,6 +4260,7 @@ fn repair_rust_toolchain(
     if tools::download_failed(&failure) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("rustc did not answer: {failure}"));
         return Err(RUST_DOWNLOAD_FAILED.to_owned());
@@ -4170,6 +4273,7 @@ fn repair_rust_toolchain(
     stage(job, ctx, msg_str!("Repairing the Rust toolchain"));
     job.lock()
         .unwrap()
+        .state
         .log
         .push(format!("rustc did not answer: {failure}"));
     for args in tools::toolchain_repair(&problem) {
@@ -4187,7 +4291,7 @@ fn repair_rust_toolchain(
             {
                 let folder = toolchains.join(name);
                 if folder.is_dir() {
-                    job.lock().unwrap().log.push(format!(
+                    job.lock().unwrap().state.log.push(format!(
                         "Removing the damaged toolchain folder {}",
                         folder.display()
                     ));
@@ -4205,16 +4309,16 @@ fn repair_rust_toolchain(
         Ok(version) => {
             job.lock()
                 .unwrap()
-                .log
+                .state.log
                 .push("The Rust toolchain answers again.".into());
             Ok(Some(version))
         }
         Err(still) if tools::disk_full(&still) => {
-            job.lock().unwrap().log.push(still);
+            job.lock().unwrap().state.log.push(still);
             Err(rust_drive_full())
         }
         Err(still) if tools::download_failed(&still) => {
-            job.lock().unwrap().log.push(still);
+            job.lock().unwrap().state.log.push(still);
             Err(RUST_DOWNLOAD_FAILED.to_owned())
         }
         Err(still) => Err(match problem {
@@ -4235,7 +4339,8 @@ const RUST_DOWNLOAD_FAILED: &str = msg_str!("Rust could not download the toolcha
 /// Whether the last lines of the job's log say the drive is full.
 fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
     let job = job.lock().unwrap();
-    job.log
+    job.state
+        .log
         .iter()
         .rev()
         .take(40)
@@ -4564,9 +4669,9 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
     let error = run_download_with(&job, &ctx, lasting, || {}, &[0, 0]).unwrap_err();
     assert!(!error.contains("times"), "{error}");
     assert!(error.contains("no longer available"), "{error}");
-    assert!(job.lock().unwrap().taken_down.is_none());
+    assert!(job.lock().unwrap().taken_down().is_none());
     // A DMCA takedown (#282): told plainly, tried once, and the project marked taken down.
-    job.lock().unwrap().repo = Some("owner/gone".into());
+    job.lock().unwrap().state.repo = Some("owner/gone".into());
     let tries = std::sync::atomic::AtomicUsize::new(0);
     let dmca = || {
         tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -4593,7 +4698,7 @@ fn a_download_after_a_network_error_is_tried_again_then_explained() {
     assert_eq!(error, release::TAKEN_DOWN);
     assert!(!error.contains("exit code"), "{error}");
     assert_eq!(
-        job.lock().unwrap().taken_down.as_deref(),
+        job.lock().unwrap().taken_down().map(String::as_str),
         Some("owner/gone")
     );
 }
@@ -4678,6 +4783,7 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
         if dir.exists() {
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("removing {}", dir.display()));
             ctx.request_repaint();
@@ -4685,11 +4791,11 @@ fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String
             // moved aside at once, it is deleted after the job, and the project is uninstalled now.
             // A folder link (a build found on this PC) is only unlinked, at once.
             if crate::platform::is_dir_link(&dir) {
-                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().state.log.push(line))?;
             } else if move_to_trash(&dir).is_some() {
                 moved = true;
             } else {
-                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+                remove_tree_forcibly(&dir, &|line| job.lock().unwrap().state.log.push(line))?;
             }
         }
     }
@@ -4822,7 +4928,7 @@ fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
             ),
             Err(error) => format!("Could not run the uninstaller of {}: {error}", record.asset),
         };
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
     }
 }
 
@@ -5264,7 +5370,7 @@ fn an_out_of_memory_fix_lowers_and_records_the_settings() {
     assert!(launch.graphics.fix_8gb && launch.graphics.series_s);
     assert_eq!(launch.graphics.output, OutputResolution::P1080);
     assert!(launch.extra.contains("VICTORY_TEXTURE_DROP_MIPS"));
-    let saved = job.lock().unwrap().adjusted_graphics.take();
+    let saved = job.lock().unwrap().take_adjusted_graphics();
     assert_eq!(saved.map(|(_, g)| g.render_scale), Some(0.25));
 }
 
@@ -5746,7 +5852,7 @@ fn set_streamline_switches(
     }
     let mut j = job.lock().unwrap();
     for note in notes {
-        j.log.push(note);
+        j.state.log.push(note);
     }
     drop(j);
     env.into_iter()
@@ -5785,7 +5891,7 @@ fn run_until_f1_restart(
             std::thread::spawn(move || {
                 while !finished.load(Ordering::Relaxed) {
                     std::thread::sleep(std::time::Duration::from_millis(500));
-                    let pid = job.lock().unwrap().pid;
+                    let pid = job.lock().unwrap().process.pid;
                     if let Some(pid) = pid {
                         if f1_menu_text() != before {
                             // Give the game time to finish writing the file, and check it still differs.
@@ -5794,7 +5900,7 @@ fn run_until_f1_restart(
                                 continue;
                             }
                             changed.store(true, Ordering::Relaxed);
-                            job.lock().unwrap().ended_by_launcher = true;
+                            job.lock().unwrap().process.ended_by_launcher = true;
                             crate::platform::stop_program(pid);
                             break;
                         }
@@ -5804,14 +5910,14 @@ fn run_until_f1_restart(
         };
         let result = run_with(job, ctx, c, &spawned);
         // The process has exited: no pid is left for the watcher to end.
-        job.lock().unwrap().pid = None;
+        job.lock().unwrap().process.pid = None;
         finished.store(true, Ordering::Relaxed);
         let _ = watcher.join();
         // The exit was classified when the process ended (run_with_output). A mark the watcher
         // set after that (the game had already closed by itself) belongs to no start: it must not
         // make the next start's exit look like the launcher's.
-        job.lock().unwrap().ended_by_launcher = false;
-        let stopped = job.lock().unwrap().stopped;
+        job.lock().unwrap().process.ended_by_launcher = false;
+        let stopped = job.lock().unwrap().process.stopped;
         if !changed.load(Ordering::Relaxed) {
             return result;
         }
@@ -5963,7 +6069,7 @@ fn ensure_replacements(
         msg_str!("Downloading the author's ready-made package"),
     );
     let url = prebuilt.url();
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "This build has no compiled replacement shaders: downloading them in {} {} from {url}, its author's package hosted by a third party (not by ROME VI), checked against its SHA-256.",
         prebuilt.asset, prebuilt.tag
     ));
@@ -5989,7 +6095,7 @@ fn ensure_replacements(
             4 * 1024 * 1024 * 1024,
             &file,
             &|line| {
-                job.lock().unwrap().log.push(line);
+                job.lock().unwrap().state.log.push(line);
                 ctx.request_repaint();
             },
         )
@@ -6005,7 +6111,7 @@ fn ensure_replacements(
     })();
     let _ = std::fs::remove_file(&file);
     let count = result?;
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Put {count} files of the package's compiled replacement shaders in {}.",
         dest.display()
     ));
@@ -6086,7 +6192,7 @@ fn profile_command(
     data: &Path,
     version: Option<&str>,
 ) -> Command {
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     // `cache` is the launcher's own cache folder for this build (`run_cache`), never a driver's.
     if let Some(version) = version {
         match profile.clear_for_version(cache, version) {
@@ -6139,7 +6245,7 @@ fn prefer_main_gpu(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, exe: &Path) {
         Ok(true) => "This PC has more than one graphics chip: set Windows' graphics choice for this program to High performance (Settings, System, Display, Graphics changes it).".to_owned(),
         Err(error) => format!("Could not set the program's graphics choice: {error}"),
     };
-    job.lock().unwrap().log.push(line);
+    job.lock().unwrap().state.log.push(line);
 }
 
 /// The log's line for a warm-up that failed before Play: the reason without its own full
@@ -6213,7 +6319,7 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
             pipelines.args(["warm", "--used"]);
             commands.push(pipelines);
         } else {
-            job.lock().unwrap().log.push(
+            job.lock().unwrap().state.log.push(
                 "This build does not expose a supported pipeline warm-up. Warming shaders only."
                     .into(),
             );
@@ -6233,17 +6339,17 @@ fn warm(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, l: &Launch) -> Result<(),
         if command.get_args().next().is_some_and(|arg| arg == "warm") {
             prepare_pipeline_cache(&command)?;
         }
-        job.lock().unwrap().stoppable = true;
+        job.lock().unwrap().process.stoppable = true;
         let began = std::time::Instant::now();
         let result = run_with(job, ctx, &mut command, |pid| {
-            job.lock().unwrap().pid = Some(pid)
+            job.lock().unwrap().process.pid = Some(pid)
         });
         shader_prep_took(job, began);
         let stopped = {
             let mut j = job.lock().unwrap();
-            j.stoppable = false;
-            j.pid = None;
-            j.stopped
+            j.process.stoppable = false;
+            j.process.pid = None;
+            j.process.stopped
         };
         if stopped {
             return Err("stopped".into());
@@ -6298,7 +6404,7 @@ fn prepare_ahead(
                         let _ = std::fs::write(&mark, stamp);
                     }
                 }
-                Err(error) => job.lock().unwrap().log.push(format!(
+                Err(error) => job.lock().unwrap().state.log.push(format!(
                     "Translating the shaders ahead failed ({error}); they are translated while playing instead."
                 )),
             }
@@ -6327,7 +6433,7 @@ fn prepare_ahead(
                 // Only its time counts (warm_needed).
                 let _ = std::fs::write(pipelines.join(PIPELINES_WARMED_MARK), "warmed\n");
             }
-            Err(error) => job.lock().unwrap().log.push(format!(
+            Err(error) => job.lock().unwrap().state.log.push(format!(
                 "Making the pipelines ahead stopped early ({error}); the rest are made while playing."
             )),
         }
@@ -6337,7 +6443,7 @@ fn prepare_ahead(
 
 /// Adds the time since `began` to this Play's shader preparation (the benchmark's `shp`).
 fn shader_prep_took(job: &Arc<Mutex<Job>>, began: std::time::Instant) {
-    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+    if let Some(telemetry) = job.lock().unwrap().play.telemetry.as_mut() {
         telemetry.add_shader_prep(began.elapsed().as_secs_f64());
     }
 }
@@ -6349,18 +6455,7 @@ fn run_stoppable(
     ctx: &Ctx,
     command: &mut Command,
 ) -> Result<Result<(), String>, String> {
-    job.lock().unwrap().stoppable = true;
-    let result = run_with(job, ctx, command, |pid| job.lock().unwrap().pid = Some(pid));
-    let stopped = {
-        let mut j = job.lock().unwrap();
-        j.stoppable = false;
-        j.pid = None;
-        j.stopped
-    };
-    if stopped {
-        return Err("stopped".into());
-    }
-    Ok(result)
+    crate::job::process::stoppable(job, |noted| run_with(job, ctx, command, noted))
 }
 
 /// What the translations ahead depend on, as KLBF Lab's play.ps1 keys them: the build's translator
@@ -6686,7 +6781,7 @@ fn install_missing_tools(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String>
     if !have.clt {
         let missing = crate::platform::build_tools_missing();
         if !missing.is_empty() {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "The C++ build tools are missing: {}.",
                 missing.join(", ")
             ));
@@ -6790,7 +6885,7 @@ fn add_build_tools_parts(
 ) -> Option<String> {
     let what = tools::BUILD_TOOLS;
     stage(job, ctx, &msg!("Installing {what} (this can take a while)"));
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Visual Studio is installed without the C++ libraries or the Windows SDK; adding them: {} {arguments}",
         installer.display()
     ));
@@ -6799,20 +6894,20 @@ fn add_build_tools_parts(
         Ok(0 | 3010) => {
             // The installer can hand the work to its own window and return first.
             if !tools::wait_until_installed(what, 600) {
-                job.lock().unwrap().log.push(
+                job.lock().unwrap().state.log.push(
                     "The Visual Studio Installer finished, but the C++ libraries or the Windows SDK are still missing.".into(),
                 );
             }
             None
         }
         Ok(code) => {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "The Visual Studio Installer ended with code {code}."
             ));
             Some(vs_installer_failure(code))
         }
         Err(error) => {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "Could not start the Visual Studio Installer: {error}"
             ));
             None
@@ -6876,7 +6971,7 @@ fn install_with_winget(
     what: &str,
     args: &[String],
 ) -> Result<(), String> {
-    let log = |line: String| job.lock().unwrap().log.push(line);
+    let log = |line: String| job.lock().unwrap().state.log.push(line);
     let settled = |error: &str| -> Option<Result<(), String>> {
         use tools::WingetOutcome::*;
         match tools::winget_outcome(error) {
@@ -7071,7 +7166,7 @@ fn shader_heap_job(
     let mut c = Command::new(&exe);
     c.args([subcommand, "--mb", &mb.to_string()])
         .current_dir(&dir);
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Setting the NVIDIA driver's shader heap for {} to {mb} MB ({} {subcommand} --mb {mb}), through Windows' administrator prompt.",
         exe.display(),
         exe.file_name().unwrap_or_default().to_string_lossy()
@@ -7091,7 +7186,7 @@ fn shader_heap_job(
     match check.output() {
         Ok(out) => {
             let mut j = job.lock().unwrap();
-            j.log.extend(
+            j.state.log.extend(
                 String::from_utf8_lossy(&out.stdout)
                     .lines()
                     .chain(String::from_utf8_lossy(&out.stderr).lines())
@@ -7103,10 +7198,11 @@ fn shader_heap_job(
         Err(error) => job
             .lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not read the setting back: {error}")),
     }
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "The NVIDIA shader heap for {} is set to {mb} MB.",
         exe.display()
     ));
@@ -7162,7 +7258,7 @@ fn fix_cache(p: &Project, job: &Arc<Mutex<Job>>, game_dir: &Path) -> Result<Stri
     if !dir.exists() {
         return Ok("The cache folder was already gone.".into());
     }
-    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().state.log.push(line))?;
     if dir.exists() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!("{} is still not empty.", dir.display()));
     }
@@ -7179,7 +7275,7 @@ fn fix_image_cache(cache: &Path, job: &Arc<Mutex<Job>>) -> Result<String, String
     if !dir.exists() {
         return Ok("The cached program image was already gone.".into());
     }
-    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().log.push(line))?;
+    remove_tree_forcibly(&dir, &|line| job.lock().unwrap().state.log.push(line))?;
     if dir.exists() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!("{} is still not empty.", dir.display()));
     }
@@ -7357,7 +7453,7 @@ fn fix_disk(p: &Project, job: &Arc<Mutex<Job>>, game: &Path) -> Result<String, S
         &slug(&p.repo),
         &game_running_from,
         &|dir| std::fs::remove_dir_all(dir),
-        &|line| job.lock().unwrap().log.push(line),
+        &|line| job.lock().unwrap().state.log.push(line),
     );
     disk_fix_outcome(removed.len(), skipped.len(), free_bytes(&ws))
 }
@@ -7539,7 +7635,7 @@ fn fix_repo_switch(
     }
     {
         let mut job = job.lock().unwrap();
-        match &mut job.adjusted_switches {
+        match job.adjusted_switches_mut() {
             Some((repo, pending)) if repo == &p.repo => {
                 for (name, value) in &pairs {
                     if let Some(slot) = pending.iter_mut().find(|(have, _)| have == name) {
@@ -7549,7 +7645,7 @@ fn fix_repo_switch(
                     }
                 }
             }
-            slot => *slot = Some((p.repo.clone(), pairs.clone())),
+            _ => job.set_adjusted_switches(Some((p.repo.clone(), pairs.clone()))),
         }
     }
     Ok(format!(
@@ -7600,7 +7696,9 @@ fn fix_graphics(
         // This run's switches were made from the old level: add the new one's (later lines win).
         l.extra.push_str(&g.memory.lines());
     }
-    job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
+    job.lock()
+        .unwrap()
+        .set_adjusted_graphics(Some((p.repo.clone(), g)));
     Ok(format!(
         "Render scale {:.2} -> {:.2}, Series S, texture fix on, output {:?}, memory saver {:?}; saved for the next Play.",
         before.render_scale, g.render_scale, g.output, g.memory
@@ -7625,7 +7723,9 @@ fn fix_graphics_device(
     let mut g = l.graphics;
     g.runtime.stream_budget = true;
     l.graphics = g;
-    job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
+    job.lock()
+        .unwrap()
+        .set_adjusted_graphics(Some((p.repo.clone(), g)));
     Ok(format!(
         "{done} larp's Lower stream budget on; saved for the next Play."
     ))
@@ -7651,7 +7751,7 @@ fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
     let done = fix_graphics_device(&job, &test_project(), &mut launch, true).unwrap();
     assert!(done.contains("stream budget"), "{done}");
     assert!(launch.graphics.runtime.stream_budget && launch.graphics.series_s);
-    let (_, saved) = job.lock().unwrap().adjusted_graphics.clone().unwrap();
+    let (_, saved) = job.lock().unwrap().adjusted_graphics().cloned().unwrap();
     assert!(saved.runtime.stream_budget);
     // Another build: the stream budget is larp's alone.
     let mut other = test_launch(std::env::temp_dir());
@@ -7681,7 +7781,9 @@ fn fix_commit(job: &Arc<Mutex<Job>>, p: &Project, l: &mut Launch) -> Result<Stri
         // This run's switches were made from the old level: add the new one's (later lines win).
         l.extra.push_str(&g.memory.lines());
     }
-    job.lock().unwrap().adjusted_graphics = Some((p.repo.clone(), g));
+    job.lock()
+        .unwrap()
+        .set_adjusted_graphics(Some((p.repo.clone(), g)));
     Ok(format!(
         "Series S, memory saver {:?}; render scale {:.2} and output {:?} kept; saved for the next Play.",
         g.memory, g.render_scale, g.output
@@ -7704,7 +7806,7 @@ fn the_commit_fix_keeps_the_picture_and_lightens_memory() {
     assert_eq!(g.memory, MemorySaver::Light);
     assert_eq!(g.render_scale, 0.75);
     assert_eq!(g.output, OutputResolution::P1440);
-    assert!(job.lock().unwrap().adjusted_graphics.is_some());
+    assert!(job.lock().unwrap().adjusted_graphics().is_some());
     // Run again: nothing more to change.
     assert!(fix_commit(&job, &test_project(), &mut launch)
         .unwrap()
@@ -7738,17 +7840,18 @@ fn apply_finding(
     let Some(id) = finding.fix else {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Warning: {} {}", finding.title, finding.detail));
         return Ok(None);
     };
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "Fix and verify: {} {}",
         finding.title, finding.detail
     ));
     ctx.request_repaint();
     let logger = |line: String| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     };
     let done = match id {
@@ -7761,7 +7864,9 @@ fn apply_finding(
         ),
         diagnose::FIX_GAME_FILES => fix_game_files(l, &logger).inspect(|_| {
             // The window moves the game folder setting to the folder found.
-            job.lock().unwrap().fixed_game_dir = Some(l.game_dir.display().to_string());
+            job.lock()
+                .unwrap()
+                .set_fixed_game_dir(Some(l.game_dir.display().to_string()));
         }),
         diagnose::FIX_TOOLS => fix_tools(job, ctx),
         diagnose::FIX_BUILD => fix_build(job, ctx, p, l),
@@ -7787,6 +7892,7 @@ fn apply_finding(
     if let Err(error) = &done {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Could not fix: {error}"));
     }
@@ -7805,7 +7911,7 @@ fn run_fixes(
     let ws = workspace();
     let data = project_data(&p.repo);
     let cache = run_cache(&p.repo, &l.game_dir);
-    let last_log = job.lock().unwrap().last_log.clone();
+    let last_log = job.lock().unwrap().state.last_log.clone();
     let check = diagnose::Check {
         exe: &exe,
         game_dir: &l.game_dir,
@@ -7831,6 +7937,7 @@ fn run_fixes(
     if findings.is_empty() {
         job.lock()
             .unwrap()
+            .state
             .log
             .push("No known problem was found.".to_string());
         return Ok(());
@@ -7840,7 +7947,7 @@ fn run_fixes(
     let without_game = runs_without_game(p, l);
     for finding in &findings {
         if finding.heavy && !all {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "Left for Fix and verify (heavy): {}",
                 finding.title
             ));
@@ -7860,8 +7967,8 @@ fn run_fixes(
         match apply_finding(job, ctx, p, l, &exe, finding) {
             Ok(Some(done)) => {
                 let mut j = job.lock().unwrap();
-                j.log.push(format!("Fixed and checked: {done}"));
-                if let (Some(telemetry), Some(id)) = (j.telemetry.as_mut(), finding.fix) {
+                j.state.log.push(format!("Fixed and checked: {done}"));
+                if let (Some(telemetry), Some(id)) = (j.play.telemetry.as_mut(), finding.fix) {
                     telemetry.fixes(&[id]);
                 }
             }
@@ -7871,7 +7978,7 @@ fn run_fixes(
         ctx.request_repaint();
     }
     if failures.is_empty() {
-        job.lock().unwrap().log.push(format!(
+        job.lock().unwrap().state.log.push(format!(
             "Verified: {tried} problem(s) fixed or checked; every check passed."
         ));
         Ok(())
@@ -7892,6 +7999,7 @@ fn fix_known_problems(
         let done = fix_build(job, ctx, p, l)?;
         job.lock()
             .unwrap()
+            .state
             .log
             .push(format!("Fixed and checked: {done}"));
     }
@@ -8573,7 +8681,10 @@ fn standalone_program(p: &Project) -> Result<PathBuf, String> {
 /// The harness run's watch, once the job reached the game's own start ("Playing"): the fixes,
 /// shader steps and warm-up before it are not what the scenario judges.
 fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
-    j.harness.clone().filter(|_| j.stage == msg_str!("Playing"))
+    j.dev
+        .harness
+        .clone()
+        .filter(|_| j.state.stage == msg_str!("Playing"))
 }
 
 /// Developer mode's test harness (harness.rs): one start the way Run in console does it, with the
@@ -8605,14 +8716,14 @@ fn harness_run(
     let crashes = harness::crash_sizes(&data);
     {
         let mut j = job.lock().unwrap();
-        j.log.push(format!(
+        j.state.log.push(format!(
             "Test harness: scenario {} ({} s at most, up for {} s).",
             scenario.name, scenario.timeout_s, scenario.min_alive_s
         ));
-        j.harness = Some(live.clone());
+        j.dev.harness = Some(live.clone());
     }
     let result = play(job, ctx, p, l, &saves::LaunchSave::Continue);
-    let stopped = job.lock().unwrap().stopped;
+    let stopped = job.lock().unwrap().process.stopped;
     let commit = std::fs::read_to_string(built_file(&p.repo))
         .ok()
         .map(|text| text.trim().to_string())
@@ -8627,16 +8738,16 @@ fn harness_run(
     let outcome = verdict.result;
     let first = verdict.reasons.first().cloned();
     let mut j = job.lock().unwrap();
-    j.log.push(format!(
+    j.state.log.push(format!(
         "Test harness: {} ({} s).",
         outcome.word().to_uppercase(),
         verdict.duration_s
     ));
     for reason in &verdict.reasons {
-        j.log.push(format!("  {reason}"));
+        j.state.log.push(format!("  {reason}"));
     }
-    j.harness = None;
-    j.harness_verdict = Some((verdict, None));
+    j.dev.harness = None;
+    j.dev.harness_verdict = Some((verdict, None));
     match outcome {
         harness::Outcome::Pass => Ok(()),
         _ => Err(first.unwrap_or_else(|| "the test harness run did not pass".into())),
@@ -8646,7 +8757,7 @@ fn harness_run(
 /// Writes the job's harness verdict to `logs/harness/` and names the file in the log.
 fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String]) {
     let mut j = job.lock().unwrap();
-    let Some((verdict, file)) = j.harness_verdict.as_mut() else {
+    let Some((verdict, file)) = j.dev.harness_verdict.as_mut() else {
         return;
     };
     let line = match crate::harness::write(&workspace(), &slug(&p.repo), verdict, private) {
@@ -8657,7 +8768,7 @@ fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private: &[String])
         }
         Err(error) => format!("Test harness: the verdict could not be written: {error}"),
     };
-    j.log.push(line);
+    j.state.log.push(line);
 }
 
 /// How a standalone project starts: whether it is a VIctory fork shipped under another name,
@@ -8836,7 +8947,7 @@ fn channel_cache(
     }
     let shared = run_cache(&p.repo, &l.game_dir);
     adopt_package_cache(&package.join("cache"), &shared, &|line| {
-        job.lock().unwrap().log.push(line)
+        job.lock().unwrap().state.log.push(line)
     });
     Some(shared)
 }
@@ -8945,7 +9056,7 @@ fn runtimes_job(
         return Err(msg_str!("This build does not list that runtime.").into());
     }
     let say = |line: String| {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     };
     let downloading = || stage(job, ctx, msg_str!("Downloading the game's runtimes"));
@@ -9020,6 +9131,7 @@ fn play_channel(
         if let Err(error) = crate::larp_settings::write(&options, &for_start) {
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Could not write options.ini: {error}"));
         }
@@ -9033,7 +9145,7 @@ fn play_channel(
     // is logged and Play goes on (the game prepares them while it plays); Stop stops Play.
     if l.prepare_shaders && features.as_ref().is_some_and(|f| f.prepare_shaders) {
         if let Err(error) = prepare_channel_shaders(job, ctx, p, l)? {
-            job.lock().unwrap().log.push(format!(
+            job.lock().unwrap().state.log.push(format!(
                 "Preparing the shaders failed ({error}); the game prepares them while it plays."
             ));
         }
@@ -9096,13 +9208,13 @@ fn play_channel(
         );
     }
     hide_window(&mut command);
-    job.lock().unwrap().log.push(match &server {
+    job.lock().unwrap().state.log.push(match &server {
         Some(server) => format!("Joining {} ({}).", server.name, server.address),
         None => "Starting single player: the plain game, without the framework or a server.".into(),
     });
     stage(job, ctx, msg_str!("Playing"));
-    job.lock().unwrap().stoppable = true;
-    job.lock().unwrap().last_log.clear();
+    job.lock().unwrap().process.stoppable = true;
+    job.lock().unwrap().state.last_log.clear();
     // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
     // followed while the game runs, so its frame-rate readings and telemetry reach the session.
     // The last start's file goes first, so none of its lines count again.
@@ -9128,6 +9240,7 @@ fn play_channel(
         if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Could not record the launch: {error}"));
         }
@@ -9135,10 +9248,11 @@ fn play_channel(
     follower.finish();
     {
         let mut j = job.lock().unwrap();
-        j.stoppable = false;
-        j.pid = None;
+        j.process.stoppable = false;
+        j.process.pid = None;
         if link.lease_lost() {
-            j.log
+            j.state
+                .log
                 .push("The server stopped answering the launcher, or ended this session.".into());
         }
     }
@@ -9180,18 +9294,18 @@ impl PlayLogFollower {
                         let mut guard = job.lock().unwrap();
                         let j = &mut *guard;
                         for line in lines {
-                            if let Some(session) = &j.session {
+                            if let Some(session) = &j.play.session {
                                 session.observe(&line);
-                                if let Some(telemetry) = j.telemetry.as_mut() {
+                                if let Some(telemetry) = j.play.telemetry.as_mut() {
                                     telemetry.observe(&line);
                                 }
                             }
-                            j.log.push(line);
+                            j.state.log.push(line);
                         }
-                        if j.log.len() > 4000 {
-                            let extra = j.log.len() - 3000;
-                            j.log.drain(..extra);
-                            j.omitted_log_lines += extra;
+                        if j.state.log.len() > 4000 {
+                            let extra = j.state.log.len() - 3000;
+                            j.state.log.drain(..extra);
+                            j.state.omitted_log_lines += extra;
                         }
                         drop(guard);
                         ctx.request_repaint();
@@ -9339,7 +9453,7 @@ fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
-    job.lock().unwrap().telemetry =
+    job.lock().unwrap().play.telemetry =
         Some(crate::telemetry::Observer::new(crate::telemetry::Context {
             slug: slug(&p.repo),
             gpu: l.gpu_vendor,
@@ -9353,7 +9467,7 @@ fn play(
     let (fork, standalone_cli) = standalone_start(p, l);
     let fork_run = standalone_cli == Some(start_fixes::RunCli::Victory);
     if fork_run {
-        job.lock().unwrap().log.push(
+        job.lock().unwrap().state.log.push(
             "This build has VIctory's run command: starting it with run and the game.".into(),
         );
     }
@@ -9392,7 +9506,7 @@ fn play(
             command
                 .env("VICTORY_DATA_DIR", data)
                 .env("VICTORY_CACHE_DIR", run_cache(&p.repo, &l.game_dir));
-            job.lock().unwrap().log.push(
+            job.lock().unwrap().state.log.push(
                 "This build starts the game with run --game-dir: giving it the game folder.".into(),
             );
         }
@@ -9400,8 +9514,8 @@ fn play(
         run_fixes(job, ctx, p, l, false)?;
         prepare_pad_bridge(job, &exe);
         stage(job, ctx, msg_str!("Playing"));
-        job.lock().unwrap().stoppable = true;
-        job.lock().unwrap().last_log.clear();
+        job.lock().unwrap().process.stoppable = true;
+        job.lock().unwrap().state.last_log.clear();
         let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
         let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
         let quit = l.quit_hotkey;
@@ -9412,15 +9526,16 @@ fn play(
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
+                    .state
                     .log
                     .push(format!("Could not record the launch: {error}"));
             }
         });
         let stopped = {
             let mut j = job.lock().unwrap();
-            j.stoppable = false;
-            j.pid = None;
-            j.stopped
+            j.process.stoppable = false;
+            j.process.pid = None;
+            j.process.stopped
         };
         // A program that runs on its own (an archive's LocalBuild.exe, #449) is read for known
         // problems too: its exit code may be the only sign, as for a lost graphics device.
@@ -9450,7 +9565,7 @@ fn play(
             if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
                 let others = replacement_places(&p.repo, profile);
                 let looked: Vec<String> = others.iter().map(|d| d.display().to_string()).collect();
-                job.lock().unwrap().log.push(format!(
+                job.lock().unwrap().state.log.push(format!(
                     "{}. Looked beside {}, two folders up, and at {}.",
                     error.reason(),
                     exe.display(),
@@ -9472,21 +9587,21 @@ fn play(
     // larp's documented stops from an incomplete game copy, checked before its long first run.
     if profile.is_some_and(|profile| profile.id == "larp") {
         let (stop, notes) = larp_game_folder_problem(&l.game_dir);
-        job.lock().unwrap().log.extend(notes);
+        job.lock().unwrap().state.log.extend(notes);
         if let Some(stop) = stop {
             return Err(stop);
         }
     }
     let cache = run_cache(&p.repo, &l.game_dir);
     if cache != project_cache(&p.repo) {
-        job.lock().unwrap().log.push(format!(
+        job.lock().unwrap().state.log.push(format!(
             "The launcher's folder is inside the game folder, where builds refuse a cache: this run's cache is {}. Choose an install folder outside the game folder (Settings) to keep everything in one place.",
             cache.display()
         ));
     }
     // After the fixes, which may have put the Agility SDK beside the program.
     let agility = diagnose::agility_in_use(&exe, &repo_dir(&p.repo));
-    if let Some(telemetry) = job.lock().unwrap().telemetry.as_mut() {
+    if let Some(telemetry) = job.lock().unwrap().play.telemetry.as_mut() {
         telemetry.agility(agility);
         // Measured from here: 0 when nothing needed preparing.
         telemetry.add_shader_prep(0.0);
@@ -9494,10 +9609,10 @@ fn play(
     // A profile's runtime makes its pipelines itself, on its first run.
     if l.warm_first && profile.is_none() {
         if let Err(e) = warm(job, ctx, p, l) {
-            if job.lock().unwrap().stopped {
+            if job.lock().unwrap().process.stopped {
                 return Err("stopped".into());
             }
-            job.lock().unwrap().log.push(warm_up_failed_line(&e));
+            job.lock().unwrap().state.log.push(warm_up_failed_line(&e));
         }
     }
     prepare_ahead(job, ctx, p, l, &exe)?;
@@ -9518,11 +9633,11 @@ fn play(
         None => None,
         Some(help) => match native_nvidia_args(l, &help) {
             Ok((args, notes)) => {
-                job.lock().unwrap().log.extend(notes);
+                job.lock().unwrap().state.log.extend(notes);
                 Some(native_nvidia_command(&exe, &root, p, l, &args))
             }
             Err(reason) => {
-                job.lock().unwrap().log.push(format!(
+                job.lock().unwrap().state.log.push(format!(
                     "Not starting through this build's own play, so the F1 menu's saved choices do not apply this time: {reason}. Remove it from Launch options to use them."
                 ));
                 None
@@ -9554,6 +9669,7 @@ fn play(
     } else if let Some(command) = native {
         job.lock()
             .unwrap()
+            .state
             .log
             .push("Using native NVIDIA Play for saved F1 settings.".into());
         command
@@ -9587,8 +9703,8 @@ fn play(
     let game_dir = l.game_dir.clone();
     let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
     let quit = l.quit_hotkey;
-    job.lock().unwrap().stoppable = true;
-    job.lock().unwrap().last_log.clear();
+    job.lock().unwrap().process.stoppable = true;
+    job.lock().unwrap().state.last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let spawned = |pid| {
         record_play_spawn(job, p, pid);
@@ -9596,6 +9712,7 @@ fn play(
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
                 job.lock()
                     .unwrap()
+                    .state
                     .log
                     .push(format!("Could not record the launch: {error}"));
             }
@@ -9608,7 +9725,7 @@ fn play(
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
         crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
-            job.lock().unwrap().pid == Some(pid)
+            job.lock().unwrap().process.pid == Some(pid)
         });
     };
     let result = if let Some(preset) = l.vicemods_preset.as_deref() {
@@ -9623,7 +9740,7 @@ fn play(
         let menu = victory_menu_file()
             .and_then(|file| std::fs::read_to_string(file).ok())
             .or_else(f1_menu_text);
-        job.lock().unwrap().native_menu = Some(menu.unwrap_or_default());
+        job.lock().unwrap().play.native_menu = Some(menu.unwrap_or_default());
         result
     } else {
         run_until_f1_restart(job, ctx, &mut c, l, spawned)
@@ -9631,16 +9748,16 @@ fn play(
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = {
         let mut j = job.lock().unwrap();
-        j.stoppable = false;
-        j.pid = None;
-        j.stopped
+        j.process.stoppable = false;
+        j.process.pid = None;
+        j.process.stopped
     };
     if let (Err(error), false) = (&result, stopped) {
         let crashes = crate::harness::crash_growth(&data, &crash_sizes);
         if !crashes.is_empty() {
             let mut j = job.lock().unwrap();
-            j.log.push("The game's crash log gained:".to_owned());
-            j.log.extend(crashes);
+            j.state.log.push("The game's crash log gained:".to_owned());
+            j.state.log.extend(crashes);
         }
         report_known_problems(job, p, l, error);
     }
@@ -9661,7 +9778,7 @@ fn play_through_vice_mods(
     spawned: impl FnOnce(u32),
 ) -> Result<(), String> {
     use crate::vicemods_bridge as bridge;
-    let say = |line: String| job.lock().unwrap().log.push(line);
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
     if let Some(profile) = bridge::profile_from(c) {
         match bridge::write_profile(exe, &profile) {
             Ok(bridge::Written::At(path)) => {
@@ -9692,7 +9809,7 @@ fn play_through_vice_mods(
     // The app may ask the player first (the first time, or to sign in): up to five minutes.
     let started = Instant::now();
     let pid = loop {
-        if job.lock().unwrap().stopped {
+        if job.lock().unwrap().process.stopped {
             return Err("stopped".into());
         }
         if let Some(pid) = crate::platform::pid_of_program(exe) {
@@ -9720,7 +9837,7 @@ fn play_through_vice_mods(
     };
     say(format!("Vice Mods VI started the game (process {pid})."));
     spawned(pid);
-    while crate::platform::process_alive(pid) && !job.lock().unwrap().stopped {
+    while crate::platform::process_alive(pid) && !job.lock().unwrap().process.stopped {
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     Ok(())
@@ -9751,7 +9868,7 @@ fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
             data.display()
         ),
     };
-    job.lock().unwrap().log.push(line);
+    job.lock().unwrap().state.log.push(line);
 }
 
 /// Puts the build's launcher profile back beside its program after an install or update
@@ -9834,7 +9951,7 @@ fn prepare_linux_runner(
                 ));
             }
             Err(folder) => {
-                job.lock().unwrap().log.extend(lines);
+                job.lock().unwrap().state.log.extend(lines);
                 let folder = folder.display();
                 return Err(msg!(
                     "This build needs Microsoft's d3dcompiler_47.dll to run through Proton, and it was not found. Put your own copy of d3dcompiler_47.dll in {folder}, then press Play again."
@@ -9850,7 +9967,7 @@ fn prepare_linux_runner(
         let _ = std::fs::create_dir_all(project_state(&p.repo))
             .and_then(|_| std::fs::write(&started, b""));
     }
-    job.lock().unwrap().log.extend(lines);
+    job.lock().unwrap().state.log.extend(lines);
     Ok(())
 }
 
@@ -9867,7 +9984,7 @@ fn follow_with_bar(job: &Arc<Mutex<Job>>, p: &Project, on: bool, pid: u32, start
     let build = crate::ingame_bar::build_label(built.as_deref());
     let job = job.clone();
     crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
-        job.lock().unwrap().pid == Some(pid)
+        job.lock().unwrap().process.pid == Some(pid)
     });
 }
 
@@ -9880,12 +9997,13 @@ fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, 
         pid,
         move || {
             let j = running.lock().unwrap();
-            j.pid == Some(pid) && !j.stopped
+            j.process.pid == Some(pid) && !j.process.stopped
         },
-        move |line| log.lock().unwrap().log.push(line),
+        move |line| log.lock().unwrap().state.log.push(line),
         move |combo| {
             stop.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Closed with the quit hotkey ({combo})."));
             crate::ingame_bar::mark_stopping();
@@ -9898,7 +10016,7 @@ fn follow_quit_hotkey(job: &Arc<Mutex<Job>>, keys: crate::quit_hotkey::Setting, 
 /// turned it on (pad_bridge.rs), every Play, so a project's update cannot lose it.
 fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
     if let Some(line) = crate::pad_bridge::prepare(exe, &workspace()) {
-        job.lock().unwrap().log.push(line);
+        job.lock().unwrap().state.log.push(line);
     }
 }
 
@@ -9915,7 +10033,8 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
     let kept = std::fs::create_dir_all(&data)
         .and_then(|_| std::fs::write(data.join("last-run.txt"), lines.join("\n")));
     if let Err(error) = kept {
-        j.log
+        j.state
+            .log
             .push(format!("Could not keep the last output: {error}"));
     }
     let context = diagnose::LogContext {
@@ -9933,7 +10052,7 @@ fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Launch, ended: 
             .any(|(vendor, _)| *vendor == Some("nvidia")),
     };
     for finding in diagnose::from_log_in(&lines, context) {
-        j.log.push(found_in_output_line(&finding));
+        j.state.log.push(found_in_output_line(&finding));
     }
 }
 
@@ -9999,8 +10118,9 @@ fn only_a_quick_fix_is_repaired_before_the_next_play() {
 /// telemetry (#328: Windows' commit ran short long before the end, and only the card's
 /// memory fix was offered).
 fn known_problem_lines(j: &Job) -> Vec<String> {
-    let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+    let tail: Vec<String> = j.state.log.iter().rev().take(400).rev().cloned().collect();
     let mut lines: Vec<String> = j
+        .play
         .telemetry
         .as_ref()
         .map(|telemetry| {
@@ -10022,9 +10142,12 @@ fn the_whole_sessions_known_problems_decide_the_advice() {
     // #328: Windows' commit ran short early; the end shows only a refusal and the lost device.
     let early = "WARN victory_gpu::memguard: allocation found 112 MB left to commit (RAM and page file) size=268435456".to_string();
     let mut job = Job {
-        telemetry: Some(crate::telemetry::Observer::new(
-            crate::telemetry::Context::default(),
-        )),
+        play: crate::play::PlaySession {
+            telemetry: Some(crate::telemetry::Observer::new(
+                crate::telemetry::Context::default(),
+            )),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let mut log = vec![early.clone()];
@@ -10032,9 +10155,9 @@ fn the_whole_sessions_known_problems_decide_the_advice() {
     log.push(r#"WARN victory_gpu::pipeline::refused: host pipeline failed (logged once per key) key="37e19ccb4f889f63" stage="compute" hr=0x8007000e lacks="" reason="compute 0x8007000e""#.into());
     log.push("ERROR victory_gpu::device: DXGI_ERROR_DEVICE_REMOVED 0x887A0005".into());
     for line in &log {
-        job.telemetry.as_mut().unwrap().observe(line);
+        job.play.telemetry.as_mut().unwrap().observe(line);
     }
-    job.log = log;
+    job.state.log = log;
     let lines = known_problem_lines(&job);
     assert_eq!(lines.len(), 401, "the kept early line, then the last 400");
     assert_eq!(lines[0], early);
@@ -10065,17 +10188,17 @@ fn build_locked(
     has_lockfile: bool,
     mut build: impl FnMut(bool) -> Result<(), String>,
 ) -> Result<(), String> {
-    let total = |j: &Job| j.omitted_log_lines + j.log.len();
+    let total = |j: &Job| j.state.omitted_log_lines + j.state.log.len();
     let before = total(&job.lock().unwrap());
     let result = build(has_lockfile);
     if result.is_err() && has_lockfile {
         let stale = {
             let j = job.lock().unwrap();
-            let added = total(&j).saturating_sub(before).min(j.log.len());
-            stale_lockfile(&j.log[j.log.len() - added..])
+            let added = total(&j).saturating_sub(before).min(j.state.log.len());
+            stale_lockfile(&j.state.log[j.state.log.len() - added..])
         };
         if stale {
-            job.lock().unwrap().log.push(
+            job.lock().unwrap().state.log.push(
                 "The project's Cargo.lock is out of date with its Cargo.toml (its maker did not update it), so the build runs again without --locked.".to_owned(),
             );
             return build(false);
@@ -10097,12 +10220,12 @@ fn run_logged(
     ctx: &Ctx,
     c: &mut Command,
 ) -> (Result<(), String>, Vec<String>) {
-    let total = |j: &Job| j.omitted_log_lines + j.log.len();
+    let total = |j: &Job| j.state.omitted_log_lines + j.state.log.len();
     let before = total(&job.lock().unwrap());
     let result = run(job, ctx, c);
     let j = job.lock().unwrap();
-    let added = total(&j).saturating_sub(before).min(j.log.len());
-    let lines = j.log[j.log.len() - added..].to_vec();
+    let added = total(&j).saturating_sub(before).min(j.state.log.len());
+    let lines = j.state.log[j.state.log.len() - added..].to_vec();
     (result, lines)
 }
 
@@ -10142,7 +10265,7 @@ fn run_download_with(
             // inspects secure connections. Tried once more with the system's own store (Windows).
             Err(_) if tools::certificate_problem(&lines) => {
                 if tools::use_system_certificates() {
-                    job.lock().unwrap().log.push(
+                    job.lock().unwrap().state.log.push(
                         "Git could not check the server's certificate with its own certificate list; trying again with the system's certificate store.".to_owned(),
                     );
                     ctx.request_repaint();
@@ -10160,7 +10283,7 @@ fn run_download_with(
                 "The download failed {tries} times because the server or the network did not answer ({error}). Check the internet connection, or try again in a few minutes: the site may be busy."
             ));
         };
-        job.lock().unwrap().log.push(format!(
+        job.lock().unwrap().state.log.push(format!(
             "The download failed on a network error; trying again in {wait} s (try {} of {}).",
             tries + 1,
             waits.len() + 1
@@ -10178,7 +10301,8 @@ fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> String {
     match tools::repository_gone(lines) {
         Some(tools::RepoGone::TakenDown) => {
             let mut j = job.lock().unwrap();
-            j.taken_down = j.repo.clone();
+            let repo = j.state.repo.clone();
+        j.set_taken_down(repo);
             release::TAKEN_DOWN.into()
         }
         _ => msg!(
@@ -10270,11 +10394,11 @@ fn finish_session(
     preset: Option<&str>,
 ) -> Option<crate::session_record::SessionRecord> {
     let mut j = job.lock().unwrap();
-    let session = j.session.take()?;
+    let session = j.play.session.take()?;
     let mut cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
-        envs: &j.launch_env,
-        args: &j.launch_args,
-        native_menu: j.native_menu.as_deref(),
+        envs: &j.play.launch_env,
+        args: &j.play.launch_args,
+        native_menu: j.play.native_menu.as_deref(),
         metalfx: l.metalfx.is_some(),
         preset,
         memory_saver: Some(memory_saver_name(l.graphics.memory)),
@@ -10287,18 +10411,20 @@ fn finish_session(
         channel_cfg(&mut cfg, settings.as_deref(), l.series_s);
     }
     let run = j
+        .process
         .through_runner
         .then(crate::runner::current)
         .flatten()
         .map(|runner| runner.kind_word().to_owned());
     let (tel, diag) = j
+        .play
         .telemetry
         .take()
         .map(|telemetry| telemetry.finish())
         .unzip();
     let finish = crate::play_stats::Finish {
-        stopped_by_player: j.stopped,
-        through_runner: j.through_runner,
+        stopped_by_player: j.process.stopped,
+        through_runner: j.process.through_runner,
         record: crate::session_record::SessionRecord {
             b: build_identity(p),
             bv: build_version(p),
@@ -10314,6 +10440,7 @@ fn finish_session(
     if let (Some(tel), Some(diag)) = (&record.tel, &record.diag) {
         job.lock()
             .unwrap()
+            .state
             .log
             .push(crate::telemetry::Observer::summary(tel, diag));
     }
@@ -10395,7 +10522,7 @@ fn keep_and_share(
             Some(channel) => crate::bench::share_record(&record, channel, &private),
         };
         if let Some(line) = outcome.log_line() {
-            job.lock().unwrap().log.push(line);
+            job.lock().unwrap().state.log.push(line);
         }
         let kept = crate::bench::Kept {
             key,
@@ -10405,6 +10532,7 @@ fn keep_and_share(
         if let Err(error) = crate::bench::keep(&workspace().join("bench"), &kept) {
             job.lock()
                 .unwrap()
+                .state
                 .log
                 .push(format!("Could not keep the session's numbers: {error}"));
         }
@@ -10413,19 +10541,9 @@ fn keep_and_share(
 
 fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     let mut job = job.lock().unwrap();
-    job.pid = Some(pid);
-    // A Stop pressed while the program was starting found no pid to end: end it now.
-    if job.stopped {
-        crate::platform::stop_program(pid);
-    }
+    crate::job::process::started(&mut *job, pid);
     // One Play is one session: a start after the F1 menu's restart adds to it.
-    if let Some(session) = job.session.as_mut() {
-        session.restarted();
-    } else {
-        job.session = job
-            .play_stats
-            .take()
-            .map(|history| history.start(project_key(&p.repo)));
+    if job.play.begin(|| project_key(&p.repo)) {
         // Discord names only a listed project: a custom one may be a private repository.
         let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -10434,6 +10552,79 @@ fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
     }
 }
 
+/// A developer run: the exact command (after the runner's wrap) as a script, and a live log.
+fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
+    let dev_run = {
+        let j = job.lock().unwrap();
+        j.dev
+            .dev_run
+            .then(|| (j.state.repo.clone(), j.process.through_runner))
+    };
+    let Some((Some(repo), through_runner)) = dev_run else {
+        return;
+    };
+    let private = crate::report::private_text(&workspace(), Vec::new());
+    let files = crate::dev_run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
+    let mut j = job.lock().unwrap();
+    match files {
+        Ok(files) => {
+            j.state.log.push(format!(
+                "Developer run: the output goes to {} as it comes; the command is saved as {} (and {}).",
+                files.log.display(),
+                files.script.display(),
+                files.record.display()
+            ));
+            if let Some(harness) = harness_of(&j) {
+                harness.files(&files.log, &files.script);
+            }
+            j.dev.dev_live = Some(files.live);
+        }
+        Err(error) => j.state.log.push(format!(
+            "Developer run: its files could not be written: {error}"
+        )),
+    }
+}
+
+/// A test harness run: the game's start is watched, and stopped when its scenario says. The
+/// flag ends the watch.
+fn watch_harness(
+    job: &Arc<Mutex<Job>>,
+    live: Arc<crate::harness::Live>,
+    pid: u32,
+) -> (
+    Arc<std::sync::atomic::AtomicBool>,
+    std::thread::JoinHandle<()>,
+) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    live.spawned();
+    let done = Arc::new(AtomicBool::new(false));
+    let job = job.clone();
+    let thread = {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            while !done.load(Ordering::Relaxed) {
+                if let Some(stop) = live.should_stop() {
+                    job.lock().unwrap().state.log.push(format!(
+                        "Test harness: stopping the program ({}).",
+                        match stop {
+                            crate::harness::Stop::Timeout => "its time is up",
+                            crate::harness::Stop::PassMarker => "a pass marker was seen",
+                            crate::harness::Stop::FailMarker => "a fail marker was seen",
+                        }
+                    ));
+                    crate::platform::stop_program(pid);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        })
+    };
+    (done, thread)
+}
+
+/// Runs `c` as the job's program (job/process.rs: spawn, read, wait), with what the areas add:
+/// a Mac runner, a developer run's files, git's lock note, a test harness, the Play's session,
+/// and the Windows-only hint of a failed build.
 fn run_with_output(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
@@ -10441,52 +10632,17 @@ fn run_with_output(
     spawned: impl FnOnce(u32),
     filter: impl Fn(String) -> Option<String> + Send + Sync + 'static,
 ) -> Result<(), String> {
+    use crate::job::process::{self, Reader};
     if let Some(runner) = crate::runner::adapt(c) {
         let mut j = job.lock().unwrap();
-        j.through_runner = true;
-        j.log.push(format!(
+        j.process.through_runner = true;
+        j.state.log.push(format!(
             "Starting the Windows program through {}.",
             runner.describe()
         ));
     }
-    // A developer run: the exact command (after the runner's wrap) as a script, and a live log.
-    let dev_run = {
-        let j = job.lock().unwrap();
-        j.dev_run.then(|| (j.repo.clone(), j.through_runner))
-    };
-    if let Some((Some(repo), through_runner)) = dev_run {
-        let private = crate::report::private_text(&workspace(), Vec::new());
-        let files = crate::dev_run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
-        let mut j = job.lock().unwrap();
-        match files {
-            Ok(files) => {
-                j.log.push(format!(
-                    "Developer run: the output goes to {} as it comes; the command is saved as {} (and {}).",
-                    files.log.display(),
-                    files.script.display(),
-                    files.record.display()
-                ));
-                if let Some(harness) = harness_of(&j) {
-                    harness.files(&files.log, &files.script);
-                }
-                j.dev_live = Some(files.live);
-            }
-            Err(error) => j.log.push(format!(
-                "Developer run: its files could not be written: {error}"
-            )),
-        }
-    }
-    c.stdout(Stdio::piped()).stderr(Stdio::piped());
-    hide_window(c);
-    // A git run is noted while it works, so a Stop or the launcher's exit can end it with the
-    // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
-    let is_git = Path::new(c.get_program())
-        .file_stem()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case("git"));
-    if is_git {
-        crate::platform::own_process_group(c);
-    }
-    let mut child = match c.spawn() {
+    begin_dev_run(job, c);
+    let mut child = match process::spawn(c) {
         Ok(child) => child,
         // A program that asks for administrator rights (FurrVI's launcher, issue #267).
         Err(error) if crate::platform::needs_elevation(&error) => {
@@ -10494,160 +10650,52 @@ fn run_with_output(
         }
         Err(e) => return Err(format!("could not start {:?}: {e}", c.get_program())),
     };
-    let _git_run = is_git.then(|| {
-        let repo = job.lock().unwrap().repo.clone();
+    // A git run is noted while it works, so a Stop or the launcher's exit can end it with the
+    // programs it starts, and its folder's locks are not taken for left behind (git_locks.rs).
+    let _git_run = process::is_git(c).then(|| {
+        let repo = job.lock().unwrap().state.repo.clone();
         crate::git_locks::started(c.get_current_dir(), repo.as_deref(), child.id())
     });
     spawned(child.id());
-    // A test harness run: the game's start is watched, and stopped when its scenario says.
     let harness = harness_of(&job.lock().unwrap());
-    let harness_watch = harness.clone().map(|live| {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        live.spawned();
-        let done = Arc::new(AtomicBool::new(false));
-        let (pid, job) = (child.id(), job.clone());
-        let thread = {
-            let done = done.clone();
-            std::thread::spawn(move || {
-                while !done.load(Ordering::Relaxed) {
-                    if let Some(stop) = live.should_stop() {
-                        job.lock().unwrap().log.push(format!(
-                            "Test harness: stopping the program ({}).",
-                            match stop {
-                                crate::harness::Stop::Timeout => "its time is up",
-                                crate::harness::Stop::PassMarker => "a pass marker was seen",
-                                crate::harness::Stop::FailMarker => "a fail marker was seen",
-                            }
-                        ));
-                        crate::platform::stop_program(pid);
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(250));
-                }
-            })
-        };
-        (done, thread)
-    });
-    {
-        // What this start of a Play was given, for its session record.
-        let mut guard = job.lock().unwrap();
-        let j = &mut *guard;
-        if j.session.is_some() {
-            if let Some(telemetry) = j.telemetry.as_mut() {
-                let set = c.get_envs().filter(|(_, value)| value.is_some());
-                telemetry.spawned(crate::telemetry::switch_count(set.map(|(name, _)| name)));
-            }
-            j.launch_env = c
-                .get_envs()
-                .filter_map(|(k, v)| {
-                    Some((
-                        k.to_string_lossy().into_owned(),
-                        v?.to_string_lossy().into_owned(),
-                    ))
-                })
-                .collect();
-            j.launch_args = c
-                .get_args()
-                .map(|a| a.to_string_lossy().into_owned())
-                .collect();
-        }
-    }
+    let harness_watch = harness
+        .clone()
+        .map(|live| watch_harness(job, live, child.id()));
+    // What this start of a Play was given, for its session record.
+    job.lock().unwrap().play.spawned(c);
     let (out, err) = (child.stdout.take(), child.stderr.take());
-    let filter = Arc::new(filter);
-    let live = job.lock().unwrap().dev_live.clone();
-    let pipe = |r: Box<dyn std::io::Read + Send>, filter_stdout: bool| {
-        let (job, ctx) = (job.clone(), ctx.clone());
-        let filter = filter.clone();
-        let live = live.clone();
-        let harness = harness.clone();
-        std::thread::spawn(move || {
-            for segment in crate::progress::Segments::new(r) {
-                // A line the program redraws in place (git's and Cargo's progress): its count only.
-                if segment.redraw {
-                    if job.lock().unwrap().progress.observe(&segment.text) {
-                        ctx.request_repaint();
-                    }
-                    continue;
-                }
-                let line = segment.text;
-                // The developer run's file gets every line, before the filter.
+    let filter: Arc<dyn Fn(String) -> Option<String> + Send + Sync> = Arc::new(filter);
+    let live = job.lock().unwrap().dev.dev_live.clone();
+    let reader = |keep| {
+        let (live, harness) = (live.clone(), harness.clone());
+        Reader {
+            // The developer run's file gets every line, before the filter.
+            raw: Box::new(move |line: &str| {
                 if let Some(live) = &live {
-                    crate::dev_run::append(live, &line);
+                    crate::dev_run::append(live, line);
                 }
                 if let Some(harness) = &harness {
-                    harness.line(&line);
+                    harness.line(line);
                 }
-                let Some(line) = (if filter_stdout {
-                    filter(line)
-                } else {
-                    Some(line)
-                }) else {
-                    continue;
-                };
-                let mut guard = job.lock().unwrap();
-                let j = &mut *guard;
-                if let Some(session) = &j.session {
-                    session.observe(&line);
-                    if let Some(telemetry) = j.telemetry.as_mut() {
-                        telemetry.observe(&line);
-                    }
-                }
-                if !segment.again {
-                    j.progress.observe(&line);
-                }
-                j.log.push(line);
-                if j.log.len() > 4000 {
-                    j.log.drain(..1000);
-                    j.omitted_log_lines += 1000;
-                }
-                drop(guard);
-                ctx.request_repaint();
-            }
-        })
+            }),
+            keep,
+            seen: Box::new(|j: &mut Job, line: &str| j.play.observe(line)),
+        }
     };
-    let a = out.map(|o| pipe(Box::new(o), true));
-    let b = err.map(|e| pipe(Box::new(e), false));
-    // A Play's game: its memory is sampled about every 2 s, and once more after it exited.
-    // Not through a Mac runner, whose process is not the game's.
-    let sampler = {
+    let a = out.map(|o| process::read(job, ctx, Box::new(o), reader(Some(filter.clone()))));
+    let b = err.map(|e| process::read(job, ctx, Box::new(e), reader(None)));
+    // A Play's game: its memory is sampled. Not through a Mac runner, whose process is not the
+    // game's.
+    let sample = {
         let j = job.lock().unwrap();
-        ((j.session.is_some() || harness.is_some()) && !j.through_runner).then(|| {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            let done = Arc::new(AtomicBool::new(false));
-            let pid = child.id();
-            let thread = {
-                let done = done.clone();
-                std::thread::spawn(move || {
-                    let mut probe = crate::platform::ProcessProbe::new(pid);
-                    while !done.load(Ordering::Relaxed) {
-                        probe.sample();
-                        for _ in 0..20 {
-                            if done.load(Ordering::Relaxed) {
-                                break;
-                            }
-                            std::thread::sleep(std::time::Duration::from_millis(100));
-                        }
-                    }
-                    probe.sample();
-                    probe.peak()
-                })
-            };
-            (done, thread)
-        })
+        (j.play.session.is_some() || harness.is_some()) && !j.process.through_runner
     };
-    let status = child.wait().map_err(|e| e.to_string());
-    let peak = sampler
-        .and_then(|(done, thread)| {
-            done.store(true, std::sync::atomic::Ordering::Relaxed);
-            thread.join().ok()
-        })
-        .unwrap_or_default();
+    let (status, peak) = process::wait(&mut child, sample);
     {
         let mut j = job.lock().unwrap();
-        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
-        if let Some(session) = j.session.as_mut() {
-            session.process_ended(status.as_ref().ok().copied(), by_launcher, peak);
-        }
+        let by_launcher = std::mem::take(&mut j.process.ended_by_launcher);
+        j.play
+            .ended(status.as_ref().ok().copied(), by_launcher, peak);
     }
     if let Some((done, thread)) = harness_watch {
         done.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -10661,9 +10709,8 @@ fn run_with_output(
     }
     // The session stays with the job until the Play ends (a restart adds to it): see finish_session.
     let mut j = job.lock().unwrap();
-    if let Some(session) = &j.session {
-        let summary = session.summary();
-        j.log.push(summary);
+    if let Some(summary) = j.play.summary() {
+        j.state.log.push(summary);
     }
     drop(j);
     let status = status?;
@@ -10673,9 +10720,9 @@ fn run_with_output(
     // A build that fails because the project uses Windows-only libraries says so in the
     // log, where the player reads why it failed.
     let mut j = job.lock().unwrap();
-    let recent: Vec<String> = j.log.iter().rev().take(400).cloned().collect();
+    let recent: Vec<String> = j.state.log.iter().rev().take(400).cloned().collect();
     if let Some(hint) = windows_only_hint(&recent, cfg!(windows)) {
-        j.log.push(hint.to_string());
+        j.state.log.push(hint.to_string());
     }
     drop(j);
     Err(format!("{:?} ended with {status}", c.get_program()))
@@ -10693,7 +10740,7 @@ fn run_elevated(
         .unwrap_or(c.get_program())
         .to_string_lossy()
         .into_owned();
-    job.lock().unwrap().log.push(format!(
+    job.lock().unwrap().state.log.push(format!(
         "{name} asks for administrator rights: starting it through Windows' administrator prompt. Its output is not shown here."
     ));
     let status = crate::platform::run_elevated(c, spawned)
@@ -10703,13 +10750,10 @@ fn run_elevated(
         })?;
     {
         let mut j = job.lock().unwrap();
-        let by_launcher = std::mem::take(&mut j.ended_by_launcher);
-        if let Some(session) = j.session.as_mut() {
-            session.process_ended(Some(status), by_launcher, Default::default());
-        }
-        if let Some(session) = &j.session {
-            let summary = session.summary();
-            j.log.push(summary);
+        let by_launcher = std::mem::take(&mut j.process.ended_by_launcher);
+        j.play.ended(Some(status), by_launcher, Default::default());
+        if let Some(summary) = j.play.summary() {
+            j.state.log.push(summary);
         }
     }
     if status.success() {
@@ -10791,17 +10835,20 @@ impl App {
         let job = self.job.clone();
         {
             let mut j = job.lock().unwrap();
-            if j.running {
+            if j.state.running {
                 return;
             }
             *j = Job {
-                running: true,
-                stage: if cfg!(windows) {
-                    msg_str!("Installing tools (Windows will ask for permission)")
-                } else {
-                    msg_str!("Setting up the missing tools")
-                }
-                .into(),
+                state: crate::job::JobState {
+                    running: true,
+                    stage: if cfg!(windows) {
+                        msg_str!("Installing tools (Windows will ask for permission)")
+                    } else {
+                        msg_str!("Setting up the missing tools")
+                    }
+                    .into(),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
         }
@@ -10810,22 +10857,22 @@ impl App {
             let result = install_missing_tools(&job, &ctx);
             let now = tools::detect();
             let mut j = job.lock().unwrap();
-            j.running = false;
+            j.state.running = false;
             match result {
                 Ok(()) if now.ready() => {
-                    j.stage = msg_str!("Tools installed: ready to install projects").into()
+                    j.state.stage = msg_str!("Tools installed: ready to install projects").into()
                 }
                 Ok(()) => {
-                    j.failed = true;
-                    j.stage = msg!(
+                    j.state.failed = true;
+                    j.state.stage = msg!(
                         "Still missing: {tools}. A restart of Windows can help.",
                         tools = now.missing().join(", ")
                     );
                 }
                 Err(e) => {
-                    j.failed = true;
-                    j.stage = msg_str!("Tools not installed (see the log)").into();
-                    j.log.push(format!("ERROR: {e}"));
+                    j.state.failed = true;
+                    j.state.stage = msg_str!("Tools not installed (see the log)").into();
+                    j.state.log.push(format!("ERROR: {e}"));
                 }
             }
             ctx.request_repaint();
@@ -10865,19 +10912,22 @@ impl App {
         let job = self.job.clone();
         {
             let mut j = job.lock().unwrap();
-            if j.running {
+            if j.state.running {
                 return;
             }
             *j = Job {
-                running: true,
-                stage: msg_str!("Moving installed projects").into(),
+                state: crate::job::JobState {
+                    running: true,
+                    stage: msg_str!("Moving installed projects").into(),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
         }
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         std::thread::spawn(move || {
             let log = |line: String| {
-                job.lock().unwrap().log.push(line);
+                job.lock().unwrap().state.log.push(line);
                 ctx.request_repaint();
             };
             let mut result = Ok(());
@@ -10889,13 +10939,13 @@ impl App {
                 }
             }
             let mut j = job.lock().unwrap();
-            j.running = false;
+            j.state.running = false;
             match result {
-                Ok(()) => j.stage = msg_str!("Moved: projects are in the new folder").into(),
+                Ok(()) => j.state.stage = msg_str!("Moved: projects are in the new folder").into(),
                 Err(e) => {
-                    j.failed = true;
-                    j.stage = msg_str!("Failed").into();
-                    j.log.push(format!("ERROR: {e}"));
+                    j.state.failed = true;
+                    j.state.stage = msg_str!("Failed").into();
+                    j.state.log.push(format!("ERROR: {e}"));
                 }
             }
             repos.lock().unwrap().clear();

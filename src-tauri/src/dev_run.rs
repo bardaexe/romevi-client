@@ -120,8 +120,8 @@ pub(crate) fn begin(
 ) -> Result<Files, String> {
     let dir = workspace.join("logs").join("devrun");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let stamp = crate::job_log::history_stamp(std::time::SystemTime::now());
-    let base = format!("{}-{stamp}", crate::job_log::file_name(slug));
+    let stamp = crate::job::log::history_stamp(std::time::SystemTime::now());
+    let base = format!("{}-{stamp}", crate::job::log::file_name(slug));
     let log = dir.join(format!("{base}.log"));
     let (extension, home) = if cfg!(windows) {
         ("ps1", std::env::var("USERPROFILE").ok())

@@ -821,7 +821,7 @@ fn split_name(name: &str) -> Option<(&str, &str)> {
 
 /// The verdict files of `slug` (all projects: None), newest first.
 pub(crate) fn files(workspace: &Path, slug: Option<&str>) -> Vec<String> {
-    let want = slug.map(crate::job_log::file_name);
+    let want = slug.map(crate::job::log::file_name);
     let mut names: Vec<String> = std::fs::read_dir(dir(workspace))
         .into_iter()
         .flatten()
@@ -882,8 +882,8 @@ pub(crate) fn write(
 ) -> Result<PathBuf, String> {
     let dir = dir(workspace);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let stamp = crate::job_log::history_stamp(SystemTime::now());
-    let path = dir.join(format!("{}-{stamp}.json", crate::job_log::file_name(slug)));
+    let stamp = crate::job::log::history_stamp(SystemTime::now());
+    let path = dir.join(format!("{}-{stamp}.json", crate::job::log::file_name(slug)));
     let mut value = serde_json::to_value(verdict).map_err(|e| e.to_string())?;
     scrub_value(&mut value, private);
     let text = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;

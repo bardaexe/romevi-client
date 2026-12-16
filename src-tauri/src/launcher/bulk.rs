@@ -274,26 +274,37 @@ impl App {
     fn keep_failed_shared_job(&mut self) {
         let kept = {
             let job = self.job.lock().unwrap();
-            let Some(repo) = job.repo.clone().filter(|_| job.failed && !job.running) else {
+            let Some(repo) = job
+                .state
+                .repo
+                .clone()
+                .filter(|_| job.state.failed && !job.state.running)
+            else {
                 return;
             };
             if self
                 .builds
                 .get(&repo)
-                .is_some_and(|build| build.lock().unwrap().running)
+                .is_some_and(|build| build.lock().unwrap().state.running)
             {
                 return;
             }
             (
                 repo.clone(),
                 Job {
-                    generation: job.generation,
-                    repo: Some(repo),
-                    stage: job.stage.clone(),
-                    log: job.log.clone(),
-                    omitted_log_lines: job.omitted_log_lines,
-                    failed: true,
-                    stopped: job.stopped,
+                    state: crate::job::JobState {
+                        generation: job.state.generation,
+                        repo: Some(repo),
+                        stage: job.state.stage.clone(),
+                        log: job.state.log.clone(),
+                        omitted_log_lines: job.state.omitted_log_lines,
+                        failed: true,
+                        ..Default::default()
+                    },
+                    process: crate::job::JobProcess {
+                        stopped: job.process.stopped,
+                        ..Default::default()
+                    },
                     ..Job::default()
                 },
             )
@@ -312,14 +323,14 @@ impl App {
             self.builds.get(repo)?
         };
         let job = job.lock().unwrap();
-        if job.generation != generation {
+        if job.state.generation != generation {
             // Another job took its place: how it ended is no longer known.
             return Some(Outcome::Failed);
         }
-        if job.running {
+        if job.state.running {
             return None;
         }
-        Some(match (job.stopped, job.failed) {
+        Some(match (job.process.stopped, job.state.failed) {
             (true, _) => Outcome::Stopped,
             (_, true) => Outcome::Failed,
             _ => Outcome::Done,
@@ -487,13 +498,13 @@ mod tests {
     fn the_queue_waits_for_the_running_job() {
         let mut app = app();
         let repos: Vec<String> = app.saved.custom.iter().map(|p| p.repo.clone()).collect();
-        app.job.lock().unwrap().running = true;
+        app.job.lock().unwrap().state.running = true;
         app.start_bulk(BulkKind::Uninstall, repos.clone()).unwrap();
         assert_eq!(app.bulk.as_ref().unwrap().waiting.len(), 2);
         assert!(app.start_bulk(BulkKind::Uninstall, repos).is_err());
         // Cancelled while waiting: nothing is left to run when the other job ends.
         app.stop_bulk();
-        app.job.lock().unwrap().running = false;
+        app.job.lock().unwrap().state.running = false;
         app.advance_bulk();
         let bulk = app.bulk.as_ref().unwrap();
         assert!(!bulk.running());
@@ -577,7 +588,7 @@ mod tests {
         // Nothing started while the other build runs.
         app.advance_bulk();
         assert_eq!(app.next_generation, 0);
-        other.lock().unwrap().running = false;
+        other.lock().unwrap().state.running = false;
     }
 
     #[test]
@@ -586,9 +597,9 @@ mod tests {
         let repo = app.saved.custom[0].repo.clone();
         {
             let mut job = app.job.lock().unwrap();
-            job.repo = Some(repo.clone());
-            job.failed = true;
-            job.log = vec!["ERROR: the warm-up failed".into()];
+            job.state.repo = Some(repo.clone());
+            job.state.failed = true;
+            job.state.log = vec!["ERROR: the warm-up failed".into()];
         }
         app.keep_failed_shared_job();
         // Its next start would reset the shared job; the project's own log stays.
@@ -599,7 +610,7 @@ mod tests {
         );
         // A job that did not fail is not kept.
         let other = app.saved.custom[1].repo.clone();
-        app.job.lock().unwrap().repo = Some(other.clone());
+        app.job.lock().unwrap().state.repo = Some(other.clone());
         app.keep_failed_shared_job();
         assert!(app.builds.get(&other).is_none());
     }
@@ -610,7 +621,10 @@ mod tests {
         let gone = app.saved.custom[1].repo.clone();
         app.bulk = Bulk::new(BulkKind::Uninstall, vec![app.saved.custom[0].repo.clone()]);
         // A minimised window asks for no snapshot: the timer's call still drops the build.
-        app.job.lock().unwrap().removed_archive = Some(gone.clone());
+        app.job
+            .lock()
+            .unwrap()
+            .set_removed_archive(Some(gone.clone()));
         app.advance_bulk();
         assert!(app.saved.custom.iter().all(|p| p.repo != gone));
     }

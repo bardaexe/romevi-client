@@ -57,7 +57,7 @@ pub(super) fn test_install(ctx: &Ctx, project: &Project, root: &Path) {
         false,
         &mut test_launch(root.join("no-game")),
     )
-    .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().log.join("\n")));
+    .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().state.log.join("\n")));
 }
 
 #[test]
@@ -83,8 +83,8 @@ fn two_installs_and_an_update_build_one_at_a_time() {
         false,
         &mut test_launch(root.join("no-game")),
     )
-    .unwrap_or_else(|error| panic!("{error}\n{}", first.lock().unwrap().log.join("\n")));
-    first.lock().unwrap().running = false;
+    .unwrap_or_else(|error| panic!("{error}\n{}", first.lock().unwrap().state.log.join("\n")));
+    first.lock().unwrap().state.running = false;
     let prior = repo_state(update).built.unwrap();
     assert!(installed_exe(&update.repo).is_file());
     // The program is not called `victory`: Play and Fix and verify must still find it, and a
@@ -115,9 +115,9 @@ fn two_installs_and_an_update_build_one_at_a_time() {
             workers.push(scope.spawn(move || {
                 install(&job, &ctx, project, index == 0, &mut test_launch(game_dir))
                     .unwrap_or_else(|error| {
-                        panic!("{error}\n{}", job.lock().unwrap().log.join("\n"))
+                        panic!("{error}\n{}", job.lock().unwrap().state.log.join("\n"))
                     });
-                job.lock().unwrap().running = false;
+                job.lock().unwrap().state.running = false;
             }));
         }
         for worker in workers {
@@ -135,6 +135,7 @@ fn two_installs_and_an_update_build_one_at_a_time() {
             .unwrap()
             .lock()
             .unwrap()
+            .state
             .log
             .join("\n");
         assert!(
@@ -194,8 +195,9 @@ fn renamed_victory_is_installed(root: &Path, ctx: &Ctx) {
         };
         let job = Arc::new(Mutex::new(Job::default()));
         let target = target_dir(&project.repo);
-        build_project(&job, ctx, &project, &dir, &target, false, false)
-            .unwrap_or_else(|error| panic!("{error}\n{}", job.lock().unwrap().log.join("\n")));
+        build_project(&job, ctx, &project, &dir, &target, false, false).unwrap_or_else(|error| {
+            panic!("{error}\n{}", job.lock().unwrap().state.log.join("\n"))
+        });
         assert_eq!(
             project_exe(&project).unwrap(),
             target

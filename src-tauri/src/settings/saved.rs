@@ -107,7 +107,7 @@ pub(crate) struct Saved {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) developer_mode: bool,
     /// Developer mode: each job's log is also kept in `logs/history/<slug>/` (the newest
-    /// [`crate::job_log::HISTORY_KEEP`]), not only overwritten in `logs/<slug>.log`.
+    /// [`crate::job::log::HISTORY_KEEP`]), not only overwritten in `logs/<slug>.log`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) keep_log_history: bool,
     /// Developer mode: Cargo's verbose output in builds, and full Rust backtraces in builds and at Play.

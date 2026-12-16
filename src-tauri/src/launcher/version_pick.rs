@@ -56,11 +56,11 @@ impl App {
         let running = |app: &App| {
             app.builds
                 .get(repo)
-                .is_some_and(|job| job.lock().unwrap().running)
+                .is_some_and(|job| job.lock().unwrap().state.running)
         };
         // A pin is only set while no install of this project runs: it would change that one's.
         if running(self)
-            || self.job.lock().unwrap().running
+            || self.job.lock().unwrap().state.running
             || self.should_queue(&p)
             || self.bulk.as_ref().is_some_and(|bulk| bulk.holds(repo))
         {

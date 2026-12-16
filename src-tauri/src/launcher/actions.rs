@@ -850,7 +850,7 @@ impl App {
                     switches: &switches,
                     gpus: system.gpus.clone(),
                     ram_gb: system.ram_gb,
-                    log_tail: crate::job_log::read_tail(&workspace(), &slug(&p.repo), 200),
+                    log_tail: crate::job::log::read_tail(&workspace(), &slug(&p.repo), 200),
                     private: self.private_text(),
                 });
                 serde_json::to_value(text).map_err(|error| error.to_string())?
@@ -1538,7 +1538,7 @@ impl App {
                 if self
                     .builds
                     .get(&repo)
-                    .is_some_and(|job| job.lock().unwrap().running)
+                    .is_some_and(|job| job.lock().unwrap().state.running)
                 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
@@ -1571,7 +1571,7 @@ impl App {
                     return Err(msg_str!("Adding your own build needs Developer mode.").into());
                 }
                 let repo = crate::download::checked(&link)?.to_string();
-                if self.job.lock().unwrap().running {
+                if self.job.lock().unwrap().state.running {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 self.add_custom(repo.clone(), None);
@@ -1599,7 +1599,7 @@ impl App {
                 Value::Null
             }
             Action::DismissImportError => {
-                self.job.lock().unwrap().import_error = None;
+                self.job.lock().unwrap().set_import_error(None);
                 Value::Null
             }
             Action::InstallTools => {
@@ -2404,7 +2404,7 @@ impl App {
             .project_job(repo)
             .map(|job| {
                 let job = job.lock().unwrap();
-                (job.stage.clone(), job.log.clone())
+                (job.state.stage.clone(), job.state.log.clone())
             })
             .unwrap_or_default();
         let system = self.system.lock().unwrap().clone().unwrap_or_default();
@@ -2564,7 +2564,7 @@ impl App {
     fn larp_game_running(&self, repo: &str) -> bool {
         self.project_job(repo).is_some_and(|job| {
             let job = job.lock().unwrap();
-            job.running && job.stage == "Playing"
+            job.state.running && job.state.stage == "Playing"
         }) || game_running_from(&slug(repo))
     }
 
@@ -3009,7 +3009,7 @@ impl App {
     /// ready-made program compiles nothing, so it starts beside the builds when nothing
     /// else (a game, a warm-up) runs.
     pub(crate) fn should_queue(&self, p: &Project) -> bool {
-        if !self.job.lock().unwrap().running && !may_compile(p) {
+        if !self.job.lock().unwrap().state.running && !may_compile(p) {
             return false;
         }
         if self.bulk.as_ref().is_some_and(super::bulk::Bulk::running) {
@@ -3019,8 +3019,9 @@ impl App {
         self.builds.0.iter().any(|(other, job)| {
             other != &key && {
                 let job = job.lock().unwrap();
-                job.running
+                job.state.running
                     && job
+                        .state
                         .repo
                         .as_deref()
                         .and_then(|repo| self.project(repo).ok())
@@ -3092,11 +3093,11 @@ impl App {
 
     pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
         install_allowed(&self.saved, &p)?;
-        if self.job.lock().unwrap().running
+        if self.job.lock().unwrap().state.running
             || self
                 .builds
                 .get(&p.repo)
-                .is_some_and(|job| job.lock().unwrap().running)
+                .is_some_and(|job| job.lock().unwrap().state.running)
         {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
@@ -3497,11 +3498,7 @@ struct AddonView {
 /// Stop: ends the job's program (the game, a warm-up) and the workers it started, politely
 /// first so the game can save. The quit hotkey (quit_hotkey.rs) closes the game through here too.
 pub(super) fn stop_play(job: &Arc<Mutex<Job>>) {
-    let (pid, repo) = {
-        let mut j = job.lock().unwrap();
-        j.stopped = true;
-        (j.pid, j.repo.clone())
-    };
+    let (pid, repo) = crate::job::process::stop(job);
     // A git the job runs ends with the programs it started, not left working on its own.
     if let Some(repo) = &repo {
         crate::git_locks::stop_for(repo);
@@ -3511,12 +3508,12 @@ pub(super) fn stop_play(job: &Arc<Mutex<Job>>) {
         crate::platform::stop_program(pid);
         // On a Mac the pid is the runner's: the game is a Windows program in its bottle or prefix.
         // Still there after the close and the forced stop: end what runs there.
-        let through_runner = job.lock().unwrap().through_runner;
+        let through_runner = job.lock().unwrap().process.through_runner;
         if let (true, Some(runner)) = (through_runner, crate::runner::current()) {
             let job = job.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(10));
-                if job.lock().unwrap().pid == Some(pid) {
+                if job.lock().unwrap().process.pid == Some(pid) {
                     runner.end_all();
                 }
             });

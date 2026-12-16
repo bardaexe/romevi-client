@@ -77,7 +77,7 @@ files = ["net/http.rs"]
 
 [rust.command]
 areas = ["platform"]
-files = ["core/proc.rs", "job/process.rs"]
+files = ["job/process.rs"]
 
 # Today's flat modules, by the area each moves to (plan 2.1). An entry goes when its file moves.
 [rust.legacy]
@@ -104,7 +104,6 @@ git_locks = "build"
 github = "net"
 harness = "dev"
 ingame_bar = "window"
-job_log = "job"
 known_problems = "fix"
 larp_settings = "game_settings"
 launch_options = "play"
@@ -120,7 +119,6 @@ patches = "build"
 pc_settings = "game_settings"
 play_stats = "bench"
 previous = "build"
-progress = "job"
 proton = "play"
 proxy = "net"
 quit_hotkey = "play"

@@ -360,7 +360,7 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
 
     let logs = s.workspace.join("logs").join("agent-runs");
     let _ = std::fs::create_dir_all(&logs);
-    let stamp = crate::job_log::history_stamp(SystemTime::now());
+    let stamp = crate::job::log::history_stamp(SystemTime::now());
     let transcript = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

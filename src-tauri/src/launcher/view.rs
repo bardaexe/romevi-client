@@ -79,7 +79,7 @@ pub(crate) struct ControllerKeysView {
     controls: Vec<ControlView>,
 }
 
-/// Settings › Developer (dev_kit.rs, job_log.rs).
+/// Settings › Developer (dev_kit.rs, job/log.rs).
 #[derive(Serialize)]
 pub(crate) struct DeveloperView {
     /// Developer mode is on (agent access from before it existed counts).
@@ -547,7 +547,7 @@ struct JobView {
     failed: bool,
     stoppable: bool,
     /// How far the stage is, while the job runs, when its tools say (progress.rs).
-    progress: Option<crate::progress::Progress>,
+    progress: Option<crate::job::progress::Progress>,
     log_lines: usize,
     import_error: Option<String>,
 }
@@ -555,20 +555,24 @@ struct JobView {
 impl From<&Job> for JobView {
     fn from(job: &Job) -> Self {
         Self {
-            running: job.running,
-            generation: job.generation,
-            repo: job.repo.clone(),
-            stage: localize(&job.stage),
-            stage_kind: if job.failed && !job.stage.starts_with("Update failed:") {
+            running: job.state.running,
+            generation: job.state.generation,
+            repo: job.state.repo.clone(),
+            stage: localize(&job.state.stage),
+            stage_kind: if job.state.failed && !job.state.stage.starts_with("Update failed:") {
                 "failed"
             } else {
-                stage_kind(&job.stage)
+                stage_kind(&job.state.stage)
             },
-            failed: job.failed,
-            stoppable: job.running && job.stoppable,
-            progress: job.running.then(|| job.progress.view()).flatten(),
-            log_lines: job.omitted_log_lines + job.log.len(),
-            import_error: localize_opt(job.import_error.as_deref()),
+            failed: job.state.failed,
+            stoppable: job.state.running && job.process.stoppable,
+            progress: job
+                .state
+                .running
+                .then(|| job.state.progress.view())
+                .flatten(),
+            log_lines: job.state.omitted_log_lines + job.state.log.len(),
+            import_error: localize_opt(job.import_error().map(String::as_str)),
         }
     }
 }
@@ -637,13 +641,16 @@ fn shader_preparation_uses_the_compact_stage_without_changing_the_detail() {
         "Warming up shaders (the first time takes minutes)",
     ] {
         let job = Job {
-            stage: detail.into(),
+            state: crate::job::JobState {
+                stage: detail.into(),
+                ..Default::default()
+            },
             ..Job::default()
         };
         let view = JobView::from(&job);
         assert_eq!(view.stage_kind, "warming");
         assert_eq!(view.stage, crate::core::i18n::localize(detail));
-        assert_eq!(job.stage, detail);
+        assert_eq!(job.state.stage, detail);
     }
     assert_eq!(stage_kind("Playing"), "playing");
     assert_eq!(stage_kind("Unexpected diagnostic"), "other");
@@ -662,9 +669,12 @@ fn failed_jobs_have_compact_kinds_but_keep_their_detail_and_running_state() {
     ] {
         for running in [false, true] {
             let job = Job {
-                stage: detail.into(),
-                failed: true,
-                running,
+                state: crate::job::JobState {
+                    stage: detail.into(),
+                    failed: true,
+                    running,
+                    ..Default::default()
+                },
                 ..Job::default()
             };
             let view = JobView::from(&job);
@@ -672,7 +682,7 @@ fn failed_jobs_have_compact_kinds_but_keep_their_detail_and_running_state() {
             assert_eq!(view.stage, crate::core::i18n::localize(detail));
             assert!(view.failed);
             assert_eq!(view.running, running);
-            assert_eq!(job.stage, detail);
+            assert_eq!(job.state.stage, detail);
         }
     }
 }
@@ -895,12 +905,12 @@ impl App {
             };
         };
         let j = job.lock().unwrap();
-        let start = from.max(j.omitted_log_lines);
-        let skip = start - j.omitted_log_lines;
+        let start = from.max(j.state.omitted_log_lines);
+        let skip = start - j.state.omitted_log_lines;
         LogView {
             from: start,
-            lines: j.log.iter().skip(skip).cloned().collect(),
-            omitted: j.omitted_log_lines,
+            lines: j.state.log.iter().skip(skip).cloned().collect(),
+            omitted: j.state.omitted_log_lines,
         }
     }
 
@@ -909,7 +919,7 @@ impl App {
             Some(repo) => self.project_job(repo),
             None => Some(&self.job),
         }
-        .map(|job| job.lock().unwrap().log.join("\n"))
+        .map(|job| job.lock().unwrap().state.log.join("\n"))
         .unwrap_or_default()
     }
 
@@ -1235,12 +1245,12 @@ impl App {
         let (imported, removed, fixed_dir, adjusted, switches, taken_down) = {
             let mut job = job.lock().unwrap();
             (
-                job.imported_project.take(),
-                job.removed_archive.take(),
-                job.fixed_game_dir.take(),
-                job.adjusted_graphics.take(),
-                job.adjusted_switches.take(),
-                job.taken_down.take(),
+                job.take_imported_project(),
+                job.take_removed_archive(),
+                job.take_fixed_game_dir(),
+                job.take_adjusted_graphics(),
+                job.take_adjusted_switches(),
+                job.take_taken_down(),
             )
         };
         if let Some(repo) = taken_down {
@@ -1272,7 +1282,7 @@ impl App {
         }
         if let Some(project) = imported {
             self.saved.selected = Some(project.repo.clone());
-            self.saved.custom.insert(0, project);
+            self.saved.custom.insert(0, *project);
         }
         if let Some(repo) = removed {
             self.saved.custom.retain(|project| project.repo != repo);

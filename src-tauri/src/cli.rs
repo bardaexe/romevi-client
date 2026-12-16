@@ -777,7 +777,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
             OK
         }
         Cmd::Logs { repo, tail } => {
-            let lines = crate::job_log::read_tail(
+            let lines = crate::job::log::read_tail(
                 &crate::core::dirs::workspace(),
                 &crate::core::text::slug(&repo),
                 tail.unwrap_or(usize::MAX),

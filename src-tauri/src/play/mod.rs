@@ -4,7 +4,10 @@
 //! Starting a game (layer 3).
 //!
 //! - [`server`]: the server a channel build starts into.
+//! - [`session`]: what a Play keeps with the job while the game runs.
 
 pub(crate) mod server;
+pub(crate) mod session;
 
 pub(crate) use server::OnlineServer;
+pub(crate) use session::PlaySession;
