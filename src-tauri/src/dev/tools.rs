@@ -269,7 +269,7 @@ pub(crate) struct DevToolView {
 
 /// Every tool offered on this system, with whether it is there.
 pub(crate) fn view() -> Vec<DevToolView> {
-    let found = crate::dev_kit::found_any(TOOLS.iter().flat_map(|t| t.detect.iter().copied()));
+    let found = crate::dev::kit::found_any(TOOLS.iter().flat_map(|t| t.detect.iter().copied()));
     let installs = INSTALLS.lock().unwrap().clone();
     TOOLS
         .iter()
@@ -322,7 +322,7 @@ pub(crate) fn start_install(id: &str, ctx: &Ctx) -> Result<(), String> {
             Err(error) => Install::Failed { error },
         };
         INSTALLS.lock().unwrap().insert(id, state);
-        crate::dev_kit::forget_found();
+        crate::dev::kit::forget_found();
         ctx.request_repaint();
     });
     Ok(())
@@ -383,7 +383,7 @@ fn install(via: Via) -> Result<(), String> {
         .take(4)
         .collect();
     let detail: Vec<&str> = last.into_iter().rev().collect();
-    Err(crate::report::scrub(
+    Err(crate::fix::report::scrub(
         &format!(
             "exit {}: {}",
             output.status.code().unwrap_or(-1),
@@ -395,7 +395,7 @@ fn install(via: Via) -> Result<(), String> {
 
 /// npm with fixed arguments. On Windows npm is a `.cmd` file, which only `cmd /C` starts.
 fn npm(args: &[&str]) -> Result<Command, String> {
-    if !crate::dev_kit::found_any(["npm"])
+    if !crate::dev::kit::found_any(["npm"])
         .iter()
         .any(|f| f == "npm")
     {

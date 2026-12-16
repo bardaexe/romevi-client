@@ -18,11 +18,11 @@ pub(crate) struct DevJob {
     /// A developer run (Kind::DevRun): run_with_output records its command and output.
     pub(crate) dev_run: bool,
     /// The developer run's live log file, while its program runs.
-    pub(crate) dev_live: Option<crate::dev_run::LiveLog>,
+    pub(crate) dev_live: Option<crate::dev::run::LiveLog>,
     /// A test harness run (Kind::Harness): the scenario's watch over the game's own start.
-    pub(crate) harness: Option<Arc<crate::harness::Live>>,
+    pub(crate) harness: Option<Arc<crate::dev::harness::Live>>,
     /// The last harness run's verdict, and its file once written.
-    pub(crate) harness_verdict: Option<(crate::harness::Verdict, Option<PathBuf>)>,
+    pub(crate) harness_verdict: Option<(crate::dev::harness::Verdict, Option<PathBuf>)>,
 }
 
 /// A developer run: the exact command (after the runner's wrap) as a script, and a live log.
@@ -36,8 +36,8 @@ pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
     let Some((Some(repo), through_runner)) = dev_run else {
         return;
     };
-    let private = crate::report::private_text(&workspace(), Vec::new());
-    let files = crate::dev_run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
+    let private = crate::fix::report::private_text(&workspace(), Vec::new());
+    let files = crate::dev::run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
     let mut j = job.lock().unwrap();
     match files {
         Ok(files) => {
@@ -62,7 +62,7 @@ pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
 /// flag ends the watch.
 pub(crate) fn watch_harness(
     job: &Arc<Mutex<Job>>,
-    live: Arc<crate::harness::Live>,
+    live: Arc<crate::dev::harness::Live>,
     pid: u32,
 ) -> (
     Arc<std::sync::atomic::AtomicBool>,
@@ -80,9 +80,9 @@ pub(crate) fn watch_harness(
                     job.lock().unwrap().state.log.push(format!(
                         "Test harness: stopping the program ({}).",
                         match stop {
-                            crate::harness::Stop::Timeout => "its time is up",
-                            crate::harness::Stop::PassMarker => "a pass marker was seen",
-                            crate::harness::Stop::FailMarker => "a fail marker was seen",
+                            crate::dev::harness::Stop::Timeout => "its time is up",
+                            crate::dev::harness::Stop::PassMarker => "a pass marker was seen",
+                            crate::dev::harness::Stop::FailMarker => "a fail marker was seen",
                         }
                     ));
                     crate::platform::stop_program(pid);

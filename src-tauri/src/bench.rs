@@ -335,14 +335,14 @@ fn upscaler_text(text: &str) -> String {
 }
 
 /// The payload for `session` on `pc`, within the schema's bounds and with every text
-/// through `report::scrub`, so no name or folder in `private` can reach it.
+/// through `crate::fix::report::scrub`, so no name or folder in `private` can reach it.
 pub(crate) fn payload(
     session: &Session,
     pc: &Pc,
     channel: crate::romevi::feed::Channel,
     private: &[String],
 ) -> Payload {
-    let clean = |text: &str, max: usize| short(&crate::report::scrub(text, private), max);
+    let clean = |text: &str, max: usize| short(&crate::fix::report::scrub(text, private), max);
     let clean_opt = |text: &Option<String>, max: usize| {
         text.as_deref()
             .map(|t| clean(t, max))

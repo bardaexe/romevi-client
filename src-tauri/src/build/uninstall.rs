@@ -12,7 +12,7 @@ use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::fix::permissions::stop_programs_under;
+use crate::fix::fixers::permissions::stop_programs_under;
 use crate::previous;
 use crate::projects::installed::built_file;
 use crate::projects::installed::previous_dir;

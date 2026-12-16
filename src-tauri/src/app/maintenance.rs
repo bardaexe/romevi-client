@@ -14,7 +14,7 @@ use crate::core::dirs::set_install_dir;
 use crate::core::dirs::workspace;
 use crate::core::dirs::PROJECT_PARTS;
 use crate::core::notify::Ctx;
-use crate::fix::tools::install_missing_tools;
+use crate::fix::fixers::tools::install_missing_tools;
 use crate::projects::installed::project_installed;
 use crate::tools;
 use std::path::Path;

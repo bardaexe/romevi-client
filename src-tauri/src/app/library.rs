@@ -28,9 +28,9 @@ use crate::core::text::split_args;
 use crate::dev::harness_run::harness_run;
 use crate::dev::harness_run::write_harness_verdict;
 use crate::dev::DevJob;
-use crate::fix::cache::clear_shader_cache_job;
-use crate::fix::cache::shader_heap_job;
 use crate::fix::findings::fix_known_problems;
+use crate::fix::fixers::cache::clear_shader_cache_job;
+use crate::fix::fixers::cache::shader_heap_job;
 use crate::gamefiles::required::FILES_RECHECK;
 use crate::gamefiles::required::REQUIRED;
 use crate::gamefiles::search::drive_connected;
@@ -554,7 +554,9 @@ impl App {
     }
 
     /// The command line (cli.rs): the last test harness run's verdict and its file.
-    pub(crate) fn harness_verdict(&self) -> Option<(crate::harness::Verdict, Option<PathBuf>)> {
+    pub(crate) fn harness_verdict(
+        &self,
+    ) -> Option<(crate::dev::harness::Verdict, Option<PathBuf>)> {
         self.job.lock().unwrap().dev.harness_verdict.clone()
     }
 
@@ -845,7 +847,7 @@ impl App {
             let final_stage = job.lock().unwrap().state.stage.clone();
             // The game folder the job used, which a fixer may have moved from the saved one.
             chosen.push(launch.game_dir.to_string_lossy().into_owned());
-            let private = crate::report::private_text(&workspace(), chosen);
+            let private = crate::fix::report::private_text(&workspace(), chosen);
             // The verdict's file goes in the log too.
             if matches!(kind, Kind::Harness(_)) {
                 write_harness_verdict(&job, &p, &private);

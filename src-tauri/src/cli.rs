@@ -503,7 +503,7 @@ fn fail(code: i32, text: &str, json: bool) -> i32 {
 /// Scrubs every string in a JSON value of the player's name and folders.
 fn scrub_value(value: &mut Value, private: &[String]) {
     match value {
-        Value::String(s) => *s = crate::report::scrub(s, private),
+        Value::String(s) => *s = crate::fix::report::scrub(s, private),
         Value::Array(items) => items.iter_mut().for_each(|v| scrub_value(v, private)),
         Value::Object(map) => map.values_mut().for_each(|v| scrub_value(v, private)),
         _ => {}
@@ -520,7 +520,7 @@ fn out(json: bool, mut data: Value, lines: Vec<String>, private: &[String]) {
         );
     } else {
         for line in lines {
-            println!("{}", crate::report::scrub(&line, private));
+            println!("{}", crate::fix::report::scrub(&line, private));
         }
     }
 }
@@ -818,7 +818,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                     OK
                 }
                 Ok(_) => OK,
-                Err(error) => fail(FAILURE, &crate::report::scrub(&error, &private), json),
+                Err(error) => fail(FAILURE, &crate::fix::report::scrub(&error, &private), json),
             }
         }
         Cmd::Snapshot => {
@@ -892,7 +892,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                     OK
                 }
                 Ok(_) => OK,
-                Err(error) => fail(FAILURE, &crate::report::scrub(&error, &private), json),
+                Err(error) => fail(FAILURE, &crate::fix::report::scrub(&error, &private), json),
             }
         }
         Cmd::HarnessResults { repo, last } => {
@@ -926,7 +926,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                     OK
                 }
                 Ok(_) => OK,
-                Err(error) => fail(FAILURE, &crate::report::scrub(&error, &private), json),
+                Err(error) => fail(FAILURE, &crate::fix::report::scrub(&error, &private), json),
             }
         }
         Cmd::Help | Cmd::Version | Cmd::Settings => OK,
@@ -1027,7 +1027,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
         },
     };
     if let Err(error) = started {
-        return fail(REFUSED, &crate::report::scrub(&error, private), json);
+        return fail(REFUSED, &crate::fix::report::scrub(&error, private), json);
     }
     let mut from = 0;
     let mut log = Vec::new();
@@ -1043,7 +1043,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
         };
         from = view.from + view.lines.len();
         for line in view.lines {
-            let line = crate::report::scrub(&line, private);
+            let line = crate::fix::report::scrub(&line, private);
             if !json {
                 println!("{line}");
             }
@@ -1061,7 +1061,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
     };
     let _ = app.snapshot();
     crate::settings::store::save(&app.saved, &mut String::new());
-    let stage = crate::report::scrub(&stage, private);
+    let stage = crate::fix::report::scrub(&stage, private);
     let failed = failed || stage.to_ascii_lowercase().contains("fail");
     if json {
         let keep = log.len().saturating_sub(400);
@@ -1122,7 +1122,7 @@ fn run_harness(
         minutes,
     });
     if let Err(error) = started {
-        return fail(REFUSED, &crate::report::scrub(&error, private), json);
+        return fail(REFUSED, &crate::fix::report::scrub(&error, private), json);
     }
     let mut from = 0;
     let mut log = Vec::new();
@@ -1132,7 +1132,7 @@ fn run_harness(
         let view = app.log_from(from);
         from = view.from + view.lines.len();
         for line in view.lines {
-            let line = crate::report::scrub(&line, private);
+            let line = crate::fix::report::scrub(&line, private);
             if !json {
                 println!("{line}");
             }
@@ -1153,9 +1153,9 @@ fn run_harness(
         );
     };
     let code = match verdict.result {
-        crate::harness::Outcome::Pass => OK,
-        crate::harness::Outcome::Fail => VERDICT_FAIL,
-        crate::harness::Outcome::Error => FAILURE,
+        crate::dev::harness::Outcome::Pass => OK,
+        crate::dev::harness::Outcome::Fail => VERDICT_FAIL,
+        crate::dev::harness::Outcome::Error => FAILURE,
     };
     let file = file.map(|f| f.display().to_string());
     let mut lines = vec![format!(

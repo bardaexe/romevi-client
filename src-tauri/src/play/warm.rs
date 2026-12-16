@@ -13,7 +13,7 @@ use crate::build::output::place_build_outputs;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
-use crate::fix::cache::run_cache;
+use crate::fix::fixers::cache::run_cache;
 use crate::gamefiles::EXE_NAME;
 use crate::play::env::victory_env;
 use crate::play::plan::project_exe;

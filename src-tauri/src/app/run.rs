@@ -112,7 +112,7 @@ pub(crate) fn run_with_output(
             // The developer run's file gets every line, before the filter.
             raw: Box::new(move |line: &str| {
                 if let Some(live) = &live {
-                    crate::dev_run::append(live, line);
+                    crate::dev::run::append(live, line);
                 }
                 if let Some(harness) = &harness {
                     harness.line(line);
@@ -142,7 +142,7 @@ pub(crate) fn run_with_output(
         let _ = thread.join();
     }
     if let (Some(harness), Ok(status)) = (&harness, &status) {
-        harness.ended(crate::harness::Exit::of(status), peak);
+        harness.ended(crate::dev::harness::Exit::of(status), peak);
     }
     for t in [a, b].into_iter().flatten() {
         let _ = t.join();

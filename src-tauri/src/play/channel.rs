@@ -14,7 +14,7 @@ use crate::core::dirs::project_state;
 use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::fix::cache::run_cache;
+use crate::fix::fixers::cache::run_cache;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
 use crate::play::plan::Launch;

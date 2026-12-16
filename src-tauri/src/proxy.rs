@@ -59,7 +59,7 @@ pub(crate) fn apply(proxy: &str) {
 }
 
 /// The proxy addresses in the environment, and any user name and password in them,
-/// for `report::scrub`: they must not reach a problem report or a saved log.
+/// for `crate::fix::report::scrub`: they must not reach a problem report or a saved log.
 pub(crate) fn private_values() -> Vec<String> {
     let mut out = Vec::new();
     for key in VARIABLES {
@@ -172,9 +172,9 @@ mod tests {
 
         // Neither the address nor a password set by the player reaches a report.
         std::env::set_var("all_proxy", "http://bob:hunter2@proxy.example:3128");
-        let private = crate::report::private_text(std::path::Path::new("workspace"), []);
+        let private = crate::fix::report::private_text(std::path::Path::new("workspace"), []);
         let line = format!("via {address} and http://bob:hunter2@proxy.example:3128");
-        let scrubbed = crate::report::scrub(&line, &private);
+        let scrubbed = crate::fix::report::scrub(&line, &private);
         for secret in [address.as_str(), "hunter2", "bob", "proxy.example"] {
             assert!(!scrubbed.contains(secret), "{scrubbed}");
         }

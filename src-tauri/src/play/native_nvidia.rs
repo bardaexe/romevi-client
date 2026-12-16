@@ -5,8 +5,8 @@
 //! the memory switches.
 
 use crate::core::dirs::project_data;
-use crate::diagnose;
-use crate::fix::cache::run_cache;
+use crate::fix::diagnose;
+use crate::fix::fixers::cache::run_cache;
 use crate::fix::start_fixes;
 use crate::gamefiles::EXE_NAME;
 use crate::play::env::extra_names;

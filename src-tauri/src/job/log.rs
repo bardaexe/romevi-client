@@ -21,7 +21,7 @@ pub(crate) const MAX_LINES: usize = 2000;
 pub(crate) const HISTORY_KEEP: usize = 30;
 
 /// Writes the log for `slug` (the project's folder name under `repos\`), with `private`
-/// ([`crate::report::private_text`]) scrubbed out. Failures are ignored: a log that cannot
+/// ([`crate::fix::report::private_text`]) scrubbed out. Failures are ignored: a log that cannot
 /// be written must never break a job. `play`: the job was a Play, so its log is kept in
 /// `logs\play\` too. `history`: Developer mode keeps a copy in `logs\history\<slug>\`.
 pub(crate) fn write(
@@ -39,7 +39,7 @@ pub(crate) fn write(
         text.push_str(line);
         text.push('\n');
     }
-    let text = crate::report::scrub(&text, private);
+    let text = crate::core::scrub::scrub(&text, private);
     let logs = workspace.join("logs");
     put(&logs, slug, &text);
     if play {
@@ -240,7 +240,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vil-job-private-{}", std::process::id()));
         // The settings as `Saved::chosen_dirs` gives them: install, cache, saves, game.
         let chosen = [r"D:\VIL\Custom", r"F:\Cache", "", r"E:\Games\GTA\"].map(String::from);
-        let private = crate::report::private_text(&dir, chosen);
+        let private = crate::fix::report::private_text(&dir, chosen);
         let lines = [
             r"Reading E:\Games\GTA\GTA5.exe",
             "Reading e:/games/gta/update/update.rpf",

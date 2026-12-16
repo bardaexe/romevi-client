@@ -54,7 +54,7 @@ pub(crate) struct Launch {
     /// The first video card's maker, for the driver page.
     pub(crate) gpu_vendor: Option<&'static str>,
     /// What the PC is, for the advice conditions (known_problems.rs).
-    pub(crate) hardware: crate::known_problems::Hardware,
+    pub(crate) hardware: crate::fix::known_problems::Hardware,
     /// The main card's video memory (the player's own figure first), for a project's Linux
     /// env preset (env_preset.rs).
     pub(crate) vram_gb: Option<f64>,

@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 /// The harness run's watch, once the job reached the game's own start ("Playing"): the fixes,
 /// shader steps and warm-up before it are not what the scenario judges.
-pub(crate) fn harness_of(j: &Job) -> Option<Arc<crate::harness::Live>> {
+pub(crate) fn harness_of(j: &Job) -> Option<Arc<crate::dev::harness::Live>> {
     j.dev
         .harness
         .clone()
@@ -34,16 +34,15 @@ pub(crate) fn harness_run(
     ctx: &Ctx,
     p: &Project,
     l: &mut Launch,
-    scenario: &crate::harness::Scenario,
+    scenario: &crate::dev::harness::Scenario,
 ) -> Result<(), String> {
-    use crate::harness;
     let fork = p.archive_program().is_some_and(|exe| is_victory_fork(&exe));
     let defaults: &[&str] = if !p.runs_standalone() || fork {
-        harness::VICTORY_FAIL_MARKERS
+        crate::dev::harness::VICTORY_FAIL_MARKERS
     } else {
         &[]
     };
-    let live = Arc::new(harness::Live::new(scenario.clone(), defaults)?);
+    let live = Arc::new(crate::dev::harness::Live::new(scenario.clone(), defaults)?);
     for (name, value) in &scenario.env {
         l.extra.push_str(&format!(
             "
@@ -52,7 +51,7 @@ pub(crate) fn harness_run(
     }
     l.args.extend(scenario.args.iter().cloned());
     let data = project_data(&p.repo);
-    let crashes = harness::crash_sizes(&data);
+    let crashes = crate::dev::harness::crash_sizes(&data);
     {
         let mut j = job.lock().unwrap();
         j.state.log.push(format!(
@@ -71,7 +70,7 @@ pub(crate) fn harness_run(
         &p.repo,
         result.err(),
         stopped,
-        harness::crash_growth(&data, &crashes),
+        crate::dev::harness::crash_growth(&data, &crashes),
         commit,
     );
     let outcome = verdict.result;
@@ -88,7 +87,7 @@ pub(crate) fn harness_run(
     j.dev.harness = None;
     j.dev.harness_verdict = Some((verdict, None));
     match outcome {
-        harness::Outcome::Pass => Ok(()),
+        crate::dev::harness::Outcome::Pass => Ok(()),
         _ => Err(first.unwrap_or_else(|| "the test harness run did not pass".into())),
     }
 }
@@ -99,7 +98,7 @@ pub(crate) fn write_harness_verdict(job: &Arc<Mutex<Job>>, p: &Project, private:
     let Some((verdict, file)) = j.dev.harness_verdict.as_mut() else {
         return;
     };
-    let line = match crate::harness::write(&workspace(), &slug(&p.repo), verdict, private) {
+    let line = match crate::dev::harness::write(&workspace(), &slug(&p.repo), verdict, private) {
         Ok(path) => {
             let line = format!("Test harness verdict: {}", path.display());
             *file = Some(path);

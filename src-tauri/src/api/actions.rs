@@ -27,8 +27,8 @@ use crate::core::i18n::localize;
 use crate::core::text::project_key;
 use crate::core::text::slug;
 use crate::core::text::split_args;
-use crate::fix::disk::free_bytes;
-use crate::fix::disk::game_running_from;
+use crate::fix::fixers::disk::free_bytes;
+use crate::fix::fixers::disk::game_running_from;
 use crate::gamefiles::search::search_drives;
 use crate::play::presets::{self, PlayPresetPicker};
 use crate::play::standalone::asks_for_save;
@@ -874,7 +874,7 @@ impl App {
                 // Only what the player read in the window, after they pressed Send.
                 let report = self.problem_report(&repo)?;
                 let subject: String = report.title.chars().take(120).collect();
-                let body = crate::report::with_note(&note, &report.ticket);
+                let body = crate::fix::report::with_note(&note, &report.ticket);
                 let (number, url) = crate::romevi::account::send_report(&subject, &body)?;
                 serde_json::json!({ "number": number, "url": url })
             }
@@ -884,20 +884,21 @@ impl App {
                 let p = self.project(&repo)?;
                 let system = self.system.lock().unwrap().clone().unwrap_or_default();
                 let (_, switches) = self.saved.launch_overrides(&p.repo);
-                let text = crate::report::diagnostic_summary(&crate::report::SummaryFacts {
-                    launcher_version: env!("CARGO_PKG_VERSION"),
-                    project: &p.name,
-                    slug: &slug(&p.repo),
-                    commit: std::fs::read_to_string(built_file(&p.repo))
-                        .ok()
-                        .map(|commit| commit.trim().to_string())
-                        .filter(|commit| !commit.is_empty()),
-                    switches: &switches,
-                    gpus: system.gpus.clone(),
-                    ram_gb: system.ram_gb,
-                    log_tail: crate::job::log::read_tail(&workspace(), &slug(&p.repo), 200),
-                    private: self.private_text(),
-                });
+                let text =
+                    crate::fix::report::diagnostic_summary(&crate::fix::report::SummaryFacts {
+                        launcher_version: env!("CARGO_PKG_VERSION"),
+                        project: &p.name,
+                        slug: &slug(&p.repo),
+                        commit: std::fs::read_to_string(built_file(&p.repo))
+                            .ok()
+                            .map(|commit| commit.trim().to_string())
+                            .filter(|commit| !commit.is_empty()),
+                        switches: &switches,
+                        gpus: system.gpus.clone(),
+                        ram_gb: system.ram_gb,
+                        log_tail: crate::job::log::read_tail(&workspace(), &slug(&p.repo), 200),
+                        private: self.private_text(),
+                    });
                 serde_json::to_value(text).map_err(|error| error.to_string())?
             }
             Action::SetListOptions {
@@ -1196,7 +1197,7 @@ impl App {
                 self.saved.agent_access = enabled;
                 self.saved.agent_gates_changed();
                 if !enabled {
-                    crate::agent_runner::stop()?;
+                    crate::dev::agent_runner::stop()?;
                 }
                 Value::Null
             }
@@ -1209,7 +1210,10 @@ impl App {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 if let Some(agent) = agent {
-                    if !crate::agent_runner::AGENTS.iter().any(|a| a.id == agent) {
+                    if !crate::dev::agent_runner::AGENTS
+                        .iter()
+                        .any(|a| a.id == agent)
+                    {
                         return Err(format!("There is no agent {agent}."));
                     }
                     self.saved.agent_runner_agent = Some(agent);
@@ -1227,7 +1231,7 @@ impl App {
                 if let Some(on) = on {
                     self.saved.agent_runner_on = on;
                     if !on {
-                        crate::agent_runner::stop()?;
+                        crate::dev::agent_runner::stop()?;
                     }
                 }
                 Value::Null
@@ -1236,7 +1240,7 @@ impl App {
                 self.agent_runner_allowed()?;
                 self.saved.agent_gates_changed();
                 let p = self.project(&repo)?;
-                crate::agent_runner::start(crate::agent_runner::Start {
+                crate::dev::agent_runner::start(crate::dev::agent_runner::Start {
                     agent: self.saved.agent_runner_agent.as_deref(),
                     repo: &p.repo,
                     prompt: &prompt,
@@ -1249,7 +1253,7 @@ impl App {
                 Value::Null
             }
             Action::AgentStop => {
-                crate::agent_runner::stop()?;
+                crate::dev::agent_runner::stop()?;
                 Value::Null
             }
             Action::AgentApprove { id, approved } => {
@@ -1257,7 +1261,7 @@ impl App {
                 if approved {
                     self.agent_runner_allowed()?;
                 }
-                crate::agent_runner::answer(&id, approved)?;
+                crate::dev::agent_runner::answer(&id, approved)?;
                 Value::Null
             }
             Action::DevRun { repo } => {
@@ -1289,13 +1293,13 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                let found = crate::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                let found = crate::dev::harness::scenarios(&repo_dir(&p.repo), &workspace());
                 let chosen = found
                     .get(&scenario)
                     .cloned()
                     .ok_or_else(|| msg!("No test harness scenario is named {scenario}."))?;
                 let chosen = match minutes {
-                    Some(minutes) => crate::harness::with_minutes(chosen, minutes),
+                    Some(minutes) => crate::dev::harness::with_minutes(chosen, minutes),
                     None => chosen,
                 };
                 self.start(&ctx, p, Kind::Harness(Box::new(chosen)));
@@ -1303,7 +1307,7 @@ impl App {
             }
             Action::HarnessScenarios { repo } => {
                 let p = self.project(&repo)?;
-                let found = crate::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                let found = crate::dev::harness::scenarios(&repo_dir(&p.repo), &workspace());
                 serde_json::to_value(found).map_err(|e| e.to_string())?
             }
             Action::HarnessResults { repo, last } => {
@@ -1311,8 +1315,8 @@ impl App {
                     Some(repo) => Some(slug(&self.project(&repo)?.repo)),
                     None => None,
                 };
-                let last = last.unwrap_or(10).clamp(1, crate::harness::KEEP);
-                let list = crate::harness::results(&workspace(), slug.as_deref(), last)
+                let last = last.unwrap_or(10).clamp(1, crate::dev::harness::KEEP);
+                let list = crate::dev::harness::results(&workspace(), slug.as_deref(), last)
                     .into_iter()
                     .map(|(file, verdict)| {
                         let mut value = serde_json::to_value(verdict).unwrap_or(Value::Null);
@@ -1325,10 +1329,10 @@ impl App {
                 Value::Array(list)
             }
             Action::HarnessOpen { file } => {
-                if !crate::harness::is_file_name(&file) {
+                if !crate::dev::harness::is_file_name(&file) {
                     return Err(msg_str!("No such verdict.").into());
                 }
-                let path = crate::harness::dir(&workspace()).join(&file);
+                let path = crate::dev::harness::dir(&workspace()).join(&file);
                 if !path.is_file() {
                     return Err(msg_str!("No such verdict.").into());
                 }
@@ -1345,21 +1349,23 @@ impl App {
                     Some(repo) => dev_program(&self.project(&repo)?),
                     None => None,
                 };
-                let report = crate::runtime_deps::report(program.as_deref());
-                let private = crate::report::private_text(&workspace(), self.saved.chosen_dirs());
+                let report = crate::fix::runtime_deps::report(program.as_deref());
+                let private =
+                    crate::fix::report::private_text(&workspace(), self.saved.chosen_dirs());
                 let text = serde_json::to_string(&report).map_err(|e| e.to_string())?;
-                serde_json::from_str(&crate::report::scrub(&text, &private))
+                serde_json::from_str(&crate::fix::report::scrub(&text, &private))
                     .map_err(|e: serde_json::Error| e.to_string())?
             }
             Action::InstallDevTool { id } => {
                 if !self.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
-                crate::dev_tools::start_install(&id, &ctx)?;
+                crate::dev::tools::start_install(&id, &ctx)?;
                 Value::Null
             }
             Action::OpenDevToolPage { id } => {
-                let page = crate::dev_tools::page(&id).ok_or_else(|| msg!("Unknown tool: {id}"))?;
+                let page =
+                    crate::dev::tools::page(&id).ok_or_else(|| msg!("Unknown tool: {id}"))?;
                 open_link(page)?;
                 Value::Null
             }
@@ -1367,7 +1373,7 @@ impl App {
                 if !self.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
-                let to = crate::dev_kit::install_skill(&workspace())?;
+                let to = crate::dev::kit::install_skill(&workspace())?;
                 Value::String(to.display().to_string())
             }
             Action::SetDeveloper {
@@ -1389,7 +1395,7 @@ impl App {
                     if !on {
                         self.saved.agent_access = false;
                         self.saved.agent_gates_changed();
-                        crate::agent_runner::stop()?;
+                        crate::dev::agent_runner::stop()?;
                     }
                 }
                 if let Some(v) = keep_log_history {
@@ -2067,9 +2073,9 @@ impl App {
                     ("workspace", _) => workspace(),
                     // Settings › Developer: the job logs, their history and the agent tool's record.
                     ("logs", _) => workspace().join("logs"),
-                    ("agent_kit", _) => crate::dev_kit::folder(&workspace()),
+                    ("agent_kit", _) => crate::dev::kit::folder(&workspace()),
                     ("dev_runs", _) => workspace().join("logs").join("devrun"),
-                    ("harness", _) => crate::harness::dir(&workspace()),
+                    ("harness", _) => crate::dev::harness::dir(&workspace()),
                     ("cache", _) => cache_root(),
                     ("saves", _) => shared_saves().unwrap_or_else(|| workspace().join("data")),
                     ("mods", _) => crate::mods::folder().ok_or(NO_MODS)?,
@@ -2439,11 +2445,11 @@ impl App {
     }
 
     pub(crate) fn private_text(&self) -> Vec<String> {
-        crate::report::private_text(&workspace(), self.saved.chosen_dirs())
+        crate::fix::report::private_text(&workspace(), self.saved.chosen_dirs())
     }
 
     /// The problem report for `repo`'s last job, with names and folders removed.
-    fn problem_report(&self, repo: &str) -> Result<crate::report::Report, String> {
+    fn problem_report(&self, repo: &str) -> Result<crate::fix::report::Report, String> {
         let p = self.project(repo)?;
         let (stage, log) = self
             .project_job(repo)
@@ -2453,7 +2459,7 @@ impl App {
             })
             .unwrap_or_default();
         let system = self.system.lock().unwrap().clone().unwrap_or_default();
-        Ok(crate::report::make(&crate::report::Facts {
+        Ok(crate::fix::report::make(&crate::fix::report::Facts {
             project: &p.name,
             repo: &p.repo,
             stage: &stage,
@@ -2947,12 +2953,12 @@ impl App {
     }
 
     /// What the launcher knows about this PC, for advice (unknown when it has not looked yet).
-    pub(crate) fn hardware(&self) -> crate::known_problems::Hardware {
+    pub(crate) fn hardware(&self) -> crate::fix::known_problems::Hardware {
         self.system
             .lock()
             .unwrap()
             .as_ref()
-            .map(|system| crate::known_problems::Hardware::from_system(system, cfg!(windows)))
+            .map(|system| crate::fix::known_problems::Hardware::from_system(system, cfg!(windows)))
             .unwrap_or_default()
     }
 
@@ -2961,10 +2967,10 @@ impl App {
     fn apply_advice(&mut self, repo: &str, id: &str) -> Result<(), String> {
         refuse_while_job(self.job_running().0)?;
         self.project(repo)?;
-        let manifest = crate::known_problems::shipped()?;
+        let manifest = crate::fix::known_problems::shipped()?;
         let effective = self.effective_switches(repo);
         let entry =
-            crate::known_problems::advice_for(&manifest, repo, &self.hardware(), &effective)
+            crate::fix::known_problems::advice_for(&manifest, repo, &self.hardware(), &effective)
                 .into_iter()
                 .find(|entry| entry.id == id)
                 .ok_or_else(|| msg!("That setting does not apply to this PC any more."))?;

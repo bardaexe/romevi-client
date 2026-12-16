@@ -7,7 +7,7 @@
 use crate::app::App;
 use crate::core::dirs::project_data;
 use crate::core::text::project_key;
-use crate::fix::cache::run_cache;
+use crate::fix::fixers::cache::run_cache;
 use crate::play::plan::project_exe;
 use crate::projects::installed::vicemods_build_id;
 use crate::projects::Project;

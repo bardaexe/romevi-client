@@ -14,7 +14,6 @@
 mod core;
 mod activity_api;
 mod addons;
-mod agent_runner;
 mod api;
 #[cfg(test)]
 mod api_golden_tests;
@@ -27,10 +26,6 @@ mod build_zip;
 mod cli;
 mod controller_keys;
 mod dev;
-mod dev_kit;
-mod dev_run;
-mod dev_tools;
-mod diagnose;
 mod discord;
 mod download;
 mod env_preset;
@@ -41,10 +36,8 @@ mod fullscreen;
 mod gamefiles;
 mod git_locks;
 mod github;
-mod harness;
 mod ingame_bar;
 mod job;
-mod known_problems;
 mod larp_settings;
 mod launch_options;
 mod launch_profile;
@@ -65,11 +58,9 @@ mod proton;
 mod proxy;
 mod quit_hotkey;
 mod release;
-mod report;
 mod reshade;
 mod romevi;
 mod runner;
-mod runtime_deps;
 mod rust_project;
 mod save_transfer;
 mod save_wgs;
@@ -292,8 +283,8 @@ async fn log(
 
 /// The agent runner's events from number `from` on (agent_runner.rs), as `log` gives a job's lines.
 #[tauri::command]
-fn agent_events(from: usize) -> agent_runner::EventsView {
-    agent_runner::events_from(from)
+fn agent_events(from: usize) -> crate::dev::agent_runner::EventsView {
+    crate::dev::agent_runner::events_from(from)
 }
 
 /// What a link in Add a build is (download.rs): a Git repository, or the files it offers and

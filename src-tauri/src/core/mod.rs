@@ -10,6 +10,7 @@
 //! - [`text`]: project keys, slugs, branch names, launch arguments.
 //! - [`notify`]: telling the window that something changed.
 //! - [`sync`]: locks that survive a panic.
+//! - [`scrub`]: what must not leave the PC, cut out of a text.
 
 // First, so its `msg!` and `msg_str!` are there for every module below.
 #[macro_use]
@@ -17,5 +18,6 @@ pub(crate) mod i18n;
 pub(crate) mod brand;
 pub(crate) mod dirs;
 pub(crate) mod notify;
+pub(crate) mod scrub;
 pub(crate) mod sync;
 pub(crate) mod text;

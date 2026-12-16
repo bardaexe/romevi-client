@@ -5,8 +5,8 @@
 
 use crate::build::uninstall::clear_read_only;
 use crate::core::dirs::project_data;
-use crate::diagnose;
-use crate::fix::cache::run_cache;
+use crate::fix::diagnose;
+use crate::fix::fixers::cache::run_cache;
 use crate::projects::Project;
 use std::path::Path;
 /// Ends every process whose program lives under `dir` (the game and the runner).

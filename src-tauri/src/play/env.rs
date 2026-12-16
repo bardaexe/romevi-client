@@ -9,7 +9,7 @@ use crate::build_zip;
 use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
-use crate::fix::cache::run_cache;
+use crate::fix::fixers::cache::run_cache;
 use crate::fix::start_fixes;
 use crate::play::native_nvidia::native_memory_switches;
 use crate::play::plan::output_switch;
@@ -250,15 +250,15 @@ mod tests {
     fn advice_the_memory_saver_already_sends_is_not_offered() {
         let mut launch = test_launch(std::env::temp_dir());
         launch.graphics.memory = MemorySaver::Light;
-        let manifest = crate::known_problems::shipped().unwrap();
-        let hardware = crate::known_problems::Hardware {
+        let manifest = crate::fix::known_problems::shipped().unwrap();
+        let hardware = crate::fix::known_problems::Hardware {
             gpus: vec![(Some("nvidia"), "NVIDIA GeForce RTX 4060".into())],
             ram_gb: Some(16.0),
             os_build: None,
             windows: true,
         };
         let offered = |switches: &str| {
-            crate::known_problems::advice_for(
+            crate::fix::known_problems::advice_for(
                 &manifest,
                 "owner_VIctory-NVIDIA",
                 &hardware,

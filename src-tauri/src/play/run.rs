@@ -16,10 +16,10 @@ use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
-use crate::diagnose;
-use crate::fix::cache::run_cache;
+use crate::fix::diagnose;
 use crate::fix::findings::report_known_problems;
 use crate::fix::findings::run_fixes;
+use crate::fix::fixers::cache::run_cache;
 use crate::fix::start_fixes;
 use crate::fullscreen;
 use crate::gamefiles::check::game_program_problem;
@@ -127,7 +127,7 @@ pub(crate) fn play(
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
     // The game's crash log (`<data>\<title id>\crashes.log`) names where it stopped, which its
     // output may not (larp writes it there only): what it gains is read for a failed run.
-    let crash_sizes = crate::harness::crash_sizes(&data);
+    let crash_sizes = crate::dev::harness::crash_sizes(&data);
     let mut c = if let Some(profile) = profile {
         profile_command(
             job,
@@ -200,7 +200,7 @@ pub(crate) fn play(
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = play_ended(job);
     if let (Err(error), false) = (&result, stopped) {
-        let crashes = crate::harness::crash_growth(&data, &crash_sizes);
+        let crashes = crate::dev::harness::crash_growth(&data, &crash_sizes);
         if !crashes.is_empty() {
             let mut j = job.lock().unwrap();
             j.state.log.push("The game's crash log gained:".to_owned());

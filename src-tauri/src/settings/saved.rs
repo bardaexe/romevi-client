@@ -192,7 +192,7 @@ impl Saved {
         if !(self.developer() && self.agent_access) {
             self.agent_runner_auto_approve = false;
         }
-        crate::agent_runner::set_auto_approve(crate::agent_runner::auto_approves(
+        crate::dev::agent_runner::set_auto_approve(crate::dev::agent_runner::auto_approves(
             self.agent_runner_auto_approve,
             self.developer(),
             self.agent_access,
@@ -205,7 +205,7 @@ impl Saved {
     }
 
     /// The folders the player chose (install, cache, saves, game), for
-    /// [`crate::report::private_text`]: none of them leaves the PC.
+    /// [`crate::fix::report::private_text`]: none of them leaves the PC.
     pub(crate) fn chosen_dirs(&self) -> Vec<String> {
         vec![
             self.install_dir.clone(),
@@ -396,7 +396,7 @@ mod tests {
         s.agent_gates_changed();
         assert!(!s.agent_runner_auto_approve);
         assert!(!Saved::default().agent_runner_auto_approve);
-        crate::agent_runner::set_auto_approve(false);
+        crate::dev::agent_runner::set_auto_approve(false);
     }
 
     #[test]

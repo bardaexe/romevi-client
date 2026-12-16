@@ -57,8 +57,7 @@
 //! The launcher's own steps before Play (`victory shaders`, `victory warm`, the player's
 //! warm-up) are timed by launcher.rs and handed in as `shp`.
 
-use crate::diagnose;
-use crate::known_problems;
+use crate::fix::diagnose;
 use crate::play_stats::renderer_fps;
 use crate::session_record::{Diag, Telemetry};
 use std::borrow::Cow;
@@ -113,7 +112,7 @@ enum Printed {
 /// Reads one session's output (every process of one Play) and keeps the counts.
 pub(crate) struct Observer {
     context: Context,
-    manifest: Option<known_problems::Manifest>,
+    manifest: Option<crate::fix::known_problems::Manifest>,
     processes: Vec<Process>,
     /// Whether any line came from the VIctory renderer (`victory_gpu::`).
     renderer: bool,
@@ -135,7 +134,7 @@ impl Observer {
     pub(crate) fn new(context: Context) -> Self {
         Self {
             context,
-            manifest: known_problems::shipped().ok(),
+            manifest: crate::fix::known_problems::shipped().ok(),
             processes: Vec::new(),
             renderer: false,
             rejected: 0,
@@ -302,8 +301,12 @@ impl Observer {
 
     /// The manifest entries with a symptom the lines show (an entry without one names no
     /// problem this session had).
-    fn symptoms(&self, manifest: &known_problems::Manifest, lines: &[String]) -> Vec<String> {
-        known_problems::matching(
+    fn symptoms(
+        &self,
+        manifest: &crate::fix::known_problems::Manifest,
+        lines: &[String],
+    ) -> Vec<String> {
+        crate::fix::known_problems::matching(
             manifest,
             &self.context.slug,
             self.context.gpu,

@@ -142,7 +142,7 @@ pub(crate) fn begin(
     std::fs::write(&script, text).map_err(|e| e.to_string())?;
     crate::platform::make_executable(&script);
     let json = serde_json::to_string_pretty(&recorded).unwrap_or_default();
-    std::fs::write(&record_path, crate::report::scrub(&json, private))
+    std::fs::write(&record_path, crate::fix::report::scrub(&json, private))
         .map_err(|e| e.to_string())?;
     let file = std::fs::File::create(&log).map_err(|e| e.to_string())?;
     Ok(Files {

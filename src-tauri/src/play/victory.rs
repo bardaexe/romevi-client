@@ -47,7 +47,7 @@ pub(crate) fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<Stri
 /// Whether a program is a VIctory fork under any name: it exports the Agility SDK symbols
 /// and its `run` command answers `--help`. Only then is it started with `run`.
 pub(crate) fn is_victory_fork(exe: &Path) -> bool {
-    crate::diagnose::exe_names_agility(exe) && victory_help(exe, "run").is_some()
+    crate::fix::diagnose::exe_names_agility(exe) && victory_help(exe, "run").is_some()
 }
 
 /// The output of `exe args`, when it ran and succeeded. No window.

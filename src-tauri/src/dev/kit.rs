@@ -13,48 +13,48 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const AGENT: &str = include_str!("../../scripts/romevi-agent.mjs");
-const MCP: &str = include_str!("../../scripts/romevi-mcp.mjs");
-const GUIDE: &str = include_str!("../../docs/DEVELOPER.md");
+const AGENT: &str = include_str!("../../../scripts/romevi-agent.mjs");
+const MCP: &str = include_str!("../../../scripts/romevi-mcp.mjs");
+const GUIDE: &str = include_str!("../../../docs/DEVELOPER.md");
 
 /// The Claude Code skill (`skills/romevi/`), by each file's path inside its folder.
 const SKILL: [(&str, &str); 10] = [
-    ("SKILL.md", include_str!("../../skills/romevi/SKILL.md")),
+    ("SKILL.md", include_str!("../../../skills/romevi/SKILL.md")),
     (
         "references/cli.md",
-        include_str!("../../skills/romevi/references/cli.md"),
+        include_str!("../../../skills/romevi/references/cli.md"),
     ),
     (
         "references/agent-tool.md",
-        include_str!("../../skills/romevi/references/agent-tool.md"),
+        include_str!("../../../skills/romevi/references/agent-tool.md"),
     ),
     (
         "references/mcp.md",
-        include_str!("../../skills/romevi/references/mcp.md"),
+        include_str!("../../../skills/romevi/references/mcp.md"),
     ),
     (
         "references/workflows.md",
-        include_str!("../../skills/romevi/references/workflows.md"),
+        include_str!("../../../skills/romevi/references/workflows.md"),
     ),
     (
         "references/platforms.md",
-        include_str!("../../skills/romevi/references/platforms.md"),
+        include_str!("../../../skills/romevi/references/platforms.md"),
     ),
     (
         "references/projects.md",
-        include_str!("../../skills/romevi/references/projects.md"),
+        include_str!("../../../skills/romevi/references/projects.md"),
     ),
     (
         "references/launcher-internals.md",
-        include_str!("../../skills/romevi/references/launcher-internals.md"),
+        include_str!("../../../skills/romevi/references/launcher-internals.md"),
     ),
     (
         "references/agent-runner.md",
-        include_str!("../../skills/romevi/references/agent-runner.md"),
+        include_str!("../../../skills/romevi/references/agent-runner.md"),
     ),
     (
         "references/harness.md",
-        include_str!("../../skills/romevi/references/harness.md"),
+        include_str!("../../../skills/romevi/references/harness.md"),
     ),
 ];
 

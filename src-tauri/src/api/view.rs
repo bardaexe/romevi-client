@@ -14,7 +14,7 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::i18n::{localize, localize_opt};
 use crate::core::text::project_key;
-use crate::fix::graphics::merge_switches;
+use crate::fix::fixers::graphics::merge_switches;
 use crate::play::own::OwnLauncher;
 use crate::play::plan::project_exe;
 use crate::play::reshade::reshade_dir;
@@ -125,13 +125,13 @@ pub(crate) struct DeveloperView {
     /// The agent kit's folder once it is written (Developer mode on), else None.
     kit_dir: Option<String>,
     /// The recommended and optional developer tools (dev_tools.rs), with whether each is there.
-    tools: Vec<crate::dev_tools::DevToolView>,
+    tools: Vec<crate::dev::tools::DevToolView>,
     /// The test harness is on (harness.rs).
     harness_on: bool,
     /// The newest harness verdict of any project, while Developer mode and the harness are on.
-    harness_last: Option<crate::harness::Summary>,
+    harness_last: Option<crate::dev::harness::Summary>,
     /// The agent runner (agent_runner.rs), while Developer mode is on.
-    agent_runner: Option<crate::agent_runner::RunnerView>,
+    agent_runner: Option<crate::dev::agent_runner::RunnerView>,
 }
 
 /// The PS4/PS5 controller bridge (pad_bridge.rs).
@@ -188,11 +188,11 @@ fn mods_view() -> Option<ModsView> {
 impl crate::app::state::App {
     /// The advice that applies to a project on this PC now (known_problems.rs).
     fn advice_for(&self, repo: &str, switches: &str) -> Vec<AdviceView> {
-        let Ok(manifest) = crate::known_problems::shipped() else {
+        let Ok(manifest) = crate::fix::known_problems::shipped() else {
             return Vec::new();
         };
         let hardware = self.hardware();
-        crate::known_problems::advice_for(&manifest, repo, &hardware, switches)
+        crate::fix::known_problems::advice_for(&manifest, repo, &hardware, switches)
             .into_iter()
             .filter_map(|entry| {
                 let advice = entry.advice.as_ref()?;
@@ -201,8 +201,8 @@ impl crate::app::state::App {
                     switch: advice.switch.clone(),
                     summary: crate::core::i18n::localize(&entry.summary),
                     source: advice.source.clone(),
-                    recommended: crate::known_problems::presentation(advice.evidence)
-                        == crate::known_problems::Presentation::Recommended,
+                    recommended: crate::fix::known_problems::presentation(advice.evidence)
+                        == crate::fix::known_problems::Presentation::Recommended,
                 })
             })
             .collect()
@@ -735,28 +735,28 @@ impl App {
             diagnostics_builds: self.saved.diagnostics_builds,
             logs_dir: workspace.join("logs").display().to_string(),
             kit_dir: on
-                .then(|| crate::dev_kit::ensure(&workspace))
+                .then(|| crate::dev::kit::ensure(&workspace))
                 .flatten()
                 .map(|dir| dir.display().to_string()),
             tools: if on {
-                crate::dev_tools::view()
+                crate::dev::tools::view()
             } else {
                 Vec::new()
             },
             harness_on: self.saved.harness_on,
             harness_last: (on && self.saved.harness_on)
                 .then(|| {
-                    crate::harness::results(&workspace, None, 1)
+                    crate::dev::harness::results(&workspace, None, 1)
                         .into_iter()
                         .next()
                 })
                 .flatten()
-                .map(|(file, verdict)| crate::harness::Summary::of(file, &verdict)),
+                .map(|(file, verdict)| crate::dev::harness::Summary::of(file, &verdict)),
             agent_runner: on.then(|| {
-                crate::agent_runner::view(
+                crate::dev::agent_runner::view(
                     self.saved.agent_runner_on,
                     self.saved.agent_runner_agent.as_deref(),
-                    crate::agent_runner::auto_approves(
+                    crate::dev::agent_runner::auto_approves(
                         self.saved.agent_runner_auto_approve,
                         on,
                         self.saved.agent_access,

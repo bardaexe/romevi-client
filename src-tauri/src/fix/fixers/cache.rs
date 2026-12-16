@@ -12,7 +12,7 @@ use crate::core::dirs::default_workspace;
 use crate::core::dirs::project_cache;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
-use crate::diagnose;
+use crate::fix::diagnose;
 use crate::fix::findings::apply_finding;
 use crate::fix::start_fixes;
 use crate::platform::hide_window;

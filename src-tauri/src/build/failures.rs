@@ -5,7 +5,7 @@
 //! hint, and a full drive.
 
 use crate::app::job::Job;
-use crate::fix::disk::free_bytes;
+use crate::fix::fixers::disk::free_bytes;
 use crate::release;
 use crate::tools;
 use std::path::Path;

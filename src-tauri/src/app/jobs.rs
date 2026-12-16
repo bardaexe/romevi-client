@@ -76,7 +76,7 @@ pub(crate) enum Kind {
     DevRun,
     /// Developer mode's test harness (harness.rs): a developer run watched by a scenario, which
     /// stops it and writes a verdict.
-    Harness(Box<crate::harness::Scenario>),
+    Harness(Box<crate::dev::harness::Scenario>),
     /// Open the project's own launcher, fetching it from the release first (own_launcher.rs).
     OwnLauncher,
     /// Set the NVIDIA driver's shader heap for a launch profile's program (larp's

@@ -36,7 +36,7 @@
 use crate::system::{SystemInfo, Vendor};
 use serde::Deserialize;
 
-const SHIPPED: &str = include_str!("../known-problems/known-problems.json");
+const SHIPPED: &str = include_str!("../../known-problems/known-problems.json");
 /// The manifest schema this launcher writes: 2 adds the advice block.
 pub(crate) const SCHEMA: u32 = 2;
 /// The schemas this launcher reads. Schema 1 (no advice) still loads.
