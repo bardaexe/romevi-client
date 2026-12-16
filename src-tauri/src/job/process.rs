@@ -17,23 +17,29 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Whether `c` runs git: such a run is noted while it works (git_locks.rs).
-pub(crate) fn is_git(c: &Command) -> bool {
-    Path::new(c.get_program())
+/// Whether `command` runs git: such a run is noted while it works (git_locks.rs).
+pub(crate) fn is_git(command: &Command) -> bool {
+    Path::new(command.get_program())
         .file_stem()
         .is_some_and(|stem| stem.eq_ignore_ascii_case("git"))
 }
 
-/// Starts `c` with its output piped and no console window. A git run gets a process group of
+/// Starts `command` with its output piped and no console window. A git run gets a process group of
 /// its own, so a Stop or the launcher's exit can end it with the programs it starts.
-pub(crate) fn spawn(c: &mut Command) -> std::io::Result<Child> {
-    c.stdout(Stdio::piped()).stderr(Stdio::piped());
-    platform::hide_window(c);
-    if is_git(c) {
-        platform::own_process_group(c);
+pub(crate) fn spawn(command: &mut Command) -> std::io::Result<Child> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    platform::hide_window(command);
+    if is_git(command) {
+        platform::own_process_group(command);
     }
-    c.spawn()
+    command.spawn()
 }
+
+/// How often [`wait`]'s sampler looks whether the program has ended.
+const DONE_CHECK_GAP: Duration = Duration::from_millis(100);
+
+/// How many [`DONE_CHECK_GAP`]s go between two memory samples (about 2 s).
+const SAMPLE_GAP_CHECKS: u32 = 20;
 
 /// What [`read`] does with a kept line under the job's lock.
 pub(crate) type Seen<J> = Box<dyn Fn(&mut J, &str) + Send>;
@@ -75,12 +81,12 @@ pub(crate) fn read<J: JobParts>(
                 continue;
             };
             let mut guard = job.lock().unwrap();
-            let j = &mut *guard;
-            (reader.seen)(j, &line);
+            let locked = &mut *guard;
+            (reader.seen)(locked, &line);
             if !segment.again {
-                j.state().progress.observe(&line);
+                locked.state().progress.observe(&line);
             }
-            j.state().push_output(line);
+            locked.state().push_output(line);
             drop(guard);
             ctx.request_repaint();
         }
@@ -99,11 +105,11 @@ pub(crate) fn wait(child: &mut Child, sample: bool) -> (Result<ExitStatus, Strin
                 let mut probe = platform::ProcessProbe::new(pid);
                 while !done.load(Ordering::Relaxed) {
                     probe.sample();
-                    for _ in 0..20 {
+                    for _ in 0..SAMPLE_GAP_CHECKS {
                         if done.load(Ordering::Relaxed) {
                             break;
                         }
-                        std::thread::sleep(Duration::from_millis(100));
+                        std::thread::sleep(DONE_CHECK_GAP);
                     }
                 }
                 probe.sample();
@@ -134,10 +140,10 @@ pub(crate) fn started<J: JobParts>(job: &mut J, pid: u32) {
 
 /// Stop: marks the job stopped and gives its program and project, for the caller to end.
 pub(crate) fn stop<J: JobParts>(job: &Mutex<J>) -> (Option<u32>, Option<String>) {
-    let mut j = job.lock().unwrap();
-    j.process().stopped = true;
-    let pid = j.process().pid;
-    (pid, j.state().repo.clone())
+    let mut locked = job.lock().unwrap();
+    locked.process().stopped = true;
+    let pid = locked.process().pid;
+    (pid, locked.state().repo.clone())
 }
 
 /// Runs a step the player may stop; `run` gets the function that notes its program. The outer
@@ -149,8 +155,8 @@ pub(crate) fn stoppable<J: JobParts>(
     job.lock().unwrap().process().stoppable = true;
     let result = run(&|pid| job.lock().unwrap().process().pid = Some(pid));
     let stopped = {
-        let mut j = job.lock().unwrap();
-        let process = j.process();
+        let mut locked = job.lock().unwrap();
+        let process = locked.process();
         process.stoppable = false;
         process.pid = None;
         process.stopped
@@ -190,9 +196,9 @@ mod tests {
             Ok(())
         });
         assert_eq!(result, Err("stopped".into()));
-        let mut j = job.lock().unwrap();
-        assert!(!j.process().stoppable);
-        assert_eq!(j.process().pid, None);
+        let mut locked = job.lock().unwrap();
+        assert!(!locked.process().stoppable);
+        assert_eq!(locked.process().pid, None);
     }
 
     #[test]
@@ -205,11 +211,12 @@ mod tests {
     #[test]
     fn a_long_log_drops_its_oldest_lines() {
         let mut state = JobState::default();
-        for i in 0..4001 {
+        for i in 0..=super::super::LOG_KEEP {
             state.push_output(i.to_string());
         }
-        assert_eq!(state.log.len(), 3001);
-        assert_eq!(state.omitted_log_lines, 1000);
-        assert_eq!(state.log[0], "1000");
+        let left = super::super::LOG_KEEP + 1 - super::super::LOG_DROP;
+        assert_eq!(state.log.len(), left);
+        assert_eq!(state.omitted_log_lines, super::super::LOG_DROP);
+        assert_eq!(state.log[0], super::super::LOG_DROP.to_string());
     }
 }

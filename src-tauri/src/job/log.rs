@@ -20,6 +20,18 @@ pub(crate) const MAX_LINES: usize = 2000;
 /// The most logs kept per project in `logs\history\<slug>\` (Developer mode); older ones are removed.
 pub(crate) const HISTORY_KEEP: usize = 30;
 
+/// The most characters of a job's stage kept in a history log's file name.
+const MAX_STAGE_CHARS: usize = 40;
+
+/// Seconds in a day.
+const SECS_PER_DAY: u64 = 86_400;
+
+/// Seconds in an hour.
+const SECS_PER_HOUR: u64 = 3600;
+
+/// Seconds in a minute (and minutes in an hour).
+const SECS_PER_MINUTE: u64 = 60;
+
 /// Writes the log for `slug` (the project's folder name under `repos\`), with `private`
 /// ([`crate::fix::report::private_text`]) scrubbed out. Failures are ignored: a log that cannot
 /// be written must never break a job. `play`: the job was a Play, so its log is kept in
@@ -56,7 +68,7 @@ fn keep_in_history(dir: &Path, stage: &str, text: &str) {
     let stamp = history_stamp(SystemTime::now());
     let stage: String = file_name(stage.trim())
         .chars()
-        .take(40)
+        .take(MAX_STAGE_CHARS)
         .collect::<String>()
         .trim_matches('_')
         .to_ascii_lowercase();
@@ -78,27 +90,70 @@ fn keep_in_history(dir: &Path, stage: &str, text: &str) {
 /// `20261201T093012Z`: a file-name-safe UTC time that sorts as text.
 pub(crate) fn history_stamp(at: SystemTime) -> String {
     let secs = at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    let (y, m, d) = civil_from_days(days as i64);
+    let (days, rest) = (secs / SECS_PER_DAY, secs % SECS_PER_DAY);
+    let (year, month, day) = civil_from_days(days as i64);
     format!(
-        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60
+        "{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z",
+        rest / SECS_PER_HOUR,
+        rest / SECS_PER_MINUTE % SECS_PER_MINUTE,
+        rest % SECS_PER_MINUTE
     )
 }
 
+/// Days from 0000-03-01, where the algorithm's eras start, to 1970-01-01.
+const DAYS_TO_EPOCH: i64 = 719_468;
+/// Days in an era: the 400 years after which the Gregorian calendar repeats.
+const DAYS_PER_ERA: i64 = 146_097;
+/// Years in an era.
+const YEARS_PER_ERA: i64 = 400;
+/// Days in a century without its fourth-century leap day.
+const DAYS_PER_CENTURY: i64 = 36_524;
+/// Days in four years with their leap day.
+const DAYS_PER_FOUR_YEARS: i64 = 1461;
+/// Days in a common year.
+const DAYS_PER_YEAR: i64 = 365;
+/// Every this many years is a leap year...
+const LEAP_EVERY: i64 = 4;
+/// ...except every century.
+const YEARS_PER_CENTURY: i64 = 100;
+/// The days of five months from March (March to July, and again August to December).
+const DAYS_PER_FIVE_MONTHS: i64 = 153;
+/// The months in a group of [`DAYS_PER_FIVE_MONTHS`].
+const MONTHS_PER_GROUP: i64 = 5;
+/// The algorithm's year starts in March: months March to December come first.
+const MARCH_TO_DECEMBER: i64 = 10;
+/// March's month number.
+const MARCH: i64 = 3;
+/// Months in a year.
+const MONTHS_PER_YEAR: i64 = 12;
+/// February's month number: January and February belong to the next calendar year.
+const FEBRUARY: u32 = 2;
+
 /// The calendar date of a day count since 1970-01-01 (Howard Hinnant's algorithm).
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
+fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
+    let days = days_since_epoch + DAYS_TO_EPOCH;
+    let era = days.div_euclid(DAYS_PER_ERA);
+    let day_of_era = days.rem_euclid(DAYS_PER_ERA);
+    let year_of_era = (day_of_era - day_of_era / (DAYS_PER_FOUR_YEARS - 1)
+        + day_of_era / DAYS_PER_CENTURY
+        - day_of_era / (DAYS_PER_ERA - 1))
+        / DAYS_PER_YEAR;
+    let day_of_year = day_of_era
+        - (DAYS_PER_YEAR * year_of_era + year_of_era / LEAP_EVERY
+            - year_of_era / YEARS_PER_CENTURY);
+    let month_from_march = (MONTHS_PER_GROUP * day_of_year + 2) / DAYS_PER_FIVE_MONTHS;
+    let day =
+        (day_of_year - (DAYS_PER_FIVE_MONTHS * month_from_march + 2) / MONTHS_PER_GROUP + 1) as u32;
+    let month = if month_from_march < MARCH_TO_DECEMBER {
+        month_from_march + MARCH
+    } else {
+        month_from_march + MARCH - MONTHS_PER_YEAR
+    } as u32;
+    (
+        year_of_era + era * YEARS_PER_ERA + i64::from(month <= FEBRUARY),
+        month,
+        day,
+    )
 }
 
 /// Writes `text` as `dir\<slug>.log` through a temporary file.
@@ -120,9 +175,13 @@ fn put(dir: &Path, slug: &str, text: &str) {
 /// The log's file name for `slug`, with anything but letters, digits, `-`, `_` and `.` made `_`.
 pub(crate) fn file_name(slug: &str) -> String {
     slug.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
-                c
+        .map(|character| {
+            if character.is_ascii_alphanumeric()
+                || character == '-'
+                || character == '_'
+                || character == '.'
+            {
+                character
             } else {
                 '_'
             }
@@ -174,13 +233,13 @@ fn utc_now() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let rem = secs % 86_400;
-    let (year, month, day) = civil_from_days((secs / 86_400) as i64);
+    let rem = secs % SECS_PER_DAY;
+    let (year, month, day) = civil_from_days((secs / SECS_PER_DAY) as i64);
     format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
+        rem / SECS_PER_HOUR,
+        rem % SECS_PER_HOUR / SECS_PER_MINUTE,
+        rem % SECS_PER_MINUTE
     )
 }
 
