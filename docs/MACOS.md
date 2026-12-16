@@ -15,7 +15,7 @@ Prebuilt builds in the list are Windows programs. On macOS you can install them 
 
 ## Windows builds and Metal
 
-**Settings › Windows builds on this Mac** chooses the runner (`src-tauri/src/runner.rs`):
+**Settings › Windows builds on this Mac** chooses the runner (`src-tauri/src/play/runner.rs`):
 
 | Runner | What the launcher runs | Set up in the runner |
 | --- | --- | --- |

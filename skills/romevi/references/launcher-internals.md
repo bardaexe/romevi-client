@@ -7,20 +7,22 @@ repository's `CLAUDE.md` first; it wins over this file.
 
 | Path | Holds |
 | --- | --- |
-| `src/` | The React window. `src/features/<area>/` per screen, `src/lib/types.ts` the snapshot and `Action` types, `src/lib/store.ts` the store and `run(action)`. |
-| `src/dev/mock.ts` | The browser mock backend (`pnpm dev`). Keep it in step with `src/lib/types.ts`. `?platform=macos` previews macOS. |
+| `src/` | The React window. `src/app/` the shell, `src/features/<area>/` per screen, `src/state/` the store (`run(call)`, slices such as `useSettings`), `src/api/` one typed function per action and `src/api/types/` the snapshot and `Action` types (`src/lib/types.ts` re-exports them). |
+| `src/dev/mock.ts`, `src/dev/mock/` | The browser mock backend (`pnpm dev`), one file per area. Keep it in step with `src/api/types/`. `?platform=macos` previews macOS. |
 | `src/lib/compat.ts` | Judges a build against the PC (yes / close / no). |
-| `src-tauri/src/` | The Rust launcher. `launcher.rs` (state, jobs, saved settings), `launcher/actions.rs` (the `Action` enum and its handlers), `launcher/view.rs` (the snapshot). |
-| `src-tauri/src/platform/` | Everything that differs per system: `mod.rs` dispatches to `windows.rs`, `macos.rs`, `linux.rs`. Other modules need no `#[cfg]`. |
-| `src-tauri/src/brand.rs` | Names, folders, `PROJECT_SOURCES` (the project list). |
-| `src-tauri/src/dev_kit.rs`, `dev_run.rs`, `dev_tools.rs`, `runtime_deps.rs` | Developer mode: agent kit, Run in console, tools, runtime check. |
+| `src-tauri/src/` | The Rust launcher, in layers (`scripts/layers.toml`): `core/`, `platform/`, `net/`, `job/`, the areas (`settings/`, `projects/`, `build/`, `play/`, `fix/`, `mods/`, `online/`, ...), `app/` (state, jobs), `api/actions/<area>.rs` (the `Action` enum by area and its handlers), `api/view/` (the snapshot), `api/commands.rs`, `window/`, `cli/`. |
+| `src-tauri/src/platform/` | Everything that differs per system: `mod.rs` and its files per job dispatch to `windows/`, `macos.rs`, `linux.rs`. Other modules need no `#[cfg]`. |
+| `src-tauri/src/core/brand.rs` | Names, folders, `PROJECT_SOURCES` (the project list). |
+| `src-tauri/src/dev/kit.rs`, `dev/run.rs`, `dev/tools.rs`, `fix/runtime_deps.rs` | Developer mode: agent kit, Run in console, tools, runtime check. |
 | `scripts/romevi-agent.mjs`, `scripts/romevi-mcp.mjs` | Agent tool and MCP server (copied into the kit). |
 | `skills/romevi/` | This skill (copied into the kit). |
 | `docs/` | `DEVELOPER.md`, `I18N.md`, `MACOS.md`, `DESIGN.md` and screenshots. |
 
-A new action: add a variant to `Action` in `launcher/actions.rs` (serde `snake_case` with
-`type`), handle it, add it to the `Action` union in `src/lib/types.ts`, and to
-`src/dev/mock.ts`.
+A new action: pick its area, add a variant to `<Area>Action` in `api/actions/<area>.rs`
+(serde `snake_case` with `type`; the window sends `{ "area": "<area>", "type": "...", ... }`),
+handle it in that file's `act_<area>`, add it to the area's union in `src/api/types/<area>.ts`,
+a function in `src/api/<area>.ts`, a sample line in `src-tauri/tests/golden/actions.jsonl`, and
+its handling to `src/dev/mock/<area>.ts`.
 
 ## Checking a build
 

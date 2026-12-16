@@ -11,7 +11,7 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 ## Window layout
 
 - As in the portal (`romevi-portal web/src/layouts/app-shell.tsx`): one bar across the whole
-  window, then three columns below it: the sidebar (`src/components/shell/sidebar.tsx`), `<main>`,
+  window, then three columns below it: the sidebar (`src/app/shell/sidebar/sidebar.tsx`), `<main>`,
   and from `xl` (1280 px) the friends rail, the sidebar's mirror (see [Friends](#friends))
   (`src/App.tsx`, `#app-shell`).
 - The bar: `h-16 border-b border-line`, frosted (`bg-page/55 backdrop-blur-lg`). The logo
@@ -23,7 +23,7 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 - The side panels are frosted glass too: `bg-page/55 backdrop-blur-lg` with their hairline
   (`border-e` / `border-s border-line`). 16 px of blur, under the 20 px where blur gets costly;
   nothing is animated through it but the sidebar's fold.
-- Behind the window: on Builds, the art (`src/components/shell/backdrop.tsx`), so the bar and the
+- Behind the window: on Builds, the art (`src/app/shell/backdrop.tsx`), so the bar and the
   panels show it blurred and the page shows it clear; on other pages the page colour.
 - Each page opens with a 24 px drag strip (`drag h-6`), then its header.
 - Page columns: every page below the bar uses one column, `PAGE_COLUMN` in `src/lib/layout.ts`:
@@ -97,7 +97,7 @@ On Settings the same sidebar shows the sections (`src/features/settings/sections
 
 ## Top nav
 
-`src/components/shell/top-nav.tsx`, in the bar on the right: PLAY · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only). PLAY opens the Builds page (`library` view); only the nav's label says Play.
+`src/app/shell/top-nav.tsx`, in the bar on the right: PLAY · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only). PLAY opens the Builds page (`library` view); only the nav's label says Play.
 
 - `font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase`, `gap-[42px]`.
 - No underline, no pill, no accent. The current page is told by brightness only:
@@ -135,7 +135,7 @@ tags (uppercase, tracked). Numbers that change use `tabular-nums`.
 Default look is dark graphite (`--color-ground #0c0b10`, `--color-page #0b0910`,
 `--color-sidebar #000000`). Text `fg` `#f4f3f6` with `fg-2` 70 %, `fg-3` 56 %, `fg-4` 36 %.
 Fills `fill-1..4` are white at 4 / 7 / 11 / 16 %; lines `line` 8 %, `line-2` 13 %. Other looks
-(`light`, `paws`, the player's own themes in `src/lib/theme.ts`) override the same tokens only.
+(`light`, `paws`, the player's own themes in `src/state/theme.ts`) override the same tokens only.
 
 One accent, VIPortLive pink: `--color-accent #e0338a` (hover `#ea4598`), `accent-fg #ff8cc4`
 for accent text on dark, `accent-art #ff8cc4` for accent text over the art, `accent-soft` for
@@ -224,7 +224,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
 
 `src/features/library/library-view.tsx`.
 
-- Art behind the whole window (`src/components/shell/backdrop.tsx`, framed by `src/lib/backdrops.ts`,
+- Art behind the whole window (`src/app/shell/backdrop.tsx`, framed by `src/lib/backdrops.ts`,
   `.gta-art` in `styles.css`), darkened left and toward the bottom for the text; the bar and the
   side panels frost it.
 - Text column bottom-left: `w-[min(calc(600px*var(--ui)),calc(100%-96px))] px-[56px]
@@ -234,7 +234,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   either side).
 - Community link (Fluxer) in the bottom-right corner: `absolute right-[36px] bottom-[36px]
   size-16`, `<LiquidLogo size={64} speed={2.4} finish="gloss" />`
-  (`src/components/brand/liquid-logo.tsx`, WebGL; a static SVG lens without WebGL). It pours in
+  (`src/components/brand/liquid-logo/liquid-logo.tsx`, WebGL; a static SVG lens without WebGL). It pours in
   once (spring `560ms cubic-bezier(.3,1.75,.45,1)`, droplet shape settles over 680 ms), swells to
   `scale 1.08` and stirs on hover or focus. Its label is a plain `Tooltip side="left"`.
 - Scrolling raises the details sheet (`#library-details`): it covers the art, its top corners go
@@ -243,7 +243,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
 - A "Details" hint with a nudging chevron shows when the pointer nears the bottom.
 - The Overview's Mods group and the Details rows Source, Installed from and Repository show only
   in Developer mode (`?devmode=1` in the mock); players get ROME VI's own builds.
-- Graphics › Game settings (`src/features/library/larp-game-settings.tsx`) opens with a
+- Graphics › Game settings (`src/features/game-settings/larp-game-settings.tsx`) opens with a
   **Configure for my PC** row: Review (ghost) lists each change as a row, "now → recommended"
   in `text-secondary text-fg-2 tabular-nums` with the reason as its hint, then the console and a
   "Good to know" list; Apply is the default button. Options the settings file documents use its
@@ -307,7 +307,7 @@ Launcher update limited by GitHub (`?update=limited`): the card at the foot of t
 
 ### What's new card
 
-`src/features/library/update-notes.tsx`, on the Overview tab when a build has an update. A card,
+`src/features/project/update-notes.tsx`, on the Overview tab when a build has an update. A card,
 closed by default: "What's new" (`text-lead font-semibold`), the target and current commits in
 mono, a chevron, and a ghost "Later". Open: the commit titles (`text-body leading-[22px]`,
 two lines at most, `max-w-[72ch]`) with short hashes (`font-mono text-caption text-fg-4`),
@@ -335,11 +335,11 @@ title and "N sessions · time played · since" in `text-caption text-fg-3`, then
 
 ### Mods
 
-A preset manager (`src/features/library/mods-view.tsx`, `vicemods.tsx`). Vice Mods VI installs,
+A preset manager (`src/features/mods/mods-view.tsx`, `vicemods.tsx`). Vice Mods VI installs,
 orders and runs the mods; ROME VI only chooses which of the app's presets (its profiles) each
 installed build plays with, None meaning the launcher's own clean Play. No catalog, no mod cards
-(`src-tauri/src/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
-`src/dev/mock-vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`,
+(`src-tauri/src/mods/vice_mods.rs`, `vicemods_bridge.rs`, `vicemods_status.rs`; mock
+`src/dev/mock/vicemods.ts`, `?vicemods=missing|signedout|notlinked|ready|unknown|downloading|failed`,
 `&builds=none` for no installed builds, `&offline=1` for their drive unplugged).
 
 - Header: title and one line, then on the right *Open Vice Mods VI* (secondary) once the app is
@@ -416,7 +416,7 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ### System
 
 A ROME VI build's runtimes and this PC (`src/features/system/system-view.tsx`,
-`src-tauri/src/romevi/client_runtimes.rs`; mock `?larp=vodka`, `&runtimes=broken` for a runtime
+`src-tauri/src/online/client_runtimes.rs`; mock `?larp=vodka`, `&runtimes=broken` for a runtime
 that needs repair, without `larp=vodka` a package too old to list them). Same page column, header
 and flat groups as Mods and Settings.
 
@@ -446,7 +446,7 @@ and flat groups as Mods and Settings.
 ### Servers
 
 `src/features/servers/servers-view.tsx`: the ROME VI portal's public list
-(`src-tauri/src/romevi/servers.rs`, `GET /api/v1/public/servers`), laid out as the portal's own
+(`src-tauri/src/online/servers.rs`, `GET /api/v1/public/servers`), laid out as the portal's own
 server list (romevi-portal `web/src/pages/browse.tsx`), busiest first as the portal sends it; mock
 `?servers=none` (empty) or `?servers=down` (unreachable). The whole list is read when the page
 opens and every 15 s while it shows; search and tags filter it here.
@@ -465,7 +465,7 @@ opens and every 15 s while it shows; search and tags filter it here.
   order as it narrows. The whole row opens the server's page.
 - Empty, no match and unreachable: the centred quiet state (`Globe` icon, title, one line; *Try
   again* when unreachable). The server's version is never shown.
-- *On this PC* (`LocalEntry`; `src/features/servers/local-server.ts`, `src-tauri/src/romevi/local.rs`):
+- *On this PC* (`LocalEntry`; `src/features/servers/local-server.ts`, `src-tauri/src/online/local.rs`):
   a ROME VI server running on this PC, which the portal may not list (no open ports). The
   launcher asks `127.0.0.1:46060` for its public facts (`PUBLIC 1` over QUIC, 500 ms timeout, off the
   window's thread) when the window opens and every 3 s while Servers shows. When one answers,
@@ -503,7 +503,7 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 ![The page of the server on this PC](design/screens/servers-local-page-open-windows.png)
 ![A server's page](design/screens/servers-page-windows.png)
 
-**Profile prompt** (`src/features/servers/profile-prompt.tsx`, `src-tauri/src/romevi/profiles.rs`):
+**Profile prompt** (`src/features/servers/profile-prompt.tsx`, `src-tauri/src/online/profiles.rs`):
 a server the player is on asks for some of their ROME VI profile (`GetPlayerProfile`). It is the
 standard dialog, wherever the window is: eyebrow "Also shown in the game" (the game draws the same
 prompt on its own page, and an answer in either settles both), "Share your ROME VI profile?", then
@@ -524,7 +524,7 @@ the others once answered, closed or expired (two minutes). Mock: `?profileask=1`
 
 `src/features/friends/friends-panel.tsx`, as the portal's friends list (romevi-portal
 `web/src/components/friends/friends-panel.tsx`), from the portal's launcher routes
-(`src-tauri/src/romevi/friends.rs`). Read at start, every 30 s and when the window gets the
+(`src-tauri/src/online/friends.rs`). Read at start, every 30 s and when the window gets the
 focus; mock `?friends=none` or `?friends=down`.
 
 - Wide windows (`xl`): a rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
@@ -551,14 +551,14 @@ focus; mock `?friends=none` or `?friends=down`.
 
 ### Add a build › On this PC
 
-`src/features/dialogs/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
+`src/features/add-build/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
 it says what happens (looked through two folders deep, used in place, nothing copied); the footer's
 one primary button is *Choose folder…*. The matches are flat rows between hairlines, no cards: a
 checkbox, the project's name, the folder in small `text-fg-3` (left to right in every language),
 then one line saying what it is and, for a name match, that it is a guess. Remote matches start
 ticked, guesses don't; a row that can't be added (installed already, the same project found again)
 is dimmed with its reason and no checkbox to tick. A pick that fails says why under its row and
-stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/find_actions.rs`
+stays ticked. Logic in `src-tauri/src/projects/find_builds.rs` (matching) and `app/find_actions.rs`
 (adopting).
 
 ![Add a build, builds found on this PC](design/screens/builds-found-on-pc-windows.png)
@@ -569,14 +569,14 @@ stays ticked. Logic in `src-tauri/src/find_builds.rs` (matching) and `launcher/f
 chooses which (see above). Section title in `font-display text-section`, groups `space-y-10`.
 Changing section scrolls the pane to the top. General › Privacy has "Share play sessions" (on by
 default: each session of a channel build goes to the portal's benchmark when it ends,
-`launcher.rs` `keep_and_share`; no question after a session), then "Send gameplay telemetry" (on
+`play/record.rs` `keep_and_share`; no question after a session), then "Send gameplay telemetry" (on
 by default; off, the game records and sends no telemetry on any server and joining is never
 blocked; it needs the server's owner too; applies at once, even in play,
-`src-tauri/src/romevi/online.rs`), and ends with "Show what I'm playing on Discord" (on by
-default, `src-tauri/src/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
+`src-tauri/src/online/join.rs`), and ends with "Show what I'm playing on Discord" (on by
+default, `src-tauri/src/integrations/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
-fail instead of ending, for graphics drivers that crash it; `launcher.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is
+fail instead of ending, for graphics drivers that crash it; `play/channel.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is
 source-available), "This launcher" (it began as a VILauncher fork, heavily changed; those parts
 stay GPL), "Licenses" (Read opens `licenses-dialog.tsx`: what the launcher is licensed under,
 where this version's source is, and folded texts: NOTICE.md, the built-in
@@ -591,7 +591,7 @@ opens the portal's Licenses page), and the legal notice.
 ### Update screen
 
 `src/features/updater/update-screen.tsx` (logic in `screen.ts`), in its own borderless
-460 x 280 window (`src-tauri/src/update_screen.rs`); mock: `?view=updater&update=available`
+460 x 280 window (`src-tauri/src/window/update_screen.rs`); mock: `?view=updater&update=available`
 or `&update=fail`.
 
 - `bg-ground` with the Vice City pattern (`public/patterns/vice.svg`, eight 24 px line icons on
@@ -610,7 +610,7 @@ or `&update=fail`.
 
 ### Game splash
 
-`src-tauri/src/splash.rs`, Windows only, not in the browser mock (no screenshot). The game's own
+`src-tauri/src/window/splash.rs`, Windows only, not in the browser mock (no screenshot). The game's own
 `SplashScreenImage` from `MicrosoftGame.Config`, `object-fit: contain` on its `BackgroundColor`,
 full screen, no cursor. Fades in over 700 ms (`cubic-bezier(.33,0,.2,1)`) while the picture
 settles from `scale(1.015)` over 2400 ms (`cubic-bezier(.16,1,.3,1)`); stays until the game

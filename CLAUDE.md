@@ -8,7 +8,7 @@ Run the same checks as CI, locally, before you say a change works:
 - `node scripts/ci.mjs --only typecheck,vite,test --json` runs a subset and writes `.ci/last-run.json`.
 - `node scripts/ci.mjs --tauri --keep-going` also builds the bundle (the installer on Windows, the `.app` and `.dmg` on macOS, the AppImage and `.deb` on Linux), and runs every step.
 
-The launcher ships for Windows and Linux only; CI builds, tests and releases those two. The macOS code paths are still in the tree but nothing builds or ships them. What differs between them lives in `src-tauri/src/platform/` (`mod.rs` dispatches to `windows.rs`, `macos.rs` and `linux.rs`), so other modules need no `#[cfg]` for those jobs. `cfg!(windows)` is fine for a single branch; code that names a system's own symbol needs a real `#[cfg]`.
+The launcher ships for Windows and Linux only; CI builds, tests and releases those two. The macOS code paths are still in the tree but nothing builds or ships them. What differs between them lives in `src-tauri/src/platform/` (`mod.rs` and its files per job dispatch to `windows/`, `macos.rs` and `linux.rs`), so other modules need no `#[cfg]` for those jobs. `cfg!(windows)` is fine for a single branch; code that names a system's own symbol needs a real `#[cfg]`.
 
 On a failure, each failing step prints its last 40 lines with colour codes removed. Read that output first; `.ci/last-run.json` has the same lines for the failing step. Fix the first error, then rerun only the failing step with `--only`.
 
@@ -18,12 +18,12 @@ The tree often has other people's uncommitted edits. Do not revert or reformat f
 
 ## Languages
 
-English is the only built-in language (docs/I18N.md). Every other language is a player-made language pack (`languages/*.json` in the repo, `src-tauri/src/language_pack.rs`), and packs may be partial: what they leave out shows in English. UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts`; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust. `pnpm i18n:check` fails on English left in UI code or a broken pack; `cargo test` on a malformed message or pack. Logs, problem reports and the agent tool stay English.
+English is the only built-in language (docs/I18N.md). Every other language is a player-made language pack (`languages/*.json` in the repo, `src-tauri/src/core/i18n/pack.rs`), and packs may be partial: what they leave out shows in English. UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts`; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust. `pnpm i18n:check` fails on English left in UI code or a broken pack; `cargo test` on a malformed message or pack. Logs, problem reports and the agent tool stay English.
 
 ## Layout
 
-- `src/` React UI. `src/dev/mock.ts` is the browser mock backend; keep it in step with `src/lib/types.ts`.
-- `src-tauri/src/` Rust launcher. The project list comes from `brand::PROJECT_SOURCES`; the list's options and the PC-spec override are saved settings (`launcher.rs`, actions in `launcher/actions.rs`).
+- `src/` React UI: `src/app/` (the shell and dialog host), `src/features/<area>/` per screen, `src/state/` (the store and its slices), `src/api/` (the one way to the launcher: one file per area, a typed function per action; `src/api/types/` the types, `src/lib/types.ts` their barrel). `src/dev/mock.ts` and `src/dev/mock/<area>.ts` are the browser mock backend; keep them in step with `src/api/types/`.
+- `src-tauri/src/` Rust launcher, in layers (`scripts/layers.toml`, checked by `node scripts/check-layers.mjs`): `core/`, `platform/`, `net/` and `job/`; the areas (`settings/`, `projects/`, `gamefiles/`, `build/`, `play/`, `saves/`, `fix/`, `mods/`, `game_settings/`, `bench/`, `online/`, `integrations/`, `dev/`, `selfupdate/`); `app/` (the launcher's state, jobs and ticks); `api/` (`actions/<area>.rs`, `view/<area>.rs`, `commands.rs`); `window/`, `cli/` and `main.rs`. The project list comes from `brand::PROJECT_SOURCES` (`core/brand.rs`); the list's options and the PC-spec override are saved settings (`settings/saved.rs`), changed by actions in `api/actions/`.
 - `src/lib/compat.ts` judges a build against the PC (yes / close / no); `withSpec` applies the player's own RAM and video memory.
 - The window knows the system from `snapshot.brand.platform` (Rust's `std::env::consts::OS`: `windows`, `macos`, `linux`); the mock's `?platform=macos` previews macOS. macOS specifics (Gatekeeper, the updater, entitlements, signing) are in `docs/MACOS.md`.
 
