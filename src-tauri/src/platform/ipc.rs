@@ -1,0 +1,151 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Local pipes and sockets: the game's private pipe listener and Discord's IPC.
+
+use std::path::PathBuf;
+
+/// A two-way connection to the Discord app on this PC (discord.rs).
+pub(crate) trait IpcStream: std::io::Read + std::io::Write + Send {}
+
+impl<T: std::io::Read + std::io::Write + Send> IpcStream for T {}
+
+/// The game's private line to the launcher (romevi/online.rs): a named pipe
+/// `\\.\pipe\romevi-<pid>-<random>` on Windows, a socket `/tmp/romevi-<pid>-<random>.sock`
+/// (this user only) elsewhere. The game accepts only these names.
+pub(crate) struct LocalListener {
+    endpoint: String,
+    #[cfg(windows)]
+    pipe: super::windows::GamePipe,
+    #[cfg(unix)]
+    socket: std::os::unix::net::UnixListener,
+}
+
+impl LocalListener {
+    pub(crate) fn bind() -> std::io::Result<Self> {
+        use ring::rand::SecureRandom;
+        let mut random = [0u8; 8];
+        ring::rand::SystemRandom::new()
+            .fill(&mut random)
+            .map_err(|_| std::io::Error::other("no random numbers"))?;
+        let tag: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let id = std::process::id();
+        #[cfg(windows)]
+        {
+            let endpoint = format!(r"\\.\pipe\romevi-{id}-{tag}");
+            let pipe = super::windows::GamePipe::bind(&endpoint)?;
+            Ok(Self { endpoint, pipe })
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let endpoint = format!("/tmp/romevi-{id}-{tag}.sock");
+            let socket = std::os::unix::net::UnixListener::bind(&endpoint)?;
+            std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600))?;
+            Ok(Self { endpoint, socket })
+        }
+    }
+
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    /// Waits for the next connection.
+    pub(crate) fn accept(&self) -> std::io::Result<Box<dyn IpcStream>> {
+        #[cfg(windows)]
+        {
+            Ok(Box::new(self.pipe.accept()?))
+        }
+        #[cfg(unix)]
+        {
+            let (stream, _) = self.socket.accept()?;
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
+            Ok(Box::new(stream))
+        }
+    }
+
+    /// A connection to `endpoint`, as the game makes one.
+    pub(crate) fn connect(endpoint: &str) -> std::io::Result<Box<dyn IpcStream>> {
+        #[cfg(windows)]
+        {
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(endpoint)?;
+            Ok(Box::new(file))
+        }
+        #[cfg(unix)]
+        {
+            Ok(Box::new(std::os::unix::net::UnixStream::connect(endpoint)?))
+        }
+    }
+
+    /// Unblocks a waiting [`LocalListener::accept`] (when the link closes).
+    pub(crate) fn wake(endpoint: &str) {
+        let _ = Self::connect(endpoint);
+    }
+}
+
+#[cfg(unix)]
+impl Drop for LocalListener {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.endpoint);
+    }
+}
+
+/// The Discord app's local IPC number `index` (0 to 9): the named pipe `discord-ipc-<index>`
+/// on Windows, the socket of that name in the runtime or temporary folder elsewhere (also
+/// Flatpak's and Snap's Discord). Reads and writes give up after `wait`. None: no Discord
+/// listens there.
+pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dyn IpcStream>> {
+    #[cfg(windows)]
+    {
+        super::windows::discord_pipe(index, wait).map(|pipe| Box::new(pipe) as Box<dyn IpcStream>)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::net::UnixStream;
+        let name = format!("discord-ipc-{index}");
+        discord_ipc_dirs(std::env::var_os)
+            .into_iter()
+            .find_map(|dir| {
+                let stream = UnixStream::connect(dir.join(&name)).ok()?;
+                stream.set_read_timeout(Some(wait)).ok()?;
+                stream.set_write_timeout(Some(wait)).ok()?;
+                Some(Box::new(stream) as Box<dyn IpcStream>)
+            })
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (index, wait);
+        None
+    }
+}
+
+/// Where Discord puts its IPC socket off Windows: `XDG_RUNTIME_DIR` (Linux), `TMPDIR` (macOS)
+/// or the other temporary folders, then `/tmp`; in each, Flatpak's and Snap's own folders too.
+#[cfg_attr(windows, allow(dead_code))]
+pub(crate) fn discord_ipc_dirs(
+    env: impl Fn(&'static str) -> Option<std::ffi::OsString>,
+) -> Vec<PathBuf> {
+    let mut bases: Vec<PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
+        .into_iter()
+        .filter_map(&env)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    bases.push(PathBuf::from("/tmp"));
+    let mut dirs = Vec::new();
+    for base in bases {
+        for dir in [
+            base.clone(),
+            base.join("app").join("com.discordapp.Discord"),
+            base.join("snap.discord"),
+        ] {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs
+}
