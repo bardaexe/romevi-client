@@ -37,13 +37,13 @@ export function Select<T extends string>({ value, options, onChange, label, clas
           className="glass z-50 max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg p-1"
         >
           <S.Viewport>
-            {options.map((o) => (
+            {options.map((option) => (
               <S.Item
-                key={o.value}
-                value={o.value}
+                key={option.value}
+                value={option.value}
                 className="relative flex h-8 cursor-pointer select-none items-center rounded-md pe-8 ps-3 text-secondary text-fg-2 outline-none data-[highlighted]:bg-fill-3 data-[highlighted]:text-fg data-[state=checked]:text-fg"
               >
-                <S.ItemText>{o.label}</S.ItemText>
+                <S.ItemText>{option.label}</S.ItemText>
                 <S.ItemIndicator className="absolute end-2.5">
                   <Check className="size-3.5 text-accent-fg" />
                 </S.ItemIndicator>

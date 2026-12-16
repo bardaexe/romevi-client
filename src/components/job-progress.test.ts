@@ -17,9 +17,9 @@ describe("job progress", () => {
   })
 
   it("counts a build against its total", () => {
-    const p = at({ done: 120, total: 340 })
-    expect(progressLabel(p)).toBe("Building · 120 of 340")
-    expect(progressShare(p)).toBeCloseTo(120 / 340)
+    const progress = at({ done: 120, total: 340 })
+    expect(progressLabel(progress)).toBe("Building · 120 of 340")
+    expect(progressShare(progress)).toBeCloseTo(120 / 340)
   })
 
   it("shows git's object counts as a share, rounded down", () => {
@@ -27,9 +27,9 @@ describe("job progress", () => {
   })
 
   it("keeps the bar unsure without a total: the count alone, or the phase", () => {
-    const p = at({ phase: "translating", done: 4000 })
-    expect(progressShare(p)).toBeNull()
-    expect(progressLabel(p)).toBe("Preparing shaders · 4,000")
+    const progress = at({ phase: "translating", done: 4000 })
+    expect(progressShare(progress)).toBeNull()
+    expect(progressLabel(progress)).toBe("Preparing shaders · 4,000")
     expect(progressLabel(at({ phase: "receiving" }))).toBe("Downloading")
   })
 

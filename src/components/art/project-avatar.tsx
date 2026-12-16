@@ -7,8 +7,8 @@ import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** The GitHub account picture at `px` pixels. Big uses share one size, so the hero's cover and its wash load one file. */
-export function avatarUrl(owner: string, px: number) {
-  return `https://github.com/${owner}.png?size=${px}`
+export function avatarUrl(owner: string, pixels: number) {
+  return `https://github.com/${owner}.png?size=${pixels}`
 }
 
 /** The project's face: its GitHub account's picture, or an icon for links and imports. */
