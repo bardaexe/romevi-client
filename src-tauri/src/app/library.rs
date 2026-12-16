@@ -80,7 +80,7 @@ impl App {
                     .map_err(|error| error.to_string())?;
                 let folder = repo_dir(&repo);
                 // The archive's hash is the build's identity (the same ZIP is the same build).
-                let archive_hash = crate::session_record::sha256_file(&input);
+                let archive_hash = crate::bench::session_record::sha256_file(&input);
                 // A program is ready to play. A source tree is not built yet: Install builds it,
                 // as it builds a linked repo, so nothing is recorded as built here.
                 let executable = match build_zip::extract(&input, &folder, &[name.as_str()])? {
@@ -193,16 +193,19 @@ impl App {
             .as_ref()
             .and_then(|system| system.gpus.first())
             .map(|gpu| match gpu.vendor {
-                crate::system::Vendor::Nvidia => "nvidia",
-                crate::system::Vendor::Amd => "amd",
-                crate::system::Vendor::Intel => "intel",
+                crate::integrations::system::Vendor::Nvidia => "nvidia",
+                crate::integrations::system::Vendor::Amd => "amd",
+                crate::integrations::system::Vendor::Intel => "intel",
                 _ => "other",
             })
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
         crate::online::join::set_gameplay_telemetry(!saved.gameplay_telemetry_off);
-        crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
+        crate::game_settings::controller_keys::configure(
+            saved.controller_keys_on,
+            &saved.controller_key_bindings,
+        );
         crate::pad_bridge::configure(saved.ps_pads_on);
         if saved.render_scale <= 0.0 {
             saved.render_scale = 0.5;
@@ -233,7 +236,7 @@ impl App {
         app.refresh_projects(&ctx);
         let (system, system_ctx) = (app.services.system.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let info = crate::system::detect();
+            let info = crate::integrations::system::detect();
             *system.lock().unwrap() = Some(info);
             system_ctx.request_repaint();
         });

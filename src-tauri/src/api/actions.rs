@@ -1181,7 +1181,10 @@ impl App {
             }
             Action::SetControllerKeys { on } => {
                 self.settings.saved.controller_keys_on = on;
-                crate::controller_keys::configure(on, &self.settings.saved.controller_key_bindings);
+                crate::game_settings::controller_keys::configure(
+                    on,
+                    &self.settings.saved.controller_key_bindings,
+                );
                 Value::Null
             }
             Action::SetPsPads { on } => {
@@ -1193,12 +1196,12 @@ impl App {
                 Value::Null
             }
             Action::SetControllerKey { control, key } => {
-                if crate::controller_keys::control(&control).is_none() {
+                if crate::game_settings::controller_keys::control(&control).is_none() {
                     return Err(format!("There is no controller control {control}."));
                 }
                 match key {
                     Some(key) => {
-                        crate::controller_keys::check_key(
+                        crate::game_settings::controller_keys::check_key(
                             &self.settings.saved.controller_key_bindings,
                             &control,
                             key,
@@ -1212,7 +1215,7 @@ impl App {
                         self.settings.saved.controller_key_bindings.remove(&control);
                     }
                 }
-                crate::controller_keys::configure(
+                crate::game_settings::controller_keys::configure(
                     self.settings.saved.controller_keys_on,
                     &self.settings.saved.controller_key_bindings,
                 );
@@ -1488,13 +1491,9 @@ impl App {
                     run: last.and_then(|r| r.run.clone()),
                 };
                 let build = build_identity(&p).or_else(|| last.and_then(|r| r.b.clone()));
-                let gpu = self
-                    .services
-                    .system
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .and_then(|s| crate::system::main_gpu(&s.gpus).map(|g| g.name.clone()));
+                let gpu = self.services.system.lock().unwrap().as_ref().and_then(|s| {
+                    crate::integrations::system::main_gpu(&s.gpus).map(|g| g.name.clone())
+                });
                 let ctx = self.ctx.clone();
                 let (aggregate, fetching) =
                     crate::bench::aggregate(&workspace().join("bench"), move || {
@@ -1514,7 +1513,7 @@ impl App {
             }
             Action::SetDiscordPresence { value } => {
                 self.settings.saved.discord_off = !value;
-                crate::discord::configure(value);
+                crate::integrations::discord::configure(value);
                 Value::Null
             }
             Action::SetGameplayTelemetry { value } => {
@@ -1872,16 +1871,17 @@ impl App {
             Action::LaunchOptions { repo } => json!(self.launch_options(&repo)?),
             Action::Bindings { repo } => json!(self.bindings(&repo)?),
             Action::SetBinding { repo, key, keys } => json!(self
-                .change_bindings(&repo, |text| crate::mnk_bindings::set_keys(
+                .change_bindings(&repo, |text| crate::game_settings::bindings::set_keys(
                     text, &key, &keys
                 ))?),
             Action::SetBindingOption { repo, key, value } => json!(self
-                .change_bindings(&repo, |text| crate::mnk_bindings::set_option(
+                .change_bindings(&repo, |text| crate::game_settings::bindings::set_option(
                     text, &key, &value
                 ))?),
             Action::ResetBindings { repo } => {
-                json!(self
-                    .change_bindings(&repo, |_| Ok(crate::mnk_bindings::DEFAULT_TEXT.to_owned()))?)
+                json!(self.change_bindings(&repo, |_| Ok(
+                    crate::game_settings::bindings::DEFAULT_TEXT.to_owned()
+                ))?)
             }
             Action::SetLaunchOption { repo, key, value } => {
                 json!(self.set_launch_option(&repo, &key, &value)?)
@@ -2296,7 +2296,7 @@ impl App {
                         .lock()
                         .unwrap()
                         .as_ref()
-                        .and_then(|system| crate::system::main_gpu(&system.gpus))
+                        .and_then(|system| crate::integrations::system::main_gpu(&system.gpus))
                         .and_then(|gpu| gpu.vram_gb)
                 });
                 let roots = [repo_dir(&p.repo), target_dir(&p.repo)];
@@ -2562,22 +2562,22 @@ impl App {
         let p = self.project(repo)?;
         if p.is_channel() {
             return channel_package(&p.repo)
-                .map(|package| crate::larp_settings::package_file(&package))
+                .map(|package| crate::game_settings::larp::package_file(&package))
                 .ok_or_else(|| {
                     msg_str!("Install this build first: its game settings are in its folder.")
                         .to_owned()
                 });
         }
         saves::active_data(&project_data(&p.repo))
-            .map(|data| data.join(crate::larp_settings::FILE))
+            .map(|data| data.join(crate::game_settings::larp::FILE))
             .map_err(|error| msg!("Could not find the game's settings: {error}"))
     }
 
     /// The PC the recommendation goes by: as detected, with the player's own RAM and video
     /// memory where they gave them.
-    fn pc_for_settings(&self) -> crate::pc_settings::Pc {
+    fn pc_for_settings(&self) -> crate::game_settings::pc::Pc {
         let system = self.services.system.lock().unwrap().clone();
-        crate::pc_settings::Pc::of(
+        crate::game_settings::pc::Pc::of(
             system.as_ref(),
             self.settings.saved.spec_ram_gb,
             self.settings.saved.spec_vram_gb,
@@ -2588,8 +2588,10 @@ impl App {
     fn larp_recommendation(&self, repo: &str) -> Result<RecommendationView, String> {
         let path = self.larp_settings_file(repo)?;
         let text = std::fs::read_to_string(&path).ok();
-        let rec =
-            crate::pc_settings::recommend(&self.pc_for_settings(), text.as_deref().unwrap_or(""));
+        let rec = crate::game_settings::pc::recommend(
+            &self.pc_for_settings(),
+            text.as_deref().unwrap_or(""),
+        );
         let series_s_now = self.settings.saved.graphics_for(repo).series_s;
         Ok(RecommendationView {
             exists: text.is_some(),
@@ -2601,12 +2603,15 @@ impl App {
 
     /// What a channel build's package says its runtime can do (package_features.rs); None for
     /// another build, one not installed, or a package made before the file.
-    pub(crate) fn package_features(&self, repo: &str) -> Option<crate::package_features::Features> {
+    pub(crate) fn package_features(
+        &self,
+        repo: &str,
+    ) -> Option<crate::game_settings::package_features::Features> {
         let p = self.project(repo).ok()?;
         if !p.is_channel() {
             return None;
         }
-        crate::package_features::read(&channel_package(&p.repo)?)
+        crate::game_settings::package_features::read(&channel_package(&p.repo)?)
     }
 
     /// Developer mode's "Launch single-player" for `repo`: an installed channel build whose
@@ -2628,7 +2633,7 @@ impl App {
     fn apply_larp_recommendation(
         &mut self,
         repo: &str,
-    ) -> Result<crate::larp_settings::View, String> {
+    ) -> Result<crate::game_settings::larp::View, String> {
         let live = self.settings_live(repo);
         let running = self.larp_game_running(repo);
         refuse_while_playing(running, live)?;
@@ -2644,10 +2649,10 @@ impl App {
             }
             Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
         };
-        let rec = crate::pc_settings::recommend(&self.pc_for_settings(), &text);
-        let changed = crate::pc_settings::apply(&text, &rec);
+        let rec = crate::game_settings::pc::recommend(&self.pc_for_settings(), &text);
+        let changed = crate::game_settings::pc::apply(&text, &rec);
         if changed != text {
-            crate::larp_settings::write(&path, &changed)
+            crate::game_settings::larp::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
         }
         if let Some(series_s) = rec.series_s {
@@ -2673,12 +2678,12 @@ impl App {
         if !p.is_channel() {
             return None;
         }
-        let path = crate::larp_settings::package_file(&channel_package(&p.repo)?);
+        let path = crate::game_settings::larp::package_file(&channel_package(&p.repo)?);
         if pc_settings_marker(&p.repo).exists() {
             return None;
         }
         let text = std::fs::read_to_string(path).ok()?;
-        if !crate::pc_settings::untouched(&text) {
+        if !crate::game_settings::pc::untouched(&text) {
             return None;
         }
         Some(match self.apply_larp_recommendation(&p.repo) {
@@ -2697,7 +2702,7 @@ impl App {
     }
 
     /// larp's game settings for a project, as the Graphics tab shows them.
-    fn larp_settings(&self, repo: &str) -> Result<crate::larp_settings::View, String> {
+    fn larp_settings(&self, repo: &str) -> Result<crate::game_settings::larp::View, String> {
         let path = self.larp_settings_file(repo)?;
         let live = self.package_features(repo).is_some_and(|f| f.settings_live);
         let text = match std::fs::read_to_string(&path) {
@@ -2721,7 +2726,7 @@ impl App {
         repo: &str,
         key: &str,
         value: &str,
-    ) -> Result<crate::larp_settings::View, String> {
+    ) -> Result<crate::game_settings::larp::View, String> {
         let live = self.settings_live(repo);
         let running = self.larp_game_running(repo);
         refuse_while_playing(running, live)?;
@@ -2737,10 +2742,11 @@ impl App {
             }
             Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
         };
-        let changed = crate::larp_settings::change(&text, key, value, live).map_err(|_| {
-            msg_str!("That is not a value larp offers for this setting.").to_owned()
-        })?;
-        crate::larp_settings::write(&path, &changed)
+        let changed =
+            crate::game_settings::larp::change(&text, key, value, live).map_err(|_| {
+                msg_str!("That is not a value larp offers for this setting.").to_owned()
+            })?;
+        crate::game_settings::larp::write(&path, &changed)
             .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
         Ok(settings_view(&path, Some(&changed), running, live))
     }
@@ -2783,7 +2789,7 @@ impl App {
                 options: Vec::new(),
             });
         };
-        let features = crate::package_features::read(&package);
+        let features = crate::game_settings::package_features::read(&package);
         let text =
             std::fs::read_to_string(crate::launch_options::path(&package)).unwrap_or_default();
         let started = running
@@ -2830,7 +2836,7 @@ impl App {
                 msg_str!("Install this build first: its launch options are in its folder.")
                     .to_owned()
             })?;
-        let features = crate::package_features::read(&package);
+        let features = crate::game_settings::package_features::read(&package);
         let path = crate::launch_options::path(&package);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -2848,7 +2854,7 @@ impl App {
             },
         )?;
         if changed != text {
-            crate::larp_settings::write(&path, &changed)
+            crate::game_settings::larp::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the build's launch options: {error}"))?;
         }
         self.launch_options(repo)
@@ -2864,19 +2870,24 @@ impl App {
             .ok_or_else(|| {
                 msg_str!("Install this build first: its controls are in its folder.").to_owned()
             })?;
-        let live = crate::package_features::read(&package).is_some_and(|f| f.bindings_live);
+        let live =
+            crate::game_settings::package_features::read(&package).is_some_and(|f| f.bindings_live);
         Ok((
-            crate::mnk_bindings::path(&package),
+            crate::game_settings::bindings::path(&package),
             self.larp_game_running(repo),
             live,
         ))
     }
 
     /// A channel build's mouse and keyboard controls, as its Game settings show them.
-    fn bindings(&self, repo: &str) -> Result<crate::mnk_bindings::View, String> {
+    fn bindings(&self, repo: &str) -> Result<crate::game_settings::bindings::View, String> {
         let (path, running, live) = self.bindings_file(repo)?;
         let text = std::fs::read_to_string(&path).ok();
-        Ok(crate::mnk_bindings::view(text.as_deref(), running, live))
+        Ok(crate::game_settings::bindings::view(
+            text.as_deref(),
+            running,
+            live,
+        ))
     }
 
     /// Changes a channel build's controls file (the runtime's defaults when it has none yet),
@@ -2885,8 +2896,8 @@ impl App {
     fn change_bindings(
         &self,
         repo: &str,
-        change: impl FnOnce(&str) -> Result<String, crate::mnk_bindings::Refused>,
-    ) -> Result<crate::mnk_bindings::View, String> {
+        change: impl FnOnce(&str) -> Result<String, crate::game_settings::bindings::Refused>,
+    ) -> Result<crate::game_settings::bindings::View, String> {
         let (path, running, live) = self.bindings_file(repo)?;
         if running && !live {
             return Err(msg_str!(
@@ -2899,20 +2910,26 @@ impl App {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(msg!("Could not read the build's controls: {error}")),
         };
-        let base = text.as_deref().unwrap_or(crate::mnk_bindings::DEFAULT_TEXT);
+        let base = text
+            .as_deref()
+            .unwrap_or(crate::game_settings::bindings::DEFAULT_TEXT);
         let changed = change(base).map_err(|refused| match refused {
-            crate::mnk_bindings::Refused::UnknownName => {
+            crate::game_settings::bindings::Refused::UnknownName => {
                 msg_str!("This build's game has no such control.").to_owned()
             }
-            crate::mnk_bindings::Refused::UnknownValue => {
+            crate::game_settings::bindings::Refused::UnknownValue => {
                 msg_str!("The game cannot read that key or value.").to_owned()
             }
         })?;
         if text.as_deref() != Some(changed.as_str()) {
-            crate::larp_settings::write(&path, &changed)
+            crate::game_settings::larp::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the build's controls: {error}"))?;
         }
-        Ok(crate::mnk_bindings::view(Some(&changed), running, live))
+        Ok(crate::game_settings::bindings::view(
+            Some(&changed),
+            running,
+            live,
+        ))
     }
 
     /// The add-ons for a project, as the Launch tab lists them. The shipped add-ons' texts
@@ -3778,7 +3795,7 @@ pub(crate) struct RecommendationView {
     series_s_now: bool,
     console_change: bool,
     #[serde(flatten)]
-    rec: crate::pc_settings::Recommendation,
+    rec: crate::game_settings::pc::Recommendation,
 }
 
 /// The settings view of a project's file, with what its running game says it runs with when
@@ -3788,10 +3805,10 @@ fn settings_view(
     text: Option<&str>,
     running: bool,
     live: bool,
-) -> crate::larp_settings::View {
-    let view = crate::larp_settings::view(text, running, live);
+) -> crate::game_settings::larp::View {
+    let view = crate::game_settings::larp::view(text, running, live);
     match (running && live)
-        .then(|| crate::larp_settings::read_status(path))
+        .then(|| crate::game_settings::larp::read_status(path))
         .flatten()
     {
         Some(status) => view.with_status(&status),
@@ -3825,7 +3842,7 @@ fn an_old_package_refuses_changes_while_playing_and_a_live_one_shows_its_status(
     let text = "[picture]\r\n; HDR10. Output.\r\n; Values: default, off, on. Takes effect at the next start (once).\r\nhdr = on\r\n";
     std::fs::write(&path, text).unwrap();
     std::fs::write(
-        crate::larp_settings::status_file(&path),
+        crate::game_settings::larp::status_file(&path),
         r#"{"pid": 1, "options": {"hdr": {"running": "off", "when": "start"}}}"#,
     )
     .unwrap();

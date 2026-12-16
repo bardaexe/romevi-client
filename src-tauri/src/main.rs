@@ -23,33 +23,27 @@ mod build;
 mod build_activity;
 mod build_zip;
 mod cli;
-mod controller_keys;
 mod dev;
-mod discord;
 mod env_preset;
 mod find_builds;
 mod fix;
 mod found_update;
 mod fullscreen;
+mod game_settings;
 mod gamefiles;
 mod git_locks;
 mod ingame_bar;
+mod integrations;
 mod job;
-mod larp_settings;
 mod launch_options;
-mod launch_profile;
-mod mnk_bindings;
 mod mods;
 mod net;
 mod online;
 mod own_launcher;
-mod package_features;
 mod pad_bridge;
 mod patches;
-mod pc_settings;
 mod platform;
 mod play;
-mod play_stats;
 mod previous;
 mod projects;
 mod proton;
@@ -58,14 +52,11 @@ mod runner;
 mod rust_project;
 mod saves;
 mod script_preset;
-mod session_record;
 mod settings;
 mod shader_cache;
 mod splash;
 mod storage;
 mod switch_guide;
-mod system;
-mod telemetry;
 mod tools;
 mod update_notes;
 mod update_screen;
@@ -215,8 +206,8 @@ async fn profile_answer(answer: crate::online::profiles::Answer) -> Result<(), S
 
 /// Shares a benchmark payload, exactly as the share dialog showed it (bench.rs `send`).
 #[tauri::command]
-async fn bench_send(payload: String) -> Result<bench::Sent, String> {
-    tauri::async_runtime::spawn_blocking(move || bench::send(&payload))
+async fn bench_send(payload: String) -> Result<crate::bench::Sent, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::bench::send(&payload))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -431,7 +422,7 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings::store::load());
-            discord::configure(!app.settings.saved.discord_off);
+            crate::integrations::discord::configure(!app.settings.saved.discord_off);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(app::plain_start(std::env::args()));
             tauri_app.manage(Shared {

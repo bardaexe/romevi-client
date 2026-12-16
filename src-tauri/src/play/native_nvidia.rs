@@ -223,7 +223,7 @@ pub(crate) fn commit_fix_reach(p: &Project, l: &Launch) -> diagnose::CommitFix {
     commit_fix_for(
         &p.repo,
         &exe,
-        crate::launch_profile::for_program(&exe).is_some(),
+        crate::play::profile::for_program(&exe).is_some(),
         || starts_native(&exe, l),
     )
 }

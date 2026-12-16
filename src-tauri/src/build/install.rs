@@ -486,7 +486,7 @@ fn after_build(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, updating: bool, l:
     // takes them from its author's ready-made package now; Play tries again if this fails.
     if let Some((profile, exe)) = project_exe(p)
         .ok()
-        .and_then(|exe| crate::launch_profile::for_program(&exe).map(|profile| (profile, exe)))
+        .and_then(|exe| crate::play::profile::for_program(&exe).map(|profile| (profile, exe)))
     {
         if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
             job.lock()

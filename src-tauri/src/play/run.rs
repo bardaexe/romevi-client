@@ -71,13 +71,14 @@ pub(crate) fn play(
     l: &mut Launch,
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
-    job.lock().unwrap().play.telemetry =
-        Some(crate::telemetry::Observer::new(crate::telemetry::Context {
+    job.lock().unwrap().play.telemetry = Some(crate::bench::telemetry::Observer::new(
+        crate::bench::telemetry::Context {
             slug: slug(&p.repo),
             gpu: l.gpu_vendor,
             switches: l.extra.clone(),
             agility: None,
-        }));
+        },
+    ));
     if p.is_channel() {
         return play_channel(job, ctx, p, l);
     }
@@ -95,7 +96,7 @@ pub(crate) fn play(
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
     prefer_main_gpu(job, p, l, &exe);
     // A runtime with its own launch profile (larp): started as its own launch script does.
-    let profile = crate::launch_profile::for_program(&exe);
+    let profile = crate::play::profile::for_program(&exe);
     let version = installed_version(&p.repo);
     if profile.is_some() {
         follow_reshade(job, p);
@@ -293,7 +294,7 @@ fn check_profile(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
-    profile: &'static crate::launch_profile::Profile,
+    profile: &'static crate::play::profile::Profile,
     exe: &Path,
     version: Option<&str>,
 ) -> Result<(), String> {
@@ -329,7 +330,7 @@ fn check_before_start(
     ctx: &Ctx,
     p: &Project,
     l: &mut Launch,
-    profile: Option<&'static crate::launch_profile::Profile>,
+    profile: Option<&'static crate::play::profile::Profile>,
     exe: &Path,
 ) -> Result<PathBuf, String> {
     // Quick known problems are repaired and checked before the game starts; one that cannot

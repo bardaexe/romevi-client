@@ -9,10 +9,10 @@ use std::process::{Command, ExitStatus};
 /// The Play's part of the job. A start after the F1 menu's restart adds to the same session.
 #[derive(Default)]
 pub(crate) struct PlaySession {
-    pub(crate) play_stats: Option<crate::play_stats::History>,
-    pub(crate) session: Option<crate::play_stats::Session>,
+    pub(crate) play_stats: Option<crate::bench::play_stats::History>,
+    pub(crate) session: Option<crate::bench::play_stats::Session>,
     /// The build's own output and the launcher's steps of this Play, for the benchmark.
-    pub(crate) telemetry: Option<crate::telemetry::Observer>,
+    pub(crate) telemetry: Option<crate::bench::telemetry::Observer>,
     /// The environment and arguments the game's last start was given, for its session record.
     pub(crate) launch_env: Vec<(String, String)>,
     pub(crate) launch_args: Vec<String>,
@@ -40,7 +40,9 @@ impl PlaySession {
         }
         if let Some(telemetry) = self.telemetry.as_mut() {
             let set = c.get_envs().filter(|(_, value)| value.is_some());
-            telemetry.spawned(crate::telemetry::switch_count(set.map(|(name, _)| name)));
+            telemetry.spawned(crate::bench::telemetry::switch_count(
+                set.map(|(name, _)| name),
+            ));
         }
         self.launch_env = c
             .get_envs()

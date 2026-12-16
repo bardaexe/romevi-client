@@ -45,8 +45,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      scripts/last-tag.sh, scripts/next-version.sh, scripts/publish-to-portal.py,
        scripts/release-notes.py
      src-tauri/src/core/i18n/scan.rs, core/i18n/pack.rs,
-       src-tauri/src/launch_options.rs, mnk_bindings.rs, package_features.rs,
-       pc_settings.rs
+       src-tauri/src/launch_options.rs,
+       src-tauri/src/game_settings/bindings.rs, game_settings/package_features.rs,
+       game_settings/pc.rs
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,
        client_runtimes.rs, feed.rs, friends.rs, join.rs, links.rs, local.rs, mod.rs,
        profiles.rs, quic.rs, servers.rs)

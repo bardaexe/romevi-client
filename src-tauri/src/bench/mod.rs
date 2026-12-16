@@ -12,8 +12,16 @@
 //! payload first, exactly as sent. The aggregate is public, read at most every 6 hours and kept
 //! on disk. The portal's docs/bench.md has the rules; the checks here are the portal's, run on
 //! the same shared fixtures (`bench/`), so a session the launcher sends is one the portal takes.
+//!
+//! - [`play_stats`]: the play statistics.
+//! - [`session_record`]: one Play, measured.
+//! - [`telemetry`]: build telemetry for the community benchmark.
 
-use crate::system::Vendor;
+pub(crate) mod play_stats;
+pub(crate) mod session_record;
+pub(crate) mod telemetry;
+
+use crate::integrations::system::Vendor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -177,8 +185,10 @@ pub(crate) struct Pc {
 
 /// A session record (session_record.rs) as the payload's inputs; None without a build
 /// identity, which a submission cannot do without.
-pub(crate) fn from_record(r: &crate::session_record::SessionRecord) -> Option<(Session, Pc)> {
-    use crate::session_record::ExitKind;
+pub(crate) fn from_record(
+    r: &crate::bench::session_record::SessionRecord,
+) -> Option<(Session, Pc)> {
+    use crate::bench::session_record::ExitKind;
     let build = r.b.clone()?;
     let tel = r.tel.clone().unwrap_or_default();
     let diag = r.diag.clone().unwrap_or_default();
@@ -498,7 +508,7 @@ pub(crate) fn payload(
 // --- Checking a payload (the schema's rules, as the portal checks them) --------------
 
 /// The schema, as the portal serves it (`bench/bench-v2.schema.json` is a copy).
-const SCHEMA: &str = include_str!("../bench/bench-v2.schema.json");
+const SCHEMA: &str = include_str!("../../bench/bench-v2.schema.json");
 /// The largest payload text the portal takes, in UTF-8 bytes.
 pub(crate) const MAX_BYTES: usize = 8192;
 /// The lowest and highest frame rate of each band, in play_stats.rs BANDS order.
@@ -936,7 +946,7 @@ impl Shared {
 
 /// Sends `record` of a `channel` build to the portal, for the signed-in account.
 pub(crate) fn share_record(
-    record: &crate::session_record::SessionRecord,
+    record: &crate::bench::session_record::SessionRecord,
     channel: crate::online::feed::Channel,
     private: &[String],
 ) -> Shared {
@@ -961,7 +971,7 @@ pub(crate) fn share_record(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Kept {
     pub key: String,
-    pub record: crate::session_record::SessionRecord,
+    pub record: crate::bench::session_record::SessionRecord,
     pub shared: Shared,
 }
 
@@ -1031,7 +1041,7 @@ fn median(values: &mut [f64]) -> Option<f64> {
 
 /// The summary of `kept`.
 pub(crate) fn mine(kept: &[Kept]) -> Mine {
-    use crate::session_record::ExitKind;
+    use crate::bench::session_record::ExitKind;
     let mut meds: Vec<f64> = kept
         .iter()
         .filter_map(|k| k.record.fps.as_ref().map(|f| f.med))
@@ -1578,8 +1588,8 @@ fn fetch(etag: Option<&str>) -> Fetched {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::integrations::system::Gpu;
     use crate::online::feed::Channel;
-    use crate::system::Gpu;
     use std::path::PathBuf;
 
     fn fixture_dir() -> PathBuf {
@@ -1651,7 +1661,7 @@ mod tests {
     }
 
     fn pc(gpus: &[Gpu]) -> Pc {
-        let main = crate::system::main_gpu(gpus);
+        let main = crate::integrations::system::main_gpu(gpus);
         Pc {
             os: "windows".into(),
             os_build: Some("10.0.26100".into()),
@@ -1770,7 +1780,7 @@ mod tests {
 
     #[test]
     fn a_recorded_session_becomes_a_valid_payload() {
-        use crate::session_record as r;
+        use crate::bench::session_record as r;
         let mut record = r::SessionRecord {
             at: 1_764_460_800,
             b: None,
@@ -2071,7 +2081,7 @@ mod tests {
 
     #[test]
     fn every_session_is_kept_and_summed_up() {
-        use crate::session_record::{ExitKind, FpsStats, MemPeak, SessionRecord};
+        use crate::bench::session_record::{ExitKind, FpsStats, MemPeak, SessionRecord};
         let dir = std::env::temp_dir().join(format!("vil-bench-kept-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let session = |at: u64, med: Option<f64>, exit: ExitKind| SessionRecord {

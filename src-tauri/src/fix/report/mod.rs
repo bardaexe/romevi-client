@@ -380,7 +380,7 @@ pub(crate) struct SummaryFacts<'a> {
     pub commit: Option<String>,
     /// The launch's `NAME=value` lines; only the `VICTORY_*` ones are shown.
     pub switches: &'a str,
-    pub gpus: Vec<crate::system::Gpu>,
+    pub gpus: Vec<crate::integrations::system::Gpu>,
     pub ram_gb: Option<f64>,
     /// The project's last job log lines (the header is not included), when a log exists.
     pub log_tail: Option<Vec<String>>,

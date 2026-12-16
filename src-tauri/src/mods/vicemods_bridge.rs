@@ -60,7 +60,7 @@ pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
         .to_ascii_lowercase();
     if stem == "vodka" || stem == "vodka-launcher" {
         "vodka"
-    } else if crate::launch_profile::for_program(program).is_some_and(|p| p.id == "larp")
+    } else if crate::play::profile::for_program(program).is_some_and(|p| p.id == "larp")
         || stem == "larp"
         || stem == "larp-nerr"
     {

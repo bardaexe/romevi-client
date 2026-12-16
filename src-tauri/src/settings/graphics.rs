@@ -20,7 +20,7 @@ pub(crate) struct GraphicsSettings {
     /// A launch profile's options (launch_profile.rs): larp's frame rate, stream budget and
     /// intro videos. Other builds ignore them.
     #[serde(default)]
-    pub(crate) runtime: crate::launch_profile::Options,
+    pub(crate) runtime: crate::play::profile::Options,
 }
 
 /// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by

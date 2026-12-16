@@ -117,5 +117,5 @@ pub(crate) struct Services {
     /// ReShade on a larp build's Graphics tab (reshade.rs): the download and check that run.
     pub(crate) reshade: crate::mods::reshade::Shared,
     /// The player's PC, once it was looked at (in the background at start).
-    pub(crate) system: Arc<Mutex<Option<crate::system::SystemInfo>>>,
+    pub(crate) system: Arc<Mutex<Option<crate::integrations::system::SystemInfo>>>,
 }

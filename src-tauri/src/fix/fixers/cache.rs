@@ -70,7 +70,7 @@ pub(crate) fn shader_heap_job(
     }
     let exe = project_exe(p)?;
     let Some(subcommand) =
-        crate::launch_profile::for_program(&exe).and_then(|profile| profile.shader_heap_command)
+        crate::play::profile::for_program(&exe).and_then(|profile| profile.shader_heap_command)
     else {
         return Err(msg!(
             "This build has no command that sets the NVIDIA shader heap."
@@ -79,7 +79,7 @@ pub(crate) fn shader_heap_job(
     if victory_help(&exe, subcommand).is_none() {
         return Err(msg!("This build of larp has no nv-profile command, which sets the NVIDIA shader heap. Update it to a newer version, then try again."));
     }
-    let mb = crate::launch_profile::Profile::shader_heap_mb(l.vram_gb);
+    let mb = crate::play::profile::Profile::shader_heap_mb(l.vram_gb);
     let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut c = Command::new(&exe);
     c.args([subcommand, "--mb", &mb.to_string()])

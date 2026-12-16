@@ -353,9 +353,9 @@ fn the_summary_has_its_fields_in_a_fixed_order() {
         slug: "owner_victory",
         commit: Some("abc1234".into()),
         switches: "VICTORY_A=1\nVICTORY_B=2",
-        gpus: vec![crate::system::Gpu {
+        gpus: vec![crate::integrations::system::Gpu {
             name: "NVIDIA GeForce RTX 4060".into(),
-            vendor: crate::system::Vendor::Nvidia,
+            vendor: crate::integrations::system::Vendor::Nvidia,
             vram_gb: Some(8.0),
         }],
         ram_gb: Some(16.0),

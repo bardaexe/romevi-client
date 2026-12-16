@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::session_record::{self, FpsStats, SessionRecord};
+use crate::bench::session_record::{FpsStats, SessionRecord};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -130,7 +130,7 @@ impl History {
         }
     }
 
-    /// The measured sessions of a project, newest last (at most `session_record::KEPT`).
+    /// The measured sessions of a project, newest last (at most `crate::bench::session_record::KEPT`).
     pub fn sessions(&self, key: &str) -> Vec<SessionRecord> {
         self.0
             .lock()
@@ -200,8 +200,8 @@ pub struct Session {
     peak: crate::platform::ProcessPeak,
     /// The build's own telemetry and diagnostics, filled from its lines while it runs
     /// (telemetry.rs); `None` until something is known. `tel.dips` is set at the end.
-    pub tel: Option<session_record::Telemetry>,
-    pub diag: Option<session_record::Diag>,
+    pub tel: Option<crate::bench::session_record::Telemetry>,
+    pub diag: Option<crate::bench::session_record::Diag>,
 }
 
 /// What the Play's end adds to its record: everything not measured from the game's output.
@@ -241,12 +241,15 @@ impl Session {
         self.stop_clock();
         let mut records = self.history.0.lock().unwrap();
         let record = records.get_mut(&self.key).unwrap();
-        let exit = self.exit.as_ref().map(session_record::ProcessExit::of);
+        let exit = self
+            .exit
+            .as_ref()
+            .map(crate::bench::session_record::ProcessExit::of);
         let report = fps_report(&record.readings);
         let mut out = SessionRecord {
             at: self.at,
             len: record.session_ms / 1000,
-            exit: session_record::classify(
+            exit: crate::bench::session_record::classify(
                 exit,
                 finish.stopped_by_player,
                 self.ended_by_launcher,
@@ -265,11 +268,11 @@ impl Session {
         }
         // A runner's process is not the game's: its memory says nothing.
         if !finish.through_runner {
-            let vram = self.peak.vram_bytes.map(session_record::gb);
-            out.mem = session_record::MemPeak {
-                ram: self.peak.ram_bytes.map(session_record::gb),
+            let vram = self.peak.vram_bytes.map(crate::bench::session_record::gb);
+            out.mem = crate::bench::session_record::MemPeak {
+                ram: self.peak.ram_bytes.map(crate::bench::session_record::gb),
                 vram,
-                vlim: session_record::vram_limit(vram, out.vram.map(f64::from)),
+                vlim: crate::bench::session_record::vram_limit(vram, out.vram.map(f64::from)),
             };
         }
         if let Some(report) = &report {
@@ -278,7 +281,7 @@ impl Session {
         out.fps = report.map(|report| report.stats);
         out.tidy();
         record.sessions.push_back(out.clone());
-        while record.sessions.len() > session_record::KEPT {
+        while record.sessions.len() > crate::bench::session_record::KEPT {
             record.sessions.pop_front();
         }
         // Dropping the session stops its clock, which takes the lock again.
@@ -522,6 +525,7 @@ pub(crate) fn renderer_fps(line: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bench::session_record;
     use std::time::Duration;
 
     #[test]
@@ -718,7 +722,7 @@ mod tests {
             },
         });
         assert_eq!(record.starts, 2);
-        assert_eq!(record.exit, session_record::ExitKind::Ok);
+        assert_eq!(record.exit, crate::bench::session_record::ExitKind::Ok);
         assert_eq!(record.code, Some(0));
         assert!((299..=301).contains(&record.len), "{}", record.len);
         let fps = record.fps.as_ref().unwrap();
@@ -727,7 +731,7 @@ mod tests {
         // The peaks of every start, the larger of each; 11.5 of 12 GB is about the card's limit.
         assert_eq!(
             record.mem,
-            session_record::MemPeak {
+            crate::bench::session_record::MemPeak {
                 ram: Some(5.0),
                 vram: Some(11.5),
                 vlim: Some(true)
@@ -752,10 +756,10 @@ mod tests {
             });
         }
         let kept = history.sessions("p");
-        assert_eq!(kept.len(), session_record::KEPT);
+        assert_eq!(kept.len(), crate::bench::session_record::KEPT);
         assert!(kept
             .iter()
-            .all(|r| r.exit == session_record::ExitKind::Stopped && r.fps.is_none()));
+            .all(|r| r.exit == crate::bench::session_record::ExitKind::Stopped && r.fps.is_none()));
         assert!(history.sessions("unplayed").is_empty());
     }
 

@@ -40,7 +40,7 @@ pub(crate) struct Saved {
     /// Default memory saver for projects without their own graphics settings.
     pub(crate) memory: MemorySaver,
     /// Default launch-profile options (launch_profile.rs) for projects without their own.
-    pub(crate) runtime: crate::launch_profile::Options,
+    pub(crate) runtime: crate::play::profile::Options,
     /// Where projects are downloaded and built (empty: the default folder).
     pub(crate) install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).
@@ -88,7 +88,7 @@ pub(crate) struct Saved {
     pub(crate) launch_args: String,
     pub(crate) project_launch: std::collections::BTreeMap<String, ProjectLaunch>,
     pub(crate) launch_presets: Vec<LaunchPreset>,
-    pub(crate) play_stats: crate::play_stats::History,
+    pub(crate) play_stats: crate::bench::play_stats::History,
     pub(crate) include_exact_60_fps: bool,
     /// Each measured session of a channel build goes to the ROME VI portal's benchmark when it
     /// ends (bench.rs). None: never chosen, which is on unless the player had asked never to be

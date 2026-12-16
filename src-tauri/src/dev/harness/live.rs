@@ -134,7 +134,7 @@ impl Live {
 
     /// One output line.
     pub(crate) fn line(&self, raw: &str) {
-        let line = crate::telemetry::strip_ansi(raw);
+        let line = crate::bench::telemetry::strip_ansi(raw);
         let line = line.as_ref();
         let mut guard = self.state.lock().unwrap();
         let state = &mut *guard;
@@ -165,7 +165,7 @@ impl Live {
                 hit(state, "pass", &self.scenario.pass_markers[i]);
             }
         }
-        if let Some(fps) = crate::play_stats::renderer_fps(line) {
+        if let Some(fps) = crate::bench::play_stats::renderer_fps(line) {
             state.fps_count += 1;
             state.fps_sum += fps;
             state.fps_min = Some(state.fps_min.map_or(fps, |m| m.min(fps)));

@@ -41,11 +41,11 @@ pub(crate) fn memory_saver_name(memory: MemorySaver) -> &'static str {
 
 /// The PC part of a session record, from what the launcher detected.
 pub(crate) fn record_pc(
-    system: Option<&crate::system::SystemInfo>,
-) -> crate::session_record::SessionRecord {
-    use crate::system::Vendor;
-    let gpu = system.and_then(|s| crate::system::main_gpu(&s.gpus));
-    crate::session_record::SessionRecord {
+    system: Option<&crate::integrations::system::SystemInfo>,
+) -> crate::bench::session_record::SessionRecord {
+    use crate::integrations::system::Vendor;
+    let gpu = system.and_then(|s| crate::integrations::system::main_gpu(&s.gpus));
+    crate::bench::session_record::SessionRecord {
         os: std::env::consts::OS.to_owned(),
         osb: system.and_then(|s| s.os_version.clone()),
         gpu: gpu.map(|g| g.name.clone()),
@@ -64,23 +64,24 @@ pub(crate) fn finish_session(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     l: &Launch,
-    system: Option<&crate::system::SystemInfo>,
+    system: Option<&crate::integrations::system::SystemInfo>,
     preset: Option<&str>,
-) -> Option<crate::session_record::SessionRecord> {
+) -> Option<crate::bench::session_record::SessionRecord> {
     let mut j = job.lock().unwrap();
     let session = j.play.session.take()?;
-    let mut cfg = crate::session_record::launch_cfg(&crate::session_record::LaunchFacts {
-        envs: &j.play.launch_env,
-        args: &j.play.launch_args,
-        native_menu: j.play.native_menu.as_deref(),
-        metalfx: l.metalfx.is_some(),
-        preset,
-        memory_saver: Some(memory_saver_name(l.graphics.memory)),
-    });
+    let mut cfg =
+        crate::bench::session_record::launch_cfg(&crate::bench::session_record::LaunchFacts {
+            envs: &j.play.launch_env,
+            args: &j.play.launch_args,
+            native_menu: j.play.native_menu.as_deref(),
+            metalfx: l.metalfx.is_some(),
+            preset,
+            memory_saver: Some(memory_saver_name(l.graphics.memory)),
+        });
     // A channel build is set up in its own settings file, not by switches.
     if p.is_channel() {
         let settings = channel_package(&p.repo).and_then(|package| {
-            std::fs::read_to_string(crate::larp_settings::package_file(&package)).ok()
+            std::fs::read_to_string(crate::game_settings::larp::package_file(&package)).ok()
         });
         channel_cfg(&mut cfg, settings.as_deref(), l.series_s);
     }
@@ -96,10 +97,10 @@ pub(crate) fn finish_session(
         .take()
         .map(|telemetry| telemetry.finish())
         .unzip();
-    let finish = crate::play_stats::Finish {
+    let finish = crate::bench::play_stats::Finish {
         stopped_by_player: j.process.stopped,
         through_runner: j.process.through_runner,
-        record: crate::session_record::SessionRecord {
+        record: crate::bench::session_record::SessionRecord {
             b: build_identity(p),
             bv: build_version(p),
             run,
@@ -116,7 +117,7 @@ pub(crate) fn finish_session(
             .unwrap()
             .state
             .log
-            .push(crate::telemetry::Observer::summary(tel, diag));
+            .push(crate::bench::telemetry::Observer::summary(tel, diag));
     }
     Some(record)
 }
@@ -127,7 +128,7 @@ pub(crate) fn finish_session(
 pub(crate) fn keep_and_share(
     job: &Arc<Mutex<Job>>,
     p: &Project,
-    record: crate::session_record::SessionRecord,
+    record: crate::bench::session_record::SessionRecord,
     sharing: bool,
     private: &[String],
 ) {
@@ -167,6 +168,6 @@ pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
         let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        crate::discord::playing((!p.custom).then_some(p.name.as_str()), since);
+        crate::integrations::discord::playing((!p.custom).then_some(p.name.as_str()), since);
     }
 }

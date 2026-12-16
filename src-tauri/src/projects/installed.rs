@@ -330,7 +330,7 @@ pub(crate) fn build_version(p: &Project) -> Option<String> {
 pub(crate) fn build_identity(p: &Project) -> Option<String> {
     let built = std::fs::read_to_string(built_file(&p.repo)).ok();
     let archive = std::fs::read_to_string(archive_hash_file(&p.repo)).ok();
-    crate::session_record::build_id(built.as_deref(), archive.as_deref())
+    crate::bench::session_record::build_id(built.as_deref(), archive.as_deref())
 }
 
 #[cfg(test)]

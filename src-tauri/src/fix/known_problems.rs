@@ -33,7 +33,7 @@
 //!     `os_build_at_least` (Windows build number) and `windows_only` (`true`).
 //!     A condition whose hardware fact is unknown does not hold.
 
-use crate::system::{SystemInfo, Vendor};
+use crate::integrations::system::{SystemInfo, Vendor};
 use serde::Deserialize;
 
 const SHIPPED: &str = include_str!("../../known-problems/known-problems.json");

@@ -324,7 +324,7 @@ pub(crate) struct Lease {
 /// go to Discord (discord.rs), and the profile requests they name to the prompts (profiles.rs).
 fn lease_heard() -> Heard {
     Box::new(|reply| {
-        crate::discord::server_said(reply);
+        crate::integrations::discord::server_said(reply);
         super::profiles::lease_said(reply);
     })
 }

@@ -72,14 +72,14 @@ pub(crate) fn ensure_replacements(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     p: &Project,
-    profile: &crate::launch_profile::Profile,
+    profile: &crate::play::profile::Profile,
     exe: &Path,
 ) -> Result<PathBuf, NoReplacements> {
     let others = replacement_places(&p.repo, profile);
     let found = profile.replacements_for(exe, &others);
     if let Some(found) = found
         .as_ref()
-        .filter(|dir| crate::launch_profile::has_compiled_replacements(dir))
+        .filter(|dir| crate::play::profile::has_compiled_replacements(dir))
     {
         return Ok(found.clone());
     }
@@ -125,13 +125,13 @@ pub(crate) fn ensure_replacements(
             },
         )
         .map_err(NoReplacements::Download)?;
-        if !crate::launch_profile::checksum_matches(prebuilt, &digest) {
+        if !crate::play::profile::checksum_matches(prebuilt, &digest) {
             return Err(NoReplacements::Checksum(format!(
                 "{} does not match its SHA-256 checksum (expected {}, got {digest}), so it was not used",
                 prebuilt.asset, prebuilt.sha256
             )));
         }
-        crate::launch_profile::install_replacements(prebuilt, &file, &digest, dest)
+        crate::play::profile::install_replacements(prebuilt, &file, &digest, dest)
             .map_err(NoReplacements::Missing)
     })();
     let _ = std::fs::remove_file(&file);
@@ -192,7 +192,7 @@ pub(crate) fn installed_version(repo: &str) -> Option<String> {
 /// folder it found in the profile's variable.
 pub(crate) fn replacement_places(
     repo: &str,
-    profile: &crate::launch_profile::Profile,
+    profile: &crate::play::profile::Profile,
 ) -> Vec<PathBuf> {
     let Some((_, folder)) = profile.replacements else {
         return Vec::new();
@@ -212,7 +212,7 @@ pub(crate) fn replacement_places(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn profile_command(
     job: &Arc<Mutex<Job>>,
-    profile: &crate::launch_profile::Profile,
+    profile: &crate::play::profile::Profile,
     l: &Launch,
     exe: &Path,
     replacements: &[PathBuf],
@@ -236,7 +236,7 @@ pub(crate) fn profile_command(
     if profile.first_run(cache) {
         say("First run of this build: it holds the game at its menu, with a count across the top, while it makes about 58,000 pipelines (minutes to an hour, depending on the processor). Later runs reuse them, so keep the cache.".to_owned());
     }
-    let folders = crate::launch_profile::Folders {
+    let folders = crate::play::profile::Folders {
         cache,
         data,
         replacements,
@@ -293,7 +293,7 @@ pub(crate) fn warm(
     place_build_outputs(job, p);
     if let Some(profile) = project_exe(p)
         .ok()
-        .and_then(|exe| crate::launch_profile::for_program(&exe))
+        .and_then(|exe| crate::play::profile::for_program(&exe))
     {
         return Err(format!(
             "{} makes its shaders and pipelines itself on its first run, so the launcher's warm-up is not used for it",

@@ -12,7 +12,7 @@
 //! table's range. A package without that file gets no key at all. Default removes the key's
 //! line, so `launch.ps1` keeps its own default. Every other line stays as it was.
 
-use crate::package_features::{Features, NumberSpec, OptionSpec};
+use crate::game_settings::package_features::{Features, NumberSpec, OptionSpec};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -398,7 +398,7 @@ mod tests {
         "overlay_theme": { "values": ["default"], "theme": { "presets": ["ember", "zinc", "ink"] } } } }"#;
 
     fn features() -> Features {
-        crate::package_features::parse(FEATURES).unwrap()
+        crate::game_settings::package_features::parse(FEATURES).unwrap()
     }
 
     const TEXT: &str = "; mine\r\nstream_budget = 2000 ; MB\r\nvsync = on\r\n";
@@ -524,7 +524,7 @@ mod tests {
         // The player's own theme stays.
         let own = "overlay_theme = preset=paper,accent=ff0000\n";
         assert_eq!(for_start(own, Some(&f)), own);
-        let other = crate::package_features::parse(
+        let other = crate::game_settings::package_features::parse(
             r#"{"options":{"overlay_theme":{"theme":{"presets":["ember"]}}}}"#,
         )
         .unwrap();

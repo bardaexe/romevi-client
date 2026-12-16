@@ -46,7 +46,7 @@ pub(crate) fn prepare_channel_shaders(
     let package = channel_package(&p.repo).ok_or(msg_str!(
         "This build's files are incomplete: press Fix and verify, or install it again."
     ))?;
-    let features = crate::package_features::read(&package)
+    let features = crate::game_settings::package_features::read(&package)
         .filter(|f| f.prepare_shaders)
         .ok_or(msg_str!(
             "This build cannot prepare its shaders ahead: update it to a newer version."
@@ -122,7 +122,7 @@ pub(crate) fn channel_cache(
     p: &Project,
     l: &Launch,
     package: &Path,
-    features: Option<&crate::package_features::Features>,
+    features: Option<&crate::game_settings::package_features::Features>,
 ) -> Option<PathBuf> {
     if !features.is_some_and(|f| f.cache_from_launcher) {
         return None;
@@ -170,7 +170,7 @@ pub(crate) fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String
 pub(crate) fn channel_runtimes(
     package: &Path,
 ) -> Option<(PathBuf, crate::online::client_runtimes::Manifest)> {
-    let file = crate::package_features::read(package).map_or_else(
+    let file = crate::game_settings::package_features::read(package).map_or_else(
         || package.join("bin").join("runtimes.json"),
         |features| features.file(package, features.runtimes.as_ref(), "bin/runtimes.json"),
     );
@@ -301,7 +301,7 @@ pub(crate) fn play_channel(
             let since = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            crate::discord::on_server(
+            crate::integrations::discord::on_server(
                 server.portal_id(),
                 &server.name,
                 server.players,
@@ -359,8 +359,8 @@ fn channel_package_for_start(p: &Project, l: &Launch) -> Result<PathBuf, String>
     )
     .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
     // What the last run applied is not this one's: the runtime writes its own once it starts.
-    let _ = std::fs::remove_file(crate::larp_settings::status_file(
-        &crate::larp_settings::package_file(&package),
+    let _ = std::fs::remove_file(crate::game_settings::larp::status_file(
+        &crate::game_settings::larp::package_file(&package),
     ));
     Ok(package)
 }
@@ -372,16 +372,16 @@ fn write_start_options(
     job: &Arc<Mutex<Job>>,
     p: &Project,
     package: &Path,
-) -> Option<crate::package_features::Features> {
+) -> Option<crate::game_settings::package_features::Features> {
     // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
     // start, then the file as the game starts with it, so the build's Game settings can tell
     // a change made while it runs.
-    let features = crate::package_features::read(package);
+    let features = crate::game_settings::package_features::read(package);
     let options = crate::launch_options::path(package);
     let options_text = std::fs::read_to_string(&options).unwrap_or_default();
     let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
     if for_start != options_text {
-        if let Err(error) = crate::larp_settings::write(&options, &for_start) {
+        if let Err(error) = crate::game_settings::larp::write(&options, &for_start) {
             job.lock()
                 .unwrap()
                 .state
@@ -455,7 +455,7 @@ fn channel_command(
 /// console it started as: frame generation, and the upscaler with its mode where the file names
 /// them (`default` is the runtime's choice, which is not known here).
 pub(crate) fn channel_cfg(
-    cfg: &mut crate::session_record::LaunchCfg,
+    cfg: &mut crate::bench::session_record::LaunchCfg,
     settings: Option<&str>,
     series_s: bool,
 ) {
@@ -463,7 +463,7 @@ pub(crate) fn channel_cfg(
     let Some(text) = settings else {
         return;
     };
-    let value = |key| crate::larp_settings::current(text, key).to_ascii_lowercase();
+    let value = |key| crate::game_settings::larp::current(text, key).to_ascii_lowercase();
     cfg.fg = match value("frame_generation").as_str() {
         "off" | "default" => Some(false),
         fg if fg.ends_with('x') => Some(true),
@@ -535,7 +535,7 @@ mod tests {
         std::fs::write(app.join("bin").join("launch.ps1"), "").unwrap();
         let package = package_of(&exe).unwrap();
         assert_eq!(package, app);
-        let file = crate::larp_settings::package_file(&package);
+        let file = crate::game_settings::larp::package_file(&package);
         assert_eq!(
             file,
             app.join("preferences")
@@ -549,7 +549,7 @@ mod tests {
     ; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\nframe_generation = 2x\r\n",
         )
         .unwrap();
-        let view = crate::larp_settings::view(
+        let view = crate::game_settings::larp::view(
             std::fs::read_to_string(&file).ok().as_deref(),
             false,
             false,
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn a_channel_session_names_its_frame_generation_and_upscaler() {
-        let mut cfg = crate::session_record::LaunchCfg::default();
+        let mut cfg = crate::bench::session_record::LaunchCfg::default();
         channel_cfg(&mut cfg, None, true);
         assert_eq!(
             (cfg.ss, cfg.fg, cfg.up.as_deref()),

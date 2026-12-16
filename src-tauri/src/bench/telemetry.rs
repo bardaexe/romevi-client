@@ -57,9 +57,9 @@
 //! The launcher's own steps before Play (`victory shaders`, `victory warm`, the player's
 //! warm-up) are timed by launcher.rs and handed in as `shp`.
 
+use crate::bench::play_stats::renderer_fps;
+use crate::bench::session_record::{Diag, Telemetry};
 use crate::fix::diagnose;
-use crate::play_stats::renderer_fps;
-use crate::session_record::{Diag, Telemetry};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
@@ -528,9 +528,10 @@ mod tests {
 
     /// Lines from the logs in issues #66 and #101 and diagnose.rs's fixtures, with the
     /// player's folders and the per-frame summaries' long tails cut.
-    const ISSUE_101: &str = include_str!("../fixtures/telemetry/issue-101-device-removed.txt");
-    const ISSUE_66: &str = include_str!("../fixtures/telemetry/issue-66-unhandled-exception.txt");
-    const NVIDIA_COMMIT: &str = include_str!("../fixtures/telemetry/nvidia-commit-memory.txt");
+    const ISSUE_101: &str = include_str!("../../fixtures/telemetry/issue-101-device-removed.txt");
+    const ISSUE_66: &str =
+        include_str!("../../fixtures/telemetry/issue-66-unhandled-exception.txt");
+    const NVIDIA_COMMIT: &str = include_str!("../../fixtures/telemetry/nvidia-commit-memory.txt");
 
     fn context() -> Context {
         Context {

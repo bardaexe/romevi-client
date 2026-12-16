@@ -11,9 +11,7 @@
 //!
 //! Only options the file has, with a value it offers, are recommended, so a runtime without one
 //! of them (larp's own, or an older VODKA) gets the rest.
-
-use crate::larp_settings;
-use crate::system::Vendor;
+use crate::integrations::system::Vendor;
 use serde::Serialize;
 
 /// What the recommendation goes by.
@@ -32,11 +30,11 @@ impl Pc {
     /// The PC as the launcher detected it, with the player's own RAM and video memory, when
     /// they gave them (Settings › Your PC), in place of the detected ones.
     pub(crate) fn of(
-        system: Option<&crate::system::SystemInfo>,
+        system: Option<&crate::integrations::system::SystemInfo>,
         spec_ram_gb: Option<f64>,
         spec_vram_gb: Option<f64>,
     ) -> Self {
-        let gpu = system.and_then(|s| crate::system::main_gpu(&s.gpus));
+        let gpu = system.and_then(|s| crate::integrations::system::main_gpu(&s.gpus));
         Pc {
             vendor: gpu.map(|g| g.vendor),
             gpu: gpu.map(|g| g.name.clone()).unwrap_or_default(),
@@ -153,11 +151,11 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
     let changes = wanted
         .into_iter()
         .filter_map(|(key, value, why)| {
-            let (_, choices) = larp_settings::offered(text, key, false)?;
+            let (_, choices) = crate::game_settings::larp::offered(text, key, false)?;
             if !choices.iter().any(|c| c == value) {
                 return None;
             }
-            let now = larp_settings::current(text, key);
+            let now = crate::game_settings::larp::current(text, key);
             (!now.eq_ignore_ascii_case(value)).then(|| Change {
                 key: key.to_owned(),
                 now,
@@ -204,17 +202,20 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
 /// `text` with every change of `rec` made.
 pub(crate) fn apply(text: &str, rec: &Recommendation) -> String {
     rec.changes.iter().fold(text.to_owned(), |text, change| {
-        larp_settings::change(&text, &change.key, &change.value, false).unwrap_or(text)
+        crate::game_settings::larp::change(&text, &change.key, &change.value, false).unwrap_or(text)
     })
 }
 
 /// Whether every option the file offers is still at `default`: nobody has chosen anything yet,
 /// so the first start may set it up for this PC.
 pub(crate) fn untouched(text: &str) -> bool {
-    larp_settings::view(Some(text), false, false)
+    crate::game_settings::larp::view(Some(text), false, false)
         .options
         .iter()
-        .all(|o| o.value.eq_ignore_ascii_case(larp_settings::DEFAULT))
+        .all(|o| {
+            o.value
+                .eq_ignore_ascii_case(crate::game_settings::larp::DEFAULT)
+        })
 }
 
 #[cfg(test)]

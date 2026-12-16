@@ -105,7 +105,7 @@ pub(crate) fn apply_finding(
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, p, l, true),
         diagnose::FIX_COMMIT_MEMORY => fix_commit(job, p, l),
         diagnose::FIX_GRAPHICS_DEVICE => {
-            let larp = crate::launch_profile::for_program(exe).is_some_and(|pr| pr.id == "larp");
+            let larp = crate::play::profile::for_program(exe).is_some_and(|pr| pr.id == "larp");
             fix_graphics_device(job, p, l, larp)
         }
         diagnose::FIX_DRIVER_PAGE => open_driver_page(l.gpu_vendor),
@@ -256,7 +256,7 @@ pub(crate) fn report_known_problems(job: &Arc<Mutex<Job>>, p: &Project, l: &Laun
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&p.repo))),
         commit_fix: commit_fix_reach(p, l),
         larp: project_exe(p).is_ok_and(|exe| {
-            crate::launch_profile::for_program(&exe).is_some_and(|pr| pr.id == "larp")
+            crate::play::profile::for_program(&exe).is_some_and(|pr| pr.id == "larp")
         }),
         nvidia: l
             .hardware
@@ -359,8 +359,8 @@ mod tests {
         let early = "WARN victory_gpu::memguard: allocation found 112 MB left to commit (RAM and page file) size=268435456".to_string();
         let mut job = Job {
             play: crate::play::PlaySession {
-                telemetry: Some(crate::telemetry::Observer::new(
-                    crate::telemetry::Context::default(),
+                telemetry: Some(crate::bench::telemetry::Observer::new(
+                    crate::bench::telemetry::Context::default(),
                 )),
                 ..Default::default()
             },

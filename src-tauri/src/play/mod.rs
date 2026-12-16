@@ -22,6 +22,7 @@
 //! - [`record`]: the session record of a Play.
 //! - [`victory`]: what a VIctory build offers.
 //! - [`streamline`]: NVIDIA's Streamline files for DLSS.
+//! - [`profile`]: launch profiles: how a runtime other than VIctory starts.
 
 pub(crate) mod channel;
 pub(crate) mod env;
@@ -31,6 +32,7 @@ pub(crate) mod native_nvidia;
 pub(crate) mod own;
 pub(crate) mod plan;
 pub(crate) mod presets;
+pub(crate) mod profile;
 pub(crate) mod record;
 pub(crate) mod reshade;
 pub(crate) mod run;

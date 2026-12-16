@@ -181,7 +181,7 @@ impl App {
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .and_then(|system| crate::system::main_gpu(&system.gpus))
+                    .and_then(|system| crate::integrations::system::main_gpu(&system.gpus))
                     .and_then(|gpu| gpu.vram_gb)
             }),
             fsr_dll: self.settings.saved.fsr_dll.as_ref().map(PathBuf::from),
@@ -244,7 +244,7 @@ struct JobContext {
     repos: Arc<Mutex<HashMap<String, RepoState>>>,
     installed_cache: Arc<Mutex<HashMap<String, (Instant, bool)>>>,
     /// The player's PC, for a played session's record.
-    system: Option<crate::system::SystemInfo>,
+    system: Option<crate::integrations::system::SystemInfo>,
     /// Whether sessions are shared, and what a shared record must not hold.
     sharing: (bool, Vec<String>),
     /// The launch preset the session used.
@@ -271,7 +271,7 @@ fn run_job(
     let r = run_kind(job, p, kind, updating, launch, &c);
     // The kinds that start the game (record_play_spawn): Discord is told it ended.
     if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
-        crate::discord::stopped_playing();
+        crate::integrations::discord::stopped_playing();
     }
     finish_stage(job, p, kind, updating, r);
     write_job_log(job, p, kind, launch, c.chosen.clone());

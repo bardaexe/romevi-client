@@ -66,7 +66,7 @@ pub(crate) struct Snapshot {
     presets: Vec<LaunchPreset>,
     backgrounds: Vec<String>,
     /// The player's PC; none while it is still being looked at.
-    system: Option<crate::system::SystemInfo>,
+    system: Option<crate::integrations::system::SystemInfo>,
     /// Play on open (#313): the game the window counts down to, once, at the launcher's start.
     autoplay: Option<String>,
     /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
@@ -150,13 +150,16 @@ pub(crate) struct ControlView {
 fn controller_keys_view(saved: &crate::settings::Saved) -> ControllerKeysView {
     ControllerKeysView {
         on: saved.controller_keys_on,
-        controls: crate::controller_keys::CONTROLS
+        controls: crate::game_settings::controller_keys::CONTROLS
             .iter()
             .map(|control| ControlView {
                 id: control.id,
                 label: control.label,
                 default_key: control.default_key,
-                key: crate::controller_keys::key_of(&saved.controller_key_bindings, control),
+                key: crate::game_settings::controller_keys::key_of(
+                    &saved.controller_key_bindings,
+                    control,
+                ),
             })
             .collect(),
     }
@@ -228,7 +231,7 @@ pub(crate) struct ProjectView {
     personal_fps: Option<f64>,
     playtime: Option<String>,
     /// The last measured sessions, newest last (session_record.rs).
-    sessions: Vec<crate::session_record::SessionRecord>,
+    sessions: Vec<crate::bench::session_record::SessionRecord>,
     build_job: Option<JobView>,
     render: Option<f64>,
     verified: bool,
@@ -1139,7 +1142,7 @@ impl App {
             .as_ref()
             .and_then(|system| system.commit_limit_gb)
             .zip(reported.commit_gb)
-            .map(|(limit, peak)| crate::system::commit_short(limit, peak));
+            .map(|(limit, peak)| crate::integrations::system::commit_short(limit, peak));
         ProjectView {
             name: p.name.clone(),
             repo: p.repo.clone(),
@@ -1185,7 +1188,7 @@ impl App {
             launch_profile: installed
                 .then(|| project_exe(p).ok())
                 .flatten()
-                .and_then(|exe| crate::launch_profile::for_program(&exe))
+                .and_then(|exe| crate::play::profile::for_program(&exe))
                 .map(|profile| profile.id),
             reshade: self.reshade_view(p, installed),
             vicemods: installed

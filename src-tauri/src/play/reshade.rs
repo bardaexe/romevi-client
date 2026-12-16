@@ -20,7 +20,7 @@ pub(crate) fn reshade_dir(p: &Project) -> Option<PathBuf> {
         return None;
     }
     let exe = project_exe(p).ok()?;
-    crate::launch_profile::for_program(&exe)?;
+    crate::play::profile::for_program(&exe)?;
     exe.parent().map(Path::to_path_buf)
 }
 
