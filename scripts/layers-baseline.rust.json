@@ -166,7 +166,6 @@
     "command: play/warm.rs": 4,
     "command: selfupdate/mod.rs": 6,
     "file: api/actions.rs": 3648,
-    "file: api/view.rs": 1287,
     "file: bench/mod.rs": 1588,
     "file: build/install.rs": 626,
     "file: build/release.rs": 1014,
@@ -184,8 +183,7 @@
     "file: saves/transfer.rs": 783,
     "file: selfupdate/mod.rs": 690,
     "fn: api/actions.rs act": 1665,
-    "fn: api/view.rs project_view": 157,
-    "fn: api/view.rs snapshot": 159,
+    "fn: api/view/project.rs project_view": 157,
     "fn: app/library.rs import_build_zip": 125,
     "fn: app/run.rs run_with_output": 102,
     "fn: bench/mod.rs payload": 155,
@@ -212,8 +210,8 @@
     "fn: projects/found_update.rs extract_over": 109,
     "fn: saves/zip.rs import": 112,
     "fn: selfupdate/mod.rs restart_with#2": 126,
-    "struct: api/view.rs ProjectView": 41,
-    "struct: api/view.rs SettingsView": 43,
+    "struct: api/view/project.rs ProjectView": 41,
+    "struct: api/view/settings.rs SettingsView": 43,
     "struct: play/plan.rs Launch": 33
   }
 }

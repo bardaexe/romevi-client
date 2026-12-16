@@ -1,0 +1,222 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The job's view: its stage, the bulk queue, and the log.
+
+use crate::app::App;
+use crate::app::Job;
+use crate::core::i18n::{localize, localize_opt};
+use serde::Serialize;
+
+/// The queue of the same job for several projects (bulk.rs).
+#[derive(Serialize)]
+pub(crate) struct BulkView {
+    kind: crate::app::bulk::BulkKind,
+    running: bool,
+    total: usize,
+    done: usize,
+    /// The projects still waiting, in the order they start.
+    waiting: Vec<String>,
+    /// The project at work.
+    current: Option<String>,
+    failed: Vec<BulkFailureView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BulkFailureView {
+    repo: String,
+    /// Why it was not started, translated; none: its job failed, see its log.
+    reason: Option<String>,
+}
+
+impl From<&crate::app::bulk::Bulk> for BulkView {
+    fn from(bulk: &crate::app::bulk::Bulk) -> Self {
+        Self {
+            kind: bulk.kind_now(),
+            running: bulk.running(),
+            total: bulk.total,
+            done: bulk.done,
+            waiting: bulk.waiting.iter().map(|item| item.repo.clone()).collect(),
+            current: bulk.current.as_ref().map(|(item, _)| item.repo.clone()),
+            failed: bulk
+                .failed
+                .iter()
+                .map(|failure| BulkFailureView {
+                    repo: failure.repo.clone(),
+                    reason: localize_opt(failure.reason.as_deref()),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct JobView {
+    running: bool,
+    generation: u64,
+    repo: Option<String>,
+    /// What the job is doing, for the player (translated).
+    stage: String,
+    /// The stage as a fixed word the window can act on (see `stage_kind`).
+    stage_kind: &'static str,
+    failed: bool,
+    stoppable: bool,
+    /// How far the stage is, while the job runs, when its tools say (progress.rs).
+    progress: Option<crate::job::progress::Progress>,
+    log_lines: usize,
+    import_error: Option<String>,
+}
+
+impl From<&Job> for JobView {
+    fn from(job: &Job) -> Self {
+        Self {
+            running: job.state.running,
+            generation: job.state.generation,
+            repo: job.state.repo.clone(),
+            stage: localize(&job.state.stage),
+            stage_kind: if job.state.failed && !job.state.stage.starts_with("Update failed:") {
+                "failed"
+            } else {
+                stage_kind(&job.state.stage)
+            },
+            failed: job.state.failed,
+            stoppable: job.state.running && job.process.stoppable,
+            progress: job
+                .state
+                .running
+                .then(|| job.state.progress.view())
+                .flatten(),
+            log_lines: job.state.omitted_log_lines + job.state.log.len(),
+            import_error: localize_opt(job.import_error().map(String::as_str)),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct LogView {
+    /// The number of the first line given, counting lines dropped from the buffer.
+    pub(crate) from: usize,
+    pub(crate) lines: Vec<String>,
+    pub(crate) omitted: usize,
+}
+
+/// What a job's stage (as the launcher writes it, in English) is about, as a
+/// fixed word: the window acts on it ("playing" shows Stop) and shortens it
+/// ("building") without reading the stage's own words.
+pub(crate) fn stage_kind(stage: &str) -> &'static str {
+    match stage {
+        "" => "none",
+        "Playing" => "playing",
+        s if s.starts_with("Update failed:") => "update_failed",
+        s if s.starts_with("Downloading") => "downloading",
+        s if s.starts_with("Building") => "building",
+        s if s.starts_with("Warming")
+            || s.starts_with("Preparing the game's shaders")
+            || s.starts_with("Preparing the pipelines of earlier runs") =>
+        {
+            "warming"
+        }
+        s if s.starts_with("Installing tools") => "installing_tools",
+        s if s.starts_with("Uninstalling") => "uninstalling",
+        s if s.starts_with("Moving") => "moving",
+        s if s.starts_with("Extracting") => "importing",
+        s if s.starts_with("Checking") => "checking",
+        "Waiting for the other build to finish" => "queued",
+        _ => "other",
+    }
+}
+
+#[test]
+pub(crate) fn shader_preparation_uses_the_compact_stage_without_changing_the_detail() {
+    for detail in [
+        "Preparing the game's shaders for this build (once per build)",
+        "Preparing the game's shaders (the first time takes minutes)",
+        "Preparing the game's shaders and pipelines (the first time can take long)",
+        "Preparing the pipelines of earlier runs (only new ones)",
+        "Warming up shaders and pipelines (this can take hours)",
+        "Warming up shaders (the first time takes minutes)",
+    ] {
+        let job = Job {
+            state: crate::job::JobState {
+                stage: detail.into(),
+                ..Default::default()
+            },
+            ..Job::default()
+        };
+        let view = JobView::from(&job);
+        assert_eq!(view.stage_kind, "warming");
+        assert_eq!(view.stage, crate::core::i18n::localize(detail));
+        assert_eq!(job.state.stage, detail);
+    }
+    assert_eq!(stage_kind("Playing"), "playing");
+    assert_eq!(stage_kind("Unexpected diagnostic"), "other");
+}
+
+#[test]
+pub(crate) fn failed_jobs_have_compact_kinds_but_keep_their_detail_and_running_state() {
+    for (detail, kind) in [
+        (
+            "Update failed: the old version is still installed (see the log)",
+            "update_failed",
+        ),
+        ("Install failed (see the log)", "failed"),
+        ("Warm-up failed (see the log)", "failed"),
+        ("An unexpected failure with diagnostic details", "failed"),
+    ] {
+        for running in [false, true] {
+            let job = Job {
+                state: crate::job::JobState {
+                    stage: detail.into(),
+                    failed: true,
+                    running,
+                    ..Default::default()
+                },
+                ..Job::default()
+            };
+            let view = JobView::from(&job);
+            assert_eq!(view.stage_kind, kind);
+            assert_eq!(view.stage, crate::core::i18n::localize(detail));
+            assert!(view.failed);
+            assert_eq!(view.running, running);
+            assert_eq!(job.state.stage, detail);
+        }
+    }
+}
+
+impl App {
+    /// The log from line `from` on (lines dropped from the buffer are skipped).
+    pub(crate) fn log_from(&self, from: usize) -> LogView {
+        self.project_log_from(None, from)
+    }
+
+    pub(crate) fn project_log_from(&self, repo: Option<&str>, from: usize) -> LogView {
+        let job = match repo {
+            Some(repo) => self.project_job(repo),
+            None => Some(&self.jobs.job),
+        };
+        let Some(job) = job else {
+            return LogView {
+                from: 0,
+                lines: Vec::new(),
+                omitted: 0,
+            };
+        };
+        let j = job.lock().unwrap();
+        let start = from.max(j.state.omitted_log_lines);
+        let skip = start - j.state.omitted_log_lines;
+        LogView {
+            from: start,
+            lines: j.state.log.iter().skip(skip).cloned().collect(),
+            omitted: j.state.omitted_log_lines,
+        }
+    }
+
+    pub(crate) fn whole_log(&self, repo: Option<&str>) -> String {
+        match repo {
+            Some(repo) => self.project_job(repo),
+            None => Some(&self.jobs.job),
+        }
+        .map(|job| job.lock().unwrap().state.log.join("\n"))
+        .unwrap_or_default()
+    }
+}
