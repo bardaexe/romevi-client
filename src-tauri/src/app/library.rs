@@ -201,7 +201,7 @@ impl App {
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
-        crate::romevi::online::set_gameplay_telemetry(!saved.gameplay_telemetry_off);
+        crate::online::join::set_gameplay_telemetry(!saved.gameplay_telemetry_off);
         crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
         crate::pad_bridge::configure(saved.ps_pads_on);
         if saved.render_scale <= 0.0 {
@@ -328,7 +328,7 @@ impl App {
     }
 
     /// Developer mode's own build, when one is chosen and its folder still holds a package. Keeps
-    /// `romevi::channels`' copy of the folder current for the free functions (play, settings).
+    /// `online::channels`' copy of the folder current for the free functions (play, settings).
     pub(crate) fn custom_build(&self) -> Option<Project> {
         let dir = self
             .settings
@@ -337,8 +337,8 @@ impl App {
             .as_deref()
             .filter(|_| self.settings.saved.developer())
             .map(PathBuf::from);
-        crate::romevi::channels::set_custom_package(dir);
-        crate::romevi::channels::custom_package().map(|dir| custom_build_project(&dir))
+        crate::online::channels::set_custom_package(dir);
+        crate::online::channels::custom_package().map(|dir| custom_build_project(&dir))
     }
 
     /// Takes the installs the list has now into `saved.kept`, as the list has them.

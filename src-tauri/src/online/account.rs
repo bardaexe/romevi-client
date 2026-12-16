@@ -86,7 +86,7 @@ fn load() -> Option<Saved> {
         let saved = std::fs::read(file())
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
-        crate::romevi::channels::set_developer_role(
+        crate::online::channels::set_developer_role(
             saved.as_ref().is_some_and(|s| s.account.developer()),
         );
         *slot = Some(saved);
@@ -95,7 +95,7 @@ fn load() -> Option<Saved> {
 }
 
 fn store(saved: Option<Saved>) {
-    crate::romevi::channels::set_developer_role(
+    crate::online::channels::set_developer_role(
         saved.as_ref().is_some_and(|s| s.account.developer()),
     );
     match &saved {

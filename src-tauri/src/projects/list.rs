@@ -9,9 +9,9 @@ use crate::projects::Project;
 use std::path::Path;
 
 /// The library: ROME VI's channels in order, each with what its feed offers now. Dev only in
-/// Developer mode (`romevi::channels`).
+/// Developer mode (`online::channels`).
 pub(crate) fn fetch_projects(developer: bool) -> Result<Vec<Project>, String> {
-    use crate::romevi::channels;
+    use crate::online::channels;
     let listed = channels::listed(developer);
     let lines: Vec<String> = std::thread::scope(|scope| {
         let asked: Vec<_> = listed
@@ -41,7 +41,7 @@ pub(crate) fn custom_build_project(dir: &Path) -> Project {
     Project {
         listing: Listing::default(),
         name: msg_str!("Custom build").to_owned(),
-        repo: crate::romevi::channels::CUSTOM.to_owned(),
+        repo: crate::online::channels::CUSTOM.to_owned(),
         branch: None,
         gpu: Vec::new(),
         fps: None,
@@ -51,7 +51,7 @@ pub(crate) fn custom_build_project(dir: &Path) -> Project {
         custom: false,
         local_exe: Some(
             dir.join("bin")
-                .join(format!("{}.exe", crate::romevi::client::PROGRAM))
+                .join(format!("{}.exe", crate::online::client::PROGRAM))
                 .display()
                 .to_string(),
         ),
@@ -62,8 +62,8 @@ pub(crate) fn custom_build_project(dir: &Path) -> Project {
     }
 }
 
-pub(crate) fn channel_project(channel: crate::romevi::feed::Channel, line: String) -> Project {
-    use crate::romevi::channels;
+pub(crate) fn channel_project(channel: crate::online::feed::Channel, line: String) -> Project {
+    use crate::online::channels;
     Project {
         listing: Listing::default(),
         name: channels::name(channel).to_owned(),

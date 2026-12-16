@@ -31,7 +31,7 @@ impl OnlineServer {
     /// The id the portal knows the server by, or empty for a server on this PC that names none:
     /// then the game gets no telemetry token and Discord no party or page link.
     pub(crate) fn portal_id(&self) -> &str {
-        if crate::romevi::servers::server_id(&self.id).as_deref() == Some(self.id.as_str()) {
+        if crate::online::servers::server_id(&self.id).as_deref() == Some(self.id.as_str()) {
             &self.id
         } else {
             ""

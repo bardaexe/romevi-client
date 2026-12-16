@@ -342,7 +342,7 @@ fn upscaler_text(text: &str) -> String {
 pub(crate) fn payload(
     session: &Session,
     pc: &Pc,
-    channel: crate::romevi::feed::Channel,
+    channel: crate::online::feed::Channel,
     private: &[String],
 ) -> Payload {
     let clean = |text: &str, max: usize| short(&crate::fix::report::scrub(text, private), max);
@@ -861,10 +861,10 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
         let reason = refusal.detail;
         return Err(msg!("This session can't be shared: {reason}."));
     }
-    let token = crate::romevi::account::token().ok_or_else(|| {
+    let token = crate::online::account::token().ok_or_else(|| {
         msg_str!("Sign in to your ROME VI account to share sessions.").to_string()
     })?;
-    let response = crate::romevi::account::agent()
+    let response = crate::online::account::agent()
         .post(&format!(
             "{}/api/v1/bench",
             crate::core::brand::portal_url()
@@ -875,7 +875,7 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
     match response {
         Ok(r) => r.into_json::<Sent>().map_err(|e| e.to_string()),
         Err(ureq::Error::Status(401, _)) => {
-            crate::romevi::account::forget();
+            crate::online::account::forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to share sessions.").into())
         }
         Err(ureq::Error::Status(_, r)) => {
@@ -937,13 +937,13 @@ impl Shared {
 /// Sends `record` of a `channel` build to the portal, for the signed-in account.
 pub(crate) fn share_record(
     record: &crate::session_record::SessionRecord,
-    channel: crate::romevi::feed::Channel,
+    channel: crate::online::feed::Channel,
     private: &[String],
 ) -> Shared {
     let Some((session, pc)) = from_record(record) else {
         return Shared::NoBuild;
     };
-    if crate::romevi::account::token().is_none() {
+    if crate::online::account::token().is_none() {
         return Shared::NotSignedIn;
     }
     let text = match serde_json::to_string(&payload(&session, &pc, channel, private)) {
@@ -1548,7 +1548,7 @@ enum Fetched {
 fn fetch(etag: Option<&str>) -> Fetched {
     let agent = AGGREGATE_HTTP.agent();
     let mut request = agent.get(&aggregate_url());
-    if let Some(token) = crate::romevi::account::token() {
+    if let Some(token) = crate::online::account::token() {
         request = request.set("Authorization", &format!("Bearer {token}"));
     }
     if let Some(etag) = etag {
@@ -1578,7 +1578,7 @@ fn fetch(etag: Option<&str>) -> Fetched {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::romevi::feed::Channel;
+    use crate::online::feed::Channel;
     use crate::system::Gpu;
     use std::path::PathBuf;
 

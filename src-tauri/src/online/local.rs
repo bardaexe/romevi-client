@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A ROME VI server running on this PC: found by asking `127.0.0.1` for its public facts
-//! (`PUBLIC 1` over QUIC, [`super::online::look_local`]), not through the portal. The look trusts
+//! (`PUBLIC 1` over QUIC, [`super::join::look_local`]), not through the portal. The look trusts
 //! whatever server key the server shows: only on loopback, where there is no network to attack
 //! ([`super::quic::Trust::Loopback`]). Join looks the same way and checks the key it saw against
-//! the one the portal names for the server's portal id, if it names one ([`super::online`]).
+//! the one the portal names for the server's portal id, if it names one ([`super::join`]).
 //!
 //! The portal lists only the servers it can reach from the internet. An owner testing on their
 //! own PC, with no ports open, still plays on it: Servers shows it as "On this PC" and Join
@@ -107,7 +107,7 @@ fn sign_in_key(text: &str) -> Option<String> {
 
 /// What a server's answer makes of it: only one that takes ROME VI accounts can be joined. It
 /// goes by its local id here; [`with_page`] decides about the portal id it names.
-fn joinable(port: u16, info: super::online::ServerInfo) -> Option<LocalServer> {
+fn joinable(port: u16, info: super::join::ServerInfo) -> Option<LocalServer> {
     if !info.sign_in {
         return None;
     }
@@ -241,7 +241,7 @@ fn pages() -> &'static Pages {
 /// [`PROBE_TIMEOUT`]; by its local id ([`with_page`] decides about its portal id).
 pub(crate) fn probe(port: u16) -> Option<LocalServer> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let (info, _key) = super::online::look_local(address, PROBE_TIMEOUT).ok()?;
+    let (info, _key) = super::join::look_local(address, PROBE_TIMEOUT).ok()?;
     joinable(port, info)
 }
 
@@ -392,9 +392,9 @@ mod tests {
         assert_ne!(world_of_key(&KEY.replace('8', "9")), world);
         let id = local_id(&world);
         assert!(id.starts_with("local-"));
-        assert_eq!(crate::romevi::servers::server_id(&id), None);
+        assert_eq!(crate::online::servers::server_id(&id), None);
         // A portal server's world is its UUID's digits, variant 8-b.
-        let portal = crate::romevi::servers::world_of("0193b3f2-7c1a-7d2e-9f00-1234567890ab");
+        let portal = crate::online::servers::world_of("0193b3f2-7c1a-7d2e-9f00-1234567890ab");
         assert!(matches!(portal.as_bytes()[16], b'8'..=b'b'));
     }
 
@@ -456,7 +456,7 @@ mod tests {
     fn with_its_page_the_entry_shows_the_portal_and_keeps_its_own_numbers_and_address() {
         let shown = with_page(claiming(Some(ID)), Some(portal_page()));
         assert_eq!(shown.id, ID);
-        assert_eq!(shown.world, crate::romevi::servers::world_of(ID));
+        assert_eq!(shown.world, crate::online::servers::world_of(ID));
         assert_eq!(shown.name, "Vice Roleplay");
         assert_eq!(shown.address, "127.0.0.1:46060");
         assert_eq!((shown.players, shown.capacity), (2, 16));
@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(unlisted.page, None);
         assert_eq!(unlisted.name, "My test server");
         assert_eq!(unlisted.id, ID);
-        assert_eq!(unlisted.world, crate::romevi::servers::world_of(ID));
+        assert_eq!(unlisted.world, crate::online::servers::world_of(ID));
     }
 
     #[test]
@@ -558,7 +558,7 @@ mod tests {
         let found = find(&[port]).expect("found");
         assert!(start.elapsed() < Duration::from_secs(2));
         assert_eq!(found.id, ID);
-        assert_eq!(found.world, crate::romevi::servers::world_of(ID));
+        assert_eq!(found.world, crate::online::servers::world_of(ID));
         assert_eq!(found.address, format!("127.0.0.1:{port}"));
     }
 }

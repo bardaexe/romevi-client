@@ -71,7 +71,7 @@ pub(crate) struct Snapshot {
     autoplay: Option<String>,
     /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
     /// window shows, above everything, until it is answered or closed.
-    profile_prompt: Option<crate::romevi::profiles::PromptView>,
+    profile_prompt: Option<crate::online::profiles::PromptView>,
 }
 
 #[derive(Serialize)]
@@ -726,7 +726,7 @@ impl App {
         let workspace = workspace();
         DeveloperView {
             on,
-            allowed: crate::romevi::channels::developer_role(),
+            allowed: crate::online::channels::developer_role(),
             keep_log_history: self.settings.saved.keep_log_history,
             verbose_builds: self.settings.saved.verbose_builds,
             diagnostics_builds: self.settings.saved.diagnostics_builds,
@@ -920,7 +920,7 @@ impl App {
                 crate::app::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
                 _ => None,
             },
-            profile_prompt: crate::romevi::profiles::current(),
+            profile_prompt: crate::online::profiles::current(),
         }
     }
 

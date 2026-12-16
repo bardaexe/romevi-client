@@ -135,7 +135,7 @@ pub(crate) enum Action {
     },
     /// Play on open is done with: its countdown was cancelled, or the game was started.
     CancelAutoplay,
-    /// Developer mode's own build: the game client package folder to play (romevi::channels::CUSTOM),
+    /// Developer mode's own build: the game client package folder to play (online::channels::CUSTOM),
     /// or none to take it off the list. The folder itself is left as it is.
     SetCustomBuild {
         path: Option<String>,
@@ -878,7 +878,7 @@ impl App {
                 let report = self.problem_report(&repo)?;
                 let subject: String = report.title.chars().take(120).collect();
                 let body = crate::fix::report::with_note(&note, &report.ticket);
-                let (number, url) = crate::romevi::account::send_report(&subject, &body)?;
+                let (number, url) = crate::online::account::send_report(&subject, &body)?;
                 serde_json::json!({ "number": number, "url": url })
             }
             Action::DiagnosticSummary { repo } => {
@@ -996,13 +996,13 @@ impl App {
                 Value::Null
             }
             Action::SetCustomBuild { path } => {
-                let custom = crate::romevi::channels::CUSTOM;
+                let custom = crate::online::channels::CUSTOM;
                 match path {
                     Some(path) => {
                         if !self.settings.saved.developer() {
                             return Err(msg_str!("Turn on Developer mode first.").into());
                         }
-                        let dir = crate::romevi::channels::custom_package_at(Path::new(&path))?;
+                        let dir = crate::online::channels::custom_package_at(Path::new(&path))?;
                         self.settings.saved.custom_build = Some(dir.display().to_string());
                         self.settings.saved.selected = Some(custom.to_owned());
                     }
@@ -1024,14 +1024,14 @@ impl App {
                 Value::Null
             }
             Action::ServerInfo { id } => {
-                let server = crate::romevi::servers::by_id(&id)?;
+                let server = crate::online::servers::by_id(&id)?;
                 serde_json::to_value(server).map_err(|error| error.to_string())?
             }
             Action::JoinServer { id, repo } => {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                let server = crate::romevi::servers::by_id(&id)?;
+                let server = crate::online::servers::by_id(&id)?;
                 let (Some(address), Some(port)) = (server.address.as_deref(), server.port) else {
                     return Err(msg_str!("This server is not running right now.").into());
                 };
@@ -1041,7 +1041,7 @@ impl App {
                     crate::play::server::OnlineServer {
                         address: format!("{address}:{port}"),
                         id: server.id.clone(),
-                        world: crate::romevi::servers::world_of(&server.id),
+                        world: crate::online::servers::world_of(&server.id),
                         name: server.name.clone(),
                         players: server.players,
                         max_players: server.max_players,
@@ -1050,7 +1050,7 @@ impl App {
                 )
             }
             Action::JoinLocal { repo } => {
-                self.join_local(crate::romevi::local::PORTS, repo.as_deref())?
+                self.join_local(crate::online::local::PORTS, repo.as_deref())?
             }
             Action::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
@@ -1228,8 +1228,8 @@ impl App {
             Action::SetAgentAccess { enabled } => {
                 // Agents live in Developer mode: letting them in turns it on.
                 if enabled {
-                    if !crate::romevi::channels::developer_role() {
-                        return Err(crate::romevi::channels::NEEDS_ROLE.into());
+                    if !crate::online::channels::developer_role() {
+                        return Err(crate::online::channels::NEEDS_ROLE.into());
                     }
                     self.settings.saved.developer_mode = true;
                 }
@@ -1424,8 +1424,8 @@ impl App {
                 diagnostics_builds,
             } => {
                 if let Some(on) = developer_mode {
-                    if on && !crate::romevi::channels::developer_role() {
-                        return Err(crate::romevi::channels::NEEDS_ROLE.into());
+                    if on && !crate::online::channels::developer_role() {
+                        return Err(crate::online::channels::NEEDS_ROLE.into());
                     }
                     // The Dev channel comes and goes with it.
                     let listed = self.settings.saved.developer();
@@ -1452,7 +1452,7 @@ impl App {
             }
             Action::BenchShare { repo, at } => {
                 let p = self.project(&repo)?;
-                let channel = crate::romevi::channels::of(&p.repo)
+                let channel = crate::online::channels::of(&p.repo)
                     .ok_or(msg_str!("Only ROME VI channel builds can be shared."))?;
                 let record = self
                     .settings
@@ -1503,7 +1503,7 @@ impl App {
                     crate::bench::aggregate(&workspace().join("bench"), move || {
                         ctx.request_repaint()
                     });
-                let channel = crate::romevi::channels::of(&p.repo).map_or("", |c| c.id());
+                let channel = crate::online::channels::of(&p.repo).map_or("", |c| c.id());
                 let mut view = crate::bench::community(
                     aggregate.as_deref(),
                     channel,
@@ -1523,7 +1523,7 @@ impl App {
             Action::SetGameplayTelemetry { value } => {
                 self.settings.saved.gameplay_telemetry_off = !value;
                 // A game playing now hears it within seconds, on its pipe.
-                crate::romevi::online::set_gameplay_telemetry(value);
+                crate::online::join::set_gameplay_telemetry(value);
                 Value::Null
             }
             Action::SetNeverAskShare { value } => {
@@ -2762,7 +2762,7 @@ impl App {
             Some((bin, manifest)) => RuntimesView {
                 listed: true,
                 running,
-                components: crate::romevi::client_runtimes::check(&bin, &manifest.runtimes),
+                components: crate::online::client_runtimes::check(&bin, &manifest.runtimes),
             },
             None => RuntimesView {
                 listed: false,
@@ -3198,7 +3198,7 @@ impl App {
         if self.job_running().0 {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
-        let server = crate::romevi::local::find(ports).ok_or(msg_str!(
+        let server = crate::online::local::find(ports).ok_or(msg_str!(
             "No ROME VI server is running on this PC right now. Start it, then press Join again."
         ))?;
         let p = self.join_build(repo)?;
@@ -3217,9 +3217,9 @@ impl App {
         }
         let developer = self.settings.saved.developer();
         // Developer mode's own build is one of them, once chosen.
-        let installed: Vec<(String, Option<u64>)> = crate::romevi::channels::listed(developer)
+        let installed: Vec<(String, Option<u64>)> = crate::online::channels::listed(developer)
             .into_iter()
-            .map(crate::romevi::channels::repo)
+            .map(crate::online::channels::repo)
             .chain(self.custom_build().map(|p| p.repo))
             .filter(|repo| project_installed(repo))
             .map(|repo| {
@@ -3296,7 +3296,7 @@ impl App {
 }
 
 /// Where the game goes for a server on this PC: its own id and world, never a portal id's.
-fn local_online(server: crate::romevi::local::LocalServer) -> crate::play::server::OnlineServer {
+fn local_online(server: crate::online::local::LocalServer) -> crate::play::server::OnlineServer {
     crate::play::server::OnlineServer {
         address: server.address,
         id: server.id,
@@ -3349,9 +3349,9 @@ mod join_local_tests {
     #[test]
     fn a_local_server_has_its_own_world_and_no_portal_id() {
         let key = "8f3a4c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc";
-        let world = crate::romevi::local::world_of_key(key);
-        let server = local_online(crate::romevi::local::LocalServer {
-            id: crate::romevi::local::local_id(&world),
+        let world = crate::online::local::world_of_key(key);
+        let server = local_online(crate::online::local::LocalServer {
+            id: crate::online::local::local_id(&world),
             address: "127.0.0.1:46060".into(),
             port: 46060,
             name: "Mine".into(),
@@ -3379,10 +3379,10 @@ mod join_local_tests {
     fn a_local_server_with_a_portal_id_joins_as_that_server() {
         let id = "0193b3f2-7c1a-7d2e-9f00-1234567890ab";
         let key = "8f3a4c1d2e5b6a7980f1e2d3c4b5a69788f9e0d1c2b3a4958677889900aabbcc";
-        let world = crate::romevi::local::world_of_key(key);
-        let server = local_online(crate::romevi::local::with_page(
-            crate::romevi::local::LocalServer {
-                id: crate::romevi::local::local_id(&world),
+        let world = crate::online::local::world_of_key(key);
+        let server = local_online(crate::online::local::with_page(
+            crate::online::local::LocalServer {
+                id: crate::online::local::local_id(&world),
                 address: "127.0.0.1:46060".into(),
                 port: 46060,
                 name: "Mine".into(),
@@ -3398,7 +3398,7 @@ mod join_local_tests {
         // Its saves, telemetry token and Discord party are the listed server's; the game still
         // goes to this PC.
         assert_eq!(server.portal_id(), id);
-        assert_eq!(server.world, crate::romevi::servers::world_of(id));
+        assert_eq!(server.world, crate::online::servers::world_of(id));
         assert_eq!(server.address, "127.0.0.1:46060");
     }
 }
@@ -3761,7 +3761,7 @@ pub(crate) struct RuntimesView {
     listed: bool,
     /// The build's game runs: its runtimes' files are in use.
     running: bool,
-    components: Vec<crate::romevi::client_runtimes::Component>,
+    components: Vec<crate::online::client_runtimes::Component>,
 }
 
 /// "Configure for my PC" as the window shows it.

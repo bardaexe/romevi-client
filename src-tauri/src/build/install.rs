@@ -110,10 +110,10 @@ pub(crate) fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
-    if let Some(channel) = crate::romevi::channels::of(&p.repo) {
+    if let Some(channel) = crate::online::channels::of(&p.repo) {
         return install_channel(job, ctx, p, updating, channel);
     }
-    if crate::romevi::channels::is_custom(&p.repo) {
+    if crate::online::channels::is_custom(&p.repo) {
         return Err(msg_str!(
             "Your custom build plays from its own folder: there is nothing to install. If the folder no longer holds a package, choose it again."
         )

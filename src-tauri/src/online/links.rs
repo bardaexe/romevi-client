@@ -36,7 +36,7 @@ pub fn server_of(link: &str) -> Option<String> {
     if !action.eq_ignore_ascii_case("connect") {
         return None;
     }
-    crate::romevi::servers::server_id(id)
+    crate::online::servers::server_id(id)
 }
 
 /// Takes the links the system gave: the last server named is kept for the window, which is

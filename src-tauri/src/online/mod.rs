@@ -1,7 +1,8 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! ROME VI: what makes this launcher ROME VI's own rather than a community library.
+//! ROME VI online (layer 3): what makes this launcher ROME VI's own rather than a community
+//! library.
 //!
 //! - [`account`]: signing in to the portal (PKCE over loopback) and the account's roles.
 //! - [`channels`]: the library, the four build channels, and who may see Dev.
@@ -11,8 +12,9 @@
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
+//! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
-//! - [`online`]: joining a server: the portal join ticket, the server sign-in and lease, and
+//! - [`join`]: joining a server: the portal join ticket, the server sign-in and lease, and
 //!   the game's private pipe.
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
@@ -23,8 +25,9 @@ pub(crate) mod channels;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod friends;
+pub(crate) mod join;
+pub(crate) mod links;
 pub(crate) mod local;
-pub(crate) mod online;
 pub(crate) mod profiles;
 pub(crate) mod quic;
 pub(crate) mod servers;

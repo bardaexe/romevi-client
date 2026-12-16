@@ -13,7 +13,7 @@ use crate::projects::installed::build_version_file;
 use crate::projects::Project;
 use crate::Mutex;
 use std::sync::Arc;
-/// Installs a channel's newest game client from the portal (romevi::client): downloads the
+/// Installs a channel's newest game client from the portal (online::client): downloads the
 /// package, checks it against the portal's size and SHA-256, and installs it as a release's ZIP,
 /// with the version as what is installed (so a newer one on the portal is an update).
 pub(crate) fn install_channel(
@@ -21,9 +21,9 @@ pub(crate) fn install_channel(
     ctx: &Ctx,
     p: &Project,
     updating: bool,
-    channel: crate::romevi::feed::Channel,
+    channel: crate::online::feed::Channel,
 ) -> Result<(), String> {
-    use crate::romevi::client;
+    use crate::online::client;
     stage(job, ctx, msg_str!("Looking for the newest build"));
     let build = client::latest(channel)?.ok_or_else(|| {
         String::from(msg_str!("No game client is published on this channel yet."))

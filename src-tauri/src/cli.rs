@@ -378,10 +378,10 @@ pub(crate) fn from_process_args(args: &[String]) -> Option<Result<Parsed, ParseE
 /// ROME VI runs: Developer mode on, AI agent access on, and no window.
 pub(crate) fn change_allowed(settings: &Value, other_running: bool) -> Result<(), String> {
     let on = |key: &str| settings.get(key) == Some(&Value::Bool(true));
-    if !crate::romevi::channels::developer_role() {
+    if !crate::online::channels::developer_role() {
         return Err(format!(
             "{} Nothing was changed.",
-            crate::romevi::channels::NEEDS_ROLE
+            crate::online::channels::NEEDS_ROLE
         ));
     }
     // Agent access from before Developer mode existed counts as Developer mode (Saved::developer).
@@ -417,7 +417,7 @@ pub(crate) fn job_precheck(
             // ROME VI's own channels are never asked about.
             let custom = project["custom"] == Value::Bool(true);
             let git = project["kind"] == "git";
-            let channel = crate::romevi::channels::of(repo).is_some();
+            let channel = crate::online::channels::of(repo).is_some();
             if git && !custom && !channel && !trusted.iter().any(|t| t == repo) {
                 Err(format!("{repo} was never trusted on this PC. Install it once in the window, which asks whether you trust its author."))
             } else {

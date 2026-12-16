@@ -14,7 +14,7 @@
 //!
 //! The launcher, not the game, speaks to Discord: it stays open while the game plays, holds the
 //! player's setting, and already hears from the server every two seconds through the lease
-//! (romevi::online). The server's part arrives in the lease's answers, and is checked again here
+//! (online::join). The server's part arrives in the lease's answers, and is checked again here
 //! as it came from a server, not from us.
 //!
 //! The launcher speaks to the Discord app over its local IPC (a named pipe on Windows, a socket
@@ -239,7 +239,7 @@ pub(crate) fn playing(listed_name: Option<&str>, since: u64) {
 /// `capacity` what the server list said (the lease's answers keep them current).
 pub(crate) fn on_server(id: &str, name: &str, players: u32, capacity: u32, since: u64) {
     set(Doing::Server(Box::new(OnServer {
-        id: crate::romevi::servers::server_id(id).unwrap_or_default(),
+        id: crate::online::servers::server_id(id).unwrap_or_default(),
         name: name.to_owned(),
         players,
         capacity,

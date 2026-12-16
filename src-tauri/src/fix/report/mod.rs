@@ -3,7 +3,7 @@
 
 //! A report for a problem the launcher could not fix. ROME VI's own problems go to
 //! support on the portal, as a bug ticket the player reads in the launcher first and
-//! follows on the portal (`romevi::account::send_report`); a project hosted on GitHub
+//! follows on the portal (`online::account::send_report`); a project hosted on GitHub
 //! gets an issue opened with the log filled in. The same text is there to copy.
 
 pub(crate) use crate::core::scrub::scrub;

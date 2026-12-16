@@ -169,12 +169,12 @@ pub(crate) fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String
 /// says), read; `None` for a package that lists none.
 pub(crate) fn channel_runtimes(
     package: &Path,
-) -> Option<(PathBuf, crate::romevi::client_runtimes::Manifest)> {
+) -> Option<(PathBuf, crate::online::client_runtimes::Manifest)> {
     let file = crate::package_features::read(package).map_or_else(
         || package.join("bin").join("runtimes.json"),
         |features| features.file(package, features.runtimes.as_ref(), "bin/runtimes.json"),
     );
-    let manifest = crate::romevi::client_runtimes::read(&file)?;
+    let manifest = crate::online::client_runtimes::read(&file)?;
     Some((package.join("bin"), manifest))
 }
 
@@ -212,11 +212,11 @@ pub(crate) fn runtimes_job(
         ctx.request_repaint();
     };
     let downloading = || stage(job, ctx, msg_str!("Downloading the game's runtimes"));
-    let laid = crate::romevi::client_runtimes::lay(
+    let laid = crate::online::client_runtimes::lay(
         &bin,
         &chosen,
         &client_runtimes_cache(),
-        &crate::romevi::client_runtimes::Http::new(),
+        &crate::online::client_runtimes::Http::new(),
         &say,
         &downloading,
     )?;
@@ -230,7 +230,7 @@ pub(crate) fn runtimes_job(
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
 /// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
 /// with the game folder written beside it (`game-dir.txt`) and the private link to this
-/// launcher in its environment (romevi::online::GameLink), which stays open, with the server's
+/// launcher in its environment (online::join::GameLink), which stays open, with the server's
 /// lease, until the game ends. The client starts only from the launcher, and only into a server,
 /// except Developer mode's "Launch single-player" ([`Launch::single_player`]): the same package,
 /// options, settings, keys and shader cache, started as the plain game (`launch.ps1
@@ -272,12 +272,12 @@ pub(crate) fn play_channel(
         .into());
     }
     let link = match &server {
-        Some(server) => crate::romevi::online::GameLink::start(
+        Some(server) => crate::online::join::GameLink::start(
             &server.address,
             server.portal_id(),
             server.key.as_deref(),
         )?,
-        None => crate::romevi::online::GameLink::single_player()?,
+        None => crate::online::join::GameLink::single_player()?,
     };
     let mut command = channel_command(&package, server.as_ref(), l, &link, cache.as_deref());
     job.lock().unwrap().state.log.push(match &server {
@@ -401,7 +401,7 @@ fn channel_command(
     package: &Path,
     server: Option<&OnlineServer>,
     l: &Launch,
-    link: &crate::romevi::online::GameLink,
+    link: &crate::online::join::GameLink,
     cache: Option<&Path>,
 ) -> Command {
     let mut command = Command::new("powershell.exe");

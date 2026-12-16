@@ -166,7 +166,7 @@ pub(crate) struct Saved {
     /// plays where they are, by project key: its `local_exe`. Never deleted by the launcher.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) found_programs: std::collections::BTreeMap<String, String>,
-    /// Developer mode's own build (romevi::channels::CUSTOM): the game client package folder it
+    /// Developer mode's own build (online::channels::CUSTOM): the game client package folder it
     /// plays from. Listed only in Developer mode; the folder is never changed by the launcher.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) custom_build: Option<String>,
@@ -183,7 +183,7 @@ pub(crate) struct Saved {
 impl Saved {
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
-        crate::romevi::channels::developer_role() && (self.developer_mode || self.agent_access)
+        crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)
     }
 
     /// After agent access or Developer mode changed: auto-approve stays on only while both are

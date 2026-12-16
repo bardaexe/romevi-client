@@ -132,7 +132,7 @@ pub(crate) fn keep_and_share(
     private: &[String],
 ) {
     let key = project_key(&p.repo);
-    let channel = crate::romevi::channels::of(&p.repo);
+    let channel = crate::online::channels::of(&p.repo);
     let (job, private) = (job.clone(), private.to_vec());
     std::thread::spawn(move || {
         let outcome = match channel {

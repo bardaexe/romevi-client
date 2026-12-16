@@ -92,8 +92,8 @@ pub(crate) fn rust_install(repo: &str) -> Option<RustInstall> {
 }
 
 pub(crate) fn project_installed(repo: &str) -> bool {
-    if crate::romevi::channels::is_custom(repo) {
-        return crate::romevi::channels::custom_package().is_some();
+    if crate::online::channels::is_custom(repo) {
+        return crate::online::channels::custom_package().is_some();
     }
     match rust_install(repo) {
         Some(install) => install
@@ -121,10 +121,10 @@ pub(crate) fn installed_exe(repo: &str) -> PathBuf {
 }
 
 /// A channel build's package: the folder above `bin\larp-multiplayer.exe` that holds
-/// `bin\launch.ps1` (romevi::client). None for another build, or one not installed.
+/// `bin\launch.ps1` (online::client). None for another build, or one not installed.
 pub(crate) fn channel_package(repo: &str) -> Option<PathBuf> {
-    if crate::romevi::channels::is_custom(repo) {
-        return crate::romevi::channels::custom_package();
+    if crate::online::channels::is_custom(repo) {
+        return crate::online::channels::custom_package();
     }
     package_of(&installed_exe(repo))
 }
@@ -224,9 +224,9 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
-        // A channel's newest client version on the portal (romevi::client).
-        remote: if let Some(channel) = crate::romevi::channels::of(&p.repo) {
-            crate::romevi::client::latest(channel)
+        // A channel's newest client version on the portal (online::client).
+        remote: if let Some(channel) = crate::online::channels::of(&p.repo) {
+            crate::online::client::latest(channel)
                 .ok()
                 .flatten()
                 .inspect(|build| remember_channel_hash(&p.repo, build))
@@ -243,7 +243,7 @@ pub(crate) fn repo_state_of_build(p: &Project) -> RepoState {
 
 /// A channel build installed before the launcher kept its package's hash: when the installed
 /// version is the portal's newest, the portal's hash of it is the build's identity.
-pub(crate) fn remember_channel_hash(repo: &str, newest: &crate::romevi::client::Build) {
+pub(crate) fn remember_channel_hash(repo: &str, newest: &crate::online::client::Build) {
     let file = archive_hash_file(repo);
     if file.exists() || !project_installed(repo) {
         return;
@@ -398,7 +398,7 @@ mod tests {
         std::fs::create_dir_all(&target).unwrap();
         let record = crate::build::release::Record {
             tag: "0.1.0".into(),
-            asset: crate::romevi::client::FILE.into(),
+            asset: crate::online::client::FILE.into(),
             kind: crate::build::release::Kind::Zip,
             source: None,
         };

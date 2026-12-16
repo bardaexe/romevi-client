@@ -72,8 +72,8 @@ impl Project {
     /// never cloned or asked about with Git. Developer mode's custom build counts too: it is a
     /// channel's package, played the same way, from a folder the developer chose.
     pub(crate) fn is_channel(&self) -> bool {
-        crate::romevi::channels::of(&self.repo).is_some()
-            || crate::romevi::channels::is_custom(&self.repo)
+        crate::online::channels::of(&self.repo).is_some()
+            || crate::online::channels::is_custom(&self.repo)
     }
 
     /// A source tree imported from a ZIP: built in its folder, with no git remote.

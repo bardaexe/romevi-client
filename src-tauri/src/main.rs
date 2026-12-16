@@ -39,10 +39,10 @@ mod job;
 mod larp_settings;
 mod launch_options;
 mod launch_profile;
-mod links;
 mod mnk_bindings;
 mod mods;
 mod net;
+mod online;
 mod own_launcher;
 mod package_features;
 mod pad_bridge;
@@ -56,7 +56,6 @@ mod projects;
 mod proton;
 mod quit_hotkey;
 mod reshade;
-mod romevi;
 mod runner;
 mod rust_project;
 mod save_transfer;
@@ -130,9 +129,9 @@ async fn snapshot(handle: tauri::AppHandle) -> Result<api::Snapshot, String> {
 async fn public_servers(
     query: Option<String>,
     offset: Option<usize>,
-) -> Result<romevi::servers::Page, String> {
+) -> Result<crate::online::servers::Page, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        romevi::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0))
+        crate::online::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -143,16 +142,18 @@ async fn public_servers(
 /// portal page, when it names a portal id, is looked up on a thread of its own and shows from the
 /// next look on.
 #[tauri::command]
-async fn local_server() -> Result<Option<romevi::local::LocalServer>, String> {
-    tauri::async_runtime::spawn_blocking(|| romevi::local::find_for_list(romevi::local::PORTS))
-        .await
-        .map_err(|error| error.to_string())
+async fn local_server() -> Result<Option<crate::online::local::LocalServer>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::online::local::find_for_list(crate::online::local::PORTS)
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// The player's friends on the portal (romevi/friends.rs); null when signed out.
 #[tauri::command]
-async fn friends_list() -> Result<Option<romevi::friends::Friends>, String> {
-    tauri::async_runtime::spawn_blocking(romevi::friends::list)
+async fn friends_list() -> Result<Option<crate::online::friends::Friends>, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::friends::list)
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -161,7 +162,7 @@ async fn friends_list() -> Result<Option<romevi::friends::Friends>, String> {
 /// Asks a player to be friends, by username: `requested`, or `friends` when they had asked.
 #[tauri::command]
 async fn friends_request(username: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || romevi::friends::request(&username))
+    tauri::async_runtime::spawn_blocking(move || crate::online::friends::request(&username))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -169,7 +170,7 @@ async fn friends_request(username: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn friends_accept(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || romevi::friends::accept(&id))
+    tauri::async_runtime::spawn_blocking(move || crate::online::friends::accept(&id))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -178,7 +179,7 @@ async fn friends_accept(id: String) -> Result<(), String> {
 /// Removes a friend, declines their request or cancels the player's own.
 #[tauri::command]
 async fn friends_remove(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || romevi::friends::remove(&id))
+    tauri::async_runtime::spawn_blocking(move || crate::online::friends::remove(&id))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -187,8 +188,8 @@ async fn friends_remove(id: String) -> Result<(), String> {
 /// The signed-in ROME VI account (romevi/account.rs), refreshed from the portal; null when
 /// signed out.
 #[tauri::command]
-async fn account_status() -> Result<Option<romevi::account::Account>, String> {
-    tauri::async_runtime::spawn_blocking(romevi::account::refresh)
+async fn account_status() -> Result<Option<crate::online::account::Account>, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::account::refresh)
         .await
         .map_err(|error| error.to_string())
 }
@@ -196,8 +197,8 @@ async fn account_status() -> Result<Option<romevi::account::Account>, String> {
 /// Signs in through the browser and waits for the player to approve there. Not under the
 /// launcher's lock: the window keeps working meanwhile.
 #[tauri::command]
-async fn account_sign_in() -> Result<romevi::account::Account, String> {
-    tauri::async_runtime::spawn_blocking(romevi::account::sign_in)
+async fn account_sign_in() -> Result<crate::online::account::Account, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::account::sign_in)
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -205,7 +206,7 @@ async fn account_sign_in() -> Result<romevi::account::Account, String> {
 
 #[tauri::command]
 async fn account_sign_out() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(romevi::account::sign_out)
+    tauri::async_runtime::spawn_blocking(crate::online::account::sign_out)
         .await
         .map_err(|error| error.to_string())
 }
@@ -214,8 +215,8 @@ async fn account_sign_out() -> Result<(), String> {
 /// "Don't ask again for this server", or closed without an answer. Sent to the portal; the game's
 /// own prompt closes with it.
 #[tauri::command]
-async fn profile_answer(answer: romevi::profiles::Answer) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || romevi::profiles::answer(&answer))
+async fn profile_answer(answer: crate::online::profiles::Answer) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::online::profiles::answer(&answer))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| core::i18n::localize(&error))
@@ -418,15 +419,18 @@ fn main() {
                 }
                 let handle = tauri_app.handle().clone();
                 tauri_app.deep_link().on_open_url(move |event| {
-                    links::open(&handle, event.urls().iter().map(|u| u.to_string()));
+                    crate::online::links::open(&handle, event.urls().iter().map(|u| u.to_string()));
                 });
                 if let Ok(Some(started)) = tauri_app.deep_link().get_current() {
-                    links::open(tauri_app.handle(), started.iter().map(|u| u.to_string()));
+                    crate::online::links::open(
+                        tauri_app.handle(),
+                        started.iter().map(|u| u.to_string()),
+                    );
                 }
             }
             ingame_bar::init(tauri_app.handle().clone());
             // A server's profile prompts bring the window to the front (romevi/profiles.rs).
-            romevi::profiles::init(tauri_app.handle().clone());
+            crate::online::profiles::init(tauri_app.handle().clone());
             // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
             // Cmd+Q/H/W only work through a native menu with these items.
             #[cfg(target_os = "macos")]
@@ -467,7 +471,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            links::take_link,
+            crate::online::links::take_link,
             snapshot,
             act,
             public_servers,
