@@ -165,8 +165,10 @@ impl Bulk {
 impl App {
     /// A listed project not yet trusted on this PC: asked about before its first install.
     /// Added projects went through the import warning, and ROME VI's own channels never are.
-    fn needs_trust(&self, p: &Project) -> bool {
-        !p.custom && !p.is_channel() && !self.settings.saved.trusted.contains(&p.repo)
+    fn needs_trust(&self, project: &Project) -> bool {
+        !project.custom
+            && !project.is_channel()
+            && !self.settings.saved.trusted.contains(&project.repo)
     }
 
     pub(crate) fn start_bulk(&mut self, kind: BulkKind, repos: Vec<String>) -> Result<(), String> {
@@ -361,39 +363,39 @@ impl App {
     /// The single project's own action, with its own checks.
     fn start_bulk_item(&mut self, item: &Queued) -> Result<(), String> {
         let (kind, repo) = (item.kind, item.repo.as_str());
-        let p = self.project(repo)?;
+        let project = self.project(repo)?;
         if item.pressed {
-            return self.start_install(p);
+            return self.start_install(project);
         }
-        let installed = self.installed_on_disk(&p) && p.local_exe.is_none();
+        let installed = self.installed_on_disk(&project) && project.local_exe.is_none();
         let action = match kind {
-            BulkKind::Install if self.installed_on_disk(&p) => {
+            BulkKind::Install if self.installed_on_disk(&project) => {
                 return Err(msg_str!("It is already installed.").into());
             }
-            BulkKind::Install if !p.is_git() => {
+            BulkKind::Install if !project.is_git() => {
                 return Err(msg_str!("It is not installed by ROME VI.").into());
             }
             // Asked once per project before its first install (the confirmation lists them);
             // ROME VI's own channels never are.
-            BulkKind::Install if self.needs_trust(&p) => {
+            BulkKind::Install if self.needs_trust(&project) => {
                 return Err(msg_str!("It was not marked as trusted.").into());
             }
-            BulkKind::Install => return self.start_install(p),
+            BulkKind::Install => return self.start_install(project),
             _ if !installed => {
                 return Err(msg_str!("It is not installed by ROME VI.").into());
             }
-            BulkKind::Update if self.update_for(&p).is_none() => {
+            BulkKind::Update if self.update_for(&project).is_none() => {
                 return Err(msg_str!("There is no update for it.").into());
             }
-            BulkKind::Update => return self.start_install(p),
-            BulkKind::Warm if p.runs_standalone() => {
+            BulkKind::Update => return self.start_install(project),
+            BulkKind::Warm if project.runs_standalone() => {
                 return Err(msg_str!("It has no shaders to warm up.").into());
             }
             BulkKind::Warm if !self.files_ok() => {
                 return Err(msg_str!("Choose the folder with your game files first.").into());
             }
-            BulkKind::Warm => Action::Play(PlayAction::Warm { repo: p.repo }),
-            BulkKind::Uninstall => Action::Install(InstallAction::Uninstall { repo: p.repo }),
+            BulkKind::Warm => Action::Play(PlayAction::Warm { repo: project.repo }),
+            BulkKind::Uninstall => Action::Install(InstallAction::Uninstall { repo: project.repo }),
         };
         self.act(action).map(|_| ())
     }
@@ -424,30 +426,30 @@ mod tests {
 
     #[test]
     fn repeated_projects_are_queued_once() {
-        let b = bulk(&["a/One", "b/two", "A/one"]);
-        assert_eq!((b.total, b.waiting.len()), (2, 2));
+        let queue = bulk(&["a/One", "b/two", "A/one"]);
+        assert_eq!((queue.total, queue.waiting.len()), (2, 2));
         assert!(Bulk::new(BulkKind::Warm, Vec::new()).is_none());
     }
 
     #[test]
     fn a_failure_does_not_stop_the_others() {
-        let mut b = bulk(&["a/a", "b/b", "c/c"]);
-        take(&mut b, Outcome::Done);
-        take(&mut b, Outcome::Failed);
-        take(&mut b, Outcome::Done);
-        assert!(!b.running());
-        assert_eq!(b.done, 2);
-        assert_eq!(b.failed.len(), 1);
-        assert_eq!(b.failed[0].repo, "b/b");
+        let mut queue = bulk(&["a/a", "b/b", "c/c"]);
+        take(&mut queue, Outcome::Done);
+        take(&mut queue, Outcome::Failed);
+        take(&mut queue, Outcome::Done);
+        assert!(!queue.running());
+        assert_eq!(queue.done, 2);
+        assert_eq!(queue.failed.len(), 1);
+        assert_eq!(queue.failed[0].repo, "b/b");
     }
 
     #[test]
     fn stopping_one_drops_the_rest() {
-        let mut b = bulk(&["a/a", "b/b", "c/c"]);
-        take(&mut b, Outcome::Done);
-        take(&mut b, Outcome::Stopped);
-        assert!(!b.running());
-        assert_eq!((b.done, b.failed.len(), b.total), (1, 0, 3));
+        let mut queue = bulk(&["a/a", "b/b", "c/c"]);
+        take(&mut queue, Outcome::Done);
+        take(&mut queue, Outcome::Stopped);
+        assert!(!queue.running());
+        assert_eq!((queue.done, queue.failed.len(), queue.total), (1, 0, 3));
     }
 
     fn app() -> App {
@@ -550,25 +552,31 @@ mod tests {
 
     #[test]
     fn waiting_projects_move_and_leave_the_queue() {
-        let mut b = bulk(&["a/a", "b/b", "c/c"]);
-        assert!(b.move_waiting("C/c", true));
-        assert!(b.move_waiting("a/a", true), "the first stays first");
-        let order = |b: &Bulk| b.waiting.iter().map(|i| i.repo.clone()).collect::<Vec<_>>();
-        assert_eq!(order(&b), ["a/a", "c/c", "b/b"]);
-        assert!(b.move_waiting("a/a", false));
-        assert_eq!(order(&b), ["c/c", "a/a", "b/b"]);
-        assert!(b.remove_waiting("a/a"));
+        let mut queue = bulk(&["a/a", "b/b", "c/c"]);
+        assert!(queue.move_waiting("C/c", true));
+        assert!(queue.move_waiting("a/a", true), "the first stays first");
+        let order = |queue: &Bulk| {
+            queue
+                .waiting
+                .iter()
+                .map(|i| i.repo.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(order(&queue), ["a/a", "c/c", "b/b"]);
+        assert!(queue.move_waiting("a/a", false));
+        assert_eq!(order(&queue), ["c/c", "a/a", "b/b"]);
+        assert!(queue.remove_waiting("a/a"));
         assert_eq!(
-            (order(&b), b.total),
+            (order(&queue), queue.total),
             (vec!["c/c".to_owned(), "b/b".to_owned()], 2)
         );
-        assert!(!b.remove_waiting("a/a"));
-        assert!(!b.move_waiting("x/x", true));
-        take(&mut b, Outcome::Done);
+        assert!(!queue.remove_waiting("a/a"));
+        assert!(!queue.move_waiting("x/x", true));
+        take(&mut queue, Outcome::Done);
         // The project at work is not waiting: it cannot be moved or taken out.
-        b.current = Some((b.waiting.pop_front().unwrap(), 2));
-        assert!(b.holds("b/b"));
-        assert!(!b.remove_waiting("b/b"));
+        queue.current = Some((queue.waiting.pop_front().unwrap(), 2));
+        assert!(queue.holds("b/b"));
+        assert!(!queue.remove_waiting("b/b"));
     }
 
     #[test]

@@ -13,11 +13,14 @@ use crate::play::reshade::reshade_store;
 use crate::projects::Project;
 use std::path::PathBuf;
 
+/// Bytes in a megabyte (MiB), as the download's progress shows it.
+const BYTES_PER_MB: f64 = 1_048_576.0;
+
 impl App {
     /// The program folder ReShade goes in, once nothing stands in the way.
     fn reshade_ready(&self, repo: &str) -> Result<(Project, PathBuf), String> {
-        let p = self.project(repo)?;
-        let dir = reshade_dir(&p).ok_or_else(|| {
+        let project = self.project(repo)?;
+        let dir = reshade_dir(&project).ok_or_else(|| {
             msg_str!("ReShade is offered for installed builds started through larp, on Windows.")
                 .to_owned()
         })?;
@@ -40,7 +43,7 @@ impl App {
             return Err(msg_str!("Wait for the ReShade download to finish.").into());
         }
         crate::mods::reshade::lock(&self.services.reshade).said = None;
-        Ok((p, dir))
+        Ok((project, dir))
     }
 
     /// Looks up reshade.me's newest version and ReShade's package list in the background (once
@@ -114,8 +117,8 @@ impl App {
 
     /// Install, or update to reshade.me's newest version.
     pub(crate) fn reshade_install(&mut self, repo: &str) -> Result<(), String> {
-        let (p, dir) = self.reshade_ready(repo)?;
-        let store = reshade_store(&p.repo);
+        let (project, dir) = self.reshade_ready(repo)?;
+        let store = reshade_store(&project.repo);
         let latest = crate::mods::reshade::lock(&self.services.reshade)
             .latest
             .clone();
@@ -140,13 +143,13 @@ impl App {
     }
 
     pub(crate) fn reshade_set_on(&mut self, repo: &str, on: bool) -> Result<(), String> {
-        let (p, dir) = self.reshade_ready(repo)?;
-        crate::mods::reshade::set_on(&dir, &reshade_store(&p.repo), on)
+        let (project, dir) = self.reshade_ready(repo)?;
+        crate::mods::reshade::set_on(&dir, &reshade_store(&project.repo), on)
     }
 
     pub(crate) fn reshade_remove(&mut self, repo: &str) -> Result<(), String> {
-        let (p, dir) = self.reshade_ready(repo)?;
-        crate::mods::reshade::remove(&dir, &reshade_store(&p.repo))
+        let (project, dir) = self.reshade_ready(repo)?;
+        crate::mods::reshade::remove(&dir, &reshade_store(&project.repo))
     }
 
     fn reshade_package(&self, name: &str) -> Result<Package, String> {
@@ -164,8 +167,8 @@ impl App {
         name: &str,
         on: bool,
     ) -> Result<(), String> {
-        let (p, dir) = self.reshade_ready(repo)?;
-        let store = reshade_store(&p.repo);
+        let (project, dir) = self.reshade_ready(repo)?;
+        let store = reshade_store(&project.repo);
         if !on {
             return crate::mods::reshade::remove_package(&dir, &store, name);
         }
@@ -179,8 +182,8 @@ impl App {
 
     /// Sets a look; one made of SweetFX's effects downloads SweetFX first when it is missing.
     pub(crate) fn reshade_set_look(&mut self, repo: &str, look: &str) -> Result<(), String> {
-        let (p, dir) = self.reshade_ready(repo)?;
-        let store = reshade_store(&p.repo);
+        let (project, dir) = self.reshade_ready(repo)?;
+        let store = reshade_store(&project.repo);
         let have = crate::mods::reshade::state(&dir, &store);
         if !crate::mods::reshade::look_needs_sweetfx(look)
             || have
@@ -203,6 +206,6 @@ impl App {
 
 /// What a download says while it runs.
 fn downloading(name: &str, bytes: u64) -> String {
-    let megabytes = format!("{:.1}", bytes as f64 / 1_048_576.0);
+    let megabytes = format!("{:.1}", bytes as f64 / BYTES_PER_MB);
     msg!("Downloading {name}: {megabytes} MB")
 }

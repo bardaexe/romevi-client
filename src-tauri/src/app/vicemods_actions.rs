@@ -17,35 +17,38 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
 
+/// The fewest seconds between two syncs of the build list with Vice Mods.
+const LIST_SYNC_GAP_SECS: u64 = 3;
+
 impl App {
     /// The build as the Mods tab and its Overview show it: only an installed build with a
     /// program, on Windows (where Vice Mods VI runs).
     pub(crate) fn vicemods_build_view(
         &self,
-        p: &Project,
+        project: &Project,
         status: Option<&Status>,
     ) -> Option<BuildView> {
-        if !cfg!(windows) || !self.installed_on_disk(p) {
+        if !cfg!(windows) || !self.installed_on_disk(project) {
             return None;
         }
-        let exe = project_exe(p).ok()?;
+        let exe = project_exe(project).ok()?;
         let mut view = bridge::build_view(
-            &p.repo,
-            &p.name,
-            &vicemods_build_id(&p.repo),
+            &project.repo,
+            &project.name,
+            &vicemods_build_id(&project.repo),
             &exe,
             self.settings
                 .saved
                 .vicemods_presets
-                .get(&project_key(&p.repo))
+                .get(&project_key(&project.repo))
                 .map(String::as_str),
             bridge::app_installed(),
             status,
         );
         // Modded Play shares the launcher's saves only when vm6's loader accepts its folders.
-        if bridge::runtime_of(&p.repo, &exe) == "cnf-larp" {
+        if bridge::runtime_of(&project.repo, &exe) == "cnf-larp" {
             let game = Path::new(&self.settings.saved.game_dir);
-            view.own_saves = [project_data(&p.repo), run_cache(&p.repo, game)]
+            view.own_saves = [project_data(&project.repo), run_cache(&project.repo, game)]
                 .iter()
                 .find_map(|f| bridge::redirection_here(f));
         }
@@ -61,12 +64,12 @@ impl App {
 
     /// The preset Play starts `p` with through Vice Mods VI: the player's, when the app lists
     /// it, the player is signed in and the app takes `play` links. Otherwise None: clean Play.
-    pub(crate) fn vicemods_play_preset(&self, p: &Project) -> Option<String> {
+    pub(crate) fn vicemods_play_preset(&self, project: &Project) -> Option<String> {
         let status = crate::mods::vicemods_status::cached()?;
         if !status.supports("play") || !status.supports("play?profile") {
             return None;
         }
-        let view = self.vicemods_build_view(p, Some(&status))?;
+        let view = self.vicemods_build_view(project, Some(&status))?;
         (view.loader && view.step == Step::Ready)
             .then_some(view.preset)
             .flatten()
@@ -74,11 +77,11 @@ impl App {
 
     /// A preset is chosen for `p` but the player is signed out of Vice Mods VI: Play shows the
     /// sign-in step instead of starting.
-    pub(crate) fn vicemods_needs_sign_in(&self, p: &Project) -> bool {
+    pub(crate) fn vicemods_needs_sign_in(&self, project: &Project) -> bool {
         let Some(status) = crate::mods::vicemods_status::cached() else {
             return false;
         };
-        self.vicemods_build_view(p, Some(&status))
+        self.vicemods_build_view(project, Some(&status))
             .is_some_and(|v| v.loader && v.preset.is_some() && v.step == Step::SignedOut)
     }
 
@@ -86,10 +89,10 @@ impl App {
     /// The folder *Open mods folder* opens for `repo`, from what Vice Mods VI says now (never a
     /// path the window sends).
     pub(crate) fn vicemods_folder(&self, repo: &str) -> Result<PathBuf, String> {
-        let p = self.project(repo)?;
+        let project = self.project(repo)?;
         let status = crate::mods::vicemods_status::cached();
         let folder = self
-            .vicemods_build_view(&p, status.as_deref())
+            .vicemods_build_view(&project, status.as_deref())
             .and_then(|v| v.folder)
             .map(|f| PathBuf::from(f.path))
             .filter(|path| path.is_dir());
@@ -107,10 +110,10 @@ impl App {
                 self.settings.saved.vicemods_presets.remove(&key);
             }
             Some(id) => {
-                let p = self.project(repo)?;
+                let project = self.project(repo)?;
                 let status = crate::mods::vicemods_status::cached();
                 let listed = self
-                    .vicemods_build_view(&p, status.as_deref())
+                    .vicemods_build_view(&project, status.as_deref())
                     .is_some_and(|v| v.presets.iter().any(|x| x.id == id));
                 if !bridge::is_id(&id) || !listed {
                     return Err(msg_str!("Vice Mods VI does not list this preset.").into());
@@ -142,7 +145,7 @@ impl App {
         static LAST: Mutex<Option<Instant>> = Mutex::new(None);
         {
             let mut last = LAST.lock().unwrap();
-            if last.is_some_and(|at| at.elapsed().as_secs() < 3) {
+            if last.is_some_and(|at| at.elapsed().as_secs() < LIST_SYNC_GAP_SECS) {
                 return;
             }
             *last = Some(Instant::now());
@@ -160,12 +163,12 @@ impl App {
             .all_projects()
             .iter()
             .filter(|p| self.installed_on_disk(p))
-            .filter_map(|p| {
-                let exe = project_exe(p).ok()?;
-                let id = vicemods_build_id(&p.repo);
+            .filter_map(|project| {
+                let exe = project_exe(project).ok()?;
+                let id = vicemods_build_id(&project.repo);
                 Some(bridge::ListBuild {
-                    runtime: bridge::runtime_of(&p.repo, &exe),
-                    name: p.name.clone(),
+                    runtime: bridge::runtime_of(&project.repo, &exe),
+                    name: project.name.clone(),
                     program: exe.display().to_string(),
                     launcher_profile: bridge::profile_root(&exe)?
                         .join(bridge::PROFILE_FILE)
@@ -175,7 +178,7 @@ impl App {
                         .settings
                         .saved
                         .vicemods_presets
-                        .get(&project_key(&p.repo))
+                        .get(&project_key(&project.repo))
                         .cloned(),
                     id,
                 })

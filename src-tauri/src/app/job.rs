@@ -54,15 +54,15 @@ macro_rules! job_results {
         impl Job {
             $(
                 pub(crate) fn $get(&self) -> Option<&$ty> {
-                    self.results.iter().find_map(|r| match r {
-                        JobResult::$variant(v) => Some(v),
+                    self.results.iter().find_map(|result| match result {
+                        JobResult::$variant(value) => Some(value),
                         _ => None,
                     })
                 }
 
                 pub(crate) fn $get_mut(&mut self) -> Option<&mut $ty> {
-                    self.results.iter_mut().find_map(|r| match r {
-                        JobResult::$variant(v) => Some(v),
+                    self.results.iter_mut().find_map(|result| match result {
+                        JobResult::$variant(value) => Some(value),
                         _ => None,
                     })
                 }
@@ -73,15 +73,15 @@ macro_rules! job_results {
                         .iter()
                         .position(|r| matches!(r, JobResult::$variant(_)))?;
                     match self.results.remove(i) {
-                        JobResult::$variant(v) => Some(v),
+                        JobResult::$variant(value) => Some(value),
                         _ => None,
                     }
                 }
 
                 pub(crate) fn $set(&mut self, value: Option<$ty>) {
                     self.$take();
-                    if let Some(v) = value {
-                        self.results.push(JobResult::$variant(v));
+                    if let Some(result) = value {
+                        self.results.push(JobResult::$variant(result));
                     }
                 }
             )*

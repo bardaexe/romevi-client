@@ -24,11 +24,11 @@ impl App {
         }
         let job = self.jobs.job.clone();
         {
-            let mut j = job.lock().unwrap();
-            if j.state.running {
+            let mut locked = job.lock().unwrap();
+            if locked.state.running {
                 return;
             }
-            *j = Job {
+            *locked = Job {
                 state: crate::job::JobState {
                     running: true,
                     stage: if cfg!(windows) {
@@ -46,23 +46,24 @@ impl App {
         std::thread::spawn(move || {
             let result = install_missing_tools(&job, &ctx);
             let now = crate::build::tools::detect();
-            let mut j = job.lock().unwrap();
-            j.state.running = false;
+            let mut locked = job.lock().unwrap();
+            locked.state.running = false;
             match result {
                 Ok(()) if now.ready() => {
-                    j.state.stage = msg_str!("Tools installed: ready to install projects").into()
+                    locked.state.stage =
+                        msg_str!("Tools installed: ready to install projects").into()
                 }
                 Ok(()) => {
-                    j.state.failed = true;
-                    j.state.stage = msg!(
+                    locked.state.failed = true;
+                    locked.state.stage = msg!(
                         "Still missing: {tools}. A restart of Windows can help.",
                         tools = now.missing().join(", ")
                     );
                 }
-                Err(e) => {
-                    j.state.failed = true;
-                    j.state.stage = msg_str!("Tools not installed (see the log)").into();
-                    j.state.log.push(format!("ERROR: {e}"));
+                Err(error) => {
+                    locked.state.failed = true;
+                    locked.state.stage = msg_str!("Tools not installed (see the log)").into();
+                    locked.state.log.push(format!("ERROR: {error}"));
                 }
             }
             ctx.request_repaint();
@@ -101,11 +102,11 @@ impl App {
         }
         let job = self.jobs.job.clone();
         {
-            let mut j = job.lock().unwrap();
-            if j.state.running {
+            let mut locked = job.lock().unwrap();
+            if locked.state.running {
                 return;
             }
-            *j = Job {
+            *locked = Job {
                 state: crate::job::JobState {
                     running: true,
                     stage: msg_str!("Moving installed projects").into(),
@@ -123,19 +124,24 @@ impl App {
             let mut result = Ok(());
             for part in PROJECT_PARTS {
                 log(format!("moving {}", old.join(part).display()));
-                if let Err(e) = move_dir(&old.join(part), &new.join(part), &log) {
-                    result = Err(format!("could not move {}: {e}", old.join(part).display()));
+                if let Err(error) = move_dir(&old.join(part), &new.join(part), &log) {
+                    result = Err(format!(
+                        "could not move {}: {error}",
+                        old.join(part).display()
+                    ));
                     break;
                 }
             }
-            let mut j = job.lock().unwrap();
-            j.state.running = false;
+            let mut locked = job.lock().unwrap();
+            locked.state.running = false;
             match result {
-                Ok(()) => j.state.stage = msg_str!("Moved: projects are in the new folder").into(),
-                Err(e) => {
-                    j.state.failed = true;
-                    j.state.stage = msg_str!("Failed").into();
-                    j.state.log.push(format!("ERROR: {e}"));
+                Ok(()) => {
+                    locked.state.stage = msg_str!("Moved: projects are in the new folder").into()
+                }
+                Err(error) => {
+                    locked.state.failed = true;
+                    locked.state.stage = msg_str!("Failed").into();
+                    locked.state.log.push(format!("ERROR: {error}"));
                 }
             }
             repos.lock().unwrap().clear();

@@ -16,16 +16,21 @@ use std::fs;
 use std::time::Instant;
 
 const FIXTURE_ROOT: &str = "ROMEVI_TEST_BULK_ROOT";
+/// The longest the test's queue may take.
+const QUEUE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// How often the test moves the queue on.
+const QUEUE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
 const TEST_NAME: &str = "app::bulk_tests::updates_uninstalls_and_installs_run_one_after_another";
 
 fn finish(app: &mut App) {
-    let end = Instant::now() + std::time::Duration::from_secs(120);
+    let end = Instant::now() + QUEUE_TIMEOUT;
     while app.jobs.bulk.as_ref().unwrap().running() {
         assert!(Instant::now() < end, "the queue did not finish");
         // Never two at a time.
         assert!(app.jobs.builds.running() <= 1);
         app.advance_bulk();
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(QUEUE_POLL);
     }
 }
 
