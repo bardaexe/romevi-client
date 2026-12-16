@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Profile prompts: a game server asks for some of the player's ROME VI profile
 //! (`GetPlayerProfile` in its scripts), and the player decides, here and in the game at once.

@@ -462,14 +462,14 @@ export default {
   about: {
     title: "About",
     by: "{name} by the {team}",
-    madeBy: "ROME VI (Rage Online Modding Engine VI) is made by the ROME VI team and is free software under the GNU General Public License, version 3 or later. Its source code is public.",
+    madeBy: "ROME VI (Rage Online Modding Engine VI) is made by the ROME VI team. Its own code is source-available under the ROME VI Source-Available License; the parts that come from free software stay under their own licenses.",
     launcherOrigin: "This launcher",
     launcherLicense:
-      "It began as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox, and has been heavily changed since. Like all of ROME VI it is under the GNU General Public License v3 or later, and its source code is published at each release's tag. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
+      "It began as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox, and has been heavily changed since. Those parts stay under the GNU General Public License v3 or later, and their source code, with ROME VI's changes, is published at each release's tag. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
     licenses: "Licenses",
-    licensesHint: "The license, the credits of everyone whose work ROME VI uses, the libraries, and where the source code of this version is.",
+    licensesHint: "Every license, the credits, the libraries, and where the source code of this version is.",
     legal: "Legal notice",
-    legalNote: "You provide your own copy of the game. ROME VI's builds are free software: share them as the GNU General Public License allows, with their source code.",
+    legalNote: "You provide your own copy of the game. ROME VI's builds are downloaded from ROME VI's servers for your account; share them only as their licenses allow.",
     support: "Support ROME VI",
     supportHint: "ROME VI is free. If it helps you, you can support the people who make it.",
   },

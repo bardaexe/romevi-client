@@ -383,7 +383,7 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 6;
+pub(crate) const NOTICE_VERSION: u32 = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {

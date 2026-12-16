@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! "Configure for my PC": the game settings that suit this PC best, for a build's settings file
 //! (larp_settings.rs), each with its reason, and the console the game should see.

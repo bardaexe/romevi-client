@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The signed feeds: which build each channel (Release, Beta, Alpha, Dev) offers, and which
 //! launcher is current. Ported from the old Electron launcher's `release-feed.cjs` (schema 1) and
