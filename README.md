@@ -163,7 +163,7 @@ The launcher is partly free software and partly source-available:
   in [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) for ROME VI's changes. That is most of the
   launcher.
 - The files written for ROME VI that [LICENSE](LICENSE) lists (the online parts in
-  `src-tauri/src/romevi/`, the friends and servers pages and a few others) are
+  `src-tauri/src/online/`, the friends and servers pages and a few others) are
   **source-available** under the ROME VI Source-Available License 1.0
   ([LICENSES/ROMEVI-1.0.md](LICENSES/ROMEVI-1.0.md)): you may read, build, change and
   contribute, but not redistribute them.
