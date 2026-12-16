@@ -2020,13 +2020,13 @@ mod tests {
         assert_eq!(scores(&readme), [4, 0, 0]);
         let xess = zip_clues(&names(&["bin/libxess.dll"]), &[]);
         assert_eq!(scores(&xess), [0, 0, 6]);
-        // A folder named for the maker counts as nvidia_zip name.
+        // A folder named for the maker counts as a name.
         let folder = zip_clues(&names(&["Whiplash-AMD/Cargo.toml"]), &[]);
         assert_eq!(scores(&folder), [0, 3, 0]);
 
         let files = vec![
-            file("build-nvidia_zip.zip", nvidia_zip),
-            file("build-amd_zip.zip", amd_zip),
+            file("build-a.zip", nvidia_zip),
+            file("build-b.zip", amd_zip),
             file("build-c.zip", Vec::new()),
         ];
         assert_eq!(
