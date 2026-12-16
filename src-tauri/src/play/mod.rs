@@ -3,11 +3,33 @@
 
 //! Starting a game (layer 3).
 //!
+//! - [`run`]: Play itself.
+//! - [`plan`]: how a project is started.
+//! - [`env`]: the game's environment and switches.
+//! - [`switches`]: the Streamline switches.
+//! - [`warm`]: the warm-up.
+//! - [`native_nvidia`]: a build's own NVIDIA play.
+//! - [`standalone`]: a build that starts without the game.
+//! - [`channel`]: a ROME VI channel build's Play.
+//! - [`follow`]: following the game while it runs.
+//! - [`vicemods`]: Play through Vice Mods VI.
+//! - [`own`]: a project's own launcher.
 //! - [`server`]: the server a channel build starts into.
 //! - [`session`]: what a Play keeps with the job while the game runs.
 
+pub(crate) mod channel;
+pub(crate) mod env;
+pub(crate) mod follow;
+pub(crate) mod native_nvidia;
+pub(crate) mod own;
+pub(crate) mod plan;
+pub(crate) mod run;
 pub(crate) mod server;
 pub(crate) mod session;
+pub(crate) mod standalone;
+pub(crate) mod switches;
+pub(crate) mod vicemods;
+pub(crate) mod warm;
 
 pub(crate) use server::OnlineServer;
 pub(crate) use session::PlaySession;

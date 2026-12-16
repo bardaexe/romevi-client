@@ -251,7 +251,8 @@ mod tests {
     use crate::gamefiles::required::REQUIRED;
     use crate::launcher::fix_game_files;
     use crate::launcher::fix_game_files_in;
-    use crate::launcher::test_launch;
+    #[cfg(test)]
+    use crate::play::plan::test_launch;
     use crate::Mutex;
 
     #[test]

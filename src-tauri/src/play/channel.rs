@@ -1,0 +1,554 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A ROME VI channel build's Play: its shaders and cache, its runtimes, and its session's
+//! settings.
+
+use crate::build_activity::{self};
+use crate::core::dirs::move_dir;
+use crate::core::dirs::project_state;
+use crate::core::dirs::target_dir;
+use crate::core::dirs::workspace;
+use crate::core::notify::Ctx;
+use crate::launcher::run_cache;
+use crate::launcher::run_stoppable;
+use crate::launcher::run_with;
+use crate::launcher::stage;
+use crate::launcher::Job;
+use crate::platform::hide_window;
+use crate::play::follow::PlayLogFollower;
+use crate::play::plan::Launch;
+use crate::play::run::record_play_spawn;
+use crate::play::standalone::pages_strict_handles_value;
+use crate::play::standalone::PAGES_STRICT_HANDLES;
+use crate::play::warm::shader_prep_took;
+use crate::projects::installed::channel_package;
+use crate::projects::Project;
+use crate::Mutex;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+/// A ROME VI build's shaders prepared ahead by its package (`bin\prepare-shaders.ps1`, which runs
+/// the game client's `prepare-shaders` with the same folders and launch options as a start),
+/// and their pipelines too when the build says so. The game must not run (same cache). The outer
+/// error is the player's Stop; the inner one the preparation's own failure.
+pub(crate) fn prepare_channel_shaders(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+) -> Result<Result<(), String>, String> {
+    if !cfg!(windows) {
+        return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
+    }
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    let features = crate::package_features::read(&package)
+        .filter(|f| f.prepare_shaders)
+        .ok_or(msg_str!(
+            "This build cannot prepare its shaders ahead: update it to a newer version."
+        ))?;
+    if !l.game_dir.join("game_scarlett_master.exe").is_file() {
+        return Err(msg_str!(
+            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
+        )
+        .into());
+    }
+    let script = features.file(
+        &package,
+        features.prepare_shaders_script.as_ref(),
+        "bin/prepare-shaders.ps1",
+    );
+    if !script.is_file() {
+        return Err(msg_str!(
+            "This build's files are incomplete: press Fix and verify, or install it again."
+        )
+        .into());
+    }
+    // The package's scripts take the game's folder from here, as at a start.
+    std::fs::write(
+        package.join("game-dir.txt"),
+        format!("{}\n", l.game_dir.display()),
+    )
+    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    let mut command = Command::new("powershell.exe");
+    command
+        .current_dir(&package)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(&script);
+    if l.prepare_pipelines {
+        command.arg("-Pipelines");
+    }
+    if let Some(cache) = channel_cache(job, p, l, &package, Some(&features)) {
+        command.env(CHANNEL_CACHE_VAR, cache);
+    }
+    hide_window(&mut command);
+    stage(
+        job,
+        ctx,
+        if l.prepare_pipelines {
+            msg_str!("Preparing the game's shaders and pipelines (the first time can take long)")
+        } else {
+            msg_str!("Preparing the game's shaders (the first time takes minutes)")
+        },
+    );
+    let began = std::time::Instant::now();
+    let ran = run_stoppable(job, ctx, &mut command);
+    shader_prep_took(job, began);
+    ran
+}
+
+/// The variable that names a channel build's shader cache to its package's `launch.ps1`.
+pub(crate) const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
+
+/// The shader and pipeline cache a channel build's package is given, where its features.json
+/// says it takes one (`cache_from_launcher`): the launcher's folder for the channel
+/// ([`run_cache`]: the channel's own folder in the shader cache folder, named as its other
+/// folders are), one each for Dev, Custom, Alpha, Beta and Release, shared by every build the
+/// channel installs, so an update keeps its pipelines (the runtime keys what it keeps, and
+/// makes again what a new version cannot use). The first time, the cache the installed package
+/// kept itself is moved there. None for a package that keeps its own (`<package>\cache`).
+pub(crate) fn channel_cache(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    l: &Launch,
+    package: &Path,
+    features: Option<&crate::package_features::Features>,
+) -> Option<PathBuf> {
+    if !features.is_some_and(|f| f.cache_from_launcher) {
+        return None;
+    }
+    let shared = run_cache(&p.repo, &l.game_dir);
+    adopt_package_cache(&package.join("cache"), &shared, &|line| {
+        job.lock().unwrap().state.log.push(line)
+    });
+    Some(shared)
+}
+
+/// Moves a package's own cache folder (`own`) to its channel's shared one when that is missing
+/// or empty, so none of its shaders and pipelines are lost: a rename on the same drive, else a
+/// copy and a delete. A shared folder that already holds something is kept as it is, and so is
+/// the package's (an update removes it with the package). Whether it moved.
+pub(crate) fn adopt_package_cache(own: &Path, shared: &Path, log: &dyn Fn(String)) -> bool {
+    let holds = |dir: &Path| std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
+    if !holds(own) || holds(shared) {
+        return false;
+    }
+    // An empty shared folder goes, so the package's can be renamed into its place.
+    let _ = std::fs::remove_dir(shared);
+    match move_dir(own, shared, log) {
+        Ok(()) => {
+            log(format!(
+                "Moved the build's shader cache from {} to {}, shared by the channel's builds.",
+                own.display(),
+                shared.display()
+            ));
+            true
+        }
+        Err(error) => {
+            log(format!(
+                "Could not move the build's shader cache from {} to {}: {error}",
+                own.display(),
+                shared.display()
+            ));
+            false
+        }
+    }
+}
+
+/// A ROME VI package's list of its runtimes (`bin\runtimes.json`, or where its features.json
+/// says), read; `None` for a package that lists none.
+pub(crate) fn channel_runtimes(
+    package: &Path,
+) -> Option<(PathBuf, crate::romevi::client_runtimes::Manifest)> {
+    let file = crate::package_features::read(package).map_or_else(
+        || package.join("bin").join("runtimes.json"),
+        |features| features.file(package, features.runtimes.as_ref(), "bin/runtimes.json"),
+    );
+    let manifest = crate::romevi::client_runtimes::read(&file)?;
+    Some((package.join("bin"), manifest))
+}
+
+/// Where downloaded runtimes are kept, by their SHA-256, for every build.
+pub(crate) fn client_runtimes_cache() -> PathBuf {
+    workspace().join("cache").join("client-runtimes")
+}
+
+/// Repairs a ROME VI build's runtimes from their publishers (client_runtimes.rs): every required
+/// one, or the component `name` (an optional one is installed so). The game must not run (its
+/// files are in use).
+pub(crate) fn runtimes_job(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    name: Option<&str>,
+) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Checking the game's runtimes"));
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    let (bin, manifest) = channel_runtimes(&package).ok_or(msg_str!(
+        "This build does not list its runtimes. Fix and verify checks its files."
+    ))?;
+    let chosen: Vec<_> = manifest
+        .runtimes
+        .into_iter()
+        .filter(|runtime| name.map_or(runtime.required, |name| runtime.name == name))
+        .collect();
+    if chosen.is_empty() {
+        return Err(msg_str!("This build does not list that runtime.").into());
+    }
+    let say = |line: String| {
+        job.lock().unwrap().state.log.push(line);
+        ctx.request_repaint();
+    };
+    let downloading = || stage(job, ctx, msg_str!("Downloading the game's runtimes"));
+    let laid = crate::romevi::client_runtimes::lay(
+        &bin,
+        &chosen,
+        &client_runtimes_cache(),
+        &crate::romevi::client_runtimes::Http::new(),
+        &say,
+        &downloading,
+    )?;
+    say(format!(
+        "Runtimes: {} file(s) already right, {} put in place, {} download(s).",
+        laid.kept, laid.copied, laid.downloaded
+    ));
+    Ok(())
+}
+
+/// Starts the installed build of `p`, warming its shaders first when the player asked for that.
+/// Starts a channel's game client into the server Join chose: its package's `bin\launch.ps1`
+/// with the game folder written beside it (`game-dir.txt`) and the private link to this
+/// launcher in its environment (romevi::online::GameLink), which stays open, with the server's
+/// lease, until the game ends. The client starts only from the launcher, and only into a server,
+/// except Developer mode's "Launch single-player" ([`Launch::single_player`]): the same package,
+/// options, settings, keys and shader cache, started as the plain game (`launch.ps1
+/// -SinglePlayer`: no framework, no server, no online mode, the game's own saves), with a link
+/// that is the launcher's session alone.
+pub(crate) fn play_channel(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &mut Launch,
+) -> Result<(), String> {
+    let server = if l.single_player {
+        None
+    } else {
+        Some(l.server.clone().ok_or(msg_str!(
+            "ROME VI plays online only: choose a server on the Servers page and press Join."
+        ))?)
+    };
+    if !cfg!(windows) {
+        return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
+    }
+    let title = l.game_dir.join("game_scarlett_master.exe");
+    if !title.is_file() {
+        return Err(msg_str!(
+            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
+        )
+        .into());
+    }
+    // bin\larp-multiplayer.exe: the package's folder is the one above bin.
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    std::fs::write(
+        package.join("game-dir.txt"),
+        format!("{}\n", l.game_dir.display()),
+    )
+    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    // What the last run applied is not this one's: the runtime writes its own once it starts.
+    let _ = std::fs::remove_file(crate::larp_settings::status_file(
+        &crate::larp_settings::package_file(&package),
+    ));
+    // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
+    // start, then the file as the game starts with it, so the build's Game settings can tell
+    // a change made while it runs.
+    let features = crate::package_features::read(&package);
+    let options = crate::launch_options::path(&package);
+    let options_text = std::fs::read_to_string(&options).unwrap_or_default();
+    let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
+    if for_start != options_text {
+        if let Err(error) = crate::larp_settings::write(&options, &for_start) {
+            job.lock()
+                .unwrap()
+                .state
+                .log
+                .push(format!("Could not write options.ini: {error}"));
+        }
+    }
+    let state = project_state(&p.repo);
+    let _ = std::fs::create_dir_all(&state);
+    let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    // The channel's shader cache, shared by its builds, where the package takes it.
+    let cache = channel_cache(job, p, l, &package, features.as_ref());
+    // The build's "Prepare before each Play": its package prepares the shaders first. A failure
+    // is logged and Play goes on (the game prepares them while it plays); Stop stops Play.
+    if l.prepare_shaders && features.as_ref().is_some_and(|f| f.prepare_shaders) {
+        if let Err(error) = prepare_channel_shaders(job, ctx, p, l)? {
+            job.lock().unwrap().state.log.push(format!(
+                "Preparing the shaders failed ({error}); the game prepares them while it plays."
+            ));
+        }
+    }
+    if server.is_none() && !features.as_ref().is_some_and(|f| f.single_player) {
+        return Err(msg_str!(
+            "This build cannot start single player: update it to a newer version."
+        )
+        .into());
+    }
+    let link = match &server {
+        Some(server) => crate::romevi::online::GameLink::start(
+            &server.address,
+            server.portal_id(),
+            server.key.as_deref(),
+        )?,
+        None => crate::romevi::online::GameLink::single_player()?,
+    };
+    let mut command = Command::new("powershell.exe");
+    command
+        .current_dir(&package)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(package.join("bin").join("launch.ps1"))
+        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
+        // the same program without it, as the plain game, for single player.
+        .arg(if server.is_some() {
+            "-Multiplayer"
+        } else {
+            "-SinglePlayer"
+        });
+    if l.series_s {
+        command.arg("-SeriesS");
+    }
+    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
+    if !l.graphics.runtime.skip_intro {
+        command.arg("-Intro");
+    }
+    let env = match &server {
+        Some(_) => link.env(),
+        None => link.session_env(),
+    };
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    if let Some(cache) = &cache {
+        command.env(CHANNEL_CACHE_VAR, cache);
+    }
+    if let Some(server) = &server {
+        command.env("ROMEVI_GAME_MODE", "free-roam");
+        command.env("ROMEVI_SERVER_WORLD", &server.world);
+        command.env(
+            PAGES_STRICT_HANDLES,
+            pages_strict_handles_value(l.pages_strict_handles),
+        );
+    }
+    hide_window(&mut command);
+    job.lock().unwrap().state.log.push(match &server {
+        Some(server) => format!("Joining {} ({}).", server.name, server.address),
+        None => "Starting single player: the plain game, without the framework or a server.".into(),
+    });
+    stage(job, ctx, msg_str!("Playing"));
+    job.lock().unwrap().process.stoppable = true;
+    job.lock().unwrap().state.last_log.clear();
+    // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
+    // followed while the game runs, so its frame-rate readings and telemetry reach the session.
+    // The last start's file goes first, so none of its lines count again.
+    let play_log = package.join("logs").join("play.log");
+    let _ = std::fs::remove_file(&play_log);
+    let follower = PlayLogFollower::start(job, ctx, play_log);
+    let result = run_with(job, ctx, &mut command, |pid| {
+        record_play_spawn(job, p, pid);
+        // Discord: the server rather than the build (the lease's answers keep it current); in
+        // single player, the build, as record_play_spawn put it.
+        if let Some(server) = &server {
+            let since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            crate::discord::on_server(
+                server.portal_id(),
+                &server.name,
+                server.players,
+                server.max_players,
+                since,
+            );
+        }
+        if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
+            job.lock()
+                .unwrap()
+                .state
+                .log
+                .push(format!("Could not record the launch: {error}"));
+        }
+    });
+    follower.finish();
+    {
+        let mut j = job.lock().unwrap();
+        j.process.stoppable = false;
+        j.process.pid = None;
+        if link.lease_lost() {
+            j.state
+                .log
+                .push("The server stopped answering the launcher, or ended this session.".into());
+        }
+    }
+    // The game closes itself when it is not on the server, and says why first: that is what
+    // the player sees, not its exit code.
+    let offline = link.offline_reason();
+    drop(link);
+    match offline {
+        Some(reason) => Err(msg!("Disconnected from the server: {reason}")),
+        None => result,
+    }
+}
+
+/// A channel build's launch configuration, from its settings file (larp_settings.rs) and the
+/// console it started as: frame generation, and the upscaler with its mode where the file names
+/// them (`default` is the runtime's choice, which is not known here).
+pub(crate) fn channel_cfg(
+    cfg: &mut crate::session_record::LaunchCfg,
+    settings: Option<&str>,
+    series_s: bool,
+) {
+    cfg.ss = Some(series_s);
+    let Some(text) = settings else {
+        return;
+    };
+    let value = |key| crate::larp_settings::current(text, key).to_ascii_lowercase();
+    cfg.fg = match value("frame_generation").as_str() {
+        "off" | "default" => Some(false),
+        fg if fg.ends_with('x') => Some(true),
+        _ => None,
+    };
+    let mode = match value("upscaler_mode").as_str() {
+        "native" => Some("native"),
+        "ultra quality" => Some("uq"),
+        "quality" => Some("q"),
+        "balanced" => Some("b"),
+        "performance" => Some("p"),
+        "ultra performance" => Some("up"),
+        _ => None,
+    };
+    cfg.up = match (value("upscaler").as_str(), mode) {
+        ("off", _) => Some("off".into()),
+        ("dlss", Some("native")) => Some("dlaa".into()),
+        (up @ ("dlss" | "fsr" | "xess"), Some(mode)) => Some(format!("{up}-{mode}")),
+        _ => None,
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::installed::package_of;
+    use crate::release;
+
+    #[test]
+    fn a_packages_own_cache_moves_to_its_channels_once() {
+        let root = std::env::temp_dir().join(format!("rv-channel-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (own, shared) = (
+            root.join("package").join("cache"),
+            root.join("shader-cache").join("dev"),
+        );
+        let log = |_: String| {};
+        // Nothing kept by the package: nothing moves.
+        assert!(!adopt_package_cache(&own, &shared, &log));
+        std::fs::create_dir_all(own.join("pipelines")).unwrap();
+        std::fs::write(own.join("pipelines").join("blob"), b"pipeline").unwrap();
+        // An empty shared folder (made by an earlier start) takes the package's cache.
+        std::fs::create_dir_all(&shared).unwrap();
+        assert!(adopt_package_cache(&own, &shared, &log));
+        assert_eq!(
+            std::fs::read(shared.join("pipelines").join("blob")).unwrap(),
+            b"pipeline"
+        );
+        assert!(!own.exists(), "moved, not copied");
+        // A shared folder that holds a cache is never replaced, and the package's stays.
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("older"), b"x").unwrap();
+        assert!(!adopt_package_cache(&own, &shared, &log));
+        assert!(own.join("older").exists() && !shared.join("older").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_channel_builds_game_settings_are_in_its_package() {
+        // A channel build as installed: target\<slug>\from-release\app, the game's settings
+        // in preferences\ (launch.ps1's ROMEVI_PREFERENCES_DIR), written by VODKA.
+        let root = std::env::temp_dir().join(format!("vil-channel-pkg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app = root.join(release::FOLDER).join("app");
+        std::fs::create_dir_all(app.join("bin")).unwrap();
+        let exe = app.join("bin").join("larp-multiplayer.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        // Without launch.ps1 it is no channel package.
+        assert_eq!(package_of(&exe), None);
+        std::fs::write(app.join("bin").join("launch.ps1"), "").unwrap();
+        let package = package_of(&exe).unwrap();
+        assert_eq!(package, app);
+        let file = crate::larp_settings::package_file(&package);
+        assert_eq!(
+            file,
+            app.join("preferences")
+                .join("7952987A")
+                .join("settings.ini")
+        );
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            "[picture]\r\n\r\n; Frame generation. Pictures generated between the title's frames.\r\n\
+    ; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\nframe_generation = 2x\r\n",
+        )
+        .unwrap();
+        let view = crate::larp_settings::view(
+            std::fs::read_to_string(&file).ok().as_deref(),
+            false,
+            false,
+        );
+        assert!(view.exists && view.documented);
+        assert_eq!(view.options.len(), 1);
+        assert_eq!(view.options[0].value, "2x");
+        // The data folder the launcher gives other larp builds is not where this one writes.
+        assert!(!project_state("romevi://dev").starts_with(&app));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_channel_session_names_its_frame_generation_and_upscaler() {
+        let mut cfg = crate::session_record::LaunchCfg::default();
+        channel_cfg(&mut cfg, None, true);
+        assert_eq!(
+            (cfg.ss, cfg.fg, cfg.up.as_deref()),
+            (Some(true), None, None)
+        );
+        let file = "[picture]\nupscaler = dlss\nupscaler_mode = balanced\nframe_generation = 2x\n";
+        channel_cfg(&mut cfg, Some(file), false);
+        assert_eq!(
+            (cfg.ss, cfg.fg, cfg.up.as_deref()),
+            (Some(false), Some(true), Some("dlss-b"))
+        );
+        // Left at default, the upscaler is the runtime's choice: not known.
+        channel_cfg(
+            &mut cfg,
+            Some("[picture]\nframe_generation = default\n"),
+            true,
+        );
+        assert_eq!((cfg.fg, cfg.up.as_deref()), (Some(false), None));
+    }
+}

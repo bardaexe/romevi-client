@@ -15,8 +15,8 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::text::project_key;
 use crate::core::text::slug;
-use crate::launcher::own_launcher_of;
-use crate::launcher::OwnLauncher;
+use crate::play::own::own_launcher_of;
+use crate::play::own::OwnLauncher;
 #[cfg(test)]
 use crate::projects::model::test_project;
 use crate::projects::Project;

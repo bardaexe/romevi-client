@@ -8,6 +8,7 @@ use super::presets::{self, PlayPresetPicker};
 use super::*;
 use crate::addons;
 use crate::core::i18n::localize;
+use crate::play::standalone::asks_for_save;
 use crate::save_zip;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1678,7 +1679,7 @@ impl App {
                     }
                 }
                 self.saved.branches.retain(|(saved, _)| {
-                    crate::launcher::project_key(saved) != crate::launcher::project_key(&repo)
+                    crate::core::text::project_key(saved) != crate::core::text::project_key(&repo)
                 });
                 if let Some(branch) = value {
                     self.saved.branches.push((repo, branch));
@@ -2627,7 +2628,7 @@ impl App {
             .is_channel()
             .then(|| channel_package(&p.repo))
             .flatten()
-            .and_then(|package| crate::launcher::channel_runtimes(&package));
+            .and_then(|package| crate::play::channel::channel_runtimes(&package));
         Ok(match listed {
             Some((bin, manifest)) => RuntimesView {
                 listed: true,
@@ -2669,7 +2670,7 @@ impl App {
         // DLSS Ray Reconstruction, an optional runtime: whether its files are there (the System
         // page checks them; here only the Upscaling row's line).
         let ray_reconstruction =
-            crate::launcher::channel_runtimes(&package).and_then(|(bin, manifest)| {
+            crate::play::channel::channel_runtimes(&package).and_then(|(bin, manifest)| {
                 let files: Vec<_> = manifest
                     .runtimes
                     .iter()
@@ -3497,7 +3498,7 @@ struct AddonView {
 
 /// Stop: ends the job's program (the game, a warm-up) and the workers it started, politely
 /// first so the game can save. The quit hotkey (quit_hotkey.rs) closes the game through here too.
-pub(super) fn stop_play(job: &Arc<Mutex<Job>>) {
+pub(crate) fn stop_play(job: &Arc<Mutex<Job>>) {
     let (pid, repo) = crate::job::process::stop(job);
     // A git the job runs ends with the programs it started, not left working on its own.
     if let Some(repo) = &repo {

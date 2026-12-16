@@ -7,6 +7,8 @@
 
 use super::*;
 use crate::core::i18n::{localize, localize_opt};
+use crate::play::own::OwnLauncher;
+use crate::play::plan::project_exe;
 use crate::updater::State as UpdaterState;
 use serde::Serialize;
 

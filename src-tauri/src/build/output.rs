@@ -5,8 +5,8 @@
 
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
-use crate::launcher::standalone_program;
 use crate::launcher::Job;
+use crate::play::standalone::standalone_program;
 use crate::projects::installed::installed_exe;
 use crate::projects::Project;
 use crate::release;
@@ -228,7 +228,7 @@ pub(crate) fn dev_program(p: &Project) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::launcher::is_victory_fork;
+    use crate::play::warm::is_victory_fork;
 
     #[test]
     fn a_repo_with_no_rust_source_says_so() {

@@ -5,6 +5,7 @@
 //! Mods tab and the Overview's Mods row send, and the build list Vice Mods VI reads.
 
 use super::*;
+use crate::play::plan::project_exe;
 use crate::vicemods_bridge::{self as bridge, BuildView, Link, Step};
 use crate::vicemods_status::Status;
 

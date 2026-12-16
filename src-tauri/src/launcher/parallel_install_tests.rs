@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::play::plan::project_exe;
+#[cfg(test)]
+use crate::play::plan::test_launch;
 use std::{
     fs, thread,
     time::{SystemTime, UNIX_EPOCH},

@@ -178,6 +178,7 @@ pub(crate) fn parse_repo(link: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(test)]
     use crate::projects::model::test_project;
     use crate::projects::Project;
 
