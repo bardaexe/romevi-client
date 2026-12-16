@@ -128,10 +128,10 @@ fn candidates(projects: &[Project]) -> Vec<Candidate<'_>> {
     projects
         .iter()
         .filter(|p| p.is_git() && !p.custom)
-        .map(|p| Candidate {
-            repo: &p.repo,
-            name: &p.name,
-            mirror: p.listing.mirror.as_deref(),
+        .map(|project| Candidate {
+            repo: &project.repo,
+            name: &project.name,
+            mirror: project.listing.mirror.as_deref(),
         })
         .collect()
 }

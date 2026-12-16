@@ -499,7 +499,7 @@ pub(crate) fn payload(
             .filter(|gpu| !gpu.is_empty())
             .unwrap_or_else(|| "unknown".to_string()),
         gvend: match pc.vendor.as_str() {
-            v @ ("nvidia" | "amd" | "intel" | "apple") => v.to_string(),
+            vendor @ ("nvidia" | "amd" | "intel" | "apple") => vendor.to_string(),
             _ => "other".to_string(),
         },
         drv: clean_opt(&pc.driver, SHORT_TEXT_MAX),
@@ -528,7 +528,7 @@ pub(crate) fn payload(
         fps,
         len,
         exit: match session.exit.as_str() {
-            e @ ("ok" | "crash" | "stopped" | "killed") => e.to_string(),
+            exit @ ("ok" | "crash" | "stopped" | "killed") => exit.to_string(),
             _ => "unknown".to_string(),
         },
         mem: Mem {
@@ -960,8 +960,8 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
             crate::online::account::forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to share sessions.").into())
         }
-        Err(ureq::Error::Status(_, r)) => {
-            let body: Value = r.into_json().unwrap_or(Value::Null);
+        Err(ureq::Error::Status(_, response)) => {
+            let body: Value = response.into_json().unwrap_or(Value::Null);
             let code = body["error"]["code"]
                 .as_str()
                 .unwrap_or_default()

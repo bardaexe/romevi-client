@@ -382,11 +382,11 @@ fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
                 i += skip;
             }
             "--set" => {
-                if let Some((k, v)) = value(i, inline)
+                if let Some((key, setting)) = value(i, inline)
                     .as_deref()
                     .and_then(|kv| kv.split_once('='))
                 {
-                    sets.push((k.trim().to_owned(), v.trim().to_owned()));
+                    sets.push((key.trim().to_owned(), setting.trim().to_owned()));
                 }
                 i += skip;
             }

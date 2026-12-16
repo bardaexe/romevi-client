@@ -277,14 +277,14 @@ pub(crate) fn view() -> Vec<DevToolView> {
     TOOLS
         .iter()
         .filter(|t| t.offered())
-        .map(|t| DevToolView {
-            id: t.id,
-            name: t.name,
-            tier: t.tier,
-            found: t.detect.iter().any(|d| found.iter().any(|f| f == d)),
-            installable: !matches!(t.via(), Via::Page),
-            page: t.page,
-            install: installs.get(t.id).cloned(),
+        .map(|tool| DevToolView {
+            id: tool.id,
+            name: tool.name,
+            tier: tool.tier,
+            found: tool.detect.iter().any(|d| found.iter().any(|f| f == d)),
+            installable: !matches!(tool.via(), Via::Page),
+            page: tool.page,
+            install: installs.get(tool.id).cloned(),
         })
         .collect()
 }

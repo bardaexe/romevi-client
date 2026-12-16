@@ -107,20 +107,20 @@ pub(crate) fn stage_kind(stage: &str) -> &'static str {
     match stage {
         "" => "none",
         "Playing" => "playing",
-        s if s.starts_with("Update failed:") => "update_failed",
-        s if s.starts_with("Downloading") => "downloading",
-        s if s.starts_with("Building") => "building",
-        s if s.starts_with("Warming")
-            || s.starts_with("Preparing the game's shaders")
-            || s.starts_with("Preparing the pipelines of earlier runs") =>
+        text if text.starts_with("Update failed:") => "update_failed",
+        text if text.starts_with("Downloading") => "downloading",
+        text if text.starts_with("Building") => "building",
+        text if text.starts_with("Warming")
+            || text.starts_with("Preparing the game's shaders")
+            || text.starts_with("Preparing the pipelines of earlier runs") =>
         {
             "warming"
         }
-        s if s.starts_with("Installing tools") => "installing_tools",
-        s if s.starts_with("Uninstalling") => "uninstalling",
-        s if s.starts_with("Moving") => "moving",
-        s if s.starts_with("Extracting") => "importing",
-        s if s.starts_with("Checking") => "checking",
+        text if text.starts_with("Installing tools") => "installing_tools",
+        text if text.starts_with("Uninstalling") => "uninstalling",
+        text if text.starts_with("Moving") => "moving",
+        text if text.starts_with("Extracting") => "importing",
+        text if text.starts_with("Checking") => "checking",
         "Waiting for the other build to finish" => "queued",
         _ => "other",
     }

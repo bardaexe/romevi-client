@@ -100,11 +100,11 @@ pub(crate) fn parse_claude(value: &Value) -> Vec<Step> {
     match value["type"].as_str() {
         Some("assistant") => blocks()
             .iter()
-            .filter_map(|b| match b["type"].as_str() {
-                Some("text") => Some(text(b["text"].as_str().unwrap_or_default())),
+            .filter_map(|block| match block["type"].as_str() {
+                Some("text") => Some(text(block["text"].as_str().unwrap_or_default())),
                 Some("tool_use") => Some(Step::Event(Event::Tool {
-                    name: tool_name(b["name"].as_str().unwrap_or("tool")),
-                    args: compact(&b["input"], ARGS_MAX),
+                    name: tool_name(block["name"].as_str().unwrap_or("tool")),
+                    args: compact(&block["input"], ARGS_MAX),
                 })),
                 _ => None,
             })

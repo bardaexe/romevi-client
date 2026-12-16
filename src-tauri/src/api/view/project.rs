@@ -399,13 +399,13 @@ impl App {
                     )
                 })
                 .flatten(),
-            activity: state.activity.as_ref().map(|a| ActivityView {
-                updated_ago: localize(&a.updated_ago()),
-                updated_when: localize(&a.ago()),
-                pending: localize_opt(a.pending_label()),
-                new_install: a.new_install,
-                last_run: a.last_run.and_then(local_time),
-                warm_up: a.warm_up_pending(),
+            activity: state.activity.as_ref().map(|activity| ActivityView {
+                updated_ago: localize(&activity.updated_ago()),
+                updated_when: localize(&activity.ago()),
+                pending: localize_opt(activity.pending_label()),
+                new_install: activity.new_install,
+                last_run: activity.last_run.and_then(local_time),
+                warm_up: activity.warm_up_pending(),
             }),
             launch: LaunchView {
                 args: launch.and_then(|l| l.args.clone()),
