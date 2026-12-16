@@ -88,6 +88,11 @@ jobs:
       - name: Check the license lines
         run: python3 scripts/check-licenses.py
 
+      # Which module may use which, and how long files and functions may grow
+      # (scripts/layers.toml; what breaks the rules today is in scripts/layers-baseline.*.json).
+      - name: Check the layers
+        run: node scripts/check-layers.mjs
+
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny

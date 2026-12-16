@@ -7,7 +7,8 @@
 // for any step that failed. ANSI colour codes are stripped.
 //
 // Usage:
-//   node scripts/ci.mjs                      run install, typecheck, i18n, ui-test, vite, fmt, clippy, test,
+//   node scripts/ci.mjs                      run install, typecheck, layers, i18n, licenses, ui-test, vite,
+//                                           fmt, clippy, test,
 //                                           and pad-bridge's fmt, clippy and test
 //   node scripts/ci.mjs --only typecheck,test
 //   node scripts/ci.mjs --tauri              also run the installer build
@@ -29,7 +30,9 @@ const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007]*(\u0007|\u001b\\)/g;
 const STEPS = [
   { id: "install", name: "install", cmd: "pnpm install --frozen-lockfile", cwd: ROOT, optional: false },
   { id: "typecheck", name: "typecheck", cmd: "pnpm exec tsc -b", cwd: ROOT, optional: false },
+  { id: "layers", name: "layers", cmd: "node scripts/check-layers.mjs", cwd: ROOT, optional: false },
   { id: "i18n", name: "translations", cmd: "pnpm i18n:check", cwd: ROOT, optional: false },
+  { id: "licenses", name: "licenses", cmd: "python scripts/check-licenses.py", cwd: ROOT, optional: false },
   { id: "ui-test", name: "ui tests", cmd: "pnpm test:ui", cwd: ROOT, optional: false },
   { id: "vite", name: "vite build", cmd: "pnpm exec vite build", cwd: ROOT, optional: false },
   { id: "fmt", name: "cargo fmt", cmd: "cargo fmt --check", cwd: join(ROOT, "src-tauri"), optional: false },

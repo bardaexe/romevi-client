@@ -1,0 +1,223 @@
+# Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The launcher's layers, read by scripts/check-layers.mjs. A module may use its own area, the
+# neighbours listed for it, and any lower layer: never a higher one. The baselines
+# (scripts/layers-baseline.rust.json and .ui.json) hold what breaks these rules today; a new
+# break, or a file or function that grew past its cap, fails the check.
+
+# ---------------------------------------------------------------------------------------------
+# Rust: src-tauri/src
+# ---------------------------------------------------------------------------------------------
+[rust]
+root = "src-tauri/src"
+# Hard caps (production code; tests do not count).
+file_lines = 600
+fn_lines = 100
+struct_fields = 25
+# Structs over the field cap by design (the settings file).
+struct_exempt = ["Saved"]
+
+[rust.layers]
+core = 0
+platform = 1
+net = 2
+job = 2
+settings = 3
+projects = 3
+gamefiles = 3
+build = 3
+play = 3
+saves = 3
+fix = 3
+mods = 3
+game_settings = 3
+bench = 3
+online = 3
+integrations = 3
+dev = 3
+selfupdate = 3
+app = 4
+api = 5
+window = 6
+cli = 6
+main = 6
+
+# Layer 3 areas may use only these layer 3 neighbours (and their own area).
+[rust.neighbours]
+settings = []
+projects = ["settings"]
+gamefiles = ["settings"]
+build = ["projects", "settings", "gamefiles"]
+play = ["projects", "settings", "gamefiles", "saves", "mods", "game_settings", "bench", "online", "integrations"]
+fix = ["projects", "settings", "gamefiles", "build"]
+mods = ["projects", "settings"]
+game_settings = ["projects", "settings"]
+saves = ["projects", "settings"]
+bench = ["projects", "settings"]
+dev = ["projects", "settings"]
+online = []
+integrations = []
+selfupdate = ["settings"]
+
+# Where `tauri::` may be named (rule 4): these areas, and these files.
+[rust.tauri]
+areas = ["window", "main"]
+files = ["api/commands.rs"]
+
+# Where `#[cfg(windows)]`, `#[cfg(target_os = ...)]` and `#[cfg(unix)]` may stand (rule 5).
+[rust.cfg]
+areas = ["platform", "main"]
+
+# Where `ureq::AgentBuilder` (rule 7) and `Command::new` may stand. A `Command::new` elsewhere
+# passes when `hide_window` follows within a few lines.
+[rust.http]
+areas = ["online"]
+files = ["net/http.rs"]
+
+[rust.command]
+areas = ["platform"]
+files = ["core/proc.rs", "job/process.rs"]
+
+# Today's flat modules, by the area each moves to (plan 2.1). An entry goes when its file moves.
+[rust.legacy]
+activity_api = "projects"
+addons = "mods"
+agent_runner = "dev"
+backgrounds = "settings"
+bench = "bench"
+brand = "core"
+build_activity = "projects"
+build_zip = "build"
+cli = "cli"
+controller_keys = "game_settings"
+dev_kit = "dev"
+dev_run = "dev"
+dev_tools = "dev"
+diagnose = "fix"
+discord = "integrations"
+download = "net"
+env_preset = "play"
+find_builds = "projects"
+found_update = "projects"
+fullscreen = "play"
+git_locks = "build"
+github = "net"
+harness = "dev"
+i18n = "core"
+i18n_scan = "core"
+ingame_bar = "window"
+job_log = "job"
+known_problems = "fix"
+language_pack = "core"
+larp_settings = "game_settings"
+launch_options = "play"
+launch_profile = "play"
+launcher = "app"
+links = "online"
+mnk_bindings = "game_settings"
+mods = "mods"
+notify = "core"
+own_launcher = "play"
+package_features = "game_settings"
+pad_bridge = "play"
+patches = "build"
+pc_settings = "game_settings"
+play_stats = "bench"
+previous = "build"
+progress = "job"
+proton = "play"
+proxy = "net"
+quit_hotkey = "play"
+release = "build"
+report = "fix"
+reshade = "mods"
+romevi = "online"
+runner = "play"
+runtime_deps = "fix"
+rust_project = "build"
+save_transfer = "saves"
+save_wgs = "saves"
+save_zip = "saves"
+saves = "saves"
+script_preset = "play"
+session_record = "bench"
+settings_store = "settings"
+shader_cache = "play"
+splash = "window"
+storage = "fix"
+streamline = "play"
+switch_guide = "play"
+system = "integrations"
+telemetry = "bench"
+tools = "build"
+update_notes = "projects"
+update_screen = "window"
+updater = "selfupdate"
+versions = "projects"
+vice_mods = "mods"
+vicemods_bridge = "mods"
+vicemods_status = "mods"
+api_golden_tests = "main"
+
+# ---------------------------------------------------------------------------------------------
+# UI: src
+# ---------------------------------------------------------------------------------------------
+[ui]
+root = "src"
+file_lines = 350
+component_lines = 180
+# Files exempt from the line cap (data tables and generated text).
+size_exempt = ["src/i18n/messages/", "src/dev/mock/data/", "src/components/brand/liquid-logo/shaders.ts"]
+
+[ui.layers]
+lib = 0
+i18n = 0
+api = 1
+dev = 1
+state = 2
+components = 3
+"components/ui" = 3
+"features/shared" = 4
+features = 5
+app = 6
+
+# A feature may import another feature only when listed here.
+[ui.neighbours]
+"features/friends" = ["features/servers"]
+"features/project" = ["features/bench", "features/game-settings", "features/mods"]
+
+# Areas that must not import these areas, though the layers would allow it.
+[ui.forbid]
+"components/ui" = ["state", "api"]
+
+# Which files may import @tauri-apps/* and @/dev/*.
+[ui.tauri]
+areas = ["api"]
+
+[ui.dev]
+areas = ["api", "dev"]
+
+# The area of a path: the first prefix that matches (paths without their extension).
+# Today's paths first, then the target layout (plan 2.2).
+[ui.areas]
+prefixes = [
+  ["src/main", "app"],
+  ["src/App", "app"],
+  ["src/app/", "app"],
+  ["src/components/shell/", "app"],
+  ["src/components/ui/", "components/ui"],
+  ["src/components/", "components"],
+  ["src/lib/store", "state"],
+  ["src/lib/theme", "state"],
+  ["src/lib/account", "state"],
+  ["src/lib/api", "api"],
+  ["src/lib/types", "api"],
+  ["src/lib/", "lib"],
+  ["src/state/", "state"],
+  ["src/api/", "api"],
+  ["src/dev/", "dev"],
+  ["src/i18n/", "i18n"],
+  ["src/features/shared/", "features/shared"],
+  ["src/features/", "features/*"],
+]

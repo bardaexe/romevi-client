@@ -10,6 +10,7 @@
 //   pnpm design:shots             # every screen
 //   pnpm design:shots --only settings,mods
 //   pnpm design:shots --url http://localhost:1421 --out some/other/folder
+//   pnpm design:shots --dom       # also <name>.html: the page's markup with its class names
 //
 // CHROME_PATH=<path> picks the browser. Shots are taken with reduced motion emulated, so the
 // liquid logo, the Vice City pattern and the fade-ins hold still and the PNGs repeat run to run.
@@ -27,6 +28,8 @@ const arg = (name, fallback) => {
 }
 const BASE = arg("url", "http://localhost:1420").replace(/\/$/, "")
 const OUT = resolve(arg("out", "docs/design/screens"))
+// --dom: beside each PNG, the page's markup (body.outerHTML), to compare two runs exactly.
+const DOM = process.argv.includes("--dom")
 const ONLY = arg("only", "")
   .split(",")
   .map((s) => s.trim())
@@ -398,6 +401,7 @@ async function shoot(cdp, shot, platform) {
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, ...(clip && { clip }) })
   const file = join(OUT, `${shot.name}-${platform}.png`)
   writeFileSync(file, Buffer.from(data, "base64"))
+  if (DOM) writeFileSync(file.replace(/\.png$/, ".html"), `${await evaluate(cdp, "document.body.outerHTML")}\n`)
   return file
 }
 

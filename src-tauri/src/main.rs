@@ -15,6 +15,8 @@ mod i18n;
 mod activity_api;
 mod addons;
 mod agent_runner;
+#[cfg(test)]
+mod api_golden_tests;
 mod backgrounds;
 mod bench;
 mod brand;

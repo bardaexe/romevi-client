@@ -2429,6 +2429,13 @@ fn set_install_dir(dir: &str) {
     *INSTALL_DIR.lock().unwrap() = (!d.is_empty()).then(|| PathBuf::from(d));
 }
 
+/// Points the workspace at `dir`, for tests outside this module that run in a process of their
+/// own (api_golden_tests.rs).
+#[cfg(test)]
+pub(crate) fn set_workspace_for_tests(dir: &Path) {
+    set_install_dir(dir.to_str().unwrap());
+}
+
 /// The shader cache folder the player chose, if any (Settings: Shader cache folder).
 static CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The shared saves folder the player chose, if any (Settings: Saves folder).
@@ -3186,6 +3193,12 @@ impl App {
             taken_down: Default::default(),
             autoplay: Default::default(),
         }
+    }
+
+    /// An App with no background work, for tests outside this module (api_golden_tests.rs).
+    #[cfg(test)]
+    pub(crate) fn for_tests(saved: Saved) -> App {
+        App::without_background(Ctx::new(|| {}), saved)
     }
 
     /// This PC's main graphics card maker: `nvidia`, `amd`, `intel` or `other`; None before

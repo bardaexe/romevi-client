@@ -1,0 +1,250 @@
+{
+  "game_dir": "D:\\Games\\Fixture",
+  "proxy_url": "http://proxy.example:8080",
+  "fix_8gb": true,
+  "bright_shadows": true,
+  "defaults_set": true,
+  "fsr_dll": "D:\\fsr\\amd_fidelityfx_dx12.dll",
+  "mac_runner": {
+    "kind": "proton",
+    "bottle": "b",
+    "wine": "wine64",
+    "prefix": "/p",
+    "metalfx": true,
+    "streamline_dir": "/s",
+    "proton": "/proton"
+  },
+  "fullscreen": true,
+  "output": "P1440",
+  "memory": "VeryLight",
+  "runtime": {
+    "dlss_model": "K",
+    "fsr_auto_exposure": false,
+    "smooth_shaders": true,
+    "frame_rate": 120,
+    "stream_budget": true,
+    "skip_intro": false,
+    "controls": "playstation"
+  },
+  "install_dir": "E:\\romevi",
+  "cache_dir": "F:\\cache",
+  "saves_dir": "G:\\saves",
+  "later": [
+    [
+      "owner/fixture",
+      "abc123"
+    ]
+  ],
+  "branches": [
+    [
+      "owner/fixture",
+      "dev"
+    ]
+  ],
+  "selected": "owner/fixture",
+  "favorites": [
+    "owner/fixture"
+  ],
+  "custom": [
+    {
+      "listing": {
+        "id": "vpl-1",
+        "url": "https://example.com/b",
+        "activity": null,
+        "nuked": null,
+        "mirror": null,
+        "tier": "gold",
+        "stars": 12,
+        "commits7d": 3
+      },
+      "name": "Fixture build",
+      "repo": "owner/fixture",
+      "branch": "main",
+      "gpu": [
+        "nvidia",
+        "amd"
+      ],
+      "fps": 60.5,
+      "render": 0.75,
+      "verified": true,
+      "summary": "A build for the golden test.",
+      "custom": true,
+      "local_exe": null,
+      "archive_exe": null,
+      "highlights": [
+        "Boots"
+      ],
+      "blockers": [
+        "Crashes in tunnels"
+      ]
+    }
+  ],
+  "kept": [
+    {
+      "listing": {
+        "id": "vpl-1",
+        "url": "https://example.com/b",
+        "activity": null,
+        "nuked": null,
+        "mirror": null,
+        "tier": "gold",
+        "stars": 12,
+        "commits7d": 3
+      },
+      "name": "Fixture build",
+      "repo": "owner/kept",
+      "branch": "main",
+      "gpu": [
+        "nvidia",
+        "amd"
+      ],
+      "fps": 60.5,
+      "render": 0.75,
+      "verified": true,
+      "summary": "A build for the golden test.",
+      "custom": false,
+      "local_exe": null,
+      "archive_exe": null,
+      "highlights": [
+        "Boots"
+      ],
+      "blockers": [
+        "Crashes in tunnels"
+      ]
+    }
+  ],
+  "series_s": true,
+  "render_scale": 0.75,
+  "extra_env": "A=1",
+  "gpu_filter": 1,
+  "show_nuked": true,
+  "list_sort": 2,
+  "list_tier": 1,
+  "spec_ram_gb": 16.0,
+  "spec_vram_gb": 8.0,
+  "warm_before_play": true,
+  "play_on_open": true,
+  "ingame_bar": true,
+  "quit_hotkey": "Ctrl+Q",
+  "warm_pipelines": true,
+  "launch_args": "-windowed \"a b\"",
+  "project_launch": {
+    "owner/fixture": {
+      "args": "-x",
+      "switches": "VICTORY_DLSS=1",
+      "script_options": {
+        "ray_tracing": true,
+        "probe_rays": false,
+        "hooks": true
+      },
+      "selected_preset": "Fast",
+      "preset_choice_confirmed": true,
+      "confirmed_repo_script": "run.cmd",
+      "graphics": {
+        "series_s": true,
+        "render_scale": 0.5,
+        "fix_8gb": true,
+        "bright_shadows": false,
+        "fullscreen": true,
+        "output": "Screen",
+        "memory": "Light",
+        "runtime": {
+          "dlss_model": null,
+          "fsr_auto_exposure": true,
+          "smooth_shaders": false,
+          "frame_rate": null,
+          "stream_budget": false,
+          "skip_intro": true,
+          "controls": "auto"
+        }
+      },
+      "notes": "Notes",
+      "keep_game_settings": true,
+      "prepare_shaders": true,
+      "prepare_pipelines": true,
+      "addons": {
+        "addon-1": {
+          "original": "main",
+          "branch": "addon",
+          "prior": {
+            "VICTORY_X": null,
+            "VICTORY_Y": "2"
+          },
+          "added_args": [
+            "-z"
+          ]
+        }
+      }
+    }
+  },
+  "launch_presets": [
+    {
+      "name": "Fast",
+      "args": "-fast",
+      "switches": "VICTORY_LOWER=1",
+      "script_options": {
+        "ray_tracing": false,
+        "probe_rays": false,
+        "hooks": false
+      },
+      "projects": [
+        "owner/fixture"
+      ],
+      "repo_script": "run.cmd"
+    }
+  ],
+  "play_stats": {
+    "owner/fixture": {
+      "total_ms": 1000,
+      "session_ms": 500,
+      "samples": 10,
+      "mean_fps": 58.5,
+      "latest_fps": 59.0,
+      "all_sessions": {
+        "samples": 10,
+        "mean": 58.5
+      },
+      "without_exact_60": {
+        "samples": 4,
+        "mean": 57.25
+      }
+    }
+  },
+  "include_exact_60_fps": true,
+  "share_sessions": true,
+  "notice_accepted": 5,
+  "skip_update_warning": true,
+  "save_protection": true,
+  "agent_access": true,
+  "developer_mode": true,
+  "keep_log_history": true,
+  "verbose_builds": true,
+  "diagnostics_builds": true,
+  "agent_runner_on": true,
+  "agent_runner_agent": "claude",
+  "agent_runner_auto_approve": true,
+  "harness_on": true,
+  "discord_off": true,
+  "gameplay_telemetry_off": true,
+  "pages_strict_handles_off": true,
+  "never_ask_share": true,
+  "controller_keys_on": true,
+  "controller_key_bindings": {
+    "a": 65
+  },
+  "ps_pads_on": true,
+  "vicemods_presets": {
+    "owner/fixture": "preset-1"
+  },
+  "found_programs": {
+    "owner/found": "D:\\Found\\victory.exe"
+  },
+  "custom_build": "D:\\custom",
+  "acknowledged": [
+    "notice-1"
+  ],
+  "trusted": [
+    "owner/fixture"
+  ],
+  "language": null
+}
