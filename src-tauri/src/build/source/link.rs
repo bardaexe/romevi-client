@@ -15,8 +15,8 @@ use crate::play::plan::Launch;
 use crate::projects::installed::archive_hash_file;
 use crate::projects::installed::rust_install_file;
 use crate::projects::Project;
-use crate::Mutex;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Whether `p` installs from a download link (download.rs) rather than a Git clone: added
 /// from Add a build as one, installed from one before, or a list link to a file.
 pub(crate) fn is_download(p: &Project) -> bool {

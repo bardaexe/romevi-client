@@ -196,7 +196,9 @@ fn watch(app: &AppHandle, pid: u32, showing: u64, running: &impl Fn() -> bool) {
         let ours = window.unwrap_or(0);
         let game = crate::play::fullscreen::game_rect(pid);
         // The game's own splash covers the start: the bar waits for it to go.
-        let splash = app.get_webview_window(crate::splash::LABEL).is_some();
+        let splash = app
+            .get_webview_window(crate::window::splash::LABEL)
+            .is_some();
         let wanted = !hidden && !splash && crate::platform::in_front(pid, ours);
         // A click on the bar leaves the keyboard with the game; should the system hand it
         // to the bar anyway, it goes back to the game.

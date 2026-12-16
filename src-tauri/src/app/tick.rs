@@ -4,12 +4,12 @@
 //! What the launcher does on each look from the window: the background work that finished, the
 //! results jobs left, the bulk queue's next job, the drive search's answer and the file check.
 
+use crate::app::App;
 use crate::app::Job;
 use crate::core::text::project_key;
 use crate::fix::fixers::graphics::merge_switches;
-use crate::App;
-use crate::Mutex;
 use std::sync::Arc;
+use std::sync::Mutex;
 impl App {
     /// What background work finished since the last look.
     pub(crate) fn tick(&mut self) {

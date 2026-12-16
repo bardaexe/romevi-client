@@ -153,7 +153,7 @@ pub(crate) fn play(
     prepare_linux_runner(job, p, l, &exe, &root, &mut c)?;
     let fullscreen = l.fullscreen;
     let game_dir = l.game_dir.clone();
-    let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+    let (bar, started) = (l.ingame_bar, crate::window::ingame_bar::now_ms());
     let quit = l.quit_hotkey;
     play_starts(job, p);
     let spawned = |pid| {
@@ -176,7 +176,7 @@ pub(crate) fn play(
         follow_quit_hotkey(job, quit, pid);
         // The game's own splash covers the start until its window is up.
         let job = job.clone();
-        crate::splash::cover_start(&game_dir, pid, fullscreen, move || {
+        crate::window::splash::cover_start(&game_dir, pid, fullscreen, move || {
             job.lock().unwrap().process.pid == Some(pid)
         });
     };
@@ -264,7 +264,7 @@ fn play_standalone(
     prepare_pad_bridge(job, &exe);
     stage(job, ctx, msg_str!("Playing"));
     play_starts(job, p);
-    let (bar, started) = (l.ingame_bar, crate::ingame_bar::now_ms());
+    let (bar, started) = (l.ingame_bar, crate::window::ingame_bar::now_ms());
     let quit = l.quit_hotkey;
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, p, pid);

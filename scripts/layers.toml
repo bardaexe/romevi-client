@@ -67,7 +67,7 @@ files = ["api/commands.rs"]
 
 # Where `#[cfg(windows)]`, `#[cfg(target_os = ...)]` and `#[cfg(unix)]` may stand (rule 5).
 [rust.cfg]
-areas = ["platform", "main"]
+areas = ["platform", "main", "window"]
 
 # Where `ureq::AgentBuilder` (rule 7) and `Command::new` may stand. A `Command::new` elsewhere
 # passes when `hide_window` follows within a few lines.
@@ -81,10 +81,6 @@ files = ["job/process.rs"]
 
 # Today's flat modules, by the area each moves to (plan 2.1). An entry goes when its file moves.
 [rust.legacy]
-cli = "cli"
-ingame_bar = "window"
-splash = "window"
-update_screen = "window"
 api_golden_tests = "main"
 
 # ---------------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@
 //! which runs the kind's function and then writes its stage, its log and what is installed.
 
 use crate::app::jobs::ProjectBuilds;
+use crate::app::App;
 use crate::app::Job;
 use crate::app::Kind;
 use crate::build::install::install;
@@ -40,12 +41,11 @@ use crate::projects::installed::repo_state;
 use crate::projects::installed::RepoState;
 use crate::projects::Project;
 use crate::saves;
-use crate::App;
-use crate::Mutex;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::Instant;
 impl App {
     pub(crate) fn start(&mut self, ctx: &Ctx, p: Project, kind: Kind) {

@@ -10,9 +10,9 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::play::plan::Launch;
 use crate::projects::Project;
-use crate::Mutex;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Updates a build found on this PC (found_programs) where it is, from its repo's latest
 /// release: downloads the release's ZIP into the launcher's own folder, checks it, and unpacks
 /// it over the build's folder (found_update.rs), deleting nothing there.

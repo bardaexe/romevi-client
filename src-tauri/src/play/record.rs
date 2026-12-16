@@ -15,8 +15,8 @@ use crate::projects::installed::channel_package;
 use crate::projects::Project;
 use crate::settings::LaunchPreset;
 use crate::settings::MemorySaver;
-use crate::Mutex;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// The preset's name as a session record (and so a shared payload) keeps it: a preset from the
 /// repo's own scripts by its name; one the player named is "custom", so nothing they typed can
 /// reach a public issue.

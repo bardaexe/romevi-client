@@ -5,11 +5,11 @@
 //! fork of VIctory.
 
 use crate::platform::hide_window;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
+use std::sync::Mutex;
 pub(crate) fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
     // Asked again for every check and start (through Wine or CrossOver on a Mac, seconds each):
     // one answer per program, subcommand and build of the file.

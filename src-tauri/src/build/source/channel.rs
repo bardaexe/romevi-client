@@ -11,8 +11,8 @@ use crate::core::notify::Ctx;
 use crate::projects::installed::archive_hash_file;
 use crate::projects::installed::build_version_file;
 use crate::projects::Project;
-use crate::Mutex;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// Installs a channel's newest game client from the portal (online::client): downloads the
 /// package, checks it against the portal's size and SHA-256, and installs it as a release's ZIP,
 /// with the version as what is installed (so a newer one on the portal is an update).

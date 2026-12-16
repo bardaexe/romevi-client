@@ -15,10 +15,10 @@ use crate::projects::installed::built_file;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::Project;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
 pub(crate) fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
     let repo_name = repo_name(p);

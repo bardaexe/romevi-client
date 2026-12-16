@@ -15,10 +15,10 @@ use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;
 use crate::projects::links::repo_link_parts;
 use crate::projects::Project;
-use crate::Mutex;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
 /// A release download for this PC: the release and the file to install. None when the project
 /// is not on GitHub, has no release, or its release has nothing for this PC (the log says why).
 pub(crate) fn release_for(

@@ -5,9 +5,9 @@
 //! caller is the launcher's background loop (the window's `setup`), so one owner decides when.
 
 use crate::app::jobs::AUTO_CHECK_SECS;
+use crate::app::App;
 use crate::core::notify::Ctx;
 use crate::projects::installed::project_installed;
-use crate::App;
 use std::time::Instant;
 impl App {
     /// At start and every 15 minutes: every installed project is checked for

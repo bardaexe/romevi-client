@@ -214,9 +214,9 @@ pub(crate) fn follow_with_bar(
         return;
     }
     let built = std::fs::read_to_string(built_file(&p.repo)).ok();
-    let build = crate::ingame_bar::build_label(built.as_deref());
+    let build = crate::window::ingame_bar::build_label(built.as_deref());
     let job = job.clone();
-    crate::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
+    crate::window::ingame_bar::follow(pid, p.name.clone(), build, started, move || {
         job.lock().unwrap().process.pid == Some(pid)
     });
 }
@@ -243,7 +243,7 @@ pub(crate) fn follow_quit_hotkey(
                 .state
                 .log
                 .push(format!("Closed with the quit hotkey ({combo})."));
-            crate::ingame_bar::mark_stopping();
+            crate::window::ingame_bar::mark_stopping();
             actions::stop_play(&stop);
         },
     );
