@@ -474,7 +474,7 @@ pub(crate) fn diagnostic_summary(facts: &SummaryFacts) -> String {
         "Memory: {}",
         facts
             .ram_gb
-            .map(|vram_gb| format!("{vram_gb} GB"))
+            .map(|ram_gb| format!("{ram_gb} GB"))
             .unwrap_or_else(|| "not found".to_string())
     ));
     lines.push("OS build: not recorded".to_string());

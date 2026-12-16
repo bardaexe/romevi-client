@@ -602,13 +602,13 @@ mod tests {
         // The setup's own key: folder (quoted) and binary name.
         let key = Registry {
             display_version: Some("0.2.10".into()),
-            install_location: Some(r#""C:\Users\path\AppData\Local\Vice Mods VI""#.into()),
+            install_location: Some(r#""C:\Users\p\AppData\Local\Vice Mods VI""#.into()),
             main_binary: Some("Vice Mods VI.exe".into()),
             display_icon: Some(
-                r#""C:\Users\path\AppData\Local\Vice Mods VI\Vice Mods VI.exe""#.into(),
+                r#""C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe""#.into(),
             ),
             scheme_command: Some(
-                r#""C:\Users\path\AppData\Local\Vice Mods VI\Vice Mods VI.exe" "%1""#.into(),
+                r#""C:\Users\p\AppData\Local\Vice Mods VI\Vice Mods VI.exe" "%1""#.into(),
             ),
         };
         if cfg!(windows) {
