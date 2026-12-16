@@ -38,8 +38,8 @@ export function useFoundImport(open: boolean, folder: string | undefined, local:
     setAdopting(true)
     try {
       if (await adoptPicked(found, setFound, t)) onClose()
-    } catch (e) {
-      setFound((s) => ({ ...s, error: String(e) }))
+    } catch (error) {
+      setFound((s) => ({ ...s, error: String(error) }))
     } finally {
       setAdopting(false)
     }

@@ -26,23 +26,23 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
       onValueChange={(v) => v && onChange(v as T)}
       className={cn("inline-flex rounded-md bg-fill-1 p-0.5 ring-1 ring-line ring-inset", className)}
     >
-      {options.map((o) => (
+      {options.map((option) => (
         <ToggleGroup.Item
-          key={o.value}
-          value={o.value}
+          key={option.value}
+          value={option.value}
           className={cn(
             "relative flex-1 cursor-pointer whitespace-nowrap rounded-[5px] px-3 font-medium text-fg-3 transition-colors duration-150 hover:text-fg data-[state=on]:text-fg",
             size === "sm" ? "h-7 text-caption" : "h-8 text-secondary",
           )}
         >
-          {value === o.value && (
+          {value === option.value && (
             <motion.span
               layoutId={`seg-${id}`}
               className="absolute inset-0 rounded-[5px] bg-fill-4 shadow-[0_1px_2px_rgb(0_0_0/0.3),inset_0_1px_0_rgb(255_255_255/0.08)]"
               transition={{ type: "spring", duration: 0.25, bounce: 0.12 }}
             />
           )}
-          <span className="relative">{o.label}</span>
+          <span className="relative">{option.label}</span>
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>

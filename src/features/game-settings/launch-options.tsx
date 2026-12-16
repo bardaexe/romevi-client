@@ -55,15 +55,15 @@ export function useLaunchOptions(repo: string, playing: boolean) {
 export function useLaunchValue() {
   const t = useT()
   return (key: string, value: string): string => {
-    const v = value.toLowerCase()
-    if (v === "default") return t("larp.default")
-    if (v === "auto") return t("larp.launch.auto")
-    if (key === "game_language") return LANGUAGES[v] ?? value
+    const lower = value.toLowerCase()
+    if (lower === "default") return t("larp.default")
+    if (lower === "auto") return t("larp.launch.auto")
+    if (key === "game_language") return LANGUAGES[lower] ?? value
     if (key === "dlss_preset") return value.toUpperCase()
     if (key === "resolution") return value.replace("x", " × ")
-    if (v === "auto-soft") return t("larp.launch.values.autoSoft")
-    if (v in larpMessages.launch.values) return t(`larp.launch.values.${v as LaunchWord}`)
-    if (v in larpMessages.values) return t(`larp.values.${v as ValueWord}`)
+    if (lower === "auto-soft") return t("larp.launch.values.autoSoft")
+    if (lower in larpMessages.launch.values) return t(`larp.launch.values.${lower as LaunchWord}`)
+    if (lower in larpMessages.values) return t(`larp.values.${lower as ValueWord}`)
     return value
   }
 }
@@ -74,25 +74,25 @@ export function useLaunchValue() {
  * or a number (the list's Number shows the field). While the game runs, a value it did not start
  * with says it applies at the next start.
  */
-export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption; view: LaunchOptionsView; set(key: string, value: string): void }) {
+export function LaunchOptionRow({ option, view, set }: { option: LaunchOption; view: LaunchOptionsView; set(key: string, value: string): void }) {
   const t = useT()
   const valueLabel = useLaunchValue()
-  const isNumber = o.min !== null && o.value.toLowerCase() !== "default" && !o.choices.some((c) => c.toLowerCase() === o.value.toLowerCase())
+  const isNumber = option.min !== null && option.value.toLowerCase() !== "default" && !option.choices.some((c) => c.toLowerCase() === option.value.toLowerCase())
   const [typing, setTyping] = useState(isNumber)
-  if (!isLaunchKey(o.key)) return null
-  const label = t(`larp.launch.${o.key}.label`)
-  const waits = view.running && o.started !== null && o.started.toLowerCase() !== o.value.toLowerCase()
+  if (!isLaunchKey(option.key)) return null
+  const label = t(`larp.launch.${option.key}.label`)
+  const waits = view.running && option.started !== null && option.started.toLowerCase() !== option.value.toLowerCase()
   const hint = (
     <>
-      {t(`larp.launch.${o.key}.hint`)}
+      {t(`larp.launch.${option.key}.hint`)}
       {waits && <span className="mt-1 block">{t("larp.nextStart")}</span>}
     </>
   )
-  const defaultLabel = o.default_is ? t("larp.defaultIs", { value: valueLabel(o.key, o.default_is) }) : t("larp.default")
-  const field = o.min !== null && (
-    <NumberField key={o.value} option={o} label={label} placeholder={o.choices.length ? "" : defaultLabel} onCommit={(value) => set(o.key, value)} />
+  const defaultLabel = option.default_is ? t("larp.defaultIs", { value: valueLabel(option.key, option.default_is) }) : t("larp.default")
+  const field = option.min !== null && (
+    <NumberField key={option.value} option={option} label={label} placeholder={option.choices.length ? "" : defaultLabel} onCommit={(value) => set(option.key, value)} />
   )
-  if (o.choices.length === 0) {
+  if (option.choices.length === 0) {
     return (
       <Row label={label} hint={hint}>
         {field}
@@ -101,10 +101,10 @@ export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption
   }
   const options = [
     { value: "default", label: defaultLabel },
-    ...o.choices.map((c) => ({ value: c, label: valueLabel(o.key, c) })),
-    ...(o.min !== null ? [{ value: NUMBER, label: t("larp.launch.number") }] : []),
+    ...option.choices.map((c) => ({ value: c, label: valueLabel(option.key, c) })),
+    ...(option.min !== null ? [{ value: NUMBER, label: t("larp.launch.number") }] : []),
   ]
-  const current = typing || isNumber ? NUMBER : o.value.toLowerCase() === "default" ? "default" : (o.choices.find((c) => c.toLowerCase() === o.value.toLowerCase()) ?? o.value)
+  const current = typing || isNumber ? NUMBER : option.value.toLowerCase() === "default" ? "default" : (option.choices.find((c) => c.toLowerCase() === option.value.toLowerCase()) ?? option.value)
   return (
     <Row label={label} hint={hint}>
       {(typing || isNumber) && field}
@@ -114,7 +114,7 @@ export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption
         options={options}
         onChange={(value) => {
           setTyping(value === NUMBER)
-          if (value !== NUMBER) set(o.key, value)
+          if (value !== NUMBER) set(option.key, value)
         }}
       />
     </Row>
@@ -125,28 +125,28 @@ export function LaunchOptionRow({ option: o, view, set }: { option: LaunchOption
 const NUMBER = "__number"
 
 /** A number launch option: saved when the field is left or Enter is pressed; empty is Default. */
-function NumberField({ option: o, label, placeholder, onCommit }: { option: LaunchOption; label: string; placeholder: string; onCommit(value: string): void }) {
+function NumberField({ option, label, placeholder, onCommit }: { option: LaunchOption; label: string; placeholder: string; onCommit(value: string): void }) {
   const t = useT()
-  const numeric = o.value.toLowerCase() !== "default" && !o.choices.some((c) => c.toLowerCase() === o.value.toLowerCase())
-  const [text, setText] = useState(numeric ? o.value : "")
+  const numeric = option.value.toLowerCase() !== "default" && !option.choices.some((c) => c.toLowerCase() === option.value.toLowerCase())
+  const [text, setText] = useState(numeric ? option.value : "")
   const commit = () => {
     const value = text.trim() === "" ? "default" : text.trim()
-    if (value !== o.value && !(value === "default" && o.choices.length)) onCommit(value)
+    if (value !== option.value && !(value === "default" && option.choices.length)) onCommit(value)
   }
   return (
     <div className="flex items-center gap-2">
       <Input
         aria-label={label}
-        inputMode={o.decimals > 0 ? "decimal" : "numeric"}
+        inputMode={option.decimals > 0 ? "decimal" : "numeric"}
         value={text}
         placeholder={placeholder}
-        title={o.min !== null && o.max !== null ? t("larp.launch.range", { min: o.min, max: o.max }) : undefined}
+        title={option.min !== null && option.max !== null ? t("larp.launch.range", { min: option.min, max: option.max }) : undefined}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
         className="h-8 w-28 text-secondary tabular-nums"
       />
-      {o.unit && <span className="text-secondary text-fg-3">{o.unit}</span>}
+      {option.unit && <span className="text-secondary text-fg-3">{option.unit}</span>}
     </div>
   )
 }
@@ -158,26 +158,26 @@ const CONSOLES = [
 ] as const
 
 /** The build's console profile (`-SeriesS`), kept with its graphics settings. */
-export function ConsoleRow({ project: p }: { project: Project }) {
+export function ConsoleRow({ project }: { project: Project }) {
   const t = useT()
-  const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
+  const saved = project.launch.graphics
+  const set = (graphics: Graphics) => void run(setProjectGraphics(project.repo, graphics))
   return (
     <Row label={t("larp.launch.console.label")} hint={t("larp.launch.console.hint")}>
-      <Select label={t("larp.launch.console.label")} value={g.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => set({ ...g, series_s: v === "s" })} />
+      <Select label={t("larp.launch.console.label")} value={saved.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => set({ ...saved, series_s: v === "s" })} />
     </Row>
   )
 }
 
 /** "Skip intro movies" (`-Intro` when off), kept with the build's graphics settings. */
-export function SkipIntroRow({ project: p }: { project: Project }) {
+export function SkipIntroRow({ project }: { project: Project }) {
   const t = useT()
-  const g = p.launch.graphics
+  const graphics = project.launch.graphics
   return (
     <Row label={t("larp.launch.skip_intro.label")} hint={t("larp.launch.skip_intro.hint")}>
       <Switch
-        checked={g.runtime.skip_intro}
-        onCheckedChange={(skip_intro) => void run(setProjectGraphics(p.repo, { ...g, runtime: { ...g.runtime, skip_intro } }))}
+        checked={graphics.runtime.skip_intro}
+        onCheckedChange={(skip_intro) => void run(setProjectGraphics(project.repo, { ...graphics, runtime: { ...graphics.runtime, skip_intro } }))}
         aria-label={t("larp.launch.skip_intro.label")}
       />
     </Row>

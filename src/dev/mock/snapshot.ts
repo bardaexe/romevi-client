@@ -30,39 +30,39 @@ function stageKind(stage: string, failed = false): StageKind {
 /** A larp build's ReShade, on Windows only, as reshade.rs reports it. */
 function reshadeView(repo: string): ReshadeView | null {
   if (platform !== "windows") return null
-  const r = state.reshade.get(repo)
+  const reshade = state.reshade.get(repo)
   return {
-    installed: !!r,
-    on: r?.on ?? false,
-    version: r ? "6.7.3" : null,
+    installed: !!reshade,
+    on: reshade?.on ?? false,
+    version: reshade ? "6.7.3" : null,
     foreign: false,
     missing: false,
-    look: r?.look ?? "none",
-    packages: r?.packages ?? [],
+    look: reshade?.look ?? "none",
+    packages: reshade?.packages ?? [],
     latest: "6.8.0",
-    update: !!r,
+    update: !!reshade,
     checked: true,
     busy: null,
     waiting: false,
     error: null,
-    package_list: RESHADE_PACKAGES.map((p) => ({ ...p, installed: !!r?.packages.includes(p.name) })),
+    package_list: RESHADE_PACKAGES.map((p) => ({ ...p, installed: !!reshade?.packages.includes(p.name) })),
   }
 }
 
 /** Developer mode's own build, as the launcher lists it (launcher.rs custom_build_project). */
 function customBuild(folder: string): Project {
-  const p = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, played from ${folder}.` }, SAMPLE.length)
-  return { ...p, kind: "local", installed: true, update: null, listing: { ...p.listing, activity: null, nuked: null } }
+  const custom = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, played from ${folder}.` }, SAMPLE.length)
+  return { ...custom, kind: "local", installed: true, update: null, listing: { ...custom.listing, activity: null, nuked: null } }
 }
 
-function project(s: (typeof SAMPLE)[number], index: number): Project {
-  const installed = state.installed.has(s.repo)
+function project(sample: (typeof SAMPLE)[number], index: number): Project {
+  const installed = state.installed.has(sample.repo)
   // ?release=1 shows the second project as installed from its GitHub release.
   const fromRelease = installed && index === 1 && !!params.get("release")
   return {
-    ...s,
-    favorite: state.favorites.has(s.repo),
-    personal_fps: installed && !state.resetPersonalFps.has(s.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
+    ...sample,
+    favorite: state.favorites.has(sample.repo),
+    personal_fps: installed && !state.resetPersonalFps.has(sample.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
     build_job: null,
     highlights: index === 1 ? ["Open world renders lit, with textures, people and vehicles", "Plays through story missions without crashing"] : [],
@@ -96,28 +96,28 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
     },
     reported: index === 1 ? { ram_gb: 30, vram_gb: 12, commit_gb: 40 } : { ram_gb: null, vram_gb: null, commit_gb: null },
     commit_short: index === 1 ? true : null,
-    owner: s.repo.split("/")[0],
+    owner: sample.repo.split("/")[0],
     custom: false,
     kind: index === 3 ? "zip" : "git",
     binary: index === 3 ? (platform === "macos" ? "windows" : "native") : "native",
-    branch: state.branches.get(s.repo) ?? (index === 4 ? "main" : null),
-    branch_chosen: state.branches.has(s.repo),
-    web_url: `https://github.com/${s.repo}`,
+    branch: state.branches.get(sample.repo) ?? (index === 4 ? "main" : null),
+    branch_chosen: state.branches.has(sample.repo),
+    web_url: `https://github.com/${sample.repo}`,
     installed,
     checking: false,
-    built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(s.repo)?.built ?? "a1b2c3d4e5f6") : null,
-    build_identity: installed && !state.picked.has(s.repo) ? BUILD_NOW : null,
+    built: fromRelease ? "v1.0.14" : installed ? (state.picked.get(sample.repo)?.built ?? "a1b2c3d4e5f6") : null,
+    build_identity: installed && !state.picked.has(sample.repo) ? BUILD_NOW : null,
     update: installed && index === 4 ? "f00dbabe1234" : null,
-    previous_build: installed && state.picked.has(s.repo) ? state.picked.get(s.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
+    previous_build: installed && state.picked.has(sample.repo) ? state.picked.get(sample.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
     own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
-    single_player: installed && s.repo.startsWith("romevi://") && (state.developer.on || state.agentAccess),
+    single_player: installed && sample.repo.startsWith("romevi://") && (state.developer.on || state.agentAccess),
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
     launch_profile: installed && index === 1 ? params.get("profile") : null,
-    reshade: installed && index === 1 && params.get("profile") ? reshadeView(s.repo) : null,
-    vicemods: installed ? mockViceModsBuild(s.repo, s.name, params.get("vicemods"), platform) : null,
+    reshade: installed && index === 1 && params.get("profile") ? reshadeView(sample.repo) : null,
+    vicemods: installed ? mockViceModsBuild(sample.repo, sample.name, params.get("vicemods"), platform) : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {
       args: null,
@@ -125,12 +125,12 @@ function project(s: (typeof SAMPLE)[number], index: number): Project {
       script_options: null,
       script_state: { ray_tracing: false, probe_rays: false, hooks: false },
       selected_preset: null,
-      graphics: state.overrides.get(s.repo) ?? state.graphics,
-      graphics_override: state.overrides.has(s.repo),
-      keep_game_settings: state.keepGame.has(s.repo),
-      prepare_shaders: state.prepareShaders.get(s.repo)?.before_play ?? false,
-      prepare_pipelines: state.prepareShaders.get(s.repo)?.pipelines ?? false,
-      notes: state.notes.get(s.repo) ?? "",
+      graphics: state.overrides.get(sample.repo) ?? state.graphics,
+      graphics_override: state.overrides.has(sample.repo),
+      keep_game_settings: state.keepGame.has(sample.repo),
+      prepare_shaders: state.prepareShaders.get(sample.repo)?.before_play ?? false,
+      prepare_pipelines: state.prepareShaders.get(sample.repo)?.pipelines ?? false,
+      notes: state.notes.get(sample.repo) ?? "",
     },
     sessions: installed ? mockSessions(index, platform) : [],
   }
@@ -311,22 +311,22 @@ export function snapshot(): Snapshot {
 // previewed Linux PC (?platform=linux) has GE-Proton, Steam's Proton and Wine. On Windows the
 // section is empty, as the launcher sends it.
 function macRunnerView(): MacRunner {
-  const c = state.macRunner
+  const runner = state.macRunner
   if (platform === "linux") {
     const protons = [
       { path: "/home/you/.steam/root/compatibilitytools.d/GE-Proton11-14", name: "GE-Proton11-14" },
       { path: "/home/you/.local/share/Steam/steamapps/common/Proton 10.0", name: "Proton 10.0" },
     ]
-    return { ...c, problem: null, crossover: false, bottles: [], found_wine: "/usr/bin/wine", streamline_ok: false, protons }
+    return { ...runner, problem: null, crossover: false, bottles: [], found_wine: "/usr/bin/wine", streamline_ok: false, protons }
   }
-  if (platform !== "macos") return { ...c, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false, protons: [] }
+  if (platform !== "macos") return { ...runner, kind: "none", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false, protons: [] }
   const problem =
-    c.kind === "crossover" && !c.bottle
+    runner.kind === "crossover" && !runner.bottle
       ? "Choose a CrossOver bottle in Settings."
-      : c.kind === "wine" && !c.wine
+      : runner.kind === "wine" && !runner.wine
         ? "Choose the Wine program in Settings."
-        : c.kind === "wine" && !c.prefix
+        : runner.kind === "wine" && !runner.prefix
           ? "Choose a Wine prefix folder in Settings."
           : null
-  return { ...c, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!c.streamline_dir, protons: [] }
+  return { ...runner, problem, crossover: true, bottles: ["Games", "Steam"], found_wine: "/usr/local/opt/game-porting-toolkit/bin/wine64", streamline_ok: !!runner.streamline_dir, protons: [] }
 }

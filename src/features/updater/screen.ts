@@ -12,12 +12,12 @@ type Updater = Snapshot["updater"]
  */
 export type Trouble = { text: string } | { key: "unfinished" | "current" } | null
 
-export function troubleOf(u: Updater | undefined, problem: string | null): Trouble {
+export function troubleOf(updater: Updater | undefined, problem: string | null): Trouble {
   if (problem) return { text: problem }
-  if (!u) return null
-  if (u.state === "failed") return u.error ? { text: u.error } : { key: "unfinished" }
+  if (!updater) return null
+  if (updater.state === "failed") return updater.error ? { text: updater.error } : { key: "unfinished" }
   // The screen only opens for an update; nothing to install now means Try again found none.
-  if (u.state === "current" || u.state === "idle") return { key: "current" }
+  if (updater.state === "current" || updater.state === "idle") return { key: "current" }
   return null
 }
 
@@ -28,27 +28,27 @@ export function troubleOf(u: Updater | undefined, problem: string | null): Troub
  */
 export type Phase = "error" | "preparing" | "downloading" | "installing" | "restarting"
 
-export function phaseOf(u: Updater | undefined, restarting: boolean, trouble: Trouble): Phase {
+export function phaseOf(updater: Updater | undefined, restarting: boolean, trouble: Trouble): Phase {
   if (trouble) return "error"
   if (restarting) return "restarting"
-  if (u?.state === "downloaded") return "installing"
-  if (u?.state === "downloading" && u.total > 0) return "downloading"
+  if (updater?.state === "downloaded") return "installing"
+  if (updater?.state === "downloading" && updater.total > 0) return "downloading"
   return "preparing"
 }
 
 /** How much of the bar is full, 0 to 1; null while the size is unknown (the bar shimmers). */
-export function shareOf(u: Updater | undefined): number | null {
-  if (u?.state === "downloaded") return 1
-  if (u?.state === "downloading" && u.total > 0) return Math.min(1, u.got / u.total)
+export function shareOf(updater: Updater | undefined): number | null {
+  if (updater?.state === "downloaded") return 1
+  if (updater?.state === "downloading" && updater.total > 0) return Math.min(1, updater.got / updater.total)
   return null
 }
 
 /** Whether the screen asks for the download now: an update is there, not asked for, nothing wrong. */
-export function shouldDownload(u: Updater | undefined, asked: boolean, trouble: Trouble): boolean {
-  return u?.state === "available" && !asked && !trouble
+export function shouldDownload(updater: Updater | undefined, asked: boolean, trouble: Trouble): boolean {
+  return updater?.state === "available" && !asked && !trouble
 }
 
 /** Whether the screen restarts into the update: it is in, no restart under way, nothing wrong. */
-export function shouldRestart(u: Updater | undefined, restarting: boolean, trouble: Trouble): boolean {
-  return u?.state === "downloaded" && !restarting && !trouble
+export function shouldRestart(updater: Updater | undefined, restarting: boolean, trouble: Trouble): boolean {
+  return updater?.state === "downloaded" && !restarting && !trouble
 }

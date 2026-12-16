@@ -8,6 +8,9 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { waitsForStart } from "./game-settings-rules"
 
+/** How often the settings are read again while the game runs, in milliseconds. */
+const POLL_MS = 2000
+
 /**
  * A build's settings.ini as the launcher reads it: read again when its game starts or ends, and
  * every 2 s (and when the window comes back) while a game that applies changes live runs.
@@ -33,7 +36,7 @@ export function useLarpSettings(repo: string) {
   // whenever the window comes back.
   useEffect(() => {
     if (!running || !live) return
-    const timer = setInterval(load, 2000)
+    const timer = setInterval(load, POLL_MS)
     window.addEventListener("focus", load)
     return () => {
       clearInterval(timer)
@@ -47,6 +50,6 @@ export function useLarpSettings(repo: string) {
     else load()
     if (running && live) setLater((s) => new Set(s).add(key))
   }
-  const waits = (o: LarpOption) => waitsForStart(o, running, live, later)
+  const waits = (option: LarpOption) => waitsForStart(option, running, live, later)
   return { view, setView, playing, running, live, locked, set, waits }
 }

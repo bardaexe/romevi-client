@@ -40,9 +40,9 @@ export function PresetsDialog({ repo, choice, onClose }: { repo: string; choice:
       }
     >
       <div role="radiogroup" className="space-y-1.5">
-        {rows.map((r, i) => {
+        {rows.map((row, i) => {
           const index = i === 0 ? null : i - 1
-          return <Choice key={i} selected={picked === index} onSelect={() => setPicked(index)} title={r.title} detail={r.detail} />
+          return <Choice key={i} selected={picked === index} onSelect={() => setPicked(index)} title={row.title} detail={row.detail} />
         })}
       </div>
     </Dialog>

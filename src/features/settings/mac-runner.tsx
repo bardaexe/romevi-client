@@ -25,7 +25,7 @@ function shown(path: string, unset: string) {
 }
 
 /** Which runner starts the Windows builds on a Mac (runner.rs): CrossOver's bottle or a Wine prefix. */
-export function MacRunnerGroup({ runner: r }: { runner: MacRunner }) {
+export function MacRunnerGroup({ runner }: { runner: MacRunner }) {
   const t = useT()
   const kinds: { value: RunnerKind; label: string }[] = [
     { value: "none", label: t("settings.macRunner.none") },
@@ -33,39 +33,39 @@ export function MacRunnerGroup({ runner: r }: { runner: MacRunner }) {
     { value: "wine", label: t("settings.macRunner.wine") },
   ]
   const status =
-    r.kind === "none" ? t("settings.macRunner.noneHint") : r.problem ?? t("settings.macRunner.ready")
+    runner.kind === "none" ? t("settings.macRunner.noneHint") : runner.problem ?? t("settings.macRunner.ready")
   return (
     <Group title={t("settings.macRunner.title")} description={t("settings.macRunner.description")}>
       <Row stacked label={t("settings.macRunner.runner")} hint={status}>
         <Segmented
           label={t("settings.macRunner.runner")}
           size="sm"
-          value={r.kind}
+          value={runner.kind}
           options={kinds}
-          onChange={(kind) => save(r, { kind, wine: kind === "wine" && !r.wine && r.found_wine ? r.found_wine : r.wine })}
+          onChange={(kind) => save(runner, { kind, wine: kind === "wine" && !runner.wine && runner.found_wine ? runner.found_wine : runner.wine })}
         />
       </Row>
-      {r.kind === "crossover" && (
+      {runner.kind === "crossover" && (
         <Row
           label={t("settings.macRunner.bottle")}
-          hint={!r.crossover ? t("settings.macRunner.crossoverMissing") : r.bottles.length ? t("settings.macRunner.bottleHint") : t("settings.macRunner.noBottles")}
+          hint={!runner.crossover ? t("settings.macRunner.crossoverMissing") : runner.bottles.length ? t("settings.macRunner.bottleHint") : t("settings.macRunner.noBottles")}
         >
-          {r.bottles.length > 0 && (
+          {runner.bottles.length > 0 && (
             <Select
               label={t("settings.macRunner.bottle")}
-              value={r.bottle}
+              value={runner.bottle}
               placeholder={t("settings.macRunner.pickBottle")}
-              options={r.bottles.map((name) => ({ value: name, label: name }))}
-              onChange={(bottle) => save(r, { bottle })}
+              options={runner.bottles.map((name) => ({ value: name, label: name }))}
+              onChange={(bottle) => save(runner, { bottle })}
             />
           )}
         </Row>
       )}
-      {r.kind === "wine" && (
+      {runner.kind === "wine" && (
         <>
-          <Row label={t("settings.macRunner.wineProgram")} hint={r.wine ? r.wine : t("settings.macRunner.wineProgramHint")}>
-            {!r.wine && r.found_wine && (
-              <Button size="sm" variant="ghost" onClick={() => save(r, { wine: r.found_wine ?? "" })}>
+          <Row label={t("settings.macRunner.wineProgram")} hint={runner.wine ? runner.wine : t("settings.macRunner.wineProgramHint")}>
+            {!runner.wine && runner.found_wine && (
+              <Button size="sm" variant="ghost" onClick={() => save(runner, { wine: runner.found_wine ?? "" })}>
                 {t("settings.macRunner.useFound")}
               </Button>
             )}
@@ -73,18 +73,18 @@ export function MacRunnerGroup({ runner: r }: { runner: MacRunner }) {
               size="sm"
               onClick={async () => {
                 const wine = await pickFile(t("settings.macRunner.pickWine"), [])
-                if (wine) save(r, { wine })
+                if (wine) save(runner, { wine })
               }}
             >
               {t("settings.fsr.choose")}
             </Button>
           </Row>
-          <Row label={t("settings.macRunner.prefix")} hint={shown(r.prefix, t("settings.macRunner.prefixHint"))}>
+          <Row label={t("settings.macRunner.prefix")} hint={shown(runner.prefix, t("settings.macRunner.prefixHint"))}>
             <Button
               size="sm"
               onClick={async () => {
                 const prefix = await pickFolder(t("settings.macRunner.pickPrefix"))
-                if (prefix) save(r, { prefix })
+                if (prefix) save(runner, { prefix })
               }}
             >
               <FolderOpen /> {t("settings.fsr.choose")}
@@ -98,15 +98,15 @@ export function MacRunnerGroup({ runner: r }: { runner: MacRunner }) {
 
 /** Which Proton (or Wine) starts the Windows builds on Linux (runner.rs, proton.rs). The newest
  *  GE-Proton found is used until the player picks another. */
-export function LinuxRunnerGroup({ runner: r }: { runner: MacRunner }) {
+export function LinuxRunnerGroup({ runner }: { runner: MacRunner }) {
   const t = useT()
   const options = [
-    ...r.protons.map((p) => ({ value: p.path, label: p.name })),
-    ...(r.found_wine ? [{ value: "wine", label: r.found_wine }] : []),
+    ...runner.protons.map((p) => ({ value: p.path, label: p.name })),
+    ...(runner.found_wine ? [{ value: "wine", label: runner.found_wine }] : []),
   ]
   const value =
-    r.kind === "wine" ? "wine" : r.kind === "proton" && r.proton ? r.proton : (r.protons[0]?.path ?? (r.found_wine ? "wine" : ""))
-  const hint = r.problem ?? (value === "wine" ? t("settings.linuxRunner.wineHint") : t("settings.linuxRunner.ready"))
+    runner.kind === "wine" ? "wine" : runner.kind === "proton" && runner.proton ? runner.proton : (runner.protons[0]?.path ?? (runner.found_wine ? "wine" : ""))
+  const hint = runner.problem ?? (value === "wine" ? t("settings.linuxRunner.wineHint") : t("settings.linuxRunner.ready"))
   return (
     <Group title={t("settings.linuxRunner.title")} description={t("settings.linuxRunner.description")}>
       <Row label={t("settings.linuxRunner.runWith")} hint={hint}>
@@ -115,7 +115,7 @@ export function LinuxRunnerGroup({ runner: r }: { runner: MacRunner }) {
             label={t("settings.linuxRunner.runWith")}
             value={value}
             options={options}
-            onChange={(v) => save(r, v === "wine" ? { kind: "wine", wine: r.found_wine ?? r.wine } : { kind: "proton", proton: v })}
+            onChange={(v) => save(runner, v === "wine" ? { kind: "wine", wine: runner.found_wine ?? runner.wine } : { kind: "proton", proton: v })}
           />
         )}
       </Row>
@@ -124,30 +124,30 @@ export function LinuxRunnerGroup({ runner: r }: { runner: MacRunner }) {
 }
 
 /** DLSS through MetalFX on a Mac: the switch, and the player's own Streamline folder it needs. */
-export function MetalfxRows({ runner: r }: { runner: MacRunner }) {
+export function MetalfxRows({ runner }: { runner: MacRunner }) {
   const t = useT()
-  const usable = r.kind !== "none" && !r.problem
+  const usable = runner.kind !== "none" && !runner.problem
   return (
     <>
       <Row label={t("settings.metalfx.title")} hint={usable ? t("settings.metalfx.hint") : t("settings.metalfx.needsRunner")}>
-        <Switch checked={r.metalfx} disabled={!usable} onCheckedChange={(metalfx) => save(r, { metalfx })} aria-label={t("settings.metalfx.title")} />
+        <Switch checked={runner.metalfx} disabled={!usable} onCheckedChange={(metalfx) => save(runner, { metalfx })} aria-label={t("settings.metalfx.title")} />
       </Row>
-      {r.metalfx && (
+      {runner.metalfx && (
         <Row
           label={t("settings.metalfx.streamline")}
           hint={
-            !r.streamline_dir
+            !runner.streamline_dir
               ? t("settings.metalfx.streamlineHint")
-              : r.streamline_ok
-                ? t("settings.metalfx.streamlineOk", { path: r.streamline_dir })
-                : t("settings.metalfx.streamlineMissing", { path: r.streamline_dir })
+              : runner.streamline_ok
+                ? t("settings.metalfx.streamlineOk", { path: runner.streamline_dir })
+                : t("settings.metalfx.streamlineMissing", { path: runner.streamline_dir })
           }
         >
           <Button
             size="sm"
             onClick={async () => {
               const streamline_dir = await pickFolder(t("settings.metalfx.pickStreamline"))
-              if (streamline_dir) save(r, { streamline_dir })
+              if (streamline_dir) save(runner, { streamline_dir })
             }}
           >
             <FolderOpen /> {t("settings.fsr.choose")}

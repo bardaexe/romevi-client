@@ -13,6 +13,9 @@ import type { Project, UpdateNotes } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
+/** The characters of a commit hash shown in short. */
+const SHORT_SHA_LENGTH = 7
+
 /** Commits shown before "Show all". */
 export const PREVIEW_COMMITS = 7
 
@@ -21,14 +24,14 @@ export function visibleCommits(commits: UpdateNotes["commits"], showMerges: bool
   return showMerges ? commits : commits.filter((c) => !(c.parent_count > 1))
 }
 
-const hash = (s: ReactNode) => <span className="font-mono">{s}</span>
+const hash = (text: ReactNode) => <span className="font-mono">{text}</span>
 
 /**
  * The overview's "What's new" card for an offered update. The hero has the Update button, so
  * this only says what changed. The comparison loads when the player opens the card, never on
  * first render (GitHub's rate limit; nothing about the repo is fetched until asked).
  */
-export function ProjectUpdateCard({ project: p }: { project: Project }) {
+export function ProjectUpdateCard({ project }: { project: Project }) {
   const t = useT()
   const id = useId()
   const screenshot = useStore((s) => s.screenshot)
@@ -40,16 +43,16 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
     let active = true
     setNotes(null)
     setError(null)
-    void projectUpdateNotes(p.repo).then((n) => {
-      if (active && n.base === p.built && n.head === p.update) setNotes(n)
+    void projectUpdateNotes(project.repo).then((loaded) => {
+      if (active && loaded.base === project.built && loaded.head === project.update) setNotes(loaded)
       else if (active) setError("unavailable")
     }).catch((e: unknown) => { if (active) setError(String(e)) })
     return () => { active = false }
-  }, [open, screenshot, p.repo, p.branch, p.built, p.update])
+  }, [open, screenshot, project.repo, project.branch, project.built, project.update])
   // A release install's versions are tags: there are no commits to compare.
-  if (!p.update || (p.release && p.release.kind !== "repo")) return null
-  const version = shortCommit(p.update)!
-  const built = shortCommit(p.built)
+  if (!project.update || (project.release && project.release.kind !== "repo")) return null
+  const version = shortCommit(project.update)!
+  const built = shortCommit(project.built)
   const versions = built
     ? <Trans k="library.overview.changes.versions" values={{ version, current: built }} tags={{ code: hash }} />
     : <Trans k="library.overview.changes.versionsOlder" values={{ version }} tags={{ code: hash }} />
@@ -79,7 +82,7 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
             </button>
           )}
         </h2>
-        <Button size="sm" variant="ghost" className="-my-1 text-fg-3" onClick={() => void run(remindLater(p.repo, p.update!))}>
+        <Button size="sm" variant="ghost" className="-my-1 text-fg-3" onClick={() => void run(remindLater(project.repo, project.update!))}>
           {t("common.later")}
         </Button>
       </div>
@@ -116,10 +119,10 @@ export function UpdateNotesContent({ notes, error }: { notes: UpdateNotes | null
         {notes.partial && <p className="text-secondary text-fg-3">{t("library.overview.changes.partial")}</p>}
         {commits.length > 0 ? (
           <ul id={listId} className="max-w-[72ch] space-y-3" aria-label={t("library.overview.changes.commitList")} data-selectable>
-            {shown.map((c) => (
-              <li key={c.sha} className="flex items-baseline gap-4">
-                <p className="line-clamp-2 min-w-0 flex-1 text-body leading-[22px] break-words text-fg [overflow-wrap:anywhere]" title={c.title}>{c.title}</p>
-                <span className="shrink-0 font-mono text-caption text-fg-4">{c.sha.slice(0, 7)}</span>
+            {shown.map((commit) => (
+              <li key={commit.sha} className="flex items-baseline gap-4">
+                <p className="line-clamp-2 min-w-0 flex-1 text-body leading-[22px] break-words text-fg [overflow-wrap:anywhere]" title={commit.title}>{commit.title}</p>
+                <span className="shrink-0 font-mono text-caption text-fg-4">{commit.sha.slice(0, SHORT_SHA_LENGTH)}</span>
               </li>
             ))}
           </ul>

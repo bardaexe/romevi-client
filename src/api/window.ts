@@ -11,9 +11,9 @@ import { inTauri, invoke } from "./backend"
  * paint and the browser mock.
  */
 export function platformName(): "windows" | "macos" | "other" {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent
-  if (/Macintosh|Mac OS X/i.test(ua)) return "macos"
-  if (/Windows/i.test(ua)) return "windows"
+  const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent
+  if (/Macintosh|Mac OS X/i.test(userAgent)) return "macos"
+  if (/Windows/i.test(userAgent)) return "windows"
   return "other"
 }
 

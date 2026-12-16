@@ -127,7 +127,7 @@ export function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }
   const { filesOk, running } = useSnap((s) => ({ filesOk: s.files.ok, running: s.job.running }))!
   const screenshot = useStore((s) => s.screenshot)
   const alias = useAlias()
-  const p = useProject(repo)
+  const project = useProject(repo)
   const [list, setList] = useState<SavesList | null>(null)
   const [tab, setTab] = useState<SaveTab>("this_build")
   const [index, setIndex] = useState(0)
@@ -137,14 +137,14 @@ export function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }
   // or its save backups.
   const [sub, setSub] = useState<{ folder: string } | "backups" | "transfer" | "slots" | null>(null)
   const load = async (keep?: { tab: SaveTab; title?: string }) => {
-    const l = await run(getSavesList(repo))
-    if (!l) return
-    setList(l)
+    const saves = await run(getSavesList(repo))
+    if (!saves) return
+    setList(saves)
     if (keep) {
       setTab(keep.tab)
-      setIndex(Math.max(0, keep.title ? l[keep.tab].findIndex((o) => o.title === keep.title) : 0))
+      setIndex(Math.max(0, keep.title ? saves[keep.tab].findIndex((o) => o.title === keep.title) : 0))
     } else {
-      setIndex(l.has_current ? 0 : 1)
+      setIndex(saves.has_current ? 0 : 1)
     }
   }
   useEffect(() => {
@@ -159,15 +159,15 @@ export function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }
     setSub(null)
     void load({ tab: "this_build" })
   }
-  if (sub === "backups") return <SaveBackupsDialog repo={repo} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
-  if (sub === "transfer") return <SaveTransferDialog repo={repo} hasSave={list?.has_current ?? false} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
-  if (sub === "slots") return <SaveSlotsDialog repo={repo} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
-  if (sub) return <SaveImportDialog repo={repo} folder={sub.folder} hasSave={list?.has_current ?? false} eyebrow={p ? alias(p).name : undefined} onBack={back} onClose={onClose} />
+  if (sub === "backups") return <SaveBackupsDialog repo={repo} eyebrow={project ? alias(project).name : undefined} onBack={back} onClose={onClose} />
+  if (sub === "transfer") return <SaveTransferDialog repo={repo} hasSave={list?.has_current ?? false} eyebrow={project ? alias(project).name : undefined} onBack={back} onClose={onClose} />
+  if (sub === "slots") return <SaveSlotsDialog repo={repo} eyebrow={project ? alias(project).name : undefined} onBack={back} onClose={onClose} />
+  if (sub) return <SaveImportDialog repo={repo} folder={sub.folder} hasSave={list?.has_current ?? false} eyebrow={project ? alias(project).name : undefined} onBack={back} onClose={onClose} />
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      eyebrow={p ? alias(p).name : undefined}
+      eyebrow={project ? alias(project).name : undefined}
       title={t("dialogs.saves.title")}
       className="w-[min(560px,calc(100vw-48px))]"
       footer={
@@ -240,11 +240,11 @@ export function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }
       <div role="radiogroup" className="mt-4 max-h-72 overflow-y-auto rounded-lg border border-line">
         {!list && <p className="flex items-center gap-2 px-3.5 py-3 text-secondary text-fg-3"><Spinner /> {t("dialogs.saves.looking")}</p>}
         {list && options.length === 0 && <p className="px-3.5 py-6 text-center text-secondary text-fg-3">{empty}</p>}
-        {options.map((o, i) => {
+        {options.map((option, i) => {
           const selected = i === index
-          const title = screenshot && tab !== "this_build" ? t("dialogs.saves.example", { n: String(i + 1).padStart(2, "0") }) : o.title
+          const title = screenshot && tab !== "this_build" ? t("dialogs.saves.example", { n: String(i + 1).padStart(2, "0") }) : option.title
           // Where the save is says more than a sentence about it: the folder, else the detail.
-          const where = o.folder && !screenshot ? (o.kind === "fresh" ? `${t("dialogs.saves.where.fresh")} ${hideHome(o.folder)}` : hideHome(o.folder)) : o.detail
+          const where = option.folder && !screenshot ? (option.kind === "fresh" ? `${t("dialogs.saves.where.fresh")} ${hideHome(option.folder)}` : hideHome(option.folder)) : option.detail
           return (
             <div
               key={`${tab}-${i}`}
@@ -267,13 +267,13 @@ export function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }
                 {tab === "favorites" && <Star className="size-4 shrink-0 text-fg-3" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body font-medium text-fg">{title}</span>
-                  <span className="block truncate text-caption text-fg-3" title={o.folder ?? undefined} dir={o.folder ? "ltr" : "auto"}>{where}</span>
+                  <span className="block truncate text-caption text-fg-3" title={option.folder ?? undefined} dir={option.folder ? "ltr" : "auto"}>{where}</span>
                 </span>
               </button>
               {selected && !screenshot && <SaveRowActions
-                option={o}
-                folder={o.kind === "continue" && tab === "this_build"}
-                slots={tab === "this_build" && o.kind === "continue" && !!o.source}
+                option={option}
+                folder={option.kind === "continue" && tab === "this_build"}
+                slots={tab === "this_build" && option.kind === "continue" && !!option.source}
                 onFolder={() => void run(openFolder("build_saves", repo))}
                 onFavorite={() => setNaming("")}
                 onSlots={() => setSub("slots")}

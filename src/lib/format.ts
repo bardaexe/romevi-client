@@ -18,6 +18,17 @@ export const MODES = [
 
 export type ModeId = (typeof MODES)[number]["id"]
 
+/** How far a render scale may be from a preset's and still be that preset. */
+const SCALE_TOLERANCE = 0.01
+/** Video memory, in GB, at and under which a PC gets the Fast preset. */
+const SMALL_VRAM_GB = 8
+/** RAM, in GB, at and under which a PC gets the Fast preset. */
+const SMALL_RAM_GB = 16
+/** The lowest frame rate shown; under it the rounded rate would read 0. */
+const LOWEST_SHOWN_FPS = 0.5
+/** The characters of a commit hash shown in short. */
+const SHORT_COMMIT_LENGTH = 7
+
 /** A mode's name in the current language ("Best quality"). */
 export const modeLabel = (id: ModeId) => t(`format.mode.${id}.label`)
 
@@ -25,21 +36,21 @@ export const modeLabel = (id: ModeId) => t(`format.mode.${id}.label`)
 export const modeDetail = (id: ModeId) => t(`format.mode.${id}.detail`)
 
 /** The preset the settings are, or null when the player changed one of its parts. */
-export function graphicsMode(g: Graphics): ModeId | null {
-  const m = MODES.find(
-    (m) =>
-      g.series_s === m.seriesS &&
-      (!m.seriesS || Math.abs(g.render_scale - m.scale) < 0.01) &&
+export function graphicsMode(graphics: Graphics): ModeId | null {
+  const mode = MODES.find(
+    (candidate) =>
+      graphics.series_s === candidate.seriesS &&
+      (!candidate.seriesS || Math.abs(graphics.render_scale - candidate.scale) < SCALE_TOLERANCE) &&
       // On Series S no output size is sent, so a Series S setup saved with one is still the mode.
-      (m.seriesS || g.output === m.output) &&
-      g.memory === m.memory,
+      (candidate.seriesS || graphics.output === candidate.output) &&
+      graphics.memory === candidate.memory,
   )
-  return m?.id ?? null
+  return mode?.id ?? null
 }
 
-export function withMode(g: Graphics, id: ModeId): Graphics {
-  const m = MODES.find((m) => m.id === id)!
-  return { ...g, series_s: m.seriesS, render_scale: m.scale, output: m.output, memory: m.memory }
+export function withMode(graphics: Graphics, id: ModeId): Graphics {
+  const mode = MODES.find((m) => m.id === id)!
+  return { ...graphics, series_s: mode.seriesS, render_scale: mode.scale, output: mode.output, memory: mode.memory }
 }
 
 /**
@@ -49,7 +60,7 @@ export function withMode(g: Graphics, id: ModeId): Graphics {
 export function recommendedMode(system: SystemInfo | null): ModeId {
   const vram = Math.max(0, ...(system?.gpus ?? []).map((g) => g.vram_gb ?? 0))
   const ram = system?.ram_gb ?? 0
-  const small = (vram > 0 && vram <= 8) || (ram > 0 && ram <= 16)
+  const small = (vram > 0 && vram <= SMALL_VRAM_GB) || (ram > 0 && ram <= SMALL_RAM_GB)
   return small ? "fast" : "balanced"
 }
 
@@ -71,12 +82,12 @@ export const memoryLabel = (id: MemorySaver) => t(`format.memory.${id}`)
 
 export const gpuText = (gpu: string[]) => gpu.join(" · ")
 
-export function fps(p: Project) {
-  return p.fps != null && p.fps >= 0.5 ? Math.round(p.fps) : null
+export function fps(project: Project) {
+  return project.fps != null && project.fps >= LOWEST_SHOWN_FPS ? Math.round(project.fps) : null
 }
 
-export function shortCommit(c: string | null | undefined) {
-  return c ? c.slice(0, 7) : null
+export function shortCommit(commit: string | null | undefined) {
+  return commit ? commit.slice(0, SHORT_COMMIT_LENGTH) : null
 }
 
 /**

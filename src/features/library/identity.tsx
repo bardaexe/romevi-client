@@ -15,25 +15,28 @@ import { useAlias } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useFpsConfidence, usePcFit } from "./build-badges"
 
+/** A whole, in %. */
+const PERCENT = 100
+
 /** The build's name, who made it, and its first sentence: what the player reads first. */
-export function Identity({ project: p }: { project: Project }) {
+export function Identity({ project }: { project: Project }) {
   const t = useT()
-  const alias = useAlias()(p)
+  const alias = useAlias()(project)
   const screenshot = useStore((s) => s.screenshot)
-  const lead = screenshot ? null : leadSentence(p.summary)
+  const lead = screenshot ? null : leadSentence(project.summary)
   const platform = useStore((s) => s.snap?.brand.platform)
   const mine = buildSystem(platform)
-  const a = p.listing.activity
+  const activity = project.listing.activity
   // Who made it, as actiVIty names them (no names in screenshots), and the system it is made for
   // when it isn't the player's: said plainly, nothing is blocked.
-  const author = screenshot ? null : a?.author?.trim() || null
-  const other = otherSystem(a, platform)
+  const author = screenshot ? null : activity?.author?.trim() || null
+  const other = otherSystem(activity, platform)
   return (
     <div className="mt-[24px]">
       <div className="flex items-center gap-[14px]">
-        <ProjectAvatar project={p} owner={alias.owner} size={48} className="shadow-[0_8px_20px_rgb(0_0_0/0.45)]" />
+        <ProjectAvatar project={project} owner={alias.owner} size={48} className="shadow-[0_8px_20px_rgb(0_0_0/0.45)]" />
         <h1 className="min-w-0 truncate font-display text-[40px] leading-[46px] font-bold tracking-[-0.03em] text-white [text-shadow:0_2px_20px_rgb(20_10_35/0.55)]">{alias.name}</h1>
-        {p.verified && (
+        {project.verified && (
           <Tooltip label={t("library.hero.verifiedBy")}>
             <BadgeCheck aria-label={t("library.hero.verified")} tabIndex={0} className="size-6 shrink-0 text-accent-art outline-none" />
           </Tooltip>
@@ -68,60 +71,60 @@ export function Identity({ project: p }: { project: Project }) {
  * actiVIty score, and how the build fits this PC. Accuracy, where it was measured and how far it
  * can be trusted are in the fps figure's tooltip; only what is known shows.
  */
-export function Stats({ project: p }: { project: Project }) {
+export function Stats({ project }: { project: Project }) {
   const t = useT()
   const screenshot = useStore((s) => s.screenshot)
-  const pcFit = usePcFit(p)
-  const confidence = useFpsConfidence(p)
-  const f = fps(p)
-  const a = p.listing.activity
+  const pcFit = usePcFit(project)
+  const confidence = useFpsConfidence(project)
+  const framesPerSecond = fps(project)
+  const activity = project.listing.activity
   // actiVIty's numbers link back to the build's page there (its terms); not in screenshots.
-  const url = !screenshot && a ? p.listing.url : null
+  const url = !screenshot && activity ? project.listing.url : null
   const open = url ? () => openLink(url) : undefined
   const stats: { id: string; value: React.ReactNode; label: string; tip?: React.ReactNode; onClick?: () => void }[] = []
-  const accuracy = p.render != null && (p.render > 0 || f != null) ? `${t("library.hero.accuracy")}: ${Math.round(p.render * 100)}%` : null
-  if (p.personal_fps != null)
+  const accuracy = project.render != null && (project.render > 0 || framesPerSecond != null) ? `${t("library.hero.accuracy")}: ${Math.round(project.render * PERCENT)}%` : null
+  if (project.personal_fps != null)
     stats.push({
       id: "personal",
-      value: `${p.personal_fps.toFixed(1)} fps`,
+      value: `${project.personal_fps.toFixed(1)} fps`,
       label: t("library.hero.personalFps"),
-      tip: statTip([f != null && `${t("library.hero.average")}: ${f} fps`, accuracy, confidence]),
+      tip: statTip([framesPerSecond != null && `${t("library.hero.average")}: ${framesPerSecond} fps`, accuracy, confidence]),
     })
-  else if (f != null) {
+  else if (framesPerSecond != null) {
     // Where the figure was measured, when actiVIty says: the card, and whether it was its reference PC.
-    const gpu = a?.bench_gpu?.trim() || null
+    const gpu = activity?.bench_gpu?.trim() || null
     const card = gpu && shortGpu(gpu)
-    const where = a?.reference_rig
+    const where = activity?.reference_rig
       ? gpu
         ? t("library.activitySite.measuredRef", { gpu })
         : t("library.activitySite.referencePcOnly")
       : gpu && t("library.activitySite.measuredWith", { gpu })
     stats.push({
       id: "fps",
-      value: `${f} fps`,
+      value: `${framesPerSecond} fps`,
       label: card
-        ? t(a?.reference_rig ? "library.activitySite.fpsOnRef" : "library.activitySite.fpsOn", { gpu: card })
-        : a?.reference_rig
+        ? t(activity?.reference_rig ? "library.activitySite.fpsOnRef" : "library.activitySite.fpsOn", { gpu: card })
+        : activity?.reference_rig
           ? t("library.activitySite.fpsRef")
           : t("library.hero.average"),
       tip: statTip([where, accuracy, confidence, where && open && t("library.activitySite.open")]),
       onClick: where ? open : undefined,
     })
   }
-  if (a?.score != null)
+  if (activity?.score != null)
     stats.push({
       id: "score",
       value: (
         <span className="inline-flex items-baseline gap-[8px]">
           <span>
-            {Math.round(a.score)}
+            {Math.round(activity.score)}
             <span className="text-[14px] font-medium text-white/55">/100</span>
           </span>
-          <ScoreDelta delta={a.score_delta} className="text-[12.5px] font-medium tracking-normal text-white/60" />
+          <ScoreDelta delta={activity.score_delta} className="text-[12.5px] font-medium tracking-normal text-white/60" />
         </span>
       ),
       label: t("library.activitySite.scoreStat"),
-      tip: statTip([a.status, open && t("library.activitySite.open")]),
+      tip: statTip([activity.status, open && t("library.activitySite.open")]),
       onClick: open,
     })
   if (pcFit)
@@ -142,24 +145,24 @@ export function Stats({ project: p }: { project: Project }) {
   return (
     <div className="mt-[28px] overflow-x-clip">
       <dl className="-ms-[23px] flex flex-wrap items-stretch gap-y-3 [text-shadow:0_1px_10px_rgb(20_10_35/0.6)]">
-        {stats.map((s, i) => {
-          const hasTip = !!s.tip
-          const value = <span dir="ltr">{s.value}</span>
+        {stats.map((stat, i) => {
+          const hasTip = !!stat.tip
+          const value = <span dir="ltr">{stat.value}</span>
           const body = (
             <div
               className={cn(
                 "group relative flex flex-col-reverse border-s border-white/20 ps-[22px]",
                 i < stats.length - 1 && "pe-[22px]",
-                hasTip && !s.onClick && "cursor-help rounded-xs",
+                hasTip && !stat.onClick && "cursor-help rounded-xs",
               )}
-              tabIndex={hasTip && !s.onClick ? 0 : undefined}
+              tabIndex={hasTip && !stat.onClick ? 0 : undefined}
             >
-              <dt className={cn("mt-[2px] max-w-[280px] truncate text-[12.5px] leading-4 text-white/60", s.onClick && "transition-colors duration-150 group-hover:text-white/85")}>{s.label}</dt>
+              <dt className={cn("mt-[2px] max-w-[280px] truncate text-[12.5px] leading-4 text-white/60", stat.onClick && "transition-colors duration-150 group-hover:text-white/85")}>{stat.label}</dt>
               <dd className="font-display text-[20px] leading-[24px] font-semibold tracking-[-0.01em] text-white tabular-nums">
-                {s.onClick ? (
-                  <Tooltip label={s.tip}>
+                {stat.onClick ? (
+                  <Tooltip label={stat.tip}>
                     {/* The whole figure is the link: the button's ::after covers its label too. */}
-                    <button type="button" onClick={s.onClick} className="cursor-pointer rounded-xs outline-none after:absolute after:inset-0 after:content-[''] focus-visible:shadow-[0_0_0_2px_var(--color-focus)]">
+                    <button type="button" onClick={stat.onClick} className="cursor-pointer rounded-xs outline-none after:absolute after:inset-0 after:content-[''] focus-visible:shadow-[0_0_0_2px_var(--color-focus)]">
                       {value}
                     </button>
                   </Tooltip>
@@ -169,7 +172,7 @@ export function Stats({ project: p }: { project: Project }) {
               </dd>
             </div>
           )
-          return hasTip && !s.onClick ? <Tooltip key={s.id} label={s.tip}>{body}</Tooltip> : <div key={s.id} className="contents">{body}</div>
+          return hasTip && !stat.onClick ? <Tooltip key={stat.id} label={stat.tip}>{body}</Tooltip> : <div key={stat.id} className="contents">{body}</div>
         })}
       </dl>
     </div>

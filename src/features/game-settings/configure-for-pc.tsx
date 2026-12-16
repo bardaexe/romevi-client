@@ -17,7 +17,7 @@ import { run } from "@/state/refresh"
  * the file, while every option is still at Default.
  */
 export function ConfigureForPc({
-  project: p,
+  project: project,
   locked,
   valueLabel,
   labelOf,
@@ -33,13 +33,13 @@ export function ConfigureForPc({
   const [rec, setRec] = useState<LarpRecommendation | null>(null)
   const [open, setOpen] = useState(false)
   const load = useCallback(() => {
-    void run(getLarpRecommendation(p.repo)).then((found) => found && setRec(found))
-  }, [p.repo])
+    void run(getLarpRecommendation(project.repo)).then((found) => found && setRec(found))
+  }, [project.repo])
   useEffect(load, [load])
   const consoleName = (seriesS: boolean) => (seriesS ? "Series S" : "Series X") // i18n-ignore: product names
   const nothing = !!rec && rec.changes.length === 0 && !rec.console_change
   const apply = async () => {
-    const view = await run(applyLarpRecommendation(p.repo))
+    const view = await run(applyLarpRecommendation(project.repo))
     if (view) {
       onApplied(view)
       toast.success(t("larp.configure.applied"))
@@ -63,9 +63,9 @@ export function ConfigureForPc({
       </Row>
       {open && rec && !nothing && (
         <>
-          {rec.changes.map((c) => (
-            <Row key={c.key} label={labelOf(c.key)} hint={c.why}>
-              <span className="text-secondary text-fg-2 tabular-nums">{t("larp.configure.change", { now: valueLabel(c.key, c.now), value: valueLabel(c.key, c.value) })}</span>
+          {rec.changes.map((change) => (
+            <Row key={change.key} label={labelOf(change.key)} hint={change.why}>
+              <span className="text-secondary text-fg-2 tabular-nums">{t("larp.configure.change", { now: valueLabel(change.key, change.now), value: valueLabel(change.key, change.value) })}</span>
             </Row>
           ))}
           {rec.console_change && rec.series_s !== null && (

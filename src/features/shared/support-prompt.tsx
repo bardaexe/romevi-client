@@ -15,6 +15,10 @@ const FROM_OPEN = 3
 const EVERY_DAYS = 30
 /** A while after the window opens, so it never lands on top of startup notices. */
 const DELAY_MS = 45_000
+/** Milliseconds in a day. */
+const MS_PER_DAY = 86_400_000
+/** How long the notice stays, in milliseconds. */
+const TOAST_MS = 15_000
 
 /**
  * Now and then, a quiet notice that the launcher's maker can be supported: from the third start,
@@ -29,15 +33,15 @@ export function useSupportPrompt() {
     const opens = Number(localStorage.getItem(OPENS) ?? 0) + 1
     localStorage.setItem(OPENS, String(opens))
     const last = Number(localStorage.getItem(LAST) ?? 0)
-    if (opens < FROM_OPEN || Date.now() - last < EVERY_DAYS * 86_400_000) return
+    if (opens < FROM_OPEN || Date.now() - last < EVERY_DAYS * MS_PER_DAY) return
     const timer = window.setTimeout(() => {
-      const s = useStore.getState()
-      if (!s.snap || s.screenshot || (s.snap.job.running && s.snap.job.stage_kind === "playing")) return
+      const state = useStore.getState()
+      if (!state.snap || state.screenshot || (state.snap.job.running && state.snap.job.stage_kind === "playing")) return
       localStorage.setItem(LAST, String(Date.now()))
-      const link = s.snap.brand.support
+      const link = state.snap.brand.support
       toast(t("shell.support.title"), {
         description: t("settings.about.supportHint"),
-        duration: 15_000,
+        duration: TOAST_MS,
         action: { label: t("shell.support.open"), onClick: () => openLink(link) },
         cancel: { label: t("shell.support.never"), onClick: () => localStorage.setItem(NEVER, "1") },
       })

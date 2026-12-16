@@ -25,13 +25,13 @@ import { Identity, Stats } from "./identity"
 import { Kebab } from "./kebab"
 
 /** Who made it, the button and kebab, where it comes from, its status and the downloads folder. */
-export function ProjectControls({ project: p }: { project: Project }) {
+export function ProjectControls({ project }: { project: Project }) {
   const t = useT()
   const appJob = useJob()!
   const open = useStore((s) => s.open)
   const setTab = useStore((s) => s.setTab)
   const alias = useAlias()
-  const state = useStore(useShallow((s) => actionState(p, s.snap!, (q) => alias(q).name)))
+  const state = useStore(useShallow((s) => actionState(project, s.snap!, (q) => alias(q).name)))
   const showLog = () => {
     setTab("activity")
     document.getElementById("library-details")?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -41,7 +41,7 @@ export function ProjectControls({ project: p }: { project: Project }) {
       {label}
     </button>
   )
-  const job = p.build_job ?? (appJob.repo === p.repo ? appJob : null)
+  const job = project.build_job ?? (appJob.repo === project.repo ? appJob : null)
   const failed = !!job?.failed
 
   let label: React.ReactNode
@@ -51,7 +51,7 @@ export function ProjectControls({ project: p }: { project: Project }) {
   switch (state.kind) {
     case "install":
       label = t("library.action.download")
-      onClick = () => requestInstall(p)
+      onClick = () => requestInstall(project)
       // Not installed yet is nothing wrong: grey, not a warning colour.
       tone = "grey"
       status = t("library.status.notInstalled")
@@ -74,28 +74,28 @@ export function ProjectControls({ project: p }: { project: Project }) {
     case "queued":
       label = t("library.action.queued")
       tone = "grey"
-      status = <Trans k="library.status.queued" tags={{ link: (s) => link(s, () => void run(unqueue(p.repo))) }} />
+      status = <Trans k="library.status.queued" tags={{ link: (s) => link(s, () => void run(unqueue(project.repo))) }} />
       break
     case "setup":
       label = t("library.action.setUp")
-      onClick = () => open({ kind: "setup", repo: p.repo })
+      onClick = () => open({ kind: "setup", repo: project.repo })
       tone = "amber"
       status = state.reason
       break
     case "update":
       label = t("library.action.update")
-      onClick = () => askUpdate(p.repo)
+      onClick = () => askUpdate(project.repo)
       tone = "amber"
-      status = <Trans k="library.status.update" tags={{ link: (s) => link(s, () => void startPlay(p.repo)) }} />
+      status = <Trans k="library.status.update" tags={{ link: (s) => link(s, () => void startPlay(project.repo)) }} />
       break
     case "play":
       label = t("library.action.play")
-      onClick = () => void startPlay(p.repo)
+      onClick = () => void startPlay(project.repo)
       tone = failed ? "red" : "green"
       status = failed ? (
-        <>{job?.stage ?? appJob.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), showLog)}</>
+        <>{job?.stage ?? appJob.stage} · {link(t("library.fix"), () => void run(fixProject(project.repo)))} · {link(t("library.note.viewLog"), showLog)}</>
       ) : (
-        [p.activity?.last_run ? t("library.status.lastPlayed", { time: p.activity.last_run }) : t("library.status.ready"), p.playtime && `${t("library.hero.playtime")} ${p.playtime}`]
+        [project.activity?.last_run ? t("library.status.lastPlayed", { time: project.activity.last_run }) : t("library.status.ready"), project.playtime && `${t("library.hero.playtime")} ${project.playtime}`]
           .filter(Boolean)
           .join(" · ")
       )
@@ -117,12 +117,12 @@ export function ProjectControls({ project: p }: { project: Project }) {
   if (failed && job && state.kind !== "queued") {
     if (state.kind !== "busy") label = <span className="block px-4">{shortStage(job.stage_kind, job.stage)}</span>
     tone = "red"
-    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run(fixProject(p.repo)))} · </>}{link(t("library.note.viewLog"), showLog)}</>
+    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run(fixProject(project.repo)))} · </>}{link(t("library.note.viewLog"), showLog)}</>
   }
 
   return (
     <>
-      <Identity project={p} />
+      <Identity project={project} />
       <div className="mt-[24px] flex items-center gap-[12px]">
         <button
           type="button"
@@ -133,7 +133,7 @@ export function ProjectControls({ project: p }: { project: Project }) {
         >
           {label}
         </button>
-        <Kebab project={p} />
+        <Kebab project={project} />
       </div>
 
       <p className="mt-[16px] flex min-h-[18px] items-start gap-[9px] text-[14.5px] leading-[18px] font-bold text-white [text-shadow:0_1px_8px_rgb(20_10_35/0.6)]">
@@ -141,9 +141,9 @@ export function ProjectControls({ project: p }: { project: Project }) {
         <span role="status" className="min-w-0">{status}</span>
       </p>
 
-      <Stats project={p} />
+      <Stats project={project} />
       {/* Where builds download to matters only before this one is installed. */}
-      {!p.installed && <DownloadsLine project={p} />}
+      {!project.installed && <DownloadsLine project={project} />}
     </>
   )
 }
@@ -152,10 +152,10 @@ export function ProjectControls({ project: p }: { project: Project }) {
  * The quiet last line: the build's commit once built, where builds
  * download to, Change, and the way in for a copy the player already has.
  */
-function DownloadsLine({ project: p }: { project: Project }) {
+function DownloadsLine({ project }: { project: Project }) {
   const t = useT()
-  const tagged = p.release && p.release.kind !== "repo" ? p.release : null
-  const commit = p.built && !tagged ? shortCommit(p.built) : null
+  const tagged = project.release && project.release.kind !== "repo" ? project.release : null
+  const commit = project.built && !tagged ? shortCommit(project.built) : null
   const workspace = useSettings().workspace
   const busy = useStore((s) => s.snap!.job.running)
   const open = useStore((s) => s.open)

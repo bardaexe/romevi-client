@@ -54,8 +54,8 @@ export function fromKey(code: string): Captured {
   if (digit) return { kind: "key", name: digit[1] }
   const pad = /^Numpad([0-9])$/.exec(code)
   if (pad) return { kind: "key", name: `Num${pad[1]}` }
-  const f = /^F([1-9]|1[0-2])$/.exec(code)
-  if (f) return { kind: "key", name: `F${f[1]}` }
+  const functionKey = /^F([1-9]|1[0-2])$/.exec(code)
+  if (functionKey) return { kind: "key", name: `F${functionKey[1]}` }
   const name = CODES[code]
   return name ? { kind: "key", name } : { kind: "ignore" }
 }

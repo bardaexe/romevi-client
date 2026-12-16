@@ -9,18 +9,18 @@ import { CHANGED, changed, mockProgress, params, platform, SKIP, state } from ".
 import { mockViceModsBuild } from "./vicemods"
 
 /** The play actions, as the launcher answers them; SKIP for another area's action. */
-export async function actPlay(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actPlay(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "play":
       // A build with a Vice Mods VI preset while signed out: the sign-in step.
-      if (params.get("vicemods") === "signedout" && mockViceModsBuild(a.repo, "", "signedout", platform)?.preset) return { next: "vicemods_signin" }
+      if (params.get("vicemods") === "signedout" && mockViceModsBuild(action.repo, "", "signedout", platform)?.preset) return { next: "vicemods_signin" }
       return { next: "saves" }
     case "open_own_launcher":
       state.log = ["== Downloading the project's own launcher", "Getting VesperLauncher.exe from release v0.9.1.", "== Opening the project's own launcher"]
       break
     case "warm":
       state.log = ["== Warming up shaders and pipelines (this can take hours)"]
-      mockProgress(a.repo, [
+      mockProgress(action.repo, [
         // No total while the shaders are translated: the bar moves without a share.
         { stage: "Warming up shaders and pipelines (this can take hours)", phase: "translating", total: null, ticks: 20, line: (n) => `${n * 1000} shaders in the cache, ${n} s` },
         { stage: "Warming up shaders and pipelines (this can take hours)", phase: "pipelines", total: 1996, ticks: 30, line: (n) => `${n * 66} of 1996, ${n * 2} s` },
@@ -29,15 +29,15 @@ export async function actPlay(a: Action): Promise<unknown> {
         changed()
       })
       break
-    case "set_project_shaders":      state.prepareShaders.set(a.repo, { before_play: a.before_play, pipelines: a.pipelines })
+    case "set_project_shaders":      state.prepareShaders.set(action.repo, { before_play: action.before_play, pipelines: action.pipelines })
       break
     case "prepare_shaders": {
-      if (!a.repo.startsWith("romevi://")) throw new Error("This build cannot prepare its shaders ahead: update it to a newer version.")
-      const stage = state.prepareShaders.get(a.repo)?.pipelines
+      if (!action.repo.startsWith("romevi://")) throw new Error("This build cannot prepare its shaders ahead: update it to a newer version.")
+      const stage = state.prepareShaders.get(action.repo)?.pipelines
         ? "Preparing the game's shaders and pipelines (the first time can take long)"
         : "Preparing the game's shaders (the first time takes minutes)"
       state.log = [`== ${stage}`]
-      mockProgress(a.repo, [
+      mockProgress(action.repo, [
         { stage, phase: "translating", total: 3400, ticks: 24, line: (n) => `PROGRESS ${n * 142}/3400` },
       ], () => {
         state.job = null
@@ -49,7 +49,7 @@ export async function actPlay(a: Action): Promise<unknown> {
       state.autoplay = null
       break
     case "server_info":
-      return mockServerPage(a.id)
+      return mockServerPage(action.id)
     case "join_server":
       return { next: "started" }
     case "join_local":

@@ -9,6 +9,9 @@ import type { Action, BenchBucket, BenchMine, BenchPreview, BenchSent, Community
 import { CHANGED, platform, SAMPLE, SKIP, state } from "./state"
 import { system } from "./snapshot"
 
+/** How long the mock portal takes to answer a shared session, in milliseconds. */
+const SEND_DELAY_MS = 600
+
 const params = new URLSearchParams(location.search)
 
 /** The installed build in the mock ("a1b2c3d4e5f6", as `built` says), and the one before it. */
@@ -20,15 +23,15 @@ const day = 86_400
 const base = Math.floor(Date.UTC(2026, 10, 29, 20, 14) / 1000)
 
 type Tel = NonNullable<SessionRecord["tel"]>
-const tel = (o: Partial<Tel> = {}): Tel => ({
-  rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: null, ...o,
+const tel = (overrides: Partial<Tel> = {}): Tel => ({
+  rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: null, ...overrides,
 })
 
 /** Recent sessions for an installed mock project, newest last as the launcher keeps them (index: the project's place in the list). */
 export function mockSessions(index: number, platform: string): SessionRecord[] {
   if (index !== 1 && index !== 4) return []
   const mac = platform === "macos"
-  const pc = {
+  const samplePc = {
     os: platform,
     osb: mac ? "15.1" : "10.0.26100",
     run: null,
@@ -45,7 +48,7 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
   const cfg = { rt: false, up: "dlss-q", fg: false, preset: "balanced", scale: 0.75, ss: true, msav: "normal" }
   const sessions: SessionRecord[] = [
     {
-      ...pc,
+      ...samplePc,
       at: base,
       b: BUILD_NOW,
       cfg,
@@ -57,7 +60,7 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
       diag: { kp: ["vram-near-limit"], fix: [], agi: "1.716.1", sw: 5 },
     },
     {
-      ...pc,
+      ...samplePc,
       at: base - day - 3600,
       b: BUILD_BEFORE,
       cfg,
@@ -70,7 +73,7 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
       diag: { kp: ["vram-near-limit", "pipeline-refused-oom"], fix: ["lower-memory-saver"], agi: "1.716.1", sw: 4 },
     },
     {
-      ...pc,
+      ...samplePc,
       at: base - 3 * day,
       // An older ZIP import: no build identity, so it can't be shared.
       b: null,
@@ -87,25 +90,25 @@ export function mockSessions(index: number, platform: string): SessionRecord[] {
 }
 
 /** As bench.rs `preview`: the payload on one line, and indented. */
-export function mockShare(repo: string, s: SessionRecord): BenchPreview {
+export function mockShare(repo: string, session: SessionRecord): BenchPreview {
   const channel = repo.startsWith("romevi://") ? repo.slice("romevi://".length) : "release"
   const payload = {
-    v: 2, lv: "0.1.0", ch: channel, b: s.b, bv: "0.1.16", os: s.os, osb: s.osb, run: s.run,
-    gpu: s.gpu ?? "", gvend: s.gvend, drv: s.drv, vram: s.vram ?? 0, ram: s.ram ?? 1, cpu: s.cpu ?? "",
-    cfg: s.cfg, fps: s.fps, len: s.len, exit: s.exit, mem: s.mem,
-    tel: s.tel ?? tel(), diag: { kp: s.diag?.kp ?? [], fix: s.diag?.fix ?? [], agi: s.diag?.agi ?? null, sw: s.diag?.sw ?? 0 },
+    v: 2, lv: "0.1.0", ch: channel, b: session.b, bv: "0.1.16", os: session.os, osb: session.osb, run: session.run,
+    gpu: session.gpu ?? "", gvend: session.gvend, drv: session.drv, vram: session.vram ?? 0, ram: session.ram ?? 1, cpu: session.cpu ?? "",
+    cfg: session.cfg, fps: session.fps, len: session.len, exit: session.exit, mem: session.mem,
+    tel: session.tel ?? tel(), diag: { kp: session.diag?.kp ?? [], fix: session.diag?.fix ?? [], agi: session.diag?.agi ?? null, sw: session.diag?.sw ?? 0 },
   }
   return { payload: JSON.stringify(payload), pretty: JSON.stringify(payload, null, 2) }
 }
 
 const cfg = { rt: false, up: "dlss-q", fg: false, run: null, os: "windows" }
 
-function bucket(build: string, gpu: string, level: BenchBucket["level"], n: number, pcs: number, med = 24, yours = false): BenchBucket {
+function bucket(build: string, gpu: string, level: BenchBucket["level"], players: number, pcs: number, med = 24, yours = false): BenchBucket {
   const data = level !== "none"
   return {
-    build, version: null, yours, cfg, gpu, n, pcs, level,
-    fps: data ? { med, iqr: [med - 4.5, med + 3.2], p1: Math.round(med * 4) / 10, n } : null,
-    hours: data ? n * 3.1 : null,
+    build, version: null, yours, cfg, gpu, n: players, pcs, level,
+    fps: data ? { med, iqr: [med - 4.5, med + 3.2], p1: Math.round(med * 4) / 10, n: players } : null,
+    hours: data ? players * 3.1 : null,
     crashes_per_hour: data ? 0.21 : null,
     mem: data ? { ram_med: 26.8, ram_p90: 29.6, vram_med: 7.4, vram_p90: 7.9, vram_limit_share: 0.43 } : null,
     tel: data ? { ttff_med: 41, pcache_hit_med: 0.93, prefused_share: 0.05, devrm_per_hour: 0.02, dips_per_hour_med: 3.1 } : null,
@@ -123,7 +126,7 @@ export function mockCommunity(index: number, gpuName: string | null, installed: 
   }
   if (params.get("bench") === "missing") return { ...view, status: "missing", generated: null }
   const mine = yourClass ?? "RTX 4060 class"
-  const own = (b: string) => b === installed
+  const own = (build: string) => build === installed
   if (index === 1) {
     view.classes = [
       { gpu: mine, rows: [bucket(BUILD_NOW, mine, "full", 7, 5, 24.1, own(BUILD_NOW)), bucket(BUILD_BEFORE, mine, "full", 9, 6, 20.4, own(BUILD_BEFORE)), bucket(BUILD_OLDER, mine, "early", 2, 2, 18.0)] },
@@ -154,27 +157,27 @@ function mockBenchMine(repo: string): BenchMine {
 }
 
 /** The bench actions, as the launcher answers them; SKIP for another area's action. */
-export async function actBench(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actBench(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "bench_share": {
-      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
+      const index = SAMPLE.findIndex((s) => s.repo === action.repo)
       const sessions = mockSessions(index, platform)
-      const session = sessions.find((s) => s.at === a.at)
+      const session = sessions.find((s) => s.at === action.at)
       if (!session) throw new Error("That session is no longer recorded.")
-      return mockShare(a.repo, session)
+      return mockShare(action.repo, session)
     }
     case "bench_community": {
-      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
-      return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
+      const index = SAMPLE.findIndex((s) => s.repo === action.repo)
+      return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(action.repo) ? BUILD_NOW : null)
     }
     case "set_never_ask_share":
-      state.neverAskShare = a.value
+      state.neverAskShare = action.value
       break
     case "set_share_sessions":
-      state.shareSessions = a.value
+      state.shareSessions = action.value
       break
     case "bench_mine":
-      return mockBenchMine(a.repo)
+      return mockBenchMine(action.repo)
     default:
       return SKIP
   }
@@ -183,6 +186,6 @@ export async function actBench(a: Action): Promise<unknown> {
 
 /** The portal's answer to a shared session (main.rs bench_send). */
 export async function benchSend(_payload: string): Promise<BenchSent> {
-  await new Promise((r) => setTimeout(r, 600))
+  await new Promise((r) => setTimeout(r, SEND_DELAY_MS))
   return { row: { channel: "release", build: "zip:0", gpu: "RTX 4070 class", n: 3, pcs: 3, level: "early" }, replaced: false }
 }

@@ -33,10 +33,10 @@ export function Dialog({ open, onOpenChange, title, description, eyebrow, childr
           onEscapeKeyDown={(e) => !dismissable && e.preventDefault()}
           onPointerDownOutside={(e) => !dismissable && e.preventDefault()}
           onInteractOutside={(e) => !dismissable && e.preventDefault()}
-          onOpenAutoFocus={(e) => {
+          onOpenAutoFocus={(event) => {
             // A field takes the focus when there is one; otherwise nothing lights up until the keyboard is used.
-            e.preventDefault()
-            ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("input, textarea")?.focus()
+            event.preventDefault()
+            ;(event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("input, textarea")?.focus()
           }}
         >
           <motion.div

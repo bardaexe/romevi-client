@@ -17,6 +17,9 @@ import { useDeveloper, useProjects } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { SwitchRow } from "./dev-pages"
 
+/** How many of the latest harness results the page lists. */
+const RESULTS_SHOWN = 5
+
 /** The Test harness row's line: off, on with no runs, or the newest verdict. */
 export function harnessStatus(on: boolean, last: HarnessSummary | null): string {
   if (!on) return translate("settings.developer.harness.off")
@@ -63,7 +66,7 @@ export function HarnessPage() {
   useEffect(() => {
     if (!on || !repo) return
     let live = true
-    void run(getHarnessResults(repo, 5)).then((x) => live && x && setVerdicts(x))
+    void run(getHarnessResults(repo, RESULTS_SHOWN)).then((x) => live && x && setVerdicts(x))
     return () => {
       live = false
     }
@@ -100,11 +103,11 @@ export function HarnessPage() {
       {on && repo && (
         <Group title={t("settings.developer.harness.results")}>
           {verdicts.length === 0 && <Row label={t("settings.developer.harness.noResults")} />}
-          {verdicts.map((v) => (
-            <button key={v.file} type="button" onClick={() => void run(openHarnessResult(v.file))} className="group block w-full cursor-pointer text-start">
+          {verdicts.map((verdict) => (
+            <button key={verdict.file} type="button" onClick={() => void run(openHarnessResult(verdict.file))} className="group block w-full cursor-pointer text-start">
               <Row
-                label={<span className={RESULT_TONE[v.result]}>{resultWord(v.result)}</span>}
-                hint={[t("settings.developer.harness.row", { scenario: v.scenario, when: sessionWhen(v.finished_at) }), v.reasons[0]].filter(Boolean).join(". ")}
+                label={<span className={RESULT_TONE[verdict.result]}>{resultWord(verdict.result)}</span>}
+                hint={[t("settings.developer.harness.row", { scenario: verdict.scenario, when: sessionWhen(verdict.finished_at) }), verdict.reasons[0]].filter(Boolean).join(". ")}
               >
                 <ExternalLink className="size-4 text-fg-4 group-hover:text-fg" aria-hidden />
               </Row>

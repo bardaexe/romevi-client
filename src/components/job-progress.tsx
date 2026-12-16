@@ -6,25 +6,28 @@ import { formatNumber, t } from "@/i18n"
 import type { JobProgress, ProgressPhase } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+/** A whole, in %: shares are rounded down to whole percents. */
+const PERCENT = 100
+
 /** Git's phases count objects, which mean nothing to a player: they are shown as a share. */
 const AS_SHARE: readonly ProgressPhase[] = ["receiving", "resolving", "checking_out"]
 
 /** How much of the stage is done, 0 to 1; null while its total is unknown. */
-export function progressShare(p: JobProgress | null | undefined): number | null {
-  if (!p?.total) return null
-  return Math.min(1, Math.max(0, p.done / p.total))
+export function progressShare(progress: JobProgress | null | undefined): number | null {
+  if (!progress?.total) return null
+  return Math.min(1, Math.max(0, progress.done / progress.total))
 }
 
 /** "Building · 120 of 340" or "Downloading · 42%" in the current language; null when the job's tools said nothing. */
-export function progressLabel(p: JobProgress | null | undefined): string | null {
-  if (!p) return null
-  const phase = t(`progress.phase.${p.phase}`)
-  const share = progressShare(p)
-  if (share !== null && p.total) {
-    if (AS_SHARE.includes(p.phase)) return t("progress.percent", { phase, percent: formatNumber(Math.floor(share * 100) / 100, { style: "percent" }) })
-    return t("progress.count", { phase, done: p.done, total: p.total })
+export function progressLabel(progress: JobProgress | null | undefined): string | null {
+  if (!progress) return null
+  const phase = t(`progress.phase.${progress.phase}`)
+  const share = progressShare(progress)
+  if (share !== null && progress.total) {
+    if (AS_SHARE.includes(progress.phase)) return t("progress.percent", { phase, percent: formatNumber(Math.floor(share * PERCENT) / PERCENT, { style: "percent" }) })
+    return t("progress.count", { phase, done: progress.done, total: progress.total })
   }
-  return p.done > 0 ? t("progress.counted", { phase, done: p.done }) : phase
+  return progress.done > 0 ? t("progress.counted", { phase, done: progress.done }) : phase
 }
 
 /**

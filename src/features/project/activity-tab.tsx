@@ -20,6 +20,9 @@ import type { Project, ReportView } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
+/** The most log lines the Activity tab keeps; older ones drop off its top. */
+const MAX_LOG_LINES = 4000
+
 /**
  * After a failed job: a report to ROME VI support on the portal (a bug ticket, read here first
  * and sent only with Send), or for a project on GitHub, an issue with the log filled in.
@@ -41,10 +44,10 @@ function ReportBar({ project }: { project: Project }) {
    * the full report goes on the clipboard first, to paste into the issue.
    */
   const reportOnGitHub = async () => {
-    const r = await fetchReport()
-    const link = r?.build_url
-    if (!r || !link) return
-    const copied = await copyText(r.text).then(() => true, () => false)
+    const report = await fetchReport()
+    const link = report?.build_url
+    if (!report || !link) return
+    const copied = await copyText(report.text).then(() => true, () => false)
     try {
       await openUrl(link)
       if (copied) toast.success(t("library.report.opened"))
@@ -61,8 +64,8 @@ function ReportBar({ project }: { project: Project }) {
           variant="ghost"
           disabled={busy}
           onClick={async () => {
-            const r = await fetchReport()
-            if (r) setReading(r)
+            const report = await fetchReport()
+            if (report) setReading(report)
           }}
         >
           {t("library.report.to", { name: "ROME VI" })}
@@ -77,8 +80,8 @@ function ReportBar({ project }: { project: Project }) {
           variant="ghost"
           disabled={busy}
           onClick={async () => {
-            const r = await fetchReport()
-            if (r) void copyText(r.text).then(() => toast.success(t("library.report.copied")))
+            const report = await fetchReport()
+            if (report) void copyText(report.text).then(() => toast.success(t("library.report.copied")))
           }}
         >
           <Copy /> {t("library.report.copy")}
@@ -199,7 +202,7 @@ export function ActivityTab({ project }: { project: Project }) {
       setOmitted(view.omitted)
       const end = view.from + view.lines.length
       setLog((old) => {
-        const kept = [...(view.from === 0 ? [] : old.lines), ...view.lines].slice(-4000)
+        const kept = [...(view.from === 0 ? [] : old.lines), ...view.lines].slice(-MAX_LOG_LINES)
         return { start: end - kept.length, lines: kept }
       })
     })
@@ -261,9 +264,9 @@ export function ActivityTab({ project }: { project: Project }) {
       <pre
         ref={box}
         data-selectable
-        onScroll={(e) => {
-          const el = e.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+        onScroll={(event) => {
+          const list = event.currentTarget
+          stick.current = list.scrollHeight - list.scrollTop - list.clientHeight < 24
         }}
         className="h-[420px] overflow-auto rounded-lg border border-line bg-black/35 p-4 font-mono text-caption leading-5 whitespace-pre-wrap text-fg-2"
       >

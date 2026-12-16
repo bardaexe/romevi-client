@@ -21,8 +21,8 @@ const names = new Map<string, Intl.DisplayNames | null>()
 
 /** The country's name in the window's language (Germany for DE), or null when there is none to show. */
 export function countryName(code: string): string | null {
-  const c = code.trim().toUpperCase()
-  if (!/^[A-Z]{2}$/.test(c)) return null
+  const upperCode = code.trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(upperCode)) return null
   const locale = intlLocale()
   if (!names.has(locale)) {
     try {
@@ -32,7 +32,7 @@ export function countryName(code: string): string | null {
     }
   }
   // i18n-ignore: a country's own name, not UI text
-  return names.get(locale)?.of(c) ?? (c === "XK" ? "Kosovo" : c)
+  return names.get(locale)?.of(upperCode) ?? (upperCode === "XK" ? "Kosovo" : upperCode)
 }
 
 /** The address of the country's flag (3:2), or null when there is no flag for it. */

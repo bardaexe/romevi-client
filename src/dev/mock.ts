@@ -36,16 +36,19 @@ import { CHANGED, changed, listeners, SKIP, state } from "./mock/state"
 import { actSystem } from "./mock/system"
 import { actUpdater } from "./mock/updater"
 
+/** How long the mock launcher takes to answer an action, in milliseconds. */
+const ACTION_DELAY_MS = 120
+
 const AREAS = [actLibrary, actInstall, actPlay, actSaves, actLaunch, actGameSettings, actMods, actFix, actSettings, actDeveloper, actBench, actUpdater, actSystem]
 
 /**
  * One action, as the launcher takes it: a short wait, then the area that knows it. An action that
  * changes the state and answers nothing tells the listeners and answers null.
  */
-async function act(a: Action): Promise<unknown> {
-  await new Promise((r) => setTimeout(r, 120))
+async function act(action: Action): Promise<unknown> {
+  await new Promise((r) => setTimeout(r, ACTION_DELAY_MS))
   for (const area of AREAS) {
-    const answer = await area(a)
+    const answer = await area(action)
     if (answer === SKIP) continue
     if (answer !== CHANGED) return answer
     break

@@ -104,10 +104,10 @@ export const useStore = create<State>((set, get) => ({
 function takeLogLengths(snap: Snapshot): LogLengths {
   const logs: LogLengths = { "": snap.job.log_lines }
   snap.job.log_lines = 0
-  for (const p of allProjects(snap)) {
-    if (!p.build_job) continue
-    logs[p.repo] = p.build_job.log_lines
-    p.build_job.log_lines = 0
+  for (const project of allProjects(snap)) {
+    if (!project.build_job) continue
+    logs[project.repo] = project.build_job.log_lines
+    project.build_job.log_lines = 0
   }
   return logs
 }

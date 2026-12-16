@@ -4,7 +4,7 @@
 import type { BulkKind, Project } from "@/lib/types"
 
 /** Whether a project can be picked for a bulk action: any but a build already on the PC or a taken-down one not installed. */
-export const pickable = (p: Project) => p.kind !== "local" && !(p.listing.nuked && !p.installed)
+export const pickable = (project: Project) => project.kind !== "local" && !(project.listing.nuked && !project.installed)
 
 /** What of `projects` each bulk action applies to. */
 export function bulkTargets(kind: BulkKind, projects: Project[]) {

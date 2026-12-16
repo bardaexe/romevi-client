@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useProjects, useSettings } from "@/state/snapshot"
 
+/** The most agent events the stream keeps; older ones drop off its top. */
+const MAX_EVENTS = 1000
+
 /** The events of the current run, kept in step with the snapshot's count (as the activity log is). */
 function useRunEvents(count: number, key: string) {
   const [events, setEvents] = useState<{ start: number; list: AgentEvent[] }>({ start: 0, list: [] })
@@ -35,7 +38,7 @@ function useRunEvents(count: number, key: string) {
       setEvents((old) => {
         if (view.from !== old.start + old.list.length) return { start: view.from, list: view.events }
         const list = [...old.list, ...view.events]
-        const extra = Math.max(0, list.length - 1000)
+        const extra = Math.max(0, list.length - MAX_EVENTS)
         return { start: old.start + extra, list: list.slice(extra) }
       })
     })
@@ -52,12 +55,12 @@ function useRunEvents(count: number, key: string) {
  */
 export function AgentRunnerPage({ openTools }: { openTools(): void }) {
   const t = useT()
-  const s = useSettings()
+  const settings = useSettings()
   const all = useProjects()
-  const runner = s.developer.agent_runner
+  const runner = settings.developer.agent_runner
   const [asking, setAsking] = useState(false)
   if (!runner) return null
-  const access = s.agent_access
+  const access = settings.agent_access
   const agents = runner.agents
   const projects = all.filter((p) => p.installed)
 
@@ -123,7 +126,7 @@ function RunPanel({ runner, projects }: { runner: AgentRunnerView; projects: { v
   const [starting, setStarting] = useState(false)
   const project = projects.find((p) => p.value === repo) ? repo : (projects[0]?.value ?? "")
   const agentName = (id: string) => runner.agents.find((a) => a.id === id)?.name ?? id
-  const projectName = (r: string) => projects.find((p) => p.value === r)?.label ?? r
+  const projectName = (projectRepo: string) => projects.find((p) => p.value === projectRepo)?.label ?? projectRepo
 
   const start = async () => {
     setStarting(true)
@@ -184,56 +187,56 @@ function Stream({ count, runKey, pending }: { count: number; runKey: string; pen
   return (
     <div
       ref={box}
-      onScroll={(e) => {
-        const el = e.currentTarget
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+      onScroll={(event) => {
+        const list = event.currentTarget
+        stick.current = list.scrollHeight - list.scrollTop - list.clientHeight < 24
       }}
       className="max-h-[520px] space-y-2 overflow-y-auto border-t border-line pt-3"
       data-selectable
     >
       {start > 0 && <p className="text-caption text-fg-4">{t("settings.developer.runner.earlier", { count: start })}</p>}
-      {list.map((e, i) => (
-        <StreamRow key={start + i} event={e} answer={e.kind === "approval" ? answers.get(e.id) : undefined} waiting={e.kind === "approval" && pending.includes(e.id)} />
+      {list.map((event, i) => (
+        <StreamRow key={start + i} event={event} answer={event.kind === "approval" ? answers.get(event.id) : undefined} waiting={event.kind === "approval" && pending.includes(event.id)} />
       ))}
     </div>
   )
 }
 
-function StreamRow({ event: e, answer, waiting }: { event: AgentEvent; answer?: Extract<AgentEvent, { kind: "answer" }>; waiting: boolean }) {
+function StreamRow({ event, answer, waiting }: { event: AgentEvent; answer?: Extract<AgentEvent, { kind: "answer" }>; waiting: boolean }) {
   const t = useT()
-  switch (e.kind) {
+  switch (event.kind) {
     case "text":
-      return <p className="whitespace-pre-wrap break-words font-mono text-secondary text-fg">{e.text}</p>
+      return <p className="whitespace-pre-wrap break-words font-mono text-secondary text-fg">{event.text}</p>
     case "tool":
       return (
-        <p className="truncate font-mono text-caption text-fg-3" title={e.args}>
-          <span className="text-fg-2">{e.name}</span> {e.args}
+        <p className="truncate font-mono text-caption text-fg-3" title={event.args}>
+          <span className="text-fg-2">{event.name}</span> {event.args}
         </p>
       )
     case "result":
-      return <p className={cn("line-clamp-3 whitespace-pre-wrap break-words ps-4 font-mono text-caption", e.error ? "text-bad" : "text-fg-4")}>{e.text}</p>
+      return <p className={cn("line-clamp-3 whitespace-pre-wrap break-words ps-4 font-mono text-caption", event.error ? "text-bad" : "text-fg-4")}>{event.text}</p>
     case "error":
-      return <p className="whitespace-pre-wrap break-words font-mono text-secondary text-bad">{e.text}</p>
+      return <p className="whitespace-pre-wrap break-words font-mono text-secondary text-bad">{event.text}</p>
     case "answer":
       return null
     case "done":
       return (
         <p className="pt-1 text-secondary text-fg-3">
-          {e.stopped ? t("settings.developer.runner.stopped") : e.code === 0 || e.code === null ? t("settings.developer.runner.finished") : t("settings.developer.runner.failed", { code: e.code })}
+          {event.stopped ? t("settings.developer.runner.stopped") : event.code === 0 || event.code === null ? t("settings.developer.runner.finished") : t("settings.developer.runner.failed", { code: event.code })}
         </p>
       )
     case "approval":
-      return <ApprovalRow event={e} answer={answer} waiting={waiting} />
+      return <ApprovalRow event={event} answer={answer} waiting={waiting} />
   }
 }
 
-function ApprovalRow({ event: e, answer, waiting }: { event: Extract<AgentEvent, { kind: "approval" }>; answer?: Extract<AgentEvent, { kind: "answer" }>; waiting: boolean }) {
+function ApprovalRow({ event, answer, waiting }: { event: Extract<AgentEvent, { kind: "approval" }>; answer?: Extract<AgentEvent, { kind: "answer" }>; waiting: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(waiting)
   const [busy, setBusy] = useState(false)
   const reply = async (approved: boolean) => {
     setBusy(true)
-    await run(approveAgent(e.id, approved))
+    await run(approveAgent(event.id, approved))
     setBusy(false)
   }
   const state = waiting
@@ -249,10 +252,10 @@ function ApprovalRow({ event: e, answer, waiting }: { event: Extract<AgentEvent,
     <div className="border-y border-line py-3">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <p className="text-body text-fg">{e.summary}</p>
+          <p className="text-body text-fg">{event.summary}</p>
           <p className="mt-0.5 text-secondary text-fg-3">
             {state}
-            {e.detail && (
+            {event.detail && (
               <>
                 {" · "}
                 <button type="button" className="cursor-pointer text-fg-2 hover:text-fg" onClick={() => setOpen((v) => !v)}>
@@ -273,8 +276,8 @@ function ApprovalRow({ event: e, answer, waiting }: { event: Extract<AgentEvent,
           </div>
         )}
       </div>
-      {open && e.detail && (
-        <pre className="mt-3 max-h-80 overflow-auto rounded-md border border-line bg-fill-1 p-3 font-mono text-caption text-fg-2">{e.detail}</pre>
+      {open && event.detail && (
+        <pre className="mt-3 max-h-80 overflow-auto rounded-md border border-line bg-fill-1 p-3 font-mono text-caption text-fg-2">{event.detail}</pre>
       )}
     </div>
   )

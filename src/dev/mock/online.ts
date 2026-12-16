@@ -6,6 +6,12 @@
 import type { Account, Friends, LocalServer, ProfileAnswer, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
 import { changed, state } from "./state"
 
+/** How long the mock portal takes to sign in, and to take a profile answer, in milliseconds. */
+const SIGN_IN_DELAY_MS = 1200
+/** The most servers one page of the mock list holds. */
+const PAGE_SIZE = 500
+const ANSWER_DELAY_MS = 400
+
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
     ? null
@@ -23,39 +29,39 @@ function mockServers(query: string, offset: number): ServerPage {
     { id: "2", name: "Leonida Freeroam", description: "", tags: ["freeroam"], owner: "leo", region: "DE", address: "203.0.113.24", port: 46060, players: 3, max_players: 8, game_mode: "free-roam", upvotes: 4, online_since: since, icon_url: null },
     { id: "3", name: "Port Gellhorn Racing", description: "Races every hour.", tags: ["racing"], owner: "pg", region: "", address: "198.51.100.7", port: 46061, players: 0, max_players: 6, game_mode: "free-roam", upvotes: 0, online_since: since, icon_url: null },
   ]
-  const q = query.trim().toLowerCase()
-  const found = all.filter((s) => !q || s.name.toLowerCase().includes(q) || s.tags.some((t) => t.includes(q)))
-  return { total: found.length, servers: found.slice(offset, offset + 500) }
+  const needle = query.trim().toLowerCase()
+  const found = all.filter((s) => !needle || s.name.toLowerCase().includes(needle) || s.tags.some((t) => t.includes(needle)))
+  return { total: found.length, servers: found.slice(offset, offset + PAGE_SIZE) }
 }
 
 /** A server's page in the mock (romevi/servers.rs `by_id`); `?link-offline=1` shows it offline. */
 export function mockServerPage(id: string): ServerJoinable {
-  const s = mockServers("", 0).servers.find((x) => x.id === id)
-  if (!s) throw "This server is not on the server list: it may be private or gone."
+  const server = mockServers("", 0).servers.find((x) => x.id === id)
+  if (!server) throw "This server is not on the server list: it may be private or gone."
   const offline = new URLSearchParams(location.search).get("link-offline") === "1"
   return {
-    id: s.id,
-    name: s.name,
-    owner: s.owner,
-    players: offline ? 0 : s.players,
-    max_players: offline ? 0 : s.max_players,
-    address: offline ? null : s.address,
-    port: offline ? null : s.port,
-    icon_url: s.icon_url,
+    id: server.id,
+    name: server.name,
+    owner: server.owner,
+    players: offline ? 0 : server.players,
+    max_players: offline ? 0 : server.max_players,
+    address: offline ? null : server.address,
+    port: offline ? null : server.port,
+    icon_url: server.icon_url,
     banner_url: null,
-    description: s.description,
-    tags: s.tags,
-    region: s.region,
-    details: s.id === "1" ? [{ label: "Discord", value: "https://discord.gg/example" }, { label: "Rules", value: "No random violence." }] : [],
-    upvotes: s.upvotes,
+    description: server.description,
+    tags: server.tags,
+    region: server.region,
+    details: server.id === "1" ? [{ label: "Discord", value: "https://discord.gg/example" }, { label: "Rules", value: "No random violence." }] : [],
+    upvotes: server.upvotes,
     online: !offline,
-    online_since: offline ? null : s.online_since,
-    peak_24h: s.max_players,
+    online_since: offline ? null : server.online_since,
+    peak_24h: server.max_players,
   }
 }
 
 /** A logo and a banner for the mock's server on this PC (flat samples, as data addresses). */
-const svg = (w: number, h: number, body: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`)}`
+const svg = (width: number, height: number, body: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`)}`
 const MOCK_LOCAL_ICON = svg(96, 96, '<rect width="96" height="96" fill="#e0457b"/><circle cx="48" cy="48" r="26" fill="#ffd166"/><rect y="60" width="96" height="36" fill="#3a1d5c"/>')
 const MOCK_LOCAL_BANNER = svg(1500, 300, '<rect width="1500" height="300" fill="#3a1d5c"/><rect y="200" width="1500" height="100" fill="#e0457b"/><circle cx="1100" cy="190" r="90" fill="#ffd166"/>')
 
@@ -130,7 +136,7 @@ export const online = {
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
   accountStatus: async (): Promise<Account | null> => mockAccount,
   accountSignIn: async (): Promise<Account> => {
-    await new Promise((r) => setTimeout(r, 1200))
+    await new Promise((r) => setTimeout(r, SIGN_IN_DELAY_MS))
     mockAccount = { username: "player", nickname: "Player", roles: [], trusted: true }
     return mockAccount
   },
@@ -138,7 +144,7 @@ export const online = {
     mockAccount = null
   },
   profileAnswer: async (answer: ProfileAnswer): Promise<void> => {
-    await new Promise((r) => setTimeout(r, 400))
+    await new Promise((r) => setTimeout(r, ANSWER_DELAY_MS))
     if (state.profilePrompt?.id === answer.id) state.profilePrompt = null
     changed()
   },

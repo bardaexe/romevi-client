@@ -9,6 +9,11 @@ import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, 
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
+/** How often mock progress moves, in milliseconds. */
+const PROGRESS_TICK_MS = 100
+/** How much a step without a total counts up per tick. */
+const COUNT_PER_TICK = 1000
+
 /** What an area's `act` answers for an action of another area. */
 export const SKIP = Symbol("skip")
 /** What an area's `act` answers for an action that changed the state and answers nothing. */
@@ -142,19 +147,19 @@ export function mockProgress(repo: string, steps: { stage: string; phase: JobPro
   let step = 0
   let tick = 0
   const timer = setInterval(() => {
-    const s = steps[step]
-    if (!s) {
+    const current = steps[step]
+    if (!current) {
       clearInterval(timer)
       return done()
     }
     tick++
-    const count = s.total === null ? tick * 1000 : Math.round((s.total * tick) / s.ticks)
-    state.job = { repo, stage: s.stage, progress: { phase: s.phase, done: count, total: s.total, failed: 0 } }
-    if (s.line) state.log.push(s.line(tick))
-    if (tick >= s.ticks) {
+    const count = current.total === null ? tick * COUNT_PER_TICK : Math.round((current.total * tick) / current.ticks)
+    state.job = { repo, stage: current.stage, progress: { phase: current.phase, done: count, total: current.total, failed: 0 } }
+    if (current.line) state.log.push(current.line(tick))
+    if (tick >= current.ticks) {
       step++
       tick = 0
     }
     changed()
-  }, 100)
+  }, PROGRESS_TICK_MS)
 }

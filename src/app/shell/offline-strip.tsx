@@ -21,7 +21,7 @@ export function OfflineStrip() {
   const setSection = useSettingsSection((s) => s.setActive)
   if (!offline.length) return null
   const drives = [...new Set(offline.map((f) => f.drive))]
-  const what = (f: OfflineFolder) => t(`shell.offline.folders.${f.what}`)
+  const what = (folder: OfflineFolder) => t(`shell.offline.folders.${folder.what}`)
   const onlyGame = offline.every((f) => f.what === "game")
   const open = () => {
     setView("settings")

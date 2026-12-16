@@ -7,6 +7,17 @@ import { fileSrc } from "@/api/window"
 import { type Drift, transformOf, useDrift } from "@/lib/drift"
 import { useLook } from "@/state/theme"
 
+/** FNV-1a's 32-bit offset basis, where the name's hash starts. */
+const FNV_OFFSET_BASIS = 2166136261
+/** FNV-1a's 32-bit prime. */
+const FNV_PRIME = 16777619
+/** How far apart, in bits of the name's hash, each blob reads its random numbers. */
+const BITS_PER_BLOB = 5
+/** The steps of a blob's random numbers between 0 and 1. */
+const RANDOM_STEPS = 1000
+/** How long each of the player's own pictures shows before the next fades in, in milliseconds. */
+const PICTURE_INTERVAL_MS = 10000
+
 /**
  * The art behind a project, first match wins: the player's own pictures
  * fading into each other; the project's own picture (its GitHub account's),
@@ -22,10 +33,10 @@ const PALETTES = [
   { base: "#120818", blobs: ["#ff3fa4", "#00c2d1", "#6b4bff"] },
 ] as const
 
-function hash(s: string) {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
+function hash(text: string) {
+  let hashValue = FNV_OFFSET_BASIS
+  for (let i = 0; i < text.length; i++) hashValue = Math.imul(hashValue ^ text.charCodeAt(i), FNV_PRIME)
+  return hashValue >>> 0
 }
 
 const GRAIN =
@@ -36,19 +47,19 @@ type AuroraProps = { seed: string; still?: boolean; pictures?: string[]; art?: s
 function AuroraArt({ seed, still, pictures = [], art }: AuroraProps) {
   const [artFailed, setArtFailed] = useState<string | null>(null)
   const reduced = useReducedMotion()
-  const h = hash(seed)
-  const palette = PALETTES[h % PALETTES.length]
+  const seedHash = hash(seed)
+  const palette = PALETTES[seedHash % PALETTES.length]
   const moving = !still && !reduced
   const blobs = useMemo(
     () =>
       palette.blobs.map((color, i) => {
-        const r = (n: number) => ((h >>> (i * 5 + n)) % 1000) / 1000
-        const dx = (r(11) - 0.5) * 14
-        const dy = (r(13) - 0.5) * 10
-        const drift: Drift = { from: { x: 0, y: 0, scale: 1, rotate: 0 }, to: { x: dx, y: dy, scale: 1.12, rotate: 0 }, duration: 26 + r(17) * 16 }
-        return { color, x: 10 + r(0) * 70, y: 5 + r(3) * 55, size: 55 + r(7) * 30, drift }
+        const randomAt = (bitOffset: number) => ((seedHash >>> (i * BITS_PER_BLOB + bitOffset)) % RANDOM_STEPS) / RANDOM_STEPS
+        const driftX = (randomAt(11) - 0.5) * 14
+        const driftY = (randomAt(13) - 0.5) * 10
+        const drift: Drift = { from: { x: 0, y: 0, scale: 1, rotate: 0 }, to: { x: driftX, y: driftY, scale: 1.12, rotate: 0 }, duration: 26 + randomAt(17) * 16 }
+        return { color, x: 10 + randomAt(0) * 70, y: 5 + randomAt(3) * 55, size: 55 + randomAt(7) * 30, drift }
       }),
-    [h, palette],
+    [seedHash, palette],
   )
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: palette.base }} aria-hidden>
@@ -71,17 +82,17 @@ function AuroraArt({ seed, still, pictures = [], art }: AuroraProps) {
 type BlobSpec = { color: string; x: number; y: number; size: number; drift: Drift }
 
 /** A soft field of colour. The outer layer drifts (and blends, as it is the one with a transform); the inner fades in. */
-function Blob({ blob: b, moving }: { blob: BlobSpec; moving: boolean }) {
-  const ref = useDrift(moving ? b.drift : null)
+function Blob({ blob, moving }: { blob: BlobSpec; moving: boolean }) {
+  const ref = useDrift(moving ? blob.drift : null)
   return (
     <div
       ref={ref}
       className="absolute"
-      style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.size}%`, aspectRatio: "1", translate: "-50% -50%", mixBlendMode: "screen", willChange: "transform" }}
+      style={{ left: `${blob.x}%`, top: `${blob.y}%`, width: `${blob.size}%`, aspectRatio: "1", translate: "-50% -50%", mixBlendMode: "screen", willChange: "transform" }}
     >
       <motion.div
         className="size-full rounded-full"
-        style={{ background: `radial-gradient(circle, ${b.color} 0%, transparent 62%)`, filter: "blur(48px)" }}
+        style={{ background: `radial-gradient(circle, ${blob.color} 0%, transparent 62%)`, filter: "blur(48px)" }}
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 0.85, scale: 1 }}
         transition={{ duration: moving ? 0.8 : 0.6 }}
@@ -95,13 +106,13 @@ const WASH_LAYERS = [
   { left: "24%", top: "72%", opacity: 0.7, drift: { from: { x: 0, y: 0, scale: 3, rotate: 180 }, to: { x: -5, y: 6, scale: 3 * 1.12, rotate: 168 }, duration: 62 } },
 ] satisfies { left: string; top: string; opacity: number; drift: Drift }[]
 
-function WashLayer({ layer: l, moving, children }: { layer: (typeof WASH_LAYERS)[number]; moving: boolean; children: ReactNode }) {
-  const ref = useDrift(moving ? l.drift : null)
+function WashLayer({ layer, moving, children }: { layer: (typeof WASH_LAYERS)[number]; moving: boolean; children: ReactNode }) {
+  const ref = useDrift(moving ? layer.drift : null)
   return (
     <div
       ref={ref}
       className="absolute"
-      style={{ left: l.left, top: l.top, width: "44%", height: "56%", translate: "-50% -50%", opacity: l.opacity, willChange: "transform", transform: transformOf(l.drift.from) }}
+      style={{ left: layer.left, top: layer.top, width: "44%", height: "56%", translate: "-50% -50%", opacity: layer.opacity, willChange: "transform", transform: transformOf(layer.drift.from) }}
     >
       {children}
     </div>
@@ -117,8 +128,8 @@ function Wash({ src, moving, onFail }: { src: string; moving: boolean; onFail: (
   const [loaded, setLoaded] = useState(false)
   return (
     <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 1.2, ease: "easeOut" }}>
-      {WASH_LAYERS.map((l, i) => (
-        <WashLayer key={i} layer={l} moving={moving}>
+      {WASH_LAYERS.map((layer, i) => (
+        <WashLayer key={i} layer={layer} moving={moving}>
           <img
             src={src}
             alt=""
@@ -144,8 +155,8 @@ function Pictures({ paths, moving }: { paths: string[]; moving: boolean }) {
   }, [paths])
   useEffect(() => {
     if (srcs.length < 2 || !moving) return
-    const t = setInterval(() => setIndex((i) => (i + 1) % srcs.length), 10000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setIndex((i) => (i + 1) % srcs.length), PICTURE_INTERVAL_MS)
+    return () => clearInterval(timer)
   }, [srcs, moving])
   return (
     <AnimatePresence initial={false}>

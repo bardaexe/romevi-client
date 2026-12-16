@@ -15,74 +15,74 @@ import { isChannel } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
-export function GraphicsTab({ project: p }: { project: Project }) {
+export function GraphicsTab({ project }: { project: Project }) {
   const t = useT()
-  if (p.standalone && !p.launch_profile) {
+  if (project.standalone && !project.launch_profile) {
     return <p className="text-body text-fg-3">{t("library.graphics.standalone")}</p>
   }
-  const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
+  const saved = project.launch.graphics
+  const set = (graphics: Graphics) => void run(setProjectGraphics(project.repo, graphics))
   // A build with its own launch profile (larp) takes only the console and its own options.
-  if (p.launch_profile) return <ProfileGraphics project={p} />
+  if (project.launch_profile) return <ProfileGraphics project={project} />
   return (
     <div className="space-y-8">
       <Group>
-        <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+        <Row label={t("library.graphics.useDefaults")} hint={project.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
           <Switch
-            checked={!p.launch.graphics_override}
-            onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
+            checked={!project.launch.graphics_override}
+            onCheckedChange={(on) => void run(setProjectGraphics(project.repo, on ? null : saved))}
             aria-label={t("library.graphics.useDefaults")}
           />
         </Row>
         <Row label={t("library.graphics.keepGame")} hint={t("library.graphics.keepGameHint")}>
           <Switch
-            checked={p.launch.keep_game_settings}
-            onCheckedChange={(value) => void run(setProjectKeepGameSettings(p.repo, value))}
+            checked={project.launch.keep_game_settings}
+            onCheckedChange={(value) => void run(setProjectKeepGameSettings(project.repo, value))}
             aria-label={t("library.graphics.keepGame")}
           />
         </Row>
       </Group>
-      <GraphicsGroups graphics={g} onChange={set} />
+      <GraphicsGroups graphics={saved} onChange={set} />
     </div>
   )
 }
 
 /** A build with a launch profile (larp): the console, the profile's options, and ReShade on Windows. */
-function ProfileGraphics({ project: p }: { project: Project }) {
+function ProfileGraphics({ project }: { project: Project }) {
   const t = useT()
   const [packages, setPackages] = useState(false)
   const [gameSettings, setGameSettings] = useState(false)
   const developer = useStore((s) => !!s.snap?.settings.developer.on)
-  const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
-  if (packages && p.reshade) return <ReshadePackages project={p} back={() => setPackages(false)} />
+  const saved = project.launch.graphics
+  const set = (graphics: Graphics) => void run(setProjectGraphics(project.repo, graphics))
+  if (packages && project.reshade) return <ReshadePackages project={project} back={() => setPackages(false)} />
   // A ROME VI build: this tab is its Game settings, in sub-sections. The launch profile's own
   // options (larp's start) do not reach its launch.ps1: Developer mode only.
-  if (isChannel(p.repo)) {
+  if (isChannel(project.repo)) {
     return (
       <LarpGameSettings
-        project={p}
-        effects={p.reshade && <ReshadeGroup project={p} openPackages={() => setPackages(true)} />}
+        project={project}
+        effects={project.reshade && <ReshadeGroup project={project} openPackages={() => setPackages(true)} />}
         advanced={
           developer && (
             <>
               <Group>
-                <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+                <Row label={t("library.graphics.useDefaults")} hint={project.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
                   <Switch
-                    checked={!p.launch.graphics_override}
-                    onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
+                    checked={!project.launch.graphics_override}
+                    onCheckedChange={(on) => void run(setProjectGraphics(project.repo, on ? null : saved))}
                     aria-label={t("library.graphics.useDefaults")}
                   />
                 </Row>
               </Group>
-              <RuntimeGroup graphics={g} onChange={set} repo={p.installed ? p.repo : undefined} />
+              <RuntimeGroup graphics={saved} onChange={set} repo={project.installed ? project.repo : undefined} />
             </>
           )
         }
       />
     )
   }
-  if (gameSettings) return <LarpGameSettings project={p} back={() => setGameSettings(false)} />
+  if (gameSettings) return <LarpGameSettings project={project} back={() => setGameSettings(false)} />
   return (
     <div className="space-y-8">
       <Group>
@@ -93,16 +93,16 @@ function ProfileGraphics({ project: p }: { project: Project }) {
         </button>
       </Group>
       <Group>
-        <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
+        <Row label={t("library.graphics.useDefaults")} hint={project.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
           <Switch
-            checked={!p.launch.graphics_override}
-            onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
+            checked={!project.launch.graphics_override}
+            onCheckedChange={(on) => void run(setProjectGraphics(project.repo, on ? null : saved))}
             aria-label={t("library.graphics.useDefaults")}
           />
         </Row>
       </Group>
-      <RuntimeGroup graphics={g} onChange={set} console repo={p.installed ? p.repo : undefined} />
-      {p.reshade && <ReshadeGroup project={p} openPackages={() => setPackages(true)} />}
+      <RuntimeGroup graphics={saved} onChange={set} console repo={project.installed ? project.repo : undefined} />
+      {project.reshade && <ReshadeGroup project={project} openPackages={() => setPackages(true)} />}
     </div>
   )
 }

@@ -47,10 +47,14 @@ export function languageName(locale: Locale): string {
 }
 
 const TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+/** The longest language tag read, in characters. */
+const LONGEST_TAG = 35
+/** The score of a known language whose subtags all match the wanted ones (less one per subtag). */
+const ALL_SUBTAGS_MATCH = 100
 
 /** Whether `tag` is written as a language tag. It need not be installed. */
 export function isLocale(tag: unknown): tag is Locale {
-  return typeof tag === "string" && tag.length <= 35 && TAG.test(tag)
+  return typeof tag === "string" && tag.length <= LONGEST_TAG && TAG.test(tag)
 }
 
 /**
@@ -67,14 +71,14 @@ export function matchLocale(tag: string, available: readonly Locale[] = knownLan
   const joined = parts.join("-")
   const exact = available.find((a) => a.toLowerCase() === joined)
   if (exact) return exact
-  const same = available.filter((a) => {
-    const lower = a.toLowerCase()
+  const same = available.filter((candidate) => {
+    const lower = candidate.toLowerCase()
     return lower === language || lower.startsWith(`${language}-`)
   })
   if (!same.length) return null
-  const score = (a: string) => {
-    const subtags = a.toLowerCase().split("-").slice(1)
-    return (subtags.every((s) => parts.slice(1).includes(s)) ? 100 : 0) - subtags.length
+  const score = (candidate: string) => {
+    const subtags = candidate.toLowerCase().split("-").slice(1)
+    return (subtags.every((s) => parts.slice(1).includes(s)) ? ALL_SUBTAGS_MATCH : 0) - subtags.length
   }
   return same.reduce((best, a) => (score(a) > score(best) ? a : best))
 }

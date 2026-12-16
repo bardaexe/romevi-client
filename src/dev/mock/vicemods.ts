@@ -11,6 +11,13 @@
 
 import type { ViceModsBuild, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
 
+/** The mock Vice Mods VI setup's size, in bytes. */
+const INSTALLER_BYTES = 14_059_896
+/** How long the mock setup takes to download, in milliseconds. */
+const DOWNLOAD_MS = 6000
+/** How far into the download a ?vicemods=downloading preview starts, in milliseconds. */
+const HEAD_START_MS = 3000
+
 let downloadStarted = 0
 
 /** ?vicemods= as the status file would say it. */
@@ -128,8 +135,8 @@ export function mockViceMods(param: string | null, platform: string, install: bo
   if (!view.available) return { ...view, installed: false, version: null, offer: null, state: "missing", builds: [] }
   if (which === "failed") return { ...view, install: { state: "failed", error: "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started." } }
   if (which === "downloading" || downloadStarted) {
-    const got = Math.min(14_059_896, ((Date.now() - (downloadStarted || Date.now() - 3000)) / 6000) * 14_059_896)
-    return { ...view, install: got >= 14_059_896 ? { state: "started" } : { state: "downloading", got, total: 14_059_896 } }
+    const got = Math.min(INSTALLER_BYTES, ((Date.now() - (downloadStarted || Date.now() - HEAD_START_MS)) / DOWNLOAD_MS) * INSTALLER_BYTES)
+    return { ...view, install: got >= INSTALLER_BYTES ? { state: "started" } : { state: "downloading", got, total: INSTALLER_BYTES } }
   }
   return view
 }

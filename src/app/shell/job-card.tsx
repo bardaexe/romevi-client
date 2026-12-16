@@ -88,13 +88,13 @@ export function JobCard() {
             </p>
             {builds.length > 1 && (
               <ul className="mt-1 ps-6 text-caption text-fg-3">
-                {builds.filter((p) => p.repo !== job.repo).map((p) => (
-                  <li key={p.repo}>
+                {builds.filter((p) => p.repo !== job.repo).map((build) => (
+                  <li key={build.repo}>
                     <button type="button" className="w-full truncate text-start hover:underline" onClick={() => {
-                      void run(selectProject(p.repo))
+                      void run(selectProject(build.repo))
                       setView("library")
                       setTab("activity")
-                    }} title={p.build_job?.stage}>{alias(p).name} · {p.build_job && shortStage(p.build_job.stage_kind, p.build_job.stage)}</button>
+                    }} title={build.build_job?.stage}>{alias(build).name} · {build.build_job && shortStage(build.build_job.stage_kind, build.build_job.stage)}</button>
                   </li>
                 ))}
               </ul>

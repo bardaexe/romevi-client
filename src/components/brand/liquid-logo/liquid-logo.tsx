@@ -42,6 +42,23 @@ const REST_LIGHT: [number, number] = [0.3, 0.24]
 /** How long the flow keeps going after `paused` turns on, so a fade-out still moves. */
 const PAUSE_LINGER_MS = 800
 
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** The longest step the flow takes in one frame, in seconds (after a stall it does not jump). */
+const LONGEST_STEP_SECONDS = 0.1
+/** How much faster the flow runs while stirred. */
+const STIRRED_PACE = 1.25
+/** How quickly the pace eases toward the wanted one: its time constant, in seconds. */
+const PACE_EASE_SECONDS = 0.35
+/** How quickly a stir's surge dies away: its time constant, in seconds. */
+const SURGE_FADE_SECONDS = 0.3
+/** How much a fresh stir speeds the flow, times its speed. */
+const SURGE_STRENGTH = 5
+/** The share of the way to the pointer the highlight moves each frame. */
+const LIGHT_FOLLOW = 0.06
+/** How far the highlight leans toward the pointer at the logo's edge. */
+const LIGHT_LEAN = 0.18
+
 type Flow = { speed: number; stirred: boolean; paused: boolean; pausedAt: number; kick: boolean }
 
 export function LiquidLogo({
@@ -65,12 +82,12 @@ export function LiquidLogo({
   const flow = useRef<Flow>({ speed, stirred, paused, pausedAt: 0, kick: false })
   const wake = useRef<(() => void) | null>(null)
   useEffect(() => {
-    const f = flow.current
-    if (stirred && !f.stirred) f.kick = true
-    if (paused && !f.paused) f.pausedAt = performance.now()
-    f.speed = speed
-    f.stirred = stirred
-    f.paused = paused
+    const current = flow.current
+    if (stirred && !current.stirred) current.kick = true
+    if (paused && !current.paused) current.pausedAt = performance.now()
+    current.speed = speed
+    current.stirred = stirred
+    current.paused = paused
     wake.current?.()
   }, [speed, stirred, paused])
 
@@ -83,8 +100,8 @@ export function LiquidLogo({
     const canvas = document.createElement("canvas")
     canvas.className = "absolute inset-0 block size-full"
     host.appendChild(canvas)
-    const r = createRenderer(canvas, finish)
-    if (!r) {
+    const renderer = createRenderer(canvas, finish)
+    if (!renderer) {
       canvas.remove()
       setFallback(true)
       return
@@ -104,30 +121,30 @@ export function LiquidLogo({
     const light: [number, number] = [...REST_LIGHT]
     const target: [number, number] = [...REST_LIGHT]
 
-    const phaseAt = (s: number) => ((s % LOOP_SECONDS) / LOOP_SECONDS) * Math.PI * 2 + phaseOffset
+    const phaseAt = (seconds: number) => ((seconds % LOOP_SECONDS) / LOOP_SECONDS) * Math.PI * 2 + phaseOffset
     const still = () => motion.matches || frozen !== null
-    const paint = () => r.draw(phaseAt(frozen ?? elapsed), light)
+    const paint = () => renderer.draw(phaseAt(frozen ?? elapsed), light)
 
     const asleep = () => {
-      const f = flow.current
-      return f.paused && performance.now() - f.pausedAt > PAUSE_LINGER_MS
+      const current = flow.current
+      return current.paused && performance.now() - current.pausedAt > PAUSE_LINGER_MS
     }
 
     const frame = (now: number) => {
       raf = 0
-      const f = flow.current
-      if (f.kick) {
-        f.kick = false
+      const current = flow.current
+      if (current.kick) {
+        current.kick = false
         surge = 1
       }
-      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+      const deltaSeconds = last ? Math.min(LONGEST_STEP_SECONDS, (now - last) / MS_PER_SECOND) : 0
       last = now
       // Ease toward the wanted pace; a stir adds a surge that dies away in about half a second.
-      rate += (f.speed * (f.stirred ? 1.25 : 1) - rate) * (1 - Math.exp(-dt / 0.35))
-      surge *= Math.exp(-dt / 0.3)
-      elapsed += dt * (rate + 5 * surge * f.speed)
-      light[0] += (target[0] - light[0]) * 0.06
-      light[1] += (target[1] - light[1]) * 0.06
+      rate += (current.speed * (current.stirred ? STIRRED_PACE : 1) - rate) * (1 - Math.exp(-deltaSeconds / PACE_EASE_SECONDS))
+      surge *= Math.exp(-deltaSeconds / SURGE_FADE_SECONDS)
+      elapsed += deltaSeconds * (rate + SURGE_STRENGTH * surge * current.speed)
+      light[0] += (target[0] - light[0]) * LIGHT_FOLLOW
+      light[1] += (target[1] - light[1]) * LIGHT_FOLLOW
       paint()
       schedule()
     }
@@ -149,27 +166,27 @@ export function LiquidLogo({
       schedule()
     }
 
-    const io = new IntersectionObserver(([entry]) => {
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting
       refresh()
     })
-    io.observe(canvas)
-    const ro = new ResizeObserver(() => {
-      r.resize()
+    visibilityObserver.observe(canvas)
+    const resizeObserver = new ResizeObserver(() => {
+      renderer.resize()
       paint()
     })
-    ro.observe(canvas)
+    resizeObserver.observe(canvas)
     document.addEventListener("visibilitychange", refresh)
     motion.addEventListener("change", refresh)
 
     // The highlight leans a little toward the pointer, like light on a disc
     // tilted in the hand. Only while animating.
-    const onMove = (e: PointerEvent) => {
-      const b = canvas.getBoundingClientRect()
-      const x = (e.clientX - b.left) / b.width - 0.5
-      const y = (e.clientY - b.top) / b.height - 0.5
-      target[0] = REST_LIGHT[0] + Math.max(-0.5, Math.min(0.5, x)) * 0.18
-      target[1] = REST_LIGHT[1] + Math.max(-0.5, Math.min(0.5, y)) * 0.18
+    const onMove = (event: PointerEvent) => {
+      const bounds = canvas.getBoundingClientRect()
+      const x = (event.clientX - bounds.left) / bounds.width - 0.5
+      const y = (event.clientY - bounds.top) / bounds.height - 0.5
+      target[0] = REST_LIGHT[0] + Math.max(-0.5, Math.min(0.5, x)) * LIGHT_LEAN
+      target[1] = REST_LIGHT[1] + Math.max(-0.5, Math.min(0.5, y)) * LIGHT_LEAN
     }
     const onLeave = () => {
       target[0] = REST_LIGHT[0]
@@ -178,8 +195,8 @@ export function LiquidLogo({
     canvas.addEventListener("pointermove", onMove)
     canvas.addEventListener("pointerleave", onLeave)
 
-    const onLost = (e: Event) => {
-      e.preventDefault()
+    const onLost = (event: Event) => {
+      event.preventDefault()
       setFallback(true)
     }
     canvas.addEventListener("webglcontextlost", onLost)
@@ -191,14 +208,14 @@ export function LiquidLogo({
     return () => {
       wake.current = null
       stop()
-      io.disconnect()
-      ro.disconnect()
+      visibilityObserver.disconnect()
+      resizeObserver.disconnect()
       document.removeEventListener("visibilitychange", refresh)
       motion.removeEventListener("change", refresh)
       canvas.removeEventListener("pointermove", onMove)
       canvas.removeEventListener("pointerleave", onLeave)
       canvas.removeEventListener("webglcontextlost", onLost)
-      r.dispose()
+      renderer.dispose()
       canvas.remove()
     }
   }, [fallback, finish])

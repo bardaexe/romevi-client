@@ -39,21 +39,21 @@ function runtimesView(repo: string): RuntimesView {
 }
 
 /** The system actions, as the launcher answers them; SKIP for another area's action. */
-export async function actSystem(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actSystem(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "open_link":
-      window.open(a.url, "_blank", "noopener")
+      window.open(action.url, "_blank", "noopener")
       break
     case "runtimes":
-      return runtimesView(a.repo)
+      return runtimesView(action.repo)
     case "repair_runtimes": {
-      const list = runtimesOf(a.repo)
+      const list = runtimesOf(action.repo)
       const stage = "Downloading the game's runtimes"
       state.log = [`== ${stage}`]
-      mockProgress(a.repo, [{ stage, phase: "receiving", total: 100, ticks: 10, line: (n) => `  ${n * 10}% of 68 MB` }], () => {
+      mockProgress(action.repo, [{ stage, phase: "receiving", total: 100, ticks: 10, line: (n) => `  ${n * 10}% of 68 MB` }], () => {
         state.runtimes.set(
-          a.repo,
-          list.map((c) => (a.name ? c.name === a.name : c.required) ? { ...c, state: "verified", missing: [], changed: [] } : c),
+          action.repo,
+          list.map((c) => (action.name ? c.name === action.name : c.required) ? { ...c, state: "verified", missing: [], changed: [] } : c),
         )
         state.job = null
         changed()

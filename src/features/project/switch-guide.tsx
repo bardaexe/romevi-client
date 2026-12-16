@@ -22,35 +22,35 @@ const FOLDED = 3
  * what each typed switch does, the small-card switches for this PC, and a list to add from.
  * Nothing when the build has no list.
  */
-export function SwitchGuideRows({ project: p, text, onChange }: { project: Project; text: string; onChange: (text: string) => void }) {
+export function SwitchGuideRows({ project, text, onChange }: { project: Project; text: string; onChange: (text: string) => void }) {
   const t = useT()
   const [guide, setGuide] = useState<SwitchGuide | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const [allTyped, setAllTyped] = useState(false)
   useEffect(() => {
-    void run(getSwitchGuide(p.repo)).then((g) => setGuide(g ?? null))
-  }, [p.repo, p.installed, p.built])
+    void run(getSwitchGuide(project.repo)).then((g) => setGuide(g ?? null))
+  }, [project.repo, project.installed, project.built])
   const byName = useMemo(() => new Map((guide?.switches ?? []).map((s) => [s.name, s])), [guide])
   if (!guide) return null
 
   const typed = [...new Set(switchNames(text))]
   const suggested = guide.suggested.filter((s) => !typed.includes(s.name))
   const add = (line: string) => onChange(withLine(text, line))
-  const risk = (r: string) => (r === "safe" ? t("library.switchGuide.riskSafe") : r === "experimental" ? t("library.switchGuide.riskExperimental") : r === DEBUG ? t("library.switchGuide.riskDebug") : null)
+  const risk = (risk: string) => (risk === "safe" ? t("library.switchGuide.riskSafe") : risk === "experimental" ? t("library.switchGuide.riskExperimental") : risk === DEBUG ? t("library.switchGuide.riskDebug") : null)
 
   return (
     <>
       {(allTyped ? typed : typed.slice(0, FOLDED)).map((name) => {
-        const s = byName.get(name)
+        const known = byName.get(name)
         return (
           <Row
             key={name}
             label={<span className="font-mono" dir="ltr">{name}</span>}
             hint={
-              s ? (
+              known ? (
                 <>
-                  <span className="block">{s.summary}</span>
-                  {risk(s.risk) && <span className="mt-1 block text-fg-3">{risk(s.risk)}</span>}
+                  <span className="block">{known.summary}</span>
+                  {risk(known.risk) && <span className="mt-1 block text-fg-3">{risk(known.risk)}</span>}
                 </>
               ) : (
                 t("library.switchGuide.unknown")
@@ -107,9 +107,9 @@ function BrowseDialog({
   const [showDebug, setShowDebug] = useState(false)
   const [opened, setOpened] = useState<string | null>(null)
   const categories = useMemo(() => [...new Set(switches.map((s) => s.category).filter(Boolean))].sort(), [switches])
-  const q = query.trim().toLowerCase()
+  const needle = query.trim().toLowerCase()
   const matching = switches.filter(
-    (s) => (category === "__all" || s.category === category) && (!q || s.name.toLowerCase().includes(q) || s.summary.toLowerCase().includes(q)),
+    (s) => (category === "__all" || s.category === category) && (!needle || s.name.toLowerCase().includes(needle) || s.summary.toLowerCase().includes(needle)),
   )
   const debugCount = matching.filter((s) => s.risk === DEBUG).length
   const shown = showDebug ? matching : matching.filter((s) => s.risk !== DEBUG)
@@ -133,19 +133,19 @@ function BrowseDialog({
         />
       </div>
       <div className="mt-3 divide-y divide-line">
-        {shown.map((s) => {
-          const added = typed.includes(s.name)
+        {shown.map((guideSwitch) => {
+          const added = typed.includes(guideSwitch.name)
           return (
-            <div key={s.name} className="flex items-start gap-3 py-3">
-              <button type="button" className="min-w-0 flex-1 cursor-pointer text-start" onClick={() => setOpened(opened === s.name ? null : s.name)} aria-expanded={opened === s.name}>
-                <span className="block font-mono text-secondary text-fg" dir="ltr">{s.name}</span>
-                <span className="mt-0.5 block text-secondary text-fg-2">{s.summary}</span>
+            <div key={guideSwitch.name} className="flex items-start gap-3 py-3">
+              <button type="button" className="min-w-0 flex-1 cursor-pointer text-start" onClick={() => setOpened(opened === guideSwitch.name ? null : guideSwitch.name)} aria-expanded={opened === guideSwitch.name}>
+                <span className="block font-mono text-secondary text-fg" dir="ltr">{guideSwitch.name}</span>
+                <span className="mt-0.5 block text-secondary text-fg-2">{guideSwitch.summary}</span>
                 <span className="mt-0.5 block text-caption text-fg-3">
-                  {[risk(s.risk), s.values && t("library.switchGuide.values", { values: s.values }), s.default && t("library.switchGuide.default", { value: s.default })].filter(Boolean).join(" · ")}
+                  {[risk(guideSwitch.risk), guideSwitch.values && t("library.switchGuide.values", { values: guideSwitch.values }), guideSwitch.default && t("library.switchGuide.default", { value: guideSwitch.default })].filter(Boolean).join(" · ")}
                 </span>
-                {opened === s.name && s.expect && <span className="mt-2 block text-caption text-fg-2">{s.expect}</span>}
+                {opened === guideSwitch.name && guideSwitch.expect && <span className="mt-2 block text-caption text-fg-2">{guideSwitch.expect}</span>}
               </button>
-              <Button size="sm" variant="ghost" disabled={added} onClick={() => onAdd(s)}>
+              <Button size="sm" variant="ghost" disabled={added} onClick={() => onAdd(guideSwitch)}>
                 {added ? t("library.switchGuide.added") : t("library.switchGuide.add")}
               </Button>
             </div>

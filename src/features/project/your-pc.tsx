@@ -14,6 +14,10 @@ import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
+/** The library's card filter (settings.gpu_filter): builds made for NVIDIA, or for AMD. */
+const GPU_FILTER_NVIDIA = 1
+const GPU_FILTER_AMD = 2
+
 function Mark({ level }: { level: Level }) {
   const t = useT()
   switch (level) {
@@ -66,15 +70,15 @@ export function verdict(author: Level, med: number | null): { key: "good" | "slo
  * other players' numbers on a card like theirs, and their hardware at a glance. Explanations,
  * the extra figures and the fine print are behind Details.
  */
-export function YourPc({ project: p }: { project: Project }) {
+export function YourPc({ project }: { project: Project }) {
   const t = useT()
   const detected = useStore((s) => s.snap?.system ?? null)
   const spec = useStore((s) => s.snap?.settings)
   const system = useMemo(() => withSpec(detected, spec), [detected, spec])
   const filter = useStore((s) => s.snap?.settings.gpu_filter ?? 0)
-  const community = useCommunity(p)
+  const community = useCommunity(project)
   const [open, setOpen] = useState(false)
-  const a = assess(p, system)
+  const assessment = assess(project, system)
   // Builds don't say which processor they need, so the processor is shown, not compared.
   const cpuFull: CompatCheck = {
     label: t("library.pc.processor"),
@@ -85,17 +89,17 @@ export function YourPc({ project: p }: { project: Project }) {
   // At a glance the processor's name without its trademarks and generation words, so it fits.
   const cpu: CompatCheck = { ...cpuFull, value: cpuFull.value && shortCpu(cpuFull.value) }
   const vendor = mainGpu(system)?.vendor
-  const target = vendor === "NVIDIA" ? 1 : 2
-  const offerFilter = system && a.level === "concern" && matchesCard(p, system) === false && filter !== target
-  const glance = [a.gpu, a.ram, a.vram, cpu]
+  const target = vendor === "NVIDIA" ? GPU_FILTER_NVIDIA : GPU_FILTER_AMD
+  const offerFilter = system && assessment.level === "concern" && matchesCard(project, system) === false && filter !== target
+  const glance = [assessment.gpu, assessment.ram, assessment.vram, cpu]
   const main = communityMain(community)
   const med = main?.fps?.med ?? null
-  const v = verdict(a.level, med)
+  const verdictText = verdict(assessment.level, med)
   return (
     <section className="space-y-2.5">
       <div className="flex min-h-7 items-center justify-between gap-3 px-1">
         <h3 className="text-body font-semibold text-fg">{t("library.pc.title")}</h3>
-        <ClassPicker c={community} />
+        <ClassPicker community={community} />
       </div>
       {!system ? (
         <div className="space-y-3 rounded-lg border border-line bg-fill-1 px-4 py-4" aria-busy aria-label={t("library.pc.looking")}>
@@ -109,10 +113,10 @@ export function YourPc({ project: p }: { project: Project }) {
           <div className="px-4 pt-4 pb-4">
             <div className="flex gap-2.5">
               <span className="grid h-7 w-4 shrink-0 place-items-center">
-                <Mark level={v.level} />
+                <Mark level={verdictText.level} />
               </span>
               <div className="min-w-0 space-y-1">
-                <p className="font-display text-[17px] leading-7 font-semibold text-fg">{t(`library.pc.verdict.${v.key}`)}</p>
+                <p className="font-display text-[17px] leading-7 font-semibold text-fg">{t(`library.pc.verdict.${verdictText.key}`)}</p>
                 <p className={cn("text-body", med == null ? "text-fg-3" : "text-fg-2")}>
                   {med == null ? t("library.pc.verdict.noFps") : t("library.pc.verdict.fps", { fps: fps(med) })}
                 </p>
@@ -121,7 +125,7 @@ export function YourPc({ project: p }: { project: Project }) {
                   {main && (
                     <>
                       {" · "}
-                      <CommunityLevel c={community} />
+                      <CommunityLevel community={community} />
                     </>
                   )}
                 </p>
@@ -137,39 +141,39 @@ export function YourPc({ project: p }: { project: Project }) {
           {/* Players' figures at a glance. */}
           {main && (
             <div className="border-t border-line px-4 py-3.5">
-              <CommunityNumbers c={community} />
+              <CommunityNumbers community={community} />
             </div>
           )}
 
           {/* The player's hardware, one line each. */}
           <dl className="border-t border-line px-4 py-2">
-            {glance.map((c) => (
-              <div key={c.label} className="flex items-center gap-2.5 py-1.5">
+            {glance.map((check) => (
+              <div key={check.label} className="flex items-center gap-2.5 py-1.5">
                 <span className="grid w-4 shrink-0 place-items-center">
-                  <Mark level={c.level} />
+                  <Mark level={check.level} />
                 </span>
-                <dt className="shrink-0 text-secondary text-fg-2">{c.label}</dt>
-                <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", c.value == null ? "text-fg-4" : "text-fg")} title={c.value ?? undefined}>
-                  {c.value != null ? <span dir="ltr">{c.value}</span> : t("common.unknown")}
+                <dt className="shrink-0 text-secondary text-fg-2">{check.label}</dt>
+                <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", check.value == null ? "text-fg-4" : "text-fg")} title={check.value ?? undefined}>
+                  {check.value != null ? <span dir="ltr">{check.value}</span> : t("common.unknown")}
                 </dd>
               </div>
             ))}
             {/* A build that needs graphics features: what's missing, in plain words, else that they're here. */}
-            {a.features && (
+            {assessment.features && (
               <div className="flex items-start gap-2.5 py-1.5">
                 <span className="grid h-5 w-4 shrink-0 place-items-center">
-                  <Mark level={a.features.level} />
+                  <Mark level={assessment.features.level} />
                 </span>
-                {a.features.level === "concern" || a.features.level === "close" ? (
+                {assessment.features.level === "concern" || assessment.features.level === "close" ? (
                   <>
-                    <dt className="sr-only">{a.features.label}</dt>
-                    <dd className="min-w-0 flex-1 text-secondary text-fg-2">{a.features.note}</dd>
+                    <dt className="sr-only">{assessment.features.label}</dt>
+                    <dd className="min-w-0 flex-1 text-secondary text-fg-2">{assessment.features.note}</dd>
                   </>
                 ) : (
                   <>
-                    <dt className="shrink-0 text-secondary text-fg-2">{a.features.label}</dt>
-                    <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", a.features.value == null ? "text-fg-4" : "text-fg")} title={a.features.note}>
-                      {a.features.value ?? t("common.unknown")}
+                    <dt className="shrink-0 text-secondary text-fg-2">{assessment.features.label}</dt>
+                    <dd className={cn("min-w-0 flex-1 truncate text-right text-secondary", assessment.features.value == null ? "text-fg-4" : "text-fg")} title={assessment.features.note}>
+                      {assessment.features.value ?? t("common.unknown")}
                     </dd>
                   </>
                 )}
@@ -179,14 +183,14 @@ export function YourPc({ project: p }: { project: Project }) {
 
           {open && (
             <div className="space-y-6 border-t border-line bg-fill-2/30 px-4 py-4">
-              <DetailSection title={t("library.pc.title")} lead={a.headline}>
-                {[a.gpu, a.ram, a.vram, a.commit, ...(a.features ? [a.features] : []), cpuFull].map((c) => (
-                  <DetailRow key={c.label} label={c.label} value={c.value ?? null} note={c.note} />
+              <DetailSection title={t("library.pc.title")} lead={assessment.headline}>
+                {[assessment.gpu, assessment.ram, assessment.vram, assessment.commit, ...(assessment.features ? [assessment.features] : []), cpuFull].map((check) => (
+                  <DetailRow key={check.label} label={check.label} value={check.value ?? null} note={check.note} />
                 ))}
               </DetailSection>
-              <CommunityDetails c={community} />
+              <CommunityDetails community={community} />
               <p className="text-caption leading-relaxed text-fg-4">
-                {t("library.pc.memoryNote")} <CommunityFinePrint c={community} />
+                {t("library.pc.memoryNote")} <CommunityFinePrint community={community} />
               </p>
             </div>
           )}

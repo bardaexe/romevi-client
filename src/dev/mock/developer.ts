@@ -6,6 +6,17 @@
 import type { Action, AgentEvent, HarnessScenarios } from "@/lib/types"
 import { CHANGED, changed, DEVELOPER_ROLE, SKIP, state } from "./state"
 
+/** The mock agent's pace: between its steps, after an answer, and for a developer tool install, in milliseconds. */
+const AGENT_STEP_MS = 600
+/** How many harness results the mock gives when none is asked for. */
+const DEFAULT_RESULTS = 10
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** The characters of a compact ISO time up to its seconds ("20261216T142233"). */
+const STAMP_LENGTH = 15
+const AGENT_ANSWER_MS = 700
+const DEV_INSTALL_MS = 1500
+
 // A short faked agent run: it reads the project, makes a patch and asks to apply it (one approval
 // request), then applies it and ends with a summary. Stop ends it at once.
 let agentTimers: ReturnType<typeof setTimeout>[] = []
@@ -22,8 +33,8 @@ function agentDone(stopped: boolean) {
   agentPush({ kind: "done", code: stopped ? null : 0, stopped })
 }
 function mockAgentRun(repo: string) {
-  const r = state.agentRunner
-  Object.assign(r, { repo, running: true, events: [], pending: [] })
+  const runner = state.agentRunner
+  Object.assign(runner, { repo, running: true, events: [], pending: [] })
   const steps: (() => void)[] = [
     () => agentPush({ kind: "text", text: "I'll start with the launcher's status and the last job's log." }),
     () => agentPush({ kind: "tool", name: "romevi.status", args: "{}" }, { kind: "result", text: "Developer mode: on\nAgent access: on\n2 projects installed", error: false }),
@@ -40,15 +51,15 @@ function mockAgentRun(repo: string) {
         summary: `Apply the patch fix-fps-cap.patch to ${repo}'s clone (working tree only, not committed).`,
         detail: "diff --git a/src/render.rs b/src/render.rs\n--- a/src/render.rs\n+++ b/src/render.rs\n@@ -209,7 +209,7 @@\n     let frame = clock.next();\n-    fps_cap.wait(frame);\n+    frame_cap.wait(frame);\n     present(frame);",
       })
-      if (r.auto && state.agentAccess) mockAgentAnswer(id, true, "auto")
-      else r.pending.push(id)
+      if (runner.auto && state.agentAccess) mockAgentAnswer(id, true, "auto")
+      else runner.pending.push(id)
     },
   ]
-  agentTimers = steps.map((step, i) => setTimeout(step, 600 * (i + 1)))
+  agentTimers = steps.map((step, i) => setTimeout(step, AGENT_STEP_MS * (i + 1)))
 }
 function mockAgentAnswer(id: string, approved: boolean, note: string | null) {
-  const r = state.agentRunner
-  r.pending = r.pending.filter((p) => p !== id)
+  const runner = state.agentRunner
+  runner.pending = runner.pending.filter((p) => p !== id)
   agentPush({ kind: "answer", id, approved, note: approved ? note : "the player denied it" })
   agentTimers.push(
     setTimeout(() => {
@@ -60,50 +71,50 @@ function mockAgentAnswer(id: string, approved: boolean, note: string | null) {
         agentPush({ kind: "text", text: "Stopped without changing anything. The patch is in fix-fps-cap.patch if you want to apply it later." })
       }
       agentDone(false)
-    }, 700),
+    }, AGENT_ANSWER_MS),
   )
 }
 
 /** The developer actions, as the launcher answers them; SKIP for another area's action. */
-export async function actDeveloper(a: Action): Promise<unknown> {
-  switch (a.type) {
+export async function actDeveloper(action: Action): Promise<unknown> {
+  switch (action.type) {
     case "set_agent_access":
-      if (a.enabled && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
-      state.agentAccess = a.enabled
-      if (a.enabled) state.developer.on = true
+      if (action.enabled && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
+      state.agentAccess = action.enabled
+      if (action.enabled) state.developer.on = true
       break
     case "set_developer":
-      if (a.developer_mode !== undefined) {
-        if (a.developer_mode && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
-        state.developer.on = a.developer_mode
-        if (!a.developer_mode) state.agentAccess = false
+      if (action.developer_mode !== undefined) {
+        if (action.developer_mode && !DEVELOPER_ROLE) throw new Error("Developer mode needs a ROME VI account with the developer role.")
+        state.developer.on = action.developer_mode
+        if (!action.developer_mode) state.agentAccess = false
       }
-      if (a.keep_log_history !== undefined) state.developer.keep_log_history = a.keep_log_history
-      if (a.verbose_builds !== undefined) state.developer.verbose_builds = a.verbose_builds
-      if (a.diagnostics_builds !== undefined) state.developer.diagnostics_builds = a.diagnostics_builds
+      if (action.keep_log_history !== undefined) state.developer.keep_log_history = action.keep_log_history
+      if (action.verbose_builds !== undefined) state.developer.verbose_builds = action.verbose_builds
+      if (action.diagnostics_builds !== undefined) state.developer.diagnostics_builds = action.diagnostics_builds
       break
     case "install_dev_tool": {
-      const id = a.id
+      const id = action.id
       state.devInstalls[id] = "running"
       setTimeout(() => {
         state.devInstalls[id] = "done"
         changed()
-      }, 1500)
+      }, DEV_INSTALL_MS)
       break
     }
     case "set_agent_runner":
-      if (a.on !== undefined) state.agentRunner.on = a.on
-      if (a.agent !== undefined) state.agentRunner.agent = a.agent
-      if (a.auto_approve !== undefined) state.agentRunner.auto = a.auto_approve
+      if (action.on !== undefined) state.agentRunner.on = action.on
+      if (action.agent !== undefined) state.agentRunner.agent = action.agent
+      if (action.auto_approve !== undefined) state.agentRunner.auto = action.auto_approve
       break
     case "agent_start":
-      mockAgentRun(a.repo)
+      mockAgentRun(action.repo)
       break
     case "agent_stop":
       if (state.agentRunner.running) agentDone(true)
       break
     case "agent_approve":
-      mockAgentAnswer(a.id, a.approved, null)
+      mockAgentAnswer(action.id, action.approved, null)
       break
     case "install_agent_skill":
       return "~/.claude/skills/romevi"
@@ -111,7 +122,7 @@ export async function actDeveloper(a: Action): Promise<unknown> {
     case "dev_run":
       break
     case "set_harness":
-      state.harnessOn = a.on
+      state.harnessOn = action.on
       break
     case "harness_scenarios":
       return {
@@ -124,12 +135,12 @@ export async function actDeveloper(a: Action): Promise<unknown> {
         problems: [],
       } satisfies HarnessScenarios
     case "harness_results":
-      return state.harnessVerdicts.filter((v) => !a.repo || v.repo === a.repo).slice(0, a.last ?? 10)
+      return state.harnessVerdicts.filter((v) => !action.repo || v.repo === action.repo).slice(0, action.last ?? DEFAULT_RESULTS)
     case "harness_run": {
-      const finished_at = Math.floor(Date.now() / 1000)
-      const stamp = new Date(finished_at * 1000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z"
+      const finished_at = Math.floor(Date.now() / MS_PER_SECOND)
+      const stamp = new Date(finished_at * MS_PER_SECOND).toISOString().replace(/[-:]/g, "").slice(0, STAMP_LENGTH) + "Z"
       state.harnessVerdicts = [
-        { file: `${a.repo.replace(/[^A-Za-z0-9_.-]/g, "_")}-${stamp}.json`, repo: a.repo, scenario: a.scenario, result: "pass", finished_at, duration_s: 60, reasons: [] },
+        { file: `${action.repo.replace(/[^A-Za-z0-9_.-]/g, "_")}-${stamp}.json`, repo: action.repo, scenario: action.scenario, result: "pass", finished_at, duration_s: 60, reasons: [] },
         ...state.harnessVerdicts,
       ]
       break

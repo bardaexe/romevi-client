@@ -61,19 +61,19 @@ export type JobState = Omit<Snapshot["job"], "log_lines">
 /** The current job, drawn again only when something shown about it changes. */
 export function useJob(): JobState | null {
   return useStore(
-    useShallow((s) => {
-      if (!s.snap) return null
-      const { log_lines: _, ...job } = s.snap.job
+    useShallow((state) => {
+      if (!state.snap) return null
+      const { log_lines: _, ...job } = state.snap.job
       return job
     }),
   )
 }
 
 export function useSelected(): Project | null {
-  return useStore((s) => {
-    if (!s.snap) return null
-    const all = allProjects(s.snap)
-    return all.find((p) => p.repo === s.snap!.selected) ?? null
+  return useStore((state) => {
+    if (!state.snap) return null
+    const all = allProjects(state.snap)
+    return all.find((p) => p.repo === state.snap!.selected) ?? null
   })
 }
 
@@ -82,10 +82,10 @@ export function useAlias() {
   const t = useT()
   // Only the projects' order, and only in Screenshot mode: a new snapshot alone draws nothing again.
   const order = useStore((s) => (s.screenshot && s.snap ? allProjects(s.snap).map((p) => p.repo).join("\n") : null))
-  return (p: Project) => {
-    if (order === null) return { name: p.name, repo: p.repo, owner: p.owner }
-    const index = order.split("\n").indexOf(p.repo) + 1
-    const n = String(index).padStart(2, "0")
-    return { name: t("common.exampleProject", { n }), repo: `example/project-${n}`, owner: null }
+  return (project: Project) => {
+    if (order === null) return { name: project.name, repo: project.repo, owner: project.owner }
+    const index = order.split("\n").indexOf(project.repo) + 1
+    const paddedIndex = String(index).padStart(2, "0")
+    return { name: t("common.exampleProject", { n: paddedIndex }), repo: `example/project-${paddedIndex}`, owner: null }
   }
 }

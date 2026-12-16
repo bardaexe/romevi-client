@@ -12,6 +12,9 @@ import { scheduleRefresh } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { phaseOf, shareOf, shouldDownload, shouldRestart, troubleOf, type Phase } from "./screen"
 
+/** A whole, in %. */
+const PERCENT = 100
+
 /** How long "Installing update…" shows on the full bar before the launcher swaps itself and restarts. */
 const FULL_BEAT_MS = 900
 
@@ -24,15 +27,15 @@ const FULL_BEAT_MS = 900
  */
 export function UpdateScreen() {
   const t = useT()
-  const u = useStore((s) => s.snap?.updater)
+  const updater = useStore((s) => s.snap?.updater)
   const [restarting, setRestarting] = useState(false)
   // A refusal or failure of an action the screen asked for; it holds until Try again.
   const [problem, setProblem] = useState<string | null>(null)
   const asked = useRef(false)
-  const trouble = troubleOf(u, problem)
-  const phase = phaseOf(u, restarting, trouble)
-  const download = shouldDownload(u, asked.current, trouble)
-  const restart = shouldRestart(u, restarting, trouble)
+  const trouble = troubleOf(updater, problem)
+  const phase = phaseOf(updater, restarting, trouble)
+  const download = shouldDownload(updater, asked.current, trouble)
+  const restart = shouldRestart(updater, restarting, trouble)
 
   useEffect(() => {
     let off: (() => void) | undefined
@@ -68,12 +71,12 @@ export function UpdateScreen() {
     setProblem(null)
     // A refused download or restart is asked for again by the effects above; anything else
     // checks again, and an update found downloads.
-    if (u?.state === "available" || u?.state === "downloaded" || u?.state === "downloading") return
+    if (updater?.state === "available" || updater?.state === "downloaded" || updater?.state === "downloading") return
     checkUpdate().catch((error) => setProblem(String(error)))
   }
 
   const detail = !trouble ? null : "text" in trouble ? trouble.text : trouble.key === "current" ? t("settings.updates.current") : null
-  const share = shareOf(u)
+  const share = shareOf(updater)
   const line = LINE[phase]
 
   const error = phase === "error"
@@ -111,11 +114,11 @@ export function UpdateScreen() {
             {detail && <p className="line-clamp-2 max-w-[340px] text-[12px] leading-4 text-white/45">{detail}</p>}
             <div className="mt-3.5 flex gap-2">
               <Button size="sm" variant="primary" onClick={retry}>{t("common.retry")}</Button>
-              {u?.releases && <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>}
+              {updater?.releases && <Button size="sm" variant="ghost" onClick={() => openLink(updater.releases)}>{t("shell.update.page")}</Button>}
             </div>
           </div>
         ) : (
-          <Bar share={share} got={u?.got ?? 0} total={u?.total ?? 0} phase={phase} />
+          <Bar share={share} got={updater?.got ?? 0} total={updater?.total ?? 0} phase={phase} />
         )}
       </div>
     </div>
@@ -153,7 +156,7 @@ const LINE = {
 function Bar({ share, got, total, phase }: { share: number | null; got: number; total: number; phase: Phase }) {
   const t = useT()
   const busy = share === null || phase === "installing" || phase === "restarting"
-  const percent = share === null ? null : Math.floor(share * 100)
+  const percent = share === null ? null : Math.floor(share * PERCENT)
   return (
     <div className="pointer-events-none mt-2.5 w-full max-w-[280px]">
       <div
@@ -184,7 +187,7 @@ function Bar({ share, got, total, phase }: { share: number | null; got: number; 
       <div className="mt-2 flex h-4 justify-between text-[11px] tabular-nums text-white/42">
         {phase === "downloading" && percent !== null && (
           <>
-            <span>{formatNumber(percent / 100, { style: "percent", maximumFractionDigits: 0 })}</span>
+            <span>{formatNumber(percent / PERCENT, { style: "percent", maximumFractionDigits: 0 })}</span>
             <span>{t("shell.update.progress", { got: formatBytes(got), total: formatBytes(total) })}</span>
           </>
         )}

@@ -4,21 +4,21 @@
 import { formatNumber, useT } from "@/i18n"
 import type { SessionRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { BANDS, cacheHitRate, duration, fps, gb, percent } from "./format"
+import { BANDS, cacheHitRate, duration, fps, formatGigabytes, percent } from "./format"
 
 /** The band shares as one bar: brighter for faster, red for freezes. */
 const BAND_FILL = ["bg-fg/80", "bg-fg/55", "bg-fg/35", "bg-warn/60", "bg-warn/85", "bg-bad"]
 
-export function FpsSummary({ fps: f }: { fps: NonNullable<SessionRecord["fps"]> }) {
+export function FpsSummary({ fps: frameRates }: { fps: NonNullable<SessionRecord["fps"]> }) {
   const t = useT()
   const all = [
-    ["avg", f.avg],
-    ["med", f.med],
-    ["p5", f.p5],
-    ["p1", f.p1],
+    ["avg", frameRates.avg],
+    ["med", frameRates.med],
+    ["p5", frameRates.p5],
+    ["p1", frameRates.p1],
   ] as const
   // With too few readings every figure is the same number; show it once.
-  const stats = all.every(([, v]) => fps(v) === fps(f.avg)) ? all.slice(0, 1) : all
+  const stats = all.every(([, v]) => fps(v) === fps(frameRates.avg)) ? all.slice(0, 1) : all
   return (
     <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
@@ -31,20 +31,20 @@ export function FpsSummary({ fps: f }: { fps: NonNullable<SessionRecord["fps"]> 
       </dl>
       <div>
         <div className="flex h-2 overflow-hidden rounded-full bg-fill-2" role="img" aria-label={t("bench.report.fps.bands")}>
-          {f.bands.map((share, i) => (share > 0 ? <span key={i} className={BAND_FILL[i]} style={{ width: `${share}%` }} /> : null))}
+          {frameRates.bands.map((share, i) => (share > 0 ? <span key={i} className={BAND_FILL[i]} style={{ width: `${share}%` }} /> : null))}
         </div>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-fg-3">
           {BANDS.map((band, i) =>
-            f.bands[i] > 0 ? (
+            frameRates.bands[i] > 0 ? (
               <li key={band} className="flex items-center gap-1.5">
                 <span className={cn("size-2 rounded-full", BAND_FILL[i])} aria-hidden />
-                {t(`bench.report.fps.band.${band}`)} <span className="text-fg-2 tabular-nums">{t("bench.unit.percent", { value: formatNumber(f.bands[i]) })}</span>
+                {t(`bench.report.fps.band.${band}`)} <span className="text-fg-2 tabular-nums">{t("bench.unit.percent", { value: formatNumber(frameRates.bands[i]) })}</span>
               </li>
             ) : null,
           )}
         </ul>
         <p className="mt-2 text-caption text-fg-4">
-          {t("bench.report.fps.readings", { count: f.n })} · {t("bench.report.fps.lowsNote")}
+          {t("bench.report.fps.readings", { count: frameRates.n })} · {t("bench.report.fps.lowsNote")}
         </p>
       </div>
     </div>
@@ -65,30 +65,30 @@ function Fact({ label, value, note, tone }: { label: string; value: string | nul
   )
 }
 
-const count = (n: number | null) => (n == null ? null : formatNumber(n))
+const count = (value: number | null) => (value == null ? null : formatNumber(value))
 
-export function Details({ session: s }: { session: SessionRecord }) {
+export function Details({ session }: { session: SessionRecord }) {
   const t = useT()
-  const hit = cacheHitRate(s)
-  const tel = s.tel ?? { rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: null }
+  const hit = cacheHitRate(session)
+  const tel = session.tel ?? { rv: null, ttff: null, shp: null, pmade: null, ploaded: null, prej: null, prefused: null, mguard: null, devrm: null, dips: null }
   const told = Object.values(tel).some((v) => v != null)
   // The trouble counters: a row each only when it counted something, one line when all were clean.
   const trouble = [tel.prefused, tel.prej, tel.mguard, tel.devrm]
   const clean = trouble.some((n) => n != null) && trouble.every((n) => !n)
-  const nonzero = (n: number | null) => (n ? formatNumber(n) : null)
-  const kp = s.diag?.kp ?? []
-  const fix = s.diag?.fix ?? []
+  const nonzero = (value: number | null) => (value ? formatNumber(value) : null)
+  const keptPipelines = session.diag?.kp ?? []
+  const fix = session.diag?.fix ?? []
   return (
     <div className="grid gap-x-10 gap-y-5 border-t border-line px-4 py-4 md:grid-cols-[repeat(3,minmax(0,20rem))]">
       <section>
         <h5 className="text-caption font-medium text-fg-3">{t("bench.report.memory.title")}</h5>
         <dl className="mt-1">
-          <Fact label={t("bench.report.memory.ram")} value={s.mem.ram == null ? null : gb(s.mem.ram)} />
-          <Fact label={t("bench.report.memory.vram")} note={t("bench.report.memory.vramNote")} value={s.mem.vram ? gb(s.mem.vram) : null} />
+          <Fact label={t("bench.report.memory.ram")} value={session.mem.ram == null ? null : formatGigabytes(session.mem.ram)} />
+          <Fact label={t("bench.report.memory.vram")} note={t("bench.report.memory.vramNote")} value={session.mem.vram ? formatGigabytes(session.mem.vram) : null} />
           <Fact
             label={t("bench.report.memory.limit")}
-            value={s.mem.vlim == null ? null : s.mem.vlim ? t("bench.unit.yes") : t("bench.unit.no")}
-            tone={s.mem.vlim ? "warn" : undefined}
+            value={session.mem.vlim == null ? null : session.mem.vlim ? t("bench.unit.yes") : t("bench.unit.no")}
+            tone={session.mem.vlim ? "warn" : undefined}
           />
         </dl>
       </section>
@@ -122,11 +122,11 @@ export function Details({ session: s }: { session: SessionRecord }) {
       <section>
         <h5 className="text-caption font-medium text-fg-3">{t("bench.report.diag.title")}</h5>
         <div className="mt-1 space-y-2 py-1 text-secondary">
-          {kp.length ? (
+          {keptPipelines.length ? (
             <div>
               <p className="text-fg-2">{t("bench.report.diag.kp")}</p>
               <ul className="mt-1 flex flex-wrap gap-1.5">
-                {kp.map((id) => (
+                {keptPipelines.map((id) => (
                   <li key={id} className="rounded-sm bg-warn/10 px-1.5 py-0.5 font-mono text-caption text-warn">
                     {id}
                   </li>
@@ -149,9 +149,9 @@ export function Details({ session: s }: { session: SessionRecord }) {
             </div>
           )}
           <dl>
-            {s.diag?.agi && <Fact label={t("bench.report.diag.agi")} value={s.diag.agi} />}
+            {session.diag?.agi && <Fact label={t("bench.report.diag.agi")} value={session.diag.agi} />}
           </dl>
-          {s.diag?.sw != null && <p className="text-caption text-fg-4">{t("bench.report.diag.switches", { count: s.diag.sw })}</p>}
+          {session.diag?.sw != null && <p className="text-caption text-fg-4">{t("bench.report.diag.switches", { count: session.diag.sw })}</p>}
         </div>
       </section>
     </div>

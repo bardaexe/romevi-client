@@ -16,9 +16,15 @@ import { run } from "@/state/refresh"
 import { useAlias } from "@/state/snapshot"
 import { allProjects, useStore } from "@/state/store"
 
+/** Video memory, in GB, from which a card gets the big shader heap. */
+const BIG_HEAP_VRAM_GB = 11
+/** The shader heaps larp's guide gives, in MB. */
+const BIG_HEAP_MB = 2048
+const SMALL_HEAP_MB = 1024
+
 /** The NVIDIA shader heap larp's setup guide gives a card (launch_profile.rs, shader_heap_mb). */
 function shaderHeapMb(vram: number | null): number {
-  return vram !== null && vram >= 11 ? 2048 : 1024
+  return vram !== null && vram >= BIG_HEAP_VRAM_GB ? BIG_HEAP_MB : SMALL_HEAP_MB
 }
 
 /** A build's runtimes (actions.rs `runtimes`), read again when a job ends (a repair, an update) and on Verify. */
@@ -73,9 +79,9 @@ export function SystemView() {
   )
 }
 
-function BuildRuntimes({ project: p }: { project: Project }) {
+function BuildRuntimes({ project }: { project: Project }) {
   const t = useT()
-  const { view, load } = useRuntimes(p.repo)
+  const { view, load } = useRuntimes(project.repo)
   const busy = useStore((s) => !!s.snap?.job.running)
   if (!view) return null
   if (!view.listed) return <p className="text-body text-fg-2">{t("system.notListed")}</p>
@@ -83,8 +89,8 @@ function BuildRuntimes({ project: p }: { project: Project }) {
   const required = view.components.filter((c) => c.required)
   const optional = view.components.filter((c) => !c.required)
   const broken = required.some((c) => c.state !== "verified")
-  const repair = (name: string | null) => void run(repairRuntimes(p.repo, name))
-  const row = (c: RuntimeComponent) => <ComponentRow key={c.name} component={c} locked={locked} onRepair={() => repair(c.name)} />
+  const repair = (name: string | null) => void run(repairRuntimes(project.repo, name))
+  const row = (component: RuntimeComponent) => <ComponentRow key={component.name} component={component} locked={locked} onRepair={() => repair(component.name)} />
   return (
     <>
       {view.running && <p className="text-body text-fg-2">{t("system.running")}</p>}
@@ -94,7 +100,7 @@ function BuildRuntimes({ project: p }: { project: Project }) {
           description={t("system.runtimes.hint")}
           action={
             <div className="flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => void run(openFolder("runtimes", p.repo))}>
+              <Button size="sm" variant="ghost" onClick={() => void run(openFolder("runtimes", project.repo))}>
                 {t("system.runtimes.open")}
               </Button>
               {broken ? (
@@ -122,14 +128,14 @@ function BuildRuntimes({ project: p }: { project: Project }) {
 }
 
 /** A runtime: name and version, what is wrong with it, its state with a plain dot, and Repair or Install. */
-function ComponentRow({ component: c, locked, onRepair }: { component: RuntimeComponent; locked: boolean; onRepair(): void }) {
+function ComponentRow({ component, locked, onRepair }: { component: RuntimeComponent; locked: boolean; onRepair(): void }) {
   const t = useT()
   const lines = [
-    c.missing.length && c.state !== "not_installed" ? t("system.missing", { files: c.missing.join(", ") }) : null,
-    c.changed.length ? t("system.changed", { files: c.changed.join(", ") }) : null,
-    c.nvidia ? t("system.nvidiaOnly") : null,
+    component.missing.length && component.state !== "not_installed" ? t("system.missing", { files: component.missing.join(", ") }) : null,
+    component.changed.length ? t("system.changed", { files: component.changed.join(", ") }) : null,
+    component.nvidia ? t("system.nvidiaOnly") : null,
   ].filter((l): l is string => !!l)
-  const label = c.version ? `${c.label} ${c.version}` : c.label
+  const label = component.version ? `${component.label} ${component.version}` : component.label
   return (
     <Row
       label={label}
@@ -147,12 +153,12 @@ function ComponentRow({ component: c, locked, onRepair }: { component: RuntimeCo
     >
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-1.5 text-secondary text-fg-3">
-          <span aria-hidden className={cn("size-1.5 rounded-full", c.state === "verified" ? "bg-ok" : c.state === "needs_repair" ? "bg-warn" : "bg-fg-4")} />
-          {t(`system.state.${c.state}`)}
+          <span aria-hidden className={cn("size-1.5 rounded-full", component.state === "verified" ? "bg-ok" : component.state === "needs_repair" ? "bg-warn" : "bg-fg-4")} />
+          {t(`system.state.${component.state}`)}
         </span>
-        {c.state !== "verified" && (
+        {component.state !== "verified" && (
           <Button size="sm" variant="secondary" disabled={locked} onClick={onRepair}>
-            {c.state === "not_installed" ? t("system.install") : t("system.repair")}
+            {component.state === "not_installed" ? t("system.install") : t("system.repair")}
           </Button>
         )}
       </div>

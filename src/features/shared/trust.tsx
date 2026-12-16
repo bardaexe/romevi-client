@@ -14,16 +14,16 @@ import { useStore } from "@/state/store"
  * project they have not installed or trusted before. Imported projects went through the
  * import warning already, and ROME VI's own channels are never asked about. (Safety feedback from GTA SIX Whispers.)
  */
-export function requestInstall(p: Project) {
+export function requestInstall(project: Project) {
   const snap = useStore.getState().snap
-  const trusted = snap?.settings.trusted.includes(p.repo) ?? false
-  if (p.installed || p.custom || p.kind !== "git" || isChannel(p.repo) || trusted) void run(installProject(p.repo))
-  else useStore.getState().open({ kind: "trust", repo: p.repo })
+  const trusted = snap?.settings.trusted.includes(project.repo) ?? false
+  if (project.installed || project.custom || project.kind !== "git" || isChannel(project.repo) || trusted) void run(installProject(project.repo))
+  else useStore.getState().open({ kind: "trust", repo: project.repo })
 }
 
 /** Where the code comes from, as people see it in a link: "github.com/owner/name". */
-export function source(p: Project): string {
-  return p.web_url ? p.web_url.replace(/^https?:\/\//, "").replace(/\/+$/, "") : p.repo
+export function source(project: Project): string {
+  return project.web_url ? project.web_url.replace(/^https?:\/\//, "").replace(/\/+$/, "") : project.repo
 }
 
 const POINTS = ["check", "changes", "fixes", "unsure"] as const

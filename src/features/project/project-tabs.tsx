@@ -37,38 +37,38 @@ export function ProjectTabs({ project }: { project: Project }) {
   const listRef = useRef<HTMLDivElement>(null)
   const hidden = screenshot && (tab === "launch" || tab === "notes" || tab === "activity" || tab === "changes")
   // Arrow keys move between tabs in reading order and open them (the WAI-ARIA tabs pattern, automatic activation).
-  const onKey = (e: React.KeyboardEvent) => {
+  const onKey = (event: React.KeyboardEvent) => {
     const i = TABS.findIndex((x) => x.id === tab)
     const rtl = document.documentElement.dir === "rtl"
     const next =
-      e.key === (rtl ? "ArrowLeft" : "ArrowRight") ? (i + 1) % TABS.length : e.key === (rtl ? "ArrowRight" : "ArrowLeft") ? (i - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1
+      event.key === (rtl ? "ArrowLeft" : "ArrowRight") ? (i + 1) % TABS.length : event.key === (rtl ? "ArrowRight" : "ArrowLeft") ? (i - 1 + TABS.length) % TABS.length : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1
     if (next < 0) return
-    e.preventDefault()
+    event.preventDefault()
     setTab(TABS[next].id)
     listRef.current?.querySelector<HTMLElement>(`#${tabId(TABS[next].id)}`)?.focus()
   }
   return (
     <div className={cn(PAGE_COLUMN, "pb-16")}>
       <div ref={listRef} role="tablist" aria-label={t("library.tabs.label")} onKeyDown={onKey} className="flex flex-wrap gap-x-8 border-b border-line">
-        {TABS.map((x) => (
+        {TABS.map((tabEntry) => (
           <button
-            key={x.id}
-            id={tabId(x.id)}
+            key={tabEntry.id}
+            id={tabId(tabEntry.id)}
             type="button"
             role="tab"
-            aria-selected={tab === x.id}
+            aria-selected={tab === tabEntry.id}
             aria-controls={PANEL}
-            tabIndex={tab === x.id ? 0 : -1}
-            onClick={() => setTab(x.id)}
+            tabIndex={tab === tabEntry.id ? 0 : -1}
+            onClick={() => setTab(tabEntry.id)}
             className={cn(
               "relative -mb-px flex h-11 cursor-pointer items-center gap-2 text-body font-medium transition-colors duration-150",
-              tab === x.id ? "text-fg" : "text-fg-3 hover:text-fg-2",
+              tab === tabEntry.id ? "text-fg" : "text-fg-3 hover:text-fg-2",
             )}
           >
             {/* A ROME VI build's Graphics tab is its Game settings. */}
-            {x.id === "graphics" && isChannel(project.repo) && project.launch_profile ? t("library.tabs.gameSettings") : t(x.labelKey)}
-            {x.id === "activity" && running && <span className="size-1.5 rounded-full bg-accent" aria-label={t("library.tabs.running")} />}
-            {tab === x.id && <motion.span layoutId="tab-line" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" transition={{ type: "spring", duration: 0.3, bounce: 0.1 }} />}
+            {tabEntry.id === "graphics" && isChannel(project.repo) && project.launch_profile ? t("library.tabs.gameSettings") : t(tabEntry.labelKey)}
+            {tabEntry.id === "activity" && running && <span className="size-1.5 rounded-full bg-accent" aria-label={t("library.tabs.running")} />}
+            {tab === tabEntry.id && <motion.span layoutId="tab-line" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" transition={{ type: "spring", duration: 0.3, bounce: 0.1 }} />}
           </button>
         ))}
       </div>

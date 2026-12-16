@@ -45,8 +45,8 @@ export function ImportDialog({ open, folder, local: onlyHere, onClose }: { open:
         toast.success(t("dialogs.import.added"))
       }
       onClose()
-    } catch (e) {
-      setError(String(e))
+    } catch (error) {
+      setError(String(error))
     }
   }
   // The first repo import asks the player to take responsibility; later ones go straight through.
@@ -62,8 +62,8 @@ export function ImportDialog({ open, folder, local: onlyHere, onClose }: { open:
         setOffer(found)
         setPicked(found.chosen)
       } else confirm()
-    } catch (e) {
-      setError(String(e))
+    } catch (error) {
+      setError(String(error))
     } finally {
       setChecking(false)
     }
@@ -146,8 +146,8 @@ export function ImportDialog({ open, folder, local: onlyHere, onClose }: { open:
               autoFocus
               dir="ltr"
               value={link}
-              onChange={(e) => {
-                setLink(e.target.value)
+              onChange={(event) => {
+                setLink(event.target.value)
                 setError(null)
                 setOffer(null)
                 setPicked(null)

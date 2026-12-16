@@ -18,10 +18,15 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { backupName, nameOfId, restoreBackup } from "./save-import"
 
-const seconds = () => Math.floor(Date.now() / 1000)
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+/** How long the toast after an import stays, in milliseconds (it offers to undo). */
+const DONE_TOAST_MS = 10_000
+
+const seconds = () => Math.floor(Date.now() / MS_PER_SECOND)
 
 function when(at: number): string {
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * 1000))
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(at * MS_PER_SECOND))
 }
 
 /** The toast after a change that made a backup: which backup holds the earlier save, and Restore. */
@@ -29,7 +34,7 @@ function doneToast(title: string, repo: string, backup: string | null, t: Return
   toast.success(title, {
     description: backup ? t("saveImport.kept", { backup: nameOfId(backup) }) : undefined,
     action: backup ? { label: t("saveImport.restore"), onClick: () => void restoreBackup(repo, backup) } : undefined,
-    duration: 10_000,
+    duration: DONE_TOAST_MS,
   })
 }
 
@@ -74,7 +79,7 @@ export function SaveTransferDialog({ repo, hasSave, eyebrow, onBack, onClose }: 
     onBack()
   }
 
-  const name = (s: SaveSource) => (s.kind === "fork" || s.kind === "folder" ? s.name : t(`saveImport.transfer.kinds.${s.kind}`))
+  const name = (source: SaveSource) => (source.kind === "fork" || source.kind === "folder" ? source.name : t(`saveImport.transfer.kinds.${source.kind}`))
 
   return (
     <Dialog
@@ -121,14 +126,14 @@ export function SaveTransferDialog({ repo, hasSave, eyebrow, onBack, onClose }: 
               <p className="py-6 text-center text-secondary text-fg-3">{t("saveImport.transfer.empty")}</p>
             ) : (
               <div role="radiogroup" aria-label={t("saveImport.transfer.sources")} className="divide-y divide-line border-y border-line">
-                {sources.map((s) => {
-                  const on = s.path === picked
-                  const facts = [t("saveImport.transfer.count", { count: s.saves }), s.newest != null ? t("saveImport.transfer.newest", { time: when(s.newest) }) : null, formatBytes(s.bytes)].filter(Boolean)
+                {sources.map((source) => {
+                  const on = source.path === picked
+                  const facts = [t("saveImport.transfer.count", { count: source.saves }), source.newest != null ? t("saveImport.transfer.newest", { time: when(source.newest) }) : null, formatBytes(source.bytes)].filter(Boolean)
                   return (
-                    <label key={s.path} className="flex cursor-pointer items-center gap-3 py-3 transition-colors duration-150 hover:bg-fill-1">
-                      <input type="radio" name="save-source" className="size-4 shrink-0" checked={on} onChange={() => setPicked(s.path)} />
+                    <label key={source.path} className="flex cursor-pointer items-center gap-3 py-3 transition-colors duration-150 hover:bg-fill-1">
+                      <input type="radio" name="save-source" className="size-4 shrink-0" checked={on} onChange={() => setPicked(source.path)} />
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-body font-medium", on ? "text-fg" : "text-fg-2")}>{name(s)}</span>
+                        <span className={cn("block truncate text-body font-medium", on ? "text-fg" : "text-fg-2")}>{name(source)}</span>
                         <span className="block truncate text-secondary text-fg-3 tabular-nums">{facts.join(" · ")}</span>
                       </span>
                     </label>
@@ -223,14 +228,14 @@ export function SaveSlotsDialog({ repo, eyebrow, onBack, onClose }: { repo: stri
         slots &&
         slots.length > 0 && (
           <div className="max-h-80 divide-y divide-line overflow-y-auto border-y border-line">
-            {slots.map((s) => (
-              <div key={s.id} className="flex items-center gap-3 py-3">
-                <SlotPicture repo={repo} slot={s.id} />
+            {slots.map((slot) => (
+              <div key={slot.id} className="flex items-center gap-3 py-3">
+                <SlotPicture repo={repo} slot={slot.id} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body font-medium text-fg">{s.display}</span>
-                  <span className="block truncate text-secondary text-fg-3 tabular-nums">{[s.modified != null ? when(s.modified) : null, formatBytes(s.bytes)].filter(Boolean).join(" · ")}</span>
+                  <span className="block truncate text-body font-medium text-fg">{slot.display}</span>
+                  <span className="block truncate text-secondary text-fg-3 tabular-nums">{[slot.modified != null ? when(slot.modified) : null, formatBytes(slot.bytes)].filter(Boolean).join(" · ")}</span>
                 </span>
-                <Button size="sm" variant="ghost" disabled={running} onClick={() => setEditing({ id: s.id, name: s.display })}>{t("saveImport.slotList.rename")}</Button>
+                <Button size="sm" variant="ghost" disabled={running} onClick={() => setEditing({ id: slot.id, name: slot.display })}>{t("saveImport.slotList.rename")}</Button>
               </div>
             ))}
           </div>

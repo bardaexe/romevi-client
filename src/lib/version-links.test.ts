@@ -12,8 +12,8 @@ describe("githubVersionLinks", () => {
     })
   })
   it("does not compare unknown, equal or invalid versions", () => {
-    for (const [a, b] of [[null, "abcdef0"], ["local", "abcdef0"], ["1234567", "1234567"], ["1234567", "../other"]]) {
-      expect(githubVersionLinks("https://github.com/example/project", a, b)?.compare).toBeNull()
+    for (const [from, to] of [[null, "abcdef0"], ["local", "abcdef0"], ["1234567", "1234567"], ["1234567", "../other"]]) {
+      expect(githubVersionLinks("https://github.com/example/project", from, to)?.compare).toBeNull()
     }
   })
   it("rejects non-GitHub links and non-repository paths", () => {

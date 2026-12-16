@@ -6,6 +6,9 @@ import { useT } from "@/i18n"
 import type { DownloadFile, LinkProbe } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+/** Bytes in a megabyte, as file sizes are shown here. */
+const BYTES_PER_MIB = 1048576
+
 const CLUE_WEIGHT = { dll: 6, program: 5, cargo: 4, name: 3, key: 3, text: 2 } as const
 
 /** Why a file looks made for one card maker: its strongest clue for the maker it leans to. */
@@ -68,7 +71,7 @@ export function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkPr
             </span>
             <span className="shrink-0 text-caption text-fg-3 tabular-nums">
               {t(`dialogs.import.format.${file.format}`)}
-              {file.size !== null && <> · {t("dialogs.import.size", { mb: Math.max(1, Math.round(file.size / 1048576)) })}</>}
+              {file.size !== null && <> · {t("dialogs.import.size", { mb: Math.max(1, Math.round(file.size / BYTES_PER_MIB)) })}</>}
             </span>
           </button>
         ))}

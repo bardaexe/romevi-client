@@ -17,6 +17,11 @@ import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
 import { useDeveloper, useSettings } from "@/state/snapshot"
 
+/** Spaces per level in the MCP settings shown to copy. */
+const JSON_INDENT = 2
+/** How long a copy button shows it copied, in milliseconds. */
+const COPIED_MS = 1500
+
 export function LogsPage() {
   const t = useT()
   const dev = useDeveloper()
@@ -34,14 +39,14 @@ export function LogsPage() {
 
 export function AgentsPage({ askAccess }: { askAccess(): void }) {
   const t = useT()
-  const s = useSettings()
-  const kit = s.developer.kit_dir
+  const settings = useSettings()
+  const kit = settings.developer.kit_dir
   return (
     <Group title={t("settings.developer.agents.title")}>
       <SwitchRow
         label={t("settings.developer.agents.access")}
         hint={t("settings.developer.agents.accessHint")}
-        checked={s.agent_access}
+        checked={settings.agent_access}
         set={(v) => (v ? askAccess() : void run(setAgentAccess(false)))}
       />
       {kit && (
@@ -135,7 +140,7 @@ const server = (kit: string) => JSON.stringify(`${kit}${kit.includes("\\") ? "\\
 const claudeCommand = (kit: string) => `claude mcp add --transport stdio romevi -- node ${server(kit)}`
 const codexCommand = (kit: string) => `codex mcp add romevi -- node ${server(kit)}`
 const mcpJson = (kit: string) =>
-  JSON.stringify({ mcpServers: { romevi: { command: "node", args: [JSON.parse(server(kit))] } } }, null, 2)
+  JSON.stringify({ mcpServers: { romevi: { command: "node", args: [JSON.parse(server(kit))] } } }, null, JSON_INDENT)
 
 function CopyButton({ label, text }: { label: string; text: string }) {
   const t = useT()
@@ -145,7 +150,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
     if (!ok) return
     setDone(true)
     toast.success(t("settings.developer.agents.copied"))
-    setTimeout(() => setDone(false), 1500)
+    setTimeout(() => setDone(false), COPIED_MS)
   }
   return (
     <Button size="sm" variant="ghost" onClick={() => void copy()}>

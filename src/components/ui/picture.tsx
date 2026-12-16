@@ -28,13 +28,13 @@ export function Picture({ className, onLoad, onError, ...props }: ImgHTMLAttribu
       ref={(img) => {
         if (img?.complete && img.naturalWidth > 0 && state === "loading") setState("shown")
       }}
-      onLoad={(e) => {
+      onLoad={(event) => {
         setState("shown")
-        onLoad?.(e)
+        onLoad?.(event)
       }}
-      onError={(e) => {
+      onError={(event) => {
         setState("failed")
-        onError?.(e)
+        onError?.(event)
       }}
       className={cn("transition-opacity duration-300 ease-out motion-reduce:transition-none", state === "shown" ? "opacity-100" : "opacity-0", className)}
     />

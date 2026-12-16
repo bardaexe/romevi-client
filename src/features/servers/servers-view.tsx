@@ -18,6 +18,11 @@ import { useLocalServer, useLocalServerPolling } from "./local-server"
 import { useOpenServer } from "./open-server"
 import { ServerPage } from "./server-page"
 
+/** How many of the most used tags the filter offers. */
+const TAGS_SHOWN = 12
+/** How many tags a server's row shows. */
+const ROW_TAGS = 3
+
 /** Every page's column (lib/layout.ts). */
 const COLUMN = PAGE_COLUMN
 /** The list is read again this often while it is on screen, as the portal's page does. */
@@ -72,7 +77,7 @@ function useServerList() {
 /** The page: the server on this PC (`local`) when one answers, then the portal's list. */
 export function ServerList({ servers: all, error, busy, load, local }: List & { local: LocalServer | null }) {
   const t = useT()
-  const [q, setQ] = useState("")
+  const [query, setQuery] = useState("")
   const [tag, setTag] = useState<string | null>(null)
   // The server on this PC with its portal page is shown once, under On this PC, where Join goes to
   // this PC; the header's numbers still count it.
@@ -80,24 +85,24 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
 
   const tags = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const s of servers ?? []) for (const x of s.tags) counts.set(x, (counts.get(x) ?? 0) + 1)
+    for (const server of servers ?? []) for (const tag of server.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
+      .slice(0, TAGS_SHOWN)
       .map(([x]) => x)
   }, [servers])
   const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = query.trim().toLowerCase()
     return (servers ?? []).filter(
-      (s) =>
-        (!tag || s.tags.includes(tag)) &&
+      (server) =>
+        (!tag || server.tags.includes(tag)) &&
         (!needle ||
-          s.name.toLowerCase().includes(needle) ||
-          s.owner.toLowerCase().includes(needle) ||
-          s.description.toLowerCase().includes(needle) ||
-          (countryName(s.region) ?? "").toLowerCase().includes(needle)),
+          server.name.toLowerCase().includes(needle) ||
+          server.owner.toLowerCase().includes(needle) ||
+          server.description.toLowerCase().includes(needle) ||
+          (countryName(server.region) ?? "").toLowerCase().includes(needle)),
     )
-  }, [servers, q, tag])
+  }, [servers, query, tag])
   const players = (all ?? []).reduce((n, s) => n + s.players, 0)
 
   return (
@@ -114,25 +119,25 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
         </div>
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
-        {local && <LocalEntry s={local} />}
+        {local && <LocalEntry server={local} />}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />
-            <Input className="pl-9" placeholder={t("servers.search")} aria-label={t("servers.search")} value={q} onChange={(e) => setQ(e.target.value)} maxLength={64} />
+            <Input className="pl-9" placeholder={t("servers.search")} aria-label={t("servers.search")} value={query} onChange={(e) => setQuery(e.target.value)} maxLength={64} />
           </div>
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {tags.map((x) => (
+              {tags.map((tagName) => (
                 <button
-                  key={x}
-                  onClick={() => setTag(tag === x ? null : x)}
-                  aria-pressed={tag === x}
+                  key={tagName}
+                  onClick={() => setTag(tag === tagName ? null : tagName)}
+                  aria-pressed={tag === tagName}
                   className={cn(
                     "h-7 cursor-pointer rounded-md border px-2.5 text-caption transition-colors duration-150 active:translate-y-px",
-                    tag === x ? "border-transparent bg-fill-4 text-fg" : "border-line text-fg-3 hover:bg-fill-2 hover:text-fg",
+                    tag === tagName ? "border-transparent bg-fill-4 text-fg" : "border-line text-fg-3 hover:bg-fill-2 hover:text-fg",
                   )}
                 >
-                  {x}
+                  {tagName}
                 </button>
               ))}
             </div>
@@ -149,7 +154,7 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
           ) : !servers ? (
             <Loading />
           ) : shown.length ? (
-            shown.map((s) => <Row key={s.id} s={s} />)
+            shown.map((s) => <Row key={s.id} server={s} />)
           ) : servers.length ? (
             <Empty title={t("servers.noMatch.title")} body={t("servers.noMatch.body")} />
           ) : (
@@ -171,34 +176,34 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 /** One server, as a row of the portal's list; the whole row opens its page, Join starts the game. */
-function Row({ s }: { s: ServerListing }) {
+function Row({ server }: { server: ServerListing }) {
   const t = useT()
   const show = useOpenServer((x) => x.show)
-  const crowded = s.max_players > 0 && s.players >= s.max_players
+  const crowded = server.max_players > 0 && server.players >= server.max_players
   return (
     // [content-visibility:auto]: rows far off screen cost nothing, as the portal's virtual list.
     <div className="group relative flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-150 [contain-intrinsic-size:auto_68px] [content-visibility:auto] last:border-b-0 hover:bg-fill-1">
-      <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={s.name} onClick={() => show(s.id)} />
-      <ServerIcon name={s.name} url={s.icon_url} />
+      <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={server.name} onClick={() => show(server.id)} />
+      <ServerIcon name={server.name} url={server.icon_url} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-fg">{s.name}</span>
+          <span className="truncate font-medium text-fg">{server.name}</span>
           {/* The country by its flag alone; its name is in the tooltip and for screen readers. */}
-          {s.region && <Country code={s.region} nameless className="shrink-0" />}
+          {server.region && <Country code={server.region} nameless className="shrink-0" />}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
-          <span className="min-w-0 truncate">{t("servers.by", { owner: s.owner })}</span>
-          {s.game_mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {s.game_mode}</span>}
-          {s.tags.slice(0, 3).map((x) => (
-            <span key={x} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
-              {x}
+          <span className="min-w-0 truncate">{t("servers.by", { owner: server.owner })}</span>
+          {server.game_mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {server.game_mode}</span>}
+          {server.tags.slice(0, ROW_TAGS).map((tag) => (
+            <span key={tag} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
+              {tag}
             </span>
           ))}
         </div>
       </div>
-      <Players players={s.players} max={s.max_players} />
-      <Address value={`${s.address}:${s.port}`} />
-      <JoinButton id={s.id} full={crowded} />
+      <Players players={server.players} max={server.max_players} />
+      <Address value={`${server.address}:${server.port}`} />
+      <JoinButton id={server.id} full={crowded} />
     </div>
   )
 }
@@ -210,11 +215,11 @@ function Row({ s }: { s: ServerListing }) {
  * and the row opens that page like a listed row. Without one it opens nothing. It goes when the
  * server stops answering.
  */
-function LocalEntry({ s }: { s: LocalServer }) {
+function LocalEntry({ server }: { server: LocalServer }) {
   const t = useT()
   const show = useOpenServer((x) => x.show)
-  const page = s.page
-  const crowded = s.capacity > 0 && s.players >= s.capacity
+  const page = server.page
+  const crowded = server.capacity > 0 && server.players >= server.capacity
   return (
     <section className="mb-8" aria-labelledby="servers-local">
       <h3 id="servers-local" className="mb-2 text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">
@@ -222,25 +227,25 @@ function LocalEntry({ s }: { s: LocalServer }) {
       </h3>
       <div className="@container overflow-hidden rounded-lg border border-line bg-fill-1">
         <div className={cn("relative flex items-center gap-4 px-5 py-3.5", page && "transition-colors duration-150 hover:bg-fill-1")}>
-          {page && <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={s.name} onClick={() => show(s.id)} />}
-          <ServerIcon name={s.name} url={page?.icon_url ?? null} />
+          {page && <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={server.name} onClick={() => show(server.id)} />}
+          <ServerIcon name={server.name} url={page?.icon_url ?? null} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-medium text-fg">{s.name}</span>
+              <span className="truncate font-medium text-fg">{server.name}</span>
               {page?.region && <Country code={page.region} nameless className="shrink-0" />}
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
               <span className="min-w-0 truncate">{t("servers.local.line")}</span>
-              {s.mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {s.mode}</span>}
-              {page?.tags.slice(0, 3).map((x) => (
-                <span key={x} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
-                  {x}
+              {server.mode && <span className="hidden shrink-0 whitespace-nowrap @md:inline">· {server.mode}</span>}
+              {page?.tags.slice(0, ROW_TAGS).map((tag) => (
+                <span key={tag} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] @xl:inline-flex">
+                  {tag}
                 </span>
               ))}
             </div>
           </div>
-          <Players players={s.players} max={s.capacity} />
-          <Address value={s.address} />
+          <Players players={server.players} max={server.capacity} />
+          <Address value={server.address} />
           <JoinButton id={null} full={crowded} />
         </div>
       </div>

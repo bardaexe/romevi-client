@@ -30,11 +30,11 @@ export function AppBackdrop() {
 
 /** The game's key art, framed for the whole window (src/lib/backdrops.ts). */
 function GtaArt() {
-  const b = useBackdrop()
-  const vars = { "--art-aspect": b.aspect, "--art-anchor": b.anchor, "--art-target": b.target, "--art-ty": b.ty } as React.CSSProperties
+  const backdrop = useBackdrop()
+  const vars = { "--art-aspect": backdrop.aspect, "--art-anchor": backdrop.anchor, "--art-target": backdrop.target, "--art-ty": backdrop.ty } as React.CSSProperties
   return (
     <>
-      <img key={b.id} src={b.src} alt="" className="gta-art animate-[fade-in_400ms_ease-out]" style={vars} draggable={false} />
+      <img key={backdrop.id} src={backdrop.src} alt="" className="gta-art animate-[fade-in_400ms_ease-out]" style={vars} draggable={false} />
       {/* Darker on the left for the type, and toward the ground. */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgb(17_10_32/0.66)_0%,rgb(17_10_32/0.42)_38%,transparent_66%)]" />
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgb(13_9_24/0.55)_0%,rgb(13_9_24/0.22)_20%,transparent_38%)]" />
