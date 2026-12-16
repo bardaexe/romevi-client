@@ -67,7 +67,7 @@ fn now() -> u64 {
 }
 
 fn file() -> PathBuf {
-    crate::settings_store::folder().join("account.json")
+    crate::settings::store::folder().join("account.json")
 }
 
 fn state() -> &'static Mutex<Option<Option<Saved>>> {
@@ -95,7 +95,7 @@ fn store(saved: Option<Saved>) {
     );
     match &saved {
         Some(s) => {
-            let _ = std::fs::create_dir_all(crate::settings_store::folder());
+            let _ = std::fs::create_dir_all(crate::settings::store::folder());
             if let Ok(bytes) = serde_json::to_vec_pretty(s) {
                 let _ = write_private(&file(), &bytes);
             }

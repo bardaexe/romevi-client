@@ -527,12 +527,12 @@ fn out(json: bool, mut data: Value, lines: Vec<String>, private: &[String]) {
 fn new_app() -> App {
     App::new(
         crate::core::notify::Ctx::new(|| {}),
-        crate::settings_store::load(),
+        crate::settings::store::load(),
     )
 }
 
 fn settings_json() -> Value {
-    std::fs::read_to_string(crate::settings_store::file())
+    std::fs::read_to_string(crate::settings::store::file())
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or(Value::Null)
@@ -846,7 +846,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
             }) {
                 return fail(FAILURE, &error, json);
             }
-            crate::settings_store::save(&app.saved, &mut String::new());
+            crate::settings::store::save(&app.saved, &mut String::new());
             let name = match key {
                 DevKey::KeepLogHistory => "keep_log_history",
                 DevKey::VerboseBuilds => "verbose_builds",
@@ -1059,7 +1059,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
         std::thread::sleep(Duration::from_millis(200));
     };
     let _ = app.snapshot();
-    crate::settings_store::save(&app.saved, &mut String::new());
+    crate::settings::store::save(&app.saved, &mut String::new());
     let stage = crate::report::scrub(&stage, private);
     let failed = failed || stage.to_ascii_lowercase().contains("fail");
     if json {

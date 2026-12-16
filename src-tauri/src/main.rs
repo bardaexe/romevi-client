@@ -52,9 +52,11 @@ mod pad_bridge;
 mod patches;
 mod pc_settings;
 mod platform;
+mod play;
 mod play_stats;
 mod previous;
 mod progress;
+mod projects;
 mod proton;
 mod proxy;
 mod quit_hotkey;
@@ -71,7 +73,7 @@ mod save_zip;
 mod saves;
 mod script_preset;
 mod session_record;
-mod settings_store;
+mod settings;
 mod shader_cache;
 mod splash;
 mod storage;
@@ -100,7 +102,7 @@ struct Shared {
 
 impl Shared {
     fn persist(&self, app: &App) {
-        settings_store::save(&app.saved, &mut self.written.lock().unwrap());
+        settings::store::save(&app.saved, &mut self.written.lock().unwrap());
     }
 }
 
@@ -383,11 +385,11 @@ fn main() {
     platform::init_environment();
     // Also before any thread: the saved proxy goes in the environment, where ureq,
     // Git and Cargo read it. A changed proxy applies at the next start.
-    proxy::apply(settings_store::load().proxy_url());
+    proxy::apply(settings::store::load().proxy_url());
     // The command line without a window (cli.rs): `cli <command>`, and the old flags
     // `--fix`, `--dev-run`, `--runtime-deps` and `--dump-snapshot`. Exits when it ran.
     cli::run_if_asked();
-    launcher::migrate_old_folders();
+    settings::legacy::migrate_old_folders();
     tauri::Builder::default()
         // First: a second start (a romevi:// link while the launcher runs) hands its link to
         // this one and ends.
@@ -438,7 +440,7 @@ fn main() {
             let ctx = core::notify::Ctx::new(move || {
                 let _ = handle.emit("launcher://changed", ());
             });
-            let mut app = App::new(ctx, settings_store::load());
+            let mut app = App::new(ctx, settings::store::load());
             discord::configure(!app.saved.discord_off);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(launcher::plain_start(std::env::args()));

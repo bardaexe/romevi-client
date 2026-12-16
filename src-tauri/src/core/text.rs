@@ -106,3 +106,26 @@ fn hidden(words: &[&[u8]]) -> Vec<String> {
         .map(|w| w.iter().map(|b| (b ^ 0x5A) as char).collect())
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_branch_must_be_a_plain_git_branch_name() {
+        for good in [
+            "dev",
+            "main",
+            "feat/auto-vram",
+            "release-1.2",
+            "v2026.11.27",
+        ] {
+            assert!(valid_branch(good), "{good}");
+        }
+        for bad in [
+            "", "-x", "a..b", "a//b", "/a", "a/", "a.lock", "a b", "a;rm", "a$b", "x.", "é",
+        ] {
+            assert!(!valid_branch(bad), "{bad}");
+        }
+    }
+}

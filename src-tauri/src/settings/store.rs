@@ -6,7 +6,8 @@
 //! instead (eframe kept them in `data\app.ron`; `migrate_old_folders`
 //! copied Mandyhub's folder over).
 
-use crate::launcher::Saved;
+use crate::settings::legacy::legacy;
+use crate::settings::Saved;
 use std::path::PathBuf;
 
 pub(crate) fn folder() -> PathBuf {
@@ -24,21 +25,6 @@ pub fn load() -> Saved {
         }
     }
     legacy().unwrap_or_default()
-}
-
-/// eframe's store: a RON map whose "app" entry is the settings, as RON text.
-fn legacy() -> Option<Saved> {
-    for path in [
-        folder().join("data").join("app.ron"),
-        folder().join("app.ron"),
-    ] {
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let map: std::collections::HashMap<String, String> = ron::from_str(&text).ok()?;
-        return ron::from_str(map.get("app")?).ok();
-    }
-    None
 }
 
 /// Writes the settings when they changed since the last write (a new file, then a rename).

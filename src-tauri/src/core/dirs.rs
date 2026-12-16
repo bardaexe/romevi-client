@@ -8,7 +8,7 @@
 use super::brand;
 use super::sync::lock;
 use super::text::{project_key, slug};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 pub(crate) fn repo_dir(repo: &str) -> PathBuf {
@@ -41,7 +41,7 @@ pub(crate) fn set_install_dir(dir: &str) {
 /// Points the workspace at `dir`, for tests outside this module that run in a process of their
 /// own (api_golden_tests.rs).
 #[cfg(test)]
-pub(crate) fn set_workspace_for_tests(dir: &std::path::Path) {
+pub(crate) fn set_workspace_for_tests(dir: &Path) {
     set_install_dir(dir.to_str().unwrap());
 }
 
@@ -120,4 +120,51 @@ pub(crate) fn set_found_data(data: std::collections::BTreeMap<String, PathBuf>) 
 /// The settings folder: `%APPDATA%\romevi` on Windows, the system's data folder elsewhere.
 pub(crate) fn settings_folder() -> PathBuf {
     brand::roaming_base().join(brand::FOLDER)
+}
+
+/// The parts of an install folder that belong to projects.
+pub(crate) const PROJECT_PARTS: &[&str] = &[
+    "repos",
+    "target",
+    "cache",
+    "data",
+    "checkpoints",
+    "deleted-saves",
+];
+
+/// Whether `dir` holds any installed project.
+pub(crate) fn has_projects(dir: &Path) -> bool {
+    std::fs::read_dir(dir.join("repos"))
+        .map(|mut d| d.next().is_some())
+        .unwrap_or(false)
+}
+
+/// Moves a folder: a rename on the same drive, else a copy and a delete.
+pub(crate) fn move_dir(from: &Path, to: &Path, log: &dyn Fn(String)) -> std::io::Result<()> {
+    if !from.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if !to.exists() && std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    copy_dir(from, to, log)?;
+    std::fs::remove_dir_all(from)
+}
+
+pub(crate) fn copy_dir(from: &Path, to: &Path, log: &dyn Fn(String)) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let target = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_dir(&e.path(), &target, log)?;
+        } else {
+            std::fs::copy(e.path(), &target)?;
+        }
+    }
+    log(format!("copied {}", from.display()));
+    Ok(())
 }

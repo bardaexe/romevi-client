@@ -29,7 +29,7 @@
 //! A server with no portal id (older, or before its lease), or one whose claim does not hold,
 //! goes by `local-<world>`, which is never a UUID, so the portal is never asked about it: no
 //! telemetry token and no Discord party or page link
-//! ([`crate::launcher::OnlineServer::portal_id`]). Its online saves are kept under a world of
+//! ([`crate::play::OnlineServer::portal_id`]). Its online saves are kept under a world of
 //! its own, made from its sign-in key ([`world_of_key`]).
 
 use std::collections::HashMap;

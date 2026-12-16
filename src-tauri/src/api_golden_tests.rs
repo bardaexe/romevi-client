@@ -14,7 +14,8 @@
 //! `ROMEVI_GOLDEN_BLESS=1 cargo test api_golden_tests` writes the files from today's code,
 //! for a deliberate change (the diff is then the change to review).
 
-use crate::launcher::{Action, App, Saved};
+use crate::launcher::{Action, App};
+use crate::settings::Saved;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
