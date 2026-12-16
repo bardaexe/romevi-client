@@ -11,6 +11,7 @@
 //! - [`notify`]: telling the window that something changed.
 //! - [`sync`]: locks that survive a panic.
 //! - [`scrub`]: what must not leave the PC, cut out of a text.
+//! - [`startup_trace`]: the start's timing marks, a developer switch.
 
 // First, so its `msg!` and `msg_str!` are there for every module below.
 #[macro_use]
@@ -19,5 +20,6 @@ pub(crate) mod brand;
 pub(crate) mod dirs;
 pub(crate) mod notify;
 pub(crate) mod scrub;
+pub(crate) mod startup_trace;
 pub(crate) mod sync;
 pub(crate) mod text;

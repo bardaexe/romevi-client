@@ -87,6 +87,7 @@ pub(crate) fn run() {
 /// Everything the launcher starts with its window: links, the in-game bar, the launcher itself
 /// and its background loops.
 fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    crate::core::startup_trace::mark("window shell");
     splash::init(tauri_app.handle().clone());
     // The launcher an update replaced stays beside this one until it exits.
     crate::selfupdate::remove_previous();
@@ -117,6 +118,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = handle.emit("launcher://changed", ());
     });
     let mut app = App::new(ctx, crate::settings::store::load());
+    crate::core::startup_trace::mark("launcher state");
     crate::integrations::discord::configure(!app.settings.saved.discord_off);
     // Play on open (#313), only when nothing else (the updater's restart) started it.
     app.arm_autoplay(crate::app::plain_start(std::env::args()));
@@ -145,5 +147,6 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let ctx = app.ctx.clone();
         app.auto_check(&ctx);
     });
+    crate::core::startup_trace::mark("setup");
     Ok(())
 }

@@ -27,7 +27,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// The launcher's English messages, found in its code when it was built (build.rs).
 pub(crate) const ENGLISH_MESSAGES: &str =
@@ -163,7 +163,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Pack, String> {
         }
         kept.push((key, translated));
     }
-    let english: BTreeSet<String> = serde_json::from_str(ENGLISH_MESSAGES).unwrap_or_default();
+    let english = english_set();
     let launcher_count = kept.iter().filter(|(key, _)| english.contains(key)).count();
     Ok(Pack {
         tag: file.tag,
@@ -173,6 +173,22 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Pack, String> {
         window,
         catalog: Catalog::new(kept, file.rtl),
         launcher_count,
+    })
+}
+
+/// The English messages as a set, read from [`ENGLISH_MESSAGES`] the first time they are asked for.
+fn english_set() -> &'static BTreeSet<String> {
+    static SET: OnceLock<BTreeSet<String>> = OnceLock::new();
+    SET.get_or_init(|| serde_json::from_str(ENGLISH_MESSAGES).unwrap_or_default())
+}
+
+/// How many English messages the launcher has, counted the first time it is asked for.
+fn english_total() -> usize {
+    static TOTAL: OnceLock<usize> = OnceLock::new();
+    *TOTAL.get_or_init(|| {
+        serde_json::from_str::<Vec<String>>(ENGLISH_MESSAGES)
+            .map(|messages| messages.len())
+            .unwrap_or(0)
     })
 }
 
@@ -247,9 +263,7 @@ pub(crate) fn installed_tags() -> Vec<String> {
 
 /// The installed languages, by name.
 pub(crate) fn list() -> Vec<Info> {
-    let total = serde_json::from_str::<Vec<String>>(ENGLISH_MESSAGES)
-        .map(|v| v.len())
-        .unwrap_or(0);
+    let total = english_total();
     let mut out: Vec<Info> = INSTALLED
         .read()
         .unwrap_or_else(|e| e.into_inner())

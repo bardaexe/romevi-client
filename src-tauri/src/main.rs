@@ -40,13 +40,18 @@ mod window;
 fn main() {
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
+    crate::core::startup_trace::mark("process");
     platform::init_environment();
+    crate::core::startup_trace::mark("environment");
     // Also before any thread: the saved proxy goes in the environment, where ureq,
     // Git and Cargo read it. A changed proxy applies at the next start.
     crate::net::proxy::apply(settings::store::load().proxy_url());
+    crate::core::startup_trace::mark("settings and proxy");
     // The command line without a window (cli/): `cli <command>`, and the old flags
     // `--fix`, `--dev-run`, `--runtime-deps` and `--dump-snapshot`. Exits when it ran.
     cli::run_if_asked();
+    crate::core::startup_trace::mark("command line");
     settings::legacy::migrate_old_folders();
+    crate::core::startup_trace::mark("old folders");
     window::run();
 }

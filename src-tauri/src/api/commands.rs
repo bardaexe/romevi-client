@@ -5,8 +5,11 @@
 
 use crate::api;
 use crate::app::App;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
+
+/// Set by the first snapshot, so the start-up trace marks it once.
+static FIRST_SNAPSHOT: OnceLock<()> = OnceLock::new();
 
 pub(crate) struct Shared {
     pub(crate) app: Mutex<App>,
@@ -41,6 +44,7 @@ pub(crate) async fn snapshot(handle: tauri::AppHandle) -> Result<api::Snapshot, 
         let mut app = state.app.lock().unwrap();
         let snapshot = app.snapshot();
         state.persist(&app);
+        crate::core::startup_trace::mark_once("first snapshot", &FIRST_SNAPSHOT);
         Ok(snapshot)
     })
     .await
