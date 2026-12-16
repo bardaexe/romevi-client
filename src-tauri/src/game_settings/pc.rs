@@ -14,6 +14,29 @@
 use crate::integrations::system::Vendor;
 use serde::Serialize;
 
+/// The first RTX 40 model number; RTX 40 and 50 cards make DLSS frame generation.
+const RTX_40_FIRST: u32 = 4000;
+/// The first model number after the RTX 50 cards.
+const RTX_50_END: u32 = 6000;
+/// The first AMD RX 9000 model number.
+const RX_9000_FIRST: u32 = 9000;
+/// The first model number after the RX 9000 cards.
+const RX_9000_END: u32 = 10000;
+/// The first AMD RX model with ray tracing (RX 6000).
+const RX_RAY_TRACING_FIRST: u32 = 6000;
+/// Video memory (GB) up to which textures go two levels down: a 6 GB card, with room for how
+/// the system rounds it.
+const VRAM_6_GB: f64 = 6.5;
+/// Video memory (GB) up to which textures go one level down and the upscaler is balanced: an
+/// 8 GB card.
+const VRAM_8_GB: f64 = 8.5;
+/// Video memory (GB) up to which the game should see a Series S: a 12 GB card.
+const VRAM_12_GB: f64 = 12.5;
+/// Logical processors up to which the processor limit is worth a word.
+const FEW_THREADS: u32 = 8;
+/// Memory (GB) up to which the page file advice is given: 16 GB, with room for rounding.
+const RAM_16_GB: f64 = 16.5;
+
 /// What the recommendation goes by.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pc {
@@ -34,13 +57,13 @@ impl Pc {
         spec_ram_gb: Option<f64>,
         spec_vram_gb: Option<f64>,
     ) -> Self {
-        let gpu = system.and_then(|s| crate::integrations::system::main_gpu(&s.gpus));
+        let gpu = system.and_then(|info| crate::integrations::system::main_gpu(&info.gpus));
         Pc {
-            vendor: gpu.map(|g| g.vendor),
-            gpu: gpu.map(|g| g.name.clone()).unwrap_or_default(),
-            vram_gb: spec_vram_gb.or_else(|| gpu.and_then(|g| g.vram_gb)),
-            ram_gb: spec_ram_gb.or_else(|| system.and_then(|s| s.ram_gb)),
-            threads: system.and_then(|s| s.cpu_cores),
+            vendor: gpu.map(|card| card.vendor),
+            gpu: gpu.map(|card| card.name.clone()).unwrap_or_default(),
+            vram_gb: spec_vram_gb.or_else(|| gpu.and_then(|card| card.vram_gb)),
+            ram_gb: spec_ram_gb.or_else(|| system.and_then(|info| info.ram_gb)),
+            threads: system.and_then(|info| info.cpu_cores),
         }
     }
 
@@ -62,19 +85,27 @@ impl Pc {
 
     /// An RTX 40 or 50 card: DLSS frame generation of its own.
     fn dlss_frame_generation(&self) -> bool {
-        self.nvidia() && self.model("RTX").is_some_and(|m| (4000..6000).contains(&m))
+        self.nvidia()
+            && self
+                .model("RTX")
+                .is_some_and(|model| (RTX_40_FIRST..RTX_50_END).contains(&model))
     }
 
     /// An AMD RX 9000 card.
     fn rx_9000(&self) -> bool {
         self.vendor == Some(Vendor::Amd)
-            && self.model("RX").is_some_and(|m| (9000..10000).contains(&m))
+            && self
+                .model("RX")
+                .is_some_and(|model| (RX_9000_FIRST..RX_9000_END).contains(&model))
     }
 
     /// A card without ray tracing, which the game needs: GTX, or AMD before RX 6000.
     fn no_ray_tracing(&self) -> bool {
         (self.nvidia() && self.model("GTX").is_some())
-            || (self.vendor == Some(Vendor::Amd) && self.model("RX").is_some_and(|m| m < 6000))
+            || (self.vendor == Some(Vendor::Amd)
+                && self
+                    .model("RX")
+                    .is_some_and(|model| model < RX_RAY_TRACING_FIRST))
     }
 }
 
@@ -107,9 +138,9 @@ pub(crate) struct Recommendation {
 pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
     let mut wanted: Vec<(&str, &str, String)> = Vec::new();
     if let Some(vram) = pc.vram_gb {
-        let (detail, why) = if vram <= 6.5 {
+        let (detail, why) = if vram <= VRAM_6_GB {
             ("2 levels down", msg_str!("A card with 6 GB or less fills quickly: two levels down keeps the textures in its memory."))
-        } else if vram <= 8.5 {
+        } else if vram <= VRAM_8_GB {
             ("1 level down", msg_str!("One level down takes about three quarters off the nearest textures' memory, so an 8 GB card does not fill over a long session."))
         } else {
             (
@@ -118,7 +149,7 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
             )
         };
         wanted.push(("texture_detail", detail, why.to_owned()));
-        let (mode, why) = if vram <= 8.5 {
+        let (mode, why) = if vram <= VRAM_8_GB {
             ("balanced", msg_str!("The processor limits the frame rate, so the mode barely changes it: balanced is the sharpest that keeps an 8 GB card's memory free."))
         } else {
             ("quality", msg_str!("The processor limits the frame rate, so the mode barely changes it, and this card has the memory for the sharper picture."))
@@ -152,7 +183,7 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
         .into_iter()
         .filter_map(|(key, value, why)| {
             let (_, choices) = crate::game_settings::larp::offered(text, key, false)?;
-            if !choices.iter().any(|c| c == value) {
+            if !choices.iter().any(|choice| choice == value) {
                 return None;
             }
             let now = crate::game_settings::larp::current(text, key);
@@ -165,7 +196,7 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
         })
         .collect();
     let (series_s, series_s_why) = match pc.vram_gb {
-        Some(vram) if vram <= 12.5 => (
+        Some(vram) if vram <= VRAM_12_GB => (
             Some(true),
             Some(msg_str!("On a card with 12 GB or less, the Series S profile (1080p output, smaller memory pools) keeps card memory free; Series X fills it and the frame rate collapses.").to_owned()),
         ),
@@ -185,10 +216,10 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
                 .to_owned(),
         );
     }
-    if pc.threads.is_some_and(|t| t <= 8) {
+    if pc.threads.is_some_and(|threads| threads <= FEW_THREADS) {
         advice.push(msg_str!("The game is limited by the processor: with 8 threads or fewer expect 15 to 25 frames a second whatever the graphics settings.").to_owned());
     }
-    if pc.ram_gb.is_some_and(|gb| gb <= 16.5) {
+    if pc.ram_gb.is_some_and(|ram_gb| ram_gb <= RAM_16_GB) {
         advice.push(msg_str!("With 16 GB of memory or less, keep the Windows page file system-managed on an SSD and close browsers and overlays while you play.").to_owned());
     }
     Recommendation {
@@ -212,8 +243,9 @@ pub(crate) fn untouched(text: &str) -> bool {
     crate::game_settings::larp::view(Some(text), false, false)
         .options
         .iter()
-        .all(|o| {
-            o.value
+        .all(|option| {
+            option
+                .value
                 .eq_ignore_ascii_case(crate::game_settings::larp::DEFAULT)
         })
 }
@@ -258,7 +290,7 @@ global_illumination_quality = default\r\n";
     fn keys(rec: &Recommendation) -> Vec<(&str, &str)> {
         rec.changes
             .iter()
-            .map(|c| (c.key.as_str(), c.value.as_str()))
+            .map(|change| (change.key.as_str(), change.value.as_str()))
             .collect()
     }
 
@@ -310,7 +342,9 @@ global_illumination_quality = default\r\n";
         assert_eq!(rec.advice.len(), 1, "{:?}", rec.advice);
         // No ray tracing: no frame generation, and the advice says why.
         let old = recommend(&pc(Vendor::Amd, "AMD Radeon RX 5700 XT", 8.0), FILE);
-        assert!(!keys(&old).iter().any(|(k, _)| k.starts_with("frame_gen")));
+        assert!(!keys(&old)
+            .iter()
+            .any(|(key, _)| key.starts_with("frame_gen")));
         assert_eq!(old.advice.len(), 2);
     }
 
@@ -340,6 +374,6 @@ global_illumination_quality = default\r\n";
         };
         let rec = recommend(&unknown, FILE);
         assert_eq!(rec.series_s, None);
-        assert!(!keys(&rec).iter().any(|(k, _)| *k == "texture_detail"));
+        assert!(!keys(&rec).iter().any(|(key, _)| *key == "texture_detail"));
     }
 }

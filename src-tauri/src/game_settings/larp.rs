@@ -96,8 +96,8 @@ impl When {
             let reason = start
                 .trim_start()
                 .strip_prefix('(')
-                .and_then(|r| r.find(')').map(|end| r[..end].trim().to_owned()))
-                .filter(|r| !r.is_empty());
+                .and_then(|inner| inner.find(')').map(|end| inner[..end].trim().to_owned()))
+                .filter(|reason| !reason.is_empty());
             return Some((When::Start, reason));
         }
         let once = rest.strip_prefix("at once")?;
@@ -377,11 +377,11 @@ fn current_key(key: &str) -> &str {
 /// A line's key and value, as larp reads them: a `key = value` line, both trimmed, the value
 /// without an inline `;` or `#` comment.
 fn entry(line: &str) -> Option<(&str, &str)> {
-    let t = line.trim_start_matches('\u{FEFF}').trim();
-    if t.is_empty() || t.starts_with([';', '#', '[']) {
+    let trimmed = line.trim_start_matches('\u{FEFF}').trim();
+    if trimmed.is_empty() || trimmed.starts_with([';', '#', '[']) {
         return None;
     }
-    let (key, value) = t.split_once('=')?;
+    let (key, value) = trimmed.split_once('=')?;
     let value = value.split([';', '#']).next().unwrap_or("");
     Some((key.trim(), value.trim()))
 }
@@ -411,8 +411,8 @@ pub(crate) fn current(text: &str, key: &str) -> String {
         .iter()
         .rev()
         .filter_map(|line| entry(split_end(line).0))
-        .find(|(k, _)| current_key(k) == key)
-        .map_or_else(|| DEFAULT.to_owned(), |(_, v)| v.to_owned())
+        .find(|(name, _)| current_key(name) == key)
+        .map_or_else(|| DEFAULT.to_owned(), |(_, value)| value.to_owned())
 }
 
 /// The file with `key = value` in place of the key's last line (keeping that line's inline
@@ -422,13 +422,12 @@ pub(crate) fn set(text: &str, key: &str, value: &str, section: Section) -> Strin
     let mut out: Vec<String> = lines(text).into_iter().map(str::to_owned).collect();
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let fresh = format!("{key} = {value}");
-    if let Some(i) = out
-        .iter()
-        .rposition(|l| entry(split_end(l).0).is_some_and(|(k, _)| current_key(k) == key))
-    {
+    if let Some(i) = out.iter().rposition(|line| {
+        entry(split_end(line).0).is_some_and(|(name, _)| current_key(name) == key)
+    }) {
         let (body, end) = split_end(&out[i]);
         // The line keeps its own key: an old name is the only one VODKA knows.
-        let own = entry(body).map_or(key, |(k, _)| k);
+        let own = entry(body).map_or(key, |(name, _)| name);
         let fresh = format!("{own} = {value}");
         let bom = if body.starts_with('\u{FEFF}') {
             "\u{FEFF}"
@@ -448,8 +447,8 @@ pub(crate) fn set(text: &str, key: &str, value: &str, section: Section) -> Strin
             out[i].push_str(newline);
         }
     };
-    let header = out.iter().position(|l| {
-        split_end(l)
+    let header = out.iter().position(|line| {
+        split_end(line)
             .0
             .trim_start_matches('\u{FEFF}')
             .trim()
@@ -459,8 +458,8 @@ pub(crate) fn set(text: &str, key: &str, value: &str, section: Section) -> Strin
         Some(start) => {
             let end = out[start + 1..]
                 .iter()
-                .position(|l| split_end(l).0.trim().starts_with('['))
-                .map_or(out.len(), |n| start + 1 + n);
+                .position(|line| split_end(line).0.trim().starts_with('['))
+                .map_or(out.len(), |offset| start + 1 + offset);
             let after = (start + 1..end)
                 .rev()
                 .find(|&i| entry(split_end(&out[i]).0).is_some())
@@ -529,27 +528,27 @@ impl View {
     /// What the running game says it runs with, on each option it names.
     pub(crate) fn with_status(mut self, status: &Status) -> Self {
         self.status = true;
-        for o in &mut self.options {
-            let Some(s) = status
+        for option in &mut self.options {
+            let Some(applied) = status
                 .options
                 .iter()
-                .find(|(key, _)| current_key(key) == o.key)
-                .map(|(_, s)| s)
+                .find(|(key, _)| current_key(key) == option.key)
+                .map(|(_, applied)| applied)
             else {
                 continue;
             };
-            if let Some(when) = s.when.as_deref().and_then(When::of) {
-                o.when = Some(when);
-                o.reason = s.reason.clone().or(o.reason.take());
+            if let Some(when) = applied.when.as_deref().and_then(When::of) {
+                option.when = Some(when);
+                option.reason = applied.reason.clone().or(option.reason.take());
             }
             // Set for this run by a start variable, or a title whose settings the runtime
             // cannot reach while it runs: the file's value waits for the next start.
-            if s.fixed.is_some() || status.live == Some(false) {
-                o.when = Some(When::Start);
+            if applied.fixed.is_some() || status.live == Some(false) {
+                option.when = Some(When::Start);
             }
-            o.running = s.running.clone();
-            o.status = s.status.clone();
-            o.title = s.title.clone();
+            option.running = applied.running.clone();
+            option.status = applied.status.clone();
+            option.title = applied.title.clone();
         }
         self
     }
@@ -600,14 +599,17 @@ pub(crate) struct OptionStatus {
 }
 
 /// A JSON string, number or bool as text; null or anything else as None.
-fn text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    Ok(match serde_json::Value::deserialize(d)? {
-        serde_json::Value::String(s) => Some(s).filter(|s| !s.trim().is_empty()),
-        serde_json::Value::Number(n) => Some(n.to_string()),
-        serde_json::Value::Bool(b) => Some(if b { "on" } else { "off" }.to_owned()),
+fn text<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(text) => Some(text).filter(|text| !text.trim().is_empty()),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(flag) => Some(if flag { "on" } else { "off" }.to_owned()),
         _ => None,
     })
 }
+
+/// The largest status file read, in bytes (1 MiB).
+const STATUS_MAX_BYTES: u64 = 1 << 20;
 
 /// The status file's name, beside `settings.ini`.
 pub(crate) const STATUS_FILE: &str = "settings.status.json";
@@ -632,13 +634,13 @@ pub(crate) fn read_status(settings: &Path) -> Option<Status> {
     use std::io::Read;
     let file = std::fs::File::open(status_file(settings)).ok()?;
     let mut text = String::new();
-    file.take(1 << 20).read_to_string(&mut text).ok()?;
+    file.take(STATUS_MAX_BYTES).read_to_string(&mut text).ok()?;
     parse_status(&text)
 }
 
 /// The option a key names.
 pub(crate) fn setting(key: &str) -> Option<&'static Setting> {
-    SETTINGS.iter().find(|s| s.key == key)
+    SETTINGS.iter().find(|setting| setting.key == key)
 }
 
 /// One option as the file documents it: the comment lines just above its `key = value` line
@@ -658,6 +660,9 @@ pub(crate) struct Documented {
     pub reason: Option<String>,
 }
 
+/// The most whole numbers a `Values:` comment's "0 to 30" range may stand for, less one.
+const VALUE_RANGE_MAX: i64 = 1000;
+
 /// A `Values:` comment's values, without `default`: the list ends at the first sentence's end
 /// (". " or a last "."), and "0 to 30" stands for each whole number between.
 fn documented_values(list: &str) -> Vec<String> {
@@ -667,16 +672,20 @@ fn documented_values(list: &str) -> Vec<String> {
         None => list.strip_suffix('.').unwrap_or(list),
     };
     let mut values = Vec::new();
-    for item in list.split(',').map(str::trim).filter(|v| !v.is_empty()) {
+    for item in list
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+    {
         let range = item.split_once(" to ").and_then(|(from, to)| {
             let (from, to) = (
                 from.trim().parse::<i64>().ok()?,
                 to.trim().parse::<i64>().ok()?,
             );
-            (from <= to && to - from <= 1000).then_some((from, to))
+            (from <= to && to - from <= VALUE_RANGE_MAX).then_some((from, to))
         });
         match range {
-            Some((from, to)) => values.extend((from..=to).map(|n| n.to_string())),
+            Some((from, to)) => values.extend((from..=to).map(|number| number.to_string())),
             None if item.eq_ignore_ascii_case(DEFAULT) => {}
             None => values.push(item.to_owned()),
         }
@@ -691,36 +700,47 @@ pub(crate) fn documented(text: &str) -> Vec<Documented> {
     let mut section = None;
     let mut comments: Vec<&str> = Vec::new();
     for line in lines(text) {
-        let t = split_end(line).0.trim_start_matches('\u{FEFF}').trim();
-        if t.is_empty() {
+        let trimmed = split_end(line).0.trim_start_matches('\u{FEFF}').trim();
+        if trimmed.is_empty() {
             comments.clear();
-        } else if t.starts_with('[') {
-            section = match t {
+        } else if trimmed.starts_with('[') {
+            section = match trimmed {
                 "[picture]" => Some(Section::Picture),
                 "[untested]" => Some(Section::Untested),
                 _ => None,
             };
             comments.clear();
-        } else if let Some(comment) = t.strip_prefix([';', '#']) {
+        } else if let Some(comment) = trimmed.strip_prefix([';', '#']) {
             comments.push(comment.trim());
-        } else if let (Some(section), Some((key, _))) = (section, entry(t)) {
-            let values_comment = comments.iter().find_map(|c| c.strip_prefix("Values:"));
+        } else if let (Some(section), Some((key, _))) = (section, entry(trimmed)) {
+            let values_comment = comments
+                .iter()
+                .find_map(|comment| comment.strip_prefix("Values:"));
             let values = values_comment.map(documented_values).unwrap_or_default();
             let (when, reason) = values_comment
                 .and_then(When::from_comment)
-                .map_or((None, None), |(w, r)| (Some(w), r));
-            let described = comments.iter().find(|c| !c.starts_with("Values:"));
-            let (name, about) = match described.map(|c| c.split_once(". ")) {
+                .map_or((None, None), |(when, reason)| (Some(when), reason));
+            let described = comments
+                .iter()
+                .find(|comment| !comment.starts_with("Values:"));
+            let (name, about) = match described.map(|comment| comment.split_once(". ")) {
                 Some(Some((name, about))) => (Some(name.trim()), Some(about.trim())),
-                Some(None) => (described.map(|c| c.trim_end_matches('.').trim()), None),
+                Some(None) => (
+                    described.map(|comment| comment.trim_end_matches('.').trim()),
+                    None,
+                ),
                 None => (None, None),
             };
-            if !values.is_empty() && !out.iter().any(|d| current_key(&d.key) == current_key(key)) {
+            if !values.is_empty()
+                && !out
+                    .iter()
+                    .any(|have| current_key(&have.key) == current_key(key))
+            {
                 out.push(Documented {
                     key: key.to_owned(),
                     section,
-                    name: name.filter(|n| !n.is_empty()).map(str::to_owned),
-                    about: about.filter(|a| !a.is_empty()).map(str::to_owned),
+                    name: name.filter(|name| !name.is_empty()).map(str::to_owned),
+                    about: about.filter(|about| !about.is_empty()).map(str::to_owned),
                     choices: values,
                     when,
                     reason,
@@ -738,7 +758,9 @@ pub(crate) fn documented(text: &str) -> Vec<Documented> {
 /// hand-edited value), so it shows.
 fn with_value(mut choices: Vec<String>, value: &str) -> Vec<String> {
     let known = value.eq_ignore_ascii_case(DEFAULT)
-        || choices.iter().any(|c| c.eq_ignore_ascii_case(value));
+        || choices
+            .iter()
+            .any(|choice| choice.eq_ignore_ascii_case(value));
     if !known && !value.is_empty() {
         choices.push(value.to_owned());
     }
@@ -753,12 +775,17 @@ pub(crate) fn view(text: Option<&str>, running: bool, live: bool) -> View {
     let options = if docs.is_empty() {
         SETTINGS
             .iter()
-            .map(|s| {
-                let value = text.map_or_else(|| DEFAULT.to_owned(), |text| current(text, s.key));
-                let choices = s.choices.iter().map(|c| (*c).to_owned()).collect();
+            .map(|setting| {
+                let value =
+                    text.map_or_else(|| DEFAULT.to_owned(), |text| current(text, setting.key));
+                let choices = setting
+                    .choices
+                    .iter()
+                    .map(|choice| (*choice).to_owned())
+                    .collect();
                 OptionView {
-                    key: s.key.to_owned(),
-                    section: s.section,
+                    key: setting.key.to_owned(),
+                    section: setting.section,
                     choices: with_value(choices, &value),
                     value,
                     name: None,
@@ -774,19 +801,19 @@ pub(crate) fn view(text: Option<&str>, running: bool, live: bool) -> View {
     } else {
         let text = text.unwrap_or_default();
         docs.into_iter()
-            .filter(|d| !hidden(current_key(&d.key), live))
-            .map(|d| {
-                let key = current_key(&d.key).to_owned();
+            .filter(|doc| !hidden(current_key(&doc.key), live))
+            .map(|doc| {
+                let key = current_key(&doc.key).to_owned();
                 let value = current(text, &key);
                 OptionView {
-                    choices: with_value(d.choices, &value),
+                    choices: with_value(doc.choices, &value),
                     key,
-                    section: d.section,
+                    section: doc.section,
                     value,
-                    name: d.name,
-                    about: d.about,
-                    when: d.when,
-                    reason: d.reason,
+                    name: doc.name,
+                    about: doc.about,
+                    when: doc.when,
+                    reason: doc.reason,
                     running: None,
                     status: None,
                     title: None,
@@ -812,15 +839,19 @@ pub(crate) fn offered(text: &str, key: &str, live: bool) -> Option<(Section, Vec
     }
     let docs = documented(text);
     if docs.is_empty() {
-        let s = setting(key)?;
+        let known = setting(key)?;
         return Some((
-            s.section,
-            s.choices.iter().map(|c| (*c).to_owned()).collect(),
+            known.section,
+            known
+                .choices
+                .iter()
+                .map(|choice| (*choice).to_owned())
+                .collect(),
         ));
     }
     docs.into_iter()
-        .find(|d| current_key(&d.key) == key)
-        .map(|d| (d.section, d.choices))
+        .find(|doc| current_key(&doc.key) == key)
+        .map(|doc| (doc.section, doc.choices))
 }
 
 /// Why a change is refused.
@@ -836,7 +867,7 @@ pub(crate) enum Refused {
 pub(crate) fn change(text: &str, key: &str, value: &str, live: bool) -> Result<String, Refused> {
     let (section, choices) = offered(text, key, live).ok_or(Refused::UnknownKey)?;
     let value = value.trim();
-    let offered = value == DEFAULT || choices.iter().any(|c| c == value);
+    let offered = value == DEFAULT || choices.iter().any(|choice| choice == value);
     if !offered && current(text, key) != value {
         return Err(Refused::UnknownValue);
     }
@@ -846,6 +877,7 @@ pub(crate) fn change(text: &str, key: &str, value: &str, live: bool) -> Result<S
 /// How often a rename the running game's read of the file is in the way of is tried, and the
 /// wait between tries.
 const RENAME_TRIES: u32 = 3;
+/// The wait between two tries of the rename.
 const RENAME_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// Writes `text` to `path` through a file beside it, so a failed write leaves the old file. The
@@ -875,8 +907,17 @@ pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
 /// Whether an error is another program having the file open (Windows' sharing violation, or
 /// access denied while it is opened without sharing deletes).
 fn in_use(error: &std::io::Error) -> bool {
-    matches!(error.raw_os_error(), Some(5 | 32 | 33))
-        || error.kind() == std::io::ErrorKind::PermissionDenied
+    // Windows' system error codes (the "System Error Codes" page of the Windows docs).
+    /// `ERROR_ACCESS_DENIED`.
+    const ACCESS_DENIED: i32 = 5;
+    /// `ERROR_SHARING_VIOLATION`.
+    const SHARING_VIOLATION: i32 = 32;
+    /// `ERROR_LOCK_VIOLATION`.
+    const LOCK_VIOLATION: i32 = 33;
+    matches!(
+        error.raw_os_error(),
+        Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION)
+    ) || error.kind() == std::io::ErrorKind::PermissionDenied
 }
 
 #[cfg(test)]
@@ -1002,37 +1043,47 @@ keep_graphics_pipelines = default\r\n";
     fn the_view_lists_every_option_and_a_hand_edited_value() {
         let missing = view(None, false, false);
         assert!(!missing.exists);
-        assert!(missing.options.iter().all(|o| o.value == DEFAULT));
-        let v = view(
+        assert!(missing.options.iter().all(|option| option.value == DEFAULT));
+        let shown = view(
             Some("[picture]\nresolution = 1440p\nupscaler = DLSS\n"),
             true,
             false,
         );
-        assert!(v.exists && v.running);
-        assert_eq!(v.options.len(), SETTINGS.len());
-        let resolution = v.options.iter().find(|o| o.key == "resolution").unwrap();
+        assert!(shown.exists && shown.running);
+        assert_eq!(shown.options.len(), SETTINGS.len());
+        let resolution = shown
+            .options
+            .iter()
+            .find(|option| option.key == "resolution")
+            .unwrap();
         assert_eq!(resolution.value, "1440p");
         assert_eq!(resolution.choices.last().map(String::as_str), Some("1440p"));
         // Another case of an offered value is no new choice.
-        let upscaler = v.options.iter().find(|o| o.key == "upscaler").unwrap();
+        let upscaler = shown
+            .options
+            .iter()
+            .find(|option| option.key == "upscaler")
+            .unwrap();
         assert_eq!(upscaler.choices.len(), 4);
     }
 
     #[test]
     fn every_option_is_larps_once_and_renamed_keys_lead_to_one() {
-        for (i, s) in SETTINGS.iter().enumerate() {
+        for (i, known) in SETTINGS.iter().enumerate() {
             assert!(
-                SETTINGS[i + 1..].iter().all(|other| other.key != s.key),
+                SETTINGS[i + 1..].iter().all(|other| other.key != known.key),
                 "{} twice",
-                s.key
+                known.key
             );
-            assert!(!s.choices.is_empty() && !s.choices.contains(&DEFAULT));
+            assert!(!known.choices.is_empty() && !known.choices.contains(&DEFAULT));
         }
         for (old, new) in RENAMED_KEYS {
             assert!(setting(new).is_some(), "{new} is no option");
             assert!(setting(old).is_none(), "{old} is still an option");
         }
-        assert!(SETTINGS.iter().any(|s| s.section == Section::Untested));
+        assert!(SETTINGS
+            .iter()
+            .any(|known| known.section == Section::Untested));
     }
 
     #[test]
@@ -1090,7 +1141,7 @@ manual_mip_bias = default\r\n";
     #[test]
     fn a_vodka_file_offers_the_options_and_values_it_documents() {
         let docs = documented(VODKA_TEXT);
-        let keys: Vec<&str> = docs.iter().map(|d| d.key.as_str()).collect();
+        let keys: Vec<&str> = docs.iter().map(|doc| doc.key.as_str()).collect();
         assert_eq!(
             keys,
             [
@@ -1112,9 +1163,13 @@ manual_mip_bias = default\r\n";
         assert_eq!(docs[4].choices.len(), 31, "0 to 30");
         assert_eq!(docs[6].choices, ["-2", "-1", "-0.5", "0", "0.5", "1"]);
 
-        let v = view(Some(VODKA_TEXT), false, false);
-        assert!(v.exists && v.documented);
-        let keys: Vec<&str> = v.options.iter().map(|o| o.key.as_str()).collect();
+        let shown = view(Some(VODKA_TEXT), false, false);
+        assert!(shown.exists && shown.documented);
+        let keys: Vec<&str> = shown
+            .options
+            .iter()
+            .map(|option| option.key.as_str())
+            .collect();
         // The frame rate is the launcher's; old keys show under their current names.
         assert_eq!(
             keys,
@@ -1127,18 +1182,19 @@ manual_mip_bias = default\r\n";
                 "texture_level_bias"
             ]
         );
-        let fg = v
+        let frame_generation = shown
             .options
             .iter()
-            .find(|o| o.key == "frame_generation")
+            .find(|option| option.key == "frame_generation")
             .unwrap();
-        assert_eq!(fg.value, "2x");
-        assert_eq!(fg.choices, ["off", "2x", "3x", "4x"]);
-        assert_eq!(fg.section, Section::Picture);
+        assert_eq!(frame_generation.value, "2x");
+        assert_eq!(frame_generation.choices, ["off", "2x", "3x", "4x"]);
+        assert_eq!(frame_generation.section, Section::Picture);
         assert_eq!(
-            v.options
+            shown
+                .options
                 .iter()
-                .find(|o| o.key == "texture_level_bias")
+                .find(|option| option.key == "texture_level_bias")
                 .unwrap()
                 .section,
             Section::Untested
@@ -1182,13 +1238,25 @@ manual_mip_bias = default\r\n";
 
     #[test]
     fn a_live_package_offers_the_frame_rate_and_says_when_each_change_lands() {
-        let v = view(Some(VODKA_TEXT), true, true);
-        assert!(v.live && v.running && !v.status);
-        let keys: Vec<&str> = v.options.iter().map(|o| o.key.as_str()).collect();
+        let shown = view(Some(VODKA_TEXT), true, true);
+        assert!(shown.live && shown.running && !shown.status);
+        let keys: Vec<&str> = shown
+            .options
+            .iter()
+            .map(|option| option.key.as_str())
+            .collect();
         assert!(keys.contains(&"frame_rate"), "{keys:?}");
-        let fr = v.options.iter().find(|o| o.key == "frame_rate").unwrap();
-        assert_eq!(fr.when, Some(When::Now));
-        let up = v.options.iter().find(|o| o.key == "upscaler").unwrap();
+        let frame_rate = shown
+            .options
+            .iter()
+            .find(|option| option.key == "frame_rate")
+            .unwrap();
+        assert_eq!(frame_rate.when, Some(When::Now));
+        let up = shown
+            .options
+            .iter()
+            .find(|option| option.key == "upscaler")
+            .unwrap();
         assert_eq!(up.when, Some(When::Reset));
         // Only a live package lets the frame rate be written.
         let changed = change(VODKA_TEXT, "frame_rate", "30", true).unwrap();
@@ -1233,22 +1301,30 @@ manual_mip_bias = default\r\n";
         )
         .unwrap();
         assert_eq!(status.pid, Some(1234));
-        let v = view(Some(VODKA_TEXT), true, true).with_status(&status);
-        assert!(v.status);
-        let up = v.options.iter().find(|o| o.key == "upscaler").unwrap();
+        let shown = view(Some(VODKA_TEXT), true, true).with_status(&status);
+        assert!(shown.status);
+        let up = shown
+            .options
+            .iter()
+            .find(|option| option.key == "upscaler")
+            .unwrap();
         assert_eq!(up.running.as_deref(), Some("dlss"));
         assert_eq!(up.status.as_deref(), Some("DLSS 310.x"));
         assert_eq!(up.title.as_deref(), Some("0"));
         // An old key in the status counts for the option's current one.
-        let lod = v
+        let lod = shown
             .options
             .iter()
-            .find(|o| o.key == "object_detail_distance")
+            .find(|option| option.key == "object_detail_distance")
             .unwrap();
         assert_eq!(lod.when, Some(When::Start));
         assert_eq!(lod.reason.as_deref(), Some("read once"));
         // A word the launcher does not know keeps the file's own.
-        let gamma = v.options.iter().find(|o| o.key == "gamma").unwrap();
+        let gamma = shown
+            .options
+            .iter()
+            .find(|option| option.key == "gamma")
+            .unwrap();
         assert_eq!(gamma.when, Some(When::Now));
         assert_eq!(gamma.running.as_deref(), Some("15"));
         assert_eq!(parse_status("[1]"), None);
@@ -1262,15 +1338,27 @@ manual_mip_bias = default\r\n";
         .unwrap();
         assert_eq!(built.live, Some(true));
         assert_eq!(built.options["gamma"].wanted.as_deref(), Some("20"));
-        let v = view(Some(VODKA_TEXT), true, true).with_status(&built);
-        let when = |key: &str| v.options.iter().find(|o| o.key == key).unwrap().when;
+        let shown = view(Some(VODKA_TEXT), true, true).with_status(&built);
+        let when = |key: &str| {
+            shown
+                .options
+                .iter()
+                .find(|option| option.key == key)
+                .unwrap()
+                .when
+        };
         assert_eq!(when("gamma"), Some(When::Start));
         assert_eq!(when("upscaler"), Some(When::Reset));
         let unreached =
             parse_status(r#"{"live":false,"options":{"upscaler":{"when":"reset"}}}"#).unwrap();
-        let v = view(Some(VODKA_TEXT), true, true).with_status(&unreached);
+        let shown = view(Some(VODKA_TEXT), true, true).with_status(&unreached);
         assert_eq!(
-            v.options.iter().find(|o| o.key == "upscaler").unwrap().when,
+            shown
+                .options
+                .iter()
+                .find(|option| option.key == "upscaler")
+                .unwrap()
+                .when,
             Some(When::Start)
         );
         let folder = Path::new("p").join("preferences").join("7952987A");

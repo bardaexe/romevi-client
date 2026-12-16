@@ -37,6 +37,8 @@ pub struct Control {
     pub default_key: u16,
 }
 
+/// The controls, each with the layer's key as a Windows virtual-key code (the "Virtual-Key
+/// Codes" page of the Windows docs).
 pub const CONTROLS: &[Control] = &[
     Control {
         id: "menu",
@@ -161,7 +163,7 @@ pub const CONTROLS: &[Control] = &[
 ];
 
 pub fn control(id: &str) -> Option<&'static Control> {
-    CONTROLS.iter().find(|c| c.id == id)
+    CONTROLS.iter().find(|control| control.id == id)
 }
 
 /// The key the player uses for a control: their own, else the layer's.
@@ -174,15 +176,17 @@ pub fn key_of(bindings: &BTreeMap<String, u16>, control: &Control) -> u16 {
 
 /// Whether `key` may be given to control `id`: a real key, and not one another control uses.
 pub fn check_key(bindings: &BTreeMap<String, u16>, id: &str, key: u16) -> Result<(), String> {
+    /// The virtual-key code Windows gives no key.
+    const NOT_A_KEY: u16 = 0xFF;
     // 0 and 0xFF are not keys; the rest stay with Windows or are modifiers the game needs.
     const RESERVED: &[u16] = &[
         0x03, 0x10, 0x11, 0x12, 0x14, 0x2C, 0x5B, 0x5C, 0x5D, 0x90, 0x91, 0xA0, 0xA1, 0xA2, 0xA3,
         0xA4, 0xA5,
     ];
-    if key == 0 || key == 0xFF || RESERVED.contains(&key) {
+    if key == 0 || key == NOT_A_KEY || RESERVED.contains(&key) {
         return Err("That key cannot be used for a controller control.".into());
     }
-    for other in CONTROLS.iter().filter(|c| c.id != id) {
+    for other in CONTROLS.iter().filter(|control| control.id != id) {
         if key_of(bindings, other) == key {
             return Err(format!("{} already uses that key.", other.label));
         }
@@ -204,14 +208,20 @@ pub enum Step {
 
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn translate(bindings: &BTreeMap<String, u16>, pressed: u16) -> Step {
-    if let Some(control) = CONTROLS.iter().find(|c| key_of(bindings, c) == pressed) {
+    if let Some(control) = CONTROLS
+        .iter()
+        .find(|candidate| key_of(bindings, candidate) == pressed)
+    {
         return if control.default_key == pressed {
             Step::Pass
         } else {
             Step::Send(control.default_key)
         };
     }
-    if CONTROLS.iter().any(|c| c.default_key == pressed) {
+    if CONTROLS
+        .iter()
+        .any(|control| control.default_key == pressed)
+    {
         Step::Swallow
     } else {
         Step::Pass
@@ -238,6 +248,18 @@ mod hook {
         WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
+    /// UTF-16 units read of the program path of the window in front.
+    const PATH_BUFFER_CHARS: usize = 1024;
+    // Windows' virtual-key codes (the "Virtual-Key Codes" page of the Windows docs).
+    /// PAGE UP (`VK_PRIOR`), the first of the paging and arrow keys.
+    const VK_PRIOR: u16 = 0x21;
+    /// DOWN ARROW (`VK_DOWN`), the last of them.
+    const VK_DOWN: u16 = 0x28;
+    /// INS (`VK_INSERT`).
+    const VK_INSERT: u16 = 0x2D;
+    /// DEL (`VK_DELETE`).
+    const VK_DELETE: u16 = 0x2E;
+
     /// The game's program name: every VIctory build starts `victory.exe`.
     const GAME_EXE: &str = "victory.exe";
 
@@ -254,7 +276,9 @@ mod hook {
     static STATE: Mutex<Option<State>> = Mutex::new(None);
 
     fn lock() -> std::sync::MutexGuard<'static, Option<State>> {
-        STATE.lock().unwrap_or_else(|e| e.into_inner())
+        STATE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn configure(on: bool, bindings: BTreeMap<String, u16>) {
@@ -362,7 +386,9 @@ mod hook {
         let Some(path) = game_in_front() else {
             return false;
         };
-        let mut guard = OWN_KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = OWN_KEYBOARD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let known = guard.get_or_insert_with(HashMap::new);
         match known.get(&path) {
             Some(Some(own)) => !own,
@@ -372,7 +398,9 @@ mod hook {
                 std::thread::spawn(move || {
                     let own =
                         std::fs::read(&path).is_ok_and(|bytes| super::has_own_keyboard(&bytes));
-                    let mut guard = OWN_KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut guard = OWN_KEYBOARD
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     guard
                         .get_or_insert_with(HashMap::new)
                         .insert(path, Some(own));
@@ -394,7 +422,7 @@ mod hook {
         if process.is_null() {
             return None;
         }
-        let mut buffer = [0u16; 1024];
+        let mut buffer = [0u16; PATH_BUFFER_CHARS];
         let mut length = buffer.len() as u32;
         let named = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) != 0;
         CloseHandle(process);
@@ -410,7 +438,7 @@ mod hook {
 
     unsafe fn send(key: u16, down: bool) {
         // Arrows, paging, insert and delete are extended keys.
-        let extended = matches!(key, 0x21..=0x28 | 0x2D | 0x2E);
+        let extended = matches!(key, VK_PRIOR..=VK_DOWN | VK_INSERT | VK_DELETE);
         let mut flags = 0;
         if !down {
             flags |= KEYEVENTF_KEYUP;
@@ -496,9 +524,13 @@ mod tests {
 
     #[test]
     fn every_control_has_a_distinct_default_key() {
-        for (i, a) in CONTROLS.iter().enumerate() {
-            for b in &CONTROLS[i + 1..] {
-                assert_ne!(a.default_key, b.default_key, "{} and {}", a.id, b.id);
+        for (i, first) in CONTROLS.iter().enumerate() {
+            for second in &CONTROLS[i + 1..] {
+                assert_ne!(
+                    first.default_key, second.default_key,
+                    "{} and {}",
+                    first.id, second.id
+                );
             }
         }
     }

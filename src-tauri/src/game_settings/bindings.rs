@@ -114,6 +114,19 @@ pub(crate) const AIM_STEPS: &[f64] = &[
 /// The stick sensitivity's steps.
 pub(crate) const STICK_STEPS: &[f64] = &[0.045, 0.075, 0.100, 0.135, 0.175, 0.220, 0.280, 0.350];
 
+/// Decimals the aim sensitivity is written with.
+const AIM_DECIMALS: usize = 4;
+/// The aim sensitivity without a line in the file.
+const AIM_DEFAULT: f64 = 0.0015;
+/// Decimals the stick sensitivity is written with.
+const STICK_DECIMALS: usize = 3;
+/// The stick sensitivity without a line in the file: the runtime turns slowly.
+const STICK_DEFAULT: f64 = 0.045;
+/// How far outside its steps' range a number may be and still count as in it (rounding).
+const STEP_TOLERANCE: f64 = 1e-9;
+/// Bytes a rewritten file may grow by before its text is moved to a larger buffer.
+const REWRITE_SLACK_BYTES: usize = 32;
+
 /// What an option takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum OptionKind {
@@ -145,10 +158,14 @@ pub(crate) const OPTIONS: &[BindingOption] = &[
     opt(
         "AimSensitivity",
         &["MouseSensitivity"],
-        OptionKind::Steps(AIM_STEPS, 4, 0.0015),
+        OptionKind::Steps(AIM_STEPS, AIM_DECIMALS, AIM_DEFAULT),
     ),
     // Without a line the runtime turns slowly (0.045); its own file has 0.135.
-    opt("Sensitivity", &[], OptionKind::Steps(STICK_STEPS, 3, 0.045)),
+    opt(
+        "Sensitivity",
+        &[],
+        OptionKind::Steps(STICK_STEPS, STICK_DECIMALS, STICK_DEFAULT),
+    ),
     opt("InvertY", &[], OptionKind::Switch(false)),
     opt("MenuMouse", &[], OptionKind::Switch(true)),
     opt("NativeAim", &[], OptionKind::Switch(true)),
@@ -438,9 +455,9 @@ pub(crate) fn keys(text: &str, control: &Control) -> Option<Vec<String>> {
         }
     }
     let mut seen = Vec::new();
-    keys.retain(|k| {
-        let new = !seen.contains(k);
-        seen.push(k.clone());
+    keys.retain(|key| {
+        let new = !seen.contains(key);
+        seen.push(key.clone());
         new
     });
     Some(keys)
@@ -448,12 +465,12 @@ pub(crate) fn keys(text: &str, control: &Control) -> Option<Vec<String>> {
 
 /// An option's value as the window shows it: the word, `on` / `off`, or the number; the
 /// option's default when the file has none, or one the runtime would not read.
-pub(crate) fn option_value(text: &str, o: &BindingOption) -> String {
-    let last = values(text, o.key, o.aliases).last().copied();
-    match o.kind {
+pub(crate) fn option_value(text: &str, option: &BindingOption) -> String {
+    let last = values(text, option.key, option.aliases).last().copied();
+    match option.kind {
         OptionKind::Word(words) => last
-            .map(|v| v.to_ascii_lowercase())
-            .and_then(|v| word(o.key, &v).filter(|w| words.contains(w)))
+            .map(|value| value.to_ascii_lowercase())
+            .and_then(|value| word(option.key, &value).filter(|known| words.contains(known)))
             .unwrap_or(words[0])
             .to_owned(),
         OptionKind::Switch(default) => {
@@ -461,11 +478,11 @@ pub(crate) fn option_value(text: &str, o: &BindingOption) -> String {
             if on { "on" } else { "off" }.to_owned()
         }
         OptionKind::Steps(_, places, default) => {
-            let n = last
-                .and_then(|v| v.parse::<f64>().ok())
-                .filter(|n| n.is_finite() && *n > 0.0)
+            let number = last
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|number| number.is_finite() && *number > 0.0)
                 .unwrap_or(default);
-            format!("{n:.places$}")
+            format!("{number:.places$}")
         }
     }
 }
@@ -503,7 +520,7 @@ fn word(key: &str, value: &str) -> Option<&'static str> {
 /// when it has none. Every other line stays byte for byte.
 fn upsert(text: &str, key: &str, aliases: &[&str], value: &str) -> String {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut out = String::with_capacity(text.len() + 32);
+    let mut out = String::with_capacity(text.len() + REWRITE_SLACK_BYTES);
     let mut done = false;
     for line in text.split_inclusive('\n') {
         let Some((name, _)) = entry(line).filter(|(name, _)| names(name, key, aliases)) else {
@@ -545,27 +562,31 @@ pub(crate) enum Refused {
 
 /// The control a name stands for.
 pub(crate) fn control(name: &str) -> Option<&'static Control> {
-    CONTROLS.iter().find(|c| names(name, c.key, c.aliases))
+    CONTROLS
+        .iter()
+        .find(|control| names(name, control.key, control.aliases))
 }
 
 /// The option a name stands for.
 pub(crate) fn option(name: &str) -> Option<&'static BindingOption> {
-    OPTIONS.iter().find(|o| names(name, o.key, o.aliases))
+    OPTIONS
+        .iter()
+        .find(|option| names(name, option.key, option.aliases))
 }
 
 /// `text` with a control's keys set (none: `none`). Every key must be one the runtime reads;
 /// a one-key control takes one.
 pub(crate) fn set_keys(text: &str, name: &str, keys: &[String]) -> Result<String, Refused> {
-    let c = control(name).ok_or(Refused::UnknownName)?;
+    let found = control(name).ok_or(Refused::UnknownName)?;
     let mut names: Vec<String> = Vec::new();
     for key in keys {
-        let vk = key_code(key).ok_or(Refused::UnknownValue)?;
-        let name = key_name(vk);
+        let virtual_key = key_code(key).ok_or(Refused::UnknownValue)?;
+        let name = key_name(virtual_key);
         if !names.contains(&name) {
             names.push(name);
         }
     }
-    if c.single && names.len() > 1 {
+    if found.single && names.len() > 1 {
         return Err(Refused::UnknownValue);
     }
     let value = if names.is_empty() {
@@ -573,17 +594,17 @@ pub(crate) fn set_keys(text: &str, name: &str, keys: &[String]) -> Result<String
     } else {
         names.join(", ")
     };
-    Ok(upsert(text, c.key, c.aliases, &value))
+    Ok(upsert(text, found.key, found.aliases, &value))
 }
 
 /// `text` with an option set: a word it offers, `on` / `off` for a switch, or a number within
 /// its steps' range for a sensitivity (written as the runtime writes it).
 pub(crate) fn set_option(text: &str, name: &str, value: &str) -> Result<String, Refused> {
-    let o = option(name).ok_or(Refused::UnknownName)?;
+    let found = option(name).ok_or(Refused::UnknownName)?;
     let value = value.trim().to_ascii_lowercase();
-    let written = match o.kind {
-        OptionKind::Word(words) => word(o.key, &value)
-            .filter(|w| words.contains(w))
+    let written = match found.kind {
+        OptionKind::Word(words) => word(found.key, &value)
+            .filter(|known| words.contains(known))
             .ok_or(Refused::UnknownValue)?
             .to_owned(),
         OptionKind::Switch(_) => if flag(&value).ok_or(Refused::UnknownValue)? {
@@ -593,15 +614,18 @@ pub(crate) fn set_option(text: &str, name: &str, value: &str) -> Result<String, 
         }
         .to_owned(),
         OptionKind::Steps(steps, places, _) => {
-            let n = value.parse::<f64>().map_err(|_| Refused::UnknownValue)?;
+            let number = value.parse::<f64>().map_err(|_| Refused::UnknownValue)?;
             let (low, high) = (steps[0], steps[steps.len() - 1]);
-            if !n.is_finite() || n < low - 1e-9 || n > high + 1e-9 {
+            if !number.is_finite()
+                || number < low - STEP_TOLERANCE
+                || number > high + STEP_TOLERANCE
+            {
                 return Err(Refused::UnknownValue);
             }
-            format!("{n:.places$}")
+            format!("{number:.places$}")
         }
     };
-    Ok(upsert(text, o.key, o.aliases, &written))
+    Ok(upsert(text, found.key, found.aliases, &written))
 }
 
 /// One control as the window shows it.
@@ -647,27 +671,32 @@ pub(crate) fn view(text: Option<&str>, running: bool, live: bool) -> View {
         live,
         options: OPTIONS
             .iter()
-            .map(|o| OptionView {
-                key: o.key,
-                choices: match o.kind {
+            .map(|option| OptionView {
+                key: option.key,
+                choices: match option.kind {
                     OptionKind::Word(words) => words.to_vec(),
                     _ => Vec::new(),
                 },
-                steps: match o.kind {
+                steps: match option.kind {
                     OptionKind::Steps(steps, ..) => steps.to_vec(),
                     _ => Vec::new(),
                 },
-                value: option_value(shown, o),
+                value: option_value(shown, option),
             })
             .collect(),
         controls: CONTROLS
             .iter()
-            .map(|c| ControlView {
-                key: c.key,
-                keys: keys(shown, c)
-                    .unwrap_or_else(|| c.default.iter().map(|k| (*k).to_owned()).collect()),
-                default: c.default.to_vec(),
-                single: c.single,
+            .map(|control| ControlView {
+                key: control.key,
+                keys: keys(shown, control).unwrap_or_else(|| {
+                    control
+                        .default
+                        .iter()
+                        .map(|key| (*key).to_owned())
+                        .collect()
+                }),
+                default: control.default.to_vec(),
+                single: control.single,
             })
             .collect(),
     }
@@ -757,31 +786,32 @@ mod tests {
 
     #[test]
     fn every_control_and_the_default_file_parse_as_the_runtime_reads_them() {
-        for c in CONTROLS {
+        for control in CONTROLS {
             assert_eq!(
-                keys(DEFAULT_TEXT, c).unwrap(),
-                c.default
+                keys(DEFAULT_TEXT, control).unwrap(),
+                control
+                    .default
                     .iter()
-                    .map(|k| (*k).to_owned())
+                    .map(|key| (*key).to_owned())
                     .collect::<Vec<_>>(),
                 "{}",
-                c.key
+                control.key
             );
-            for k in c.default {
-                let vk = key_code(k).unwrap_or_else(|| panic!("{k}"));
-                assert_eq!(key_name(vk), *k);
+            for key in control.default {
+                let virtual_key = key_code(key).unwrap_or_else(|| panic!("{key}"));
+                assert_eq!(key_name(virtual_key), *key);
             }
         }
-        for o in OPTIONS {
-            let found = values(DEFAULT_TEXT, o.key, o.aliases);
-            assert_eq!(found.len(), 1, "{}", o.key);
+        for option in OPTIONS {
+            let found = values(DEFAULT_TEXT, option.key, option.aliases);
+            assert_eq!(found.len(), 1, "{}", option.key);
         }
-        let v = view(None, false, false);
-        assert!(!v.exists);
-        let aim = v
+        let shown = view(None, false, false);
+        assert!(!shown.exists);
+        let aim = shown
             .options
             .iter()
-            .find(|o| o.key == "AimSensitivity")
+            .find(|option| option.key == "AimSensitivity")
             .unwrap();
         assert_eq!(aim.value, "0.0015");
         assert_eq!(aim.steps.len(), 13);
@@ -837,8 +867,8 @@ mod tests {
             "WheelUp",
             "WheelDown",
         ] {
-            let vk = key_code(name).unwrap_or_else(|| panic!("{name}"));
-            assert_eq!(key_name(vk), name);
+            let virtual_key = key_code(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(key_name(virtual_key), name);
         }
     }
 }
