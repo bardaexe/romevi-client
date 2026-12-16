@@ -20,10 +20,10 @@ const TEST_NAME: &str = "app::bulk_tests::updates_uninstalls_and_installs_run_on
 
 fn finish(app: &mut App) {
     let end = Instant::now() + std::time::Duration::from_secs(120);
-    while app.bulk.as_ref().unwrap().running() {
+    while app.jobs.bulk.as_ref().unwrap().running() {
         assert!(Instant::now() < end, "the queue did not finish");
         // Never two at a time.
-        assert!(app.builds.running() <= 1);
+        assert!(app.jobs.builds.running() <= 1);
         app.advance_bulk();
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
@@ -58,10 +58,11 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
         },
     );
     // The library lists only what its list holds (the channels): the test projects go there.
-    *app.projects.lock().unwrap() = Some(Ok(projects.to_vec()));
+    *app.library.projects.lock().unwrap() = Some(Ok(projects.to_vec()));
     for project in &projects {
         let state = repo_state(project);
-        app.repos
+        app.library
+            .repos
             .lock()
             .unwrap()
             .insert(project.repo.clone(), state);
@@ -73,10 +74,10 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
     app.start_bulk(BulkKind::Update, repos.clone()).unwrap();
     // Pressed again while it runs: the same projects join the queue once (#334); a warm-up waits.
     app.start_bulk(BulkKind::Update, repos.clone()).unwrap();
-    assert_eq!(app.bulk.as_ref().unwrap().total, 4);
+    assert_eq!(app.jobs.bulk.as_ref().unwrap().total, 4);
     assert!(app.start_bulk(BulkKind::Warm, repos.clone()).is_err());
     finish(&mut app);
-    let bulk = app.bulk.as_ref().unwrap();
+    let bulk = app.jobs.bulk.as_ref().unwrap();
     assert_eq!((bulk.total, bulk.done), (4, 2));
     let failed: Vec<(&str, bool)> = bulk
         .failed
@@ -99,7 +100,7 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
     )
     .unwrap();
     finish(&mut app);
-    assert_eq!(app.bulk.as_ref().unwrap().done, 2);
+    assert_eq!(app.jobs.bulk.as_ref().unwrap().done, 2);
     assert_eq!(
         repos
             .iter()
@@ -115,7 +116,7 @@ fn updates_uninstalls_and_installs_run_one_after_another() {
     )
     .unwrap();
     finish(&mut app);
-    let bulk = app.bulk.as_ref().unwrap();
+    let bulk = app.jobs.bulk.as_ref().unwrap();
     assert_eq!((bulk.done, bulk.failed.len()), (2, 1));
     assert_eq!(bulk.failed[0].repo, repos[1]);
     assert!(repos.iter().all(|r| project_installed(r)));

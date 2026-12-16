@@ -14,7 +14,6 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::i18n::{localize, localize_opt};
 use crate::core::text::project_key;
-use crate::fix::fixers::graphics::merge_switches;
 use crate::play::own::OwnLauncher;
 use crate::play::plan::project_exe;
 use crate::play::reshade::reshade_dir;
@@ -37,8 +36,6 @@ use crate::updater::State as UpdaterState;
 use serde::Serialize;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::time::Instant;
 
 #[derive(Serialize)]
@@ -332,7 +329,7 @@ impl crate::app::state::App {
         }
         let dir = reshade_dir(p)?;
         let state = crate::reshade::state(&dir, &reshade_store(&p.repo));
-        let work = crate::reshade::lock(&self.reshade).clone();
+        let work = crate::reshade::lock(&self.services.reshade).clone();
         let busy = work
             .busy
             .as_ref()
@@ -725,14 +722,14 @@ fn local_time(seconds: u64) -> Option<String> {
 
 impl App {
     fn developer_view(&self) -> DeveloperView {
-        let on = self.saved.developer();
+        let on = self.settings.saved.developer();
         let workspace = workspace();
         DeveloperView {
             on,
             allowed: crate::romevi::channels::developer_role(),
-            keep_log_history: self.saved.keep_log_history,
-            verbose_builds: self.saved.verbose_builds,
-            diagnostics_builds: self.saved.diagnostics_builds,
+            keep_log_history: self.settings.saved.keep_log_history,
+            verbose_builds: self.settings.saved.verbose_builds,
+            diagnostics_builds: self.settings.saved.diagnostics_builds,
             logs_dir: workspace.join("logs").display().to_string(),
             kit_dir: on
                 .then(|| crate::dev::kit::ensure(&workspace))
@@ -743,8 +740,8 @@ impl App {
             } else {
                 Vec::new()
             },
-            harness_on: self.saved.harness_on,
-            harness_last: (on && self.saved.harness_on)
+            harness_on: self.settings.saved.harness_on,
+            harness_last: (on && self.settings.saved.harness_on)
                 .then(|| {
                     crate::dev::harness::results(&workspace, None, 1)
                         .into_iter()
@@ -754,12 +751,12 @@ impl App {
                 .map(|(file, verdict)| crate::dev::harness::Summary::of(file, &verdict)),
             agent_runner: on.then(|| {
                 crate::dev::agent_runner::view(
-                    self.saved.agent_runner_on,
-                    self.saved.agent_runner_agent.as_deref(),
+                    self.settings.saved.agent_runner_on,
+                    self.settings.saved.agent_runner_agent.as_deref(),
                     crate::dev::agent_runner::auto_approves(
-                        self.saved.agent_runner_auto_approve,
+                        self.settings.saved.agent_runner_auto_approve,
                         on,
-                        self.saved.agent_access,
+                        self.settings.saved.agent_access,
                     ),
                 )
             }),
@@ -769,11 +766,11 @@ impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
-        let projects = self.projects.lock().unwrap().clone();
+        let projects = self.library.projects.lock().unwrap().clone();
         if let Some(Ok(list)) = &projects {
-            if !self.kept_synced {
+            if !self.library.kept_synced {
                 self.sync_kept(list);
-                self.kept_synced = true;
+                self.library.kept_synced = true;
             }
         }
         let (status, error, mut listed) = match projects {
@@ -792,23 +789,24 @@ impl App {
         // Vice Mods VI reads the installed builds from the launcher's list (vicemods.json).
         self.sync_vicemods_list_now_and_then();
         let custom: Vec<ProjectView> = self
+            .settings
             .saved
             .custom
             .clone()
             .iter()
             .map(|p| self.project_view(p))
             .collect();
-        let job = JobView::from(&*self.job.lock().unwrap());
-        if self.autoplay == crate::app::autoplay::Autoplay::Armed && status != "loading" {
+        let job = JobView::from(&*self.jobs.job.lock().unwrap());
+        if self.jobs.autoplay == crate::app::autoplay::Autoplay::Armed && status != "loading" {
             self.settle_autoplay(&custom, &items, self.job_running().0);
         }
-        let searching = matches!(&*self.finding.lock().unwrap(), Some(None));
+        let searching = matches!(&*self.gamefiles.finding.lock().unwrap(), Some(None));
         Snapshot {
             version: env!("CARGO_PKG_VERSION"),
             locale: crate::core::i18n::current_tag(),
             locale_rtl: crate::core::i18n::current().is_some_and(|pack| pack.rtl),
             languages: crate::core::i18n::pack::list(),
-            notice_accepted: self.saved.notice_accepted >= NOTICE_VERSION,
+            notice_accepted: self.settings.saved.notice_accepted >= NOTICE_VERSION,
             brand: BrandView {
                 name: brand::NAME,
                 team: localize(brand::TEAM),
@@ -826,91 +824,99 @@ impl App {
                 items,
             },
             custom,
-            selected: self.saved.selected.clone(),
+            selected: self.settings.saved.selected.clone(),
             settings: SettingsView {
-                proxy_url: self.saved.proxy_url.clone(),
-                game_dir: self.saved.game_dir.clone(),
+                proxy_url: self.settings.saved.proxy_url.clone(),
+                game_dir: self.settings.saved.game_dir.clone(),
                 nvidia: self.nvidia_view(),
-                fsr_dll: self.saved.fsr_dll.clone(),
+                fsr_dll: self.settings.saved.fsr_dll.clone(),
                 fsr_ok: self
+                    .settings
                     .saved
                     .fsr_dll
                     .as_ref()
                     .is_none_or(|path| std::path::Path::new(path).is_file()),
                 mac_runner: self.mac_runner_view(),
                 workspace: workspace().display().to_string(),
-                install_dir_custom: !self.saved.install_dir.is_empty(),
+                install_dir_custom: !self.settings.saved.install_dir.is_empty(),
                 cache_dir: cache_root().display().to_string(),
-                cache_dir_custom: !self.saved.cache_dir.is_empty(),
+                cache_dir_custom: !self.settings.saved.cache_dir.is_empty(),
                 saves_dir: shared_saves()
                     .unwrap_or_else(|| workspace().join("data"))
                     .display()
                     .to_string(),
-                saves_shared: !self.saved.saves_dir.is_empty(),
-                warm_before_play: self.saved.warm_before_play,
-                play_on_open: self.saved.play_on_open,
-                ingame_bar: self.saved.ingame_bar,
-                quit_hotkey: self.saved.quit_hotkey.to_string(),
-                pages_strict_handles: !self.saved.pages_strict_handles_off,
-                warm_pipelines: self.saved.warm_pipelines,
-                launch_args: self.saved.launch_args.clone(),
-                extra_env: self.saved.extra_env.clone(),
-                graphics: self.saved.default_graphics(),
-                gpu_filter: self.saved.gpu_filter.min(2),
-                show_nuked: self.saved.show_nuked,
-                list_sort: self.saved.list_sort.min(5),
-                include_exact_60_fps: self.saved.include_exact_60_fps,
-                share_sessions: self.saved.sharing_sessions(),
-                list_tier: self.saved.list_tier.min(2),
-                spec_ram_gb: self.saved.spec_ram_gb,
-                spec_vram_gb: self.saved.spec_vram_gb,
+                saves_shared: !self.settings.saved.saves_dir.is_empty(),
+                warm_before_play: self.settings.saved.warm_before_play,
+                play_on_open: self.settings.saved.play_on_open,
+                ingame_bar: self.settings.saved.ingame_bar,
+                quit_hotkey: self.settings.saved.quit_hotkey.to_string(),
+                pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
+                warm_pipelines: self.settings.saved.warm_pipelines,
+                launch_args: self.settings.saved.launch_args.clone(),
+                extra_env: self.settings.saved.extra_env.clone(),
+                graphics: self.settings.saved.default_graphics(),
+                gpu_filter: self.settings.saved.gpu_filter.min(2),
+                show_nuked: self.settings.saved.show_nuked,
+                list_sort: self.settings.saved.list_sort.min(5),
+                include_exact_60_fps: self.settings.saved.include_exact_60_fps,
+                share_sessions: self.settings.saved.sharing_sessions(),
+                list_tier: self.settings.saved.list_tier.min(2),
+                spec_ram_gb: self.settings.saved.spec_ram_gb,
+                spec_vram_gb: self.settings.saved.spec_vram_gb,
                 backgrounds_dir: crate::backgrounds::folder().display().to_string(),
-                skip_update_warning: self.saved.skip_update_warning,
-                save_protection: self.saved.save_protection,
-                agent_access: self.saved.agent_access,
+                skip_update_warning: self.settings.saved.skip_update_warning,
+                save_protection: self.settings.saved.save_protection,
+                agent_access: self.settings.saved.agent_access,
                 developer: self.developer_view(),
-                never_ask_share: self.saved.never_ask_share,
-                discord_presence: !self.saved.discord_off,
-                gameplay_telemetry: !self.saved.gameplay_telemetry_off,
-                controller_keys: controller_keys_view(&self.saved),
+                never_ask_share: self.settings.saved.never_ask_share,
+                discord_presence: !self.settings.saved.discord_off,
+                gameplay_telemetry: !self.settings.saved.gameplay_telemetry_off,
+                controller_keys: controller_keys_view(&self.settings.saved),
                 mods: mods_view(),
                 ps_pads: PsPadsView {
-                    on: self.saved.ps_pads_on,
+                    on: self.settings.saved.ps_pads_on,
                     available: crate::pad_bridge::available(),
                 },
-                acknowledged: self.saved.acknowledged.clone(),
-                trusted: self.saved.trusted.clone(),
-                language: self.saved.language.clone(),
+                acknowledged: self.settings.saved.acknowledged.clone(),
+                trusted: self.settings.saved.trusted.clone(),
+                language: self.settings.saved.language.clone(),
             },
-            offline: self.saved.offline_folders(),
+            offline: self.settings.saved.offline_folders(),
             files: FilesView {
-                chosen: !self.saved.game_dir.trim().is_empty(),
+                chosen: !self.settings.saved.game_dir.trim().is_empty(),
                 ok: self.files_ok(),
-                empty: self.empty,
-                unplugged: self.unplugged,
-                missing: self.files.iter().filter(|f| !f.1).map(|f| f.0).collect(),
+                empty: self.gamefiles.empty,
+                unplugged: self.gamefiles.unplugged,
+                missing: self
+                    .gamefiles
+                    .files
+                    .iter()
+                    .filter(|f| !f.1)
+                    .map(|f| f.0)
+                    .collect(),
                 searching,
-                find_error: localize_opt(self.find_error.as_deref()),
+                find_error: localize_opt(self.gamefiles.find_error.as_deref()),
             },
             tools: tools::current().map(|t| ToolsView {
                 ready: t.ready(),
                 missing: t.missing().into_iter().map(localize).collect(),
             }),
             job,
-            active_builds: self.builds.running(),
-            bulk: self.bulk.as_ref().map(BulkView::from),
+            active_builds: self.jobs.builds.running(),
+            bulk: self.jobs.bulk.as_ref().map(BulkView::from),
             updater: self.updater_view(),
             pending_move: self
+                .settings
                 .pending_move
                 .as_ref()
                 .map(|(a, b)| (a.display().to_string(), b.display().to_string())),
-            presets: self.saved.launch_presets.clone(),
+            presets: self.settings.saved.launch_presets.clone(),
             backgrounds: crate::backgrounds::pictures()
                 .iter()
                 .map(|p| p.display().to_string())
                 .collect(),
-            system: self.system.lock().unwrap().clone(),
-            autoplay: match &self.autoplay {
+            system: self.services.system.lock().unwrap().clone(),
+            autoplay: match &self.jobs.autoplay {
                 crate::app::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
                 _ => None,
             },
@@ -926,7 +932,7 @@ impl App {
     pub(crate) fn project_log_from(&self, repo: Option<&str>, from: usize) -> LogView {
         let job = match repo {
             Some(repo) => self.project_job(repo),
-            None => Some(&self.job),
+            None => Some(&self.jobs.job),
         };
         let Some(job) = job else {
             return LogView {
@@ -948,7 +954,7 @@ impl App {
     pub(crate) fn whole_log(&self, repo: Option<&str>) -> String {
         match repo {
             Some(repo) => self.project_job(repo),
-            None => Some(&self.job),
+            None => Some(&self.jobs.job),
         }
         .map(|job| job.lock().unwrap().state.log.join("\n"))
         .unwrap_or_default()
@@ -956,7 +962,7 @@ impl App {
 
     fn mac_runner_view(&self) -> MacRunnerView {
         if cfg!(target_os = "linux") {
-            let choice = self.saved.mac_runner.clone();
+            let choice = self.settings.saved.mac_runner.clone();
             let places = crate::runner::Places::here();
             return MacRunnerView {
                 problem: localize_opt(
@@ -980,7 +986,7 @@ impl App {
         if !cfg!(target_os = "macos") {
             return MacRunnerView::default();
         }
-        let choice = self.saved.mac_runner.clone();
+        let choice = self.settings.saved.mac_runner.clone();
         let streamline = std::path::Path::new(choice.streamline_dir.trim());
         MacRunnerView {
             problem: localize_opt(crate::runner::resolve(&choice).err().as_deref()),
@@ -996,7 +1002,7 @@ impl App {
     }
 
     fn nvidia_view(&self) -> NvidiaView {
-        let fetch = self.streamline.lock().unwrap().clone();
+        let fetch = self.services.streamline.lock().unwrap().clone();
         let dir = crate::streamline::default_dir();
         NvidiaView {
             busy: fetch.busy,
@@ -1012,8 +1018,14 @@ impl App {
     fn updater_view(&self) -> UpdaterView {
         // The release being installed, while it downloads, once it is ready and after a failure:
         // the window shows the update card only for a release it can name.
-        let found = || self.updater.release.as_ref().map(|r| r.tag_name.clone());
-        let (state, tag, error) = match &self.updater.state {
+        let found = || {
+            self.services
+                .updater
+                .release
+                .as_ref()
+                .map(|r| r.tag_name.clone())
+        };
+        let (state, tag, error) = match &self.services.updater.state {
             UpdaterState::Idle => ("idle", None, None),
             UpdaterState::Checking => ("checking", None, None),
             UpdaterState::Current => ("current", None, None),
@@ -1030,16 +1042,16 @@ impl App {
                 ))),
             ),
         };
-        let limited_until = match &self.updater.state {
+        let limited_until = match &self.services.updater.state {
             UpdaterState::Limited(until) => Some(until.saturating_mul(1000)),
             _ => None,
         };
-        let (got, total) = self.updater.progress.read();
+        let (got, total) = self.services.updater.progress.read();
         UpdaterView {
             state,
             tag,
             error,
-            restart_error: localize_opt(self.updater.restart_error.as_deref()),
+            restart_error: localize_opt(self.services.updater.restart_error.as_deref()),
             releases: updater::RELEASES,
             self_update: updater::INSTALLS_UPDATES,
             got,
@@ -1054,7 +1066,7 @@ impl App {
             Some(state) => state,
             // The picked project and installed ones are looked at closely (and
             // online); the rest only on disk, so opening the list stays quiet.
-            None if on_disk || self.saved.selected.as_deref() == Some(p.repo.as_str()) => {
+            None if on_disk || self.settings.saved.selected.as_deref() == Some(p.repo.as_str()) => {
                 self.check_repo(&self.ctx, p);
                 RepoState {
                     checking: true,
@@ -1070,19 +1082,20 @@ impl App {
             || p.archive_exe.is_some()
             || rust_install(&p.repo).is_some_and(|i| i.executable.is_some());
         let key = project_key(&p.repo);
-        let sessions = self.saved.play_stats.sessions(&key);
+        let sessions = self.settings.saved.play_stats.sessions(&key);
         let build_identity = (installed && sessions.iter().any(|run| run.fps.is_some()))
             .then(|| crate::projects::installed::build_identity(p))
             .flatten();
         let stats = self
+            .settings
             .saved
             .play_stats
-            .profile(&key, self.saved.include_exact_60_fps);
-        let launch = self.saved.project_launch.get(&key);
+            .profile(&key, self.settings.saved.include_exact_60_fps);
+        let launch = self.settings.saved.project_launch.get(&key);
         let switches = launch.and_then(|l| l.switches.clone());
         let effective = switches
             .clone()
-            .unwrap_or_else(|| self.saved.extra_env.clone());
+            .unwrap_or_else(|| self.settings.saved.extra_env.clone());
         let script_state = ScriptState {
             ray_tracing: script_preset::enabled(&effective, script_preset::RAY_TRACING),
             probe_rays: script_preset::enabled(&effective, script_preset::PROBE_RAYS),
@@ -1111,6 +1124,7 @@ impl App {
         // Commit pressure: the PC's commit limit against the author's peak commit (Windows
         // only; None when either is not known, so the window shows "unknown").
         let commit_short = self
+            .services
             .system
             .lock()
             .unwrap()
@@ -1128,12 +1142,13 @@ impl App {
             playtime: stats.map(|stats| stats.playtime),
             sessions,
             build_job: self
+                .jobs
                 .builds
                 .get(&p.repo)
                 .map(|job| JobView::from(&*job.lock().unwrap())),
             render: p.render,
             verified: p.verified,
-            favorite: self.saved.favorites.contains(&key),
+            favorite: self.settings.saved.favorites.contains(&key),
             summary: p.summary.clone(),
             highlights: p.highlights.clone(),
             blockers: p.blockers.clone(),
@@ -1182,7 +1197,7 @@ impl App {
                 script_options: launch.and_then(|l| l.script_options),
                 script_state,
                 selected_preset: launch.and_then(|l| l.selected_preset.clone()),
-                graphics: self.saved.graphics_for(&p.repo),
+                graphics: self.settings.saved.graphics_for(&p.repo),
                 graphics_override: launch.is_some_and(|l| l.graphics.is_some()),
                 keep_game_settings: launch.is_some_and(|l| l.keep_game_settings),
                 prepare_shaders: launch.is_some_and(|l| l.prepare_shaders),
@@ -1203,7 +1218,7 @@ impl App {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         texts().for_each(|t| t.hash(&mut hasher));
         let key = hasher.finish();
-        let mut cache = self.reported_cache.lock().unwrap();
+        let mut cache = self.library.reported_cache.lock().unwrap();
         if let Some((hash, found)) = cache.get(&p.repo) {
             if *hash == key {
                 return *found;
@@ -1216,7 +1231,7 @@ impl App {
 
     /// Whether `p` is installed, from disk, looked up again every 2 seconds.
     pub(crate) fn installed_on_disk(&self, p: &Project) -> bool {
-        let mut cache = self.installed_cache.lock().unwrap();
+        let mut cache = self.library.installed_cache.lock().unwrap();
         if let Some((at, installed)) = cache.get(&p.repo) {
             if at.elapsed().as_secs_f32() < 2.0 {
                 return *installed;
@@ -1232,96 +1247,6 @@ impl App {
         cache.insert(p.repo.clone(), (Instant::now(), installed));
         installed
     }
-
-    /// What background work finished since the last look.
-    fn tick(&mut self) {
-        self.updater.poll();
-        crate::runner::apply(&self.saved.mac_runner);
-        self.apply_all_job_results();
-        self.advance_bulk();
-        let found = {
-            let mut finding = self.finding.lock().unwrap();
-            if matches!(*finding, Some(Some(_))) {
-                finding.take().flatten()
-            } else {
-                None
-            }
-        };
-        match found {
-            Some(Ok(dir)) => {
-                self.saved.game_dir = dir;
-                self.files.clear();
-                self.find_error = None;
-            }
-            Some(Err(e)) => self.find_error = Some(e),
-            None => {}
-        }
-        self.check_files();
-        let ctx = self.ctx.clone();
-        self.auto_check(&ctx);
-    }
-
-    /// What every finished job left for the launcher: an imported or removed project, a
-    /// found game folder, changed settings. Before the bulk queue starts its next job, which
-    /// would reset the shared one.
-    pub(crate) fn apply_all_job_results(&mut self) {
-        let builds: Vec<_> = self.builds.0.values().cloned().collect();
-        for job in builds {
-            self.apply_job_results(&job);
-        }
-        self.apply_job_results(&self.job.clone());
-    }
-
-    fn apply_job_results(&mut self, job: &Arc<Mutex<Job>>) {
-        let (imported, removed, fixed_dir, adjusted, switches, taken_down) = {
-            let mut job = job.lock().unwrap();
-            (
-                job.take_imported_project(),
-                job.take_removed_archive(),
-                job.take_fixed_game_dir(),
-                job.take_adjusted_graphics(),
-                job.take_adjusted_switches(),
-                job.take_taken_down(),
-            )
-        };
-        if let Some(repo) = taken_down {
-            self.taken_down.insert(project_key(&repo));
-        }
-        if let Some(dir) = fixed_dir {
-            self.saved.game_dir = dir;
-            self.files.clear();
-            self.files_checked = None;
-        }
-        if let Some((repo, graphics)) = adjusted {
-            let launch = self
-                .saved
-                .project_launch
-                .entry(project_key(&repo))
-                .or_default();
-            launch.graphics = Some(graphics);
-        }
-        if let Some((repo, pairs)) = switches {
-            let launch = self
-                .saved
-                .project_launch
-                .entry(project_key(&repo))
-                .or_default();
-            launch.switches = Some(merge_switches(
-                launch.switches.as_deref().unwrap_or(""),
-                &pairs,
-            ));
-        }
-        if let Some(project) = imported {
-            self.saved.selected = Some(project.repo.clone());
-            self.saved.custom.insert(0, *project);
-        }
-        if let Some(repo) = removed {
-            self.saved.custom.retain(|project| project.repo != repo);
-            if self.saved.selected.as_deref() == Some(&repo) {
-                self.saved.selected = None;
-            }
-        }
-    }
 }
 
 impl App {
@@ -1335,7 +1260,7 @@ impl App {
             .filter(|v| v.installed && v.runnable && (v.standalone || files_ok))
             .map(|v| (v.repo.clone(), crate::app::autoplay::last_run(&v.repo)))
             .collect();
-        self.autoplay = match crate::app::autoplay::choose(&candidates) {
+        self.jobs.autoplay = match crate::app::autoplay::choose(&candidates) {
             Some(repo) if !busy => crate::app::autoplay::Autoplay::Chosen(repo),
             _ => crate::app::autoplay::Autoplay::Off,
         };

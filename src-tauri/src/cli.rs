@@ -847,7 +847,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
             }) {
                 return fail(FAILURE, &error, json);
             }
-            crate::settings::store::save(&app.saved, &mut String::new());
+            crate::settings::store::save(&app.settings.saved, &mut String::new());
             let name = match key {
                 DevKey::KeepLogHistory => "keep_log_history",
                 DevKey::VerboseBuilds => "verbose_builds",
@@ -1060,7 +1060,7 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
         std::thread::sleep(Duration::from_millis(200));
     };
     let _ = app.snapshot();
-    crate::settings::store::save(&app.saved, &mut String::new());
+    crate::settings::store::save(&app.settings.saved, &mut String::new());
     let stage = crate::fix::report::scrub(&stage, private);
     let failed = failed || stage.to_ascii_lowercase().contains("fail");
     if json {

@@ -98,7 +98,7 @@ struct Shared {
 
 impl Shared {
     fn persist(&self, app: &App) {
-        settings::store::save(&app.saved, &mut self.written.lock().unwrap());
+        settings::store::save(&app.settings.saved, &mut self.written.lock().unwrap());
     }
 }
 
@@ -437,7 +437,7 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let mut app = App::new(ctx, settings::store::load());
-            discord::configure(!app.saved.discord_off);
+            discord::configure(!app.settings.saved.discord_off);
             // Play on open (#313), only when nothing else (the updater's restart) started it.
             app.arm_autoplay(app::plain_start(std::env::args()));
             tauri_app.manage(Shared {
@@ -454,10 +454,12 @@ fn main() {
                 std::thread::sleep(std::time::Duration::from_secs(2));
                 handle.state::<Shared>().app.lock().unwrap().advance_bulk();
             });
-            // The launcher looks for updates of installed projects on its own, every few minutes.
+            // The launcher looks for updates of installed projects on its own: this loop is the
+            // only caller of auto_check, which decides when a check is due (at start, then every
+            // 15 minutes), so it looks often enough to catch the first one soon after start.
             let handle = tauri_app.handle().clone();
             std::thread::spawn(move || loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
+                std::thread::sleep(std::time::Duration::from_secs(10));
                 let state = handle.state::<Shared>();
                 let mut app = state.app.lock().unwrap();
                 let ctx = app.ctx.clone();

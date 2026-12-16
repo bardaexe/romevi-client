@@ -58,15 +58,16 @@ impl App {
             return Err(msg_str!("Install the project first.").into());
         }
         let running = |app: &App| {
-            app.builds
+            app.jobs
+                .builds
                 .get(repo)
                 .is_some_and(|job| job.lock().unwrap().state.running)
         };
         // A pin is only set while no install of this project runs: it would change that one's.
         if running(self)
-            || self.job.lock().unwrap().state.running
+            || self.jobs.job.lock().unwrap().state.running
             || self.should_queue(&p)
-            || self.bulk.as_ref().is_some_and(|bulk| bulk.holds(repo))
+            || self.jobs.bulk.as_ref().is_some_and(|bulk| bulk.holds(repo))
         {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }

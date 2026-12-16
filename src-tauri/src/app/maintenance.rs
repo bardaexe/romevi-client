@@ -4,7 +4,6 @@
 //! App's upkeep: installing the build tools, choosing and moving the install folder, and the
 //! automatic update check.
 
-use crate::app::jobs::AUTO_CHECK_SECS;
 use crate::app::App;
 use crate::app::Job;
 use crate::core::dirs::default_workspace;
@@ -15,18 +14,16 @@ use crate::core::dirs::workspace;
 use crate::core::dirs::PROJECT_PARTS;
 use crate::core::notify::Ctx;
 use crate::fix::fixers::tools::install_missing_tools;
-use crate::projects::installed::project_installed;
 use crate::tools;
 use std::path::Path;
 use std::path::PathBuf;
-use std::time::Instant;
 impl App {
     /// Installs what is missing (winget on Windows, rustup elsewhere), then looks again.
     pub(crate) fn start_tools(&mut self, ctx: &Ctx) {
-        if self.builds.running() > 0 {
+        if self.jobs.builds.running() > 0 {
             return;
         }
-        let job = self.job.clone();
+        let job = self.jobs.job.clone();
         {
             let mut j = job.lock().unwrap();
             if j.state.running {
@@ -80,30 +77,30 @@ impl App {
             return;
         }
         if has_projects(&old) {
-            self.pending_move = Some((old, new));
+            self.settings.pending_move = Some((old, new));
         } else {
             self.apply_install_dir(&new);
         }
     }
 
     pub(crate) fn apply_install_dir(&mut self, new: &Path) {
-        self.saved.install_dir = if new == default_workspace() {
+        self.settings.saved.install_dir = if new == default_workspace() {
             String::new()
         } else {
             new.display().to_string()
         };
-        set_install_dir(&self.saved.install_dir);
+        set_install_dir(&self.settings.saved.install_dir);
         // What is installed where is looked at again.
-        self.repos.lock().unwrap().clear();
-        self.last_auto_check = None;
+        self.library.repos.lock().unwrap().clear();
+        self.library.last_auto_check = None;
     }
 
     /// Moves every installed project from `old` to `new`, then uses `new`.
     pub(crate) fn start_move(&mut self, ctx: &Ctx, old: PathBuf, new: PathBuf) {
-        if self.builds.running() > 0 {
+        if self.jobs.builds.running() > 0 {
             return;
         }
-        let job = self.job.clone();
+        let job = self.jobs.job.clone();
         {
             let mut j = job.lock().unwrap();
             if j.state.running {
@@ -118,7 +115,7 @@ impl App {
                 ..Default::default()
             };
         }
-        let (ctx, repos) = (ctx.clone(), self.repos.clone());
+        let (ctx, repos) = (ctx.clone(), self.library.repos.clone());
         std::thread::spawn(move || {
             let log = |line: String| {
                 job.lock().unwrap().state.log.push(line);
@@ -145,24 +142,5 @@ impl App {
             repos.lock().unwrap().clear();
             ctx.request_repaint();
         });
-    }
-
-    /// At start and every 15 minutes: every installed project is checked for
-    /// a newer version online (no download; `git ls-remote`).
-    pub(crate) fn auto_check(&mut self, ctx: &Ctx) {
-        let listed = self.projects.lock().unwrap().is_some();
-        let due = match self.last_auto_check {
-            None => listed || self.started.elapsed().as_secs_f64() > 10.0,
-            Some(at) => at.elapsed().as_secs_f64() > AUTO_CHECK_SECS,
-        };
-        if !due {
-            return;
-        }
-        self.last_auto_check = Some(Instant::now());
-        for p in self.all_projects() {
-            if p.is_git() && project_installed(&p.repo) {
-                self.check_repo(ctx, &p);
-            }
-        }
     }
 }

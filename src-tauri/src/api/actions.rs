@@ -826,13 +826,13 @@ impl App {
                 | Action::HarnessRun { .. }
         );
         if starts_job {
-            if let Some(why) = self.saved.offline_block() {
+            if let Some(why) = self.settings.saved.offline_block() {
                 return Err(why);
             }
         }
         let value = match action {
             Action::Select { repo } => {
-                self.saved.selected = repo;
+                self.settings.saved.selected = repo;
                 Value::Null
             }
             Action::RefreshProjects => {
@@ -841,15 +841,18 @@ impl App {
             }
             Action::ResetPersonalFps { repo } => {
                 self.project(&repo)?;
-                self.saved.play_stats.reset_fps(&project_key(&repo));
+                self.settings
+                    .saved
+                    .play_stats
+                    .reset_fps(&project_key(&repo));
                 Value::Null
             }
             Action::SetIncludeExact60Fps { include } => {
-                self.saved.include_exact_60_fps = include;
+                self.settings.saved.include_exact_60_fps = include;
                 Value::Null
             }
             Action::SetShareSessions { value } => {
-                self.saved.share_sessions = Some(value);
+                self.settings.saved.share_sessions = Some(value);
                 Value::Null
             }
             Action::BenchMine { repo } => {
@@ -858,7 +861,7 @@ impl App {
                 json!(crate::bench::mine(&kept))
             }
             Action::SetGpuFilter { value } => {
-                self.saved.gpu_filter = value.min(2);
+                self.settings.saved.gpu_filter = value.min(2);
                 Value::Null
             }
             Action::OpenLink { url } => {
@@ -882,8 +885,14 @@ impl App {
                 // Nothing is probed here: only what the launcher already knows, and the
                 // project's last job log (already scrubbed when it was written).
                 let p = self.project(&repo)?;
-                let system = self.system.lock().unwrap().clone().unwrap_or_default();
-                let (_, switches) = self.saved.launch_overrides(&p.repo);
+                let system = self
+                    .services
+                    .system
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or_default();
+                let (_, switches) = self.settings.saved.launch_overrides(&p.repo);
                 let text =
                     crate::fix::report::diagnostic_summary(&crate::fix::report::SummaryFacts {
                         launcher_version: env!("CARGO_PKG_VERSION"),
@@ -906,16 +915,16 @@ impl App {
                 sort,
                 tier,
             } => {
-                self.saved.show_nuked = show_nuked;
-                self.saved.list_sort = sort.min(5);
-                self.saved.list_tier = tier.min(2);
+                self.settings.saved.show_nuked = show_nuked;
+                self.settings.saved.list_sort = sort.min(5);
+                self.settings.saved.list_tier = tier.min(2);
                 Value::Null
             }
             Action::SetSpec { ram_gb, vram_gb } => {
                 // Only plausible amounts are kept; anything else goes back to what the launcher found.
                 let keep = |v: Option<f64>| v.filter(|g| g.is_finite() && *g > 0.0 && *g <= 1024.0);
-                self.saved.spec_ram_gb = keep(ram_gb);
-                self.saved.spec_vram_gb = keep(vram_gb);
+                self.settings.saved.spec_ram_gb = keep(ram_gb);
+                self.settings.saved.spec_vram_gb = keep(vram_gb);
                 Value::Null
             }
             Action::CheckRepo { repo } => {
@@ -925,12 +934,17 @@ impl App {
             }
             Action::Install { repo } => {
                 let p = self.project(&repo)?;
-                if self.bulk.as_ref().is_some_and(|bulk| bulk.holds(&p.repo)) {
+                if self
+                    .jobs
+                    .bulk
+                    .as_ref()
+                    .is_some_and(|bulk| bulk.holds(&p.repo))
+                {
                     // Already waiting (or at work): pressing again changes nothing.
                     return Ok(Outcome::Value(Value::Null));
                 }
                 if self.should_queue(&p) {
-                    install_allowed(&self.saved, &p)?;
+                    install_allowed(&self.settings.saved, &p)?;
                     let kind = if self.installed_on_disk(&p) {
                         crate::app::bulk::BulkKind::Update
                     } else {
@@ -943,8 +957,8 @@ impl App {
                 Value::Null
             }
             Action::Later { repo, remote } => {
-                self.saved.later.retain(|(r, _)| r != &repo);
-                self.saved.later.push((repo, remote));
+                self.settings.saved.later.retain(|(r, _)| r != &repo);
+                self.settings.saved.later.push((repo, remote));
                 Value::Null
             }
             Action::StartBulk { kind, repos } => {
@@ -957,6 +971,7 @@ impl App {
             }
             Action::MoveQueued { repo, up } => {
                 if !self
+                    .jobs
                     .bulk
                     .as_mut()
                     .is_some_and(|bulk| bulk.move_waiting(&repo, up))
@@ -967,6 +982,7 @@ impl App {
             }
             Action::Unqueue { repo } => {
                 if !self
+                    .jobs
                     .bulk
                     .as_mut()
                     .is_some_and(|bulk| bulk.remove_waiting(&repo))
@@ -976,35 +992,35 @@ impl App {
                 Value::Null
             }
             Action::CancelAutoplay => {
-                self.autoplay = crate::app::autoplay::Autoplay::Off;
+                self.jobs.autoplay = crate::app::autoplay::Autoplay::Off;
                 Value::Null
             }
             Action::SetCustomBuild { path } => {
                 let custom = crate::romevi::channels::CUSTOM;
                 match path {
                     Some(path) => {
-                        if !self.saved.developer() {
+                        if !self.settings.saved.developer() {
                             return Err(msg_str!("Turn on Developer mode first.").into());
                         }
                         let dir = crate::romevi::channels::custom_package_at(Path::new(&path))?;
-                        self.saved.custom_build = Some(dir.display().to_string());
-                        self.saved.selected = Some(custom.to_owned());
+                        self.settings.saved.custom_build = Some(dir.display().to_string());
+                        self.settings.saved.selected = Some(custom.to_owned());
                     }
                     None => {
-                        self.saved.custom_build = None;
-                        if self.saved.selected.as_deref() == Some(custom) {
-                            self.saved.selected = None;
+                        self.settings.saved.custom_build = None;
+                        if self.settings.saved.selected.as_deref() == Some(custom) {
+                            self.settings.saved.selected = None;
                         }
                     }
                 }
                 // The window's short-lived answer from disk is stale now.
-                self.installed_cache.lock().unwrap().remove(custom);
+                self.library.installed_cache.lock().unwrap().remove(custom);
                 let _ = self.custom_build();
                 Value::Null
             }
             Action::SetFavorite { repo, on } => {
                 self.project(&repo)?;
-                mark(&mut self.saved.favorites, &repo, on);
+                mark(&mut self.settings.saved.favorites, &repo, on);
                 Value::Null
             }
             Action::ServerInfo { id } => {
@@ -1037,7 +1053,7 @@ impl App {
                 self.join_local(crate::romevi::local::PORTS, repo.as_deref())?
             }
             Action::PlaySinglePlayer { repo } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 let p = self.project(&repo)?;
@@ -1050,11 +1066,11 @@ impl App {
                     )
                     .into());
                 }
-                self.single_player = true;
-                self.saved.selected = Some(p.repo.clone());
+                self.jobs.single_player = true;
+                self.settings.saved.selected = Some(p.repo.clone());
                 self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
                 // A start refused (another job began meanwhile) leaves nothing behind.
-                self.single_player = false;
+                self.jobs.single_player = false;
                 json!({ "next": "started" })
             }
             Action::Play { repo } => {
@@ -1066,8 +1082,13 @@ impl App {
                 if self.vicemods_needs_sign_in(&p) {
                     return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
                 }
-                let launch = self.saved.project_launch.get(&project_key(&p.repo));
-                match PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch) {
+                let launch = self
+                    .settings
+                    .saved
+                    .project_launch
+                    .get(&project_key(&p.repo));
+                match PlayPresetPicker::for_project(&p, &self.settings.saved.launch_presets, launch)
+                {
                     Some(picker) => json!({ "next": "presets", "choice": picker.describe() }),
                     None => self.continue_play(&p),
                 }
@@ -1077,14 +1098,29 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                let launch = self.saved.project_launch.get(&project_key(&p.repo));
-                let preset = PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch)
-                    .and_then(|picker| index.and_then(|i| picker.options.into_iter().nth(i)));
+                let launch = self
+                    .settings
+                    .saved
+                    .project_launch
+                    .get(&project_key(&p.repo));
+                let preset =
+                    PlayPresetPicker::for_project(&p, &self.settings.saved.launch_presets, launch)
+                        .and_then(|picker| index.and_then(|i| picker.options.into_iter().nth(i)));
                 let key = project_key(&p.repo);
-                let launch = self.saved.project_launch.entry(key.clone()).or_default();
+                let launch = self
+                    .settings
+                    .saved
+                    .project_launch
+                    .entry(key.clone())
+                    .or_default();
                 if let Some(preset) = preset {
-                    presets::apply_to_profile(&mut self.saved.launch_presets, launch, &key, preset)
-                        .map_err(|error| msg!("Could not apply the launch preset: {error}"))?;
+                    presets::apply_to_profile(
+                        &mut self.settings.saved.launch_presets,
+                        launch,
+                        &key,
+                        preset,
+                    )
+                    .map_err(|error| msg!("Could not apply the launch preset: {error}"))?;
                 }
                 launch.preset_choice_confirmed = true;
                 self.continue_play(&p)
@@ -1095,10 +1131,10 @@ impl App {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 // Looked at right now: the drive may have been unplugged since the last check.
-                self.files_checked = None;
+                self.gamefiles.files_checked = None;
                 self.check_files();
                 if !self.files_ok() {
-                    if self.unplugged {
+                    if self.gamefiles.unplugged {
                         return Err(msg_str!("The drive with your game files is not connected. Plug it in and press Play again.").into());
                     }
                     return Err(msg_str!("Choose the folder with your game files first.").into());
@@ -1143,16 +1179,16 @@ impl App {
                 Value::Null
             }
             Action::SetUpdateWarning { show } => {
-                self.saved.skip_update_warning = !show;
+                self.settings.saved.skip_update_warning = !show;
                 Value::Null
             }
             Action::SetControllerKeys { on } => {
-                self.saved.controller_keys_on = on;
-                crate::controller_keys::configure(on, &self.saved.controller_key_bindings);
+                self.settings.saved.controller_keys_on = on;
+                crate::controller_keys::configure(on, &self.settings.saved.controller_key_bindings);
                 Value::Null
             }
             Action::SetPsPads { on } => {
-                self.saved.ps_pads_on = on;
+                self.settings.saved.ps_pads_on = on;
                 crate::pad_bridge::configure(on);
                 if !on {
                     crate::pad_bridge::remove_placed(&crate::core::dirs::workspace(), &[]);
@@ -1166,24 +1202,27 @@ impl App {
                 match key {
                     Some(key) => {
                         crate::controller_keys::check_key(
-                            &self.saved.controller_key_bindings,
+                            &self.settings.saved.controller_key_bindings,
                             &control,
                             key,
                         )?;
-                        self.saved.controller_key_bindings.insert(control, key);
+                        self.settings
+                            .saved
+                            .controller_key_bindings
+                            .insert(control, key);
                     }
                     None => {
-                        self.saved.controller_key_bindings.remove(&control);
+                        self.settings.saved.controller_key_bindings.remove(&control);
                     }
                 }
                 crate::controller_keys::configure(
-                    self.saved.controller_keys_on,
-                    &self.saved.controller_key_bindings,
+                    self.settings.saved.controller_keys_on,
+                    &self.settings.saved.controller_key_bindings,
                 );
                 Value::Null
             }
             Action::SetSaveProtection { enabled } => {
-                self.saved.save_protection = enabled;
+                self.settings.saved.save_protection = enabled;
                 Value::Null
             }
             Action::SetAgentAccess { enabled } => {
@@ -1192,10 +1231,10 @@ impl App {
                     if !crate::romevi::channels::developer_role() {
                         return Err(crate::romevi::channels::NEEDS_ROLE.into());
                     }
-                    self.saved.developer_mode = true;
+                    self.settings.saved.developer_mode = true;
                 }
-                self.saved.agent_access = enabled;
-                self.saved.agent_gates_changed();
+                self.settings.saved.agent_access = enabled;
+                self.settings.saved.agent_gates_changed();
                 if !enabled {
                     crate::dev::agent_runner::stop()?;
                 }
@@ -1206,7 +1245,7 @@ impl App {
                 agent,
                 auto_approve,
             } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 if let Some(agent) = agent {
@@ -1216,20 +1255,20 @@ impl App {
                     {
                         return Err(format!("There is no agent {agent}."));
                     }
-                    self.saved.agent_runner_agent = Some(agent);
+                    self.settings.saved.agent_runner_agent = Some(agent);
                 }
                 if let Some(auto) = auto_approve {
-                    if auto && !self.saved.agent_access {
+                    if auto && !self.settings.saved.agent_access {
                         return Err(msg_str!(
                             "The agent runner needs Developer mode, agent access and its own switch on."
                         )
                         .into());
                     }
-                    self.saved.agent_runner_auto_approve = auto;
-                    self.saved.agent_gates_changed();
+                    self.settings.saved.agent_runner_auto_approve = auto;
+                    self.settings.saved.agent_gates_changed();
                 }
                 if let Some(on) = on {
-                    self.saved.agent_runner_on = on;
+                    self.settings.saved.agent_runner_on = on;
                     if !on {
                         crate::dev::agent_runner::stop()?;
                     }
@@ -1238,10 +1277,10 @@ impl App {
             }
             Action::AgentStart { repo, prompt } => {
                 self.agent_runner_allowed()?;
-                self.saved.agent_gates_changed();
+                self.settings.saved.agent_gates_changed();
                 let p = self.project(&repo)?;
                 crate::dev::agent_runner::start(crate::dev::agent_runner::Start {
-                    agent: self.saved.agent_runner_agent.as_deref(),
+                    agent: self.settings.saved.agent_runner_agent.as_deref(),
                     repo: &p.repo,
                     prompt: &prompt,
                     workspace: &workspace(),
@@ -1265,7 +1304,7 @@ impl App {
                 Value::Null
             }
             Action::DevRun { repo } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 let p = self.project(&repo)?;
@@ -1280,10 +1319,10 @@ impl App {
                 scenario,
                 minutes,
             } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
-                if !self.saved.harness_on {
+                if !self.settings.saved.harness_on {
                     return Err(msg_str!(
                         "Turn on the test harness first (Settings › Developer › Test harness)."
                     )
@@ -1341,7 +1380,7 @@ impl App {
                 Value::Null
             }
             Action::SetHarness { on } => {
-                self.saved.harness_on = on;
+                self.settings.saved.harness_on = on;
                 Value::Null
             }
             Action::RuntimeDeps { repo } => {
@@ -1350,14 +1389,16 @@ impl App {
                     None => None,
                 };
                 let report = crate::fix::runtime_deps::report(program.as_deref());
-                let private =
-                    crate::fix::report::private_text(&workspace(), self.saved.chosen_dirs());
+                let private = crate::fix::report::private_text(
+                    &workspace(),
+                    self.settings.saved.chosen_dirs(),
+                );
                 let text = serde_json::to_string(&report).map_err(|e| e.to_string())?;
                 serde_json::from_str(&crate::fix::report::scrub(&text, &private))
                     .map_err(|e: serde_json::Error| e.to_string())?
             }
             Action::InstallDevTool { id } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 crate::dev::tools::start_install(&id, &ctx)?;
@@ -1370,7 +1411,7 @@ impl App {
                 Value::Null
             }
             Action::InstallAgentSkill => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 let to = crate::dev::kit::install_skill(&workspace())?;
@@ -1387,25 +1428,25 @@ impl App {
                         return Err(crate::romevi::channels::NEEDS_ROLE.into());
                     }
                     // The Dev channel comes and goes with it.
-                    let listed = self.saved.developer();
-                    self.saved.developer_mode = on;
-                    if self.saved.developer() != listed {
+                    let listed = self.settings.saved.developer();
+                    self.settings.saved.developer_mode = on;
+                    if self.settings.saved.developer() != listed {
                         self.refresh_projects(&ctx);
                     }
                     if !on {
-                        self.saved.agent_access = false;
-                        self.saved.agent_gates_changed();
+                        self.settings.saved.agent_access = false;
+                        self.settings.saved.agent_gates_changed();
                         crate::dev::agent_runner::stop()?;
                     }
                 }
                 if let Some(v) = keep_log_history {
-                    self.saved.keep_log_history = v;
+                    self.settings.saved.keep_log_history = v;
                 }
                 if let Some(v) = verbose_builds {
-                    self.saved.verbose_builds = v;
+                    self.settings.saved.verbose_builds = v;
                 }
                 if let Some(v) = diagnostics_builds {
-                    self.saved.diagnostics_builds = v;
+                    self.settings.saved.diagnostics_builds = v;
                 }
                 Value::Null
             }
@@ -1414,6 +1455,7 @@ impl App {
                 let channel = crate::romevi::channels::of(&p.repo)
                     .ok_or(msg_str!("Only ROME VI channel builds can be shared."))?;
                 let record = self
+                    .settings
                     .saved
                     .play_stats
                     .sessions(&project_key(&p.repo))
@@ -1436,7 +1478,11 @@ impl App {
             }
             Action::BenchCommunity { repo } => {
                 let p = self.project(&repo)?;
-                let sessions = self.saved.play_stats.sessions(&project_key(&p.repo));
+                let sessions = self
+                    .settings
+                    .saved
+                    .play_stats
+                    .sessions(&project_key(&p.repo));
                 let last = sessions.last();
                 let wanted = crate::bench::Wanted {
                     rt: last.and_then(|r| r.cfg.rt),
@@ -1446,6 +1492,7 @@ impl App {
                 };
                 let build = build_identity(&p).or_else(|| last.and_then(|r| r.b.clone()));
                 let gpu = self
+                    .services
                     .system
                     .lock()
                     .unwrap()
@@ -1469,31 +1516,31 @@ impl App {
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             Action::SetDiscordPresence { value } => {
-                self.saved.discord_off = !value;
+                self.settings.saved.discord_off = !value;
                 crate::discord::configure(value);
                 Value::Null
             }
             Action::SetGameplayTelemetry { value } => {
-                self.saved.gameplay_telemetry_off = !value;
+                self.settings.saved.gameplay_telemetry_off = !value;
                 // A game playing now hears it within seconds, on its pipe.
                 crate::romevi::online::set_gameplay_telemetry(value);
                 Value::Null
             }
             Action::SetNeverAskShare { value } => {
-                self.saved.never_ask_share = value;
+                self.settings.saved.never_ask_share = value;
                 Value::Null
             }
             Action::Acknowledge { id } => {
                 let id = known_responsibility(&id).ok_or_else(|| msg!("Unknown warning: {id}"))?;
-                if !self.saved.acknowledged.iter().any(|a| a == id) {
-                    self.saved.acknowledged.push(id.to_string());
+                if !self.settings.saved.acknowledged.iter().any(|a| a == id) {
+                    self.settings.saved.acknowledged.push(id.to_string());
                 }
                 Value::Null
             }
             Action::TrustProject { repo } => {
                 let p = self.project(&repo)?;
-                if !self.saved.trusted.contains(&p.repo) {
-                    self.saved.trusted.push(p.repo);
+                if !self.settings.saved.trusted.contains(&p.repo) {
+                    self.settings.saved.trusted.push(p.repo);
                 }
                 Value::Null
             }
@@ -1551,7 +1598,11 @@ impl App {
                 Value::Null
             }
             Action::GetNvidiaFiles => {
-                crate::streamline::start(&self.streamline, &ctx, crate::streamline::default_dir());
+                crate::streamline::start(
+                    &self.services.streamline,
+                    &ctx,
+                    crate::streamline::default_dir(),
+                );
                 Value::Null
             }
             Action::SetFsrDll { path } => {
@@ -1568,12 +1619,12 @@ impl App {
                         return Err(msg_str!("The upscaler must be a .dll file.").into());
                     }
                 }
-                self.saved.fsr_dll = path;
+                self.settings.saved.fsr_dll = path;
                 Value::Null
             }
             Action::SetMacRunner { runner } => {
-                self.saved.mac_runner = runner;
-                crate::runner::apply(&self.saved.mac_runner);
+                self.settings.saved.mac_runner = runner;
+                crate::runner::apply(&self.settings.saved.mac_runner);
                 Value::Null
             }
             Action::ClearPrevious { repo } => {
@@ -1587,27 +1638,28 @@ impl App {
             }
             Action::RemoveCustom { repo } => {
                 if self
+                    .jobs
                     .builds
                     .get(&repo)
                     .is_some_and(|job| job.lock().unwrap().state.running)
                 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.builds.0.remove(&ProjectBuilds::key(&repo));
+                self.jobs.builds.0.remove(&ProjectBuilds::key(&repo));
                 crate::pad_bridge::remove_placed(
                     &crate::core::dirs::workspace(),
                     &crate::build::uninstall::pad_bridge_roots(&repo),
                 );
-                self.saved.custom.retain(|q| q.repo != repo);
-                mark(&mut self.saved.favorites, &repo, false);
-                if self.saved.selected.as_deref() == Some(repo.as_str()) {
-                    self.saved.selected = None;
+                self.settings.saved.custom.retain(|q| q.repo != repo);
+                mark(&mut self.settings.saved.favorites, &repo, false);
+                if self.settings.saved.selected.as_deref() == Some(repo.as_str()) {
+                    self.settings.saved.selected = None;
                 }
                 Value::Null
             }
             // Only builds of the listed projects, already on this PC, can be added outside Developer mode.
             Action::AddRepoLink { link } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Adding your own build needs Developer mode.").into());
                 }
                 let parsed = parse_git_link(&link).ok_or(msg_str!(
@@ -1618,15 +1670,15 @@ impl App {
                 json!(repo)
             }
             Action::AddDownload { link, file, name } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Adding your own build needs Developer mode.").into());
                 }
                 let repo = crate::download::checked(&link)?.to_string();
-                if self.job.lock().unwrap().state.running {
+                if self.jobs.job.lock().unwrap().state.running {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 self.add_custom(repo.clone(), None);
-                if let Some(added) = self.saved.custom.first_mut() {
+                if let Some(added) = self.settings.saved.custom.first_mut() {
                     added.download = Some(file.unwrap_or_default());
                     let name: String = name
                         .unwrap_or_default()
@@ -1643,14 +1695,14 @@ impl App {
                 json!(repo)
             }
             Action::ImportBuildZip { path } => {
-                if !self.saved.developer() {
+                if !self.settings.saved.developer() {
                     return Err(msg_str!("Adding your own build needs Developer mode.").into());
                 }
                 self.import_build_zip(&ctx, PathBuf::from(path));
                 Value::Null
             }
             Action::DismissImportError => {
-                self.job.lock().unwrap().set_import_error(None);
+                self.jobs.job.lock().unwrap().set_import_error(None);
                 Value::Null
             }
             Action::InstallTools => {
@@ -1658,14 +1710,14 @@ impl App {
                 Value::Null
             }
             Action::SetGameDir { path } => {
-                self.saved.game_dir = path;
-                self.files.clear();
+                self.settings.saved.game_dir = path;
+                self.gamefiles.files.clear();
                 Value::Null
             }
             Action::FindGameFiles => {
-                self.find_error = None;
-                *self.finding.lock().unwrap() = Some(None);
-                let (slot, notify) = (self.finding.clone(), ctx.clone());
+                self.gamefiles.find_error = None;
+                *self.gamefiles.finding.lock().unwrap() = Some(None);
+                let (slot, notify) = (self.gamefiles.finding.clone(), ctx.clone());
                 std::thread::spawn(move || {
                     let r = search_drives();
                     *slot.lock().unwrap() = Some(Some(r));
@@ -1679,41 +1731,41 @@ impl App {
                     if !value.is_empty() && !crate::proxy::valid(value) {
                         return Err(msg_str!("Enter an HTTP proxy URL with a host and port, such as http://127.0.0.1:7890, without credentials.").into());
                     }
-                    self.saved.proxy_url = value.to_string();
+                    self.settings.saved.proxy_url = value.to_string();
                 }
                 if let Some(v) = patch.warm_before_play {
-                    self.saved.warm_before_play = v;
+                    self.settings.saved.warm_before_play = v;
                 }
                 if let Some(v) = patch.play_on_open {
-                    self.saved.play_on_open = v;
+                    self.settings.saved.play_on_open = v;
                 }
                 if let Some(v) = patch.warm_pipelines {
-                    self.saved.warm_pipelines = v;
+                    self.settings.saved.warm_pipelines = v;
                 }
                 if let Some(v) = patch.ingame_bar {
-                    self.saved.ingame_bar = v;
+                    self.settings.saved.ingame_bar = v;
                 }
                 if let Some(v) = patch.quit_hotkey {
                     let Some(keys) = crate::quit_hotkey::Setting::from_text(&v) else {
                         return Err(msg_str!("Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.").into());
                     };
-                    self.saved.quit_hotkey = keys;
+                    self.settings.saved.quit_hotkey = keys;
                     // A game running now follows the new keys.
                     crate::quit_hotkey::set_current(keys);
                 }
                 if let Some(v) = patch.pages_strict_handles {
-                    self.saved.pages_strict_handles_off = !v;
+                    self.settings.saved.pages_strict_handles_off = !v;
                 }
                 if let Some(v) = patch.launch_args {
-                    self.saved.launch_args = v;
+                    self.settings.saved.launch_args = v;
                 }
                 if let Some(v) = patch.extra_env {
-                    self.saved.extra_env = v;
+                    self.settings.saved.extra_env = v;
                 }
                 Value::Null
             }
             Action::SetDefaultGraphics { graphics } => {
-                self.saved.set_default_graphics(graphics);
+                self.settings.saved.set_default_graphics(graphics);
                 Value::Null
             }
             Action::SetProjectGraphics { repo, graphics } => {
@@ -1728,11 +1780,11 @@ impl App {
                         return Err(msg_str!("That is not a branch name.").into());
                     }
                 }
-                self.saved.branches.retain(|(saved, _)| {
+                self.settings.saved.branches.retain(|(saved, _)| {
                     crate::core::text::project_key(saved) != crate::core::text::project_key(&repo)
                 });
                 if let Some(branch) = value {
-                    self.saved.branches.push((repo, branch));
+                    self.settings.saved.branches.push((repo, branch));
                 }
                 Value::Null
             }
@@ -1853,7 +1905,7 @@ impl App {
                 enabled,
             } => {
                 use crate::script_preset::{set_enabled, HOOKS, PROBE_RAYS, RAY_TRACING};
-                let global = self.saved.extra_env.clone();
+                let global = self.settings.saved.extra_env.clone();
                 let launch = self.launch_mut(&repo);
                 let options = launch.script_options.unwrap_or_default();
                 let mut switches = launch.switches.clone().unwrap_or(global);
@@ -1884,9 +1936,11 @@ impl App {
                 let p = self.project(&repo)?;
                 let standalone = p.runs_standalone();
                 let key = project_key(&repo);
-                let (global_args, global_switches) =
-                    (self.saved.launch_args.clone(), self.saved.extra_env.clone());
-                let launch = self.saved.project_launch.get(&key);
+                let (global_args, global_switches) = (
+                    self.settings.saved.launch_args.clone(),
+                    self.settings.saved.extra_env.clone(),
+                );
+                let launch = self.settings.saved.project_launch.get(&key);
                 let inherited_args = if standalone {
                     String::new()
                 } else {
@@ -1911,13 +1965,14 @@ impl App {
                     projects: vec![key],
                     repo_script: None,
                 };
-                let index = presets::store(&mut self.saved.launch_presets, preset)?;
-                json!(self.saved.launch_presets[index].name)
+                let index = presets::store(&mut self.settings.saved.launch_presets, preset)?;
+                json!(self.settings.saved.launch_presets[index].name)
             }
             Action::ApplyPreset { repo, name } => {
                 let p = self.project(&repo)?;
                 let preset = match name {
                     Some(name) => self
+                        .settings
                         .saved
                         .launch_presets
                         .iter()
@@ -1927,9 +1982,14 @@ impl App {
                 }
                 .ok_or(msg_str!("That preset is gone."))?;
                 let key = project_key(&repo);
-                let launch = self.saved.project_launch.entry(key.clone()).or_default();
+                let launch = self
+                    .settings
+                    .saved
+                    .project_launch
+                    .entry(key.clone())
+                    .or_default();
                 let applied = presets::apply_to_profile(
-                    &mut self.saved.launch_presets,
+                    &mut self.settings.saved.launch_presets,
                     launch,
                     &key,
                     preset,
@@ -1937,10 +1997,16 @@ impl App {
                 json!(applied)
             }
             Action::DeletePreset { repo, name } => {
-                self.saved
+                self.settings
+                    .saved
                     .launch_presets
                     .retain(|preset| preset.name != name);
-                if let Some(launch) = self.saved.project_launch.get_mut(&project_key(&repo)) {
+                if let Some(launch) = self
+                    .settings
+                    .saved
+                    .project_launch
+                    .get_mut(&project_key(&repo))
+                {
                     if launch.selected_preset.as_deref() == Some(&name) {
                         launch.selected_preset = None;
                     }
@@ -1957,6 +2023,7 @@ impl App {
             }
             Action::ExportPreset { name, path } => {
                 let preset = self
+                    .settings
                     .saved
                     .launch_presets
                     .iter()
@@ -1969,6 +2036,7 @@ impl App {
             }
             Action::PresetText { name } => {
                 let preset = self
+                    .settings
                     .saved
                     .launch_presets
                     .iter()
@@ -1983,7 +2051,7 @@ impl App {
                     .then(|| presets::detected_preset(&p))
                     .flatten()
                     .filter(|candidate| {
-                        !self.saved.launch_presets.iter().any(|saved| {
+                        !self.settings.saved.launch_presets.iter().any(|saved| {
                             saved.repo_script == candidate.repo_script
                                 && saved.projects.contains(&key)
                         })
@@ -2003,25 +2071,25 @@ impl App {
             }
             Action::ChooseCacheDir { path } => {
                 refuse_while_job(self.job_running().0)?;
-                self.saved.cache_dir = path.trim().to_string();
-                set_cache_dir(&self.saved.cache_dir);
+                self.settings.saved.cache_dir = path.trim().to_string();
+                set_cache_dir(&self.settings.saved.cache_dir);
                 Value::Null
             }
             Action::UseDefaultCacheDir => {
                 refuse_while_job(self.job_running().0)?;
-                self.saved.cache_dir.clear();
+                self.settings.saved.cache_dir.clear();
                 set_cache_dir("");
                 Value::Null
             }
             Action::ChooseSavesDir { path } => {
                 refuse_while_job(self.job_running().0)?;
-                self.saved.saves_dir = path.trim().to_string();
-                set_saves_dir(&self.saved.saves_dir);
+                self.settings.saved.saves_dir = path.trim().to_string();
+                set_saves_dir(&self.settings.saved.saves_dir);
                 Value::Null
             }
             Action::UseDefaultSavesDir => {
                 refuse_while_job(self.job_running().0)?;
-                self.saved.saves_dir.clear();
+                self.settings.saved.saves_dir.clear();
                 set_saves_dir("");
                 Value::Null
             }
@@ -2029,7 +2097,7 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                if let Some((old, new)) = self.pending_move.take() {
+                if let Some((old, new)) = self.settings.pending_move.take() {
                     match answer.as_str() {
                         "move" => {
                             self.apply_install_dir(&new);
@@ -2089,7 +2157,7 @@ impl App {
                         }
                         home
                     }
-                    ("update", _) => match &self.updater.state {
+                    ("update", _) => match &self.services.updater.state {
                         updater::State::Downloaded(update) => update
                             .path
                             .parent()
@@ -2117,12 +2185,12 @@ impl App {
                 Value::Null
             }
             Action::CheckUpdate => {
-                self.updater.check(&ctx);
+                self.services.updater.check(&ctx);
                 Value::Null
             }
             Action::DownloadUpdate => {
                 if updater::INSTALLS_UPDATES {
-                    self.updater.download(&ctx);
+                    self.services.updater.download(&ctx);
                 }
                 Value::Null
             }
@@ -2133,13 +2201,13 @@ impl App {
                 Value::Null
             }
             Action::UpdateNow => {
-                match &self.updater.state {
+                match &self.services.updater.state {
                     updater::State::Available(_)
                     | updater::State::Failed(_)
                     | updater::State::Limited(_)
-                        if self.updater.release.is_some() =>
+                        if self.services.updater.release.is_some() =>
                     {
-                        self.updater.download(&ctx)
+                        self.services.updater.download(&ctx)
                     }
                     updater::State::Downloading | updater::State::Downloaded(_) => {}
                     _ => return Err(msg_str!("No update is ready.").into()),
@@ -2151,13 +2219,13 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish first.").into());
                 }
-                let updater::State::Downloaded(update) = &self.updater.state else {
+                let updater::State::Downloaded(update) = &self.services.updater.state else {
                     return Err(msg_str!("No update is ready.").into());
                 };
                 match updater::restart_with(update) {
                     Ok(()) => return Ok(Outcome::Exit),
                     Err(error) => {
-                        self.updater.restart_error = Some(error.clone());
+                        self.services.updater.restart_error = Some(error.clone());
                         return Err(error);
                     }
                 }
@@ -2225,8 +2293,9 @@ impl App {
             }
             Action::SwitchGuide { repo } => {
                 let p = self.project(&repo)?;
-                let vram_gb = self.saved.spec_vram_gb.or_else(|| {
-                    self.system
+                let vram_gb = self.settings.saved.spec_vram_gb.or_else(|| {
+                    self.services
+                        .system
                         .lock()
                         .unwrap()
                         .as_ref()
@@ -2325,7 +2394,7 @@ impl App {
                 json!(destination.display().to_string())
             }
             Action::AcceptNotice => {
-                self.saved.notice_accepted = NOTICE_VERSION;
+                self.settings.saved.notice_accepted = NOTICE_VERSION;
                 Value::Null
             }
             Action::SetLanguage { language } => {
@@ -2338,28 +2407,29 @@ impl App {
                             .tag
                             .clone()
                     };
-                    self.saved.language = Some(tag);
+                    self.settings.saved.language = Some(tag);
                 } else {
-                    self.saved.language = None;
+                    self.settings.saved.language = None;
                 }
                 self.apply_language();
                 Value::Null
             }
             Action::ImportLanguage { path } => {
                 let tag = crate::core::i18n::pack::install(Path::new(&path))?;
-                self.saved.language = Some(tag.clone());
+                self.settings.saved.language = Some(tag.clone());
                 self.apply_language();
                 json!(tag)
             }
             Action::RemoveLanguage { tag } => {
                 crate::core::i18n::pack::remove(&tag)?;
                 if self
+                    .settings
                     .saved
                     .language
                     .as_deref()
                     .is_some_and(|chosen| chosen.eq_ignore_ascii_case(&tag))
                 {
-                    self.saved.language = None;
+                    self.settings.saved.language = None;
                 }
                 self.apply_language();
                 Value::Null
@@ -2380,7 +2450,7 @@ impl App {
                 .window
                 .clone(),
             Action::SetSystemLanguages { languages } => {
-                self.system_languages = languages.into_iter().take(16).collect();
+                self.settings.system_languages = languages.into_iter().take(16).collect();
                 self.apply_language();
                 Value::Null
             }
@@ -2397,8 +2467,8 @@ impl App {
     /// Shows the window in the player's language: their choice, else the system's.
     pub(crate) fn apply_language(&self) {
         crate::core::i18n::set_current(crate::core::i18n::resolve(
-            self.saved.language.as_deref(),
-            &self.system_languages,
+            self.settings.saved.language.as_deref(),
+            &self.settings.system_languages,
         ));
     }
 
@@ -2434,7 +2504,10 @@ impl App {
     /// Text that must not leave the PC in a report: the user's name and folders.
     /// The agent runner may start or go on: Developer mode, agent access and its own switch.
     fn agent_runner_allowed(&self) -> Result<(), String> {
-        if self.saved.developer() && self.saved.agent_access && self.saved.agent_runner_on {
+        if self.settings.saved.developer()
+            && self.settings.saved.agent_access
+            && self.settings.saved.agent_runner_on
+        {
             Ok(())
         } else {
             Err(msg_str!(
@@ -2445,7 +2518,7 @@ impl App {
     }
 
     pub(crate) fn private_text(&self) -> Vec<String> {
-        crate::fix::report::private_text(&workspace(), self.saved.chosen_dirs())
+        crate::fix::report::private_text(&workspace(), self.settings.saved.chosen_dirs())
     }
 
     /// The problem report for `repo`'s last job, with names and folders removed.
@@ -2458,7 +2531,13 @@ impl App {
                 (job.state.stage.clone(), job.state.log.clone())
             })
             .unwrap_or_default();
-        let system = self.system.lock().unwrap().clone().unwrap_or_default();
+        let system = self
+            .services
+            .system
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_default();
         Ok(crate::fix::report::make(&crate::fix::report::Facts {
             project: &p.name,
             repo: &p.repo,
@@ -2499,11 +2578,11 @@ impl App {
     /// The PC the recommendation goes by: as detected, with the player's own RAM and video
     /// memory where they gave them.
     fn pc_for_settings(&self) -> crate::pc_settings::Pc {
-        let system = self.system.lock().unwrap().clone();
+        let system = self.services.system.lock().unwrap().clone();
         crate::pc_settings::Pc::of(
             system.as_ref(),
-            self.saved.spec_ram_gb,
-            self.saved.spec_vram_gb,
+            self.settings.saved.spec_ram_gb,
+            self.settings.saved.spec_vram_gb,
         )
     }
 
@@ -2513,7 +2592,7 @@ impl App {
         let text = std::fs::read_to_string(&path).ok();
         let rec =
             crate::pc_settings::recommend(&self.pc_for_settings(), text.as_deref().unwrap_or(""));
-        let series_s_now = self.saved.graphics_for(repo).series_s;
+        let series_s_now = self.settings.saved.graphics_for(repo).series_s;
         Ok(RecommendationView {
             exists: text.is_some(),
             console_change: rec.series_s.is_some_and(|s| s != series_s_now),
@@ -2535,7 +2614,7 @@ impl App {
     /// Developer mode's "Launch single-player" for `repo`: an installed channel build whose
     /// package starts the plain game (features.json `single_player`).
     pub(crate) fn single_player_offered(&self, repo: &str) -> bool {
-        self.saved.developer()
+        self.settings.saved.developer()
             && self
                 .package_features(repo)
                 .is_some_and(|features| features.single_player)
@@ -2574,7 +2653,7 @@ impl App {
                 .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
         }
         if let Some(series_s) = rec.series_s {
-            let mut graphics = self.saved.graphics_for(repo);
+            let mut graphics = self.settings.saved.graphics_for(repo);
             if graphics.series_s != series_s {
                 graphics.series_s = series_s;
                 self.launch_mut(repo).graphics = Some(graphics);
@@ -2843,7 +2922,7 @@ impl App {
     fn addons_for(&self, repo: &str) -> Result<Vec<AddonView>, String> {
         let p = self.project(repo)?;
         let dir = repo_dir(&p.repo);
-        let launch = self.saved.project_launch.get(&project_key(repo));
+        let launch = self.settings.saved.project_launch.get(&project_key(repo));
         let (catalog, _) = addons::catalog(&workspace().join("add-ons"));
         Ok(catalog
             .into_iter()
@@ -2880,6 +2959,7 @@ impl App {
         let dir = repo_dir(&p.repo);
         let key = project_key(repo);
         let turned_on = self
+            .settings
             .saved
             .project_launch
             .get(&key)
@@ -2954,7 +3034,8 @@ impl App {
 
     /// What the launcher knows about this PC, for advice (unknown when it has not looked yet).
     pub(crate) fn hardware(&self) -> crate::fix::known_problems::Hardware {
-        self.system
+        self.services
+            .system
             .lock()
             .unwrap()
             .as_ref()
@@ -2984,24 +3065,27 @@ impl App {
 
     /// The switches a project launches with: its own, else the shared ones.
     fn effective_switches(&self, repo: &str) -> String {
-        self.saved
+        self.settings
+            .saved
             .project_launch
             .get(&project_key(repo))
             .and_then(|launch| launch.switches.clone())
-            .unwrap_or_else(|| self.saved.extra_env.clone())
+            .unwrap_or_else(|| self.settings.saved.extra_env.clone())
     }
 
     /// The launch arguments a project uses: its own, else the shared ones.
     fn effective_args(&self, repo: &str) -> String {
-        self.saved
+        self.settings
+            .saved
             .project_launch
             .get(&project_key(repo))
             .and_then(|launch| launch.args.clone())
-            .unwrap_or_else(|| self.saved.launch_args.clone())
+            .unwrap_or_else(|| self.settings.saved.launch_args.clone())
     }
 
     fn launch_mut(&mut self, repo: &str) -> &mut ProjectLaunch {
-        self.saved
+        self.settings
+            .saved
             .project_launch
             .entry(project_key(repo))
             .or_default()
@@ -3010,24 +3094,31 @@ impl App {
     /// A project's settings that hold nothing are dropped, so it follows the global ones.
     fn tidy_launch(&mut self, repo: &str) {
         let key = project_key(repo);
-        if self.saved.project_launch.get(&key).is_some_and(|launch| {
-            launch.args.is_none()
-                && launch.switches.is_none()
-                && launch.graphics.is_none()
-                && launch.notes.is_empty()
-                && launch.addons.is_empty()
-                && !launch.keep_game_settings
-                && !launch.prepare_shaders
-                && !launch.prepare_pipelines
-                && !launch.has_confirmed_preset()
-        }) {
-            self.saved.project_launch.remove(&key);
+        if self
+            .settings
+            .saved
+            .project_launch
+            .get(&key)
+            .is_some_and(|launch| {
+                launch.args.is_none()
+                    && launch.switches.is_none()
+                    && launch.graphics.is_none()
+                    && launch.notes.is_empty()
+                    && launch.addons.is_empty()
+                    && !launch.keep_game_settings
+                    && !launch.prepare_shaders
+                    && !launch.prepare_pipelines
+                    && !launch.has_confirmed_preset()
+            })
+        {
+            self.settings.saved.project_launch.remove(&key);
         }
     }
 
     /// After the preset question: a standalone program starts; a game build asks for a save first.
     fn continue_play(&mut self, p: &Project) -> Value {
         let program_args = self
+            .settings
             .saved
             .project_launch
             .get(&project_key(&p.repo))
@@ -3051,8 +3142,8 @@ impl App {
         let mut preset = imported?;
         preset.projects = vec![project_key(repo)];
         preset.repo_script = None;
-        let index = presets::store(&mut self.saved.launch_presets, preset)?;
-        Ok(self.saved.launch_presets[index].name.clone())
+        let index = presets::store(&mut self.settings.saved.launch_presets, preset)?;
+        Ok(self.settings.saved.launch_presets[index].name.clone())
     }
 
     /// Whether Install or Update of `p` waits in the queue instead of starting now (#334):
@@ -3060,10 +3151,11 @@ impl App {
     /// ready-made program compiles nothing, so it starts beside the builds when nothing
     /// else (a game, a warm-up) runs.
     pub(crate) fn should_queue(&self, p: &Project) -> bool {
-        if !self.job.lock().unwrap().state.running && !may_compile(p) {
+        if !self.jobs.job.lock().unwrap().state.running && !may_compile(p) {
             return false;
         }
         if self
+            .jobs
             .bulk
             .as_ref()
             .is_some_and(crate::app::bulk::Bulk::running)
@@ -3071,7 +3163,7 @@ impl App {
             return true;
         }
         let key = ProjectBuilds::key(&p.repo);
-        self.builds.0.iter().any(|(other, job)| {
+        self.jobs.builds.0.iter().any(|(other, job)| {
             other != &key && {
                 let job = job.lock().unwrap();
                 job.state.running
@@ -3087,12 +3179,12 @@ impl App {
 
     /// Starts `p` into `server`: Join's last step, for a listed server and one on this PC.
     fn start_join(&mut self, p: Project, server: crate::play::server::OnlineServer) -> Value {
-        self.join = Some(server);
-        self.saved.selected = Some(p.repo.clone());
+        self.jobs.join = Some(server);
+        self.settings.saved.selected = Some(p.repo.clone());
         let ctx = self.ctx.clone();
         self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
         // A start refused (another job began meanwhile) leaves nothing behind.
-        self.join = None;
+        self.jobs.join = None;
         json!({ "next": "started" })
     }
 
@@ -3123,7 +3215,7 @@ impl App {
             }
             return Ok(p);
         }
-        let developer = self.saved.developer();
+        let developer = self.settings.saved.developer();
         // Developer mode's own build is one of them, once chosen.
         let installed: Vec<(String, Option<u64>)> = crate::romevi::channels::listed(developer)
             .into_iter()
@@ -3135,7 +3227,7 @@ impl App {
                 (repo, ran)
             })
             .collect();
-        join_channel(self.saved.selected.as_deref(), &installed).map_or_else(
+        join_channel(self.settings.saved.selected.as_deref(), &installed).map_or_else(
             || {
                 Err(
                     msg_str!("Install ROME VI first: open Builds, pick Release and press Install.")
@@ -3147,9 +3239,10 @@ impl App {
     }
 
     pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
-        install_allowed(&self.saved, &p)?;
-        if self.job.lock().unwrap().state.running
+        install_allowed(&self.settings.saved, &p)?;
+        if self.jobs.job.lock().unwrap().state.running
             || self
+                .jobs
                 .builds
                 .get(&p.repo)
                 .is_some_and(|job| job.lock().unwrap().state.running)
@@ -3163,7 +3256,7 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     fn stop_job(&self) {
-        stop_play(&self.job);
+        stop_play(&self.jobs.job);
     }
 
     /// Puts a repo added by link at the top of the list and picks it.
@@ -3177,8 +3270,8 @@ impl App {
             .unwrap_or(&repo)
             .trim_end_matches(".git")
             .to_string();
-        self.saved.custom.retain(|p| p.repo != repo);
-        self.saved.custom.insert(
+        self.settings.saved.custom.retain(|p| p.repo != repo);
+        self.settings.saved.custom.insert(
             0,
             Project {
                 name,
@@ -3198,7 +3291,7 @@ impl App {
                 listing: Default::default(),
             },
         );
-        self.saved.selected = Some(repo);
+        self.settings.saved.selected = Some(repo);
     }
 }
 
@@ -3250,7 +3343,7 @@ mod join_local_tests {
             error.starts_with("No ROME VI server is running on this PC"),
             "{error}"
         );
-        assert!(app.join.is_none());
+        assert!(app.jobs.join.is_none());
     }
 
     #[test]

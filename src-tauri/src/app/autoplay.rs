@@ -49,8 +49,8 @@ impl App {
     /// At the window's start: arms play on open when the setting is on and nothing else
     /// started the launcher.
     pub(crate) fn arm_autoplay(&mut self, plain: bool) {
-        if plain && self.saved.play_on_open {
-            self.autoplay = Autoplay::Armed;
+        if plain && self.settings.saved.play_on_open {
+            self.jobs.autoplay = Autoplay::Armed;
         }
     }
 }
@@ -105,17 +105,17 @@ mod tests {
     fn the_setting_and_a_plain_start_arm_it() {
         let mut app = App::without_background(Ctx::new(|| {}), Saved::default());
         app.arm_autoplay(true);
-        assert_eq!(app.autoplay, Autoplay::Off, "off by default");
-        app.saved.play_on_open = true;
+        assert_eq!(app.jobs.autoplay, Autoplay::Off, "off by default");
+        app.settings.saved.play_on_open = true;
         app.arm_autoplay(false);
         assert_eq!(
-            app.autoplay,
+            app.jobs.autoplay,
             Autoplay::Off,
             "not for a start with arguments"
         );
         app.arm_autoplay(true);
-        assert_eq!(app.autoplay, Autoplay::Armed);
+        assert_eq!(app.jobs.autoplay, Autoplay::Armed);
         app.act(Action::CancelAutoplay).unwrap();
-        assert_eq!(app.autoplay, Autoplay::Off);
+        assert_eq!(app.jobs.autoplay, Autoplay::Off);
     }
 }

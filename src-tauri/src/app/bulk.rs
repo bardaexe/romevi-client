@@ -164,14 +164,14 @@ impl App {
     /// A listed project not yet trusted on this PC: asked about before its first install.
     /// Added projects went through the import warning, and ROME VI's own channels never are.
     fn needs_trust(&self, p: &Project) -> bool {
-        !p.custom && !p.is_channel() && !self.saved.trusted.contains(&p.repo)
+        !p.custom && !p.is_channel() && !self.settings.saved.trusted.contains(&p.repo)
     }
 
     pub(crate) fn start_bulk(&mut self, kind: BulkKind, repos: Vec<String>) -> Result<(), String> {
         for repo in &repos {
             self.project(repo)?;
         }
-        if let Some(bulk) = self.bulk.as_mut().filter(|bulk| bulk.running()) {
+        if let Some(bulk) = self.jobs.bulk.as_mut().filter(|bulk| bulk.running()) {
             // Installs and updates join a queue of builds (Update all while one builds, #334).
             if kind.shares_job() || bulk.kind_now().shares_job() || bulk.kind.shares_job() {
                 return Err(msg_str!("Wait for the current job to finish.").into());
@@ -188,16 +188,16 @@ impl App {
             self.advance_bulk();
             return Ok(());
         }
-        self.bulk = Some(Bulk::new(kind, repos).ok_or(msg_str!("No project was chosen."))?);
+        self.jobs.bulk = Some(Bulk::new(kind, repos).ok_or(msg_str!("No project was chosen."))?);
         self.advance_bulk();
         Ok(())
     }
 
     /// Drops the projects still waiting; a finished queue's summary goes away.
     pub(crate) fn stop_bulk(&mut self) {
-        match &mut self.bulk {
+        match &mut self.jobs.bulk {
             Some(bulk) if bulk.running() => bulk.waiting.clear(),
-            _ => self.bulk = None,
+            _ => self.jobs.bulk = None,
         }
     }
 
@@ -209,7 +209,7 @@ impl App {
             kind,
             pressed: true,
         };
-        match &mut self.bulk {
+        match &mut self.jobs.bulk {
             Some(bulk) if bulk.running() => {
                 if !bulk.holds(&item.repo) {
                     bulk.waiting.push_back(item);
@@ -217,7 +217,7 @@ impl App {
                 }
             }
             _ => {
-                self.bulk = Some(Bulk {
+                self.jobs.bulk = Some(Bulk {
                     kind,
                     total: 1,
                     done: 0,
@@ -234,31 +234,41 @@ impl App {
     /// Called from the snapshot, and from a timer so the queue goes on while a minimised
     /// window asks for none.
     pub(crate) fn advance_bulk(&mut self) {
-        if self.bulk.is_none() {
+        if self.jobs.bulk.is_none() {
             return;
         }
         // What the jobs that ended left (an uninstalled ZIP build to drop from the list,
         // say) is taken before the next start resets the shared job.
         self.apply_all_job_results();
-        if let Some((item, generation)) = self.bulk.as_ref().and_then(|bulk| bulk.current.clone()) {
+        if let Some((item, generation)) = self
+            .jobs
+            .bulk
+            .as_ref()
+            .and_then(|bulk| bulk.current.clone())
+        {
             let Some(outcome) = self.bulk_outcome(item.kind, &item.repo, generation) else {
                 return;
             };
-            if let Some(bulk) = &mut self.bulk {
+            if let Some(bulk) = &mut self.jobs.bulk {
                 bulk.record(outcome);
             }
         }
         while !self.job_running().0 {
-            let Some(item) = self.bulk.as_mut().and_then(|bulk| bulk.waiting.pop_front()) else {
+            let Some(item) = self
+                .jobs
+                .bulk
+                .as_mut()
+                .and_then(|bulk| bulk.waiting.pop_front())
+            else {
                 return;
             };
             if item.kind.shares_job() {
                 self.keep_failed_shared_job();
             }
-            let before = self.next_generation;
+            let before = self.jobs.next_generation;
             let started = self.start_bulk_item(&item);
-            let generation = self.next_generation;
-            let Some(bulk) = &mut self.bulk else {
+            let generation = self.jobs.next_generation;
+            let Some(bulk) = &mut self.jobs.bulk else {
                 return;
             };
             match started {
@@ -280,7 +290,7 @@ impl App {
     /// shared job.
     fn keep_failed_shared_job(&mut self) {
         let kept = {
-            let job = self.job.lock().unwrap();
+            let job = self.jobs.job.lock().unwrap();
             let Some(repo) = job
                 .state
                 .repo
@@ -290,6 +300,7 @@ impl App {
                 return;
             };
             if self
+                .jobs
                 .builds
                 .get(&repo)
                 .is_some_and(|build| build.lock().unwrap().state.running)
@@ -317,7 +328,8 @@ impl App {
             )
         };
         let (repo, job) = kept;
-        self.builds
+        self.jobs
+            .builds
             .0
             .insert(ProjectBuilds::key(&repo), Arc::new(Mutex::new(job)));
     }
@@ -325,9 +337,9 @@ impl App {
     /// None while the job still runs.
     fn bulk_outcome(&self, kind: BulkKind, repo: &str, generation: u64) -> Option<Outcome> {
         let job = if kind.shares_job() {
-            &self.job
+            &self.jobs.job
         } else {
-            self.builds.get(repo)?
+            self.jobs.builds.get(repo)?
         };
         let job = job.lock().unwrap();
         if job.state.generation != generation {
@@ -438,7 +450,7 @@ mod tests {
 
     fn app() -> App {
         let mut app = App::without_background(Ctx::new(|| {}), Saved::default());
-        app.saved.custom = ["x/one", "x/two"]
+        app.settings.saved.custom = ["x/one", "x/two"]
             .into_iter()
             .map(|repo| Project {
                 repo: format!("romevi-bulk-test-{}/{repo}", std::process::id()),
@@ -446,14 +458,20 @@ mod tests {
             })
             .collect();
         // The library lists only what its list holds (the channels): the test projects go there.
-        *app.projects.lock().unwrap() = Some(Ok(app.saved.custom.clone()));
+        *app.library.projects.lock().unwrap() = Some(Ok(app.settings.saved.custom.clone()));
         app
     }
 
     #[test]
     fn projects_that_cannot_be_done_are_noted_and_nothing_starts() {
         let mut app = app();
-        let repos: Vec<String> = app.saved.custom.iter().map(|p| p.repo.clone()).collect();
+        let repos: Vec<String> = app
+            .settings
+            .saved
+            .custom
+            .iter()
+            .map(|p| p.repo.clone())
+            .collect();
         assert!(app
             .start_bulk(BulkKind::Uninstall, vec!["no/such".into()])
             .is_err());
@@ -461,14 +479,14 @@ mod tests {
         // Nothing is installed, so nothing may run: no uninstall, no build.
         for kind in [BulkKind::Uninstall, BulkKind::Update, BulkKind::Warm] {
             app.start_bulk(kind, repos.clone()).unwrap();
-            let bulk = app.bulk.as_ref().unwrap();
+            let bulk = app.jobs.bulk.as_ref().unwrap();
             assert!(!bulk.running());
             assert_eq!((bulk.done, bulk.failed.len()), (0, 2));
             assert!(bulk.failed.iter().all(|f| f.reason.is_some()));
         }
-        assert_eq!(app.next_generation, 0);
+        assert_eq!(app.jobs.next_generation, 0);
         app.stop_bulk();
-        assert!(app.bulk.is_none());
+        assert!(app.jobs.bulk.is_none());
     }
 
     #[test]
@@ -476,18 +494,18 @@ mod tests {
         let mut app = app();
         let listed = Project {
             custom: false,
-            ..app.saved.custom.remove(0)
+            ..app.settings.saved.custom.remove(0)
         };
-        *app.projects.lock().unwrap() = Some(Ok(vec![listed.clone()]));
+        *app.library.projects.lock().unwrap() = Some(Ok(vec![listed.clone()]));
         app.start_bulk(BulkKind::Install, vec![listed.repo.clone()])
             .unwrap();
-        let bulk = app.bulk.as_ref().unwrap();
+        let bulk = app.jobs.bulk.as_ref().unwrap();
         assert_eq!(bulk.failed.len(), 1);
         assert_eq!(
             bulk.failed[0].reason.as_deref(),
             Some(msg_str!("It was not marked as trusted."))
         );
-        assert_eq!(app.next_generation, 0);
+        assert_eq!(app.jobs.next_generation, 0);
     }
 
     #[test]
@@ -508,16 +526,22 @@ mod tests {
     #[test]
     fn the_queue_waits_for_the_running_job() {
         let mut app = app();
-        let repos: Vec<String> = app.saved.custom.iter().map(|p| p.repo.clone()).collect();
-        app.job.lock().unwrap().state.running = true;
+        let repos: Vec<String> = app
+            .settings
+            .saved
+            .custom
+            .iter()
+            .map(|p| p.repo.clone())
+            .collect();
+        app.jobs.job.lock().unwrap().state.running = true;
         app.start_bulk(BulkKind::Uninstall, repos.clone()).unwrap();
-        assert_eq!(app.bulk.as_ref().unwrap().waiting.len(), 2);
+        assert_eq!(app.jobs.bulk.as_ref().unwrap().waiting.len(), 2);
         assert!(app.start_bulk(BulkKind::Uninstall, repos).is_err());
         // Cancelled while waiting: nothing is left to run when the other job ends.
         app.stop_bulk();
-        app.job.lock().unwrap().state.running = false;
+        app.jobs.job.lock().unwrap().state.running = false;
         app.advance_bulk();
-        let bulk = app.bulk.as_ref().unwrap();
+        let bulk = app.jobs.bulk.as_ref().unwrap();
         assert!(!bulk.running());
         assert!(bulk.failed.is_empty());
     }
@@ -548,9 +572,15 @@ mod tests {
     #[test]
     fn installs_pressed_while_one_builds_join_one_queue() {
         let mut app = app();
-        let repos: Vec<String> = app.saved.custom.iter().map(|p| p.repo.clone()).collect();
+        let repos: Vec<String> = app
+            .settings
+            .saved
+            .custom
+            .iter()
+            .map(|p| p.repo.clone())
+            .collect();
         // Another project builds: the pressed ones wait, in the order pressed, once each.
-        let other = app.builds.start("x/building", 1).unwrap();
+        let other = app.jobs.builds.start("x/building", 1).unwrap();
         assert!(app.should_queue(&app.project(&repos[0]).unwrap()));
         app.act(Action::Install {
             repo: repos[0].clone(),
@@ -564,24 +594,27 @@ mod tests {
             repo: repos[0].clone(),
         })
         .unwrap();
-        let bulk = app.bulk.as_ref().unwrap();
+        let bulk = app.jobs.bulk.as_ref().unwrap();
         assert_eq!(bulk.total, 2);
         assert!(bulk
             .waiting
             .iter()
             .all(|item| item.pressed && item.kind == BulkKind::Install));
         assert_eq!(bulk.waiting[0].repo, repos[0]);
-        assert_eq!(app.next_generation, 0, "nothing starts beside the build");
+        assert_eq!(
+            app.jobs.next_generation, 0,
+            "nothing starts beside the build"
+        );
         // Update all while the queue runs joins it; a project already in it is not added twice.
         app.start_bulk(BulkKind::Update, vec![repos[1].clone()])
             .unwrap();
-        assert_eq!(app.bulk.as_ref().unwrap().total, 2);
+        assert_eq!(app.jobs.bulk.as_ref().unwrap().total, 2);
         app.act(Action::MoveQueued {
             repo: repos[1].clone(),
             up: true,
         })
         .unwrap();
-        assert_eq!(app.bulk.as_ref().unwrap().waiting[0].repo, repos[1]);
+        assert_eq!(app.jobs.bulk.as_ref().unwrap().waiting[0].repo, repos[1]);
         app.act(Action::Unqueue {
             repo: repos[1].clone(),
         })
@@ -591,52 +624,56 @@ mod tests {
                 repo: repos[1].clone()
             })
             .is_err());
-        assert_eq!(app.bulk.as_ref().unwrap().total, 1);
+        assert_eq!(app.jobs.bulk.as_ref().unwrap().total, 1);
         // A warm-up cannot join a queue of builds.
         assert!(app
             .start_bulk(BulkKind::Warm, vec![repos[0].clone()])
             .is_err());
         // Nothing started while the other build runs.
         app.advance_bulk();
-        assert_eq!(app.next_generation, 0);
+        assert_eq!(app.jobs.next_generation, 0);
         other.lock().unwrap().state.running = false;
     }
 
     #[test]
     fn a_failed_shared_job_keeps_its_log_for_its_project() {
         let mut app = app();
-        let repo = app.saved.custom[0].repo.clone();
+        let repo = app.settings.saved.custom[0].repo.clone();
         {
-            let mut job = app.job.lock().unwrap();
+            let mut job = app.jobs.job.lock().unwrap();
             job.state.repo = Some(repo.clone());
             job.state.failed = true;
             job.state.log = vec!["ERROR: the warm-up failed".into()];
         }
         app.keep_failed_shared_job();
         // Its next start would reset the shared job; the project's own log stays.
-        *app.job.lock().unwrap() = Job::default();
+        *app.jobs.job.lock().unwrap() = Job::default();
         assert_eq!(
             app.project_log_from(Some(&repo), 0).lines,
             ["ERROR: the warm-up failed"]
         );
         // A job that did not fail is not kept.
-        let other = app.saved.custom[1].repo.clone();
-        app.job.lock().unwrap().state.repo = Some(other.clone());
+        let other = app.settings.saved.custom[1].repo.clone();
+        app.jobs.job.lock().unwrap().state.repo = Some(other.clone());
         app.keep_failed_shared_job();
-        assert!(app.builds.get(&other).is_none());
+        assert!(app.jobs.builds.get(&other).is_none());
     }
 
     #[test]
     fn results_of_an_ended_job_are_taken_before_the_next_start() {
         let mut app = app();
-        let gone = app.saved.custom[1].repo.clone();
-        app.bulk = Bulk::new(BulkKind::Uninstall, vec![app.saved.custom[0].repo.clone()]);
+        let gone = app.settings.saved.custom[1].repo.clone();
+        app.jobs.bulk = Bulk::new(
+            BulkKind::Uninstall,
+            vec![app.settings.saved.custom[0].repo.clone()],
+        );
         // A minimised window asks for no snapshot: the timer's call still drops the build.
-        app.job
+        app.jobs
+            .job
             .lock()
             .unwrap()
             .set_removed_archive(Some(gone.clone()));
         app.advance_bulk();
-        assert!(app.saved.custom.iter().all(|p| p.repo != gone));
+        assert!(app.settings.saved.custom.iter().all(|p| p.repo != gone));
     }
 }

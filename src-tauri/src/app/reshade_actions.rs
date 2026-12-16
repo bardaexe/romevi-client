@@ -33,10 +33,10 @@ impl App {
             )
             .into());
         }
-        if reshade::lock(&self.reshade).busy.is_some() {
+        if reshade::lock(&self.services.reshade).busy.is_some() {
             return Err(msg_str!("Wait for the ReShade download to finish.").into());
         }
-        reshade::lock(&self.reshade).said = None;
+        reshade::lock(&self.services.reshade).said = None;
         Ok((p, dir))
     }
 
@@ -45,7 +45,7 @@ impl App {
     pub(crate) fn reshade_check(&mut self, again: bool) {
         let cache = workspace().join("reshade").join("EffectPackages.ini");
         {
-            let mut work = reshade::lock(&self.reshade);
+            let mut work = reshade::lock(&self.services.reshade);
             if work.checking || (work.checked && !again) {
                 return;
             }
@@ -54,7 +54,7 @@ impl App {
                 work.packages = reshade::cached_packages(&cache);
             }
         }
-        let (work, ctx) = (self.reshade.clone(), self.ctx.clone());
+        let (work, ctx) = (self.services.reshade.clone(), self.ctx.clone());
         std::thread::spawn(move || {
             let latest = reshade::latest();
             let packages = reshade::packages(&cache);
@@ -80,8 +80,12 @@ impl App {
         start: String,
         task: impl FnOnce(&dyn Fn(String)) -> Result<(), String> + Send + 'static,
     ) {
-        reshade::lock(&self.reshade).busy = Some((repo.to_owned(), start));
-        let (work, ctx, repo) = (self.reshade.clone(), self.ctx.clone(), repo.to_owned());
+        reshade::lock(&self.services.reshade).busy = Some((repo.to_owned(), start));
+        let (work, ctx, repo) = (
+            self.services.reshade.clone(),
+            self.ctx.clone(),
+            repo.to_owned(),
+        );
         std::thread::spawn(move || {
             let say = |text: String| {
                 if let Some(busy) = reshade::lock(&work).busy.as_mut() {
@@ -109,8 +113,8 @@ impl App {
     pub(crate) fn reshade_install(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
-        let latest = reshade::lock(&self.reshade).latest.clone();
-        let work = self.reshade.clone();
+        let latest = reshade::lock(&self.services.reshade).latest.clone();
+        let work = self.services.reshade.clone();
         self.reshade_background(
             repo,
             msg_str!("Asking reshade.me for the newest ReShade…").to_owned(),
@@ -141,7 +145,7 @@ impl App {
     }
 
     fn reshade_package(&self, name: &str) -> Result<Package, String> {
-        reshade::lock(&self.reshade)
+        reshade::lock(&self.services.reshade)
             .packages
             .iter()
             .find(|package| package.name == name)

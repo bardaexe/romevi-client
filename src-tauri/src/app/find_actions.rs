@@ -90,13 +90,18 @@ impl App {
                     let program = found
                         .program
                         .ok_or(msg_str!("There is no program in that folder."))?;
-                    self.saved
+                    self.settings
+                        .saved
                         .found_programs
                         .insert(project_key(&p.repo), program);
                     Ok(())
                 }
             })();
-            self.installed_cache.lock().unwrap().remove(&pick.repo);
+            self.library
+                .installed_cache
+                .lock()
+                .unwrap()
+                .remove(&pick.repo);
             out.push(Adopted {
                 repo: pick.repo,
                 error: result.err(),
@@ -110,11 +115,12 @@ impl App {
     /// the project itself since (its own install is then uninstalled as usual).
     pub(crate) fn forget_found_program(&mut self, repo: &str) -> bool {
         let forgotten = self
+            .settings
             .saved
             .found_programs
             .remove(&project_key(repo))
             .is_some();
-        self.installed_cache.lock().unwrap().remove(repo);
+        self.library.installed_cache.lock().unwrap().remove(repo);
         forgotten && !repo_dir(repo).exists()
     }
 }

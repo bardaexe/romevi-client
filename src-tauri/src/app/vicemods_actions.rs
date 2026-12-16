@@ -34,7 +34,8 @@ impl App {
             &p.name,
             &vicemods_build_id(&p.repo),
             &exe,
-            self.saved
+            self.settings
+                .saved
                 .vicemods_presets
                 .get(&project_key(&p.repo))
                 .map(String::as_str),
@@ -43,7 +44,7 @@ impl App {
         );
         // Modded Play shares the launcher's saves only when vm6's loader accepts its folders.
         if bridge::runtime_of(&p.repo, &exe) == "cnf-larp" {
-            let game = Path::new(&self.saved.game_dir);
+            let game = Path::new(&self.settings.saved.game_dir);
             view.own_saves = [project_data(&p.repo), run_cache(&p.repo, game)]
                 .iter()
                 .find_map(|f| bridge::redirection_here(f));
@@ -103,7 +104,7 @@ impl App {
         let key = project_key(repo);
         match preset {
             None => {
-                self.saved.vicemods_presets.remove(&key);
+                self.settings.saved.vicemods_presets.remove(&key);
             }
             Some(id) => {
                 let p = self.project(repo)?;
@@ -114,7 +115,7 @@ impl App {
                 if !bridge::is_id(&id) || !listed {
                     return Err(msg_str!("Vice Mods VI does not list this preset.").into());
                 }
-                self.saved.vicemods_presets.insert(key, id);
+                self.settings.saved.vicemods_presets.insert(key, id);
             }
         }
         self.sync_vicemods_list();
@@ -171,6 +172,7 @@ impl App {
                         .display()
                         .to_string(),
                     profile: self
+                        .settings
                         .saved
                         .vicemods_presets
                         .get(&project_key(&p.repo))
@@ -179,7 +181,10 @@ impl App {
                 })
             })
             .collect();
-        let game = Path::new(&self.saved.game_dir);
-        bridge::sync_list(&builds, (!self.saved.game_dir.is_empty()).then_some(game));
+        let game = Path::new(&self.settings.saved.game_dir);
+        bridge::sync_list(
+            &builds,
+            (!self.settings.saved.game_dir.is_empty()).then_some(game),
+        );
     }
 }
