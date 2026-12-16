@@ -7,6 +7,27 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// Milliseconds in a second.
+const MS_PER_SEC: u64 = 1000;
+/// Seconds in a minute.
+const SECS_PER_MINUTE: u64 = 60;
+/// Seconds in an hour.
+const SECS_PER_HOUR: u64 = 3600;
+/// A reading of exactly this many fps (a capped frame rate) can be left out of the averages.
+const CAPPED_FPS: f64 = 60.0;
+/// Percent: a whole.
+const PERCENT: u32 = 100;
+/// The reading interval is rounded to a hundredth of a second: this many parts to one.
+const HUNDREDTHS: f64 = 100.0;
+/// Frame rates are rounded to a tenth: this many parts to one.
+const TENTHS: f64 = 10.0;
+/// A dip is a reading under this share of the median.
+const DIP_SHARE: f64 = 0.5;
+/// The share of readings the 5% low is under.
+const FIVE_PERCENT: f64 = 0.05;
+/// The share of readings the 1% low is under.
+const ONE_PERCENT: f64 = 0.01;
+
 type Records = BTreeMap<String, Record>;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -176,12 +197,16 @@ impl History {
 }
 
 fn duration(ms: u64) -> String {
-    let seconds = ms / 1000;
+    let seconds = ms / MS_PER_SEC;
     match seconds {
         0 => "<1s".into(),
-        1..60 => format!("{seconds}s"),
-        60..3600 => format!("{}m", seconds / 60),
-        _ => format!("{}h {}m", seconds / 3600, seconds / 60 % 60),
+        1..SECS_PER_MINUTE => format!("{seconds}s"),
+        SECS_PER_MINUTE..SECS_PER_HOUR => format!("{}m", seconds / SECS_PER_MINUTE),
+        _ => format!(
+            "{}h {}m",
+            seconds / SECS_PER_HOUR,
+            seconds / SECS_PER_MINUTE % SECS_PER_MINUTE
+        ),
     }
 }
 
@@ -248,7 +273,7 @@ impl Session {
         let report = fps_report(&record.readings);
         let mut out = SessionRecord {
             at: self.at,
-            len: record.session_ms / 1000,
+            len: record.session_ms / MS_PER_SEC,
             exit: crate::bench::session_record::classify(
                 exit,
                 finish.stopped_by_player,
@@ -296,7 +321,7 @@ impl Session {
             let mut avg = record.average();
             avg.observe(value);
             record.all_sessions = Some(avg);
-            if value != 60.0 {
+            if value != CAPPED_FPS {
                 record.without_exact_60.observe(value);
             }
             record.samples += 1;
@@ -304,7 +329,7 @@ impl Session {
             record.latest_fps = Some(value);
             // Timed in play time, summed over the starts: so the warm-up is the first 2 min played,
             // and no reading is later than the session's length.
-            let at = record.session_ms as f64 / 1000.0
+            let at = record.session_ms as f64 / MS_PER_SEC as f64
                 + record.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
             record.readings.push((at, value));
         }
@@ -372,15 +397,15 @@ fn percentages(counts: &[usize], total: usize) -> Vec<u32> {
     }
     let exact: Vec<f64> = counts
         .iter()
-        .map(|c| *c as f64 * 100.0 / total as f64)
+        .map(|count| *count as f64 * f64::from(PERCENT) / total as f64)
         .collect();
-    let mut shares: Vec<u32> = exact.iter().map(|e| e.floor() as u32).collect();
-    let left = 100u32.saturating_sub(shares.iter().sum::<u32>());
+    let mut shares: Vec<u32> = exact.iter().map(|share| share.floor() as u32).collect();
+    let left = PERCENT.saturating_sub(shares.iter().sum::<u32>());
     let mut order: Vec<usize> = (0..counts.len()).collect();
-    order.sort_by(|a, b| {
-        (exact[*b] - exact[*b].floor())
-            .total_cmp(&(exact[*a] - exact[*a].floor()))
-            .then(a.cmp(b))
+    order.sort_by(|left, right| {
+        (exact[*right] - exact[*right].floor())
+            .total_cmp(&(exact[*left] - exact[*left].floor()))
+            .then(left.cmp(right))
     });
     for i in order.into_iter().take(left as usize) {
         shares[i] += 1;
@@ -399,7 +424,7 @@ fn median_of(values: &[f64]) -> f64 {
 }
 
 fn one_decimal(value: f64) -> f64 {
-    (value * 10.0).round() / 10.0
+    (value * TENTHS).round() / TENTHS
 }
 
 /// The frame rate of a session's readings (seconds since its start, fps): the readings after the
@@ -446,9 +471,12 @@ fn fps_report(readings: &[(f64, f64)]) -> Option<FpsReport> {
         .filter(|gap| *gap > 0.0)
         .collect();
     gaps.sort_by(f64::total_cmp);
-    let iv = (!gaps.is_empty()).then(|| (median_of(&gaps) * 100.0).round() / 100.0);
-    let dips = values.iter().filter(|fps| **fps < median * 0.5).count() as u32;
-    let (p5, p1) = (low(0.05), low(0.01));
+    let interval = (!gaps.is_empty()).then(|| (median_of(&gaps) * HUNDREDTHS).round() / HUNDREDTHS);
+    let dips = values
+        .iter()
+        .filter(|fps| **fps < median * DIP_SHARE)
+        .count() as u32;
+    let (five_percent_low, one_percent_low) = (low(FIVE_PERCENT), low(ONE_PERCENT));
     Some(FpsReport {
         stats: FpsStats {
             n: count as u32,
@@ -456,17 +484,17 @@ fn fps_report(readings: &[(f64, f64)]) -> Option<FpsReport> {
             t1: times[count - 1].max(0.0) as u64,
             avg: one_decimal(average),
             med: one_decimal(median),
-            p5: one_decimal(p5),
-            p1: one_decimal(p1),
+            p5: one_decimal(five_percent_low),
+            p1: one_decimal(one_percent_low),
             bands: percentages(&counts, count),
-            iv,
+            iv: interval,
         },
         counts,
         whole_session,
         average,
         median,
-        p5,
-        p1,
+        p5: five_percent_low,
+        p1: one_percent_low,
         dips,
     })
 }
@@ -483,7 +511,12 @@ impl FpsReport {
             .iter()
             .zip(&self.counts)
             .filter(|(_, inside)| **inside > 0)
-            .map(|((_, name), inside)| format!("{name} {}%", (inside * 100 + count / 2) / count))
+            .map(|((_, name), inside)| {
+                format!(
+                    "{name} {}%",
+                    (inside * PERCENT as usize + count / 2) / count
+                )
+            })
             .collect();
         format!(
             "Frame rate ({note}, {count} readings): average {:.1}, median {:.1}, 5% low {:.1}, 1% low {:.1} · time in each band: {}",
@@ -566,10 +599,10 @@ mod tests {
     fn older_readings_and_new_sessions_are_sample_weighted_and_reset_independently() {
         let history: History = serde_json::from_str(r#"{"a":{"total_ms":120000,"session_ms":10000,"samples":3,"mean_fps":20.0,"latest_fps":22.0}}"#).unwrap();
         assert_eq!(history.averages(true)["a"], 20.0);
-        let b = history.start("b".into());
-        b.observe("victory_gpu::host: 50 fps, 20 ms/frame");
-        let a = history.start("a".into());
-        a.observe("victory_gpu::host: 60 fps, 16.7 ms/frame");
+        let second = history.start("b".into());
+        second.observe("victory_gpu::host: 50 fps, 20 ms/frame");
+        let first = history.start("a".into());
+        first.observe("victory_gpu::host: 60 fps, 16.7 ms/frame");
         assert_eq!(history.averages(true)["a"], 30.0);
         history.reset_fps("a");
         let reloaded: History =
@@ -577,12 +610,12 @@ mod tests {
         assert!(!reloaded.averages(true).contains_key("a"));
         assert_eq!(reloaded.averages(true)["b"], 50.0);
         assert_eq!(reloaded.profile("a", true).unwrap().playtime, "2m");
-        a.observe("victory_gpu::host: 40 fps, 25 ms/frame");
+        first.observe("victory_gpu::host: 40 fps, 25 ms/frame");
         assert_eq!(history.averages(true)["a"], 40.0);
-        assert!(a
+        assert!(first
             .summary()
             .contains("50.0 FPS average across 2 renderer readings"));
-        drop(a);
+        drop(first);
         drop(history.start("a".into()));
         assert_eq!(history.averages(true)["a"], 40.0);
     }
