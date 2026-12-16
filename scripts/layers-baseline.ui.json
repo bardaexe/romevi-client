@@ -1,7 +1,6 @@
 {
   "violations": [],
   "sizes": {
-    "file: src/components/brand/liquid-logo.tsx": 817,
     "file: src/i18n/index.tsx": 388
   }
 }

@@ -4,7 +4,7 @@
 import { ChevronDown } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { openLink } from "@/api/links"
-import { LiquidLogo } from "@/components/brand/liquid-logo"
+import { LiquidLogo } from "@/components/brand/liquid-logo/liquid-logo"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
