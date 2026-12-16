@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setShareSessions } from "@/api/bench"
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
@@ -16,7 +17,7 @@ export function NeverAskShareRow() {
   const on = useStore((s) => s.snap?.settings.share_sessions ?? true)
   return (
     <Row label={t("bench.settings.share")} hint={t("bench.settings.shareHint")}>
-      <Switch checked={on} onCheckedChange={(value) => void run({ type: "set_share_sessions", value })} aria-label={t("bench.settings.share")} />
+      <Switch checked={on} onCheckedChange={(value) => void run(setShareSessions(value))} aria-label={t("bench.settings.share")} />
     </Row>
   )
 }

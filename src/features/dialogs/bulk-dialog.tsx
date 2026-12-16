@@ -3,6 +3,8 @@
 
 import { X } from "lucide-react"
 import { useState } from "react"
+import { startBulk } from "@/api/install"
+import { trustProject } from "@/api/library"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
@@ -32,14 +34,14 @@ export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos
     setBusy(true)
     // run() reports a failure as undefined (and shows the error): only saved trust goes on.
     for (const p of untrusted) {
-      if ((await run({ type: "trust_project", repo: p.repo })) === undefined) {
+      if ((await run(trustProject(p.repo))) === undefined) {
         setBusy(false)
         return
       }
     }
     onClose()
     clearPicks()
-    await run({ type: "start_bulk", kind: action, repos: rows.map((p) => p.repo) })
+    await run(startBulk(action, rows.map((p) => p.repo)))
   }
 
   return (

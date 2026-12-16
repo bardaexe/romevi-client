@@ -4,6 +4,14 @@
 import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, ListOrdered, MoreHorizontal, Plus, Search, Star, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { pickFile, pickFolder, saveFile } from "@/api/dialogs"
+import { findGameFiles, installTools, setGameDir } from "@/api/fix"
+import { uninstallProject } from "@/api/install"
+import { addDownload, addRepoLink, dismissImportError, importBuildZip, probeLink } from "@/api/library"
+import { confirmPreset, startWithSave } from "@/api/play"
+import { deleteSave, exportSave, getSavesList, importSaveZip, saveCheckpoint } from "@/api/saves"
+import { confirmMove } from "@/api/settings"
+import { openFolder } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -16,10 +24,9 @@ import { UpdateWarningDialog } from "@/features/library/update-button"
 import { SignInDialog } from "@/features/library/vicemods"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
-import { pickFile, pickFolder, probeLink, saveFile } from "@/lib/api"
 import { hideHome } from "@/lib/format"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
-import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
+import type { DownloadFile, LinkProbe, PlayChoice, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { BulkDialog } from "./bulk-dialog"
 import { adoptPicked, besideInstall, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
@@ -111,14 +118,13 @@ function ImportDialog({ open, folder, local: onlyHere, onClose }: { open: boolea
   const [askImport, setAskImport] = useState(false)
   const add = async () => {
     try {
-      const { act } = await import("@/lib/api")
       if (offer) {
         const file = picked === null ? null : offer.files[picked]
         if (!file) return
-        await act({ type: "add_download", link: offer.link, file: file.key ?? file.name, name: offer.name })
+        await addDownload(offer.link, file.key ?? file.name, offer.name)
         toast.success(t("dialogs.import.downloading", { name: file.name }))
       } else {
-        await act({ type: "add_repo_link", link })
+        await addRepoLink(link)
         toast.success(t("dialogs.import.added"))
       }
       onClose()
@@ -147,7 +153,7 @@ function ImportDialog({ open, folder, local: onlyHere, onClose }: { open: boolea
   }
   const [zipPath, setZipPath] = useState<string | null>(null)
   const importZip = (path: string) => {
-    void run({ type: "import_build_zip", path })
+    void run(importBuildZip(path))
     onClose()
   }
   return (
@@ -364,7 +370,7 @@ function UninstallDialog({ repo, onClose }: { repo: string; onClose(): void }) {
       description={t("dialogs.uninstall.description")}
       footer={
         <>
-          <Button variant="danger-solid" onClick={() => { void run({ type: "uninstall", repo }); onClose() }}><Trash2 /> {t("common.uninstall")}</Button>
+          <Button variant="danger-solid" onClick={() => { void run(uninstallProject(repo)); onClose() }}><Trash2 /> {t("common.uninstall")}</Button>
           <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
         </>
       }
@@ -376,7 +382,7 @@ function MoveDialog() {
   const t = useT()
   const pending = useStore((s) => s.snap!.pending_move)
   if (!pending) return null
-  const answer = (a: "move" | "keep" | "cancel") => void run({ type: "confirm_move", answer: a })
+  const answer = (a: "move" | "keep" | "cancel") => void run(confirmMove(a))
   return (
     <Dialog
       open
@@ -406,10 +412,10 @@ function ImportErrorDialog() {
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && void run({ type: "dismiss_import_error" })}
+      onOpenChange={(o) => !o && void run(dismissImportError())}
       title={t("dialogs.importError")}
       description={error}
-      footer={<Button variant="primary" onClick={() => void run({ type: "dismiss_import_error" })}>{t("common.ok")}</Button>}
+      footer={<Button variant="primary" onClick={() => void run(dismissImportError())}>{t("common.ok")}</Button>}
     />
   )
 }
@@ -461,7 +467,7 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? snap.job.stage : t(snap.brand.platform === "macos" ? "dialogs.setup.tools.missingMac" : snap.brand.platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
           >
             {tools && !tools.ready && (
-              <Button size="sm" disabled={snap.job.running} onClick={() => void run({ type: "install_tools" })}>
+              <Button size="sm" disabled={snap.job.running} onClick={() => void run(installTools())}>
                 {toolsBusy ? <Spinner className="text-white" /> : <Download />} {toolsBusy ? t("dialogs.setup.tools.installing") : t("common.install")}
               </Button>
             )}
@@ -476,10 +482,10 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
           >
             {!filesOk && (
               <>
-                <Button size="sm" variant="ghost" disabled={snap.files.searching} onClick={() => void run({ type: "find_game_files" })}>
+                <Button size="sm" variant="ghost" disabled={snap.files.searching} onClick={() => void run(findGameFiles())}>
                   {snap.files.searching ? <Spinner /> : <Search />} {t("common.find")}
                 </Button>
-                <Button size="sm" onClick={async () => { const d = await pickFolder(t("dialogs.setup.files.pick")); if (d) void run({ type: "set_game_dir", path: d }) }}>
+                <Button size="sm" onClick={async () => { const d = await pickFolder(t("dialogs.setup.files.pick")); if (d) void run(setGameDir(d)) }}>
                   <FolderOpen /> {t("common.choose")}
                 </Button>
               </>
@@ -522,7 +528,7 @@ function PresetsDialog({ repo, choice, onClose }: { repo: string; choice: PlayCh
           <Button
             variant="primary"
             onClick={async () => {
-              const next = await run<PlayNext>({ type: "confirm_preset", repo, index: picked })
+              const next = await run(confirmPreset(repo, picked))
               if (!next) return
               if (next.next === "saves") open({ kind: "saves", repo })
               else onClose()
@@ -603,7 +609,7 @@ function SaveRowActions({ option, folder, slots, onFolder, onFavorite, onSlots, 
                 onSelect={async () => {
                   // i18n-ignore: the suggested file name stays as it is
                   const path = await saveFile(t("dialogs.saves.exportTitle"), "ROME VI Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
-                  if (path) void run({ type: "export_save", source: exportable, path }, t("dialogs.saves.exported"))
+                  if (path) void run(exportSave(exportable, path), t("dialogs.saves.exported"))
                 }}
               >
                 <Download /> {t("common.export")}
@@ -639,7 +645,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   // or its save backups.
   const [sub, setSub] = useState<{ folder: string } | "backups" | "transfer" | "slots" | null>(null)
   const load = async (keep?: { tab: SaveTab; title?: string }) => {
-    const l = await run<SavesList>({ type: "saves_list", repo })
+    const l = await run(getSavesList(repo))
     if (!l) return
     setList(l)
     if (keep) {
@@ -678,7 +684,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             <Button
               variant="danger-solid"
               onClick={async () => {
-                if (exportable) await run({ type: "delete_save", path: exportable }, t("dialogs.saves.deleted"))
+                if (exportable) await run(deleteSave(exportable), t("dialogs.saves.deleted"))
                 setDeleting(false)
                 void load({ tab })
               }}
@@ -693,7 +699,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
               variant="primary"
               disabled={!naming.trim() || !option?.source}
               onClick={async () => {
-                const ok = await run({ type: "checkpoint", name: naming, source: option!.source! })
+                const ok = await run(saveCheckpoint(naming, option!.source!))
                 if (ok !== undefined) {
                   toast.success(t("dialogs.saves.favorited"))
                   setNaming(null)
@@ -713,7 +719,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
               onClick={() => {
                 if (!option) return
                 const choice = option.kind === "copy" ? { kind: "copy" as const, path: option.path! } : { kind: option.kind }
-                void run({ type: "start_with_save", repo, choice })
+                void run(startWithSave(repo, choice))
                 onClose()
               }}
             >
@@ -733,7 +739,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
                       onSelect={async () => {
                         const path = await pickFile(t("dialogs.saves.importZip"), [{ name: t("dialogs.saves.importType"), extensions: ["zip"] }])
                         if (path) {
-                          const name = await run<string>({ type: "import_save_zip", path })
+                          const name = await run(importSaveZip(path))
                           if (name) {
                             toast.success(t("dialogs.saves.imported", { name }))
                             void load({ tab: "favorites", title: name })
@@ -811,7 +817,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
                 option={o}
                 folder={o.kind === "continue" && tab === "this_build"}
                 slots={tab === "this_build" && o.kind === "continue" && !!o.source}
-                onFolder={() => void run({ type: "open", what: "build_saves", repo })}
+                onFolder={() => void run(openFolder("build_saves", repo))}
                 onFavorite={() => setNaming("")}
                 onSlots={() => setSub("slots")}
                 onDelete={() => setDeleting(true)}

@@ -4,6 +4,10 @@
 import { ClipboardPaste, Copy, Download, FileUp, MoreHorizontal, Save, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { pickFile, saveFile } from "@/api/dialogs"
+import { applyPreset, deletePreset, exportPreset, getAddons, getDetectedPreset, getPresetText, importPresetFile, importPresetText, savePreset, setAddon, setProjectArgs, setProjectSwitches, setScriptOption } from "@/api/launch"
+import { openLinkInBrowser } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Group, Row } from "@/components/ui/group"
@@ -12,7 +16,6 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Trans, useT } from "@/i18n"
-import { copyText, pickFile, saveFile } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { run, useStore } from "@/lib/store"
 import type { AddonView, Project } from "@/lib/types"
@@ -22,8 +25,8 @@ export function LaunchTab({ project: p }: { project: Project }) {
   const t = useT()
   const global = useStore((s) => s.snap!.settings)
   const l = p.launch
-  const [args, setArgs] = useDraft(l.args ?? (p.standalone ? "" : global.launch_args), (v) => void run({ type: "set_project_args", repo: p.repo, value: v }))
-  const [switches, setSwitches] = useDraft(l.switches ?? global.extra_env, (v) => void run({ type: "set_project_switches", repo: p.repo, value: v }))
+  const [args, setArgs] = useDraft(l.args ?? (p.standalone ? "" : global.launch_args), (v) => void run(setProjectArgs(p.repo, v)))
+  const [switches, setSwitches] = useDraft(l.switches ?? global.extra_env, (v) => void run(setProjectSwitches(p.repo, v)))
   const options = l.script_options
   return (
     <div className="space-y-8">
@@ -39,7 +42,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
             dir="ltr"
           />
           {l.args != null && !p.standalone && (
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_args", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => void run(setProjectArgs(p.repo, null))}>{t("library.launch.useDefault")}</Button>
           )}
         </Row>
       </Group>
@@ -49,17 +52,17 @@ export function LaunchTab({ project: p }: { project: Project }) {
             <>
               {options.ray_tracing && (
                 <Row label={t("library.launch.rayTracing")}>
-                  <Switch checked={l.script_state.ray_tracing} onCheckedChange={(v) => void run({ type: "set_script_option", repo: p.repo, option: "ray_tracing", enabled: v })} aria-label={t("library.launch.rayTracing")} />
+                  <Switch checked={l.script_state.ray_tracing} onCheckedChange={(v) => void run(setScriptOption(p.repo, "ray_tracing", v))} aria-label={t("library.launch.rayTracing")} />
                 </Row>
               )}
               {options.probe_rays && (
                 <Row label={t("library.launch.probeRays")} hint={t("library.launch.probeRaysHint")}>
-                  <Switch disabled={l.script_state.ray_tracing} checked={!l.script_state.ray_tracing && l.script_state.probe_rays} onCheckedChange={(v) => void run({ type: "set_script_option", repo: p.repo, option: "probe_rays", enabled: v })} aria-label={t("library.launch.probeRays")} />
+                  <Switch disabled={l.script_state.ray_tracing} checked={!l.script_state.ray_tracing && l.script_state.probe_rays} onCheckedChange={(v) => void run(setScriptOption(p.repo, "probe_rays", v))} aria-label={t("library.launch.probeRays")} />
                 </Row>
               )}
               {options.hooks && (
                 <Row label={t("library.launch.hooks")}>
-                  <Switch checked={l.script_state.hooks} onCheckedChange={(v) => void run({ type: "set_script_option", repo: p.repo, option: "hooks", enabled: v })} aria-label={t("library.launch.hooks")} />
+                  <Switch checked={l.script_state.hooks} onCheckedChange={(v) => void run(setScriptOption(p.repo, "hooks", v))} aria-label={t("library.launch.hooks")} />
                 </Row>
               )}
             </>
@@ -76,7 +79,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
               dir="ltr"
             />
             {l.switches != null && (
-              <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_project_switches", repo: p.repo, value: null })}>{t("library.launch.useDefault")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => void run(setProjectSwitches(p.repo, null))}>{t("library.launch.useDefault")}</Button>
             )}
           </Row>
           <SwitchGuideRows project={p} text={switches} onChange={setSwitches} />
@@ -97,19 +100,19 @@ function Addons({ project: p }: { project: Project }) {
   const [asking, setAsking] = useState<AddonView | null>(null)
   const [working, setWorking] = useState<string | null>(null)
   const load = useCallback(() => {
-    void run<AddonView[]>({ type: "addons", repo: p.repo }).then((found) => setList(found ?? []))
+    void run(getAddons(p.repo)).then((found) => setList(found ?? []))
   }, [p.repo])
   useEffect(load, [load, p.installed, p.built, p.launch.switches])
   if (!list || list.length === 0) return null
 
   const set = async (addon: AddonView, on: boolean) => {
     setWorking(addon.id)
-    const done = await run({ type: "addon_set", repo: p.repo, id: addon.id, on, confirmed: on }, t(on ? "library.addons.turnedOn" : "library.addons.turnedOff", { name: addon.name }))
+    const done = await run(setAddon(p.repo, addon.id, on, on), t(on ? "library.addons.turnedOn" : "library.addons.turnedOff", { name: addon.name }))
     setWorking(null)
     if (done !== undefined) setAsking(null)
     load()
   }
-  const openLink = (url: string) => void run({ type: "open_link", url })
+  const openLink = (url: string) => void run(openLinkInBrowser(url))
 
   return (
     <Group title={t("library.addons.title")} description={t("library.addons.description")}>
@@ -190,7 +193,7 @@ function Presets({ project: p }: { project: Project }) {
   const [saving, setSaving] = useState<{ name: string; argsOnly: boolean } | null>(null)
   const [pasting, setPasting] = useState<string | null>(null)
   useEffect(() => {
-    void run<string | null>({ type: "detected_preset", repo: p.repo }).then((d) => setDetected(d ?? null))
+    void run(getDetectedPreset(p.repo)).then((d) => setDetected(d ?? null))
   }, [p.repo, presets.length])
   useEffect(() => setPicked(p.launch.selected_preset ?? ""), [p.launch.selected_preset])
   const choices = [
@@ -212,7 +215,7 @@ function Presets({ project: p }: { project: Project }) {
             <MenuItem
               onSelect={async () => {
                 const path = await pickFile(t("library.presets.importTitle"), [{ name: t("library.presets.importFilter"), extensions: ["json", "ps1"] }])
-                if (path) void run<string>({ type: "import_preset_file", repo: p.repo, path }).then((n) => n && toast.success(t("library.presets.imported", { name: n })))
+                if (path) void run(importPresetFile(p.repo, path)).then((n) => n && toast.success(t("library.presets.imported", { name: n })))
               }}
             >
               <FileUp /> {t("library.presets.importFile")}
@@ -230,7 +233,7 @@ function Presets({ project: p }: { project: Project }) {
         ) : (
           <span className="text-secondary text-fg-3">{t("library.presets.noSaved")}</span>
         )}
-        <Button size="sm" variant="secondary" disabled={choices.length === 0} onClick={() => void run<string>({ type: "apply_preset", repo: p.repo, name: selectedName ?? (value ? null : choices[0]?.value ?? null) }).then((n) => n && toast.success(t("library.presets.appliedToast", { name: n })))}>
+        <Button size="sm" variant="secondary" disabled={choices.length === 0} onClick={() => void run(applyPreset(p.repo, selectedName ?? (value ? null : choices[0]?.value ?? null))).then((n) => n && toast.success(t("library.presets.appliedToast", { name: n })))}>
           {t("library.presets.apply")}
         </Button>
         {selectedName && (
@@ -243,16 +246,16 @@ function Presets({ project: p }: { project: Project }) {
                 onSelect={async () => {
                   // i18n-ignore: the file's default name
                   const path = await saveFile(t("library.presets.exportTitle"), "launch-preset.json", [{ name: t("library.presets.exportFilter"), extensions: ["json"] }])
-                  if (path) void run({ type: "export_preset", name: selectedName, path }, t("library.presets.exported"))
+                  if (path) void run(exportPreset(selectedName, path), t("library.presets.exported"))
                 }}
               >
                 <Download /> {t("library.presets.exportFile")}
               </MenuItem>
-              <MenuItem onSelect={() => void run<string>({ type: "preset_text", name: selectedName }).then((text) => text && copyText(text).then(() => toast.success(t("library.presets.textCopied"))))}>
+              <MenuItem onSelect={() => void run(getPresetText(selectedName)).then((text) => text && copyText(text).then(() => toast.success(t("library.presets.textCopied"))))}>
                 <Copy /> {t("library.presets.copyText")}
               </MenuItem>
               <MenuSeparator />
-              <MenuItem tone="danger" onSelect={() => void run({ type: "delete_preset", repo: p.repo, name: selectedName }, t("library.presets.deleted", { name: selectedName })).then(() => setPicked(""))}>
+              <MenuItem tone="danger" onSelect={() => void run(deletePreset(p.repo, selectedName), t("library.presets.deleted", { name: selectedName })).then(() => setPicked(""))}>
                 <Trash2 /> {t("library.presets.delete")}
               </MenuItem>
             </MenuContent>
@@ -267,7 +270,7 @@ function Presets({ project: p }: { project: Project }) {
               <Switch checked={saving.argsOnly} onCheckedChange={(argsOnly) => setSaving({ ...saving, argsOnly })} aria-label={t("library.presets.argsOnly")} /> {t("library.presets.argsOnly")}
             </label>
           )}
-          <Button size="sm" variant="primary" disabled={!saving.name.trim()} onClick={() => void run<string>({ type: "save_preset", repo: p.repo, name: saving.name, include_switches: !saving.argsOnly }).then((n) => { if (n) { toast.success(t("library.presets.saved", { name: n })); setSaving(null); setPicked(n) } })}>
+          <Button size="sm" variant="primary" disabled={!saving.name.trim()} onClick={() => void run(savePreset(p.repo, saving.name, !saving.argsOnly)).then((n) => { if (n) { toast.success(t("library.presets.saved", { name: n })); setSaving(null); setPicked(n) } })}>
             {t("common.save")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setSaving(null)}>{t("common.cancel")}</Button>
@@ -275,7 +278,7 @@ function Presets({ project: p }: { project: Project }) {
       ) : pasting != null ? (
         <Row stacked label={t("library.presets.pasteTitle")}>
           <Textarea autoFocus value={pasting} onChange={(e) => setPasting(e.target.value)} rows={3} className="font-mono text-secondary" aria-label={t("library.presets.text")} dir="ltr" />
-          <Button size="sm" variant="primary" disabled={!pasting.trim()} onClick={() => void run<string>({ type: "import_preset_text", repo: p.repo, text: pasting }).then((n) => { if (n) { toast.success(t("library.presets.imported", { name: n })); setPasting(null) } })}>
+          <Button size="sm" variant="primary" disabled={!pasting.trim()} onClick={() => void run(importPresetText(p.repo, pasting)).then((n) => { if (n) { toast.success(t("library.presets.imported", { name: n })); setPasting(null) } })}>
             {t("library.presets.import")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setPasting(null)}>{t("common.cancel")}</Button>

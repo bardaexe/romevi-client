@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useCallback, useEffect, useState } from "react"
+import { getLaunchOptions, setLaunchOption } from "@/api/game-settings"
+import { setProjectGraphics } from "@/api/launch"
 import { Row } from "@/components/ui/group"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
@@ -38,11 +40,11 @@ const LANGUAGES: Record<string, string> = {
 export function useLaunchOptions(repo: string, playing: boolean) {
   const [view, setView] = useState<LaunchOptionsView | null>(null)
   const load = useCallback(() => {
-    void run<LaunchOptionsView>({ type: "launch_options", repo }).then((found) => found && setView(found))
+    void run(getLaunchOptions(repo)).then((found) => found && setView(found))
   }, [repo])
   useEffect(load, [load, playing])
   const set = async (key: string, value: string) => {
-    const next = await run<LaunchOptionsView>({ type: "set_launch_option", repo, key, value })
+    const next = await run(setLaunchOption(repo, key, value))
     if (next) setView(next)
     else load()
   }
@@ -159,7 +161,7 @@ const CONSOLES = [
 export function ConsoleRow({ project: p }: { project: Project }) {
   const t = useT()
   const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
+  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
   return (
     <Row label={t("larp.launch.console.label")} hint={t("larp.launch.console.hint")}>
       <Select label={t("larp.launch.console.label")} value={g.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => set({ ...g, series_s: v === "s" })} />
@@ -175,7 +177,7 @@ export function SkipIntroRow({ project: p }: { project: Project }) {
     <Row label={t("larp.launch.skip_intro.label")} hint={t("larp.launch.skip_intro.hint")}>
       <Switch
         checked={g.runtime.skip_intro}
-        onCheckedChange={(skip_intro) => void run({ type: "set_project_graphics", repo: p.repo, graphics: { ...g, runtime: { ...g.runtime, skip_intro } } })}
+        onCheckedChange={(skip_intro) => void run(setProjectGraphics(p.repo, { ...g, runtime: { ...g.runtime, skip_intro } }))}
         aria-label={t("larp.launch.skip_intro.label")}
       />
     </Row>

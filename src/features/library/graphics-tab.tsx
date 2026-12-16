@@ -1,6 +1,8 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setShaderHeap } from "@/api/fix"
+import { setProjectGraphics, setProjectKeepGameSettings } from "@/api/launch"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
@@ -41,7 +43,7 @@ export function GraphicsTab({ project: p }: { project: Project }) {
     return <p className="text-body text-fg-3">{t("library.graphics.standalone")}</p>
   }
   const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
+  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
   // A build with its own launch profile (larp) takes only the console and its own options.
   if (p.launch_profile) return <ProfileGraphics project={p} />
   return (
@@ -50,14 +52,14 @@ export function GraphicsTab({ project: p }: { project: Project }) {
         <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
           <Switch
             checked={!p.launch.graphics_override}
-            onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+            onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
             aria-label={t("library.graphics.useDefaults")}
           />
         </Row>
         <Row label={t("library.graphics.keepGame")} hint={t("library.graphics.keepGameHint")}>
           <Switch
             checked={p.launch.keep_game_settings}
-            onCheckedChange={(value) => void run({ type: "set_project_keep_game_settings", repo: p.repo, value })}
+            onCheckedChange={(value) => void run(setProjectKeepGameSettings(p.repo, value))}
             aria-label={t("library.graphics.keepGame")}
           />
         </Row>
@@ -77,7 +79,7 @@ function ProfileGraphics({ project: p }: { project: Project }) {
   const [gameSettings, setGameSettings] = useState(false)
   const developer = useStore((s) => !!s.snap?.settings.developer.on)
   const g = p.launch.graphics
-  const set = (graphics: Graphics) => void run({ type: "set_project_graphics", repo: p.repo, graphics })
+  const set = (graphics: Graphics) => void run(setProjectGraphics(p.repo, graphics))
   if (packages && p.reshade) return <ReshadePackages project={p} back={() => setPackages(false)} />
   // A ROME VI build: this tab is its Game settings, in sub-sections. The launch profile's own
   // options (larp's start) do not reach its launch.ps1: Developer mode only.
@@ -93,7 +95,7 @@ function ProfileGraphics({ project: p }: { project: Project }) {
                 <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
                   <Switch
                     checked={!p.launch.graphics_override}
-                    onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+                    onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
                     aria-label={t("library.graphics.useDefaults")}
                   />
                 </Row>
@@ -119,7 +121,7 @@ function ProfileGraphics({ project: p }: { project: Project }) {
         <Row label={t("library.graphics.useDefaults")} hint={p.launch.graphics_override ? t("library.graphics.ownSettings") : t("library.graphics.defaultsHint")}>
           <Switch
             checked={!p.launch.graphics_override}
-            onCheckedChange={(on) => void run({ type: "set_project_graphics", repo: p.repo, graphics: on ? null : g })}
+            onCheckedChange={(on) => void run(setProjectGraphics(p.repo, on ? null : g))}
             aria-label={t("library.graphics.useDefaults")}
           />
         </Row>
@@ -210,7 +212,7 @@ export function RuntimeGroup({ graphics: g, onChange, console = false, repo }: {
       </Row>
       {repo && windows && nvidia && (
         <Row label={t("library.graphics.shaderHeap")} hint={t("library.graphics.shaderHeapHint", { mb: heapMb })}>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ type: "set_shader_heap", repo })}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(setShaderHeap(repo))}>
             {t("library.graphics.shaderHeapSet")}
           </Button>
         </Row>

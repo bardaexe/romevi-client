@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setSettings } from "@/api/settings"
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
@@ -14,7 +15,7 @@ export function IngameBarRow() {
   if (!windows) return null
   return (
     <Row label={t("overlay.settings.label")} hint={t("overlay.settings.hint")}>
-      <Switch checked={on} onCheckedChange={(v) => void run({ type: "set_settings", patch: { ingame_bar: v } })} aria-label={t("overlay.settings.label")} />
+      <Switch checked={on} onCheckedChange={(v) => void run(setSettings({ ingame_bar: v }))} aria-label={t("overlay.settings.label")} />
     </Row>
   )
 }

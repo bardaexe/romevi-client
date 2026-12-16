@@ -3,12 +3,14 @@
 
 import { AlertTriangle, Check, ChevronDown, ExternalLink, Minus } from "lucide-react"
 import { useMemo, useState } from "react"
+import { applyAdvice } from "@/api/launch"
+import { setGpuFilter } from "@/api/library"
+import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { ClassPicker, CommunityDetails, CommunityFinePrint, CommunityLevel, CommunityNumbers, communityMain, DetailRow, DetailSection, useCommunity } from "@/features/bench/community-panel"
 import { fps } from "@/features/bench/format"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { ActivityFeedSection, ActivityGroup } from "./activity-feed"
@@ -151,7 +153,7 @@ function AdviceList({ project: p, disabled }: { project: Project; disabled: bool
               </p>
               <p className="text-caption text-fg-3">{t("library.advice.source", { source: a.source })}</p>
             </div>
-            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void run({ type: "apply_advice", repo: p.repo, id: a.id })}>
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void run(applyAdvice(p.repo, a.id))}>
               {t("library.advice.apply")}
             </Button>
           </li>
@@ -275,7 +277,7 @@ function YourPc({ project: p }: { project: Project }) {
               </div>
             </div>
             {offerFilter && (
-              <Button variant="ghost" size="sm" className="mt-2 ms-4" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
+              <Button variant="ghost" size="sm" className="mt-2 ms-4" onClick={() => void run(setGpuFilter(target))}>
                 {t("library.pc.showForCard")}
               </Button>
             )}

@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowUpRight, Download } from "lucide-react"
+import { openLink } from "@/api/links"
+import { getViceMods, installViceMods, openViceMods, sendViceModsLink, setViceModsPreset } from "@/api/mods"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Group, Row } from "@/components/ui/group"
@@ -10,7 +12,6 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, useT } from "@/i18n"
-import { act, openLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Project, ViceModsBuild, ViceModsLink, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
 
@@ -21,8 +22,8 @@ import type { Project, ViceModsBuild, ViceModsLink, ViceModsProblem, ViceModsSte
 
 type T = ReturnType<typeof useT>
 
-export const sendLink = (link: ViceModsLink) => run({ type: "vice_mods_send", link })
-export const openApp = () => run({ type: "vice_mods_open" })
+export const sendLink = (link: ViceModsLink) => run(sendViceModsLink(link))
+export const openApp = () => run(openViceMods())
 
 /**
  * Vice Mods VI's view, asked again while its setup downloads or opens, or while `watch` (the
@@ -36,7 +37,7 @@ export function useViceMods(watch = false) {
   watching.current = watch
   const ask = useCallback((refresh: boolean, tries = 0) => {
     clearTimeout(timer.current)
-    act<ViceModsView>({ type: "vice_mods", refresh })
+    getViceMods(refresh)
       .then((v) => {
         if (!live.current) return
         setView(v)
@@ -120,7 +121,7 @@ export function StepButton({ step, vice, variant }: { step: ViceModsStep; vice: 
         <Button size="sm" variant={variant} disabled={busy} onClick={() => (v?.offer ? setAsking(true) : openLink(v?.download_page ?? "https://vicemods6.com/download"))}>
           {busy ? <Spinner className="size-3.5" /> : <Download />} {t("library.mods.get")}
         </Button>
-        {asking && v?.offer && vice && <GetDialog view={v} onClose={() => setAsking(false)} onStart={() => void run({ type: "vice_mods_install" }).then(() => vice.ask(false))} />}
+        {asking && v?.offer && vice && <GetDialog view={v} onClose={() => setAsking(false)} onStart={() => void run(installViceMods()).then(() => vice.ask(false))} />}
       </>
     )
   }
@@ -188,7 +189,7 @@ export function PresetSelect({ build, onChanged, className }: { build: ViceModsB
       label={t("library.mods.presetFor", { build: build.name })}
       value={build.preset ?? NONE}
       options={options}
-      onChange={(value) => void run({ type: "vice_mods_preset", repo: build.repo, preset: value === NONE ? null : value }).then(onChanged)}
+      onChange={(value) => void run(setViceModsPreset(build.repo, value === NONE ? null : value)).then(onChanged)}
       className={className}
     />
   )

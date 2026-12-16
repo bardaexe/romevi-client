@@ -4,6 +4,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Check, ChevronLeft, ChevronRight, ExternalLink, FolderOpen } from "lucide-react"
+import { copyText } from "@/api/clipboard"
+import { getHarnessResults, getHarnessScenarios, getRuntimeDeps, installAgentSkill, installDevTool, openDevToolPage, openHarnessResult, runHarness, setAgentAccess, setDeveloper, setHarness } from "@/api/developer"
+import { openFolder } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
@@ -13,7 +16,6 @@ import { AgentRunnerPage } from "@/features/settings/agent-runner"
 import { sessionWhen } from "@/features/bench/format"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, t as translate, useT } from "@/i18n"
-import { copyText } from "@/lib/api"
 import { allProjects, run, useStore } from "@/lib/store"
 import type { DevToolView, HarnessResult, HarnessScenarios, HarnessSummary, ResponsibilityId, RuntimeReport } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -32,8 +34,8 @@ export function DeveloperGroups() {
   const [page, setPage] = useState<Page | null>(null)
   const [asking, setAsking] = useState<ResponsibilityId | null>(null)
   const after: Record<string, () => void> = {
-    "dev-mode": () => void run({ type: "set_developer", developer_mode: true }),
-    "agent-access": () => void run({ type: "set_agent_access", enabled: true }),
+    "dev-mode": () => void run(setDeveloper({ developer_mode: true })),
+    "agent-access": () => void run(setAgentAccess(true)),
   }
   // Each warning is asked once; the switch only moves after Continue.
   const ask = (id: ResponsibilityId) => (s.acknowledged.includes(id) ? after[id]() : setAsking(id))
@@ -85,7 +87,7 @@ export function DeveloperGroups() {
             checked={dev.on}
             // Locked without the developer role; still turns off if it is somehow on.
             disabled={!dev.allowed && !dev.on}
-            onCheckedChange={(v) => (v ? ask("dev-mode") : void run({ type: "set_developer", developer_mode: false }))}
+            onCheckedChange={(v) => (v ? ask("dev-mode") : void run(setDeveloper({ developer_mode: false })))}
             aria-label={t("settings.developer.mode")}
           />
         </Row>
@@ -127,11 +129,11 @@ function LogsPage() {
   const dev = useStore((x) => x.snap)!.settings.developer
   return (
     <Group title={t("settings.developer.logs.title")}>
-      <SwitchRow label={t("settings.developer.logs.history")} hint={t("settings.developer.logs.historyHint")} checked={dev.keep_log_history} set={(v) => void run({ type: "set_developer", keep_log_history: v })} />
-      <SwitchRow label={t("settings.developer.logs.verbose")} hint={t("settings.developer.logs.verboseHint")} checked={dev.verbose_builds} set={(v) => void run({ type: "set_developer", verbose_builds: v })} />
-      <SwitchRow label={t("settings.developer.logs.diagnostics")} hint={t("settings.developer.logs.diagnosticsHint")} checked={dev.diagnostics_builds} set={(v) => void run({ type: "set_developer", diagnostics_builds: v })} />
+      <SwitchRow label={t("settings.developer.logs.history")} hint={t("settings.developer.logs.historyHint")} checked={dev.keep_log_history} set={(v) => void run(setDeveloper({ keep_log_history: v }))} />
+      <SwitchRow label={t("settings.developer.logs.verbose")} hint={t("settings.developer.logs.verboseHint")} checked={dev.verbose_builds} set={(v) => void run(setDeveloper({ verbose_builds: v }))} />
+      <SwitchRow label={t("settings.developer.logs.diagnostics")} hint={t("settings.developer.logs.diagnosticsHint")} checked={dev.diagnostics_builds} set={(v) => void run(setDeveloper({ diagnostics_builds: v }))} />
       <Row label={t("settings.developer.logs.folder")}>
-        <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "logs" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+        <Button size="sm" variant="ghost" onClick={() => void run(openFolder("logs"))} aria-label={t("common.openFolder")}><FolderOpen /></Button>
       </Row>
     </Group>
   )
@@ -147,7 +149,7 @@ function AgentsPage({ askAccess }: { askAccess(): void }) {
         label={t("settings.developer.agents.access")}
         hint={t("settings.developer.agents.accessHint")}
         checked={s.agent_access}
-        set={(v) => (v ? askAccess() : void run({ type: "set_agent_access", enabled: false }))}
+        set={(v) => (v ? askAccess() : void run(setAgentAccess(false)))}
       />
       {kit && (
         <>
@@ -158,7 +160,7 @@ function AgentsPage({ askAccess }: { askAccess(): void }) {
           </Row>
           <SkillRow />
           <Row label={t("settings.developer.agents.kit")} hint={t("settings.developer.agents.kitHint")}>
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "agent_kit" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+            <Button size="sm" variant="ghost" onClick={() => void run(openFolder("agent_kit"))} aria-label={t("common.openFolder")}><FolderOpen /></Button>
           </Row>
         </>
       )}
@@ -208,7 +210,7 @@ function RuntimePage() {
   const [checking, setChecking] = useState(false)
   const check = async () => {
     setChecking(true)
-    const found = await run<RuntimeReport>({ type: "runtime_deps" })
+    const found = await run(getRuntimeDeps())
     setChecking(false)
     if (found) setReport(found)
   }
@@ -234,7 +236,7 @@ function RuntimePage() {
         </div>
       )}
       <Row label={t("settings.developer.runtime.runs")} hint={t("settings.developer.runtime.runsHint")}>
-        <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "dev_runs" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+        <Button size="sm" variant="ghost" onClick={() => void run(openFolder("dev_runs"))} aria-label={t("common.openFolder")}><FolderOpen /></Button>
       </Row>
     </Group>
   )
@@ -276,7 +278,7 @@ function HarnessPage() {
   useEffect(() => {
     if (!on || !repo) return
     let live = true
-    void run<HarnessScenarios>({ type: "harness_scenarios", repo }).then((x) => live && x && setFound(x))
+    void run(getHarnessScenarios(repo)).then((x) => live && x && setFound(x))
     return () => {
       live = false
     }
@@ -285,7 +287,7 @@ function HarnessPage() {
   useEffect(() => {
     if (!on || !repo) return
     let live = true
-    void run<HarnessSummary[]>({ type: "harness_results", repo, last: 5 }).then((x) => live && x && setVerdicts(x))
+    void run(getHarnessResults(repo, 5)).then((x) => live && x && setVerdicts(x))
     return () => {
       live = false
     }
@@ -297,7 +299,7 @@ function HarnessPage() {
   return (
     <>
       <Group title={t("settings.developer.harness.title")} description={t("settings.developer.harness.description")}>
-        <SwitchRow label={t("settings.developer.harness.on")} hint={t("settings.developer.harness.onHint")} checked={on} set={(v) => void run({ type: "set_harness", on: v })} />
+        <SwitchRow label={t("settings.developer.harness.on")} hint={t("settings.developer.harness.onHint")} checked={on} set={(v) => void run(setHarness(v))} />
         {on && installed.length === 0 && <Row label={t("settings.developer.harness.noProjects")} />}
         {on && installed.length > 0 && (
           <>
@@ -311,7 +313,7 @@ function HarnessPage() {
               {scenario && (
                 <Select value={scenario.name} options={scenarios.map((x) => ({ value: x.name, label: x.name }))} onChange={setPicked} label={t("settings.developer.harness.scenario")} className="min-w-32" />
               )}
-              <Button size="sm" disabled={busy || !scenario} onClick={() => scenario && void run({ type: "harness_run", repo, scenario: scenario.name })}>
+              <Button size="sm" disabled={busy || !scenario} onClick={() => scenario && void run(runHarness(repo, scenario.name))}>
                 {busy && <Spinner />} {t("settings.developer.harness.run")}
               </Button>
             </Row>
@@ -323,7 +325,7 @@ function HarnessPage() {
         <Group title={t("settings.developer.harness.results")}>
           {verdicts.length === 0 && <Row label={t("settings.developer.harness.noResults")} />}
           {verdicts.map((v) => (
-            <button key={v.file} type="button" onClick={() => void run({ type: "harness_open", file: v.file })} className="group block w-full cursor-pointer text-start">
+            <button key={v.file} type="button" onClick={() => void run(openHarnessResult(v.file))} className="group block w-full cursor-pointer text-start">
               <Row
                 label={<span className={RESULT_TONE[v.result]}>{resultWord(v.result)}</span>}
                 hint={[t("settings.developer.harness.row", { scenario: v.scenario, when: sessionWhen(v.finished_at) }), v.reasons[0]].filter(Boolean).join(". ")}
@@ -333,7 +335,7 @@ function HarnessPage() {
             </button>
           ))}
           <Row label={t("settings.developer.harness.folder")} hint={t("settings.developer.harness.folderHint")}>
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "harness" })} aria-label={t("common.openFolder")}>
+            <Button size="sm" variant="ghost" onClick={() => void run(openFolder("harness"))} aria-label={t("common.openFolder")}>
               <FolderOpen />
             </Button>
           </Row>
@@ -349,7 +351,7 @@ function SkillRow() {
   const [busy, setBusy] = useState(false)
   const install = async () => {
     setBusy(true)
-    const path = await run<string>({ type: "install_agent_skill" })
+    const path = await run(installAgentSkill())
     setBusy(false)
     if (path) toast.success(t("settings.developer.agents.skillInstalled", { path }))
   }
@@ -415,7 +417,7 @@ function ToolRow({ tool }: { tool: DevToolView }) {
       why
     )
   const page = (
-    <Button size="sm" variant="ghost" onClick={() => void run({ type: "open_dev_tool_page", id: tool.id })} aria-label={t("settings.developer.tools.page")}>
+    <Button size="sm" variant="ghost" onClick={() => void run(openDevToolPage(tool.id))} aria-label={t("settings.developer.tools.page")}>
       <ExternalLink />
     </Button>
   )
@@ -429,7 +431,7 @@ function ToolRow({ tool }: { tool: DevToolView }) {
       ) : tool.found || install?.state === "done" ? (
         <span className="text-secondary text-fg-3">{t("settings.developer.tools.installed")}</span>
       ) : tool.installable ? (
-        <Button size="sm" onClick={() => void run({ type: "install_dev_tool", id: tool.id })}>
+        <Button size="sm" onClick={() => void run(installDevTool(tool.id))}>
           {t("settings.developer.tools.install")}
         </Button>
       ) : null}

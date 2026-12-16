@@ -3,6 +3,7 @@
 
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, Trash2, Wrench, X } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
+import { moveQueued, stopBulk, unqueue } from "@/api/install"
 import { Button } from "@/components/ui/button"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
@@ -133,7 +134,7 @@ export function BulkCard() {
         </p>
         {(!bulk.running || bulk.waiting.length > 0) && (
           <Tooltip label={close} side="top">
-            <button type="button" aria-label={close} onClick={() => void run({ type: "stop_bulk" })} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-3 hover:bg-fill-3 hover:text-fg">
+            <button type="button" aria-label={close} onClick={() => void run(stopBulk())} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-3 hover:bg-fill-3 hover:text-fg">
               <X className="size-3.5" />
             </button>
           </Tooltip>
@@ -166,17 +167,17 @@ function QueuedRow({ repo, name, first, last }: { repo: string; name: string; fi
     <li className="flex items-center gap-1 py-1">
       <span className="min-w-0 flex-1 truncate text-caption text-fg-2">{name}</span>
       <Tooltip label={t("shell.bulk.moveUp")} side="top">
-        <button type="button" aria-label={t("shell.bulk.moveUp")} disabled={first} onClick={() => void run({ type: "move_queued", repo, up: true })} className={button}>
+        <button type="button" aria-label={t("shell.bulk.moveUp")} disabled={first} onClick={() => void run(moveQueued(repo, true))} className={button}>
           <ChevronUp className="size-3.5" />
         </button>
       </Tooltip>
       <Tooltip label={t("shell.bulk.moveDown")} side="top">
-        <button type="button" aria-label={t("shell.bulk.moveDown")} disabled={last} onClick={() => void run({ type: "move_queued", repo, up: false })} className={button}>
+        <button type="button" aria-label={t("shell.bulk.moveDown")} disabled={last} onClick={() => void run(moveQueued(repo, false))} className={button}>
           <ChevronDown className="size-3.5" />
         </button>
       </Tooltip>
       <Tooltip label={t("shell.bulk.remove")} side="top">
-        <button type="button" aria-label={t("shell.bulk.remove")} onClick={() => void run({ type: "unqueue", repo })} className={button}>
+        <button type="button" aria-label={t("shell.bulk.remove")} onClick={() => void run(unqueue(repo))} className={button}>
           <X className="size-3.5" />
         </button>
       </Tooltip>

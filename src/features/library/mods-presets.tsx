@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react"
 import type * as React from "react"
 import { AlertTriangle, ArrowUpRight, FolderOpen, Play, Plus, X } from "lucide-react"
+import { openViceModsFolder, setViceModsPreset } from "@/api/mods"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
@@ -218,7 +219,7 @@ function EntryPage({ entry: e, view: v, vice, onChanged }: { entry: Entry; view:
             placeholder={t("library.mods.useOn")}
             value=""
             options={others.map((b) => ({ value: b.repo, label: nameOf(b) }))}
-            onChange={(repo) => void run({ type: "vice_mods_preset", repo, preset: e.id }).then(onChanged)}
+            onChange={(repo) => void run(setViceModsPreset(repo, e.id)).then(onChanged)}
             className="mt-3 w-60 border-dashed bg-transparent text-fg-2"
           />
         )}
@@ -291,7 +292,7 @@ function BuildLine({ build: b, preset, vice, onChanged }: { build: ViceModsBuild
               size="icon-sm"
               variant="ghost"
               aria-label={t(b.folder.kind === "game" ? "library.mods.openGameFolder" : "library.mods.openModsFolder")}
-              onClick={() => void run({ type: "vice_mods_folder", repo: b.repo })}
+              onClick={() => void run(openViceModsFolder(b.repo))}
             >
               <FolderOpen />
             </Button>
@@ -303,7 +304,7 @@ function BuildLine({ build: b, preset, vice, onChanged }: { build: ViceModsBuild
               size="icon-sm"
               variant="ghost"
               aria-label={t("library.mods.playClean", { build: name })}
-              onClick={() => void run({ type: "vice_mods_preset", repo: b.repo, preset: null }).then(onChanged)}
+              onClick={() => void run(setViceModsPreset(b.repo, null)).then(onChanged)}
             >
               <X />
             </Button>

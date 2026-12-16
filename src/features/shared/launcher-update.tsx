@@ -1,10 +1,11 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { openLink } from "@/api/links"
+import { updateNow } from "@/api/updater"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { intlLocale, useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Snapshot } from "@/lib/types"
 
@@ -24,7 +25,7 @@ export function LauncherUpdate() {
       <Card>
         <p className="text-caption text-fg-2">{t("shell.update.out", { tag })}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("common.update")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("common.update")}</Button>
           <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.notes")}</Button>
         </div>
       </Card>
@@ -43,7 +44,7 @@ export function LauncherUpdate() {
         <p className="text-caption text-fg-2">{t("shell.update.ready", { tag })}</p>
         {u.restart_error && <p className="mt-1 text-caption text-fg-3">{u.restart_error}</p>}
         <div className="mt-2">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("shell.update.restart")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("shell.update.restart")}</Button>
         </div>
       </Card>
     )
@@ -55,7 +56,7 @@ export function LauncherUpdate() {
         <p className="text-caption text-fg-2">{t("shell.update.failed", { tag })}</p>
         {updateError(u, t) && <p className="mt-1 text-caption text-fg-3">{updateError(u, t)}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" onClick={() => void run({ type: "update_now" })}>{t("common.retry")}</Button>
+          <Button size="sm" variant="primary" onClick={() => void run(updateNow())}>{t("common.retry")}</Button>
           <Button size="sm" variant="ghost" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>
         </div>
       </Card>

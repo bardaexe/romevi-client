@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Download, Trash2, Upload } from "lucide-react"
+import { pickFile, saveFile } from "@/api/dialogs"
+import { exportLanguageTemplate, importLanguage, removeLanguage, setLanguage } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { ENGLISH, languageName, systemLocale, t as translate, useT } from "@/i18n"
 import { en } from "@/i18n/messages/en"
-import { pickFile, saveFile } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { LanguageInfo } from "@/lib/types"
 
@@ -31,7 +32,7 @@ export function LanguageSelect({ className }: { className?: string }) {
       value={choice}
       options={options}
       className={className}
-      onChange={(value) => void run({ type: "set_language", language: value === "system" ? null : value })}
+      onChange={(value) => void run(setLanguage(value === "system" ? null : value))}
     />
   )
 }
@@ -59,12 +60,12 @@ export function LanguagePacks() {
   const packs = useStore((s) => s.snap?.languages) ?? []
   const importPack = async () => {
     const path = await pickFile(t("settings.language.importTitle"), PACK_FILTER())
-    if (path) await run({ type: "import_language", path }, t("settings.language.imported"))
+    if (path) await run(importLanguage(path), t("settings.language.imported"))
   }
   const exportTemplate = async () => {
     // i18n-ignore: a file name
     const path = await saveFile(t("settings.language.templateTitle"), "language-template.json", PACK_FILTER())
-    if (path) await run({ type: "export_language_template", path, window: en }, t("settings.language.templateSaved"))
+    if (path) await run(exportLanguageTemplate(path, en), t("settings.language.templateSaved"))
   }
   return (
     <div className="flex flex-col gap-2">
@@ -87,7 +88,7 @@ export function LanguagePacks() {
                 size="sm"
                 variant="ghost"
                 aria-label={t("settings.language.remove", { name: pack.name })}
-                onClick={() => void run({ type: "remove_language", tag: pack.tag })}
+                onClick={() => void run(removeLanguage(pack.tag))}
               >
                 <Trash2 />
               </Button>

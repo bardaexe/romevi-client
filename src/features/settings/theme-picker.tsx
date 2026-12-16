@@ -4,12 +4,13 @@
 import { Check, Plus, Share2, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { platformName } from "@/api/window"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import { useT } from "@/i18n"
-import { copyText, platformName } from "@/lib/api"
 import { useStore } from "@/lib/store"
 import {
   addTheme,

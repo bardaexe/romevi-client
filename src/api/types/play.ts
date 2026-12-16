@@ -1,0 +1,55 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Starting a build and joining a server.
+
+import type { SaveChoice } from "./saves"
+
+/** A profile field a server may ask for, in the order they are shown. */
+export type ProfileField = "avatar" | "username" | "nickname" | "email" | "about"
+
+/** A server's profile prompt: the game shows the same one, and an answer in either settles both. */
+export interface ProfilePrompt {
+  /** The portal's request id. */
+  id: string
+  /** The server's name as the portal lists it. */
+  server: string
+  fields: ProfileField[]
+  email_verified: boolean
+  /** Seconds left to answer when the snapshot was taken. */
+  expires_in: number
+}
+
+/** The player's answer (main.rs profile_answer): the fields shared, "Don't ask again", or closed (`dismiss`). */
+export interface ProfileAnswer {
+  id: string
+  share: ProfileField[]
+  never_ask: boolean
+  dismiss: boolean
+}
+
+export interface PlayChoice {
+  options: { title: string; detail: string }[]
+  recommended: number | null
+}
+
+export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "vicemods_signin" }
+
+/** What the window can ask the launcher to do about starting a build and joining a server (the `act` command). */
+export type PlayAction =
+  | { type: "cancel_autoplay" }
+  | { type: "play"; repo: string }
+  | { type: "confirm_preset"; repo: string; index: number | null }
+  | { type: "start_with_save"; repo: string; choice: SaveChoice }
+  | { type: "warm"; repo: string }
+  | { type: "prepare_shaders"; repo: string }
+  | { type: "set_project_shaders"; repo: string; before_play: boolean; pipelines: boolean }
+  | { type: "open_own_launcher"; repo: string }
+  /** One server by its portal id (Join, a romevi://connect link): its page, for the player to confirm. */
+  | { type: "server_info"; id: string }
+  /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
+  | { type: "join_server"; id: string; repo?: string | null }
+  /** Starts the installed channel build into the server running on this PC; refused when none answers. */
+  | { type: "join_local"; repo?: string | null }
+  /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
+  | { type: "play_single_player"; repo: string }

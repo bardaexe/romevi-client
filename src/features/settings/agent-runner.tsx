@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from "react"
+import { agentEvents, approveAgent, setAgentRunner, startAgent, stopAgent } from "@/api/developer"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Textarea } from "@/components/ui/input"
@@ -10,7 +11,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { useT } from "@/i18n"
-import { agentEvents } from "@/lib/api"
 import { allProjects, run, useStore } from "@/lib/store"
 import type { AgentEvent, AgentRunnerView } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -67,7 +67,7 @@ export function AgentRunnerPage({ openTools }: { openTools(): void }) {
           <Switch
             checked={runner.on && access}
             disabled={!access}
-            onCheckedChange={(v) => void run({ type: "set_agent_runner", on: v })}
+            onCheckedChange={(v) => void run(setAgentRunner({ on: v }))}
             aria-label={t("settings.developer.runner.on")}
           />
         </Row>
@@ -78,7 +78,7 @@ export function AgentRunnerPage({ openTools }: { openTools(): void }) {
                 <Select
                   value={runner.agent ?? agents[0].id}
                   options={agents.map((a) => ({ value: a.id, label: a.name }))}
-                  onChange={(agent) => void run({ type: "set_agent_runner", agent })}
+                  onChange={(agent) => void run(setAgentRunner({ agent }))}
                   label={t("settings.developer.runner.agent")}
                 />
               ) : (
@@ -92,7 +92,7 @@ export function AgentRunnerPage({ openTools }: { openTools(): void }) {
                 <Switch
                   checked={runner.auto_approve}
                   // Asked every time it goes on, not once.
-                  onCheckedChange={(v) => (v ? setAsking(true) : void run({ type: "set_agent_runner", auto_approve: false }))}
+                  onCheckedChange={(v) => (v ? setAsking(true) : void run(setAgentRunner({ auto_approve: false })))}
                   aria-label={t("settings.developer.runner.autoApprove")}
                 />
               </Row>
@@ -106,7 +106,7 @@ export function AgentRunnerPage({ openTools }: { openTools(): void }) {
           open
           onOpenChange={(open) => !open && setAsking(false)}
           id="agent-auto-approve"
-          onAccept={() => void run({ type: "set_agent_runner", auto_approve: true })}
+          onAccept={() => void run(setAgentRunner({ auto_approve: true }))}
         />
       )}
     </>
@@ -126,7 +126,7 @@ function RunPanel({ runner, projects }: { runner: AgentRunnerView; projects: { v
 
   const start = async () => {
     setStarting(true)
-    await run({ type: "agent_start", repo: project, prompt })
+    await run(startAgent(project, prompt))
     setStarting(false)
   }
 
@@ -145,7 +145,7 @@ function RunPanel({ runner, projects }: { runner: AgentRunnerView; projects: { v
         />
         <div className="flex w-full items-center gap-2">
           {running ? (
-            <Button size="sm" variant="danger" onClick={() => void run({ type: "agent_stop" })}>
+            <Button size="sm" variant="danger" onClick={() => void run(stopAgent())}>
               {t("settings.developer.runner.stop")}
             </Button>
           ) : (
@@ -232,7 +232,7 @@ function ApprovalRow({ event: e, answer, waiting }: { event: Extract<AgentEvent,
   const [busy, setBusy] = useState(false)
   const reply = async (approved: boolean) => {
     setBusy(true)
-    await run({ type: "agent_approve", id: e.id, approved })
+    await run(approveAgent(e.id, approved))
     setBusy(false)
   }
   const state = waiting

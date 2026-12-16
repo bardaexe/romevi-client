@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Languages } from "lucide-react"
+import { inTauri } from "@/api/backend"
+import { acceptNotice } from "@/api/settings"
+import { appWindow } from "@/api/window"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { Trans, useLocale, useT } from "@/i18n"
-import { inTauri } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 
 /**
@@ -64,13 +66,12 @@ export function NoticeDialog() {
           </>
         ) : (
           <>
-            <Button variant="primary" className="h-auto min-h-9 max-w-full whitespace-normal py-2" onClick={() => void run({ type: "accept_notice" })}>{t("legal.notice.agree")}</Button>
+            <Button variant="primary" className="h-auto min-h-9 max-w-full whitespace-normal py-2" onClick={() => void run(acceptNotice())}>{t("legal.notice.agree")}</Button>
             <Button
               variant="ghost"
               onClick={async () => {
                 if (!inTauri) return
-                const { getCurrentWindow } = await import("@tauri-apps/api/window")
-                await getCurrentWindow().close()
+                await (await appWindow()).close()
               }}
             >
               {t("legal.notice.quit")}

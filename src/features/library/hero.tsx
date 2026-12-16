@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { openLink } from "@/api/links"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { BadgeCheck, ExternalLink, MoreHorizontal } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
@@ -9,7 +10,6 @@ import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { fps, gpuText } from "@/lib/format"
 import { useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"

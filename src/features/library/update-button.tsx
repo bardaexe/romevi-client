@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from "react"
+import { installProject } from "@/api/install"
+import { setUpdateWarning } from "@/api/settings"
 import { Button, type ButtonProps } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
@@ -14,7 +16,7 @@ import { run, useStore } from "@/lib/store"
  */
 export function askUpdate(repo: string) {
   const { snap, open } = useStore.getState()
-  if (snap?.settings.skip_update_warning) void run({ type: "install", repo })
+  if (snap?.settings.skip_update_warning) void run(installProject(repo))
   else open({ kind: "update", repo })
 }
 
@@ -25,8 +27,8 @@ export function UpdateWarningDialog({ repo, onClose }: { repo: string; onClose()
 
   const update = async () => {
     onClose()
-    if (dontShow) await run({ type: "set_update_warning", show: false })
-    void run({ type: "install", repo })
+    if (dontShow) await run(setUpdateWarning(false))
+    void run(installProject(repo))
   }
 
   return (

@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useShallow } from "zustand/react/shallow"
+import { setShaderHeap } from "@/api/fix"
+import { getRuntimes, openFolder, repairRuntimes } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
@@ -23,7 +25,7 @@ export function useRuntimes(repo: string | null) {
   const jobRunning = useStore((s) => !!s.snap?.job.running)
   const load = useCallback(() => {
     if (!repo) return setView(null)
-    void run<RuntimesView>({ type: "runtimes", repo }).then((found) => found && setView(found))
+    void run(getRuntimes(repo)).then((found) => found && setView(found))
   }, [repo])
   useEffect(load, [load, jobRunning])
   return { view, load }
@@ -79,7 +81,7 @@ function BuildRuntimes({ project: p }: { project: Project }) {
   const required = view.components.filter((c) => c.required)
   const optional = view.components.filter((c) => !c.required)
   const broken = required.some((c) => c.state !== "verified")
-  const repair = (name: string | null) => void run({ type: "repair_runtimes", repo: p.repo, name })
+  const repair = (name: string | null) => void run(repairRuntimes(p.repo, name))
   const row = (c: RuntimeComponent) => <ComponentRow key={c.name} component={c} locked={locked} onRepair={() => repair(c.name)} />
   return (
     <>
@@ -90,7 +92,7 @@ function BuildRuntimes({ project: p }: { project: Project }) {
           description={t("system.runtimes.hint")}
           action={
             <div className="flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "runtimes", repo: p.repo })}>
+              <Button size="sm" variant="ghost" onClick={() => void run(openFolder("runtimes", p.repo))}>
                 {t("system.runtimes.open")}
               </Button>
               {broken ? (
@@ -168,7 +170,7 @@ function ThisPc({ repo }: { repo: string | null }) {
     <Group title={t("system.pc.title")}>
       <Row label={t("system.pc.shaderHeap")} hint={nvidia ? t("system.pc.shaderHeapHint", { mb: shaderHeapMb(specVram ?? nvidia.vram_gb ?? null) }) : t("system.pc.noNvidia")}>
         {nvidia && (
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ type: "set_shader_heap", repo })}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(setShaderHeap(repo))}>
             {t("system.pc.shaderHeapSet")}
           </Button>
         )}

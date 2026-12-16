@@ -3,6 +3,7 @@
 
 import { AlertTriangle, ChevronDown, Share2 } from "lucide-react"
 import { useEffect, useState } from "react"
+import { getBenchMine } from "@/api/bench"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatNumber, isRtl, Trans, useLocale, useT } from "@/i18n"
@@ -326,7 +327,7 @@ function MySessions({ project }: { project: Project }) {
   const [mine, setMine] = useState<BenchMine | null>(null)
   const latest = project.sessions.at(-1)?.at ?? 0
   useEffect(() => {
-    void run<BenchMine>({ type: "bench_mine", repo: project.repo }).then((found) => found && setMine(found))
+    void run(getBenchMine(project.repo)).then((found) => found && setMine(found))
   }, [project.repo, latest])
   if (!mine || mine.sessions === 0) return null
   const figures: { label: string; value: string; note?: string }[] = []

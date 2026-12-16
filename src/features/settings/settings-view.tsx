@@ -1,6 +1,15 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { pickFile, pickFolder } from "@/api/dialogs"
+import { clearCache, findGameFiles, installTools, scanStorage, setGameDir } from "@/api/fix"
+import { clearPrevious } from "@/api/install"
+import { setDefaultGraphics } from "@/api/launch"
+import { findBuilds } from "@/api/library"
+import { openLink } from "@/api/links"
+import { chooseCacheDir, chooseInstallDir, chooseSavesDir, downloadNvidiaFiles, resetCacheDir, resetInstallDir, resetSavesDir, setDiscordPresence, setFsrDll, setGameplayTelemetry, setSaveProtection, setSettings, setUpdateWarning } from "@/api/settings"
+import { openFolder } from "@/api/system"
+import { checkUpdate, updateNow } from "@/api/updater"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -25,11 +34,9 @@ import { updateError } from "@/features/shared/launcher-update"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
-import { act, openLink, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { validProxy } from "@/lib/proxy"
 import { run, useStore } from "@/lib/store"
-import type { FoundBuild } from "@/lib/types"
 import type { StorageView } from "@/lib/types"
 import { type SectionId, useCurrentSection } from "./sections"
 
@@ -40,9 +47,9 @@ export function SettingsView() {
   const screenshot = useStore((s) => s.screenshot)
   const setScreenshot = useStore((s) => s.setScreenshot)
   const s = snap.settings
-  const [gameDir, setGameDir] = useDraft(s.game_dir, (v) => void run({ type: "set_game_dir", path: v }), 600)
-  const [args, setArgs] = useDraft(s.launch_args, (v) => void run({ type: "set_settings", patch: { launch_args: v } }))
-  const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
+  const [gameDir, setGameDirDraft] = useDraft(s.game_dir, (v) => void run(setGameDir(v)), 600)
+  const [args, setArgs] = useDraft(s.launch_args, (v) => void run(setSettings({ launch_args: v })))
+  const [env, setEnv] = useDraft(s.extra_env, (v) => void run(setSettings({ extra_env: v })))
   const [proxy, setProxy] = useState(s.proxy_url)
   useEffect(() => setProxy(s.proxy_url), [s.proxy_url])
   const proxyValid = !proxy.trim() || validProxy(proxy)
@@ -68,14 +75,14 @@ export function SettingsView() {
           <Row label={t("settings.privacy.telemetry")} hint={t("settings.privacy.telemetryHint")}>
             <Switch
               checked={s.gameplay_telemetry ?? true}
-              onCheckedChange={(value) => void run({ type: "set_gameplay_telemetry", value })}
+              onCheckedChange={(value) => void run(setGameplayTelemetry(value))}
               aria-label={t("settings.privacy.telemetry")}
             />
           </Row>
           <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
             <Switch
               checked={s.discord_presence ?? true}
-              onCheckedChange={(value) => void run({ type: "set_discord_presence", value })}
+              onCheckedChange={(value) => void run(setDiscordPresence(value))}
               aria-label={t("settings.privacy.discord")}
             />
           </Row>
@@ -100,10 +107,10 @@ export function SettingsView() {
             hint={u.restart_error ?? updateError(u, t)}
           >
             {/* Linux updates from the release's page, which update_now opens there. */}
-            {u.state === "available" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "update_now" })}>{u.self_update ? t("settings.updates.install") : t("shell.update.page")}</Button>}
-            {u.state === "downloaded" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "update_now" })}>{t("settings.updates.restart")}</Button>}
+            {u.state === "available" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(updateNow())}>{u.self_update ? t("settings.updates.install") : t("shell.update.page")}</Button>}
+            {u.state === "downloaded" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(updateNow())}>{t("settings.updates.restart")}</Button>}
             {(u.state === "checking" || u.state === "downloading") && <Spinner />}
-            {!["available", "downloaded", "checking", "downloading"].includes(u.state) && <Button size="sm" onClick={() => void run({ type: "check_update" })}>{t("settings.updates.check")}</Button>}
+            {!["available", "downloaded", "checking", "downloading"].includes(u.state) && <Button size="sm" onClick={() => void run(checkUpdate())}>{t("settings.updates.check")}</Button>}
             {/* While GitHub limits the check, the releases page is the way to the update. */}
             {u.limited_until ? (
               <Button size="sm" variant="primary" onClick={() => openLink(u.releases)}>{t("shell.update.page")}</Button>
@@ -114,7 +121,7 @@ export function SettingsView() {
           <Row label={t("settings.updates.warn")} hint={t("settings.updates.warnHint")}>
             <Switch
               checked={!snap.settings.skip_update_warning}
-              onCheckedChange={(v) => void run({ type: "set_update_warning", show: v })}
+              onCheckedChange={(v) => void run(setUpdateWarning(v))}
               aria-label={t("settings.updates.warn")}
             />
           </Row>
@@ -135,11 +142,11 @@ export function SettingsView() {
       <>
         <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
           <Row stacked label={t("settings.gameFiles.folder")}>
-            <Input dir="ltr" value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
-            <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run({ type: "set_game_dir", path: d }) }}>
+            <Input dir="ltr" value={gameDir} onChange={(e) => setGameDirDraft(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
+            <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run(setGameDir(d)) }}>
               <FolderOpen /> {t("common.choose")}
             </Button>
-            <Button size="md" variant="ghost" disabled={snap.files.searching} onClick={() => void run({ type: "find_game_files" })}>
+            <Button size="md" variant="ghost" disabled={snap.files.searching} onClick={() => void run(findGameFiles())}>
               {snap.files.searching ? <Spinner /> : <Search />} {snap.files.searching ? t("settings.gameFiles.searching") : t("settings.gameFiles.find")}
             </Button>
           </Row>
@@ -154,7 +161,7 @@ export function SettingsView() {
               label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
               hint={snap.tools && !snap.tools.ready ? t(snap.brand.platform === "macos" ? "settings.tools.hintMac" : snap.brand.platform === "linux" ? "settings.tools.hintLinux" : "settings.tools.hint") : undefined}
             >
-              {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
+              {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(installTools())}>{t("settings.tools.install")}</Button>}
               {snap.tools?.ready && <Dot ok />}
             </Row>
           </Group>
@@ -165,9 +172,9 @@ export function SettingsView() {
     ),
     graphics: () => (
       <>
-        <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+        <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
         {[...snap.custom, ...snap.list.items].some((p) => p.launch_profile) && (
-          <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+          <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
         )}
         <Group
           title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
@@ -180,7 +187,7 @@ export function SettingsView() {
               label={t("settings.nvidia.title")}
               hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
             >
-              <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
+              <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run(downloadNvidiaFiles())}>
                 {t("settings.nvidia.get")}
               </Button>
             </Row>
@@ -191,13 +198,13 @@ export function SettingsView() {
                 size="sm"
                 onClick={async () => {
                   const path = await pickFile(t("settings.fsr.pickTitle"), [{ name: t("settings.fsr.filter"), extensions: ["dll"] }])
-                  if (path) void run({ type: "set_fsr_dll", path })
+                  if (path) void run(setFsrDll(path))
                 }}
               >
                 {t("settings.fsr.choose")}
               </Button>
               {s.fsr_dll && (
-                <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_fsr_dll", path: null })}>
+                <Button size="sm" variant="ghost" onClick={() => void run(setFsrDll(null))}>
                   {t("settings.fsr.clear")}
                 </Button>
               )}
@@ -209,23 +216,23 @@ export function SettingsView() {
     launch: () => (
       <Group>
         <Row label={t("settings.shaders.playOnOpen")} hint={t("settings.shaders.playOnOpenHint")}>
-          <Switch checked={s.play_on_open} onCheckedChange={(v) => void run({ type: "set_settings", patch: { play_on_open: v } })} aria-label={t("settings.shaders.playOnOpen")} />
+          <Switch checked={s.play_on_open} onCheckedChange={(v) => void run(setSettings({ play_on_open: v }))} aria-label={t("settings.shaders.playOnOpen")} />
         </Row>
         <IngameBarRow />
         <QuitHotkeyRow />
         {snap.brand.platform === "windows" && (
           <Row label={t("settings.shaders.strictHandles")} hint={t("settings.shaders.strictHandlesHint")}>
-            <Switch checked={s.pages_strict_handles} onCheckedChange={(v) => void run({ type: "set_settings", patch: { pages_strict_handles: v } })} aria-label={t("settings.shaders.strictHandles")} />
+            <Switch checked={s.pages_strict_handles} onCheckedChange={(v) => void run(setSettings({ pages_strict_handles: v }))} aria-label={t("settings.shaders.strictHandles")} />
           </Row>
         )}
         {/* The launcher's own warm-up acts on VIctory builds a developer runs; a ROME VI build prepares its shaders in its Game settings. */}
         {s.developer.on && (
           <>
             <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
-              <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
+              <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run(setSettings({ warm_before_play: v }))} aria-label={t("settings.shaders.warm")} />
             </Row>
             <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
-              <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_pipelines: v } })} aria-label={t("settings.shaders.pipelines")} />
+              <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run(setSettings({ warm_pipelines: v }))} aria-label={t("settings.shaders.pipelines")} />
             </Row>
           </>
         )}
@@ -266,7 +273,7 @@ export function SettingsView() {
         <Row stacked label={t("settings.network.proxy")} hint={t("settings.network.hint")}>
           <div className="flex w-full gap-2">
             <Input dir="ltr" value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
-            <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run({ type: "set_settings", patch: { proxy_url: proxy.trim() } })}>{t("settings.network.save")}</Button>
+            <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run(setSettings({ proxy_url: proxy.trim() }))}>{t("settings.network.save")}</Button>
           </div>
           {!proxyValid && <p className="text-caption text-bad">{t("settings.network.invalid")}</p>}
         </Row>
@@ -276,24 +283,24 @@ export function SettingsView() {
       <>
         <Group>
           <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>
-            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run({ type: "choose_install_dir", path: d }).then(() => offerFound(d)) }}>{t("common.change")}</Button>
-            {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_install_dir" })}>{t("settings.storage.useDefault")}</Button>}
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.pickTitle")); if (d) void run(chooseInstallDir(d)).then(() => offerFound(d)) }}>{t("common.change")}</Button>
+            {s.install_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(resetInstallDir())}>{t("settings.storage.useDefault")}</Button>}
           </Row>
           <Row label={t("settings.storage.cacheFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.cache_dir}</span><br />{t("settings.storage.cacheHint")}</>}>
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "cache" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
-            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.cachePickTitle")); if (d) void run({ type: "choose_cache_dir", path: d }) }}>{t("common.change")}</Button>
-            {s.cache_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_cache_dir" })}>{t("settings.storage.useDefault")}</Button>}
+            <Button size="sm" variant="ghost" onClick={() => void run(openFolder("cache"))} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.cachePickTitle")); if (d) void run(chooseCacheDir(d)) }}>{t("common.change")}</Button>
+            {s.cache_dir_custom && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(resetCacheDir())}>{t("settings.storage.useDefault")}</Button>}
           </Row>
           <Row label={t("settings.storage.savesFolder")} hint={<><span className="font-mono break-all" data-selectable>{s.saves_dir}</span><br />{s.saves_shared ? t("settings.storage.savesSharedHint") : t("settings.storage.savesOwnHint")}</>}>
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "saves" })} aria-label={t("common.openFolder")}><FolderOpen /></Button>
-            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run({ type: "choose_saves_dir", path: d }) }}>{t("common.change")}</Button>
-            {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run({ type: "use_default_saves_dir" })}>{t("settings.storage.savesOwn")}</Button>}
+            <Button size="sm" variant="ghost" onClick={() => void run(openFolder("saves"))} aria-label={t("common.openFolder")}><FolderOpen /></Button>
+            <Button size="sm" disabled={busy} onClick={async () => { const d = await pickFolder(t("settings.storage.savesPickTitle")); if (d) void run(chooseSavesDir(d)) }}>{t("common.change")}</Button>
+            {s.saves_shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(resetSavesDir())}>{t("settings.storage.savesOwn")}</Button>}
           </Row>
           <Row label={t("settings.storage.saveProtection")} hint={t("settings.storage.saveProtectionHint")}>
-            <Switch checked={s.save_protection} onCheckedChange={(enabled) => void run({ type: "set_save_protection", enabled })} aria-label={t("settings.storage.saveProtection")} />
+            <Switch checked={s.save_protection} onCheckedChange={(enabled) => void run(setSaveProtection(enabled))} aria-label={t("settings.storage.saveProtection")} />
           </Row>
           <Row label={t("settings.storage.backgrounds")} hint={t("settings.storage.backgroundsHint")}>
-            <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>
+            <Button size="sm" onClick={() => void run(openFolder("backgrounds"))}><FolderOpen /> {t("common.openFolder")}</Button>
           </Row>
         </Group>
         <DiskSpace />
@@ -370,7 +377,7 @@ function DiskSpace() {
 
   const scan = useCallback(async () => {
     setScanning(true)
-    const next = await run<StorageView>({ type: "storage_scan" })
+    const next = await run(scanStorage())
     if (next) setView(next)
     setScanning(false)
   }, [])
@@ -386,7 +393,7 @@ function DiskSpace() {
     }
     setArmed(null)
     await run(
-      kind === "cache" ? { type: "clear_cache", repo } : { type: "clear_previous", repo },
+      kind === "cache" ? clearCache(repo) : clearPrevious(repo),
       kind === "cache" ? t("settings.disk.cacheCleared") : t("settings.disk.previousCleared"),
     )
     await scan()
@@ -485,7 +492,7 @@ function FilesStatus() {
  */
 async function offerFound(folder: string) {
   try {
-    const found = await act<FoundBuild[]>({ type: "find_builds", folder })
+    const found = await findBuilds(folder)
     if (found.some((f) => !f.skip)) useStore.getState().open({ kind: "import", folder })
   } catch {
     // Nothing to offer: the folder can't be read, or holds no build.

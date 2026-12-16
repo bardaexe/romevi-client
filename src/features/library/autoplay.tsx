@@ -3,6 +3,7 @@
 
 import { useEffect } from "react"
 import { toast } from "sonner"
+import { cancelAutoplay } from "@/api/play"
 import { t } from "@/i18n"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import { startPlay } from "./primary-action"
@@ -31,7 +32,7 @@ export function useAutoplay() {
       done = true
       clearInterval(timer)
       toast.dismiss(id)
-      void run({ type: "cancel_autoplay" })
+      void run(cancelAutoplay())
     }
     const show = () =>
       toast(t("library.action.autoplay", { name, seconds: left }), {

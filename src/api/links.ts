@@ -1,0 +1,38 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Web links and romevi:// links.
+
+import { backend, inTauri } from "./backend"
+import { openLinkInBrowser } from "./system"
+
+/**
+ * Opens a web link in the player's browser through the launcher (launcher/actions.rs `open_link`:
+ * https links only, the system's own way of opening one). The opener plugin is not asked: its
+ * permission has no URL scope, so it refused every link and each click went the long way round.
+ * Throws when the link could not be opened, so the caller can say so (`openLink` does).
+ */
+export async function openUrl(url: string) {
+  if (inTauri) {
+    await openLinkInBrowser(url)
+    return
+  }
+  window.open(url, "_blank", "noopener")
+}
+
+/** Opens a web link and tells the player when it could not be opened (a toast), never silently. */
+export function openLink(url: string) {
+  openUrl(url).catch((error) => {
+    void import("sonner").then(({ toast }) => toast.error(String(error)))
+  })
+}
+
+/** The server the last romevi://connect link named, once (links.rs take_link); null when none. */
+export async function takeLink(): Promise<string | null> {
+  return (await backend()).takeLink()
+}
+
+/** Calls `listener` when a romevi:// link arrives (links.rs EVENT); returns the way to stop. */
+export async function onLink(listener: () => void): Promise<() => void> {
+  return (await backend()).onLink(listener)
+}

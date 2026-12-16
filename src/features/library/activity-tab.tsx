@@ -4,15 +4,20 @@
 import { AlertCircle, CheckCircle2, Copy, Download, Square, Trash2, Wrench } from "lucide-react"
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { saveFile } from "@/api/dialogs"
+import { clearShaderCache, exportLog, fixProject, getDiagnosticSummary, prepareReport, sendReport } from "@/api/fix"
+import { stopJob } from "@/api/library"
+import { openUrl } from "@/api/links"
+import { jobLog } from "@/api/snapshot"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/input"
 import { SessionReports } from "@/features/bench/session-report"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { copyText, getBackend, openUrl, saveFile } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
-import type { Project, ReportSent, ReportView } from "@/lib/types"
+import type { Project, ReportView } from "@/lib/types"
 
 /**
  * After a failed job: a report to ROME VI support on the portal (a bug ticket, read here first
@@ -25,7 +30,7 @@ function ReportBar({ project }: { project: Project }) {
   const fetchReport = async () => {
     setBusy(true)
     try {
-      return await run<ReportView>({ type: "report", repo: project.repo })
+      return await run(prepareReport(project.repo))
     } finally {
       setBusy(false)
     }
@@ -90,7 +95,7 @@ function SendReport({ project, report, onClose }: { project: Project; report: Re
   const [sending, setSending] = useState(false)
   const send = async () => {
     setSending(true)
-    const sent = await run<ReportSent>({ type: "send_report", repo: project.repo, note })
+    const sent = await run(sendReport(project.repo, note))
     setSending(false)
     if (!sent) return
     onClose()
@@ -187,8 +192,7 @@ export function ActivityTab({ project }: { project: Project }) {
     }
     if (logLines === have.current.count) return
     let cancelled = false
-    void getBackend().then(async (b) => {
-      const view = await b.log(have.current.count, project.repo)
+    void jobLog(have.current.count, project.repo).then((view) => {
       if (cancelled) return
       have.current.count = view.from + view.lines.length
       setOmitted(view.omitted)
@@ -212,17 +216,17 @@ export function ActivityTab({ project }: { project: Project }) {
         <p className={job?.failed ? "text-body text-bad" : "text-body text-fg-2"}>{status}</p>
         <div className="ms-auto flex gap-1">
           {!anyBusy && project.installed && (
-            <Button size="sm" variant="ghost" title={t("library.activity.fixTitle")} onClick={() => void run({ type: "fix", repo: project.repo })}>
+            <Button size="sm" variant="ghost" title={t("library.activity.fixTitle")} onClick={() => void run(fixProject(project.repo))}>
               <Wrench /> {t("library.fix")}
             </Button>
           )}
           {!anyBusy && project.installed && (
-            <Button size="sm" variant="ghost" title={t("library.activity.clearCacheTitle")} onClick={() => void run({ type: "clear_shader_cache", repo: project.repo })}>
+            <Button size="sm" variant="ghost" title={t("library.activity.clearCacheTitle")} onClick={() => void run(clearShaderCache(project.repo))}>
               <Trash2 /> {t("library.activity.clearCache")}
             </Button>
           )}
           {job?.stoppable && (
-            <Button size="sm" variant="danger" onClick={() => void run({ type: "stop" })}><Square /> {t("library.action.stop")}</Button>
+            <Button size="sm" variant="danger" onClick={() => void run(stopJob())}><Square /> {t("library.action.stop")}</Button>
           )}
           <Button size="sm" variant="ghost" disabled={!lines.length} onClick={() => void copyText(lines.join("\n")).then(() => toast.success(t("library.activity.logCopied")))}><Copy /> {t("common.copy")}</Button>
           <Button
@@ -230,7 +234,7 @@ export function ActivityTab({ project }: { project: Project }) {
             variant="ghost"
             title={t("library.activity.summaryTitle")}
             onClick={async () => {
-              const text = await run<string>({ type: "diagnostic_summary", repo: project.repo })
+              const text = await run(getDiagnosticSummary(project.repo))
               if (text) void copyText(text).then(() => toast.success(t("library.activity.summaryCopied")))
             }}
           >
@@ -243,7 +247,7 @@ export function ActivityTab({ project }: { project: Project }) {
             onClick={async () => {
               // i18n-ignore: the file's default name
               const path = await saveFile(t("library.activity.exportTitle"), "romevi.log", [{ name: t("library.activity.exportFilter"), extensions: ["log", "txt"] }])
-              if (path) void run({ type: "export_log", path, repo: project.repo }, t("library.activity.exported"))
+              if (path) void run(exportLog(path, project.repo), t("library.activity.exported"))
             }}
           >
             <Download /> {t("library.activity.export")}

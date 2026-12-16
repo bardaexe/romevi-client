@@ -5,7 +5,9 @@
 // a share payload and an aggregate with full, early and not-enough-data buckets.
 // ?bench=missing previews the panel before any aggregate was downloaded.
 
-import type { BenchBucket, BenchPreview, CommunityView, SessionRecord } from "@/lib/types"
+import type { Action, BenchBucket, BenchMine, BenchPreview, BenchSent, CommunityView, SessionRecord } from "@/lib/types"
+import { CHANGED, platform, SAMPLE, SKIP, state } from "./state"
+import { system } from "./snapshot"
 
 const params = new URLSearchParams(location.search)
 
@@ -142,4 +144,45 @@ export function mockCommunity(index: number, gpuName: string | null, installed: 
     view.matched = "model"
   }
   return view
+}
+
+/** Every session of a project kept on this PC, summed up (bench.rs `mine`). */
+function mockBenchMine(repo: string): BenchMine {
+  const sessions = state.installed.has(repo) ? 14 : 0
+  if (!sessions) return { sessions: 0, measured: 0, played: 0, fps_med: null, fps_best: null, fps_worst: null, fps_low: null, ram_peak: null, vram_peak: null, crashes: 0, shared: 0, first: null, last: null }
+  return { sessions, measured: 12, played: 61_200, fps_med: 27.4, fps_best: 31.2, fps_worst: 21.8, fps_low: 18.9, ram_peak: 14.2, vram_peak: 7.6, crashes: 1, shared: state.shareSessions ? 11 : 0, first: 1_764_000_000, last: 1_765_500_000 }
+}
+
+/** The bench actions, as the launcher answers them; SKIP for another area's action. */
+export async function actBench(a: Action): Promise<unknown> {
+  switch (a.type) {
+    case "bench_share": {
+      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
+      const sessions = mockSessions(index, platform)
+      const session = sessions.find((s) => s.at === a.at)
+      if (!session) throw new Error("That session is no longer recorded.")
+      return mockShare(a.repo, session)
+    }
+    case "bench_community": {
+      const index = SAMPLE.findIndex((s) => s.repo === a.repo)
+      return mockCommunity(index, system?.gpus[0]?.name ?? null, state.installed.has(a.repo) ? BUILD_NOW : null)
+    }
+    case "set_never_ask_share":
+      state.neverAskShare = a.value
+      break
+    case "set_share_sessions":
+      state.shareSessions = a.value
+      break
+    case "bench_mine":
+      return mockBenchMine(a.repo)
+    default:
+      return SKIP
+  }
+  return CHANGED
+}
+
+/** The portal's answer to a shared session (main.rs bench_send). */
+export async function benchSend(_payload: string): Promise<BenchSent> {
+  await new Promise((r) => setTimeout(r, 600))
+  return { row: { channel: "release", build: "zip:0", gpu: "RTX 4070 class", n: 3, pcs: 3, level: "early" }, replaced: false }
 }

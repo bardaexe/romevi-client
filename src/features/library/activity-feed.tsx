@@ -3,10 +3,11 @@
 
 import { ArrowUpRight, ExternalLink } from "lucide-react"
 import { useEffect, useState } from "react"
+import { buildActivityFeed } from "@/api/library"
+import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { formatNumber, intlLocale, t as translate, useT } from "@/i18n"
-import { inTauri, openLink } from "@/lib/api"
 import { useStore } from "@/lib/store"
 import type { ActivityEvent, ActivityFeed, ActivityInfo, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -159,12 +160,6 @@ export function ActivityGroup({ project: p }: { project: Project }) {
 /** Feeds already fetched this session, so going back to a build shows its list at once. */
 const feeds = new Map<string, ActivityFeed>()
 
-async function loadFeed(id: string): Promise<ActivityFeed> {
-  if (!inTauri) return (await import("@/dev/mock")).mockBackend.buildActivityFeed(id)
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<ActivityFeed>("build_activity_feed", { id })
-}
-
 /**
  * The Overview's "Recent activity": the build's newest events on actiVIty, fetched when the page
  * opens. Nothing shows while it loads (it sits at the end of the column, so nothing moves), and
@@ -179,7 +174,7 @@ export function ActivityFeedSection({ project: p }: { project: Project }) {
     if (!id || screenshot) return
     let active = true
     setFeed(feeds.get(id) ?? null)
-    loadFeed(id).then(
+    buildActivityFeed(id).then(
       (f) => {
         feeds.set(id, f)
         if (active) setFeed(f)

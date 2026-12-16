@@ -12,7 +12,7 @@ import { initialChoice, ProfilePromptDialog } from "./profile-prompt"
 const state = vi.hoisted(() => ({ snap: { profile_prompt: null as ProfilePrompt | null } }))
 const profileAnswer = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
-vi.mock("@/lib/api", () => ({ profileAnswer }))
+vi.mock("@/api/account", () => ({ profileAnswer }))
 // Portals are not emitted by server rendering: keep the dialog's own parts.
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ eyebrow, title, description, children, footer }: Record<string, ReactNode>) => (

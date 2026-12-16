@@ -3,7 +3,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
-import { fileSrc } from "@/lib/api"
+import { fileSrc } from "@/api/window"
 import { type Drift, transformOf, useDrift } from "@/lib/drift"
 import { useLook } from "@/lib/theme"
 

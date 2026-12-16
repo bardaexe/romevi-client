@@ -1,0 +1,160 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The mock launcher's state: the URL's switches, the sample projects, what the player set, and
+// the listeners told when it changes.
+
+import { isLocale } from "@/i18n/locales"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, RuntimeComponent, Snapshot } from "@/lib/types"
+import { MOCK_HARNESS_VERDICTS } from "./data/developer"
+import { MOCK_NO_LOADER } from "./vicemods"
+
+/** What an area's `act` answers for an action of another area. */
+export const SKIP = Symbol("skip")
+/** What an area's `act` answers for an action that changed the state and answers nothing. */
+export const CHANGED = Symbol("changed")
+// ROME VI's channels, as the launcher lists them (src-tauri/src/romevi/channels.rs). Dev only in
+// Developer mode; ?developer=1 gives the mock account the developer role.
+export const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [
+  { name: "Release", repo: "romevi://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },
+  { name: "Beta", repo: "romevi://beta", gpu: [], fps: null, render: null, verified: false, summary: "The next release, early. Version 0.1.16-beta.2" },
+  { name: "Alpha", repo: "romevi://alpha", gpu: [], fps: null, render: null, verified: false, summary: "New work for testers. Expect problems. Not published yet" },
+  { name: "Dev", repo: "romevi://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Version 0.2.0-dev.41" },
+]
+export const DEVELOPER_ROLE = new URLSearchParams(location.search).get("developer") === "1"
+
+export const params = new URLSearchParams(location.search)
+export const mode = params.get("state") ?? "ready"
+export const listeners = new Set<() => void>()
+export const changed = () => listeners.forEach((l) => l())
+
+export const platform = (params.get("platform") ?? (navigator.userAgent.includes("Mac") ? "macos" : "windows")) as "macos" | "windows" | "linux"
+const graphics: Graphics = {
+  series_s: true,
+  render_scale: 0.5,
+  fix_8gb: true,
+  bright_shadows: true,
+  fullscreen: false,
+  output: "Default",
+  memory: "Normal",
+  runtime: { dlss_model: null, fsr_auto_exposure: true, smooth_shaders: false, frame_rate: null, stream_budget: false, skip_intro: true, controls: "auto" },
+}
+
+export const state = {
+  proxyUrl: "",
+  selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
+  gpu: 0,
+  showNuked: false,
+  listSort: 0,
+  includeExact60Fps: false,
+  resetPersonalFps: new Set<string>(),
+  listTier: 0,
+  specRam: null as number | null,
+  specVram: null as number | null,
+  // With ?vicemods=, also a build no Vice Mods VI loader starts (mock-vicemods.ts); ?builds=none installs none.
+  installed: new Set(mode === "fresh" || params.get("builds") === "none" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
+  gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
+  toolsReady: mode !== "fresh",
+  // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
+  // ?playing=1: the selected sample's game runs (a channel build's Game settings while playing).
+  job: (mode === "job" || params.get("queue")
+    ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
+    : params.get("playing")
+      ? { repo: SAMPLE[1]?.repo ?? "", stage: "Playing", progress: null }
+      : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
+  log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
+  graphics,
+  overrides: new Map<string, Graphics>(),
+  keepGame: new Set<string>(),
+  /** Builds whose shaders are prepared before each Play, and with their pipelines (set_project_shaders). */
+  prepareShaders: new Map<string, { before_play: boolean; pipelines: boolean }>(),
+  /** Each ROME VI build's runtimes (client_runtimes.rs), once the System page asked for them. */
+  runtimes: new Map<string, RuntimeComponent[]>(),
+  // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
+  reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
+    params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
+  ),
+  // Add-ons turned on, per project.
+  addons: new Map<string, Set<string>>(),
+  /** larp's game settings by project: the values set (others are at default). */
+  larpSettings: new Map<string, Map<string, string>>(),
+  /** A channel build's launch options by project (options.ini): the values set. */
+  launchOptions: new Map<string, Map<string, string>>(),
+  /** A channel build's controls by project (bindings.ini): the keys and options set. */
+  bindings: new Map<string, Map<string, string[] | string>>(),
+  branches: new Map<string, string>(),
+  notes: new Map<string, string>(),
+  favorites: new Set<string>(params.get("favorites")?.split(",")),
+  bulk: (params.get("queue")
+    ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[0]?.repo ?? null, failed: [] }
+    : null) as Snapshot["bulk"],
+  warm: false,
+  playOnOpen: !!params.get("autoplay"),
+  autoplay: (params.get("autoplay") ? SAMPLE[1]?.repo ?? null : null) as string | null,
+  // A server's profile prompt (romevi/profiles.rs): two minutes from when the mock opened.
+  profilePrompt: (params.get("profileask")
+    ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email"], email_verified: true, until: Date.now() + 120_000 }
+    : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
+  notice: params.get("notice") !== "0",
+  skipUpdateWarning: false,
+  saveProtection: false,
+  agentAccess: false,
+  // ?custom=1: Developer mode's own build (a package folder) is chosen.
+  customBuild: params.get("custom") === "1" ? "C:\\romevi\\romevi-client-artifacts\\package" : (null as string | null),
+  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
+  // The agent runner: its switches, and a faked run (agentStart below).
+  agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
+  devInstalls: {} as Record<string, "running" | "done">,
+  harnessOn: false,
+  harnessVerdicts: MOCK_HARNESS_VERDICTS,
+  neverAskShare: false,
+  shareSessions: true,
+  discordPresence: true,
+  gameplayTelemetry: true,
+  ingameBar: false,
+  quitHotkey: "Alt+F4",
+  pagesStrictHandles: true,
+  controllerKeysOn: false,
+  psPadsOn: false,
+  controllerBindings: {} as Record<string, number>,
+  // VIctory-NVIDIA's mods folder, by name there: "x.dll" on, "x.dll.off" off (?mods=0: empty).
+  mods: (params.get("mods") === "0"
+    ? []
+    : [
+        { entry: "fps-overlay.dll", bytes: 412_160 },
+        { entry: "photo-mode.dll.off", bytes: 1_284_096 },
+      ]) as { entry: string; bytes: number }[],
+  acknowledged: [] as ResponsibilityId[],
+  trusted: [] as string[],
+  macRunner: { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "", proton: "" } as MacRunnerChoice,
+  // ?lang=zh-TW starts in that language, as if the player had chosen it.
+  language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
+  systemLanguages: [] as string[],
+  /** Versions installed from the Changes tab: the build now and the one kept before it. */
+  picked: new Map<string, { built: string; previous: string }>(),
+}
+
+/**
+ * A job with progress, as the launcher shows it (src-tauri/src/progress.rs): each step's count
+ * climbs over `ticks` of 100 ms, then the next step; `line` adds a log line on each tick.
+ */
+export function mockProgress(repo: string, steps: { stage: string; phase: JobProgress["phase"]; total: number | null; ticks: number; line?: (n: number) => string }[], done: () => void) {
+  let step = 0
+  let tick = 0
+  const timer = setInterval(() => {
+    const s = steps[step]
+    if (!s) {
+      clearInterval(timer)
+      return done()
+    }
+    tick++
+    const count = s.total === null ? tick * 1000 : Math.round((s.total * tick) / s.ticks)
+    state.job = { repo, stage: s.stage, progress: { phase: s.phase, done: count, total: s.total, failed: 0 } }
+    if (s.line) state.log.push(s.line(tick))
+    if (tick >= s.ticks) {
+      step++
+      tick = 0
+    }
+    changed()
+  }, 100)
+}

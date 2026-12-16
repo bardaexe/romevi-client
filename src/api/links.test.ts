@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: () => Promise.reject(new 
 async function apiInTauri() {
   vi.resetModules()
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} })
-  return import("./api")
+  return import("./links")
 }
 
 afterEach(() => {

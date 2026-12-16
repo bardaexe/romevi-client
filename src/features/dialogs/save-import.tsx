@@ -3,11 +3,13 @@
 
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { inTauri } from "@/api/backend"
+import { pickFolder } from "@/api/dialogs"
+import { getSaveBackups, importWgsSaves, restoreSaveBackup, scanWgsSaves } from "@/api/saves"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, intlLocale, t as translate, useT } from "@/i18n"
-import { inTauri, pickFolder } from "@/lib/api"
 import { run } from "@/lib/store"
 import type { SaveBackup, WgsScan } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -31,7 +33,7 @@ export async function chooseXboxFolder(): Promise<string | null> {
 
 /** Puts a backup back, then says which backup now holds the save it replaced. */
 export async function restoreBackup(repo: string, id: string): Promise<boolean> {
-  const done = await run<{ backup: string | null }>({ type: "save_restore", repo, id, at: seconds() })
+  const done = await run(restoreSaveBackup(repo, id, seconds()))
   if (!done) return false
   toast.success(translate("saveImport.backups.restored"), {
     description: done.backup ? translate("saveImport.kept", { backup: nameOfId(done.backup) }) : undefined,
@@ -57,7 +59,7 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
   const [confirmAt, setConfirmAt] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    void run<WgsScan>({ type: "save_wgs_scan", repo, folder }).then((found) => {
+    void run(scanWgsSaves(repo, folder)).then((found) => {
       // `run` has already shown why; go back to the Saves dialog.
       if (!found) return onBack()
       setScan(found)
@@ -70,7 +72,7 @@ export function SaveImportDialog({ repo, folder, hasSave, eyebrow, onBack, onClo
   const doImport = async () => {
     if (!scan || confirmAt == null) return
     setBusy(true)
-    const done = await run<{ backup: string | null; imported: number }>({ type: "save_wgs_import", repo, folder: scan.folder, names: chosen, at: confirmAt })
+    const done = await run(importWgsSaves(repo, scan.folder, chosen, confirmAt))
     setBusy(false)
     if (!done) return
     const backup = done.backup
@@ -161,7 +163,7 @@ export function SaveBackupsDialog({ repo, eyebrow, onBack, onClose }: { repo: st
   const [list, setList] = useState<SaveBackup[] | null>(null)
   const [confirming, setConfirming] = useState<SaveBackup | null>(null)
   const [busy, setBusy] = useState(false)
-  const load = () => void run<SaveBackup[]>({ type: "save_backups", repo }).then((l) => setList(l ?? []))
+  const load = () => void run(getSaveBackups(repo)).then((l) => setList(l ?? []))
   useEffect(load, [repo])
   return (
     <Dialog

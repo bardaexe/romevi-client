@@ -4,6 +4,7 @@
 import { ChevronDown, ChevronLeft } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { applyLarpRecommendation, getLarpRecommendation, getLarpSettings, setLarpSetting } from "@/api/game-settings"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
@@ -178,7 +179,7 @@ export function LarpGameSettings({
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const playing = useStore((s) => !!s.snap && s.snap.job.running && s.snap.job.repo === p.repo && s.snap.job.stage_kind === "playing")
   const load = useCallback(() => {
-    void run<LarpSettingsView>({ type: "larp_settings", repo: p.repo }).then((found) => found && setView(found))
+    void run(getLarpSettings(p.repo)).then((found) => found && setView(found))
   }, [p.repo])
   // Read again when the game starts or ends: the game itself may have changed the file.
   useEffect(load, [load, playing])
@@ -201,7 +202,7 @@ export function LarpGameSettings({
   }, [running, live, load])
   const locked = !view || !view.exists || (running && !live)
   const set = async (key: string, value: string) => {
-    const next = await run<LarpSettingsView>({ type: "set_larp_setting", repo: p.repo, key, value })
+    const next = await run(setLarpSetting(p.repo, key, value))
     if (next) setView(next)
     else load()
     if (running && live) setLater((s) => new Set(s).add(key))
@@ -418,13 +419,13 @@ function ConfigureForPc({
   const [rec, setRec] = useState<LarpRecommendation | null>(null)
   const [open, setOpen] = useState(false)
   const load = useCallback(() => {
-    void run<LarpRecommendation>({ type: "larp_recommendation", repo: p.repo }).then((found) => found && setRec(found))
+    void run(getLarpRecommendation(p.repo)).then((found) => found && setRec(found))
   }, [p.repo])
   useEffect(load, [load])
   const consoleName = (seriesS: boolean) => (seriesS ? "Series S" : "Series X") // i18n-ignore: product names
   const nothing = !!rec && rec.changes.length === 0 && !rec.console_change
   const apply = async () => {
-    const view = await run<LarpSettingsView>({ type: "apply_larp_recommendation", repo: p.repo })
+    const view = await run(applyLarpRecommendation(p.repo))
     if (view) {
       onApplied(view)
       toast.success(t("larp.configure.applied"))

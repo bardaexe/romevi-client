@@ -4,6 +4,16 @@
 import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, Gamepad2, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { devRun } from "@/api/developer"
+import { pickFolder } from "@/api/dialogs"
+import { fixProject } from "@/api/fix"
+import { rollbackProject, unqueue } from "@/api/install"
+import { checkRepo, refreshProjects, removeCustom, resetPersonalFps, selectProject, setCustomBuild, setIncludeExact60Fps, stopJob } from "@/api/library"
+import { openLink } from "@/api/links"
+import { playSinglePlayer, warmProject } from "@/api/play"
+import { chooseInstallDir } from "@/api/settings"
+import { openFolder } from "@/api/system"
 import { LiquidLogo } from "@/components/brand/liquid-logo"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Bone } from "@/components/shell/skeleton"
@@ -11,7 +21,6 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
-import { copyText, openLink, pickFolder } from "@/lib/api"
 import { fps, hideHome, shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
 import type { Project, Snapshot } from "@/lib/types"
@@ -37,7 +46,7 @@ export function LibraryView() {
     if (project || snap.list.status === "loading") return
     const all = allProjects(snap)
     const pick = all.find((p) => p.installed) ?? snap.list.items[0] ?? all[0]
-    if (pick) void run({ type: "select", repo: pick.repo })
+    if (pick) void run(selectProject(pick.repo))
   }, [project, snap])
 
   return (
@@ -474,7 +483,7 @@ function ProjectControls({ project: p }: { project: Project }) {
     case "queued":
       label = t("library.action.queued")
       tone = "grey"
-      status = <Trans k="library.status.queued" tags={{ link: (s) => link(s, () => void run({ type: "unqueue", repo: p.repo })) }} />
+      status = <Trans k="library.status.queued" tags={{ link: (s) => link(s, () => void run(unqueue(p.repo))) }} />
       break
     case "setup":
       label = t("library.action.setUp")
@@ -493,7 +502,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       onClick = () => void startPlay(p.repo)
       tone = failed ? "red" : "green"
       status = failed ? (
-        <>{job?.stage ?? snap.job.stage} · {link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · {link(t("library.note.viewLog"), showLog)}</>
+        <>{job?.stage ?? snap.job.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), showLog)}</>
       ) : (
         [p.activity?.last_run ? t("library.status.lastPlayed", { time: p.activity.last_run }) : t("library.status.ready"), p.playtime && `${t("library.hero.playtime")} ${p.playtime}`]
           .filter(Boolean)
@@ -502,7 +511,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       break
     case "stop":
       label = t("library.action.stop")
-      onClick = () => void run({ type: "stop" })
+      onClick = () => void run(stopJob())
       tone = "green"
       status = <>{t("library.status.playing")} · {link(t("library.note.viewLog"), showLog)}</>
       break
@@ -517,7 +526,7 @@ function ProjectControls({ project: p }: { project: Project }) {
   if (failed && job && state.kind !== "queued") {
     if (state.kind !== "busy") label = <span className="block px-4">{shortStage(job.stage_kind, job.stage)}</span>
     tone = "red"
-    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · </>}{link(t("library.note.viewLog"), showLog)}</>
+    status = <>{job.stage} · {state.kind === "play" && <>{link(t("library.fix"), () => void run(fixProject(p.repo)))} · </>}{link(t("library.note.viewLog"), showLog)}</>
   }
 
   return (
@@ -588,7 +597,7 @@ function DownloadsLine({ project: p }: { project: Project }) {
         title={busy ? t("library.downloads.wait") : undefined}
         onClick={async () => {
           const dir = await pickFolder(t("library.downloads.pickTitle"))
-          if (dir) void run({ type: "choose_install_dir", path: dir })
+          if (dir) void run(chooseInstallDir(dir))
         }}
         className="cursor-pointer rounded-[2px] text-accent-art underline-offset-2 hover:underline disabled:cursor-default disabled:opacity-50 disabled:hover:no-underline"
       >
@@ -629,7 +638,7 @@ function Kebab({ project: p }: { project: Project }) {
             <MenuItem onSelect={() => void chooseCustomBuild(t("shell.list.pickCustom"))}>
               <FolderSync /> {t("library.menu.customFolder")}
             </MenuItem>
-            <MenuItem onSelect={() => void run({ type: "set_custom_build", path: null })}>
+            <MenuItem onSelect={() => void run(setCustomBuild(null))}>
               <X /> {t("library.menu.customRemove")}
             </MenuItem>
             <MenuSeparator />
@@ -637,43 +646,43 @@ function Kebab({ project: p }: { project: Project }) {
         )}
         {p.playtime && (
           <>
-            <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>
+            <MenuItem disabled={busy} onSelect={() => void run(resetPersonalFps(p.repo))}>
               {t("library.hero.startAverageOver")}
             </MenuItem>
-            <MenuItem onSelect={() => void run({ type: "set_include_exact60_fps", include: !snap.settings.include_exact_60_fps })}>
+            <MenuItem onSelect={() => void run(setIncludeExact60Fps(!snap.settings.include_exact_60_fps))}>
               {t(snap.settings.include_exact_60_fps ? "library.hero.skip60Fps" : "library.hero.count60Fps")}
             </MenuItem>
             <MenuSeparator />
           </>
         )}
         {p.installed && p.kind === "git" && (
-          <MenuItem disabled={p.checking} onSelect={() => void run({ type: "check_repo", repo: p.repo })}>
+          <MenuItem disabled={p.checking} onSelect={() => void run(checkRepo(p.repo))}>
             <RefreshCw /> {t("library.menu.checkUpdates")}
           </MenuItem>
         )}
         {p.installed && (
-          <MenuItem disabled={busy} onSelect={() => void run({ type: "fix", repo: p.repo })}>
+          <MenuItem disabled={busy} onSelect={() => void run(fixProject(p.repo))}>
             <ShieldCheck /> {t("library.fix")}
           </MenuItem>
         )}
         {p.installed && snap.settings.developer.on && (
-          <MenuItem disabled={busy} onSelect={() => void run({ type: "dev_run", repo: p.repo })}>
+          <MenuItem disabled={busy} onSelect={() => void run(devRun(p.repo))}>
             <SquareTerminal /> {t("library.menu.devRun")}
           </MenuItem>
         )}
         {p.single_player && snap.settings.developer.on && (
           // The plain game with this build's runtime and shader cache: no framework, no server.
-          <MenuItem disabled={busy} onSelect={() => void run({ type: "play_single_player", repo: p.repo })}>
+          <MenuItem disabled={busy} onSelect={() => void run(playSinglePlayer(p.repo))}>
             <Gamepad2 /> {t("library.menu.singlePlayer")}
           </MenuItem>
         )}
         {p.installed && !p.standalone && p.kind !== "local" && (
-          <MenuItem disabled={busy || !snap.files.ok} onSelect={() => void run({ type: "warm", repo: p.repo })}>
+          <MenuItem disabled={busy || !snap.files.ok} onSelect={() => void run(warmProject(p.repo))}>
             <Wrench /> {t("library.menu.warm")}
           </MenuItem>
         )}
         {p.previous_build !== null && (
-          <MenuItem disabled={busy} onSelect={() => void run({ type: "rollback", repo: p.repo })}>
+          <MenuItem disabled={busy} onSelect={() => void run(rollbackProject(p.repo))}>
             <Undo2 /> {p.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(p.previous_build)! }) : t("library.note.restore")}
           </MenuItem>
         )}
@@ -683,7 +692,7 @@ function Kebab({ project: p }: { project: Project }) {
           </MenuItem>
         )}
         {!screenshot && (
-          <MenuItem disabled={!p.installed} onSelect={() => void run({ type: "open", what: "project_folder", repo: p.repo })}>
+          <MenuItem disabled={!p.installed} onSelect={() => void run(openFolder("project_folder", p.repo))}>
             <FolderOpen /> {t("library.menu.showInFolder")}
           </MenuItem>
         )}
@@ -704,7 +713,7 @@ function Kebab({ project: p }: { project: Project }) {
           </MenuItem>
         )}
         {p.custom && p.kind === "git" && (
-          <MenuItem tone="danger" onSelect={() => void run({ type: "remove_custom", repo: p.repo }, t("library.menu.removed"))}>
+          <MenuItem tone="danger" onSelect={() => void run(removeCustom(p.repo), t("library.menu.removed"))}>
             <X /> {t("library.menu.remove")}
           </MenuItem>
         )}
@@ -720,7 +729,7 @@ function ListError({ snap }: { snap: Snapshot }) {
     <>
       <h1 className="mt-[22px] font-display text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-white">{t("library.listError.title")}</h1>
       <div className="mt-[20px]">
-        <button type="button" onClick={() => void run({ type: "refresh_projects" })} className={cn(BIG, BIG_PRIMARY)}>
+        <button type="button" onClick={() => void run(refreshProjects())} className={cn(BIG, BIG_PRIMARY)}>
           {t("common.retry")}
         </button>
       </div>

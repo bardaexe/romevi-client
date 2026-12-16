@@ -4,12 +4,14 @@
 import { FolderOpen } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { inTauri } from "@/api/backend"
+import { pickFolder } from "@/api/dialogs"
+import { getSavePicture, getSaveSlots, importTransferSaves, renameSaveSlot, scanTransferSaves } from "@/api/saves"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, intlLocale, useT } from "@/i18n"
-import { inTauri, pickFolder } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { SaveSlot, SaveSource } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -43,7 +45,7 @@ export function SaveTransferDialog({ repo, hasSave, eyebrow, onBack, onClose }: 
   const [confirmAt, setConfirmAt] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    void run<{ sources: SaveSource[] }>({ type: "save_transfer_scan", repo }).then((found) => {
+    void run(scanTransferSaves(repo)).then((found) => {
       const list = found?.sources ?? []
       setSources(list)
       setPicked(list[0]?.path ?? null)
@@ -54,7 +56,7 @@ export function SaveTransferDialog({ repo, hasSave, eyebrow, onBack, onClose }: 
   const chooseFolder = async () => {
     const folder = inTauri ? await pickFolder(t("saveImport.transfer.pickTitle")) : "C:\\Games\\Ignition" // i18n-ignore: the mock's sample folder
     if (!folder) return
-    const found = await run<{ sources: SaveSource[] }>({ type: "save_transfer_scan", repo, folder })
+    const found = await run(scanTransferSaves(repo, folder))
     const one = found?.sources[0]
     if (!one) return
     setSources((list) => [...(list ?? []).filter((s) => s.path !== one.path), one])
@@ -64,7 +66,7 @@ export function SaveTransferDialog({ repo, hasSave, eyebrow, onBack, onClose }: 
   const doImport = async () => {
     if (!source || confirmAt == null) return
     setBusy(true)
-    const done = await run<{ backup: string | null; imported: number }>({ type: "save_transfer_import", repo, path: source.path, at: confirmAt })
+    const done = await run(importTransferSaves(repo, source.path, confirmAt))
     setBusy(false)
     if (!done) return
     doneToast(t("saveImport.transfer.imported", { count: done.imported }), repo, done.backup, t)
@@ -147,7 +149,7 @@ function SlotPicture({ repo, slot }: { repo: string; slot: string }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    void run<string | null>({ type: "save_picture", repo, slot }).then((u) => live && setUrl(u ?? null))
+    void run(getSavePicture(repo, slot)).then((u) => live && setUrl(u ?? null))
     return () => {
       live = false
     }
@@ -167,13 +169,13 @@ export function SaveSlotsDialog({ repo, eyebrow, onBack, onClose }: { repo: stri
   const [slots, setSlots] = useState<SaveSlot[] | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const load = () => void run<SaveSlot[]>({ type: "save_slots", repo }).then((l) => setSlots(l ?? []))
+  const load = () => void run(getSaveSlots(repo)).then((l) => setSlots(l ?? []))
   useEffect(load, [repo])
 
   const save = async () => {
     if (!editing) return
     setBusy(true)
-    const done = await run<{ backup: string | null }>({ type: "save_rename", repo, slot: editing.id, name: editing.name, at: seconds() })
+    const done = await run(renameSaveSlot(repo, editing.id, editing.name, seconds()))
     setBusy(false)
     if (!done) return
     doneToast(t("saveImport.slotList.renamed"), repo, done.backup, t)

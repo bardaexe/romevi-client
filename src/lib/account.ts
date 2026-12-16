@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { create } from "zustand"
-import { accountSignIn, accountSignOut, accountStatus } from "@/lib/api"
+import { accountSignIn, accountSignOut, accountStatus } from "@/api/account"
 import { useStore } from "@/lib/store"
 import type { Account } from "@/lib/types"
 

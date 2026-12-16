@@ -4,10 +4,10 @@
 import { Check, Copy, Globe } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { copyText } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { joinLocal, joinServer } from "./connect-link"
 

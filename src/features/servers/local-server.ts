@@ -3,7 +3,7 @@
 
 import { useEffect } from "react"
 import { create } from "zustand"
-import { localServer } from "@/lib/api"
+import { localServer } from "@/api/servers"
 import type { LocalServer } from "@/lib/types"
 
 /** How often Servers looks for a server on this PC while it shows. */

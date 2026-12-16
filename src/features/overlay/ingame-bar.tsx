@@ -3,10 +3,12 @@
 
 import { useEffect, useState } from "react"
 import type * as React from "react"
+import { inTauri } from "@/api/backend"
+import { barDo, barInfo } from "@/api/ingame-bar"
 import { useT } from "@/i18n"
-import { inTauri } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { barDo, barInfo, playedFor, type BarInfo } from "./bar"
+import type { BarInfo } from "@/lib/types"
+import { playedFor } from "./bar"
 
 /** How often the bar asks the launcher what to show; the time played moves with it. */
 const POLL_MS = 1000

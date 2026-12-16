@@ -3,10 +3,12 @@
 
 import { ExternalLink, ShieldAlert } from "lucide-react"
 import { useEffect, useState } from "react"
+import { installProject } from "@/api/install"
+import { trustProject } from "@/api/library"
+import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { isChannel } from "@/lib/utils"
@@ -19,7 +21,7 @@ import { isChannel } from "@/lib/utils"
 export function requestInstall(p: Project) {
   const snap = useStore.getState().snap
   const trusted = snap?.settings.trusted.includes(p.repo) ?? false
-  if (p.installed || p.custom || p.kind !== "git" || isChannel(p.repo) || trusted) void run({ type: "install", repo: p.repo })
+  if (p.installed || p.custom || p.kind !== "git" || isChannel(p.repo) || trusted) void run(installProject(p.repo))
   else useStore.getState().open({ kind: "trust", repo: p.repo })
 }
 
@@ -62,11 +64,11 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
   const install = async () => {
     setBusy(true)
     // run() reports a failure as undefined (and shows the error), so only a saved trust goes on.
-    const saved = await run({ type: "trust_project", repo: p.repo })
+    const saved = await run(trustProject(p.repo))
     setBusy(false)
     if (saved === undefined) return
     onClose()
-    void run({ type: "install", repo: p.repo })
+    void run(installProject(p.repo))
   }
 
   return (

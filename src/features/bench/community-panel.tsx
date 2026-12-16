@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useState } from "react"
+import { getBenchCommunity } from "@/api/bench"
 import { Select } from "@/components/ui/select"
 import { formatNumber, useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
@@ -39,7 +40,7 @@ export function useCommunity(p: Project): Community {
     let timer: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     const ask = () =>
-      void run<CommunityView>({ type: "bench_community", repo: p.repo }).then((v) => {
+      void run(getBenchCommunity(p.repo)).then((v) => {
         if (!live || !v) return
         setView(v)
         if (v.fetching && tries++ < 8) timer = setTimeout(ask, POLL_MS)

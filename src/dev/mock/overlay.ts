@@ -4,7 +4,8 @@
 // The in-game bar in the browser mock (?view=ingame-bar, src/features/overlay): a game started
 // 47 minutes ago. ?hotkey=0 shows the tooltip for Ctrl+Shift+H held by another program; Stop
 // says "Stopping…" until the page is reloaded.
-import type { BarInfo } from "@/features/overlay/bar"
+
+import type { BarInfo } from "@/lib/types"
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search)
 const startedAt = Date.now() - 47 * 60_000

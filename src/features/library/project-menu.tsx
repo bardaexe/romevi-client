@@ -3,9 +3,12 @@
 
 import { Copy, ExternalLink, FolderOpen, FolderSync, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { checkRepo, removeCustom, resetPersonalFps, setCustomBuild, setIncludeExact60Fps } from "@/api/library"
+import { openOwnLauncher, warmProject } from "@/api/play"
+import { openFolder } from "@/api/system"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { useT } from "@/i18n"
-import { copyText } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { CUSTOM_BUILD, chooseCustomBuild } from "./custom-build"
@@ -31,7 +34,7 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
           <MenuItem onSelect={() => void chooseCustomBuild(t("shell.list.pickCustom"))}>
             <FolderSync /> {t("library.menu.customFolder")}
           </MenuItem>
-          <MenuItem onSelect={() => void run({ type: "set_custom_build", path: null })}>
+          <MenuItem onSelect={() => void run(setCustomBuild(null))}>
             <X /> {t("library.menu.customRemove")}
           </MenuItem>
           <MenuSeparator />
@@ -44,27 +47,27 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
       )}
       {p.playtime && (
         <>
-          <MenuItem disabled={busy} onSelect={() => void run({ type: "reset_personal_fps", repo: p.repo })}>
+          <MenuItem disabled={busy} onSelect={() => void run(resetPersonalFps(p.repo))}>
             {t("library.hero.startAverageOver")}
           </MenuItem>
-          <MenuItem onSelect={() => void run({ type: "set_include_exact60_fps", include: !include60 })}>
+          <MenuItem onSelect={() => void run(setIncludeExact60Fps(!include60))}>
             {t(include60 ? "library.hero.skip60Fps" : "library.hero.count60Fps")}
           </MenuItem>
         </>
       )}
       {p.installed && p.kind === "git" && (
-        <MenuItem disabled={p.checking} onSelect={() => void run({ type: "check_repo", repo: p.repo })}>
+        <MenuItem disabled={p.checking} onSelect={() => void run(checkRepo(p.repo))}>
           <RefreshCw /> {t("library.menu.checkUpdates")}
         </MenuItem>
       )}
       {p.installed && !p.standalone && p.kind !== "local" && (
-        <MenuItem disabled={busy || !filesOk} onSelect={() => void run({ type: "warm", repo: p.repo })}>
+        <MenuItem disabled={busy || !filesOk} onSelect={() => void run(warmProject(p.repo))}>
           <Wrench /> {t("library.menu.warm")}
         </MenuItem>
       )}
       {p.installed && p.own_launcher && (
         // The project's own app (Vesper's VesperLauncher): its overlays, cutscene skip and settings.
-        <MenuItem disabled={busy} onSelect={() => void run({ type: "open_own_launcher", repo: p.repo })}>
+        <MenuItem disabled={busy} onSelect={() => void run(openOwnLauncher(p.repo))}>
           <ExternalLink /> {t(p.own_launcher.ready ? "library.menu.openOwnLauncher" : "library.menu.getOwnLauncher", { name: p.own_launcher.name })}
         </MenuItem>
       )}
@@ -74,7 +77,7 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
         </MenuItem>
       )}
       {!screenshot && (
-        <MenuItem onSelect={() => void run({ type: "open", what: "project_folder", repo: p.repo })} disabled={!p.installed}>
+        <MenuItem onSelect={() => void run(openFolder("project_folder", p.repo))} disabled={!p.installed}>
           <FolderOpen /> {t("library.menu.showInFolder")}
         </MenuItem>
       )}
@@ -96,7 +99,7 @@ export function ProjectMenuItems({ project: p, withUpdate = false }: { project: 
         </MenuItem>
       )}
       {p.custom && p.kind === "git" && (
-        <MenuItem tone="danger" onSelect={() => void run({ type: "remove_custom", repo: p.repo }, t("library.menu.removed"))}>
+        <MenuItem tone="danger" onSelect={() => void run(removeCustom(p.repo), t("library.menu.removed"))}>
           <X /> {t("library.menu.remove")}
         </MenuItem>
       )}

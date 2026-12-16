@@ -3,6 +3,7 @@
 
 import { ChevronDown, RotateCcw } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { getBindings, resetBindings, setBinding, setBindingOption } from "@/api/game-settings"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
@@ -45,20 +46,20 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
   const [view, setView] = useState<BindingsView | null>(null)
   const [minigames, setMinigames] = useState(false)
   const load = useCallback(() => {
-    void run<BindingsView>({ type: "bindings", repo }).then((found) => found && setView(found))
+    void run(getBindings(repo)).then((found) => found && setView(found))
   }, [repo])
   useEffect(load, [load, playing])
   if (!view) return null
   const locked = view.running && !view.live
-  const apply = async (action: Parameters<typeof run>[0]) => {
-    const next = await run<BindingsView>(action)
+  const apply = async (change: Promise<BindingsView>) => {
+    const next = await run(change)
     if (next) setView(next)
     else load()
   }
   const option = (key: OptionKey) => view.options.find((o) => o.key === key)
   const control = (key: ControlKey) => view.controls.find((c) => c.key === key)
   const note = view.running ? (view.live ? t("larp.controls.runningLive") : t("larp.controls.running")) : !view.exists ? t("larp.controls.missing") : null
-  const setKeys = (c: BindingControl, keys: string[]) => void apply({ type: "set_binding", repo, key: c.key, keys })
+  const setKeys = (c: BindingControl, keys: string[]) => void apply(setBinding(repo, c.key, keys))
   const keyRows = (keys: ControlKey[]) =>
     keys.flatMap((key) => control(key) ?? []).map((c) => <KeyRow key={c.key} control={c} locked={locked} onChange={(keys) => setKeys(c, keys)} />)
 
@@ -71,7 +72,7 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
       ].map((g) => (
         <Group key={g.title} title={g.title}>
           {g.keys.flatMap((key) => option(key) ?? []).map((o) => (
-            <OptionRow key={o.key} option={o} locked={locked} onChange={(value) => void apply({ type: "set_binding_option", repo, key: o.key, value })} />
+            <OptionRow key={o.key} option={o} locked={locked} onChange={(value) => void apply(setBindingOption(repo, o.key, value))} />
           ))}
         </Group>
       ))}
@@ -90,7 +91,7 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
       </Group>
       <Group>
         <Row label={t("larp.controls.reset")} hint={t("larp.controls.resetHint")}>
-          <ResetButton disabled={locked} onReset={() => void apply({ type: "reset_bindings", repo })} />
+          <ResetButton disabled={locked} onReset={() => void apply(resetBindings(repo))} />
         </Row>
       </Group>
     </div>

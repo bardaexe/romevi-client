@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { installViceMods } from "@/api/mods"
 import { PAGE_COLUMN } from "@/lib/layout"
 import type * as React from "react"
 import { AlertTriangle, Check, ChevronRight, Download } from "lucide-react"
@@ -168,7 +169,7 @@ function StepRow({ n, step: s, next, view: v, vice }: { n: number; step: Step; n
       // A newer setup on Vice Mods' host: install it over the older app, as Get Vice Mods VI does (#458).
       // Otherwise open the app.
       if (v.offer && v.offer.version !== v.version) {
-        const update = () => void run({ type: "vice_mods_install" }).then(() => vice.ask(false))
+        const update = () => void run(installViceMods()).then(() => vice.ask(false))
         button = (
           <Button size="sm" variant="primary" disabled={busy} onClick={update}>
             {busy ? <Spinner className="size-3.5" /> : <Download />} {t("library.mods.setup.update")}

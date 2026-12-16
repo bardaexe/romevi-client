@@ -3,6 +3,8 @@
 
 import { AlertTriangle, BadgeCheck, CheckCircle2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { refreshProjects, selectProject } from "@/api/library"
+import { openLink } from "@/api/links"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
 import { ContextMenuOn, MenuItem, MenuSeparator } from "@/components/ui/menu"
@@ -11,7 +13,6 @@ import { Tooltip } from "@/components/ui/tooltip"
 import { LauncherUpdate } from "@/features/shared/launcher-update"
 import { useT } from "@/i18n"
 import { assess, withSpec } from "@/lib/compat"
-import { openLink } from "@/lib/api"
 import { fps, gpuText, shortStage } from "@/lib/format"
 import { type JobState, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
@@ -138,7 +139,7 @@ export function Sidebar() {
         {snap?.list.status === "error" && !collapsed && (
           <div className="mx-[20px] mt-4 rounded-lg border border-line bg-fill-1 p-3">
             <p className="text-secondary text-fg-2">{screenshot ? t("shell.list.loadFailed") : snap.list.error}</p>
-            <Button size="sm" className="mt-2" onClick={() => void run({ type: "refresh_projects" })}>{t("common.retry")}</Button>
+            <Button size="sm" className="mt-2" onClick={() => void run(refreshProjects())}>{t("common.retry")}</Button>
           </div>
         )}
         {snap && !collapsed && <UpdateAll />}
@@ -338,7 +339,7 @@ const Row = memo(function Row({ project: p, selected, job, system, site, collaps
           return
         }
         setView("library")
-        void run({ type: "select", repo: p.repo })
+        void run(selectProject(p.repo))
       }}
       className={cn(
         "group relative flex h-[52px] cursor-pointer items-center gap-[12px] pe-[20px] ps-(--edge) text-start outline-none",

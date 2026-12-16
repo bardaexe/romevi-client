@@ -4,11 +4,11 @@
 import { AlertTriangle } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { profileAnswer } from "@/api/account"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Trans, useT } from "@/i18n"
-import { profileAnswer } from "@/lib/api"
 import { useStore } from "@/lib/store"
 import type { ProfileField, ProfilePrompt } from "@/lib/types"
 

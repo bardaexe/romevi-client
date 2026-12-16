@@ -3,7 +3,9 @@
 
 // The browser mock's Xbox save folder import, saves from another launcher, this build's slots and
 // save backups (save_wgs.rs, save_transfer.rs, saves.rs).
-import type { SaveBackup, SaveSlot, SaveSource, WgsScan } from "@/lib/types"
+
+import type { Action, SaveBackup, SaveSlot, SaveSource, WgsScan } from "@/lib/types"
+import { CHANGED, SKIP } from "./state"
 
 const now = () => Math.floor(Date.now() / 1000)
 
@@ -92,4 +94,42 @@ export function mockSavePicture(id: string): string | null {
   if (id !== slots[0].id) return null
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#2a2433"/><rect y="120" width="320" height="60" fill="#3b3346"/></svg>'
   return `data:image/svg+xml;base64,${btoa(svg)}`
+}
+
+/** The saves actions, as the launcher answers them; SKIP for another area's action. */
+export async function actSaves(a: Action): Promise<unknown> {
+  switch (a.type) {
+    case "saves_list":
+      return {
+        has_current: true,
+        this_build: [
+          { title: "Continue", detail: "Use this build's active save.", kind: "continue", path: null, source: "x", folder: "D:\\Downloads\\vodka\\data\\7952987A\\saves" },
+          { title: "Start fresh", detail: "Begin a new game in a separate save profile.", kind: "fresh", path: null, source: null, folder: "D:\\Downloads\\vodka\\data\\profiles" },
+          { title: "Previous save 1", detail: "Starts from a copy of an earlier save.", kind: "copy", path: "p1", source: "p1", folder: "D:\\Downloads\\vodka\\data\\profiles\\1765400000\\7952987A\\saves" },
+        ],
+        other_builds: [],
+        favorites: [{ title: "Intro complete", detail: "Starts from a copy of this checkpoint.", kind: "copy", path: "c1", source: null }],
+      }
+    case "save_wgs_scan":
+      return mockWgsScan(a.folder)
+    case "save_wgs_import":
+      return mockWgsImport(a.names, a.at)
+    case "save_transfer_scan":
+      return mockTransferScan(a.folder)
+    case "save_transfer_import":
+      return mockTransferImport(a.path, a.at)
+    case "save_slots":
+      return mockSaveSlots()
+    case "save_rename":
+      return mockSaveRename(a.slot, a.name, a.at)
+    case "save_picture":
+      return mockSavePicture(a.slot)
+    case "save_backups":
+      return mockSaveBackups()
+    case "save_restore":
+      return mockSaveRestore(a.id, a.at)
+    default:
+      return SKIP
+  }
+  return CHANGED
 }

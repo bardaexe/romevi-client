@@ -7,10 +7,10 @@ import additionalTerms from "../../../ADDITIONAL-TERMS.md?raw"
 import gplText from "../../../LICENSES/GPL-3.0-or-later.txt?raw"
 import romeviText from "../../../LICENSES/ROMEVI-1.0.md?raw"
 import noticeText from "../../../NOTICE.md?raw"
+import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { useStore } from "@/lib/store"
 
 /**

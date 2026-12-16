@@ -1,6 +1,9 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setSystemLanguages } from "@/api/settings"
+import { onLauncherChange } from "@/api/snapshot"
+import { platformName } from "@/api/window"
 import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink } from "@/features/servers/connect-link"
 import { useLocalServer } from "@/features/servers/local-server"
@@ -28,7 +31,6 @@ import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { ModsView } from "@/features/library/mods-view"
 import { SettingsView } from "@/features/settings/settings-view"
 import { SystemView } from "@/features/system/system-view"
-import { act, getBackend, platformName } from "@/lib/api"
 import { scheduleRefresh, useStore } from "@/lib/store"
 
 export function App() {
@@ -50,10 +52,10 @@ export function App() {
   useEffect(() => void useLocalServer.getState().probe(), [])
   useEffect(() => {
     let off: (() => void) | undefined
-    void getBackend().then(async (b) => {
-      off = await b.onChange(scheduleRefresh)
+    void onLauncherChange(scheduleRefresh).then(async (stop) => {
+      off = stop
       // The launcher follows the system's language unless the player chose one.
-      await act({ type: "set_system_languages", languages: [...navigator.languages] }).catch(() => undefined)
+      await setSystemLanguages([...navigator.languages]).catch(() => undefined)
       scheduleRefresh()
     })
     return () => off?.()

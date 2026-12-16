@@ -4,6 +4,7 @@
 import { AlertCircle, CheckCircle2, Square, X } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useEffect, useMemo, useState } from "react"
+import { selectProject, stopJob } from "@/api/library"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { run, useAlias, useJob, useStore } from "@/lib/store"
@@ -58,7 +59,7 @@ export function JobCard() {
               <button
                 type="button"
                 onClick={() => {
-                  if (job.repo) void run({ type: "select", repo: job.repo })
+                  if (job.repo) void run(selectProject(job.repo))
                   setView("library")
                   setTab("activity")
                 }}
@@ -68,7 +69,7 @@ export function JobCard() {
               </button>
               {job.stoppable && (
                 <Tooltip label={t("common.stop")} side="top">
-                  <button type="button" aria-label={t("common.stop")} onClick={() => void run({ type: "stop" })} className={cn(small, "w-6 text-fg-2 hover:text-bad")}>
+                  <button type="button" aria-label={t("common.stop")} onClick={() => void run(stopJob())} className={cn(small, "w-6 text-fg-2 hover:text-bad")}>
                     <Square className="size-3" />
                   </button>
                 </Tooltip>
@@ -88,7 +89,7 @@ export function JobCard() {
                 {builds.filter((p) => p.repo !== job.repo).map((p) => (
                   <li key={p.repo}>
                     <button type="button" className="w-full truncate text-start hover:underline" onClick={() => {
-                      void run({ type: "select", repo: p.repo })
+                      void run(selectProject(p.repo))
                       setView("library")
                       setTab("activity")
                     }} title={p.build_job?.stage}>{alias(p).name} · {p.build_job && shortStage(p.build_job.stage_kind, p.build_job.stage)}</button>

@@ -3,10 +3,10 @@
 
 import { useEffect } from "react"
 import { toast } from "sonner"
+import { adoptBuilds, findBuilds } from "@/api/library"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { act } from "@/lib/api"
-import type { AdoptedBuild, FoundBuild } from "@/lib/types"
+import type { FoundBuild } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** The state of Add a build › On this PC: the folder looked through, what is in it, and the picks. */
@@ -26,7 +26,7 @@ export const emptyFound = (): FoundState => ({ folder: null, scanning: false, er
 export async function scanFolder(folder: string, set: (f: (s: FoundState) => FoundState) => void) {
   set(() => ({ ...emptyFound(), folder, scanning: true }))
   try {
-    const found = await act<FoundBuild[]>({ type: "find_builds", folder })
+    const found = await findBuilds(folder)
     const picked = new Set(found.filter((f) => !f.skip && f.how === "remote").map((f) => f.folder))
     set((s) => ({ ...s, scanning: false, found, picked }))
   } catch (e) {
@@ -37,7 +37,7 @@ export async function scanFolder(folder: string, set: (f: (s: FoundState) => Fou
 /** Takes the picks in; true when every one was. */
 export async function adoptPicked(state: FoundState, set: (f: (s: FoundState) => FoundState) => void, t: ReturnType<typeof useT>): Promise<boolean> {
   const builds = (state.found ?? []).filter((f) => state.picked.has(f.folder)).map((f) => ({ folder: f.folder, repo: f.repo }))
-  const done = await act<AdoptedBuild[]>({ type: "adopt_builds", builds })
+  const done = await adoptBuilds(builds)
   const failed = new Map<string, string>()
   done.forEach((d, i) => d.error && failed.set(builds[i].folder, d.error))
   const added = done.length - failed.size

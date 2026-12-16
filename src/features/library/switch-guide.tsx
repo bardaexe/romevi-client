@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useMemo, useState } from "react"
+import { getSwitchGuide } from "@/api/launch"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Row } from "@/components/ui/group"
@@ -27,7 +28,7 @@ export function SwitchGuideRows({ project: p, text, onChange }: { project: Proje
   const [browsing, setBrowsing] = useState(false)
   const [allTyped, setAllTyped] = useState(false)
   useEffect(() => {
-    void run<SwitchGuide | null>({ type: "switch_guide", repo: p.repo }).then((g) => setGuide(g ?? null))
+    void run(getSwitchGuide(p.repo)).then((g) => setGuide(g ?? null))
   }, [p.repo, p.installed, p.built])
   const byName = useMemo(() => new Map((guide?.switches ?? []).map((s) => [s.name, s])), [guide])
   if (!guide) return null

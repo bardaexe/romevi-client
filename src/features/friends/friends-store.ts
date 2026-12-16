@@ -3,8 +3,8 @@
 
 import { useEffect } from "react"
 import { create } from "zustand"
+import { friendsList } from "@/api/friends"
 import { useAccount } from "@/lib/account"
-import { friendsList } from "@/lib/api"
 import type { Friends } from "@/lib/types"
 
 /** The list is read again this often while the launcher is open, and when its window comes forward. */

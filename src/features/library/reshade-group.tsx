@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { checkReshade, installReshade, removeReshade, setReshadeLook, setReshadeOn, setReshadePackage } from "@/api/mods"
+import { openLinkInBrowser } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
@@ -25,11 +27,11 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
   const [confirming, setConfirming] = useState(false)
   const checked = r?.checked ?? true
   useEffect(() => {
-    if (!checked) void run({ type: "reshade_check" })
+    if (!checked) void run(checkReshade())
   }, [checked])
   if (!r) return null
   const working = !!r.busy || r.waiting
-  const install = () => void run({ type: "reshade_install", repo: p.repo })
+  const install = () => void run(installReshade(p.repo))
   const update = r.update
   const lookLabel = (look: ReshadeLook) => t(`library.graphics.reshade.looks.${look}`)
   const status = r.busy ? (
@@ -72,7 +74,7 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
               <Switch
                 checked={r.on}
                 disabled={working || r.missing}
-                onCheckedChange={(on) => void run({ type: "reshade_set_on", repo: p.repo, on })}
+                onCheckedChange={(on) => void run(setReshadeOn(p.repo, on))}
                 aria-label={t("library.graphics.reshade.title")}
               />
             </Row>
@@ -93,7 +95,7 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
                   {t("library.graphics.reshade.updateButton", { version: r.latest ?? "" })}
                 </Button>
               ) : (
-                <Button size="sm" variant="ghost" disabled={!r.checked} onClick={() => void run({ type: "reshade_check", again: true })}>
+                <Button size="sm" variant="ghost" disabled={!r.checked} onClick={() => void run(checkReshade(true))}>
                   {t("library.graphics.reshade.checkAgain")}
                 </Button>
               )}
@@ -103,7 +105,7 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
                 label={t("library.graphics.reshade.look")}
                 value={r.look}
                 options={LOOKS.map((look) => ({ value: look, label: lookLabel(look) }))}
-                onChange={(look) => void run({ type: "reshade_look", repo: p.repo, look: look as ReshadeLook })}
+                onChange={(look) => void run(setReshadeLook(p.repo, look as ReshadeLook))}
               />
             </Row>
             <button type="button" onClick={openPackages} className="group block w-full cursor-pointer text-start">
@@ -123,7 +125,7 @@ export function ReshadeGroup({ project: p, openPackages }: { project: Project; o
                     disabled={working}
                     onClick={() => {
                       setConfirming(false)
-                      void run({ type: "reshade_remove", repo: p.repo })
+                      void run(removeReshade(p.repo))
                     }}
                   >
                     {t("library.graphics.reshade.removeButton")}
@@ -170,7 +172,7 @@ export function ReshadePackages({ project: p, back }: { project: Project; back()
                 {x.repository && (
                   <>
                     {" "}
-                    <button type="button" className="cursor-pointer text-accent-fg hover:underline" onClick={() => void run({ type: "open_link", url: x.repository! })}>
+                    <button type="button" className="cursor-pointer text-accent-fg hover:underline" onClick={() => void run(openLinkInBrowser(x.repository!))}>
                       {t("library.graphics.reshade.source")}
                     </button>
                   </>
@@ -181,7 +183,7 @@ export function ReshadePackages({ project: p, back }: { project: Project; back()
             <Switch
               checked={x.installed}
               disabled={working || !r.installed}
-              onCheckedChange={(on) => void run({ type: "reshade_package", repo: p.repo, name: x.name, on })}
+              onCheckedChange={(on) => void run(setReshadePackage(p.repo, x.name, on))}
               aria-label={x.name}
             />
           </Row>

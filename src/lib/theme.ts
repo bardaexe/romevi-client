@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useSyncExternalStore } from "react"
+import { inTauri } from "@/api/backend"
+import { setWindowLook } from "@/api/window"
 import { t } from "@/i18n"
-import { inTauri, setWindowLook } from "@/lib/api"
 
 /**
  * The launcher's look. Two built-in themes (Dark and Light, and a hidden one), and up to three of

@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setProjectNotes } from "@/api/library"
 import { Textarea } from "@/components/ui/input"
 import { useT } from "@/i18n"
 import { useDraft } from "@/lib/hooks"
@@ -9,7 +10,7 @@ import type { Project } from "@/lib/types"
 
 export function NotesTab({ project: p }: { project: Project }) {
   const t = useT()
-  const [notes, setNotes] = useDraft(p.launch.notes, (v) => void run({ type: "set_project_notes", repo: p.repo, notes: v }))
+  const [notes, setNotes] = useDraft(p.launch.notes, (v) => void run(setProjectNotes(p.repo, v)))
   return (
     <div>
       <p className="mb-3 text-secondary text-fg-3">{t("library.notes.hint")}</p>

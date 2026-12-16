@@ -3,13 +3,17 @@
 
 import { Download, Play, RefreshCw, Square, Wrench } from "lucide-react"
 import { toast } from "sonner"
+import { fixProject } from "@/api/fix"
+import { rollbackProject, unqueue } from "@/api/install"
+import { selectProject, stopJob } from "@/api/library"
+import { playProject } from "@/api/play"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatList, t, Trans, useT } from "@/i18n"
 import { shortCommit, shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
-import type { PlayNext, Project, Snapshot } from "@/lib/types"
+import type { Project, Snapshot } from "@/lib/types"
 import { isChannel } from "@/lib/utils"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { UpdateButton } from "./update-button"
@@ -65,12 +69,12 @@ export async function startPlay(repo: string) {
   // A ROME VI channel build starts only into a server: Join on the Servers page starts it.
   // The build Join then starts is the selected one: this one.
   if (isChannel(repo)) {
-    await run({ type: "select", repo })
+    await run(selectProject(repo))
     useStore.getState().setView("servers")
     toast(t("servers.pickServer"))
     return
   }
-  const next = await run<PlayNext>({ type: "play", repo })
+  const next = await run(playProject(repo))
   if (!next) return
   const open = useStore.getState().open
   if (next.next === "presets") open({ kind: "presets", repo, choice: next.choice })
@@ -147,7 +151,7 @@ export function PrimaryAction({ project: p }: { project: Project }) {
       )
     case "stop":
       return (
-        <Button variant="danger" size="lg" onClick={() => void run({ type: "stop" })}>
+        <Button variant="danger" size="lg" onClick={() => void run(stopJob())}>
           <Square /> {t("library.action.stop")}
         </Button>
       )
@@ -181,7 +185,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       text = state.other ? t("library.note.waitingFor", { name: state.other }) : t("library.note.waitingForJob")
       break
     case "queued":
-      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run({ type: "unqueue", repo: p.repo })) }} />
+      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run(unqueue(p.repo))) }} />
       break
     case "setup":
       text = state.reason
@@ -196,7 +200,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       text =
         (p.build_job ?? (job.repo === p.repo ? job : null))?.failed ? (
           <>
-            {p.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
+            {p.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
           </>
         ) : p.activity ? (
           [p.activity.updated_ago, p.activity.last_run ? t("library.note.lastPlayed", { time: p.activity.last_run }) : p.activity.pending].filter(Boolean).join(" · ")
@@ -219,7 +223,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       <p className="text-caption text-fg-3">
         {link(
           p.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(p.previous_build)! }) : t("library.note.restore"),
-          () => void run({ type: "rollback", repo: p.repo }),
+          () => void run(rollbackProject(p.repo)),
         )}
       </p>
     ) : null

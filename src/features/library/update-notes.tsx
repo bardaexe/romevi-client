@@ -3,10 +3,11 @@
 
 import { ArrowUpRight, ChevronDown, Info } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
+import { projectUpdateNotes, remindLater } from "@/api/library"
+import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
-import { inTauri, openLink } from "@/lib/api"
 import { shortCommit } from "@/lib/format"
 import { run, useStore } from "@/lib/store"
 import type { Project, UpdateNotes } from "@/lib/types"
@@ -38,12 +39,7 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
     let active = true
     setNotes(null)
     setError(null)
-    const load = async () => {
-      if (!inTauri) return (await import("@/dev/mock")).mockBackend.projectUpdateNotes(p.repo)
-      const { invoke } = await import("@tauri-apps/api/core")
-      return invoke<UpdateNotes>("project_update_notes", { repo: p.repo })
-    }
-    void load().then((n) => {
+    void projectUpdateNotes(p.repo).then((n) => {
       if (active && n.base === p.built && n.head === p.update) setNotes(n)
       else if (active) setError("unavailable")
     }).catch((e: unknown) => { if (active) setError(String(e)) })
@@ -82,7 +78,7 @@ export function ProjectUpdateCard({ project: p }: { project: Project }) {
             </button>
           )}
         </h2>
-        <Button size="sm" variant="ghost" className="-my-1 text-fg-3" onClick={() => void run({ type: "later", repo: p.repo, remote: p.update! })}>
+        <Button size="sm" variant="ghost" className="-my-1 text-fg-3" onClick={() => void run(remindLater(p.repo, p.update!))}>
           {t("common.later")}
         </Button>
       </div>

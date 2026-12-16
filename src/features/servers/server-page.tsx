@@ -4,10 +4,12 @@
 import { ArrowLeft, ArrowUpRight, Link2 } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
+import { copyText } from "@/api/clipboard"
+import { openLink } from "@/api/links"
+import { getServerInfo } from "@/api/play"
 import { Button } from "@/components/ui/button"
 import { Badge, Card, Country, LiveDot, Picture, ServerIcon } from "@/components/ui/picture"
 import { formatNumber, intlLocale, useT } from "@/i18n"
-import { act, copyText, openLink } from "@/lib/api"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
 import { useStore } from "@/lib/store"
@@ -35,7 +37,7 @@ export function ServerPage({ id, local = null }: { id: string; local?: ServerJoi
     if (isLocal) return
     let live = true
     const load = () =>
-      act<ServerJoinable>({ type: "server_info", id })
+      getServerInfo(id)
         .then((server) => live && setLoaded({ id, server, error: null }))
         .catch((error) => live && setLoaded((l) => (l?.id === id && l.server ? l : { id, server: null, error: String(error) })))
     void load()

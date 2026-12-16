@@ -4,10 +4,10 @@
 import { toast } from "sonner"
 import { create } from "zustand"
 import { useShallow } from "zustand/react/shallow"
+import { getLanguageWindow } from "@/api/settings"
+import { snapshot } from "@/api/snapshot"
 import { ENGLISH, hasCatalog, keepLanguages, registerCatalog, registerLanguage, setLocale, useT } from "@/i18n"
-import type { MessageTree } from "@/i18n/types"
-import { act as send, getBackend } from "./api"
-import type { Action, BulkKind, PlayChoice, Project, Snapshot } from "./types"
+import type { BulkKind, PlayChoice, Project, Snapshot } from "./types"
 
 export type View = "library" | "servers" | "mods" | "system" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
@@ -43,7 +43,8 @@ interface State {
   dialog: Dialog
   /** The ROME VI build the System page shows (null: the first installed one). */
   systemBuild: string | null
-  /** The System page, for epo where given. */
+  /** The System page, for 
+epo where given. */
   openSystem(repo?: string): void
   /** The projects picked in the list for a bulk action (Ctrl or Cmd + click), by repo. */
   picked: string[]
@@ -82,7 +83,7 @@ export const useStore = create<State>((set, get) => ({
   setScreenshot: (screenshot) => set({ screenshot }),
   open: (dialog) => set({ dialog }),
   refresh: async () => {
-    const fresh = await (await getBackend()).snapshot()
+    const fresh = await snapshot()
     // The launcher's messages in the snapshot are in its language: the window follows it.
     followLanguage(fresh)
     // The logs' lengths grow with every line a build prints; kept apart, only the log on screen
@@ -112,7 +113,7 @@ function followLanguage(fresh: Snapshot) {
   if (tag !== ENGLISH && !hasCatalog(tag) && !fetchingPacks.has(tag)) {
     const info = fresh.languages.find((l) => l.tag === tag) ?? { name: tag, rtl: fresh.locale_rtl }
     fetchingPacks.add(tag)
-    send<MessageTree>({ type: "language_window", tag })
+    getLanguageWindow(tag)
       .then((window) => {
         if (window && typeof window === "object") registerCatalog(tag, { name: info.name, rtl: info.rtl }, window)
       })
@@ -199,10 +200,13 @@ export function scheduleRefresh() {
   })
 }
 
-/** Sends an action; a refusal shows as a toast and comes back as undefined. */
-export async function run<T = unknown>(action: Action, success?: string): Promise<T | undefined> {
+/**
+ * Waits for an action sent through src/api (`run(installProject(repo))`); a refusal shows as a
+ * toast and comes back as undefined. Either way the window asks for a new snapshot.
+ */
+export async function run<T>(call: Promise<T>, success?: string): Promise<T | undefined> {
   try {
-    const value = await send<T>(action)
+    const value = await call
     if (success) toast.success(success)
     scheduleRefresh()
     return value
