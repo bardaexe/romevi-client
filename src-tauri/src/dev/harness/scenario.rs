@@ -12,6 +12,27 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
+
+/// The longest scenario name, in characters.
+const NAME_MAX_CHARS: usize = 40;
+/// The longest switch name a scenario may set, in bytes.
+const ENV_NAME_MAX_LEN: usize = 64;
+/// The longest switch value a scenario may set, in bytes.
+const ENV_VALUE_MAX_LEN: usize = 1000;
+/// The longest argument a scenario may add, in bytes.
+const ARG_MAX_LEN: usize = 500;
+/// The longest timeout a scenario may have, in seconds: a day.
+const TIMEOUT_MAX_SECS: u64 = 86_400;
+/// The longest `--minutes` a run may ask for: a day.
+const MINUTES_MAX: u32 = 1440;
+/// Seconds in a minute.
+const SECS_PER_MINUTE: u64 = 60;
+/// `boot`: how long the build must stay up, in seconds.
+const BOOT_SECS: u64 = 60;
+/// `smoke`: how long the first frame may take, in seconds.
+const SMOKE_TIMEOUT_SECS: u64 = 300;
+/// `soak`: how long the build runs, and must stay up, in seconds.
+const SOAK_SECS: u64 = 600;
 /// One way to run a build and judge it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,7 +78,12 @@ pub(crate) fn builtin() -> Vec<Scenario> {
         source: "builtin".into(),
     };
     vec![
-        base("boot", "Still running after 60 s, with no crash.", 60, 60),
+        base(
+            "boot",
+            "Still running after 60 s, with no crash.",
+            BOOT_SECS,
+            BOOT_SECS,
+        ),
         Scenario {
             // VIctory's renderer: the first frame (VIctory-NVIDIA) or the first fps reading.
             pass_markers: vec![
@@ -67,21 +93,21 @@ pub(crate) fn builtin() -> Vec<Scenario> {
             ..base(
                 "smoke",
                 "The first frame (or a pass marker) within 5 minutes, with no crash.",
-                300,
+                SMOKE_TIMEOUT_SECS,
                 0,
             )
         },
         base(
             "soak",
             "Runs for 10 minutes (--minutes to change): peak memory and frame rate.",
-            600,
-            600,
+            SOAK_SECS,
+            SOAK_SECS,
         ),
     ]
 }
 
 pub(crate) fn name_ok(name: &str) -> bool {
-    (1..=40).contains(&name.len())
+    (1..=NAME_MAX_CHARS).contains(&name.len())
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
@@ -90,7 +116,7 @@ pub(crate) fn name_ok(name: &str) -> bool {
 /// A switch a scenario may set: `VICTORY_*` or `KLBF_*`, never the data, cache or game folder.
 pub(crate) fn env_ok(name: &str) -> bool {
     (name.starts_with("VICTORY_") || name.starts_with("KLBF_"))
-        && name.len() <= 64
+        && name.len() <= ENV_NAME_MAX_LEN
         && name
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
@@ -101,58 +127,64 @@ pub(crate) fn env_ok(name: &str) -> bool {
 }
 
 /// Whether a scenario can run: its name, times, markers, switches and arguments.
-pub(crate) fn check(s: &Scenario) -> Result<(), String> {
-    if !name_ok(&s.name) {
+pub(crate) fn check(scenario: &Scenario) -> Result<(), String> {
+    if !name_ok(&scenario.name) {
         return Err(format!(
-            "name {:?}: use 1 to 40 of a-z, 0-9, - and _",
-            s.name
+            "name {:?}: use 1 to {NAME_MAX_CHARS} of a-z, 0-9, - and _",
+            scenario.name
         ));
     }
-    if s.timeout_s == 0 || s.timeout_s > 86_400 {
-        return Err(format!("{}: timeout_s must be 1 to 86400", s.name));
+    if scenario.timeout_s == 0 || scenario.timeout_s > TIMEOUT_MAX_SECS {
+        return Err(format!(
+            "{}: timeout_s must be 1 to {TIMEOUT_MAX_SECS}",
+            scenario.name
+        ));
     }
-    if s.min_alive_s > s.timeout_s {
+    if scenario.min_alive_s > scenario.timeout_s {
         return Err(format!(
             "{}: min_alive_s may not be more than timeout_s",
-            s.name
+            scenario.name
         ));
     }
-    for list in [&s.pass_markers, &s.fail_markers] {
+    for list in [&scenario.pass_markers, &scenario.fail_markers] {
         if list.len() > MAX_MARKERS {
             return Err(format!(
                 "{}: at most {MAX_MARKERS} markers of each kind",
-                s.name
+                scenario.name
             ));
         }
         for marker in list {
             if marker.is_empty() || marker.chars().count() > MAX_MARKER_CHARS {
                 return Err(format!(
                     "{}: a marker must be 1 to {MAX_MARKER_CHARS} characters",
-                    s.name
+                    scenario.name
                 ));
             }
-            Regex::new(marker).map_err(|e| format!("{}: marker {marker:?}: {e}", s.name))?;
+            Regex::new(marker).map_err(|e| format!("{}: marker {marker:?}: {e}", scenario.name))?;
         }
     }
-    for (name, value) in &s.env {
+    for (name, value) in &scenario.env {
         if !env_ok(name) {
             return Err(format!(
                 "{}: env {name}: only VICTORY_* and KLBF_* switches, and not the data, cache or game folder",
-                s.name
+                scenario.name
             ));
         }
-        if value.len() > 1000 || value.chars().any(char::is_control) {
-            return Err(format!("{}: env {name}: a value of one line", s.name));
+        if value.len() > ENV_VALUE_MAX_LEN || value.chars().any(char::is_control) {
+            return Err(format!(
+                "{}: env {name}: a value of one line",
+                scenario.name
+            ));
         }
     }
-    if s.args.len() > MAX_ARGS
-        || s.args
-            .iter()
-            .any(|a| a.is_empty() || a.len() > 500 || a.chars().any(char::is_control))
+    if scenario.args.len() > MAX_ARGS
+        || scenario.args.iter().any(|arg| {
+            arg.is_empty() || arg.len() > ARG_MAX_LEN || arg.chars().any(char::is_control)
+        })
     {
         return Err(format!(
             "{}: at most {MAX_ARGS} arguments, each one line",
-            s.name
+            scenario.name
         ));
     }
     Ok(())
@@ -173,10 +205,10 @@ pub(crate) fn parse_file(text: &str, source: &str) -> Result<Vec<Scenario>, Stri
     items
         .into_iter()
         .map(|item| {
-            let mut s: Scenario = serde_json::from_value(item).map_err(|e| e.to_string())?;
-            check(&s)?;
-            s.source = source.into();
-            Ok(s)
+            let mut scenario: Scenario = serde_json::from_value(item).map_err(|e| e.to_string())?;
+            check(&scenario)?;
+            scenario.source = source.into();
+            Ok(scenario)
         })
         .collect()
 }
@@ -202,9 +234,9 @@ pub(crate) struct Found {
 
 impl Found {
     fn add(&mut self, list: Vec<Scenario>) {
-        for s in list {
-            self.scenarios.retain(|have| have.name != s.name);
-            self.scenarios.push(s);
+        for scenario in list {
+            self.scenarios.retain(|have| have.name != scenario.name);
+            self.scenarios.push(scenario);
         }
     }
 
@@ -222,7 +254,9 @@ pub(crate) fn scenarios(repo_dir: &Path, workspace: &Path) -> Found {
     let file = repo_dir.join(".romevi").join("harness.json");
     match read_small(&file).map(|text| text.and_then(|t| parse_file(&t, "repo"))) {
         Some(Ok(list)) => found.add(list),
-        Some(Err(e)) => found.problems.push(format!(".romevi/harness.json: {e}")),
+        Some(Err(error)) => found
+            .problems
+            .push(format!(".romevi/harness.json: {error}")),
         None => {}
     }
     let mut names: Vec<String> = std::fs::read_dir(workspace.join("harness"))
@@ -237,7 +271,7 @@ pub(crate) fn scenarios(repo_dir: &Path, workspace: &Path) -> Found {
         let path = workspace.join("harness").join(&name);
         match read_small(&path).map(|text| text.and_then(|t| parse_file(&t, "workspace"))) {
             Some(Ok(list)) => found.add(list),
-            Some(Err(e)) => found.problems.push(format!("harness/{name}: {e}")),
+            Some(Err(error)) => found.problems.push(format!("harness/{name}: {error}")),
             None => {}
         }
     }
@@ -246,13 +280,13 @@ pub(crate) fn scenarios(repo_dir: &Path, workspace: &Path) -> Found {
 
 /// `scenario` run for `minutes`: its timeout, and a soak-like one (up for all of it) also its
 /// time to stay up.
-pub(crate) fn with_minutes(mut s: Scenario, minutes: u32) -> Scenario {
-    let timeout = u64::from(minutes.clamp(1, 1440)) * 60;
-    s.min_alive_s = if s.min_alive_s == s.timeout_s {
+pub(crate) fn with_minutes(mut scenario: Scenario, minutes: u32) -> Scenario {
+    let timeout = u64::from(minutes.clamp(1, MINUTES_MAX)) * SECS_PER_MINUTE;
+    scenario.min_alive_s = if scenario.min_alive_s == scenario.timeout_s {
         timeout
     } else {
-        s.min_alive_s.min(timeout)
+        scenario.min_alive_s.min(timeout)
     };
-    s.timeout_s = timeout;
-    s
+    scenario.timeout_s = timeout;
+    scenario
 }

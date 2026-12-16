@@ -27,9 +27,9 @@ pub(crate) struct ToolsView {
 
 /// The build tools, once they were looked at.
 pub(crate) fn tools_view() -> Option<ToolsView> {
-    crate::build::tools::current().map(|t| ToolsView {
-        ready: t.ready(),
-        missing: t.missing().into_iter().map(localize).collect(),
+    crate::build::tools::current().map(|tools| ToolsView {
+        ready: tools.ready(),
+        missing: tools.missing().into_iter().map(localize).collect(),
     })
 }
 

@@ -19,6 +19,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 
+/// The longest link the launcher opens, in bytes.
+const LINK_MAX_LEN: usize = 2048;
+
 /// The system around the launcher: links, folders and the window.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -53,8 +56,8 @@ impl App {
             SystemAction::Runtimes { repo } => serde_json::to_value(self.runtimes_view(&repo)?)
                 .map_err(|error| error.to_string())?,
             SystemAction::RepairRuntimes { repo, name } => {
-                let p = self.project(&repo)?;
-                if !p.is_channel() {
+                let project = self.project(&repo)?;
+                if !project.is_channel() {
                     return Err(msg_str!(
                         "This build does not list its runtimes. Fix and verify checks its files."
                     )
@@ -69,32 +72,33 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.start(&ctx, p, Kind::Runtimes(name));
+                self.start(&ctx, project, Kind::Runtimes(name));
                 Value::Null
             }
             SystemAction::Open { what, repo } => {
                 let path = match (what.as_str(), repo.as_deref()) {
                     ("project_folder", Some(repo)) => {
-                        let p = self.project(repo)?;
-                        p.local_exe
+                        let project = self.project(repo)?;
+                        project
+                            .local_exe
                             .as_deref()
                             .and_then(|exe| Path::new(exe).parent())
-                            .map_or_else(|| repo_dir(&p.repo), Path::to_path_buf)
+                            .map_or_else(|| repo_dir(&project.repo), Path::to_path_buf)
                     }
                     // The save dialog: where this build's active save is (the build's own data
                     // folder for one found on this PC), worked out here, never taken from the window.
                     ("build_saves", Some(repo)) => {
-                        let p = self.project(repo)?;
-                        let data = project_data(&p.repo);
+                        let project = self.project(repo)?;
+                        let data = project_data(&project.repo);
                         saves::active_save_folder(&data)
                             .filter(|folder| folder.is_dir())
                             .unwrap_or(data)
                     }
                     // The System page: a ROME VI build's runtimes, in its package's bin folder.
                     ("runtimes", Some(repo)) => {
-                        let p = self.project(repo)?;
-                        channel_package(&p.repo)
-                            .filter(|_| p.is_channel())
+                        let project = self.project(repo)?;
+                        channel_package(&project.repo)
+                            .filter(|_| project.is_channel())
                             .map(|package| package.join("bin"))
                             .ok_or(msg_str!(
                                 "This build's files are incomplete: press Fix and verify, or install it again."
@@ -134,7 +138,8 @@ impl App {
                 // A build's folder opens with its program selected where the
                 // system can (Finder); everything else opens the folder itself.
                 match repo.as_deref().and_then(|repo| self.project(repo).ok()) {
-                    Some(p) if what == "project_folder" => match p.local_exe.as_deref() {
+                    Some(project) if what == "project_folder" => match project.local_exe.as_deref()
+                    {
                         Some(exe) if Path::new(exe).is_file() => reveal(Path::new(exe))?,
                         _ => open_folder(&path)?,
                     },
@@ -151,11 +156,11 @@ impl App {
     /// package's `runtimes.json`, its files checked against their pinned SHA-256. `listed` is
     /// false for a package without the list (an older build).
     pub(crate) fn runtimes_view(&self, repo: &str) -> Result<RuntimesView, String> {
-        let p = self.project(repo)?;
+        let project = self.project(repo)?;
         let running = self.larp_game_running(repo);
-        let listed = p
+        let listed = project
             .is_channel()
-            .then(|| channel_package(&p.repo))
+            .then(|| channel_package(&project.repo))
             .flatten()
             .and_then(|package| crate::play::channel::channel_runtimes(&package));
         Ok(match listed {
@@ -201,7 +206,7 @@ pub(crate) fn open_link(url: &str) -> Result<(), String> {
 
 /// A link the launcher opens: https, at most 2048 characters, no spaces or control characters.
 pub(crate) fn plain_link(url: &str) -> bool {
-    url.len() <= 2048
+    url.len() <= LINK_MAX_LEN
         && url.starts_with("https://")
         && url.len() > "https://".len()
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -209,7 +214,7 @@ pub(crate) fn plain_link(url: &str) -> bool {
 
 #[cfg(test)]
 mod open_link_tests {
-    use super::plain_link;
+    use super::{plain_link, LINK_MAX_LEN};
 
     #[test]
     fn only_plain_https_links_open() {
@@ -221,7 +226,10 @@ mod open_link_tests {
         assert!(!plain_link("https://a\tb"));
         assert!(!plain_link("file:///C:/Windows"));
         assert!(!plain_link("vicemods://play"));
-        assert!(!plain_link(&format!("https://{}", "a".repeat(2048))));
+        assert!(!plain_link(&format!(
+            "https://{}",
+            "a".repeat(LINK_MAX_LEN)
+        )));
     }
 }
 

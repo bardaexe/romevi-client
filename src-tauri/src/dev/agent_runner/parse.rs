@@ -31,9 +31,9 @@ pub(crate) fn lines(stream: impl Read) -> impl Iterator<Item = String> {
 }
 
 /// Every string in `v` scrubbed of the player's name and folders.
-pub(crate) fn scrub_value(v: &mut Value, private: &[String]) {
-    match v {
-        Value::String(s) => *s = crate::fix::report::scrub(s, private),
+pub(crate) fn scrub_value(value: &mut Value, private: &[String]) {
+    match value {
+        Value::String(text) => *text = crate::fix::report::scrub(text, private),
         Value::Array(items) => items.iter_mut().for_each(|i| scrub_value(i, private)),
         Value::Object(map) => map.values_mut().for_each(|i| scrub_value(i, private)),
         _ => {}
@@ -48,32 +48,32 @@ pub(crate) fn cap(text: &str, max: usize) -> String {
 }
 
 /// A value as one short line: a string as it is, anything else as compact JSON.
-pub(crate) fn compact(v: &Value, max: usize) -> String {
-    match v {
+pub(crate) fn compact(value: &Value, max: usize) -> String {
+    match value {
         Value::Null => String::new(),
-        Value::String(s) => cap(s, max),
+        Value::String(text) => cap(text, max),
         other => cap(&other.to_string(), max),
     }
 }
 
 /// One line of an agent's JSON stream as events.
-pub(crate) fn parse(agent: &str, v: &Value) -> Vec<Step> {
+pub(crate) fn parse(agent: &str, value: &Value) -> Vec<Step> {
     match agent {
-        "claude" => parse_claude(v),
-        "codex" => parse_codex(v),
-        _ => parse_gemini(v),
+        "claude" => parse_claude(value),
+        "codex" => parse_codex(value),
+        _ => parse_gemini(value),
     }
 }
 
-pub(crate) fn text(t: &str) -> Step {
+pub(crate) fn text(message: &str) -> Step {
     Step::Event(Event::Text {
-        text: cap(t, TEXT_MAX),
+        text: cap(message, TEXT_MAX),
     })
 }
 
-pub(crate) fn error(t: &str) -> Step {
+pub(crate) fn error(message: &str) -> Step {
     Step::Event(Event::Error {
-        text: cap(t, RESULT_MAX),
+        text: cap(message, RESULT_MAX),
     })
 }
 
@@ -90,21 +90,21 @@ pub(crate) fn tool_name(name: &str) -> String {
 
 /// Claude Code's `--output-format stream-json`: assistant and user messages with content
 /// blocks, and a closing `result`.
-pub(crate) fn parse_claude(v: &Value) -> Vec<Step> {
+pub(crate) fn parse_claude(value: &Value) -> Vec<Step> {
     let blocks = || {
-        v["message"]["content"]
+        value["message"]["content"]
             .as_array()
             .cloned()
             .unwrap_or_default()
     };
-    match v["type"].as_str() {
+    match value["type"].as_str() {
         Some("assistant") => blocks()
             .iter()
-            .filter_map(|b| match b["type"].as_str() {
-                Some("text") => Some(text(b["text"].as_str().unwrap_or_default())),
+            .filter_map(|block| match block["type"].as_str() {
+                Some("text") => Some(text(block["text"].as_str().unwrap_or_default())),
                 Some("tool_use") => Some(Step::Event(Event::Tool {
-                    name: tool_name(b["name"].as_str().unwrap_or("tool")),
-                    args: compact(&b["input"], ARGS_MAX),
+                    name: tool_name(block["name"].as_str().unwrap_or("tool")),
+                    args: compact(&block["input"], ARGS_MAX),
                 })),
                 _ => None,
             })
@@ -112,8 +112,8 @@ pub(crate) fn parse_claude(v: &Value) -> Vec<Step> {
         Some("user") => blocks()
             .iter()
             .filter(|b| b["type"] == "tool_result")
-            .map(|b| {
-                let content = match &b["content"] {
+            .map(|block| {
+                let content = match &block["content"] {
                     Value::Array(parts) => parts
                         .iter()
                         .filter_map(|p| p["text"].as_str())
@@ -123,14 +123,14 @@ pub(crate) fn parse_claude(v: &Value) -> Vec<Step> {
                 };
                 Step::Event(Event::Result {
                     text: cap(&content, RESULT_MAX),
-                    error: b["is_error"].as_bool().unwrap_or(false),
+                    error: block["is_error"].as_bool().unwrap_or(false),
                 })
             })
             .collect(),
-        Some("result") if v["is_error"].as_bool() == Some(true) => {
-            let why = v["result"]
+        Some("result") if value["is_error"].as_bool() == Some(true) => {
+            let why = value["result"]
                 .as_str()
-                .or(v["subtype"].as_str())
+                .or(value["subtype"].as_str())
                 .unwrap_or("failed");
             vec![error(why)]
         }
@@ -140,9 +140,9 @@ pub(crate) fn parse_claude(v: &Value) -> Vec<Step> {
 
 /// Codex's `exec --json`: items (agent messages, MCP tool calls, commands, file changes) that
 /// start and complete, and turn failures.
-pub(crate) fn parse_codex(v: &Value) -> Vec<Step> {
-    let item = &v["item"];
-    match (v["type"].as_str(), item["type"].as_str()) {
+pub(crate) fn parse_codex(value: &Value) -> Vec<Step> {
+    let item = &value["item"];
+    match (value["type"].as_str(), item["type"].as_str()) {
         (Some("item.started"), Some("mcp_tool_call")) => vec![Step::Event(Event::Tool {
             name: format!(
                 "{}.{}",
@@ -203,35 +203,37 @@ pub(crate) fn parse_codex(v: &Value) -> Vec<Step> {
             vec![error(item["message"].as_str().unwrap_or("error"))]
         }
         (Some("turn.failed"), _) => vec![error(
-            v["error"]["message"].as_str().unwrap_or("the turn failed"),
+            value["error"]["message"]
+                .as_str()
+                .unwrap_or("the turn failed"),
         )],
-        (Some("error"), _) => vec![error(v["message"].as_str().unwrap_or("error"))],
+        (Some("error"), _) => vec![error(value["message"].as_str().unwrap_or("error"))],
         _ => Vec::new(),
     }
 }
 
 /// Gemini CLI's `--output-format stream-json`: assistant messages (in pieces when `delta`),
 /// tool uses and results, errors and a closing `result`.
-pub(crate) fn parse_gemini(v: &Value) -> Vec<Step> {
-    match v["type"].as_str() {
-        Some("message") if v["role"] == "assistant" => {
-            let content = v["content"].as_str().unwrap_or_default();
-            if v["delta"].as_bool() == Some(true) {
+pub(crate) fn parse_gemini(value: &Value) -> Vec<Step> {
+    match value["type"].as_str() {
+        Some("message") if value["role"] == "assistant" => {
+            let content = value["content"].as_str().unwrap_or_default();
+            if value["delta"].as_bool() == Some(true) {
                 vec![Step::Delta(content.to_string())]
             } else {
                 vec![text(content)]
             }
         }
         Some("tool_use") => vec![Step::Event(Event::Tool {
-            name: tool_name(v["tool_name"].as_str().unwrap_or("tool")),
-            args: compact(&v["parameters"], ARGS_MAX),
+            name: tool_name(value["tool_name"].as_str().unwrap_or("tool")),
+            args: compact(&value["parameters"], ARGS_MAX),
         })],
         Some("tool_result") => {
-            let ok = v["status"] == "success";
+            let ok = value["status"] == "success";
             let content = if ok {
-                compact(&v["output"], RESULT_MAX)
+                compact(&value["output"], RESULT_MAX)
             } else {
-                v["error"]["message"]
+                value["error"]["message"]
                     .as_str()
                     .unwrap_or("failed")
                     .to_string()
@@ -241,9 +243,11 @@ pub(crate) fn parse_gemini(v: &Value) -> Vec<Step> {
                 error: !ok,
             })]
         }
-        Some("error") => vec![error(v["message"].as_str().unwrap_or("error"))],
-        Some("result") if v["status"] != "success" => vec![error(
-            v["error"]["message"].as_str().unwrap_or("the run failed"),
+        Some("error") => vec![error(value["message"].as_str().unwrap_or("error"))],
+        Some("result") if value["status"] != "success" => vec![error(
+            value["error"]["message"]
+                .as_str()
+                .unwrap_or("the run failed"),
         )],
         _ => Vec::new(),
     }

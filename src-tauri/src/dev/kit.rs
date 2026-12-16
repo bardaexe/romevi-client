@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// How long the programs found on the PATH are taken from the cache.
+const FOUND_CACHE: Duration = Duration::from_secs(15);
+
 const AGENT: &str = include_str!("../../../scripts/romevi-agent.mjs");
 const MCP: &str = include_str!("../../../scripts/romevi-mcp.mjs");
 const GUIDE: &str = include_str!("../../../docs/DEVELOPER.md");
@@ -190,7 +193,7 @@ pub(crate) fn found_any<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<Str
     let mut cache = FOUND.lock().unwrap();
     if cache
         .as_ref()
-        .is_none_or(|(at, _)| at.elapsed() >= Duration::from_secs(15))
+        .is_none_or(|(at, _)| at.elapsed() >= FOUND_CACHE)
     {
         *cache = Some((Instant::now(), BTreeMap::new()));
     }

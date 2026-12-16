@@ -16,6 +16,9 @@ use crate::core::text::slug;
 use serde::Deserialize;
 use serde_json::Value;
 
+/// How many verdicts the harness's results list when the window does not say.
+const DEFAULT_VERDICTS: usize = 10;
+
 /// Developer mode: its own build, the harness and the agent runner.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -172,14 +175,14 @@ impl App {
             DeveloperAction::AgentStart { repo, prompt } => {
                 self.agent_runner_allowed()?;
                 self.settings.saved.agent_gates_changed();
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 crate::dev::agent_runner::start(crate::dev::agent_runner::Start {
                     agent: self.settings.saved.agent_runner_agent.as_deref(),
-                    repo: &p.repo,
+                    repo: &project.repo,
                     prompt: &prompt,
                     workspace: &workspace(),
-                    clone: repo_dir(&p.repo),
-                    slug: slug(&p.repo),
+                    clone: repo_dir(&project.repo),
+                    slug: slug(&project.repo),
                     private: self.private_text(),
                     ctx: ctx.clone(),
                 })?;
@@ -201,11 +204,11 @@ impl App {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.start(&ctx, p, Kind::DevRun);
+                self.start(&ctx, project, Kind::DevRun);
                 Value::Null
             }
             DeveloperAction::HarnessRun {
@@ -222,11 +225,11 @@ impl App {
                     )
                     .into());
                 }
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                let found = crate::dev::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                let found = crate::dev::harness::scenarios(&repo_dir(&project.repo), &workspace());
                 let chosen = found
                     .get(&scenario)
                     .cloned()
@@ -235,12 +238,12 @@ impl App {
                     Some(minutes) => crate::dev::harness::with_minutes(chosen, minutes),
                     None => chosen,
                 };
-                self.start(&ctx, p, Kind::Harness(Box::new(chosen)));
+                self.start(&ctx, project, Kind::Harness(Box::new(chosen)));
                 Value::Null
             }
             DeveloperAction::HarnessScenarios { repo } => {
-                let p = self.project(&repo)?;
-                let found = crate::dev::harness::scenarios(&repo_dir(&p.repo), &workspace());
+                let project = self.project(&repo)?;
+                let found = crate::dev::harness::scenarios(&repo_dir(&project.repo), &workspace());
                 serde_json::to_value(found).map_err(|e| e.to_string())?
             }
             DeveloperAction::HarnessResults { repo, last } => {
@@ -248,7 +251,9 @@ impl App {
                     Some(repo) => Some(slug(&self.project(&repo)?.repo)),
                     None => None,
                 };
-                let last = last.unwrap_or(10).clamp(1, crate::dev::harness::KEEP);
+                let last = last
+                    .unwrap_or(DEFAULT_VERDICTS)
+                    .clamp(1, crate::dev::harness::KEEP);
                 let list = crate::dev::harness::results(&workspace(), slug.as_deref(), last)
                     .into_iter()
                     .map(|(file, verdict)| {
@@ -333,14 +338,14 @@ impl App {
                         crate::dev::agent_runner::stop()?;
                     }
                 }
-                if let Some(v) = keep_log_history {
-                    self.settings.saved.keep_log_history = v;
+                if let Some(value) = keep_log_history {
+                    self.settings.saved.keep_log_history = value;
                 }
-                if let Some(v) = verbose_builds {
-                    self.settings.saved.verbose_builds = v;
+                if let Some(value) = verbose_builds {
+                    self.settings.saved.verbose_builds = value;
                 }
-                if let Some(v) = diagnostics_builds {
-                    self.settings.saved.diagnostics_builds = v;
+                if let Some(value) = diagnostics_builds {
+                    self.settings.saved.diagnostics_builds = value;
                 }
                 Value::Null
             }

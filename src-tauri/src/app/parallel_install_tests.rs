@@ -28,6 +28,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// How long each test build's script holds its mark, in milliseconds: long enough that two
+/// builds at the same time would meet.
+const BUILD_HOLD_MS: u64 = 1500;
+
 const FIXTURE_ROOT: &str = "ROMEVI_TEST_PARALLEL_INSTALL_ROOT";
 const TEST_NAME: &str =
     "app::parallel_install_tests::two_installs_and_an_update_build_one_at_a_time";
@@ -285,7 +289,7 @@ fn main() {{
         .create_new(true)
         .open(&mark)
         .expect("another build is compiling at the same time");
-    std::thread::sleep(std::time::Duration::from_millis(1500));
+    std::thread::sleep(std::time::Duration::from_millis({BUILD_HOLD_MS}));
     std::fs::remove_file(&mark).unwrap();
     println!("cargo:warning=built alone: {{name}}");
 }}

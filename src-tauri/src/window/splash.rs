@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tauri::http::{Request, Response};
+use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "splash";
@@ -33,6 +33,17 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const FRAME_WAIT: Duration = Duration::from_secs(4);
 /// The picture never stays longer than this.
 const LONGEST: Duration = Duration::from_secs(180);
+/// How long the window stays after the fade-out starts, beyond the fade itself, in
+/// milliseconds: the page's last frame is drawn before it closes.
+const FADE_OUT_MARGIN_MS: u64 = 100;
+/// How long a new start waits for an earlier start's closing window to go.
+const CLOSING_WAIT: Duration = Duration::from_secs(3);
+/// How often the closing window is looked for.
+const CLOSING_POLL: Duration = Duration::from_millis(50);
+/// How often the game's window is looked at while the picture shows.
+const GAME_POLL: Duration = Duration::from_millis(100);
+/// A `#rrggbb` colour's length in characters.
+const HEX_COLOUR_LEN: usize = 7;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// The current showing and what its page serves, under one lock: a showing that ends
@@ -97,7 +108,8 @@ fn splash_of(config: &str) -> Option<(String, String)> {
     let tag = &config[start..];
     let tag = &tag[..tag.find('>')?];
     let attribute = |name: &str| {
-        let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+        let opening = format!(" {name}=\"");
+        let at = tag.find(&opening)? + opening.len();
         let value = &tag[at..];
         Some(value[..value.find('"')?].to_string())
     };
@@ -111,8 +123,10 @@ fn splash_of(config: &str) -> Option<(String, String)> {
         return None;
     }
     let colour = attribute("BackgroundColor")
-        .filter(|c| {
-            c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|d| d.is_ascii_hexdigit())
+        .filter(|code| {
+            code.len() == HEX_COLOUR_LEN
+                && code.starts_with('#')
+                && code[1..].chars().all(|digit| digit.is_ascii_hexdigit())
         })
         .unwrap_or_else(|| "#000000".into());
     Some((picture, colour))
@@ -171,7 +185,7 @@ pub fn cover_start(
             }
             let _ = window.eval("document.documentElement.classList.add('out')");
         }
-        std::thread::sleep(Duration::from_millis(FADE_OUT_MS + 100));
+        std::thread::sleep(Duration::from_millis(FADE_OUT_MS + FADE_OUT_MARGIN_MS));
         let mut shown = SHOWN.lock().unwrap();
         if shown.end(showing) {
             let _ = window.close();
@@ -191,10 +205,10 @@ fn open(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         }
         let since = Instant::now();
         while app.get_webview_window(LABEL).is_some() {
-            if since.elapsed() >= Duration::from_secs(3) {
+            if since.elapsed() >= CLOSING_WAIT {
                 return None;
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(CLOSING_POLL);
         }
     }
     SHOWN.lock().unwrap().closing = false;
@@ -250,13 +264,13 @@ fn wait_for_game(pid: u32, fullscreen: bool, running: &impl Fn() -> bool, showin
                 ready = None;
             }
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(GAME_POLL);
     }
 }
 
 /// Serves the splash page, its picture, and the player's click.
 pub fn serve(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
-    let reply = |status: u16, kind: &str, body: Vec<u8>| {
+    let reply = |status: StatusCode, kind: &str, body: Vec<u8>| {
         Response::builder()
             .status(status)
             .header("Content-Type", kind)
@@ -266,15 +280,17 @@ pub fn serve(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     };
     let shown = SHOWN.lock().unwrap();
     match (request.uri().path(), shown.picture.as_ref()) {
-        ("/picture", Some((bytes, kind, _))) => reply(200, kind, bytes.clone()),
-        ("/", Some((_, _, colour))) => {
-            reply(200, "text/html; charset=utf-8", page(colour).into_bytes())
-        }
+        ("/picture", Some((bytes, kind, _))) => reply(StatusCode::OK, kind, bytes.clone()),
+        ("/", Some((_, _, colour))) => reply(
+            StatusCode::OK,
+            "text/html; charset=utf-8",
+            page(colour).into_bytes(),
+        ),
         ("/dismiss", _) => {
             DISMISSED.store(true, Ordering::Relaxed);
-            reply(204, "text/plain", Vec::new())
+            reply(StatusCode::NO_CONTENT, "text/plain", Vec::new())
         }
-        _ => reply(404, "text/plain", Vec::new()),
+        _ => reply(StatusCode::NOT_FOUND, "text/plain", Vec::new()),
     }
 }
 

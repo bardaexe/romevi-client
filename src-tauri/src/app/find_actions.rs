@@ -76,15 +76,15 @@ impl App {
                     .ok_or(msg_str!(
                         "That folder is no longer a build of this project."
                     ))?;
-                let p = projects
+                let project = projects
                     .iter()
-                    .find(|p| p.repo == found.repo)
+                    .find(|project| project.repo == found.repo)
                     .ok_or(msg_str!("That project is no longer in the list."))?;
-                if self.installed_on_disk(p) || repo_dir(&p.repo).exists() {
+                if self.installed_on_disk(project) || repo_dir(&project.repo).exists() {
                     return Err(msg_str!("This project is installed already.").into());
                 }
                 if found.checkout {
-                    adopt_checkout(p, &folder, found.program.as_deref().map(Path::new))
+                    adopt_checkout(project, &folder, found.program.as_deref().map(Path::new))
                 } else {
                     let program = found
                         .program
@@ -92,7 +92,7 @@ impl App {
                     self.settings
                         .saved
                         .found_programs
-                        .insert(project_key(&p.repo), program);
+                        .insert(project_key(&project.repo), program);
                     Ok(())
                 }
             })();
@@ -128,25 +128,25 @@ fn candidates(projects: &[Project]) -> Vec<Candidate<'_>> {
     projects
         .iter()
         .filter(|p| p.is_git() && !p.custom)
-        .map(|p| Candidate {
-            repo: &p.repo,
-            name: &p.name,
-            mirror: p.listing.mirror.as_deref(),
+        .map(|project| Candidate {
+            repo: &project.repo,
+            name: &project.name,
+            mirror: project.listing.mirror.as_deref(),
         })
         .collect()
 }
 
 /// Links the checkout at `folder` in as `p`'s install, and records its built `program` (in the
 /// checkout's own target folder) as the one Play starts.
-fn adopt_checkout(p: &Project, folder: &Path, program: Option<&Path>) -> Result<(), String> {
-    let link = repo_dir(&p.repo);
-    let target = target_dir(&p.repo);
+fn adopt_checkout(project: &Project, folder: &Path, program: Option<&Path>) -> Result<(), String> {
+    let link = repo_dir(&project.repo);
+    let target = target_dir(&project.repo);
     if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
         return Err(msg_str!("This project is installed already.").into());
     }
     crate::platform::create_dir_link(folder, &link)
         .map_err(|error| msg!("Could not link the folder: {error}", error = error))?;
-    let Some(program) = program.filter(|p| p.is_file()) else {
+    let Some(program) = program.filter(|project| project.is_file()) else {
         // Not built yet: Install builds it from the linked folder.
         return Ok(());
     };
@@ -164,23 +164,23 @@ fn adopt_checkout(p: &Project, folder: &Path, program: Option<&Path>) -> Result<
                     .is_some_and(|stem| stem.eq_ignore_ascii_case("victory"))
             });
         record_rust_install(
-            &p.repo,
+            &project.repo,
             &RustInstall {
                 executable: Some(program.to_path_buf()),
                 victory,
             },
         )?;
-        let mut c = crate::build::tools::git();
-        c.args(["rev-parse", "HEAD"]).current_dir(folder);
-        hide_window(&mut c);
-        if let Some(commit) = c
+        let mut command = crate::build::tools::git();
+        command.args(["rev-parse", "HEAD"]).current_dir(folder);
+        hide_window(&mut command);
+        if let Some(commit) = command
             .output()
             .ok()
             .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
             .filter(|commit| !commit.is_empty())
         {
-            std::fs::write(built_file(&p.repo), commit).map_err(|error| error.to_string())?;
+            std::fs::write(built_file(&project.repo), commit).map_err(|error| error.to_string())?;
         }
         Ok(())
     })();

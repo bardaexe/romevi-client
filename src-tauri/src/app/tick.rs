@@ -37,7 +37,7 @@ impl App {
                 self.gamefiles.files.clear();
                 self.gamefiles.find_error = None;
             }
-            Some(Err(e)) => self.gamefiles.find_error = Some(e),
+            Some(Err(error)) => self.gamefiles.find_error = Some(error),
             None => {}
         }
     }

@@ -41,6 +41,52 @@ const REFRESH: Duration = Duration::from_secs(6 * 3600);
 const RETRY: Duration = Duration::from_secs(30 * 60);
 /// The largest aggregate read.
 const AGGREGATE_LIMIT: u64 = 8_000_000;
+/// How many frame-rate bands a session has (play_stats' bands).
+pub(crate) const BAND_COUNT: usize = 6;
+/// Percent: the bands' shares add up to this.
+const PERCENT: u32 = 100;
+/// The bands may sum to this many points off 100 (each is rounded).
+const BAND_SUM_SLACK: u32 = 1;
+/// Payload numbers are rounded to a tenth: this many parts to one.
+const TENTHS: f64 = 10.0;
+/// The reading interval and the render scale are rounded to a hundredth: this many parts
+/// to one.
+const HUNDREDTHS: f64 = 100.0;
+/// The longest reading interval the payload takes, in seconds.
+const MAX_INTERVAL_SECS: f64 = 3600.0;
+/// The lowest render scale the payload takes.
+const MIN_SCALE: f64 = 0.25;
+/// The highest render scale the payload takes.
+const MAX_SCALE: f64 = 2.0;
+/// How far a session's RAM peak may go above the PC's RAM, in GB (the schema's rule).
+const RAM_PEAK_SLACK_GB: f64 = 8.0;
+/// How far a session's video memory peak may go above the card's, in GB.
+const VRAM_PEAK_SLACK_GB: f64 = 0.5;
+/// The most characters of a short text: the launcher's version, the OS build, the driver,
+/// the upscaler, the preset and the Agility SDK version.
+const SHORT_TEXT_MAX: usize = 32;
+/// The most characters of the build's or the renderer's version, and of one known-problem
+/// or fix id.
+const VERSION_TEXT_MAX: usize = 64;
+/// The most characters of the GPU's or the CPU's name.
+const NAME_TEXT_MAX: usize = 96;
+/// The most characters of the MSAA setting.
+const MSAA_TEXT_MAX: usize = 16;
+/// The most known-problem or fix ids a payload carries.
+const MAX_IDS: usize = 16;
+/// The average may be this fraction of the 1% low at the least (rounding of both).
+const AVG_UNDER_LOW: f64 = 0.99;
+/// At most this many readings per reading interval fit the reading window, and this many
+/// more.
+const READINGS_PER_INTERVAL: f64 = 2.0;
+/// The portal refuses a share whose sign-in has ended.
+const UNAUTHORIZED: u16 = 401;
+/// The aggregate did not change since the copy kept.
+const NOT_MODIFIED: u16 = 304;
+/// A bucket with the same ray tracing as wanted counts this much towards its fit.
+const RAY_TRACING_SCORE: u32 = 2;
+/// A bucket with the same upscaler as wanted counts this much towards its fit.
+const UPSCALER_SCORE: u32 = 1;
 
 /// The published aggregate, from the portal.
 fn aggregate_url() -> String {
@@ -80,7 +126,7 @@ pub(crate) struct Fps {
     pub p5: f64,
     pub p1: f64,
     /// Percent of readings in each of play_stats' bands, highest first.
-    pub bands: [u32; 6],
+    pub bands: [u32; BAND_COUNT],
     /// The median seconds between readings.
     pub iv: Option<f64>,
 }
@@ -186,44 +232,44 @@ pub(crate) struct Pc {
 /// A session record (session_record.rs) as the payload's inputs; None without a build
 /// identity, which a submission cannot do without.
 pub(crate) fn from_record(
-    r: &crate::bench::session_record::SessionRecord,
+    record: &crate::bench::session_record::SessionRecord,
 ) -> Option<(Session, Pc)> {
     use crate::bench::session_record::ExitKind;
-    let build = r.b.clone()?;
-    let tel = r.tel.clone().unwrap_or_default();
-    let diag = r.diag.clone().unwrap_or_default();
-    let mut bands = [0u32; 6];
-    let fps = r.fps.as_ref().map(|f| {
-        for (slot, value) in bands.iter_mut().zip(&f.bands) {
+    let build = record.b.clone()?;
+    let tel = record.tel.clone().unwrap_or_default();
+    let diag = record.diag.clone().unwrap_or_default();
+    let mut bands = [0u32; BAND_COUNT];
+    let fps = record.fps.as_ref().map(|frames| {
+        for (slot, value) in bands.iter_mut().zip(&frames.bands) {
             *slot = *value;
         }
         Fps {
-            n: f.n as u64,
-            t0: f.t0,
-            t1: f.t1,
-            avg: f.avg,
-            med: f.med,
-            p5: f.p5,
-            p1: f.p1,
+            n: frames.n as u64,
+            t0: frames.t0,
+            t1: frames.t1,
+            avg: frames.avg,
+            med: frames.med,
+            p5: frames.p5,
+            p1: frames.p1,
             bands,
-            iv: f.iv,
+            iv: frames.iv,
         }
     });
     let session = Session {
         build,
-        version: r.bv.clone(),
+        version: record.bv.clone(),
         cfg: Cfg {
-            rt: r.cfg.rt,
-            up: r.cfg.up.clone(),
-            fg: r.cfg.fg,
-            preset: r.cfg.preset.clone(),
-            scale: r.cfg.scale,
-            ss: r.cfg.ss,
-            msav: r.cfg.msav.clone(),
+            rt: record.cfg.rt,
+            up: record.cfg.up.clone(),
+            fg: record.cfg.fg,
+            preset: record.cfg.preset.clone(),
+            scale: record.cfg.scale,
+            ss: record.cfg.ss,
+            msav: record.cfg.msav.clone(),
         },
         fps,
-        len: r.len,
-        exit: match r.exit {
+        len: record.len,
+        exit: match record.exit {
             ExitKind::Ok => "ok",
             ExitKind::Crash => "crash",
             ExitKind::Stopped => "stopped",
@@ -232,9 +278,9 @@ pub(crate) fn from_record(
         }
         .to_string(),
         mem: Mem {
-            ram: r.mem.ram,
-            vram: r.mem.vram,
-            vlim: r.mem.vlim,
+            ram: record.mem.ram,
+            vram: record.mem.vram,
+            vlim: record.mem.vlim,
         },
         tel: Tel {
             rv: tel.rv,
@@ -254,24 +300,24 @@ pub(crate) fn from_record(
             agi: diag.agi,
             sw: diag.sw.unwrap_or(0),
         },
-        run: r.run.clone(),
+        run: record.run.clone(),
     };
     let pc = Pc {
-        os: r.os.clone(),
-        os_build: r.osb.clone(),
-        gpu: r.gpu.clone(),
-        vendor: r.gvend.clone(),
-        vram_gb: r.vram.map(f64::from),
-        driver: r.drv.clone(),
-        ram_gb: r.ram.map(f64::from),
-        cpu: r.cpu.clone(),
+        os: record.os.clone(),
+        os_build: record.osb.clone(),
+        gpu: record.gpu.clone(),
+        vendor: record.gvend.clone(),
+        vram_gb: record.vram.map(f64::from),
+        driver: record.drv.clone(),
+        ram_gb: record.ram.map(f64::from),
+        cpu: record.cpu.clone(),
     };
     Some((session, pc))
 }
 
 /// The maker as the payload names it.
-pub(crate) fn vendor_word(v: Vendor) -> &'static str {
-    match v {
+pub(crate) fn vendor_word(vendor: Vendor) -> &'static str {
+    match vendor {
         Vendor::Nvidia => "nvidia",
         Vendor::Amd => "amd",
         Vendor::Intel => "intel",
@@ -290,9 +336,9 @@ fn short(text: &str, max: usize) -> String {
         .to_string()
 }
 
-fn round1(x: f64) -> f64 {
-    if x.is_finite() {
-        (x * 10.0).round() / 10.0
+fn round1(value: f64) -> f64 {
+    if value.is_finite() {
+        (value * TENTHS).round() / TENTHS
     } else {
         0.0
     }
@@ -300,24 +346,24 @@ fn round1(x: f64) -> f64 {
 
 /// Bands summing to exactly 100 when they do not already sum to 100 ± 1: each band's share
 /// rounded down, and the points left over to the largest remainders.
-fn fix_bands(bands: [u32; 6]) -> [u32; 6] {
+fn fix_bands(bands: [u32; BAND_COUNT]) -> [u32; BAND_COUNT] {
     let sum: u32 = bands.iter().sum();
-    if sum == 0 || (99..=101).contains(&sum) {
+    if sum == 0 || (PERCENT - BAND_SUM_SLACK..=PERCENT + BAND_SUM_SLACK).contains(&sum) {
         return bands;
     }
     let exact: Vec<f64> = bands
         .iter()
-        .map(|b| *b as f64 * 100.0 / sum as f64)
+        .map(|band| *band as f64 * f64::from(PERCENT) / sum as f64)
         .collect();
-    let mut out = [0u32; 6];
-    for (slot, x) in out.iter_mut().zip(&exact) {
-        *slot = x.floor() as u32;
+    let mut out = [0u32; BAND_COUNT];
+    for (slot, value) in out.iter_mut().zip(&exact) {
+        *slot = value.floor() as u32;
     }
-    let mut order: Vec<usize> = (0..6).collect();
-    order.sort_by(|a, b| {
-        (exact[*b] - exact[*b].floor()).total_cmp(&(exact[*a] - exact[*a].floor()))
+    let mut order: Vec<usize> = (0..BAND_COUNT).collect();
+    order.sort_by(|left, right| {
+        (exact[*right] - exact[*right].floor()).total_cmp(&(exact[*left] - exact[*left].floor()))
     });
-    let left = 100 - out.iter().sum::<u32>();
+    let left = PERCENT - out.iter().sum::<u32>();
     for i in order.into_iter().take(left as usize) {
         out[i] += 1;
     }
@@ -327,9 +373,9 @@ fn fix_bands(bands: [u32; 6]) -> [u32; 6] {
 /// An id as the schema takes it: letters, digits, `.`, `_` and `-`; anything else is `-`.
 fn id_text(text: &str) -> String {
     text.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
+                character
             } else {
                 '-'
             }
@@ -367,125 +413,133 @@ pub(crate) fn payload(
     let vram_total = pc.vram_gb.unwrap_or(0.0).round().clamp(0.0, MAX_VRAM_GB);
     let len = session.len.min(MAX_SECONDS);
     // A frame rate above the schema's 1000 (an uncapped menu) is counted as 1000.
-    let rate = |x: f64| round1(x).clamp(0.0, MAX_FPS);
-    let fps = session.fps.as_ref().filter(|f| f.n > 0).map(|f| {
-        let (med, p5, p1) = (rate(f.med), rate(f.p5), rate(f.p1));
-        // Rounding must keep the lows in order.
-        let p5 = p5.min(med);
-        Fps {
-            n: f.n.min(MAX_COUNT),
-            t0: f.t0.min(len + 1).min(MAX_SECONDS),
-            // The last reading counted is within the session (a second of slack).
-            t1: f.t1.max(f.t0).min(len + 1).min(MAX_SECONDS),
-            avg: rate(f.avg),
-            med,
-            p5,
-            p1: p1.min(p5),
-            bands: fix_bands(f.bands),
-            // Rounded down, so the reading-count check is never tighter than the measurement;
-            // under 0.01 s it says nothing.
-            iv: f
-                .iv
-                .filter(|x| x.is_finite() && *x <= 3600.0)
-                .map(|x| (x * 100.0).floor() / 100.0)
-                .filter(|x| *x > 0.0),
-        }
-    });
-    let gb = |x: Option<f64>, limit: f64| {
-        x.filter(|x| x.is_finite() && *x >= 0.0)
-            .map(|x| round1(x.min(limit)))
+    let rate = |value: f64| round1(value).clamp(0.0, MAX_FPS);
+    let fps = session
+        .fps
+        .as_ref()
+        .filter(|frames| frames.n > 0)
+        .map(|frames| {
+            let (med, five_percent_low, one_percent_low) =
+                (rate(frames.med), rate(frames.p5), rate(frames.p1));
+            // Rounding must keep the lows in order.
+            let five_percent_low = five_percent_low.min(med);
+            Fps {
+                n: frames.n.min(MAX_COUNT),
+                t0: frames.t0.min(len + 1).min(MAX_SECONDS),
+                // The last reading counted is within the session (a second of slack).
+                t1: frames.t1.max(frames.t0).min(len + 1).min(MAX_SECONDS),
+                avg: rate(frames.avg),
+                med,
+                p5: five_percent_low,
+                p1: one_percent_low.min(five_percent_low),
+                bands: fix_bands(frames.bands),
+                // Rounded down, so the reading-count check is never tighter than the measurement;
+                // under 0.01 s it says nothing.
+                iv: frames
+                    .iv
+                    .filter(|seconds| seconds.is_finite() && *seconds <= MAX_INTERVAL_SECS)
+                    .map(|seconds| (seconds * HUNDREDTHS).floor() / HUNDREDTHS)
+                    .filter(|seconds| *seconds > 0.0),
+            }
+        });
+    let gigabytes = |amount: Option<f64>, limit: f64| {
+        amount
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .map(|value| round1(value.min(limit)))
     };
-    let count = |x: Option<u64>, max: u64| x.map(|x| x.min(max));
-    let seconds = |x: Option<f64>| {
-        x.filter(|x| x.is_finite() && *x >= 0.0)
+    let count = |amount: Option<u64>, max: u64| amount.map(|value| value.min(max));
+    let seconds = |amount: Option<f64>| {
+        amount
+            .filter(|value| value.is_finite() && *value >= 0.0)
             .map(round1)
-            .filter(|x| *x <= MAX_TEL_SECONDS)
+            .filter(|value| *value <= MAX_TEL_SECONDS)
     };
     let ids = |list: &[String]| -> Vec<String> {
         list.iter()
-            .map(|id| id_text(&clean(id, 64)))
+            .map(|id| id_text(&clean(id, VERSION_TEXT_MAX)))
             .filter(|id| !id.is_empty())
-            .take(16)
+            .take(MAX_IDS)
             .collect()
     };
     // Dips are readings: none without readings, at most all of them.
     let dips = match &fps {
         None => session.tel.dips.filter(|d| *d == 0),
-        Some(f) => session.tel.dips.map(|d| d.min(f.n)),
+        Some(frames) => session.tel.dips.map(|d| d.min(frames.n)),
     };
     let tel = &session.tel;
     let cfg = &session.cfg;
     Payload {
         v: VERSION,
-        lv: short(env!("CARGO_PKG_VERSION"), 32),
+        lv: short(env!("CARGO_PKG_VERSION"), SHORT_TEXT_MAX),
         ch: channel.id().to_string(),
         b: session.build.clone(),
         bv: session
             .version
             .as_deref()
-            .map(|v| short(v, 64))
-            .filter(|v| {
-                !v.is_empty()
-                    && v.chars()
+            .map(|version| short(version, VERSION_TEXT_MAX))
+            .filter(|version| {
+                !version.is_empty()
+                    && version
+                        .chars()
                         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '_' | '-'))
             }),
         os: match pc.os.as_str() {
             os @ ("windows" | "macos" | "linux") => os.to_string(),
             _ => "linux".to_string(),
         },
-        osb: clean_opt(&pc.os_build, 32),
+        osb: clean_opt(&pc.os_build, SHORT_TEXT_MAX),
         // A runner only on a Mac.
-        run: session.run.clone().filter(|r| {
-            pc.os == "macos" && matches!(r.as_str(), "crossover" | "wine" | "d3dmetal")
+        run: session.run.clone().filter(|run| {
+            pc.os == "macos" && matches!(run.as_str(), "crossover" | "wine" | "d3dmetal")
         }),
         gpu: pc
             .gpu
             .as_deref()
-            .map(|g| clean(g, 96))
-            .filter(|g| !g.is_empty())
+            .map(|gpu| clean(gpu, NAME_TEXT_MAX))
+            .filter(|gpu| !gpu.is_empty())
             .unwrap_or_else(|| "unknown".to_string()),
         gvend: match pc.vendor.as_str() {
-            v @ ("nvidia" | "amd" | "intel" | "apple") => v.to_string(),
+            vendor @ ("nvidia" | "amd" | "intel" | "apple") => vendor.to_string(),
             _ => "other".to_string(),
         },
-        drv: clean_opt(&pc.driver, 32),
+        drv: clean_opt(&pc.driver, SHORT_TEXT_MAX),
         vram: vram_total as u32,
         ram: ram_total as u32,
         cpu: pc
             .cpu
             .as_deref()
-            .map(|c| clean(c, 96))
-            .filter(|c| !c.is_empty())
+            .map(|cpu| clean(cpu, NAME_TEXT_MAX))
+            .filter(|cpu| !cpu.is_empty())
             .unwrap_or_else(|| "unknown".to_string()),
         cfg: Cfg {
             rt: cfg.rt,
-            up: clean_opt(&cfg.up, 32)
+            up: clean_opt(&cfg.up, SHORT_TEXT_MAX)
                 .map(|up| upscaler_text(&up))
                 .filter(|up| !up.is_empty()),
             fg: cfg.fg,
-            preset: clean_opt(&cfg.preset, 32),
+            preset: clean_opt(&cfg.preset, SHORT_TEXT_MAX),
             scale: cfg
                 .scale
-                .filter(|s| s.is_finite())
-                .map(|s| (s.clamp(0.25, 2.0) * 100.0).round() / 100.0),
+                .filter(|scale| scale.is_finite())
+                .map(|scale| (scale.clamp(MIN_SCALE, MAX_SCALE) * HUNDREDTHS).round() / HUNDREDTHS),
             ss: cfg.ss,
-            msav: clean_opt(&cfg.msav, 16),
+            msav: clean_opt(&cfg.msav, MSAA_TEXT_MAX),
         },
         fps,
         len,
         exit: match session.exit.as_str() {
-            e @ ("ok" | "crash" | "stopped" | "killed") => e.to_string(),
+            exit @ ("ok" | "crash" | "stopped" | "killed") => exit.to_string(),
             _ => "unknown".to_string(),
         },
         mem: Mem {
-            ram: gb(session.mem.ram, ram_total + 8.0),
-            vram: gb(session.mem.vram, vram_total + 0.5),
+            ram: gigabytes(session.mem.ram, ram_total + RAM_PEAK_SLACK_GB),
+            vram: gigabytes(session.mem.vram, vram_total + VRAM_PEAK_SLACK_GB),
             vlim: session.mem.vlim,
         },
         tel: Tel {
-            rv: clean_opt(&tel.rv, 64),
+            rv: clean_opt(&tel.rv, VERSION_TEXT_MAX),
             // A first frame after the session ended is a misreading: not known.
-            ttff: seconds(tel.ttff).filter(|x| *x <= (len + 1) as f64),
+            ttff: seconds(tel.ttff).filter(|amount| *amount <= (len + 1) as f64),
             shp: seconds(tel.shp),
             pmade: count(tel.pmade, MAX_COUNT),
             ploaded: count(tel.ploaded, MAX_COUNT),
@@ -499,7 +553,7 @@ pub(crate) fn payload(
         diag: Diag {
             kp: ids(&session.diag.kp),
             fix: ids(&session.diag.fix),
-            agi: clean_opt(&session.diag.agi, 32),
+            agi: clean_opt(&session.diag.agi, SHORT_TEXT_MAX),
             sw: session.diag.sw.min(MAX_SWITCHES),
         },
     }
@@ -512,8 +566,8 @@ const SCHEMA: &str = include_str!("../../bench/bench-v2.schema.json");
 /// The largest payload text the portal takes, in UTF-8 bytes.
 pub(crate) const MAX_BYTES: usize = 8192;
 /// The lowest and highest frame rate of each band, in play_stats.rs BANDS order.
-const BAND_FLOORS: [f64; 6] = [60.0, 30.0, 20.0, 10.0, 5.0, 0.0];
-const BAND_CEILINGS: [f64; 6] = [1000.0, 60.0, 30.0, 20.0, 10.0, 5.0];
+const BAND_FLOORS: [f64; BAND_COUNT] = [60.0, 30.0, 20.0, 10.0, 5.0, 0.0];
+const BAND_CEILINGS: [f64; BAND_COUNT] = [1000.0, 60.0, 30.0, 20.0, 10.0, 5.0];
 /// Tolerance for values rounded to one decimal.
 const ROUNDING: f64 = 0.05 + 1e-9;
 /// The schema's upper bounds that a measurement can exceed (`payload` keeps within them).
@@ -550,16 +604,16 @@ fn schema() -> &'static Value {
 fn pattern(source: &str) -> Option<regex::Regex> {
     static CACHE: OnceLock<Mutex<BTreeMap<String, regex::Regex>>> = OnceLock::new();
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap();
-    if let Some(re) = cache.get(source) {
-        return Some(re.clone());
+    if let Some(cached) = cache.get(source) {
+        return Some(cached.clone());
     }
-    let re = regex::Regex::new(source).ok()?;
-    cache.insert(source.to_string(), re.clone());
-    Some(re)
+    let compiled = regex::Regex::new(source).ok()?;
+    cache.insert(source.to_string(), compiled.clone());
+    Some(compiled)
 }
 
-fn type_matches(value: &Value, ty: &str) -> bool {
-    match ty {
+fn type_matches(value: &Value, type_name: &str) -> bool {
+    match type_name {
         "null" => value.is_null(),
         "boolean" => value.is_boolean(),
         "string" => value.is_string(),
@@ -589,9 +643,9 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
             return refuse("range", format!("{at} is not one of the allowed values"));
         }
     }
-    if let Some(ty) = schema.get("type") {
-        let types: Vec<&str> = match ty {
-            Value::String(t) => vec![t.as_str()],
+    if let Some(kind) = schema.get("type") {
+        let types: Vec<&str> = match kind {
+            Value::String(kind) => vec![kind.as_str()],
             Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
             _ => vec![],
         };
@@ -602,20 +656,20 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
     let num = |key: &str| schema.get(key).and_then(Value::as_f64);
     match value {
         Value::Null => return Ok(()),
-        Value::Number(n) => {
-            let x = n.as_f64().unwrap_or(f64::NAN);
-            if !x.is_finite() {
+        Value::Number(json_number) => {
+            let number = json_number.as_f64().unwrap_or(f64::NAN);
+            if !number.is_finite() {
                 return refuse("range", format!("{at} must be finite"));
             }
-            if num("minimum").is_some_and(|m| x < m)
-                || num("exclusiveMinimum").is_some_and(|m| x <= m)
-                || num("maximum").is_some_and(|m| x > m)
+            if num("minimum").is_some_and(|m| number < m)
+                || num("exclusiveMinimum").is_some_and(|m| number <= m)
+                || num("maximum").is_some_and(|m| number > m)
             {
                 return refuse("range", format!("{at} is out of range"));
             }
         }
-        Value::String(s) => {
-            let length = s.chars().count() as f64;
+        Value::String(text) => {
+            let length = text.chars().count() as f64;
             if num("minLength").is_some_and(|m| length < m) {
                 return refuse("range", format!("{at} is too short"));
             }
@@ -623,7 +677,7 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
                 return refuse("range", format!("{at} is too long"));
             }
             if let Some(source) = schema.get("pattern").and_then(Value::as_str) {
-                if !pattern(source).is_some_and(|re| re.is_match(s)) {
+                if !pattern(source).is_some_and(|re| re.is_match(text)) {
                     return refuse("range", format!("{at} is not in the allowed form"));
                 }
             }
@@ -636,8 +690,8 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
                 return refuse("range", format!("{at} has the wrong number of items"));
             }
             if let Some(item) = schema.get("items") {
-                for (i, v) in items.iter().enumerate() {
-                    walk(item, v, &format!("{path}[{i}]"))?;
+                for (i, element) in items.iter().enumerate() {
+                    walk(item, element, &format!("{path}[{i}]"))?;
                 }
             }
         }
@@ -687,13 +741,13 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
                 let Some(sub) = properties.and_then(|p| p.get(key)) else {
                     continue;
                 };
-                if let Some(v) = map.get(key) {
+                if let Some(value) = map.get(key) {
                     let inner = if path.is_empty() {
                         key.to_string()
                     } else {
                         format!("{path}.{key}")
                     };
-                    walk(sub, v, &inner)?;
+                    walk(sub, value, &inner)?;
                 }
             }
         }
@@ -705,17 +759,29 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
 /// The lowest and highest average the bands allow: each band's true share is within one
 /// point of its shown percentage.
 fn avg_bounds(bands: &[f64]) -> (f64, f64) {
-    let lo: Vec<f64> = bands.iter().map(|r| ((r - 1.0) / 100.0).max(0.0)).collect();
-    let hi: Vec<f64> = bands.iter().map(|r| ((r + 1.0) / 100.0).min(1.0)).collect();
-    let extreme = |values: &[f64; 6], order: [usize; 6]| {
-        let mut share = lo.clone();
+    let point = f64::from(BAND_SUM_SLACK);
+    let percent = f64::from(PERCENT);
+    let lows: Vec<f64> = bands
+        .iter()
+        .map(|shown| ((shown - point) / percent).max(0.0))
+        .collect();
+    let highs: Vec<f64> = bands
+        .iter()
+        .map(|shown| ((shown + point) / percent).min(1.0))
+        .collect();
+    let extreme = |values: &[f64; BAND_COUNT], order: [usize; BAND_COUNT]| {
+        let mut share = lows.clone();
         let mut left = 1.0 - share.iter().sum::<f64>();
         for i in order {
-            let add = (hi[i] - share[i]).min(left.max(0.0));
+            let add = (highs[i] - share[i]).min(left.max(0.0));
             share[i] += add;
             left -= add;
         }
-        share.iter().zip(values).map(|(s, v)| s * v).sum::<f64>()
+        share
+            .iter()
+            .zip(values)
+            .map(|(part, value)| part * value)
+            .sum::<f64>()
     };
     (
         extreme(&BAND_FLOORS, [5, 4, 3, 2, 1, 0]),
@@ -725,68 +791,74 @@ fn avg_bounds(bands: &[f64]) -> (f64, f64) {
 
 /// Whether the portal would accept `v` as "bench-v2": the schema, then the rules
 /// across fields, in its order, stopping at the first refusal.
-pub(crate) fn validate(v: &Value) -> Result<(), Refusal> {
-    if !v.is_object() {
+pub(crate) fn validate(value: &Value) -> Result<(), Refusal> {
+    if !value.is_object() {
         return refuse("not-object", "payload is not a JSON object");
     }
-    if v.get("v").is_none() {
+    if value.get("v").is_none() {
         return refuse("missing-field", "v is missing");
     }
-    if v["v"] != VERSION {
+    if value["v"] != VERSION {
         return refuse("version", "v must be 2");
     }
-    walk(schema(), v, "")?;
-    let f = |k: &str| v["fps"][k].as_f64().unwrap_or(0.0);
-    let len = v["len"].as_f64().unwrap_or(0.0);
-    if v["fps"].is_object() {
-        if f("p1") > f("p5") || f("p5") > f("med") {
+    walk(schema(), value, "")?;
+    let fps_of = |k: &str| value["fps"][k].as_f64().unwrap_or(0.0);
+    let len = value["len"].as_f64().unwrap_or(0.0);
+    if value["fps"].is_object() {
+        if fps_of("p1") > fps_of("p5") || fps_of("p5") > fps_of("med") {
             return refuse("lows-order", "fps.p1 <= fps.p5 <= fps.med does not hold");
         }
-        let bands: Vec<f64> = v["fps"]["bands"]
+        let bands: Vec<f64> = value["fps"]["bands"]
             .as_array()
-            .map(|b| b.iter().filter_map(Value::as_f64).collect())
+            .map(|bands| bands.iter().filter_map(Value::as_f64).collect())
             .unwrap_or_default();
         let sum: f64 = bands.iter().sum();
-        if !(99.0..=101.0).contains(&sum) {
+        let (percent, slack) = (f64::from(PERCENT), f64::from(BAND_SUM_SLACK));
+        if !(percent - slack..=percent + slack).contains(&sum) {
             return refuse("bands-sum", format!("fps.bands sum to {sum}"));
         }
         let (min, max) = avg_bounds(&bands);
-        if f("avg") < min - ROUNDING
-            || f("avg") > max + ROUNDING
-            || f("avg") < f("p1") * 0.99 - ROUNDING
+        if fps_of("avg") < min - ROUNDING
+            || fps_of("avg") > max + ROUNDING
+            || fps_of("avg") < fps_of("p1") * AVG_UNDER_LOW - ROUNDING
         {
             return refuse("avg-bounds", "fps.avg is outside what the bands allow");
         }
-        if f("t1") < f("t0") || f("t1") > len + 1.0 {
+        if fps_of("t1") < fps_of("t0") || fps_of("t1") > len + 1.0 {
             return refuse("reading-window", "fps.t0 / fps.t1 do not fit the session");
         }
-        if let Some(iv) = v["fps"]["iv"].as_f64() {
-            if f("n") > 2.0 * (f("t1") - f("t0") + 1.0) / iv + 2.0 {
+        if let Some(interval) = value["fps"]["iv"].as_f64() {
+            if fps_of("n")
+                > READINGS_PER_INTERVAL * (fps_of("t1") - fps_of("t0") + 1.0) / interval
+                    + READINGS_PER_INTERVAL
+            {
                 return refuse("reading-count", "fps.n is too high for the reading window");
             }
         }
     }
-    if v["mem"]["ram"]
+    if value["mem"]["ram"]
         .as_f64()
-        .is_some_and(|r| r > v["ram"].as_f64().unwrap_or(0.0) + 8.0)
+        .is_some_and(|peak| peak > value["ram"].as_f64().unwrap_or(0.0) + RAM_PEAK_SLACK_GB)
     {
         return refuse("mem-ram", "mem.ram is above ram + 8 GB");
     }
-    if v["mem"]["vram"]
+    if value["mem"]["vram"]
         .as_f64()
-        .is_some_and(|r| r > v["vram"].as_f64().unwrap_or(0.0) + 0.5)
+        .is_some_and(|peak| peak > value["vram"].as_f64().unwrap_or(0.0) + VRAM_PEAK_SLACK_GB)
     {
         return refuse("mem-vram", "mem.vram is above vram + 0.5 GB");
     }
-    if let Some(dips) = v["tel"]["dips"].as_f64() {
-        if (!v["fps"].is_object() && dips > 0.0) || (v["fps"].is_object() && dips > f("n")) {
+    if let Some(dips) = value["tel"]["dips"].as_f64() {
+        if (!value["fps"].is_object() && dips > 0.0)
+            || (value["fps"].is_object() && dips > fps_of("n"))
+        {
             return refuse("tel-counts", "tel.dips does not fit the readings");
         }
     }
-    if v["tel"]["ttff"].as_f64().is_some_and(|t| t > len + 1.0) {
+    if value["tel"]["ttff"].as_f64().is_some_and(|t| t > len + 1.0) {
         return refuse("tel-counts", "tel.ttff is after the end of the session");
     }
-    if !v["run"].is_null() && v["os"] != "macos" {
+    if !value["run"].is_null() && value["os"] != "macos" {
         return refuse("runner-os", "run is set but os is not macos");
     }
     Ok(())
@@ -883,13 +955,13 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
         .set("Content-Type", "application/json")
         .send_string(payload);
     match response {
-        Ok(r) => r.into_json::<Sent>().map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(401, _)) => {
+        Ok(response) => response.into_json::<Sent>().map_err(|e| e.to_string()),
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             crate::online::account::forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to share sessions.").into())
         }
-        Err(ureq::Error::Status(_, r)) => {
-            let body: Value = r.into_json().unwrap_or(Value::Null);
+        Err(ureq::Error::Status(_, response)) => {
+            let body: Value = response.into_json().unwrap_or(Value::Null);
             let code = body["error"]["code"]
                 .as_str()
                 .unwrap_or_default()
@@ -900,7 +972,7 @@ pub(crate) fn send(payload: &str) -> Result<Sent, String> {
                 .to_string();
             Err(refusal_text(&code, message))
         }
-        Err(e) => Err(msg!("Could not reach the ROME VI portal: {e}")),
+        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
     }
 }
 
@@ -1095,12 +1167,19 @@ pub(crate) struct Threshold {
     pub pcs: u32,
 }
 
+/// The portal's threshold when the aggregate states none: its `early` count.
+const THRESHOLD_EARLY: u32 = 2;
+/// The portal's threshold when the aggregate states none: how many accounts.
+const THRESHOLD_ACCOUNTS: u32 = 5;
+/// The portal's threshold when the aggregate states none: how many PCs.
+const THRESHOLD_PCS: u32 = 3;
+
 impl Default for Threshold {
     fn default() -> Self {
         Self {
-            early: 2,
-            accounts: 5,
-            pcs: 3,
+            early: THRESHOLD_EARLY,
+            accounts: THRESHOLD_ACCOUNTS,
+            pcs: THRESHOLD_PCS,
         }
     }
 }
@@ -1232,9 +1311,9 @@ pub(crate) fn gpu_model(name: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for token in &cleaned {
         let lower = token.to_ascii_lowercase();
-        let memory = lower.len() > 2
-            && lower.ends_with("gb")
-            && lower[..lower.len() - 2].bytes().all(|b| b.is_ascii_digit());
+        let memory = lower
+            .strip_suffix("gb")
+            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
         if DROP.contains(&lower.as_str()) || memory {
             continue;
         }
@@ -1283,10 +1362,10 @@ fn fit(bucket: &BucketCfg, wanted: &Wanted, os: &str) -> Option<u32> {
     }
     let mut score = 0;
     if wanted.rt.is_some() && bucket.rt == wanted.rt {
-        score += 2;
+        score += RAY_TRACING_SCORE;
     }
     if wanted.up.is_some() && bucket.up == wanted.up {
-        score += 1;
+        score += UPSCALER_SCORE;
     }
     Some(score)
 }
@@ -1358,20 +1437,20 @@ pub(crate) fn community(
     // Builds of this channel, plus the installed build wherever it is filed.
     let mut builds: BTreeMap<String, &BuildData> = BTreeMap::new();
     if let Some(data) = agg.channels.get(channel) {
-        for (b, d) in &data.builds {
-            builds.insert(b.clone(), d);
+        for (build_id, build_data) in &data.builds {
+            builds.insert(build_id.clone(), build_data);
         }
     }
     if let Some(build) = build {
         if !builds.contains_key(build) {
-            if let Some(d) = agg.channels.values().find_map(|p| p.builds.get(build)) {
-                builds.insert(build.to_string(), d);
+            if let Some(build_data) = agg.channels.values().find_map(|p| p.builds.get(build)) {
+                builds.insert(build.to_string(), build_data);
             }
         }
     }
     // Per class, per build: the best-fitting bucket.
     let mut classes: BTreeMap<String, Vec<BuildRow>> = BTreeMap::new();
-    for (b, data) in &builds {
+    for (build_id, data) in &builds {
         let mut best: BTreeMap<&str, (u32, &Bucket)> = BTreeMap::new();
         for bucket in &data.buckets {
             let Some(score) = fit(&bucket.cfg, wanted, os) else {
@@ -1386,9 +1465,9 @@ pub(crate) fn community(
         }
         for (gpu, (_, bucket)) in best {
             classes.entry(gpu.to_string()).or_default().push(BuildRow {
-                build: b.clone(),
+                build: build_id.clone(),
                 version: data.version.clone(),
-                yours: Some(b.as_str()) == build,
+                yours: Some(build_id.as_str()) == build,
                 bucket: bucket.clone(),
             });
         }
@@ -1410,9 +1489,11 @@ pub(crate) fn community(
     // The model's own class once it has numbers; its tier while it has none.
     let has_data = |i: usize| classes[i].rows.iter().any(|r| r.bucket.level != "none");
     let (yours, matched) = match (by_model, by_tier) {
-        (Some(m), Some(t)) if !has_data(m) && has_data(t) => (Some(t), Some("tier")),
-        (Some(m), _) => (Some(m), Some("model")),
-        (None, Some(t)) => (Some(t), Some("tier")),
+        (Some(model), Some(tier)) if !has_data(model) && has_data(tier) => {
+            (Some(tier), Some("tier"))
+        }
+        (Some(model), _) => (Some(model), Some("model")),
+        (None, Some(tier)) => (Some(tier), Some("tier")),
         (None, None) => (None, None),
     };
     CommunityView {
@@ -1487,39 +1568,39 @@ pub(crate) fn aggregate(
     dir: &Path,
     changed: impl Fn() + Send + 'static,
 ) -> (Option<Arc<Aggregate>>, bool) {
-    let mut s = store().lock().unwrap();
-    if !s.loaded {
-        s.loaded = true;
+    let mut stored = store().lock().unwrap();
+    if !stored.loaded {
+        stored.loaded = true;
         if let Ok(bytes) = std::fs::read(dir.join("aggregate.json")) {
-            s.aggregate = parse_aggregate(&bytes).map(Arc::new);
+            stored.aggregate = parse_aggregate(&bytes).map(Arc::new);
         }
         if let Some(meta) = std::fs::read(dir.join("aggregate.meta.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<CacheMeta>(&b).ok())
         {
-            if s.aggregate.is_some() {
-                s.etag = meta.etag;
+            if stored.aggregate.is_some() {
+                stored.etag = meta.etag;
             }
-            s.checked = meta.checked;
+            stored.checked = meta.checked;
         }
     }
-    let stale = now().saturating_sub(s.checked) >= REFRESH.as_secs();
-    if stale && !s.fetching {
-        s.fetching = true;
-        let etag = s.etag.clone();
+    let stale = now().saturating_sub(stored.checked) >= REFRESH.as_secs();
+    if stale && !stored.fetching {
+        stored.fetching = true;
+        let etag = stored.etag.clone();
         let dir = dir.to_path_buf();
         std::thread::spawn(move || {
             let result = fetch(etag.as_deref());
-            let mut s = store().lock().unwrap();
-            s.fetching = false;
+            let mut stored = store().lock().unwrap();
+            stored.fetching = false;
             let mut came = false;
             let answered = match result {
                 Fetched::New(bytes, etag) => match parse_aggregate(&bytes) {
                     Some(agg) => {
                         let _ = std::fs::create_dir_all(&dir);
                         let _ = std::fs::write(dir.join("aggregate.json"), &bytes);
-                        s.aggregate = Some(Arc::new(agg));
-                        s.etag = etag;
+                        stored.aggregate = Some(Arc::new(agg));
+                        stored.etag = etag;
                         came = true;
                         true
                     }
@@ -1528,23 +1609,23 @@ pub(crate) fn aggregate(
                 Fetched::Same => true,
                 Fetched::Failed => false,
             };
-            s.checked = checked_at(answered, now());
+            stored.checked = checked_at(answered, now());
             let meta = CacheMeta {
-                etag: s.etag.clone(),
-                checked: s.checked,
+                etag: stored.etag.clone(),
+                checked: stored.checked,
             };
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(
                 dir.join("aggregate.meta.json"),
                 serde_json::to_vec(&meta).unwrap_or_default(),
             );
-            drop(s);
+            drop(stored);
             if came {
                 changed();
             }
         });
     }
-    (s.aggregate.clone(), s.fetching)
+    (stored.aggregate.clone(), stored.fetching)
 }
 
 enum Fetched {
@@ -1565,7 +1646,7 @@ fn fetch(etag: Option<&str>) -> Fetched {
         request = request.set("If-None-Match", etag);
     }
     match request.call() {
-        Ok(response) if response.status() == 304 => Fetched::Same,
+        Ok(response) if response.status() == NOT_MODIFIED => Fetched::Same,
         Ok(response) => {
             let etag = response.header("ETag").map(str::to_string);
             let mut bytes = Vec::new();
@@ -1580,7 +1661,7 @@ fn fetch(etag: Option<&str>) -> Fetched {
             }
             Fetched::New(bytes, etag)
         }
-        Err(ureq::Error::Status(304, _)) => Fetched::Same,
+        Err(ureq::Error::Status(NOT_MODIFIED, _)) => Fetched::Same,
         Err(_) => Fetched::Failed,
     }
 }
@@ -1677,16 +1758,16 @@ mod tests {
     #[test]
     fn a_payload_meets_the_schema_and_rounds_its_numbers() {
         let gpus = [gpu("NVIDIA GeForce RTX 4060", Vendor::Nvidia, 8.0)];
-        let p = payload(&session(), &pc(&gpus), Channel::Release, &[]);
-        let value = serde_json::to_value(&p).unwrap();
+        let sent = payload(&session(), &pc(&gpus), Channel::Release, &[]);
+        let value = serde_json::to_value(&sent).unwrap();
         validate(&value).unwrap();
-        assert_eq!(p.gvend, "nvidia");
-        assert_eq!(p.vram, 8);
-        assert_eq!(p.fps.as_ref().unwrap().avg, 47.2);
-        assert_eq!(p.mem.ram, Some(11.4));
-        assert_eq!(p.tel.ttff, Some(41.3));
+        assert_eq!(sent.gvend, "nvidia");
+        assert_eq!(sent.vram, 8);
+        assert_eq!(sent.fps.as_ref().unwrap().avg, 47.2);
+        assert_eq!(sent.mem.ram, Some(11.4));
+        assert_eq!(sent.tel.ttff, Some(41.3));
         // Keys in the contract's order, compact.
-        let text = serde_json::to_string(&p).unwrap();
+        let text = serde_json::to_string(&sent).unwrap();
         assert!(text.starts_with(r#"{"v":2,"lv":""#), "{text}");
         assert!(text.contains(r#""ch":"release","b":"git:"#), "{text}");
         assert!(text.ends_with(r#""sw":4}}"#), "{text}");
@@ -1695,47 +1776,47 @@ mod tests {
     #[test]
     fn private_names_never_reach_the_payload() {
         let gpus = [gpu("NVIDIA GeForce RTX 4060 alice", Vendor::Nvidia, 8.0)];
-        let mut s = session();
-        s.tel.rv = Some("built in C:\\Users\\alice\\src".into());
-        s.diag.kp = vec!["alice".into()];
+        let mut played = session();
+        played.tel.rv = Some("built in C:\\Users\\alice\\src".into());
+        played.diag.kp = vec!["alice".into()];
         let private = vec!["C:\\Users\\alice".to_string(), "alice".to_string()];
-        let p = payload(&s, &pc(&gpus), Channel::Release, &private);
-        let text = serde_json::to_string(&p).unwrap();
+        let sent = payload(&played, &pc(&gpus), Channel::Release, &private);
+        let text = serde_json::to_string(&sent).unwrap();
         assert!(!text.contains("alice"), "{text}");
-        validate(&serde_json::to_value(&p).unwrap()).unwrap();
+        validate(&serde_json::to_value(&sent).unwrap()).unwrap();
     }
 
     #[test]
     fn out_of_range_measurements_are_kept_within_the_bounds() {
         let gpus = [gpu("NVIDIA GeForce RTX 4060", Vendor::Nvidia, 8.0)];
-        let mut s = session();
-        s.mem.vram = Some(9.9);
-        s.mem.ram = Some(200.0);
-        s.fps.as_mut().unwrap().bands = [40, 40, 10, 5, 3, 0];
-        s.fps.as_mut().unwrap().p5 = 48.04;
-        s.diag.kp = (0..30).map(|i| format!("{i}{}", "x".repeat(80))).collect();
-        s.exit = "weird".into();
-        s.cfg.scale = Some(9.0);
-        let p = payload(&s, &pc(&gpus), Channel::Release, &[]);
-        validate(&serde_json::to_value(&p).unwrap()).unwrap();
-        assert_eq!(p.mem.vram, Some(8.5));
-        assert_eq!(p.mem.ram, Some(40.0));
-        assert_eq!(p.exit, "unknown");
-        assert_eq!(p.diag.kp.len(), 16);
-        assert_eq!(p.cfg.scale, Some(2.0));
-        assert_eq!(p.fps.unwrap().bands.iter().sum::<u32>(), 100);
+        let mut played = session();
+        played.mem.vram = Some(9.9);
+        played.mem.ram = Some(200.0);
+        played.fps.as_mut().unwrap().bands = [40, 40, 10, 5, 3, 0];
+        played.fps.as_mut().unwrap().p5 = 48.04;
+        played.diag.kp = (0..30).map(|i| format!("{i}{}", "x".repeat(80))).collect();
+        played.exit = "weird".into();
+        played.cfg.scale = Some(9.0);
+        let sent = payload(&played, &pc(&gpus), Channel::Release, &[]);
+        validate(&serde_json::to_value(&sent).unwrap()).unwrap();
+        assert_eq!(sent.mem.vram, Some(8.5));
+        assert_eq!(sent.mem.ram, Some(40.0));
+        assert_eq!(sent.exit, "unknown");
+        assert_eq!(sent.diag.kp.len(), 16);
+        assert_eq!(sent.cfg.scale, Some(2.0));
+        assert_eq!(sent.fps.unwrap().bands.iter().sum::<u32>(), 100);
     }
 
     #[test]
     fn no_readings_is_null_fps() {
         let gpus = [gpu("AMD Radeon RX 7900 XTX", Vendor::Amd, 24.0)];
-        let mut s = session();
-        s.fps = None;
-        let p = payload(&s, &pc(&gpus), Channel::Release, &[]);
-        assert!(p.fps.is_none());
-        let text = serde_json::to_string(&p).unwrap();
+        let mut played = session();
+        played.fps = None;
+        let sent = payload(&played, &pc(&gpus), Channel::Release, &[]);
+        assert!(sent.fps.is_none());
+        let text = serde_json::to_string(&sent).unwrap();
         assert!(text.contains(r#""fps":null"#));
-        validate(&serde_json::to_value(&p).unwrap()).unwrap();
+        validate(&serde_json::to_value(&sent).unwrap()).unwrap();
     }
 
     #[test]
@@ -1744,9 +1825,9 @@ mod tests {
         let good =
             serde_json::to_value(payload(&session(), &pc(&gpus), Channel::Release, &[])).unwrap();
         let bad = |edit: &dyn Fn(&mut Value)| {
-            let mut v = good.clone();
-            edit(&mut v);
-            validate(&v).is_err()
+            let mut value = good.clone();
+            edit(&mut value);
+            validate(&value).is_err()
         };
         assert!(bad(&|v| v["v"] = 1.into()));
         assert!(bad(&|v| v["extra"] = 1.into()));
@@ -1767,9 +1848,9 @@ mod tests {
         assert!(bad(&|v| v["tel"]["ttff"] = (-1.0).into()));
         assert!(bad(&|v| v["cfg"]["scale"] = 3.0.into()));
         assert!(bad(&|v| v["fps"] = Value::Null));
-        assert!(!bad(&|v| {
-            v["fps"] = Value::Null;
-            v["tel"]["dips"] = Value::Null;
+        assert!(!bad(&|value| {
+            value["fps"] = Value::Null;
+            value["tel"]["dips"] = Value::Null;
         }));
         assert!(bad(&|v| v["cfg"]["up"] = "DLSS Q".into()));
         assert!(bad(&|v| v["diag"]["kp"] = serde_json::json!(["a b"])));
@@ -1823,16 +1904,16 @@ mod tests {
         assert!(from_record(&record).is_none());
         record.b = Some(format!("git:{}", "a".repeat(40)));
         let (session, pc) = from_record(&record).unwrap();
-        let p = payload(&session, &pc, Channel::Release, &[]);
-        let text = serde_json::to_string(&p).unwrap();
+        let sent = payload(&session, &pc, Channel::Release, &[]);
+        let text = serde_json::to_string(&sent).unwrap();
         validate_text(&text).unwrap();
-        assert_eq!(p.cfg.up.as_deref(), Some("dlss-q"));
-        assert_eq!(p.diag.kp, vec!["needs-space"]);
-        assert_eq!(p.exit, "crash");
+        assert_eq!(sent.cfg.up.as_deref(), Some("dlss-q"));
+        assert_eq!(sent.diag.kp, vec!["needs-space"]);
+        assert_eq!(sent.exit, "crash");
         // Readings and the first frame stay within the session.
-        assert_eq!(p.fps.as_ref().unwrap().t1, 301);
-        assert_eq!(p.tel.ttff, None);
-        assert_eq!(p.tel.dips, Some(100));
+        assert_eq!(sent.fps.as_ref().unwrap().t1, 301);
+        assert_eq!(sent.tel.ttff, None);
+        assert_eq!(sent.tel.dips, Some(100));
         assert!(text.contains(r#""drv":null"#), "{text}");
     }
 
@@ -1885,58 +1966,61 @@ mod tests {
         // The portal walks the schema in its own order (v, lv, ch, …), not by key name.
         let text =
             std::fs::read_to_string(fixture_dir().join("valid/windows-nvidia-full.json")).unwrap();
-        let mut v: Value = serde_json::from_str(&text).unwrap();
-        v["lv"] = 5.into();
-        v["cfg"]["up"] = "DLSS Q".into();
-        assert_eq!(validate(&v).unwrap_err().code, "type");
-        v["lv"] = "1.0.0".into();
-        v["os"] = "bsd".into();
-        v["diag"]["kp"] = "x".into();
-        assert_eq!(validate(&v).unwrap_err().code, "range");
+        let mut value: Value = serde_json::from_str(&text).unwrap();
+        value["lv"] = 5.into();
+        value["cfg"]["up"] = "DLSS Q".into();
+        assert_eq!(validate(&value).unwrap_err().code, "type");
+        value["lv"] = "1.0.0".into();
+        value["os"] = "bsd".into();
+        value["diag"]["kp"] = "x".into();
+        assert_eq!(validate(&value).unwrap_err().code, "range");
     }
 
     #[test]
     fn measurements_past_the_schema_s_limits_still_make_a_valid_payload() {
         let gpus = [gpu("NVIDIA GeForce RTX 5090", Vendor::Nvidia, 999.0)];
-        let mut s = session();
+        let mut played = session();
         // An uncapped menu: readings above 1000 fps.
-        let f = s.fps.as_mut().unwrap();
-        (f.avg, f.med, f.p5, f.p1, f.bands) =
+        let frames = played.fps.as_mut().unwrap();
+        (frames.avg, frames.med, frames.p5, frames.p1, frames.bands) =
             (1480.2, 1500.0, 1300.0, 1210.0, [100, 0, 0, 0, 0, 0]);
         // Readings 25 times a second (iv 0.04) over the window.
-        (f.n, f.iv) = (35_000, Some(0.04));
-        s.mem = Mem {
+        (frames.n, frames.iv) = (35_000, Some(0.04));
+        played.mem = Mem {
             ram: Some(5000.0),
             vram: Some(400.0),
             vlim: Some(true),
         };
-        s.tel.pmade = Some(u64::from(u32::MAX));
-        s.tel.mguard = Some(u64::from(u32::MAX));
-        s.tel.devrm = Some(5000);
-        s.tel.shp = Some(1e9);
-        s.diag.sw = u32::MAX;
+        played.tel.pmade = Some(u64::from(u32::MAX));
+        played.tel.mguard = Some(u64::from(u32::MAX));
+        played.tel.devrm = Some(5000);
+        played.tel.shp = Some(1e9);
+        played.diag.sw = u32::MAX;
         let mut machine = pc(&gpus);
         machine.ram_gb = Some(99_999.0);
-        let p = payload(&s, &machine, Channel::Release, &[]);
-        validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
-        let f = p.fps.as_ref().unwrap();
-        assert_eq!((f.avg, f.med, f.iv), (1000.0, 1000.0, Some(0.04)));
-        assert_eq!((p.ram, p.vram), (4096, 256));
-        assert_eq!((p.mem.ram, p.mem.vram), (Some(4104.0), Some(256.5)));
+        let sent = payload(&played, &machine, Channel::Release, &[]);
+        validate_text(&serde_json::to_string(&sent).unwrap()).unwrap();
+        let frames = sent.fps.as_ref().unwrap();
         assert_eq!(
-            (p.tel.pmade, p.tel.devrm, p.tel.shp),
+            (frames.avg, frames.med, frames.iv),
+            (1000.0, 1000.0, Some(0.04))
+        );
+        assert_eq!((sent.ram, sent.vram), (4096, 256));
+        assert_eq!((sent.mem.ram, sent.mem.vram), (Some(4104.0), Some(256.5)));
+        assert_eq!(
+            (sent.tel.pmade, sent.tel.devrm, sent.tel.shp),
             (Some(10_000_000), Some(1000), None)
         );
-        assert_eq!(p.diag.sw, 1000);
+        assert_eq!(sent.diag.sw, 1000);
         // A card of 12.4 GB is stated as 12: its peak is checked against 12.5, as the Action does.
         let mut machine = pc(&[gpu("NVIDIA GeForce RTX 4070", Vendor::Nvidia, 12.4)]);
         machine.ram_gb = Some(16.4);
-        let mut s = session();
-        s.mem.vram = Some(12.9);
-        s.mem.ram = Some(24.4);
-        let p = payload(&s, &machine, Channel::Release, &[]);
-        validate_text(&serde_json::to_string(&p).unwrap()).unwrap();
-        assert_eq!((p.mem.ram, p.mem.vram), (Some(24.0), Some(12.5)));
+        let mut played = session();
+        played.mem.vram = Some(12.9);
+        played.mem.ram = Some(24.4);
+        let sent = payload(&played, &machine, Channel::Release, &[]);
+        validate_text(&serde_json::to_string(&sent).unwrap()).unwrap();
+        assert_eq!((sent.mem.ram, sent.mem.vram), (Some(24.0), Some(12.5)));
     }
 
     #[test]
@@ -1989,13 +2073,23 @@ mod tests {
         assert_eq!(yours.gpu, bucket.gpu);
         assert!(yours.rows[0].yours);
         // A card with no bucket of its own falls back to its tier, when the tier has one.
-        if let Some((m, tier)) = agg.tiers.iter().find(|(m, t)| {
+        if let Some((machine_class, tier)) = agg.tiers.iter().find(|(machine_class, t)| {
             view.classes.iter().any(|c| &c.gpu == *t)
-                && !view.classes.iter().any(|c| c.gpu == gpu_class(m))
+                && !view
+                    .classes
+                    .iter()
+                    .any(|c| c.gpu == gpu_class(machine_class))
         }) {
-            let v = community(Some(&agg), &project, None, Some(m), &wanted, &os);
-            assert_eq!(v.matched, Some("tier"));
-            assert_eq!(&v.classes[v.yours.unwrap()].gpu, tier);
+            let view = community(
+                Some(&agg),
+                &project,
+                None,
+                Some(machine_class),
+                &wanted,
+                &os,
+            );
+            assert_eq!(view.matched, Some("tier"));
+            assert_eq!(&view.classes[view.yours.unwrap()].gpu, tier);
         }
     }
 
@@ -2027,7 +2121,7 @@ mod tests {
             rt: Some(false),
             ..Default::default()
         };
-        let v = community(
+        let view = community(
             Some(&agg),
             "release",
             Some("git:aaaa"),
@@ -2035,7 +2129,7 @@ mod tests {
             &wanted,
             "windows",
         );
-        let class = v
+        let class = view
             .classes
             .iter()
             .find(|c| c.gpu == "RTX 4060 class")
@@ -2047,7 +2141,7 @@ mod tests {
         assert_eq!(class.rows[0].build, "git:aaaa");
         // Two builds for the class: build-vs-build has something to compare.
         assert_eq!(class.rows.len(), 2);
-        assert_eq!(v.matched, Some("model"));
+        assert_eq!(view.matched, Some("model"));
         // Without the aggregate: says so, and nothing breaks.
         let none = community(None, "release", None, Some("RTX 4060"), &wanted, "windows");
         assert_eq!(none.status, "missing");
@@ -2062,7 +2156,7 @@ mod tests {
             ]}}}}
         }))
         .unwrap();
-        let v = community(
+        let view = community(
             Some(&agg),
             "release",
             Some("zip:ff"),
@@ -2070,11 +2164,11 @@ mod tests {
             &Wanted::default(),
             "windows",
         );
-        assert_eq!(v.classes.len(), 1);
-        assert_eq!(v.yours, Some(0));
-        assert!(v.classes[0].rows[0].yours);
+        assert_eq!(view.classes.len(), 1);
+        assert_eq!(view.yours, Some(0));
+        assert!(view.classes[0].rows[0].yours);
         assert_eq!(
-            v.classes[0].rows[0].version.as_deref(),
+            view.classes[0].rows[0].version.as_deref(),
             Some("0.1.16-beta.2")
         );
     }
@@ -2125,17 +2219,23 @@ mod tests {
             .and_then(|mut f| std::io::Write::write_all(&mut f, b"{\"key\":\"a\",\n"))
             .unwrap();
         keep_one("a", session(5, Some(26.0), ExitKind::Ok), Shared::Sent);
-        let a = kept(&dir, "a");
-        assert_eq!(a.len(), 4);
-        let m = mine(&a);
-        assert_eq!((m.sessions, m.measured, m.played), (4, 3, 2400));
+        let kept_a = kept(&dir, "a");
+        assert_eq!(kept_a.len(), 4);
+        let mine_view = mine(&kept_a);
         assert_eq!(
-            (m.fps_med, m.fps_best, m.fps_worst),
+            (mine_view.sessions, mine_view.measured, mine_view.played),
+            (4, 3, 2400)
+        );
+        assert_eq!(
+            (mine_view.fps_med, mine_view.fps_best, mine_view.fps_worst),
             (Some(26.0), Some(30.0), Some(20.0))
         );
-        assert_eq!(m.fps_low, Some(16.0));
-        assert_eq!((m.crashes, m.shared), (1, 2));
-        assert_eq!((m.first, m.last, m.ram_peak), (Some(1), Some(5), Some(5.0)));
+        assert_eq!(mine_view.fps_low, Some(16.0));
+        assert_eq!((mine_view.crashes, mine_view.shared), (1, 2));
+        assert_eq!(
+            (mine_view.first, mine_view.last, mine_view.ram_peak),
+            (Some(1), Some(5), Some(5.0))
+        );
         assert_eq!(mine(&[]), Mine::default());
         std::fs::remove_dir_all(&dir).unwrap();
     }

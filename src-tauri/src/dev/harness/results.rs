@@ -10,6 +10,13 @@ use serde_json::Value;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
+
+/// A verdict file's stamp (`20261201T093012Z`) is this many bytes long.
+const STAMP_LEN: usize = 16;
+/// Where the stamp's `T` between the date and the time is.
+const STAMP_T_AT: usize = 8;
+/// Where the stamp's closing `Z` is.
+const STAMP_Z_AT: usize = 15;
 /// `<workspace>/logs/harness`.
 pub(crate) fn dir(workspace: &Path) -> PathBuf {
     workspace.join("logs").join("harness")
@@ -17,11 +24,14 @@ pub(crate) fn dir(workspace: &Path) -> PathBuf {
 
 /// `20261201T093012Z`.
 pub(crate) fn is_stamp(text: &str) -> bool {
-    let b = text.as_bytes();
-    b.len() == 16
-        && b[8] == b'T'
-        && b[15] == b'Z'
-        && b[..8].iter().chain(&b[9..15]).all(u8::is_ascii_digit)
+    let bytes = text.as_bytes();
+    bytes.len() == STAMP_LEN
+        && bytes[STAMP_T_AT] == b'T'
+        && bytes[STAMP_Z_AT] == b'Z'
+        && bytes[..STAMP_T_AT]
+            .iter()
+            .chain(&bytes[STAMP_T_AT + 1..STAMP_Z_AT])
+            .all(u8::is_ascii_digit)
 }
 
 /// A verdict file's project part and stamp: `<file name>-<stamp>.json`.
@@ -43,13 +53,13 @@ pub(crate) fn files(workspace: &Path, slug: Option<&str>) -> Vec<String> {
             split_name(name).is_some_and(|(file, _)| want.as_deref().is_none_or(|w| w == file))
         })
         .collect();
-    names.sort_by(|a, b| {
-        let stamp = |n: &str| {
-            split_name(n)
+    names.sort_by(|left, right| {
+        let stamp = |file_name: &str| {
+            split_name(file_name)
                 .map(|(_, s)| s.to_string())
                 .unwrap_or_default()
         };
-        stamp(b).cmp(&stamp(a)).then_with(|| b.cmp(a))
+        stamp(right).cmp(&stamp(left)).then_with(|| right.cmp(left))
     });
     names
 }
@@ -77,7 +87,7 @@ pub(crate) fn results(workspace: &Path, slug: Option<&str>, last: usize) -> Vec<
 
 pub(crate) fn scrub_value(value: &mut Value, private: &[String]) {
     match value {
-        Value::String(s) => *s = crate::fix::report::scrub(s, private),
+        Value::String(text) => *text = crate::fix::report::scrub(text, private),
         Value::Array(items) => items.iter_mut().for_each(|v| scrub_value(v, private)),
         Value::Object(map) => map.values_mut().for_each(|v| scrub_value(v, private)),
         _ => {}

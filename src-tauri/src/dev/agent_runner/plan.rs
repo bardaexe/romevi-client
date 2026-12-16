@@ -9,6 +9,11 @@ use serde_json::Value;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
+
+/// Milliseconds in a second: the agents take their tool timeout in milliseconds.
+const MS_PER_SEC: u64 = 1000;
+/// The digits of a run id's time, in base 36.
+const BASE36_DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 /// Where a run's files are.
 pub(crate) struct Paths {
     /// The agent kit's MCP server.
@@ -67,7 +72,7 @@ pub(crate) fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Pl
                 .to_vec(),
                 env: vec![(
                     "MCP_TOOL_TIMEOUT".into(),
-                    (TOOL_TIMEOUT_SECS * 1000).to_string(),
+                    (TOOL_TIMEOUT_SECS * MS_PER_SEC).to_string(),
                 )],
                 files: vec![
                     (
@@ -117,7 +122,7 @@ pub(crate) fn plan(agent: &str, paths: &Paths, system: &str, prompt: &str) -> Pl
             let mut server = mcp_server(paths);
             // The launcher asks the player for every changing tool, so Gemini need not.
             server["trust"] = json!(true);
-            server["timeout"] = json!(TOOL_TIMEOUT_SECS * 1000);
+            server["timeout"] = json!(TOOL_TIMEOUT_SECS * MS_PER_SEC);
             Plan {
                 args: [
                     "-p",
@@ -181,11 +186,12 @@ pub(crate) fn run_id() -> String {
     let millis = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let mut n = millis;
+    let mut rest = millis;
     let mut out = Vec::new();
-    while n > 0 {
-        out.push(b"0123456789abcdefghijklmnopqrstuvwxyz"[(n % 36) as usize]);
-        n /= 36;
+    while rest > 0 {
+        let base = BASE36_DIGITS.len() as u128;
+        out.push(BASE36_DIGITS[(rest % base) as usize]);
+        rest /= base;
     }
     out.reverse();
     format!("{}-{}", String::from_utf8_lossy(&out), std::process::id())

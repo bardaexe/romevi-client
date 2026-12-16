@@ -29,6 +29,12 @@ const HEIGHT: f64 = 40.0;
 const TOP_GAP: f64 = 12.0;
 /// How often the game's window and the hot key are looked at.
 const POLL: Duration = Duration::from_millis(250);
+/// A built commit is at least this many hex characters (a release's tag is shorter or not hex).
+const COMMIT_MIN_CHARS: usize = 12;
+/// How many of a commit's characters the bar shows.
+const SHORT_COMMIT_CHARS: usize = 7;
+/// The most characters of a release's tag the bar shows.
+const TAG_MAX_CHARS: usize = 32;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static SHOWN: Mutex<Showing> = Mutex::new(Showing::new());
@@ -109,11 +115,11 @@ pub fn build_label(built: Option<&str>) -> Option<String> {
     if built.is_empty() || built == "local" {
         return None;
     }
-    let commit = built.len() >= 12 && built.chars().all(|c| c.is_ascii_hexdigit());
+    let commit = built.len() >= COMMIT_MIN_CHARS && built.chars().all(|c| c.is_ascii_hexdigit());
     Some(if commit {
-        built[..7].to_string()
+        built[..SHORT_COMMIT_CHARS].to_string()
     } else {
-        built.chars().take(32).collect()
+        built.chars().take(TAG_MAX_CHARS).collect()
     })
 }
 
@@ -283,15 +289,15 @@ fn monitors(app: &AppHandle) -> Vec<(Rect, f64)> {
     app.available_monitors()
         .unwrap_or_default()
         .iter()
-        .map(|m| {
-            let (position, size) = (m.position(), m.size());
+        .map(|monitor| {
+            let (position, size) = (monitor.position(), monitor.size());
             let rect = (
                 position.x,
                 position.y,
                 i32::try_from(size.width).unwrap_or(i32::MAX),
                 i32::try_from(size.height).unwrap_or(i32::MAX),
             );
-            (rect, m.scale_factor())
+            (rect, monitor.scale_factor())
         })
         .collect()
 }
@@ -299,22 +305,27 @@ fn monitors(app: &AppHandle) -> Vec<(Rect, f64)> {
 /// Where the bar goes for a game window at `game`: centred at the top of the screen that
 /// holds the middle of the game (else the one it overlaps most), in that screen's scale.
 fn place(game: Rect, monitors: &[(Rect, f64)]) -> Option<Rect> {
-    let (cx, cy) = (game.0 + game.2 / 2, game.1 + game.3 / 2);
-    let contains = |r: &Rect| cx >= r.0 && cx < r.0 + r.2 && cy >= r.1 && cy < r.1 + r.3;
-    let overlap = |r: &Rect| {
-        let w = (game.0 + game.2).min(r.0 + r.2) - game.0.max(r.0);
-        let h = (game.1 + game.3).min(r.1 + r.3) - game.1.max(r.1);
-        i64::from(w.max(0)) * i64::from(h.max(0))
+    let (middle_x, middle_y) = (game.0 + game.2 / 2, game.1 + game.3 / 2);
+    let contains = |rect: &Rect| {
+        middle_x >= rect.0
+            && middle_x < rect.0 + rect.2
+            && middle_y >= rect.1
+            && middle_y < rect.1 + rect.3
+    };
+    let overlap = |rect: &Rect| {
+        let width = (game.0 + game.2).min(rect.0 + rect.2) - game.0.max(rect.0);
+        let height = (game.1 + game.3).min(rect.1 + rect.3) - game.1.max(rect.1);
+        i64::from(width.max(0)) * i64::from(height.max(0))
     };
     let (screen, scale) = monitors
         .iter()
-        .find(|(r, _)| contains(r))
-        .or_else(|| monitors.iter().max_by_key(|(r, _)| overlap(r)))?;
-    let px = |logical: f64| (logical * scale).round() as i32;
-    let (width, height) = (px(WIDTH).min(screen.2), px(HEIGHT));
+        .find(|(rect, _)| contains(rect))
+        .or_else(|| monitors.iter().max_by_key(|(rect, _)| overlap(rect)))?;
+    let pixels = |logical: f64| (logical * scale).round() as i32;
+    let (width, height) = (pixels(WIDTH).min(screen.2), pixels(HEIGHT));
     Some((
         screen.0 + (screen.2 - width) / 2,
-        screen.1 + px(TOP_GAP),
+        screen.1 + pixels(TOP_GAP),
         width,
         height,
     ))

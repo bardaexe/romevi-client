@@ -13,6 +13,21 @@
 
 use serde::{Deserialize, Serialize};
 
+/// An imported archive's SHA-256 in hex is this many characters.
+const SHA256_HEX_LEN: usize = 64;
+/// A git commit in hex is this many characters.
+const COMMIT_HEX_LEN: usize = 40;
+/// How much of a file is hashed at a time, in bytes.
+const HASH_BUFFER: usize = 1 << 16;
+/// `VICTORY_MENU_FRAMEGEN` turns frame generation on with a value from 1 to this.
+const FRAMEGEN_MENU_MAX: u32 = 6;
+/// Bytes in a gigabyte (GiB).
+const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+/// Gigabytes are given to a tenth: this many parts to one.
+const TENTHS: f64 = 10.0;
+/// A video memory peak at this share of the card's memory counts as reaching its limit.
+const VRAM_LIMIT_SHARE: f64 = 0.95;
+
 /// Records kept per project, newest last.
 pub const KEPT: usize = 20;
 
@@ -251,14 +266,17 @@ pub fn classify(
 /// The build identity from `built-from.txt` (a commit, `source` or `zip`) and an imported
 /// archive's SHA-256, when one was recorded.
 pub fn build_id(built_from: Option<&str>, archive_sha256: Option<&str>) -> Option<String> {
-    let hex = |s: &str, len: usize| {
-        s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit()) && !s.is_empty()
+    let hex = |text: &str, len: usize| {
+        text.len() == len && text.bytes().all(|b| b.is_ascii_hexdigit()) && !text.is_empty()
     };
-    if let Some(sha) = archive_sha256.map(str::trim).filter(|s| hex(s, 64)) {
+    if let Some(sha) = archive_sha256
+        .map(str::trim)
+        .filter(|text| hex(text, SHA256_HEX_LEN))
+    {
         return Some(format!("zip:{}", sha.to_ascii_lowercase()));
     }
     let commit = built_from?.trim();
-    hex(commit, 40).then(|| format!("git:{}", commit.to_ascii_lowercase()))
+    hex(commit, COMMIT_HEX_LEN).then(|| format!("git:{}", commit.to_ascii_lowercase()))
 }
 
 /// The SHA-256 of a file, in lowercase hex.
@@ -266,7 +284,7 @@ pub fn sha256_file(path: &std::path::Path) -> std::io::Result<String> {
     use std::io::Read;
     let mut file = std::fs::File::open(path)?;
     let mut context = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0; 1 << 16];
+    let mut buffer = vec![0; HASH_BUFFER];
     loop {
         let read = file.read(&mut buffer)?;
         if read == 0 {
@@ -364,11 +382,11 @@ fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
                 i += skip;
             }
             "--set" => {
-                if let Some((k, v)) = value(i, inline)
+                if let Some((key, setting)) = value(i, inline)
                     .as_deref()
                     .and_then(|kv| kv.split_once('='))
                 {
-                    sets.push((k.trim().to_owned(), v.trim().to_owned()));
+                    sets.push((key.trim().to_owned(), setting.trim().to_owned()));
                 }
                 i += skip;
             }
@@ -376,10 +394,10 @@ fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
         }
         i += 1;
     }
-    let saved = |k: &str| {
+    let saved = |key: &str| {
         menu.iter()
             .rev()
-            .find(|(n, _)| n == k)
+            .find(|(name, _)| name == key)
             .map(|(_, v)| v.as_str())
     };
     if let Some(console) = saved("VICTORY_MENU_CONSOLE") {
@@ -389,18 +407,22 @@ fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
         out.dlss = Some(mode != "off");
         out.mode = (mode != "off").then(|| mode.to_owned());
     }
-    if let Some(n) = saved("VICTORY_MENU_FRAMEGEN") {
-        out.fg = Some(n.parse::<u32>().is_ok_and(|n| (1..=6).contains(&n)));
+    if let Some(number) = saved("VICTORY_MENU_FRAMEGEN") {
+        out.fg = Some(
+            number
+                .parse::<u32>()
+                .is_ok_and(|number| (1..=FRAMEGEN_MENU_MAX).contains(&number)),
+        );
     }
     // The menu's plain switches, then `--set`: the switches themselves have the last word.
     let plain = menu.iter().filter(|(k, _)| !k.starts_with("VICTORY_MENU_"));
-    for (k, v) in plain.chain(sets.iter()) {
-        match k.as_str() {
-            "VICTORY_DLSS" => out.dlss = Some(on(v)),
-            "VICTORY_DLSS_MODE" if !v.is_empty() => out.mode = Some(v.clone()),
-            "VICTORY_FRAMEGEN" | "VICTORY_FSR_FRAMEGEN" => out.fg = Some(on(v)),
+    for (key, value) in plain.chain(sets.iter()) {
+        match key.as_str() {
+            "VICTORY_DLSS" => out.dlss = Some(on(value)),
+            "VICTORY_DLSS_MODE" if !value.is_empty() => out.mode = Some(value.clone()),
+            "VICTORY_FRAMEGEN" | "VICTORY_FSR_FRAMEGEN" => out.fg = Some(on(value)),
             // Frame generation made ready but not on.
-            "VICTORY_FRAMEGEN_X" if v == "0" => out.fg = Some(false),
+            "VICTORY_FRAMEGEN_X" if value == "0" => out.fg = Some(false),
             _ => {}
         }
     }
@@ -410,7 +432,7 @@ fn native_play(args: &[String], menu: &[(String, String)]) -> NativePlay {
 pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
     let envs = facts.envs;
     // Ray tracing is opt-in in these builds: no switch, no ray tracing.
-    let rt = Some(env(envs, "VICTORY_BVH_BUILDER").is_some_and(on));
+    let ray_tracing = Some(env(envs, "VICTORY_BVH_BUILDER").is_some_and(on));
     let menu: Option<Vec<(String, String)>> = facts.native_menu.map(|text| {
         text.lines()
             .filter_map(|line| line.trim().split_once('='))
@@ -430,7 +452,7 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
             _ => None,
         };
         return LaunchCfg {
-            rt,
+            rt: ray_tracing,
             up,
             fg: native.fg,
             preset: facts.preset.map(str::to_owned),
@@ -451,7 +473,7 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
         // The title's own upscaler may still run: not known.
         None
     };
-    let fg = Some(env(source, "VICTORY_FRAMEGEN").is_some_and(on));
+    let frame_gen = Some(env(source, "VICTORY_FRAMEGEN").is_some_and(on));
     let console = facts
         .args
         .iter()
@@ -459,27 +481,27 @@ pub fn launch_cfg(facts: &LaunchFacts) -> LaunchCfg {
         .and_then(|i| facts.args.get(i + 1))
         .map(String::as_str)
         .or_else(|| facts.args.iter().find_map(|a| a.strip_prefix("--console=")));
-    let ss = console.map(|c| c == "series-s");
+    let series_s = console.map(|c| c == "series-s");
     LaunchCfg {
-        rt,
+        rt: ray_tracing,
         up,
-        fg,
+        fg: frame_gen,
         preset: facts.preset.map(str::to_owned),
         scale,
-        ss,
+        ss: series_s,
         msav: facts.memory_saver.map(str::to_owned),
     }
 }
 
 /// Gigabytes to one decimal.
 pub fn gb(bytes: u64) -> f64 {
-    (bytes as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0
+    (bytes as f64 / GIB * TENTHS).round() / TENTHS
 }
 
 /// Whether a video memory peak reached about the card's limit.
 pub fn vram_limit(peak_gb: Option<f64>, card_gb: Option<f64>) -> Option<bool> {
     let (peak, card) = (peak_gb?, card_gb.filter(|c| *c > 0.0)?);
-    Some(peak >= card * 0.95)
+    Some(peak >= card * VRAM_LIMIT_SHARE)
 }
 
 #[cfg(test)]

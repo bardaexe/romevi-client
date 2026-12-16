@@ -24,6 +24,10 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
 
+/// How long, in seconds, whether a project is installed is taken from the cache before the
+/// disk is looked at again.
+const INSTALLED_CACHE_SECS: f32 = 2.0;
+
 /// One piece of advice for the window. `recommended` is true only for two-machine A/B
 /// evidence; the window words everything else as a possible setting.
 #[derive(Serialize)]
@@ -205,17 +209,17 @@ impl App {
             .collect()
     }
 
-    fn reshade_view(&self, p: &Project, installed: bool) -> Option<ReshadeView> {
+    fn reshade_view(&self, project: &Project, installed: bool) -> Option<ReshadeView> {
         if !installed {
             return None;
         }
-        let dir = reshade_dir(p)?;
-        let state = crate::mods::reshade::state(&dir, &reshade_store(&p.repo));
+        let dir = reshade_dir(project)?;
+        let state = crate::mods::reshade::state(&dir, &reshade_store(&project.repo));
         let work = crate::mods::reshade::lock(&self.services.reshade).clone();
         let busy = work
             .busy
             .as_ref()
-            .filter(|(repo, _)| repo == &p.repo)
+            .filter(|(repo, _)| repo == &project.repo)
             .map(|(_, said)| localize(said));
         let package_list = work
             .packages
@@ -243,21 +247,23 @@ impl App {
             busy,
             error: work
                 .said
-                .filter(|(repo, _)| repo == &p.repo)
+                .filter(|(repo, _)| repo == &project.repo)
                 .map(|(_, error)| localize(&error)),
             package_list,
             state,
         })
     }
 
-    pub(crate) fn project_view(&self, p: &Project) -> ProjectView {
-        let on_disk = self.installed_on_disk(p);
-        let state = match self.state_of(&p.repo) {
+    pub(crate) fn project_view(&self, project: &Project) -> ProjectView {
+        let on_disk = self.installed_on_disk(project);
+        let state = match self.state_of(&project.repo) {
             Some(state) => state,
             // The picked project and installed ones are looked at closely (and
             // online); the rest only on disk, so opening the list stays quiet.
-            None if on_disk || self.settings.saved.selected.as_deref() == Some(p.repo.as_str()) => {
-                self.check_repo(&self.ctx, p);
+            None if on_disk
+                || self.settings.saved.selected.as_deref() == Some(project.repo.as_str()) =>
+            {
+                self.check_repo(&self.ctx, project);
                 RepoState {
                     checking: true,
                     ..Default::default()
@@ -267,14 +273,14 @@ impl App {
         };
         // While the first look runs, what is on disk already says installed or not.
         let installed = state.installed || (state.checking && on_disk);
-        let standalone = p.runs_standalone();
+        let standalone = project.runs_standalone();
         let runnable = !standalone
-            || p.archive_exe.is_some()
-            || rust_install(&p.repo).is_some_and(|i| i.executable.is_some());
-        let key = project_key(&p.repo);
+            || project.archive_exe.is_some()
+            || rust_install(&project.repo).is_some_and(|i| i.executable.is_some());
+        let key = project_key(&project.repo);
         let sessions = self.settings.saved.play_stats.sessions(&key);
         let build_identity = (installed && sessions.iter().any(|run| run.fps.is_some()))
-            .then(|| crate::projects::installed::build_identity(p))
+            .then(|| crate::projects::installed::build_identity(project))
             .flatten();
         let stats = self
             .settings
@@ -300,26 +306,32 @@ impl App {
                 crate::play::script_preset::HOOKS,
             ),
         };
-        let binary = p
+        let binary = project
             .archive_program()
-            .or_else(|| p.local_exe.as_deref().map(PathBuf::from))
+            .or_else(|| project.local_exe.as_deref().map(PathBuf::from))
             .map(|path| match crate::platform::binary_kind(&path) {
                 crate::platform::Binary::Windows => "windows",
                 crate::platform::Binary::Native => "native",
                 crate::platform::Binary::Script => "script",
                 crate::platform::Binary::Unknown => "unknown",
             });
-        let kind = if p.archive_exe.is_some() {
+        let kind = if project.archive_exe.is_some() {
             "zip"
-        } else if p.local_exe.is_some() {
+        } else if project.local_exe.is_some() {
             "local"
         } else {
             "git"
         };
-        let owner = (kind == "git" && !p.repo.contains("://"))
-            .then(|| p.repo.split('/').next().unwrap_or_default().to_owned());
-        let web = p.web_url();
-        let reported = self.reported(p);
+        let owner = (kind == "git" && !project.repo.contains("://")).then(|| {
+            project
+                .repo
+                .split('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        });
+        let web = project.web_url();
+        let reported = self.reported(project);
         // Commit pressure: the PC's commit limit against the author's peak commit (Windows
         // only; None when either is not known, so the window shows "unknown").
         let commit_short = self
@@ -332,65 +344,68 @@ impl App {
             .zip(reported.commit_gb)
             .map(|(limit, peak)| crate::integrations::system::commit_short(limit, peak));
         ProjectView {
-            name: p.name.clone(),
-            repo: p.repo.clone(),
+            name: project.name.clone(),
+            repo: project.repo.clone(),
             owner,
-            gpu: p.gpu.clone(),
-            fps: p.fps,
+            gpu: project.gpu.clone(),
+            fps: project.fps,
             personal_fps: stats.as_ref().and_then(|stats| stats.average_fps),
             playtime: stats.map(|stats| stats.playtime),
             sessions,
             build_job: self
                 .jobs
                 .builds
-                .get(&p.repo)
+                .get(&project.repo)
                 .map(|job| JobView::from(&*job.lock().unwrap())),
-            render: p.render,
-            verified: p.verified,
+            render: project.render,
+            verified: project.verified,
             favorite: self.settings.saved.favorites.contains(&key),
-            summary: p.summary.clone(),
-            highlights: p.highlights.clone(),
-            blockers: p.blockers.clone(),
-            branch: p.branch.clone(),
-            branch_chosen: self.chosen_branch(&p.repo).is_some(),
-            advice: self.advice_for(&p.repo, &effective),
+            summary: project.summary.clone(),
+            highlights: project.highlights.clone(),
+            blockers: project.blockers.clone(),
+            branch: project.branch.clone(),
+            branch_chosen: self.chosen_branch(&project.repo).is_some(),
+            advice: self.advice_for(&project.repo, &effective),
             reported,
             commit_short,
-            custom: p.custom,
+            custom: project.custom,
             kind,
             binary,
             web_url: (kind == "git" && (web.starts_with("https://") || web.starts_with("http://")))
                 .then_some(web),
-            listing: p.listing.clone(),
+            listing: project.listing.clone(),
             installed,
             checking: state.checking,
             built: state.built.clone(),
             build_identity,
-            update: self.update_for(p),
-            previous_build: crate::build::previous::previous_commit(&previous_dir(&p.repo)),
-            release: crate::build::release::read(&target_dir(&p.repo)),
+            update: self.update_for(project),
+            previous_build: crate::build::previous::previous_commit(&previous_dir(&project.repo)),
+            release: crate::build::release::read(&target_dir(&project.repo)),
             own_launcher: state.own_launcher.clone(),
             standalone,
             runnable,
-            single_player: installed && self.single_player_offered(&p.repo),
+            single_player: installed && self.single_player_offered(&project.repo),
             launch_profile: installed
-                .then(|| project_exe(p).ok())
+                .then(|| project_exe(project).ok())
                 .flatten()
                 .and_then(|exe| crate::play::profile::for_program(&exe))
                 .map(|profile| profile.id),
-            reshade: self.reshade_view(p, installed),
+            reshade: self.reshade_view(project, installed),
             vicemods: installed
                 .then(|| {
-                    self.vicemods_build_view(p, crate::mods::vicemods_status::cached().as_deref())
+                    self.vicemods_build_view(
+                        project,
+                        crate::mods::vicemods_status::cached().as_deref(),
+                    )
                 })
                 .flatten(),
-            activity: state.activity.as_ref().map(|a| ActivityView {
-                updated_ago: localize(&a.updated_ago()),
-                updated_when: localize(&a.ago()),
-                pending: localize_opt(a.pending_label()),
-                new_install: a.new_install,
-                last_run: a.last_run.and_then(local_time),
-                warm_up: a.warm_up_pending(),
+            activity: state.activity.as_ref().map(|activity| ActivityView {
+                updated_ago: localize(&activity.updated_ago()),
+                updated_when: localize(&activity.ago()),
+                pending: localize_opt(activity.pending_label()),
+                new_install: activity.new_install,
+                last_run: activity.last_run.and_then(local_time),
+                warm_up: activity.warm_up_pending(),
             }),
             launch: LaunchView {
                 args: launch.and_then(|l| l.args.clone()),
@@ -398,7 +413,7 @@ impl App {
                 script_options: launch.and_then(|l| l.script_options),
                 script_state,
                 selected_preset: launch.and_then(|l| l.selected_preset.clone()),
-                graphics: self.settings.saved.graphics_for(&p.repo),
+                graphics: self.settings.saved.graphics_for(&project.repo),
                 graphics_override: launch.is_some_and(|l| l.graphics.is_some()),
                 keep_game_settings: launch.is_some_and(|l| l.keep_game_settings),
                 prepare_shaders: launch.is_some_and(|l| l.prepare_shaders),
@@ -408,44 +423,50 @@ impl App {
         }
     }
 
-    /// The memory `p`'s summary and lists report. Reading the text is about half of
+    /// The memory `project`'s summary and lists report. Reading the text is about half of
     /// a snapshot's cost, and the text changes only with the project list.
-    fn reported(&self, p: &Project) -> reported::Reported {
+    fn reported(&self, project: &Project) -> reported::Reported {
         use std::hash::{Hash, Hasher};
         let texts = || {
-            std::iter::once(p.summary.as_str())
-                .chain(p.highlights.iter().chain(&p.blockers).map(String::as_str))
+            std::iter::once(project.summary.as_str()).chain(
+                project
+                    .highlights
+                    .iter()
+                    .chain(&project.blockers)
+                    .map(String::as_str),
+            )
         };
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         texts().for_each(|t| t.hash(&mut hasher));
         let key = hasher.finish();
         let mut cache = self.library.reported_cache.lock().unwrap();
-        if let Some((hash, found)) = cache.get(&p.repo) {
+        if let Some((hash, found)) = cache.get(&project.repo) {
             if *hash == key {
                 return *found;
             }
         }
         let found = reported::parse(texts());
-        cache.insert(p.repo.clone(), (key, found));
+        cache.insert(project.repo.clone(), (key, found));
         found
     }
 
-    /// Whether `p` is installed, from disk, looked up again every 2 seconds.
-    pub(crate) fn installed_on_disk(&self, p: &Project) -> bool {
+    /// Whether `project` is installed, from disk, looked up again every 2 seconds.
+    pub(crate) fn installed_on_disk(&self, project: &Project) -> bool {
         let mut cache = self.library.installed_cache.lock().unwrap();
-        if let Some((at, installed)) = cache.get(&p.repo) {
-            if at.elapsed().as_secs_f32() < 2.0 {
+        if let Some((at, installed)) = cache.get(&project.repo) {
+            if at.elapsed().as_secs_f32() < INSTALLED_CACHE_SECS {
                 return *installed;
             }
         }
-        let installed = p
+        let installed = project
             .archive_program()
             .is_some_and(|exe| crate::platform::is_program(&exe))
-            || p.local_exe
+            || project
+                .local_exe
                 .as_deref()
                 .is_some_and(|exe| Path::new(exe).is_file())
-            || (p.is_git() && project_installed(&p.repo));
-        cache.insert(p.repo.clone(), (Instant::now(), installed));
+            || (project.is_git() && project_installed(&project.repo));
+        cache.insert(project.repo.clone(), (Instant::now(), installed));
         installed
     }
 }

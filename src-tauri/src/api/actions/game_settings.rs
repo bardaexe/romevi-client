@@ -155,16 +155,16 @@ impl App {
     /// (`<package>\preferences`, which its launch.ps1 gives the game); else in the data folder
     /// it is given (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
     pub(crate) fn larp_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
-        let p = self.project(repo)?;
-        if p.is_channel() {
-            return channel_package(&p.repo)
+        let project = self.project(repo)?;
+        if project.is_channel() {
+            return channel_package(&project.repo)
                 .map(|package| crate::game_settings::larp::package_file(&package))
                 .ok_or_else(|| {
                     msg_str!("Install this build first: its game settings are in its folder.")
                         .to_owned()
                 });
         }
-        saves::active_data(&project_data(&p.repo))
+        saves::active_data(&project_data(&project.repo))
             .map(|data| data.join(crate::game_settings::larp::FILE))
             .map_err(|error| msg!("Could not find the game's settings: {error}"))
     }
@@ -203,11 +203,11 @@ impl App {
         &self,
         repo: &str,
     ) -> Option<crate::game_settings::package_features::Features> {
-        let p = self.project(repo).ok()?;
-        if !p.is_channel() {
+        let project = self.project(repo).ok()?;
+        if !project.is_channel() {
             return None;
         }
-        crate::game_settings::package_features::read(&channel_package(&p.repo)?)
+        crate::game_settings::package_features::read(&channel_package(&project.repo)?)
     }
 
     /// Whether the project's runtime applies a change of its settings file while it runs.
@@ -261,19 +261,19 @@ impl App {
     /// Before a channel build's Play: when its game settings file exists with every option still
     /// at `default` and the launcher has not set it up before, sets it up for this PC, as
     /// "Configure for my PC" does. The line for the job's log, when it did something.
-    pub(crate) fn auto_configure(&mut self, p: &Project) -> Option<String> {
-        if !p.is_channel() {
+    pub(crate) fn auto_configure(&mut self, project: &Project) -> Option<String> {
+        if !project.is_channel() {
             return None;
         }
-        let path = crate::game_settings::larp::package_file(&channel_package(&p.repo)?);
-        if pc_settings_marker(&p.repo).exists() {
+        let path = crate::game_settings::larp::package_file(&channel_package(&project.repo)?);
+        if pc_settings_marker(&project.repo).exists() {
             return None;
         }
         let text = std::fs::read_to_string(path).ok()?;
         if !crate::game_settings::pc::untouched(&text) {
             return None;
         }
-        Some(match self.apply_larp_recommendation(&p.repo) {
+        Some(match self.apply_larp_recommendation(&project.repo) {
             Ok(_) => "Set the game's settings up for this PC (Graphics, Game settings shows them)."
                 .to_owned(),
             Err(error) => format!("Could not set the game's settings up for this PC: {error}"),
@@ -344,9 +344,13 @@ impl App {
     /// A channel build's launch options, as its Game settings show them: none for another build
     /// or a package that lists none (one made before `features.json`).
     pub(crate) fn launch_options(&self, repo: &str) -> Result<LaunchOptionsView, String> {
-        let p = self.project(repo)?;
+        let project = self.project(repo)?;
         let running = self.larp_game_running(repo);
-        let Some(package) = p.is_channel().then(|| channel_package(&p.repo)).flatten() else {
+        let Some(package) = project
+            .is_channel()
+            .then(|| channel_package(&project.repo))
+            .flatten()
+        else {
             return Ok(LaunchOptionsView {
                 running,
                 prepare_shaders: false,
@@ -359,8 +363,10 @@ impl App {
             std::fs::read_to_string(crate::play::options::path(&package)).unwrap_or_default();
         let started = running
             .then(|| {
-                std::fs::read_to_string(crate::play::options::started_file(&project_state(&p.repo)))
-                    .ok()
+                std::fs::read_to_string(crate::play::options::started_file(&project_state(
+                    &project.repo,
+                )))
+                .ok()
             })
             .flatten();
         // DLSS Ray Reconstruction, an optional runtime: whether its files are there (the System
@@ -390,10 +396,10 @@ impl App {
         key: &str,
         value: &str,
     ) -> Result<LaunchOptionsView, String> {
-        let p = self.project(repo)?;
-        let package = p
+        let project = self.project(repo)?;
+        let package = project
             .is_channel()
-            .then(|| channel_package(&p.repo))
+            .then(|| channel_package(&project.repo))
             .flatten()
             .ok_or_else(|| {
                 msg_str!("Install this build first: its launch options are in its folder.")
@@ -425,10 +431,10 @@ impl App {
 
     /// A channel build's package and its controls file, or why it has none.
     pub(crate) fn bindings_file(&self, repo: &str) -> Result<(PathBuf, bool, bool), String> {
-        let p = self.project(repo)?;
-        let package = p
+        let project = self.project(repo)?;
+        let package = project
             .is_channel()
-            .then(|| channel_package(&p.repo))
+            .then(|| channel_package(&project.repo))
             .flatten()
             .ok_or_else(|| {
                 msg_str!("Install this build first: its controls are in its folder.").to_owned()

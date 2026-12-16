@@ -16,6 +16,11 @@ use crate::projects::installed::built_file;
 use serde::Deserialize;
 use serde_json::Value;
 
+/// The most characters of a report's title its issue's subject keeps.
+const SUBJECT_MAX_CHARS: usize = 120;
+/// How many of the project's last job log lines the diagnostic summary carries.
+const SUMMARY_LOG_LINES: usize = 200;
+
 /// Fixing a build: checks, runtimes, caches and storage.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -73,7 +78,7 @@ impl App {
             FixAction::SendReport { repo, note } => {
                 // Only what the player read in the window, after they pressed Send.
                 let report = self.problem_report(&repo)?;
-                let subject: String = report.title.chars().take(120).collect();
+                let subject: String = report.title.chars().take(SUBJECT_MAX_CHARS).collect();
                 let body = crate::fix::report::with_note(&note, &report.ticket);
                 let (number, url) = crate::online::account::send_report(&subject, &body)?;
                 serde_json::json!({ "number": number, "url": url })
@@ -81,7 +86,7 @@ impl App {
             FixAction::DiagnosticSummary { repo } => {
                 // Nothing is probed here: only what the launcher already knows, and the
                 // project's last job log (already scrubbed when it was written).
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 let system = self
                     .services
                     .system
@@ -89,60 +94,64 @@ impl App {
                     .unwrap()
                     .clone()
                     .unwrap_or_default();
-                let (_, switches) = self.settings.saved.launch_overrides(&p.repo);
+                let (_, switches) = self.settings.saved.launch_overrides(&project.repo);
                 let text =
                     crate::fix::report::diagnostic_summary(&crate::fix::report::SummaryFacts {
                         launcher_version: env!("CARGO_PKG_VERSION"),
-                        project: &p.name,
-                        slug: &slug(&p.repo),
-                        commit: std::fs::read_to_string(built_file(&p.repo))
+                        project: &project.name,
+                        slug: &slug(&project.repo),
+                        commit: std::fs::read_to_string(built_file(&project.repo))
                             .ok()
                             .map(|commit| commit.trim().to_string())
                             .filter(|commit| !commit.is_empty()),
                         switches: &switches,
                         gpus: system.gpus.clone(),
                         ram_gb: system.ram_gb,
-                        log_tail: crate::job::log::read_tail(&workspace(), &slug(&p.repo), 200),
+                        log_tail: crate::job::log::read_tail(
+                            &workspace(),
+                            &slug(&project.repo),
+                            SUMMARY_LOG_LINES,
+                        ),
                         private: self.private_text(),
                     });
                 serde_json::to_value(text).map_err(|error| error.to_string())?
             }
             FixAction::Fix { repo } => {
-                let p = self.project(&repo)?;
-                self.start(&ctx, p, Kind::Fix);
+                let project = self.project(&repo)?;
+                self.start(&ctx, project, Kind::Fix);
                 Value::Null
             }
             FixAction::ClearShaderCache { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.start(&ctx, p, Kind::ClearCache);
+                self.start(&ctx, project, Kind::ClearCache);
                 Value::Null
             }
             FixAction::SetShaderHeap { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.start(&ctx, p, Kind::ShaderHeap);
+                self.start(&ctx, project, Kind::ShaderHeap);
                 Value::Null
             }
             FixAction::StorageScan => {
-                let ws = workspace();
+                let workspace_dir = workspace();
                 let projects = self.all_projects();
                 let slugs: Vec<String> = projects.iter().map(|p| slug(&p.repo)).collect();
-                let mut view = crate::fix::storage::scan(&ws, &cache_root(), &slugs);
-                for (row, p) in view.projects.iter_mut().zip(&projects) {
-                    row.repo = p.repo.clone();
-                    row.label = p.name.clone();
+                let mut view = crate::fix::storage::scan(&workspace_dir, &cache_root(), &slugs);
+                for (row, project) in view.projects.iter_mut().zip(&projects) {
+                    row.repo = project.repo.clone();
+                    row.label = project.name.clone();
                 }
-                view.free_bytes = free_bytes(&ws);
+                view.free_bytes = free_bytes(&workspace_dir);
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             FixAction::ClearCache { repo } => {
-                let p = self.project(&repo)?;
-                self.clear_folder(&p, "cache")?;
+                let project = self.project(&repo)?;
+                self.clear_folder(&project, "cache")?;
                 Value::Null
             }
             FixAction::InstallTools => {
@@ -159,8 +168,8 @@ impl App {
                 *self.gamefiles.finding.lock().unwrap() = Some(None);
                 let (slot, notify) = (self.gamefiles.finding.clone(), ctx.clone());
                 std::thread::spawn(move || {
-                    let r = search_drives();
-                    *slot.lock().unwrap() = Some(Some(r));
+                    let found = search_drives();
+                    *slot.lock().unwrap() = Some(Some(found));
                     notify.request_repaint();
                 });
                 Value::Null
@@ -177,7 +186,7 @@ impl App {
 
     /// The problem report for `repo`'s last job, with names and folders removed.
     pub(crate) fn problem_report(&self, repo: &str) -> Result<crate::fix::report::Report, String> {
-        let p = self.project(repo)?;
+        let project = self.project(repo)?;
         let (stage, log) = self
             .project_job(repo)
             .map(|job| {
@@ -193,8 +202,8 @@ impl App {
             .clone()
             .unwrap_or_default();
         Ok(crate::fix::report::make(&crate::fix::report::Facts {
-            project: &p.name,
-            repo: &p.repo,
+            project: &project.name,
+            repo: &project.repo,
             stage: &stage,
             log: &log,
             gpus: system.gpus.iter().map(|g| g.name.clone()).collect(),

@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn the_last_played_wins_else_the_only_one() {
-        let c = |list: &[(&str, Option<u64>)]| {
+        let pick = |list: &[(&str, Option<u64>)]| {
             choose(
                 &list
                     .iter()
@@ -94,12 +94,12 @@ mod tests {
             )
         };
         assert_eq!(
-            c(&[("a/a", Some(5)), ("b/b", Some(9)), ("c/c", None)]).as_deref(),
+            pick(&[("a/a", Some(5)), ("b/b", Some(9)), ("c/c", None)]).as_deref(),
             Some("b/b")
         );
-        assert_eq!(c(&[("a/a", None)]).as_deref(), Some("a/a"));
-        assert_eq!(c(&[("a/a", None), ("b/b", None)]), None);
-        assert_eq!(c(&[]), None);
+        assert_eq!(pick(&[("a/a", None)]).as_deref(), Some("a/a"));
+        assert_eq!(pick(&[("a/a", None), ("b/b", None)]), None);
+        assert_eq!(pick(&[]), None);
     }
 
     #[test]

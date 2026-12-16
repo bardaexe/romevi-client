@@ -38,6 +38,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
+
+/// How many random bytes name an imported build ZIP (`archive://<hex>`).
+const ARCHIVE_ID_BYTES: usize = 16;
+/// How many folders deep the game's program is looked for under the folder the player chose.
+const GAME_SEARCH_DEPTH: u32 = 2;
 impl App {
     pub(crate) fn import_build_zip(&mut self, ctx: &Ctx, input: PathBuf) {
         if self.jobs.builds.running() > 0 {
@@ -67,7 +72,7 @@ impl App {
         std::thread::spawn(move || {
             let result = (|| -> Result<Project, String> {
                 use ring::rand::{SecureRandom, SystemRandom};
-                let mut id = [0; 16];
+                let mut id = [0; ARCHIVE_ID_BYTES];
                 SystemRandom::new()
                     .fill(&mut id)
                     .map_err(|_| msg_str!("Could not create a build ID."))?;
@@ -260,8 +265,8 @@ impl App {
         let (slot, ctx) = (self.library.projects.clone(), ctx.clone());
         let developer = self.settings.saved.developer();
         std::thread::spawn(move || {
-            let r = fetch_projects(developer);
-            *slot.lock().unwrap() = Some(r);
+            let fetched = fetch_projects(developer);
+            *slot.lock().unwrap() = Some(fetched);
             ctx.request_repaint();
         });
     }
@@ -285,7 +290,11 @@ impl App {
         // The exe in a folder under the one given: that folder is the game's.
         // Or the same folder on another drive, when the drive letter changed.
         if chosen && !dir.join(EXE_NAME).is_file() {
-            let below = if walk { find_game_in(&dir, 2) } else { None };
+            let below = if walk {
+                find_game_in(&dir, GAME_SEARCH_DEPTH)
+            } else {
+                None
+            };
             if let Some(found) = below.or_else(|| find_moved_game(&dir)) {
                 dir = found;
             }
@@ -302,10 +311,10 @@ impl App {
                 .unwrap_or(true);
         self.gamefiles.files = REQUIRED
             .iter()
-            .map(|f| {
+            .map(|file| {
                 (
-                    *f,
-                    chosen && !self.gamefiles.unplugged && dir.join(f).is_file(),
+                    *file,
+                    chosen && !self.gamefiles.unplugged && dir.join(file).is_file(),
                 )
             })
             .collect();
@@ -323,16 +332,16 @@ impl App {
             _ => &[],
         };
         // Only ROME VI's channels: no repos added by link, ZIPs or builds found on the PC.
-        let mut v: Vec<Project> = list.to_vec();
-        self.use_found_programs(&mut v);
-        v.extend(self.custom_build());
+        let mut projects: Vec<Project> = list.to_vec();
+        self.use_found_programs(&mut projects);
+        projects.extend(self.custom_build());
         // A branch the player chose replaces the feed's, for install, update and the version check.
-        for p in v.iter_mut().filter(|p| p.is_git()) {
-            if let Some(chosen) = self.chosen_branch(&p.repo) {
-                p.branch = Some(chosen.to_owned());
+        for project in projects.iter_mut().filter(|project| project.is_git()) {
+            if let Some(chosen) = self.chosen_branch(&project.repo) {
+                project.branch = Some(chosen.to_owned());
             }
         }
-        v
+        projects
     }
 
     /// Developer mode's own build, when one is chosen and its folder still holds a package. Keeps
@@ -360,11 +369,11 @@ impl App {
     /// launcher installed the project itself since. For the actions and the window's list alike.
     pub(crate) fn use_found_programs(&self, projects: &mut [Project]) {
         let mut data = std::collections::BTreeMap::new();
-        for p in projects.iter_mut().filter(|p| p.is_git()) {
-            let key = project_key(&p.repo);
+        for project in projects.iter_mut().filter(|project| project.is_git()) {
+            let key = project_key(&project.repo);
             if let Some(exe) = self.settings.saved.found_programs.get(&key) {
-                if !repo_dir(&p.repo).exists() {
-                    p.local_exe = Some(exe.clone());
+                if !repo_dir(&project.repo).exists() {
+                    project.local_exe = Some(exe.clone());
                     if let Some(dir) = Path::new(exe).parent() {
                         data.insert(key, dir.join("data"));
                     }
@@ -379,10 +388,10 @@ impl App {
             .saved
             .kept
             .iter()
-            .filter(|k| {
+            .filter(|kept| {
                 !list
                     .iter()
-                    .any(|p| project_key(&p.repo) == project_key(&k.repo))
+                    .any(|p| project_key(&p.repo) == project_key(&kept.repo))
             })
             .cloned()
             .collect()
@@ -399,19 +408,19 @@ impl App {
     }
 
     /// Looks again at `p`'s install and the newest version online.
-    pub(crate) fn check_repo(&self, ctx: &Ctx, p: &Project) {
+    pub(crate) fn check_repo(&self, ctx: &Ctx, project: &Project) {
         {
-            let mut m = self.library.repos.lock().unwrap();
-            let e = m.entry(p.repo.clone()).or_default();
-            if e.checking {
+            let mut entries = self.library.repos.lock().unwrap();
+            let entry = entries.entry(project.repo.clone()).or_default();
+            if entry.checking {
                 return;
             }
-            e.checking = true;
+            entry.checking = true;
         }
-        let (repos, ctx, p) = (self.library.repos.clone(), ctx.clone(), p.clone());
+        let (repos, ctx, project) = (self.library.repos.clone(), ctx.clone(), project.clone());
         std::thread::spawn(move || {
-            let st = repo_state(&p);
-            repos.lock().unwrap().insert(p.repo.clone(), st);
+            let state = repo_state(&project);
+            repos.lock().unwrap().insert(project.repo.clone(), state);
             ctx.request_repaint();
         });
     }
@@ -425,52 +434,55 @@ impl App {
         &self,
         repo: &str,
     ) -> Option<crate::projects::update_notes::Key> {
-        let p = self.all_projects().into_iter().find(|p| p.repo == repo)?;
+        let project = self
+            .all_projects()
+            .into_iter()
+            .find(|project| project.repo == repo)?;
         // A release install's versions are tags, not commits to compare; so are a found build's.
-        if p.local_exe.is_some()
+        if project.local_exe.is_some()
             || crate::build::release::read(&target_dir(repo))
                 .is_some_and(|r| r.kind != crate::build::release::Kind::Repo)
         {
             return None;
         }
-        let head = self.update_for(&p)?;
+        let head = self.update_for(&project)?;
         let base = std::fs::read_to_string(built_file(repo))
             .ok()?
             .trim()
             .to_owned();
-        Some((p.repo, p.branch, base, head))
+        Some((project.repo, project.branch, base, head))
     }
 
     /// A newer version online than the one installed, and not put off.
-    pub(crate) fn update_for(&self, p: &Project) -> Option<String> {
-        if let Some(exe) = self.found_program_of(p) {
-            return self.found_update_for(p, exe);
+    pub(crate) fn update_for(&self, project: &Project) -> Option<String> {
+        if let Some(exe) = self.found_program_of(project) {
+            return self.found_update_for(project, exe);
         }
-        if !p.is_git() {
+        if !project.is_git() {
             return None;
         }
         // Not while this project is being installed or updated.
         if self
             .jobs
             .builds
-            .get(&p.repo)
+            .get(&project.repo)
             .is_some_and(|job| job.lock().unwrap().state.running)
         {
             return None;
         }
         {
-            let j = self.jobs.job.lock().unwrap();
-            if j.state.running && j.state.repo.as_deref() == Some(p.repo.as_str()) {
+            let locked = self.jobs.job.lock().unwrap();
+            if locked.state.running && locked.state.repo.as_deref() == Some(project.repo.as_str()) {
                 return None;
             }
         }
-        let remote = self.state_of(&p.repo)?.remote?;
+        let remote = self.state_of(&project.repo)?.remote?;
         // What is installed now, from disk: a check that started before the
         // last update finished must not bring the old version back.
-        if !project_installed(&p.repo) {
+        if !project_installed(&project.repo) {
             return None;
         }
-        let built = std::fs::read_to_string(built_file(&p.repo))
+        let built = std::fs::read_to_string(built_file(&project.repo))
             .ok()
             .map(|s| s.trim().to_string());
         let newer = built.as_deref() != Some(remote.as_str());
@@ -479,41 +491,41 @@ impl App {
             .saved
             .later
             .iter()
-            .any(|(r, c)| r == &p.repo && c == &remote);
+            .any(|(r, c)| r == &project.repo && c == &remote);
         (newer && !later).then_some(remote)
     }
 
     /// The program of `p` when it plays from a build found on this PC (found_programs).
-    pub(crate) fn found_program_of<'a>(&self, p: &'a Project) -> Option<&'a str> {
-        let exe = p.local_exe.as_deref()?;
+    pub(crate) fn found_program_of<'a>(&self, project: &'a Project) -> Option<&'a str> {
+        let exe = project.local_exe.as_deref()?;
         (self
             .settings
             .saved
             .found_programs
-            .get(&project_key(&p.repo))
+            .get(&project_key(&project.repo))
             .map(String::as_str)
             == Some(exe))
         .then_some(exe)
     }
 
     /// A newer release than the found build's version (found_update.rs), and not put off.
-    pub(crate) fn found_update_for(&self, p: &Project, exe: &str) -> Option<String> {
+    pub(crate) fn found_update_for(&self, project: &Project, exe: &str) -> Option<String> {
         if self.jobs.job.lock().unwrap().state.running
-            && self.jobs.job.lock().unwrap().state.repo.as_deref() == Some(p.repo.as_str())
+            && self.jobs.job.lock().unwrap().state.repo.as_deref() == Some(project.repo.as_str())
         {
             return None;
         }
         if !Path::new(exe).is_file() {
             return None;
         }
-        let state = self.state_of(&p.repo)?;
+        let state = self.state_of(&project.repo)?;
         let (built, remote) = (state.built?, state.remote?);
         let later = self
             .settings
             .saved
             .later
             .iter()
-            .any(|(r, c)| r == &p.repo && c == &remote);
+            .any(|(r, c)| r == &project.repo && c == &remote);
         (crate::projects::found_update::is_newer(&remote, &built) && !later).then_some(remote)
     }
 

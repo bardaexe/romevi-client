@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+/// A home folder no longer than this (`/`, `C:`) is not put back as `$HOME` in the script.
+const HOME_MIN_LEN: usize = 2;
+
 /// The live log of a run, written by the output threads.
 pub(crate) type LiveLog = Arc<Mutex<std::fs::File>>;
 
@@ -79,11 +82,11 @@ pub(crate) struct Recorded {
     through_runner: bool,
 }
 
-pub(crate) fn record(c: &Command, through_runner: bool) -> Recorded {
+pub(crate) fn record(command: &Command, through_runner: bool) -> Recorded {
     let text = |s: &OsStr| s.to_string_lossy().into_owned();
     let mut env: Vec<(String, Option<String>)> = Vec::new();
     let mut left_out = Vec::new();
-    for (name, value) in c.get_envs() {
+    for (name, value) in command.get_envs() {
         let name = text(name);
         if secret(&name) {
             left_out.push(name);
@@ -101,9 +104,9 @@ pub(crate) fn record(c: &Command, through_runner: bool) -> Recorded {
     }
     env.sort();
     Recorded {
-        program: text(c.get_program()),
-        args: c.get_args().map(text).collect(),
-        cwd: c.get_current_dir().map(|d| d.display().to_string()),
+        program: text(command.get_program()),
+        args: command.get_args().map(text).collect(),
+        cwd: command.get_current_dir().map(|d| d.display().to_string()),
         env,
         left_out,
         through_runner,
@@ -114,7 +117,7 @@ pub(crate) fn record(c: &Command, through_runner: bool) -> Recorded {
 pub(crate) fn begin(
     workspace: &Path,
     slug: &str,
-    c: &Command,
+    command: &Command,
     through_runner: bool,
     private: &[String],
 ) -> Result<Files, String> {
@@ -132,8 +135,8 @@ pub(crate) fn begin(
     };
     let script = dir.join(format!("{base}.{extension}"));
     let record_path = dir.join(format!("{base}.json"));
-    let recorded = record(c, through_runner);
-    let home = home.filter(|h| h.len() > 2);
+    let recorded = record(command, through_runner);
+    let home = home.filter(|home| home.len() > HOME_MIN_LEN);
     let text = if cfg!(windows) {
         powershell(&recorded, &log, home.as_deref())
     } else {
@@ -179,41 +182,41 @@ fn posix_word(text: &str, home: Option<&str>) -> String {
     }
 }
 
-fn posix(r: &Recorded, log: &Path, home: Option<&str>) -> String {
-    let mut s = String::from("#!/bin/bash\n");
-    s.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
-    s.push_str(
+fn posix(recorded: &Recorded, log: &Path, home: Option<&str>) -> String {
+    let mut script = String::from("#!/bin/bash\n");
+    script.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
+    script.push_str(
         "# Made on this PC for this PC. Read it before you share it: it holds your folders.\n",
     );
-    if r.through_runner {
-        s.push_str(
+    if recorded.through_runner {
+        script.push_str(
             "# The Windows program runs through the Mac runner (CrossOver or Wine) as below.\n",
         );
     }
-    for name in &r.left_out {
-        s.push_str(&format!("# {name} was left out (it may hold a secret).\n"));
+    for name in &recorded.left_out {
+        script.push_str(&format!("# {name} was left out (it may hold a secret).\n"));
     }
-    s.push_str("set -o pipefail\n");
-    for (name, value) in &r.env {
+    script.push_str("set -o pipefail\n");
+    for (name, value) in &recorded.env {
         match value {
-            Some(v) => s.push_str(&format!("export {name}={}\n", posix_word(v, home))),
-            None => s.push_str(&format!("unset {name}\n")),
+            Some(value) => script.push_str(&format!("export {name}={}\n", posix_word(value, home))),
+            None => script.push_str(&format!("unset {name}\n")),
         }
     }
-    if let Some(cwd) = &r.cwd {
-        s.push_str(&format!("cd {} || exit 1\n", posix_word(cwd, home)));
+    if let Some(cwd) = &recorded.cwd {
+        script.push_str(&format!("cd {} || exit 1\n", posix_word(cwd, home)));
     }
     let log = posix_word(
         &log.with_extension("terminal.log").display().to_string(),
         home,
     );
-    let mut line = posix_word(&r.program, home);
-    for arg in &r.args {
+    let mut line = posix_word(&recorded.program, home);
+    for arg in &recorded.args {
         line.push(' ');
         line.push_str(&posix_word(arg, home));
     }
-    s.push_str(&format!("{line} 2>&1 | tee {log}\n"));
-    s
+    script.push_str(&format!("{line} 2>&1 | tee {log}\n"));
+    script
 }
 
 /// `'text'` for PowerShell: `'` becomes `''`.
@@ -223,11 +226,11 @@ fn ps_quote(text: &str) -> String {
 
 /// A PowerShell expression, with a leading home folder as `$env:USERPROFILE`.
 fn ps_word(text: &str, home: Option<&str>) -> String {
-    match home.and_then(|h| {
+    match home.and_then(|home_dir| {
         let lower = text.to_ascii_lowercase();
         lower
-            .starts_with(&h.to_ascii_lowercase())
-            .then(|| &text[h.len()..])
+            .starts_with(&home_dir.to_ascii_lowercase())
+            .then(|| &text[home_dir.len()..])
     }) {
         Some("") => "$env:USERPROFILE".into(),
         Some(rest) if rest.starts_with(['\\', '/']) => {
@@ -237,27 +240,29 @@ fn ps_word(text: &str, home: Option<&str>) -> String {
     }
 }
 
-fn powershell(r: &Recorded, log: &Path, home: Option<&str>) -> String {
-    let mut s = String::new();
-    s.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
-    s.push_str(
+fn powershell(recorded: &Recorded, log: &Path, home: Option<&str>) -> String {
+    let mut script = String::new();
+    script.push_str("# ROME VI developer run: the command Play used for this build, to run again in a terminal.\n");
+    script.push_str(
         "# Made on this PC for this PC. Read it before you share it: it holds your folders.\n",
     );
-    s.push_str("# Run it with: powershell -ExecutionPolicy Bypass -File <this file>\n");
-    for name in &r.left_out {
-        s.push_str(&format!("# {name} was left out (it may hold a secret).\n"));
+    script.push_str("# Run it with: powershell -ExecutionPolicy Bypass -File <this file>\n");
+    for name in &recorded.left_out {
+        script.push_str(&format!("# {name} was left out (it may hold a secret).\n"));
     }
-    for (name, value) in &r.env {
+    for (name, value) in &recorded.env {
         match value {
-            Some(v) => s.push_str(&format!("${{env:{name}}} = {}\n", ps_word(v, home))),
-            None => s.push_str(&format!(
+            Some(value) => {
+                script.push_str(&format!("${{env:{name}}} = {}\n", ps_word(value, home)))
+            }
+            None => script.push_str(&format!(
                 "Remove-Item -LiteralPath {} -ErrorAction SilentlyContinue\n",
                 ps_quote(&format!("Env:{name}"))
             )),
         }
     }
-    if let Some(cwd) = &r.cwd {
-        s.push_str(&format!(
+    if let Some(cwd) = &recorded.cwd {
+        script.push_str(&format!(
             "Set-Location -LiteralPath {}\n",
             ps_word(cwd, home)
         ));
@@ -266,14 +271,14 @@ fn powershell(r: &Recorded, log: &Path, home: Option<&str>) -> String {
         &log.with_extension("terminal.log").display().to_string(),
         home,
     );
-    let mut line = format!("& {}", ps_word(&r.program, home));
-    for arg in &r.args {
+    let mut line = format!("& {}", ps_word(&recorded.program, home));
+    for arg in &recorded.args {
         line.push(' ');
         line.push_str(&ps_word(arg, home));
     }
-    s.push_str(&format!("{line} 2>&1 | Tee-Object -FilePath {log}\n"));
-    s.push_str("exit $LASTEXITCODE\n");
-    s
+    script.push_str(&format!("{line} 2>&1 | Tee-Object -FilePath {log}\n"));
+    script.push_str("exit $LASTEXITCODE\n");
+    script
 }
 
 #[cfg(test)]
@@ -306,20 +311,24 @@ mod tests {
 
     #[test]
     fn powershell_scripts_quote_and_use_the_profile() {
-        let mut r = sample();
-        r.program = r"C:\Users\me\VIL\victory.exe".into();
-        r.env = vec![("VICTORY_GAME_DIR".into(), Some(r"C:\Users\me\Game".into()))];
-        let text = powershell(&r, Path::new(r"C:\Users\me\x.log"), Some(r"C:\Users\me"));
+        let mut recorded = sample();
+        recorded.program = r"C:\Users\me\VIL\victory.exe".into();
+        recorded.env = vec![("VICTORY_GAME_DIR".into(), Some(r"C:\Users\me\Game".into()))];
+        let text = powershell(
+            &recorded,
+            Path::new(r"C:\Users\me\x.log"),
+            Some(r"C:\Users\me"),
+        );
         assert!(text.contains(r"${env:VICTORY_GAME_DIR} = ($env:USERPROFILE + '\Game')"));
         assert!(text.contains(r"& ($env:USERPROFILE + '\VIL\victory.exe') 'run' 'it''s'"));
     }
 
     #[test]
     fn secrets_are_never_recorded() {
-        let mut c = Command::new("x");
-        c.env("GITHUB_TOKEN", "abc").env("VICTORY_X", "1");
-        let r = record(&c, false);
-        assert!(r.left_out.contains(&"GITHUB_TOKEN".to_string()));
-        assert!(!r.env.iter().any(|(n, _)| n == "GITHUB_TOKEN"));
+        let mut command = Command::new("x");
+        command.env("GITHUB_TOKEN", "abc").env("VICTORY_X", "1");
+        let recorded = record(&command, false);
+        assert!(recorded.left_out.contains(&"GITHUB_TOKEN".to_string()));
+        assert!(!recorded.env.iter().any(|(n, _)| n == "GITHUB_TOKEN"));
     }
 }

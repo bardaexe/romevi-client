@@ -12,6 +12,13 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// The CLI's exit code when the command did what it was asked.
+const EXIT_OK: i32 = 0;
+/// The CLI's exit code when it refused the command.
+const EXIT_REFUSED: i32 = 1;
+/// The CLI's exit code for a command line it did not understand.
+const EXIT_USAGE: i32 = 2;
+
 /// A folder of its own for one run, emptied first.
 fn home(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("romevi-cli-test-{}-{name}", std::process::id()));
@@ -60,14 +67,14 @@ const REFUSAL: &[&str] = &["error", "kind", "ok"];
 #[test]
 fn help_lists_the_commands() {
     let (code, json) = run("help", &["cli", "help", "--json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, EXIT_OK);
     assert_eq!(keys(&json), ["help", "ok"]);
 }
 
 #[test]
 fn version_answers_the_version() {
     let (code, json) = run("version", &["cli", "version", "--json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, EXIT_OK);
     assert_eq!(keys(&json), ["ok", "version"]);
     assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
 }
@@ -75,7 +82,7 @@ fn version_answers_the_version() {
 #[test]
 fn settings_answers_the_developer_options() {
     let (code, json) = run("settings", &["cli", "settings", "--json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, EXIT_OK);
     assert_eq!(
         keys(&json),
         [
@@ -93,7 +100,7 @@ fn settings_answers_the_developer_options() {
 #[test]
 fn logs_says_when_there_is_no_log_yet() {
     let (code, json) = run("logs", &["cli", "logs", "x/y", "--json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, EXIT_OK);
     assert_eq!(keys(&json), ["lines", "ok", "repo"]);
     assert!(json["lines"].is_null());
 }
@@ -101,7 +108,7 @@ fn logs_says_when_there_is_no_log_yet() {
 #[test]
 fn deps_answers_what_builds_need_on_this_pc() {
     let (code, json) = run("deps", &["cli", "deps", "--json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, EXIT_OK);
     assert_eq!(
         keys(&json),
         [
@@ -127,7 +134,7 @@ fn the_changing_commands_are_refused_without_developer_mode() {
         ("set", &["cli", "set", "verbose_builds", "true", "--json"]),
     ] {
         let (code, json) = run(name, args);
-        assert_eq!(code, 1, "{name}");
+        assert_eq!(code, EXIT_REFUSED, "{name}");
         assert_eq!(keys(&json), REFUSAL, "{name}");
         assert_eq!(json["kind"], "refused", "{name}");
     }
@@ -144,7 +151,7 @@ fn the_harness_commands_are_refused_while_the_harness_is_off() {
         ),
     ] {
         let (code, json) = run(name, args);
-        assert_eq!(code, 1, "{name}");
+        assert_eq!(code, EXIT_REFUSED, "{name}");
         assert_eq!(keys(&json), REFUSAL, "{name}");
     }
 }
@@ -157,7 +164,7 @@ fn a_command_line_not_understood_is_a_usage_error() {
         ("tail", &["cli", "logs", "x/y", "--tail", "--json"]),
     ] {
         let (code, json) = run(name, args);
-        assert_eq!(code, 2, "{name}");
+        assert_eq!(code, EXIT_USAGE, "{name}");
         assert_eq!(keys(&json), REFUSAL, "{name}");
         assert_eq!(json["kind"], "usage", "{name}");
     }

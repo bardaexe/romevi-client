@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 
 use super::account;
 
+/// HTTP status: the sign-in is not (or no longer) valid.
+const UNAUTHORIZED: u16 = 401;
+/// HTTP status: no such thing on the portal.
+const NOT_FOUND: u16 = 404;
+/// HTTP status: the portal asks this network to slow down.
+const TOO_MANY_REQUESTS: u16 = 429;
+/// The longest username the portal gives, in characters.
+const USERNAME_MAX_CHARS: usize = 32;
+
 /// One person: a friend, a request either way.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
@@ -91,17 +100,19 @@ fn token() -> Result<String, String> {
 /// sign-in here too.
 fn failed(error: ureq::Error) -> String {
     match error {
-        ureq::Error::Status(401, _) => {
+        ureq::Error::Status(UNAUTHORIZED, _) => {
             account::forget();
             msg_str!("Your sign-in has ended. Sign in again to see your friends.").into()
         }
-        ureq::Error::Status(404, _) => {
+        ureq::Error::Status(NOT_FOUND, _) => {
             msg_str!("That player or request is gone, or the portal has no friends list yet.")
                 .into()
         }
-        ureq::Error::Status(429, _) => msg_str!("Too many requests. Try again in a moment.").into(),
+        ureq::Error::Status(TOO_MANY_REQUESTS, _) => {
+            msg_str!("Too many requests. Try again in a moment.").into()
+        }
         ureq::Error::Status(_, response) => sentence(&account::portal_error(response)),
-        ureq::Error::Transport(e) => msg!("Could not reach the ROME VI portal: {e}"),
+        ureq::Error::Transport(error) => msg!("Could not reach the ROME VI portal: {e}", e = error),
     }
 }
 
@@ -138,11 +149,11 @@ pub fn list() -> Result<Option<Friends>, String> {
             .into_json::<Friends>()
             .map(|f| Some(f.absolute(&crate::core::brand::portal_url())))
             .map_err(|_| msg_str!("Your friends could not be loaded.").into()),
-        Err(ureq::Error::Status(401, _)) => {
+        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             account::forget();
             Ok(None)
         }
-        Err(e) => Err(failed(e)),
+        Err(error) => Err(failed(error)),
     }
 }
 
@@ -153,7 +164,7 @@ pub fn request(username: &str) -> Result<String, String> {
         status: String,
     }
     let username = username.trim().trim_start_matches('@');
-    if username.is_empty() || username.chars().count() > 32 {
+    if username.is_empty() || username.chars().count() > USERNAME_MAX_CHARS {
         return Err(msg_str!("Type their username, as on their profile.").into());
     }
     let token = token()?;
@@ -166,11 +177,11 @@ pub fn request(username: &str) -> Result<String, String> {
             .into_json::<State>()
             .map(|s| s.status)
             .map_err(|_| msg_str!("That did not work. Try again.").into()),
-        Err(ureq::Error::Status(404, _)) => Err(msg_str!(
+        Err(ureq::Error::Status(NOT_FOUND, _)) => Err(msg_str!(
             "The portal has no friends list for the launcher yet. Try again later."
         )
         .into()),
-        Err(e) => Err(failed(e)),
+        Err(error) => Err(failed(error)),
     }
 }
 

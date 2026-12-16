@@ -51,6 +51,16 @@ pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 const PAGE_FOR: Duration = Duration::from_secs(5 * 60);
 /// How long "no page" (not listed, or the portal unreachable) is kept.
 const NO_PAGE_FOR: Duration = Duration::from_secs(60);
+/// Bytes of a world id: 32 hex digits, like a UUID.
+const WORLD_BYTES: usize = 16;
+/// The byte of a UUID that holds its variant bits.
+const VARIANT_BYTE: usize = 8;
+/// Clears a UUID's top variant bit, so a local world can never be a listed server's UUID.
+const NOT_RFC_VARIANT: u8 = 0x7f;
+/// A sign-in key in hex is this many characters.
+const SIGN_IN_KEY_HEX_LEN: usize = 64;
+/// The most server pages kept at once.
+const PAGES_KEPT: usize = 8;
 
 /// A server on this PC that the game can join, as Servers shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -87,10 +97,10 @@ pub(crate) fn world_of_key(public_key: &str) -> String {
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     digest.update(b"romevi-local-world-1\n");
     digest.update(key.as_bytes());
-    let mut bytes: [u8; 16] = digest.finish().as_ref()[..16]
+    let mut bytes: [u8; WORLD_BYTES] = digest.finish().as_ref()[..WORLD_BYTES]
         .try_into()
         .expect("SHA-256 is 32 bytes");
-    bytes[8] &= 0x7f;
+    bytes[VARIANT_BYTE] &= NOT_RFC_VARIANT;
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -102,7 +112,7 @@ pub(crate) fn local_id(world: &str) -> String {
 /// A sign-in key as servers write it: 64 hex digits, lowercased.
 fn sign_in_key(text: &str) -> Option<String> {
     let key = text.trim().to_ascii_lowercase();
-    (key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
+    (key.len() == SIGN_IN_KEY_HEX_LEN && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
 }
 
 /// What a server's answer makes of it: only one that takes ROME VI accounts can be joined. It
@@ -205,7 +215,7 @@ impl Pages {
             return (pages[id].page.clone(), false);
         }
         // Only the server on this PC is kept: a handful at most.
-        if pages.len() >= 8 && !pages.contains_key(id) {
+        if pages.len() >= PAGES_KEPT && !pages.contains_key(id) {
             pages.clear();
         }
         let cached = pages.entry(id.to_owned()).or_insert(Cached {
@@ -371,11 +381,9 @@ mod tests {
         // A listener that never answers: given up on after the short timeout.
         let silent = fake(None);
         assert_eq!(probe(silent), None);
-        assert!(
-            start.elapsed() < Duration::from_secs(4),
-            "{:?}",
-            start.elapsed()
-        );
+        /// Both probes give up within this.
+        const QUICK: Duration = Duration::from_secs(4);
+        assert!(start.elapsed() < QUICK, "{:?}", start.elapsed());
     }
 
     #[test]
@@ -556,7 +564,9 @@ mod tests {
         // Nothing kept for this id in the launcher's own pages: Join goes by the portal id.
         let start = Instant::now();
         let found = find(&[port]).expect("found");
-        assert!(start.elapsed() < Duration::from_secs(2));
+        /// Join finds the server within this, without the portal.
+        const QUICK: Duration = Duration::from_secs(2);
+        assert!(start.elapsed() < QUICK);
         assert_eq!(found.id, ID);
         assert_eq!(found.world, crate::online::servers::world_of(ID));
         assert_eq!(found.address, format!("127.0.0.1:{port}"));

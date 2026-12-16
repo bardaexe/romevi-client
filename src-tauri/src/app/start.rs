@@ -47,68 +47,86 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
+
+/// How many of the last job's log lines a new job of the same project keeps.
+const KEPT_LOG_LINES: usize = 800;
 impl App {
-    pub(crate) fn start(&mut self, ctx: &Ctx, p: Project, kind: Kind) {
-        let Some(job) = self.claim_job(&p, &kind) else {
+    pub(crate) fn start(&mut self, ctx: &Ctx, project: Project, kind: Kind) {
+        let Some(job) = self.claim_job(&project, &kind) else {
             return;
         };
-        let found_exe = self.found_program_of(&p).map(PathBuf::from);
-        let updating = kind == Kind::Install && (project_installed(&p.repo) || found_exe.is_some());
+        let found_exe = self.found_program_of(&project).map(PathBuf::from);
+        let updating =
+            kind == Kind::Install && (project_installed(&project.repo) || found_exe.is_some());
         let skip_save_io =
             (updating || kind == Kind::Rollback) && !self.settings.saved.save_protection;
-        self.reset_job(&job, &p, &kind, skip_save_io);
+        self.reset_job(&job, &project, &kind, skip_save_io);
         // A channel build whose game settings nobody has chosen yet: set up for this PC first.
         if matches!(kind, Kind::Play(_)) {
-            if let Some(line) = self.auto_configure(&p) {
+            if let Some(line) = self.auto_configure(&project) {
                 job.lock().unwrap().state.log.push(line);
             }
         }
-        let mut launch = self.launch_for(&p, &kind, found_exe);
-        let c = self.job_context(ctx, &p);
-        std::thread::spawn(move || run_job(&job, &p, &kind, updating, &mut launch, c));
+        let mut launch = self.launch_for(&project, &kind, found_exe);
+        let context = self.job_context(ctx, &project);
+        std::thread::spawn(move || run_job(&job, &project, &kind, updating, &mut launch, context));
     }
 
     /// The job a start uses: the project's own for an install, the shared one for the rest;
     /// None while another job holds it.
-    fn claim_job(&mut self, p: &Project, kind: &Kind) -> Option<Arc<Mutex<Job>>> {
+    fn claim_job(&mut self, project: &Project, kind: &Kind) -> Option<Arc<Mutex<Job>>> {
         if self.jobs.job.lock().unwrap().state.running {
             return None;
         }
         self.jobs.next_generation += 1;
         let job = if *kind == Kind::Install {
-            self.jobs.builds.start(&p.repo, self.jobs.next_generation)?
+            self.jobs
+                .builds
+                .start(&project.repo, self.jobs.next_generation)?
         } else {
             if self.jobs.builds.running() > 0 {
                 return None;
             }
-            self.jobs.builds.0.remove(&ProjectBuilds::key(&p.repo));
+            self.jobs
+                .builds
+                .0
+                .remove(&ProjectBuilds::key(&project.repo));
             self.jobs.job.clone()
         };
         Some(job)
     }
 
     /// The job as it starts: running, with the last run's output kept beside it.
-    fn reset_job(&self, job: &Arc<Mutex<Job>>, p: &Project, kind: &Kind, skip_save_io: bool) {
-        let mut j = job.lock().unwrap();
-        let last: Vec<String> =
-            if j.state.log.is_empty() || j.state.repo.as_deref() != Some(p.repo.as_str()) {
-                if skip_save_io {
-                    Vec::new()
-                } else {
-                    // After a restart, the last run's output is read from where the crash saved it.
-                    std::fs::read_to_string(project_state(&p.repo).join("last-run.txt"))
-                        .map(|text| text.lines().map(str::to_owned).collect())
-                        .unwrap_or_default()
-                }
+    fn reset_job(&self, job: &Arc<Mutex<Job>>, project: &Project, kind: &Kind, skip_save_io: bool) {
+        let mut locked = job.lock().unwrap();
+        let last: Vec<String> = if locked.state.log.is_empty()
+            || locked.state.repo.as_deref() != Some(project.repo.as_str())
+        {
+            if skip_save_io {
+                Vec::new()
             } else {
-                j.state.log.iter().rev().take(800).rev().cloned().collect()
-            };
-        *j = Job {
+                // After a restart, the last run's output is read from where the crash saved it.
+                std::fs::read_to_string(project_state(&project.repo).join("last-run.txt"))
+                    .map(|text| text.lines().map(str::to_owned).collect())
+                    .unwrap_or_default()
+            }
+        } else {
+            locked
+                .state
+                .log
+                .iter()
+                .rev()
+                .take(KEPT_LOG_LINES)
+                .rev()
+                .cloned()
+                .collect()
+        };
+        *locked = Job {
             state: crate::job::JobState {
                 running: true,
                 generation: self.jobs.next_generation,
                 stage: msg_str!("Starting").into(),
-                repo: Some(p.repo.clone()),
+                repo: Some(project.repo.clone()),
                 last_log: last,
                 ..Default::default()
             },
@@ -126,14 +144,14 @@ impl App {
     }
 
     /// What the job is told about the launch, from the settings and this PC.
-    fn launch_for(&mut self, p: &Project, kind: &Kind, found_exe: Option<PathBuf>) -> Launch {
+    fn launch_for(&mut self, project: &Project, kind: &Kind, found_exe: Option<PathBuf>) -> Launch {
         let settings = self
             .settings
             .saved
             .project_launch
-            .get(&project_key(&p.repo));
-        let (args, extra) = self.settings.saved.launch_overrides(&p.repo);
-        let graphics = self.settings.saved.graphics_for(&p.repo);
+            .get(&project_key(&project.repo));
+        let (args, extra) = self.settings.saved.launch_overrides(&project.repo);
+        let graphics = self.settings.saved.graphics_for(&project.repo);
         let gpu_vendor = self.gpu_vendor();
         Launch {
             save_protection: self.settings.saved.save_protection,
@@ -148,12 +166,12 @@ impl App {
             foxhound_preset: settings.is_some_and(|settings| {
                 settings.confirmed_repo_script.as_deref() == Some("play-foxhound")
             }),
-            script_switches: self.settings.saved.script_switches(&p.repo),
+            script_switches: self.settings.saved.script_switches(&project.repo),
             keep_game_settings: self
                 .settings
                 .saved
                 .project_launch
-                .get(&project_key(&p.repo))
+                .get(&project_key(&project.repo))
                 .is_some_and(|launch| launch.keep_game_settings),
             prepare_shaders: settings.is_some_and(|settings| settings.prepare_shaders),
             prepare_pipelines: settings.is_some_and(|settings| settings.prepare_pipelines),
@@ -164,7 +182,7 @@ impl App {
             quit_hotkey: self.settings.saved.quit_hotkey,
             pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
             vicemods_preset: matches!(kind, Kind::Play(_))
-                .then(|| self.vicemods_play_preset(p))
+                .then(|| self.vicemods_play_preset(project))
                 .flatten(),
             args,
             program_args: settings
@@ -204,12 +222,12 @@ impl App {
     }
 
     /// What the job's thread needs from the launcher after the kind's work.
-    fn job_context(&self, ctx: &Ctx, p: &Project) -> JobContext {
+    fn job_context(&self, ctx: &Ctx, project: &Project) -> JobContext {
         let settings = self
             .settings
             .saved
             .project_launch
-            .get(&project_key(&p.repo));
+            .get(&project_key(&project.repo));
         let (ctx, repos) = (ctx.clone(), self.library.repos.clone());
         let installed_cache = self.library.installed_cache.clone();
         let system = self.services.system.lock().unwrap().clone();
@@ -220,7 +238,8 @@ impl App {
         // What the saved log must not hold: the folders the player chose, and a local program's.
         let mut chosen = self.settings.saved.chosen_dirs();
         chosen.extend(
-            p.local_exe
+            project
+                .local_exe
                 .as_deref()
                 .and_then(|exe| Path::new(exe).parent())
                 .map(|dir| dir.to_string_lossy().into_owned()),
@@ -256,110 +275,116 @@ struct JobContext {
 /// what is installed now.
 fn run_job(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     kind: &Kind,
     updating: bool,
     launch: &mut Launch,
-    c: JobContext,
+    context: JobContext,
 ) {
     // An update, a rollback or a removal replaces the build's folder, where Vice Mods VI's
     // larp loader keeps its saves: they go to the save backups first.
     if (*kind == Kind::Install && updating) || matches!(kind, Kind::Uninstall | Kind::Rollback) {
-        keep_modded_saves(job, p);
+        keep_modded_saves(job, project);
     }
-    let r = run_kind(job, p, kind, updating, launch, &c);
+    let result = run_kind(job, project, kind, updating, launch, &context);
     // The kinds that start the game (record_play_spawn): Discord is told it ended.
     if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
         crate::integrations::discord::stopped_playing();
     }
-    finish_stage(job, p, kind, updating, r);
-    write_job_log(job, p, kind, launch, c.chosen.clone());
-    refresh_installs(p, kind, &c);
+    finish_stage(job, project, kind, updating, result);
+    write_job_log(job, project, kind, launch, context.chosen.clone());
+    refresh_installs(project, kind, &context);
     job.lock().unwrap().state.running = false;
-    c.ctx.request_repaint();
+    context.ctx.request_repaint();
 }
 
 /// One function per kind of job.
 fn run_kind(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     kind: &Kind,
     updating: bool,
     launch: &mut Launch,
-    c: &JobContext,
+    context: &JobContext,
 ) -> Result<(), String> {
-    let ctx = &c.ctx;
+    let ctx = &context.ctx;
     match kind {
-        Kind::Install => install(job, ctx, p, updating, launch)
-            .inspect(|()| follow_reshade(job, p))
-            .inspect(|()| restore_launcher_profile(p)),
-        Kind::Play(choice) => play_and_record(job, p, launch, choice, c),
-        Kind::Uninstall => uninstall(job, ctx, p),
-        Kind::Warm => warm(job, ctx, p, launch),
-        Kind::PrepareShaders => prepare_channel_shaders(job, ctx, p, launch).and_then(|r| r),
-        Kind::Runtimes(name) => runtimes_job(job, ctx, p, name.as_deref()),
-        Kind::Fix => fix_known_problems(job, ctx, p, launch),
-        Kind::ClearCache => clear_shader_cache_job(job, ctx, p, launch),
-        Kind::Rollback => rollback(job, ctx, p, launch.save_protection)
-            .inspect(|()| follow_reshade(job, p))
-            .inspect(|()| restore_launcher_profile(p)),
+        Kind::Install => install(job, ctx, project, updating, launch)
+            .inspect(|()| follow_reshade(job, project))
+            .inspect(|()| restore_launcher_profile(project)),
+        Kind::Play(choice) => play_and_record(job, project, launch, choice, context),
+        Kind::Uninstall => uninstall(job, ctx, project),
+        Kind::Warm => warm(job, ctx, project, launch),
+        Kind::PrepareShaders => prepare_channel_shaders(job, ctx, project, launch).and_then(|r| r),
+        Kind::Runtimes(name) => runtimes_job(job, ctx, project, name.as_deref()),
+        Kind::Fix => fix_known_problems(job, ctx, project, launch),
+        Kind::ClearCache => clear_shader_cache_job(job, ctx, project, launch),
+        Kind::Rollback => rollback(job, ctx, project, launch.save_protection)
+            .inspect(|()| follow_reshade(job, project))
+            .inspect(|()| restore_launcher_profile(project)),
         // No finish_session: a developer run is not a played session.
-        Kind::DevRun => play(job, ctx, p, launch, &saves::LaunchSave::Continue),
-        Kind::Harness(scenario) => harness_run(job, ctx, p, launch, scenario),
-        Kind::OwnLauncher => open_own_launcher(job, ctx, p),
-        Kind::ShaderHeap => shader_heap_job(job, ctx, p, launch),
+        Kind::DevRun => play(job, ctx, project, launch, &saves::LaunchSave::Continue),
+        Kind::Harness(scenario) => harness_run(job, ctx, project, launch, scenario),
+        Kind::OwnLauncher => open_own_launcher(job, ctx, project),
+        Kind::ShaderHeap => shader_heap_job(job, ctx, project, launch),
     }
 }
 
 /// Play, then the session's record, kept and shared as the player chose.
 fn play_and_record(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     launch: &mut Launch,
     choice: &saves::LaunchSave,
-    c: &JobContext,
+    context: &JobContext,
 ) -> Result<(), String> {
-    let r = play(job, &c.ctx, p, launch, choice);
-    if let Some(record) = finish_session(job, p, launch, c.system.as_ref(), c.preset.as_deref()) {
-        keep_and_share(job, p, record, c.sharing.0, &c.sharing.1);
+    let result = play(job, &context.ctx, project, launch, choice);
+    if let Some(record) = finish_session(
+        job,
+        project,
+        launch,
+        context.system.as_ref(),
+        context.preset.as_deref(),
+    ) {
+        keep_and_share(job, project, record, context.sharing.0, &context.sharing.1);
     }
-    r
+    result
 }
 
 /// The stage the job ends on, and its error in the log.
 fn finish_stage(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     kind: &Kind,
     updating: bool,
-    r: Result<(), String>,
+    result: Result<(), String>,
 ) {
-    let mut j = job.lock().unwrap();
-    j.process.pid = None;
-    j.process.stoppable = false;
-    match r {
-        _ if j.process.stopped => j.state.stage = msg_str!("Stopped").into(),
+    let mut locked = job.lock().unwrap();
+    locked.process.pid = None;
+    locked.process.stoppable = false;
+    match result {
+        _ if locked.process.stopped => locked.state.stage = msg_str!("Stopped").into(),
         Ok(()) => {
-            if *kind == Kind::Uninstall && p.archive_exe.is_some() {
-                j.set_removed_archive(Some(p.repo.clone()));
+            if *kind == Kind::Uninstall && project.archive_exe.is_some() {
+                locked.set_removed_archive(Some(project.repo.clone()));
             }
-            j.state.stage = done_stage(kind, updating, p);
+            locked.state.stage = done_stage(kind, updating, project);
         }
-        Err(e) => {
-            j.state.failed = true;
-            j.state.stage = failed_stage(kind, updating);
-            j.state.log.push(format!("ERROR: {e}"));
+        Err(error) => {
+            locked.state.failed = true;
+            locked.state.stage = failed_stage(kind, updating);
+            locked.state.log.push(format!("ERROR: {error}"));
         }
     }
 }
 
 /// The stage a job that worked ends on.
-fn done_stage(kind: &Kind, updating: bool, p: &Project) -> String {
+fn done_stage(kind: &Kind, updating: bool, project: &Project) -> String {
     match kind {
         Kind::Install if updating => msg_str!("Updated: ready to play").into(),
         Kind::Install => msg_str!("Installed: ready to play").into(),
         Kind::Play(_) => {
-            if p.runs_standalone() {
+            if project.runs_standalone() {
                 msg_str!("Program closed").into()
             } else {
                 msg_str!("Game closed").into()
@@ -405,7 +430,7 @@ fn failed_stage(kind: &Kind, updating: bool) -> String {
 /// The job's output on disk, scrubbed, for `log <repo>` after the window closes.
 fn write_job_log(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     kind: &Kind,
     launch: &Launch,
     mut chosen: Vec<String>,
@@ -417,12 +442,12 @@ fn write_job_log(
     let private = crate::fix::report::private_text(&workspace(), chosen);
     // The verdict's file goes in the log too.
     if matches!(kind, Kind::Harness(_)) {
-        write_harness_verdict(job, p, &private);
+        write_harness_verdict(job, project, &private);
     }
     let output = job.lock().unwrap().state.log.clone();
     crate::job::log::write(
         &workspace(),
-        &slug(&p.repo),
+        &slug(&project.repo),
         &final_stage,
         &output,
         &private,
@@ -432,20 +457,28 @@ fn write_job_log(
 }
 
 /// What is installed, looked at again after a job that changes it.
-fn refresh_installs(p: &Project, kind: &Kind, c: &JobContext) {
+fn refresh_installs(project: &Project, kind: &Kind, context: &JobContext) {
     if matches!(
         kind,
         Kind::Install | Kind::Uninstall | Kind::Rollback | Kind::OwnLauncher
     ) {
-        let st = repo_state(p);
-        c.repos.lock().unwrap().insert(p.repo.clone(), st);
+        let state = repo_state(project);
+        context
+            .repos
+            .lock()
+            .unwrap()
+            .insert(project.repo.clone(), state);
         // The window's short-lived answer from disk is stale now: an uninstall can finish
         // within the two seconds it is kept.
-        c.installed_cache.lock().unwrap().remove(&p.repo);
-    } else if matches!(kind, Kind::Play(_)) && p.local_exe.is_none() {
-        if let Some(state) = c.repos.lock().unwrap().get_mut(&p.repo) {
+        context
+            .installed_cache
+            .lock()
+            .unwrap()
+            .remove(&project.repo);
+    } else if matches!(kind, Kind::Play(_)) && project.local_exe.is_none() {
+        if let Some(state) = context.repos.lock().unwrap().get_mut(&project.repo) {
             state.activity =
-                crate::projects::build_activity::BuildActivity::read(&target_dir(&p.repo));
+                crate::projects::build_activity::BuildActivity::read(&target_dir(&project.repo));
         }
     }
 }

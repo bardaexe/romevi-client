@@ -12,6 +12,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Mutex;
+
+/// How often the harness's watch looks whether the run should stop.
+const HARNESS_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// What a developer run and a test harness run keep with the job.
 #[derive(Default)]
 pub(crate) struct DevJob {
@@ -26,33 +29,40 @@ pub(crate) struct DevJob {
 }
 
 /// A developer run: the exact command (after the runner's wrap) as a script, and a live log.
-pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, c: &Command) {
+pub(crate) fn begin_dev_run(job: &Arc<Mutex<Job>>, command: &Command) {
     let dev_run = {
-        let j = job.lock().unwrap();
-        j.dev
+        let locked = job.lock().unwrap();
+        locked
+            .dev
             .dev_run
-            .then(|| (j.state.repo.clone(), j.process.through_runner))
+            .then(|| (locked.state.repo.clone(), locked.process.through_runner))
     };
     let Some((Some(repo), through_runner)) = dev_run else {
         return;
     };
     let private = crate::fix::report::private_text(&workspace(), Vec::new());
-    let files = crate::dev::run::begin(&workspace(), &slug(&repo), c, through_runner, &private);
-    let mut j = job.lock().unwrap();
+    let files = crate::dev::run::begin(
+        &workspace(),
+        &slug(&repo),
+        command,
+        through_runner,
+        &private,
+    );
+    let mut locked = job.lock().unwrap();
     match files {
         Ok(files) => {
-            j.state.log.push(format!(
+            locked.state.log.push(format!(
                 "Developer run: the output goes to {} as it comes; the command is saved as {} (and {}).",
                 files.log.display(),
                 files.script.display(),
                 files.record.display()
             ));
-            if let Some(harness) = harness_of(&j) {
+            if let Some(harness) = harness_of(&locked) {
                 harness.files(&files.log, &files.script);
             }
-            j.dev.dev_live = Some(files.live);
+            locked.dev.dev_live = Some(files.live);
         }
-        Err(error) => j.state.log.push(format!(
+        Err(error) => locked.state.log.push(format!(
             "Developer run: its files could not be written: {error}"
         )),
     }
@@ -88,7 +98,7 @@ pub(crate) fn watch_harness(
                     crate::platform::stop_program(pid);
                     break;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(250));
+                std::thread::sleep(HARNESS_POLL);
             }
         })
     };

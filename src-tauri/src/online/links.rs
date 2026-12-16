@@ -14,6 +14,9 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+/// The longest link the launcher opens, in bytes.
+const LINK_MAX_LEN: usize = 128;
+
 /// Told to the window when a link arrives: it then asks for it with [`take_link`].
 pub const EVENT: &str = "launcher://link";
 
@@ -24,7 +27,7 @@ static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// with nothing after the id but an optional `/`.
 pub fn server_of(link: &str) -> Option<String> {
     let link = link.trim();
-    if link.len() > 128 {
+    if link.len() > LINK_MAX_LEN {
         return None;
     }
     let (scheme, rest) = link.split_once("://")?;

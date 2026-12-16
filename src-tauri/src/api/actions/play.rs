@@ -98,9 +98,9 @@ impl App {
                 let (Some(address), Some(port)) = (server.address.as_deref(), server.port) else {
                     return Err(msg_str!("This server is not running right now.").into());
                 };
-                let p = self.join_build(repo.as_deref())?;
+                let project = self.join_build(repo.as_deref())?;
                 self.start_join(
-                    p,
+                    project,
                     crate::play::server::OnlineServer {
                         address: format!("{address}:{port}"),
                         id: server.id.clone(),
@@ -119,45 +119,48 @@ impl App {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                if !self.single_player_offered(&p.repo) {
+                if !self.single_player_offered(&project.repo) {
                     return Err(msg_str!(
                         "This build cannot start single player: update it to a newer version."
                     )
                     .into());
                 }
                 self.jobs.single_player = true;
-                self.settings.saved.selected = Some(p.repo.clone());
-                self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
+                self.settings.saved.selected = Some(project.repo.clone());
+                self.start(&ctx, project, Kind::Play(saves::LaunchSave::Continue));
                 // A start refused (another job began meanwhile) leaves nothing behind.
                 self.jobs.single_player = false;
                 json!({ "next": "started" })
             }
             PlayAction::Play { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 // A Vice Mods VI preset while signed out: the sign-in step, not a failed start.
-                if self.vicemods_needs_sign_in(&p) {
+                if self.vicemods_needs_sign_in(&project) {
                     return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
                 }
                 let launch = self
                     .settings
                     .saved
                     .project_launch
-                    .get(&project_key(&p.repo));
-                match PlayPresetPicker::for_project(&p, &self.settings.saved.launch_presets, launch)
-                {
+                    .get(&project_key(&project.repo));
+                match PlayPresetPicker::for_project(
+                    &project,
+                    &self.settings.saved.launch_presets,
+                    launch,
+                ) {
                     Some(picker) => json!({ "next": "presets", "choice": picker.describe() }),
-                    None => self.continue_play(&p),
+                    None => self.continue_play(&project),
                 }
             }
             PlayAction::ConfirmPreset { repo, index } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
@@ -165,11 +168,14 @@ impl App {
                     .settings
                     .saved
                     .project_launch
-                    .get(&project_key(&p.repo));
-                let preset =
-                    PlayPresetPicker::for_project(&p, &self.settings.saved.launch_presets, launch)
-                        .and_then(|picker| index.and_then(|i| picker.options.into_iter().nth(i)));
-                let key = project_key(&p.repo);
+                    .get(&project_key(&project.repo));
+                let preset = PlayPresetPicker::for_project(
+                    &project,
+                    &self.settings.saved.launch_presets,
+                    launch,
+                )
+                .and_then(|picker| index.and_then(|i| picker.options.into_iter().nth(i)));
+                let key = project_key(&project.repo);
                 let launch = self
                     .settings
                     .saved
@@ -186,10 +192,10 @@ impl App {
                     .map_err(|error| msg!("Could not apply the launch preset: {error}"))?;
                 }
                 launch.preset_choice_confirmed = true;
-                self.continue_play(&p)
+                self.continue_play(&project)
             }
             PlayAction::StartWithSave { repo, choice } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
@@ -207,20 +213,20 @@ impl App {
                     SaveChoice::Fresh => saves::LaunchSave::Fresh,
                     SaveChoice::Copy { path } => saves::LaunchSave::Copy(PathBuf::from(path)),
                 };
-                self.start(&ctx, p, Kind::Play(choice));
+                self.start(&ctx, project, Kind::Play(choice));
                 Value::Null
             }
             PlayAction::Warm { repo } => {
-                let p = self.project(&repo)?;
-                self.start(&ctx, p, Kind::Warm);
+                let project = self.project(&repo)?;
+                self.start(&ctx, project, Kind::Warm);
                 Value::Null
             }
             PlayAction::OpenOwnLauncher { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                self.start(&ctx, p, Kind::OwnLauncher);
+                self.start(&ctx, project, Kind::OwnLauncher);
                 Value::Null
             }
             PlayAction::SetProjectShaders {
@@ -235,9 +241,9 @@ impl App {
                 Value::Null
             }
             PlayAction::PrepareShaders { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self
-                    .package_features(&p.repo)
+                    .package_features(&project.repo)
                     .is_none_or(|f| !f.prepare_shaders)
                 {
                     return Err(msg_str!(
@@ -251,7 +257,7 @@ impl App {
                     )
                     .to_owned());
                 }
-                self.start(&ctx, p, Kind::PrepareShaders);
+                self.start(&ctx, project, Kind::PrepareShaders);
                 Value::Null
             }
         };
@@ -269,34 +275,38 @@ impl App {
     }
 
     /// After the preset question: a standalone program starts; a game build asks for a save first.
-    pub(crate) fn continue_play(&mut self, p: &Project) -> Value {
+    pub(crate) fn continue_play(&mut self, project: &Project) -> Value {
         let program_args = self
             .settings
             .saved
             .project_launch
-            .get(&project_key(&p.repo))
+            .get(&project_key(&project.repo))
             .and_then(|launch| launch.args.as_deref())
             .map(split_args)
             .unwrap_or_default();
-        if !asks_for_save(p, &program_args) {
+        if !asks_for_save(project, &program_args) {
             let ctx = self.ctx.clone();
-            self.start(&ctx, p.clone(), Kind::Play(saves::LaunchSave::Continue));
+            self.start(
+                &ctx,
+                project.clone(),
+                Kind::Play(saves::LaunchSave::Continue),
+            );
             json!({ "next": "started" })
         } else {
             json!({ "next": "saves" })
         }
     }
 
-    /// Starts `p` into `server`: Join's last step, for a listed server and one on this PC.
+    /// Starts `project` into `server`: Join's last step, for a listed server and one on this PC.
     pub(crate) fn start_join(
         &mut self,
-        p: Project,
+        project: Project,
         server: crate::play::server::OnlineServer,
     ) -> Value {
         self.jobs.join = Some(server);
-        self.settings.saved.selected = Some(p.repo.clone());
+        self.settings.saved.selected = Some(project.repo.clone());
         let ctx = self.ctx.clone();
-        self.start(&ctx, p, Kind::Play(saves::LaunchSave::Continue));
+        self.start(&ctx, project, Kind::Play(saves::LaunchSave::Continue));
         // A start refused (another job began meanwhile) leaves nothing behind.
         self.jobs.join = None;
         json!({ "next": "started" })
@@ -315,19 +325,19 @@ impl App {
         let server = crate::online::local::find(ports).ok_or(msg_str!(
             "No ROME VI server is running on this PC right now. Start it, then press Join again."
         ))?;
-        let p = self.join_build(repo)?;
-        Ok(self.start_join(p, local_online(server)))
+        let project = self.join_build(repo)?;
+        Ok(self.start_join(project, local_online(server)))
     }
 
     /// The channel build Join starts: the one asked for, else the one the player is on (see
     /// [`join_channel`]).
     pub(crate) fn join_build(&self, repo: Option<&str>) -> Result<Project, String> {
         if let Some(repo) = repo {
-            let p = self.project(repo)?;
-            if !p.is_channel() || !project_installed(&p.repo) {
+            let project = self.project(repo)?;
+            if !project.is_channel() || !project_installed(&project.repo) {
                 return Err(msg_str!("Install that build first, on the Builds page.").into());
             }
-            return Ok(p);
+            return Ok(project);
         }
         let developer = self.settings.saved.developer();
         // Developer mode's own build is one of them, once chosen.

@@ -8,6 +8,19 @@
 
 use serde::{Deserialize, Serialize};
 
+/// HTTP status: no such thing on the portal.
+const NOT_FOUND: u16 = 404;
+/// HTTP status: the portal asks this network to slow down.
+const TOO_MANY_REQUESTS: u16 = 429;
+/// A UUID as text, in characters.
+const UUID_LEN: usize = 36;
+/// Where a UUID's text has its dashes.
+const UUID_DASHES: [usize; 4] = [8, 13, 18, 23];
+/// The most a server's page may be, in bytes.
+const PAGE_MAX_BYTES: u64 = 1 << 20;
+/// The most the server list may be, in bytes.
+const LIST_MAX_BYTES: u64 = 4 << 20;
+
 /// The server list. Its user agent is the launcher's (`ROMEVI/<version>`).
 pub(crate) const SERVERS_HTTP: crate::net::http::Http = crate::net::http::Http::total(15)
     .connect(8)
@@ -154,10 +167,13 @@ pub(crate) fn absolute(base: &str, url: Option<String>) -> Option<String> {
 /// request is made, so a link can't put text into the portal's address.
 pub fn server_id(text: &str) -> Option<String> {
     let id = text.trim().to_ascii_lowercase();
-    let shape = id.len() == 36
-        && id.bytes().enumerate().all(|(i, b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            _ => b.is_ascii_hexdigit(),
+    let shape = id.len() == UUID_LEN
+        && id.bytes().enumerate().all(|(i, byte)| {
+            if UUID_DASHES.contains(&i) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
         });
     shape.then_some(id)
 }
@@ -181,7 +197,7 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
             use std::io::Read;
             response
                 .into_reader()
-                .take(1 << 20)
+                .take(PAGE_MAX_BYTES)
                 .read_to_end(&mut body)
                 .map_err(|_| msg_str!("The server's page could not be read.").to_owned())?;
             let mut server: Joinable = serde_json::from_slice(&body)
@@ -198,11 +214,11 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
             server.banner_url = absolute(&base, server.banner_url.take());
             Ok(server)
         }
-        Err(ureq::Error::Status(404, _)) => Err(msg_str!(
+        Err(ureq::Error::Status(NOT_FOUND, _)) => Err(msg_str!(
             "This server is not on the server list: it may be private or gone."
         )
         .to_owned()),
-        Err(ureq::Error::Status(429, _)) => {
+        Err(ureq::Error::Status(TOO_MANY_REQUESTS, _)) => {
             Err(msg_str!("Too many requests. Try again in a moment.").to_owned())
         }
         Err(ureq::Error::Status(..)) => {
@@ -230,7 +246,7 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
             use std::io::Read;
             response
                 .into_reader()
-                .take(4 << 20)
+                .take(LIST_MAX_BYTES)
                 .read_to_end(&mut body)
                 .map_err(|_| msg_str!("The server list could not be read.").to_owned())?;
             let mut page: Page = serde_json::from_slice(&body)
@@ -242,7 +258,7 @@ pub fn fetch(query: &str, offset: usize) -> Result<Page, String> {
             }
             Ok(page)
         }
-        Err(ureq::Error::Status(429, _)) => {
+        Err(ureq::Error::Status(TOO_MANY_REQUESTS, _)) => {
             Err(msg_str!("Too many requests. Try again in a moment.").to_owned())
         }
         Err(ureq::Error::Status(..)) => {
@@ -311,10 +327,10 @@ mod tests {
         assert_eq!(page.servers[0].port, 46060);
         // The fields the list shows since the portal's own page does.
         let page: Page = serde_json::from_str(r#"{"total":1,"servers":[{"id":"a","name":"Vice","description":"","tags":[],"owner":"o","owner_id":"0193b3f2-7c1a-7d2e-9f00-1234567890ab","region":"DE","address":"1.2.3.4","port":46060,"players":3,"max_players":8,"game_mode":"free-roam","version":"10","upvotes":2,"online_since":"2026-12-11T00:00:00Z","icon_url":"/api/v1/public/servers/a/pictures/icon/t"}]}"#).unwrap();
-        let s = &page.servers[0];
-        assert_eq!((s.region.as_str(), s.upvotes), ("DE", 2));
+        let server = &page.servers[0];
+        assert_eq!((server.region.as_str(), server.upvotes), ("DE", 2));
         assert_eq!(
-            s.icon_url.as_deref(),
+            server.icon_url.as_deref(),
             Some("/api/v1/public/servers/a/pictures/icon/t")
         );
     }

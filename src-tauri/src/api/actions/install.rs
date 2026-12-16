@@ -71,26 +71,26 @@ impl App {
     ) -> Result<Outcome, String> {
         let value = match action {
             InstallAction::Install { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self
                     .jobs
                     .bulk
                     .as_ref()
-                    .is_some_and(|bulk| bulk.holds(&p.repo))
+                    .is_some_and(|bulk| bulk.holds(&project.repo))
                 {
                     // Already waiting (or at work): pressing again changes nothing.
                     return Ok(Outcome::Value(Value::Null));
                 }
-                if self.should_queue(&p) {
-                    install_allowed(&self.settings.saved, &p)?;
-                    let kind = if self.installed_on_disk(&p) {
+                if self.should_queue(&project) {
+                    install_allowed(&self.settings.saved, &project)?;
+                    let kind = if self.installed_on_disk(&project) {
                         crate::app::bulk::BulkKind::Update
                     } else {
                         crate::app::bulk::BulkKind::Install
                     };
-                    self.enqueue_build(p.repo, kind);
+                    self.enqueue_build(project.repo, kind);
                 } else {
-                    self.start_install(p)?;
+                    self.start_install(project)?;
                 }
                 Value::Null
             }
@@ -125,17 +125,17 @@ impl App {
                 Value::Null
             }
             InstallAction::Rollback { repo } => {
-                let p = self.project(&repo)?;
+                let project = self.project(&repo)?;
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                if crate::build::previous::previous_commit(&previous_dir(&p.repo)).is_none() {
+                if crate::build::previous::previous_commit(&previous_dir(&project.repo)).is_none() {
                     return Err(msg_str!(
                         "There is no previous build to restore for this project."
                     )
                     .into());
                 }
-                self.start(&ctx, p, Kind::Rollback);
+                self.start(&ctx, project, Kind::Rollback);
                 Value::Null
             }
             InstallAction::InstallVersion { repo, version } => {
@@ -147,13 +147,13 @@ impl App {
                 if self.forget_found_program(&repo) {
                     return Ok(Outcome::Value(Value::Null));
                 }
-                let p = self.project(&repo)?;
-                self.start(&ctx, p, Kind::Uninstall);
+                let project = self.project(&repo)?;
+                self.start(&ctx, project, Kind::Uninstall);
                 Value::Null
             }
             InstallAction::ClearPrevious { repo } => {
-                let p = self.project(&repo)?;
-                self.clear_folder(&p, "previous")?;
+                let project = self.project(&repo)?;
+                self.clear_folder(&project, "previous")?;
                 Value::Null
             }
             InstallAction::SetProjectBranch { repo, value } => {
@@ -176,12 +176,12 @@ impl App {
         Ok(Outcome::Value(value))
     }
 
-    /// Whether Install or Update of `p` waits in the queue instead of starting now (#334):
+    /// Whether Install or Update of `project` waits in the queue instead of starting now (#334):
     /// while a queue runs, or while another project compiles. A project that downloads a
     /// ready-made program compiles nothing, so it starts beside the builds when nothing
     /// else (a game, a warm-up) runs.
-    pub(crate) fn should_queue(&self, p: &Project) -> bool {
-        if !self.jobs.job.lock().unwrap().state.running && !may_compile(p) {
+    pub(crate) fn should_queue(&self, project: &Project) -> bool {
+        if !self.jobs.job.lock().unwrap().state.running && !may_compile(project) {
             return false;
         }
         if self
@@ -192,7 +192,7 @@ impl App {
         {
             return true;
         }
-        let key = ProjectBuilds::key(&p.repo);
+        let key = ProjectBuilds::key(&project.repo);
         self.jobs.builds.0.iter().any(|(other, job)| {
             other != &key && {
                 let job = job.lock().unwrap();
@@ -207,28 +207,28 @@ impl App {
         })
     }
 
-    pub(crate) fn start_install(&mut self, p: Project) -> Result<(), String> {
-        install_allowed(&self.settings.saved, &p)?;
+    pub(crate) fn start_install(&mut self, project: Project) -> Result<(), String> {
+        install_allowed(&self.settings.saved, &project)?;
         if self.jobs.job.lock().unwrap().state.running
             || self
                 .jobs
                 .builds
-                .get(&p.repo)
+                .get(&project.repo)
                 .is_some_and(|job| job.lock().unwrap().state.running)
         {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
         let ctx = self.ctx.clone();
-        self.start(&ctx, p, Kind::Install);
+        self.start(&ctx, project, Kind::Install);
         Ok(())
     }
 }
 
-/// What stops an install or update of `p` whenever it would start: a taken-down project,
+/// What stops an install or update of `project` whenever it would start: a taken-down project,
 /// or add-ons whose patches the update would drop.
-pub(crate) fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> {
+pub(crate) fn install_allowed(saved: &Saved, project: &Project) -> Result<(), String> {
     // A taken-down project is not installed or updated again; its installed copy still plays.
-    if p.listing.nuked.is_some() {
+    if project.listing.nuked.is_some() {
         return Err(msg!(
             "This project was taken down, so it cannot be installed or updated. An installed copy can still be played."
         ));
@@ -237,7 +237,7 @@ pub(crate) fn install_allowed(saved: &Saved, p: &Project) -> Result<(), String> 
     // while its switches stayed on. Turn the add-ons off first.
     let on = saved
         .project_launch
-        .get(&project_key(&p.repo))
+        .get(&project_key(&project.repo))
         .map(|launch| launch.addons.keys().cloned().collect::<Vec<_>>())
         .unwrap_or_default();
     if !on.is_empty() {

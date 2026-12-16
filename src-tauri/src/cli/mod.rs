@@ -51,7 +51,7 @@ pub(crate) fn run_if_asked() {
         return;
     };
     crate::platform::attach_console();
-    let json = args.iter().any(|a| a == "--json") || matches!(&parsed, Ok(p) if p.json);
+    let json = args.iter().any(|a| a == "--json") || matches!(&parsed, Ok(command) if command.json);
     let code = match parsed {
         Ok(parsed) => run(parsed),
         Err(ParseError::Usage(text)) => fail(USAGE, &text, json),
@@ -78,7 +78,7 @@ pub(crate) fn fail(code: i32, text: &str, json: bool) -> i32 {
 /// Scrubs every string in a JSON value of the player's name and folders.
 pub(crate) fn scrub_value(value: &mut Value, private: &[String]) {
     match value {
-        Value::String(s) => *s = crate::fix::report::scrub(s, private),
+        Value::String(text) => *text = crate::fix::report::scrub(text, private),
         Value::Array(items) => items.iter_mut().for_each(|v| scrub_value(v, private)),
         Value::Object(map) => map.values_mut().for_each(|v| scrub_value(v, private)),
         _ => {}
@@ -159,15 +159,15 @@ pub(crate) fn run(parsed: Parsed) -> i32 {
             OK
         }
         Cmd::Settings => {
-            let s = settings_json();
-            let developer = on(&s, "developer_mode") || on(&s, "agent_access");
+            let settings = settings_json();
+            let developer = on(&settings, "developer_mode") || on(&settings, "agent_access");
             let data = json!({
                 "ok": true,
                 "developer_mode": developer,
-                "agent_access": on(&s, "agent_access"),
-                "keep_log_history": on(&s, "keep_log_history"),
-                "verbose_builds": on(&s, "verbose_builds"),
-                "diagnostics_builds": on(&s, "diagnostics_builds"),
+                "agent_access": on(&settings, "agent_access"),
+                "keep_log_history": on(&settings, "keep_log_history"),
+                "verbose_builds": on(&settings, "verbose_builds"),
+                "diagnostics_builds": on(&settings, "diagnostics_builds"),
             });
             let lines = data
                 .as_object()

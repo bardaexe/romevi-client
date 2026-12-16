@@ -41,6 +41,40 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+/// HTTP status: the feed needs a sign-in.
+const UNAUTHORIZED: u16 = 401;
+/// HTTP status: the feed is not for this sign-in.
+const FORBIDDEN: u16 = 403;
+/// HTTP status: no such feed (nothing released there yet).
+const NOT_FOUND: u16 = 404;
+/// An Ed25519 public key, in bytes.
+const KEY_LEN: usize = 32;
+/// An Ed25519 signature, in bytes.
+const SIGNATURE_LEN: usize = 64;
+/// The longest base64 signature an envelope may carry, in characters.
+const SIGNATURE_TEXT_MAX: usize = 100;
+/// A key or SHA-256 in hex is this many characters.
+const HEX_LEN: usize = 64;
+/// Hex digits per byte.
+const HEX_DIGITS_PER_BYTE: usize = 2;
+/// Base64 turns each group of this many bytes into [`GROUP_CHARS`] characters.
+const GROUP_BYTES: usize = 3;
+/// Characters a group of bytes becomes in base64.
+const GROUP_CHARS: usize = 4;
+/// Bits one base64 character holds.
+const CHAR_BITS: u32 = 6;
+/// Base64 pads a group with at most this many `=`.
+const MAX_PADDING: usize = 2;
+/// The standard base64 alphabet.
+const BASE64_ALPHABET: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/// `MAJOR.MINOR.PATCH`: the numbers of a version's core.
+const VERSION_CORE_PARTS: usize = 3;
+/// The longest version, in bytes.
+const VERSION_MAX_LEN: usize = 64;
+/// The most digits of one number in a version.
+const VERSION_NUMBER_MAX_DIGITS: usize = 9;
+
 /// The update feed.
 pub(crate) const FEED_HTTP: crate::net::http::Http = crate::net::http::Http::total(15).redirects(0);
 
@@ -150,7 +184,7 @@ pub(crate) struct Config {
     /// Ends with `/`.
     pub base: url::Url,
     /// The raw 32-byte Ed25519 public key.
-    pub key: [u8; 32],
+    pub key: [u8; KEY_LEN],
 }
 
 impl Config {
@@ -188,9 +222,9 @@ impl Config {
 }
 
 /// 64 hex digits, the raw key; or the old client's PEM/base64 SPKI (`MCowBQYDK2VwAyEA…`).
-fn parse_key(text: &str) -> Option<[u8; 32]> {
+fn parse_key(text: &str) -> Option<[u8; KEY_LEN]> {
     let text = text.trim();
-    if text.len() == 64 {
+    if text.len() == HEX_LEN {
         return hex32(text);
     }
     let body: String = text
@@ -203,50 +237,48 @@ fn parse_key(text: &str) -> Option<[u8; 32]> {
     const SPKI: [u8; 12] = [
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ];
-    (der.len() == 44 && der[..12] == SPKI).then(|| der[12..].try_into().unwrap())
+    (der.len() == SPKI.len() + KEY_LEN && der[..SPKI.len()] == SPKI)
+        .then(|| der[SPKI.len()..].try_into().unwrap())
 }
 
-fn hex32(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+fn hex32(text: &str) -> Option<[u8; KEY_LEN]> {
+    if text.len() != HEX_LEN || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let mut out = [0u8; 32];
+    let mut out = [0u8; KEY_LEN];
     for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).ok()?;
+        let at = i * HEX_DIGITS_PER_BYTE;
+        *byte = u8::from_str_radix(&text[at..at + HEX_DIGITS_PER_BYTE], 16).ok()?;
     }
     Some(out)
 }
 
 /// Standard base64 with padding; None on anything else.
 pub(crate) fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    let value = |c: u8| -> Option<u32> {
-        Some(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        } as u32)
+    let value = |character: u8| -> Option<u32> {
+        let index = BASE64_ALPHABET
+            .iter()
+            .position(|&known| known == character)?;
+        u32::try_from(index).ok()
     };
     let bytes = text.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 != 0 {
+    if bytes.is_empty() || bytes.len() % GROUP_CHARS != 0 {
         return None;
     }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    for (index, chunk) in bytes.chunks(4).enumerate() {
-        let last = index == bytes.len() / 4 - 1;
+    let mut out = Vec::with_capacity(bytes.len() / GROUP_CHARS * GROUP_BYTES);
+    for (index, chunk) in bytes.chunks(GROUP_CHARS).enumerate() {
+        let last = index == bytes.len() / GROUP_CHARS - 1;
         let pad = chunk.iter().rev().take_while(|&&c| c == b'=').count();
-        if pad > 2 || (pad > 0 && !last) {
+        if pad > MAX_PADDING || (pad > 0 && !last) {
             return None;
         }
-        let mut n = 0u32;
-        for &c in &chunk[..4 - pad] {
-            n = (n << 6) | value(c)?;
+        let mut bits = 0u32;
+        for &character in &chunk[..GROUP_CHARS - pad] {
+            bits = (bits << CHAR_BITS) | value(character)?;
         }
-        n <<= 6 * pad as u32;
-        let three = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-        out.extend_from_slice(&three[..3 - pad]);
+        bits <<= CHAR_BITS * pad as u32;
+        let [_, three @ ..] = bits.to_be_bytes();
+        out.extend_from_slice(&three[..GROUP_BYTES - pad]);
     }
     Some(out)
 }
@@ -311,12 +343,14 @@ pub(crate) fn verify(
 ) -> Result<Release, String> {
     let invalid = || "The update feed is invalid.".to_owned();
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| invalid())?;
-    if envelope.payload.len() > MAX_PAYLOAD * 4 / 3 + 4 || envelope.signature.len() > 100 {
+    if envelope.payload.len() > MAX_PAYLOAD * GROUP_CHARS / GROUP_BYTES + GROUP_CHARS
+        || envelope.signature.len() > SIGNATURE_TEXT_MAX
+    {
         return Err(invalid());
     }
     let payload = base64_decode(&envelope.payload).ok_or_else(invalid)?;
     let signature = base64_decode(&envelope.signature).ok_or_else(invalid)?;
-    if signature.len() != 64
+    if signature.len() != SIGNATURE_LEN
         || UnparsedPublicKey::new(&ED25519, &config.key)
             .verify(&payload, &signature)
             .is_err()
@@ -331,7 +365,7 @@ pub(crate) fn verify(
         Product::Launcher => channel.is_none(),
     };
     let digest = value.digest.strip_prefix("sha256:").filter(|hex| {
-        hex.len() == 64
+        hex.len() == HEX_LEN
             && hex
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -394,8 +428,8 @@ pub(crate) fn fetch(
     }
     let response = match request.call() {
         Ok(response) => response,
-        Err(ureq::Error::Status(404, _)) => return Ok(None),
-        Err(ureq::Error::Status(401 | 403, _)) => {
+        Err(ureq::Error::Status(NOT_FOUND, _)) => return Ok(None),
+        Err(ureq::Error::Status(UNAUTHORIZED | FORBIDDEN, _)) => {
             return Err("This channel is for members. Sign in with a member account.".to_owned())
         }
         Err(ureq::Error::Status(code, _)) => {
@@ -422,8 +456,8 @@ pub(crate) fn fetch(
 
 /// `MAJOR.MINOR.PATCH`, optionally `-` and dot-separated identifiers (`0.1.16-beta.2`). Numbers
 /// have no leading zeros, as in SemVer.
-pub(crate) fn parse_version(text: &str) -> Option<([u64; 3], Vec<&str>)> {
-    if text.len() > 64 {
+pub(crate) fn parse_version(text: &str) -> Option<([u64; VERSION_CORE_PARTS], Vec<&str>)> {
+    if text.len() > VERSION_MAX_LEN {
         return None;
     }
     let (core, pre) = match text.split_once('-') {
@@ -432,7 +466,7 @@ pub(crate) fn parse_version(text: &str) -> Option<([u64; 3], Vec<&str>)> {
     };
     let number = |part: &str| -> Option<u64> {
         (!part.is_empty()
-            && part.len() <= 9
+            && part.len() <= VERSION_NUMBER_MAX_DIGITS
             && part.bytes().all(|b| b.is_ascii_digit())
             && (part == "0" || !part.starts_with('0')))
         .then(|| part.parse().ok())
@@ -468,33 +502,32 @@ pub(crate) fn parse_version(text: &str) -> Option<([u64; 3], Vec<&str>)> {
 }
 
 /// SemVer precedence. Versions that don't parse sort lowest.
-pub(crate) fn compare_versions(a: &str, b: &str) -> Ordering {
-    match (parse_version(a), parse_version(b)) {
+pub(crate) fn compare_versions(left: &str, right: &str) -> Ordering {
+    match (parse_version(left), parse_version(right)) {
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Less,
         (Some(_), None) => Ordering::Greater,
-        (Some((ta, pa)), Some((tb, pb))) => {
-            ta.cmp(&tb)
-                .then_with(|| match (pa.is_empty(), pb.is_empty()) {
-                    (true, true) => Ordering::Equal,
-                    (true, false) => Ordering::Greater,
-                    (false, true) => Ordering::Less,
-                    (false, false) => {
-                        for (x, y) in pa.iter().zip(&pb) {
-                            let order = match (x.parse::<u64>(), y.parse::<u64>()) {
-                                (Ok(x), Ok(y)) => x.cmp(&y),
-                                (Ok(_), Err(_)) => Ordering::Less,
-                                (Err(_), Ok(_)) => Ordering::Greater,
-                                (Err(_), Err(_)) => x.cmp(y),
-                            };
-                            if order != Ordering::Equal {
-                                return order;
-                            }
+        (Some((left_core, left_pre)), Some((right_core, right_pre))) => left_core
+            .cmp(&right_core)
+            .then_with(|| match (left_pre.is_empty(), right_pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => {
+                    for (left_part, right_part) in left_pre.iter().zip(&right_pre) {
+                        let order = match (left_part.parse::<u64>(), right_part.parse::<u64>()) {
+                            (Ok(left_number), Ok(right_number)) => left_number.cmp(&right_number),
+                            (Ok(_), Err(_)) => Ordering::Less,
+                            (Err(_), Ok(_)) => Ordering::Greater,
+                            (Err(_), Err(_)) => left_part.cmp(right_part),
+                        };
+                        if order != Ordering::Equal {
+                            return order;
                         }
-                        pa.len().cmp(&pb.len())
                     }
-                })
-        }
+                    left_pre.len().cmp(&right_pre.len())
+                }
+            }),
     }
 }
 
@@ -570,12 +603,12 @@ mod tests {
         const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let n = (chunk[0] as u32) << 16
+            let group = (chunk[0] as u32) << 16
                 | (*chunk.get(1).unwrap_or(&0) as u32) << 8
                 | *chunk.get(2).unwrap_or(&0) as u32;
             for i in 0..4 {
                 if i <= chunk.len() {
-                    out.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
+                    out.push(T[(group >> (18 - 6 * i) & 63) as usize] as char);
                 } else {
                     out.push('=');
                 }

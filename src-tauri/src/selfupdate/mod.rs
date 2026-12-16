@@ -41,6 +41,26 @@ const MAX_ANSWER: u64 = 1024 * 1024;
 /// after: 2.0's exe (87 MB, with the GTA VI art) went past the old 64 MB bound and every
 /// Windows launcher refused it (#223), so it leaves room for years of growth.
 const MAX_BYTES: u64 = 1024 * 1024 * 1024;
+/// A launcher version's parts: major, minor and patch.
+const VERSION_PARTS: usize = 3;
+/// HTTP's "Too Many Requests": the portal asks this network to wait.
+const TOO_MANY_REQUESTS: u16 = 429;
+/// How long to wait after a 429 without a `Retry-After`, in seconds.
+const RETRY_DEFAULT_SECS: u64 = 60;
+/// The longest wait a `Retry-After` is followed for, in seconds.
+const RETRY_MAX_SECS: u64 = 3600;
+/// Seconds in a minute.
+const SECS_PER_MINUTE: u64 = 60;
+/// A SHA-256 in hex is this many characters.
+const SHA256_HEX_LEN: usize = 64;
+/// The window hears of a download's progress this many times (about every 1%).
+const PROGRESS_STEPS: u64 = 100;
+/// How much of the download is read at a time, in bytes.
+const READ_CHUNK: usize = 64 * 1024;
+/// How many times deleting the previous launcher's file is tried.
+const REMOVE_TRIES: u32 = 120;
+/// How long between two tries to delete it (a minute in all).
+const REMOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The newest launcher on the portal's release channel for this system.
 #[derive(Clone)]
@@ -178,9 +198,9 @@ fn agent() -> ureq::Agent {
     UPDATE_HTTP.agent()
 }
 
-fn version(tag: &str) -> Option<[u32; 3]> {
+fn version(tag: &str) -> Option<[u32; VERSION_PARTS]> {
     let mut parts = tag.strip_prefix('v').unwrap_or(tag).split('.');
-    let mut version = [0; 3];
+    let mut version = [0; VERSION_PARTS];
     for number in &mut version {
         let part = parts.next()?;
         if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -230,7 +250,7 @@ fn get(url: &str) -> Result<Fetched, String> {
                 .map_err(|error| error.to_string())?;
             Ok(Fetched::Bytes(bytes))
         }
-        Err(ureq::Error::Status(429, response)) => {
+        Err(ureq::Error::Status(TOO_MANY_REQUESTS, response)) => {
             Ok(Fetched::Limited(retry_at(response.header("retry-after"))))
         }
         Err(ureq::Error::Status(status, _)) => Err(msg!(
@@ -244,8 +264,8 @@ fn get(url: &str) -> Result<Fetched, String> {
 fn retry_at(header: Option<&str>) -> u64 {
     let wait = header
         .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(60)
-        .clamp(1, 3600);
+        .unwrap_or(RETRY_DEFAULT_SECS)
+        .clamp(1, RETRY_MAX_SECS);
     crate::net::github::now() + wait
 }
 
@@ -268,21 +288,21 @@ fn pick_release(bytes: &[u8], platform: &str) -> Result<Option<Release>, String>
         .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
     Ok(listed
         .into_iter()
-        .filter(|r| {
-            r.product == "launcher"
-                && r.channel == "release"
-                && r.platform == platform
-                && r.file_name == ASSET
-                && r.sha256.len() == 64
-                && r.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        .filter(|listed| {
+            listed.product == "launcher"
+                && listed.channel == "release"
+                && listed.platform == platform
+                && listed.file_name == ASSET
+                && listed.sha256.len() == SHA256_HEX_LEN
+                && listed.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
         })
-        .filter_map(|r| Some((version(&r.version)?, r)))
+        .filter_map(|listed| Some((version(&listed.version)?, listed)))
         .max_by_key(|(version, _)| *version)
-        .map(|(_, r)| Release {
-            tag_name: r.version,
-            id: r.id,
-            size: r.size,
-            sha256: r.sha256,
+        .map(|(_, listed)| Release {
+            tag_name: listed.version,
+            id: listed.id,
+            size: listed.size,
+            sha256: listed.sha256,
         }))
 }
 
@@ -292,7 +312,7 @@ pub fn limit_message(until: u64, now: u64) -> String {
     if until <= now {
         return msg_str!("The portal was limiting requests from your network. Try again now, or download the update from the portal.").into();
     }
-    let minutes = (until - now).div_ceil(60);
+    let minutes = (until - now).div_ceil(SECS_PER_MINUTE);
     msg!("The portal is limiting requests from your network right now. Try again in {minutes} min, or download the update from the portal.")
 }
 
@@ -325,7 +345,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
     };
     let response = match agent().get(&url).call() {
         Ok(response) => response,
-        Err(ureq::Error::Status(429, response)) => {
+        Err(ureq::Error::Status(TOO_MANY_REQUESTS, response)) => {
             return Ok(State::Limited(retry_at(response.header("retry-after"))))
         }
         Err(error) => return Err(error.to_string()),
@@ -334,7 +354,7 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
     progress.total.store(asset.size, Ordering::Relaxed);
     let reader = response.into_reader().take(asset.size + 1);
     let mut told = 0u64;
-    let step = (asset.size / 100).max(1);
+    let step = (asset.size / PROGRESS_STEPS).max(1);
     let bytes = read_counting(reader, asset.size, |got| {
         progress.got.store(got, Ordering::Relaxed);
         // The window hears of it about every 1%, not for every chunk.
@@ -380,7 +400,7 @@ fn read_counting(
     mut got: impl FnMut(u64),
 ) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(size as usize);
-    let mut chunk = vec![0u8; 64 * 1024];
+    let mut chunk = vec![0u8; READ_CHUNK];
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(0) => return Ok(bytes),
@@ -413,11 +433,11 @@ pub fn remove_previous() {
         return;
     }
     std::thread::spawn(move || {
-        for _ in 0..120 {
+        for _ in 0..REMOVE_TRIES {
             match fs::remove_file(&previous) {
                 Ok(()) => return,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(500)),
+                Err(_) => std::thread::sleep(REMOVE_WAIT),
             }
         }
     });
@@ -778,8 +798,8 @@ fn the_newest_launcher_for_this_system_is_picked_from_the_portal() {
 fn a_429_waits_for_its_retry_after() {
     let now = crate::net::github::now();
     assert!((now + 30..=now + 31).contains(&retry_at(Some("30"))));
-    assert!((now + 60..=now + 61).contains(&retry_at(None)));
-    assert!(retry_at(Some("999999")) <= now + 3601);
+    assert!((now + RETRY_DEFAULT_SECS..=now + RETRY_DEFAULT_SECS + 1).contains(&retry_at(None)));
+    assert!(retry_at(Some("999999")) <= now + RETRY_MAX_SECS + 1);
 }
 
 #[cfg(test)]

@@ -18,6 +18,9 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::path::PathBuf;
 
+/// The most of the system's languages the launcher keeps, in the order the system gave them.
+const SYSTEM_LANGUAGES_MAX: usize = 16;
+
 /// The launcher's own settings: folders, language, privacy and the rest.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -174,34 +177,34 @@ impl App {
                     }
                     self.settings.saved.proxy_url = value.to_string();
                 }
-                if let Some(v) = patch.warm_before_play {
-                    self.settings.saved.warm_before_play = v;
+                if let Some(value) = patch.warm_before_play {
+                    self.settings.saved.warm_before_play = value;
                 }
-                if let Some(v) = patch.play_on_open {
-                    self.settings.saved.play_on_open = v;
+                if let Some(value) = patch.play_on_open {
+                    self.settings.saved.play_on_open = value;
                 }
-                if let Some(v) = patch.warm_pipelines {
-                    self.settings.saved.warm_pipelines = v;
+                if let Some(value) = patch.warm_pipelines {
+                    self.settings.saved.warm_pipelines = value;
                 }
-                if let Some(v) = patch.ingame_bar {
-                    self.settings.saved.ingame_bar = v;
+                if let Some(value) = patch.ingame_bar {
+                    self.settings.saved.ingame_bar = value;
                 }
-                if let Some(v) = patch.quit_hotkey {
-                    let Some(keys) = crate::play::quit_hotkey::Setting::from_text(&v) else {
+                if let Some(value) = patch.quit_hotkey {
+                    let Some(keys) = crate::play::quit_hotkey::Setting::from_text(&value) else {
                         return Err(msg_str!("Those keys can't close the game. Use a function key, or a key with Ctrl or Alt.").into());
                     };
                     self.settings.saved.quit_hotkey = keys;
                     // A game running now follows the new keys.
                     crate::play::quit_hotkey::set_current(keys);
                 }
-                if let Some(v) = patch.pages_strict_handles {
-                    self.settings.saved.pages_strict_handles_off = !v;
+                if let Some(value) = patch.pages_strict_handles {
+                    self.settings.saved.pages_strict_handles_off = !value;
                 }
-                if let Some(v) = patch.launch_args {
-                    self.settings.saved.launch_args = v;
+                if let Some(value) = patch.launch_args {
+                    self.settings.saved.launch_args = value;
                 }
-                if let Some(v) = patch.extra_env {
-                    self.settings.saved.extra_env = v;
+                if let Some(value) = patch.extra_env {
+                    self.settings.saved.extra_env = value;
                 }
                 Value::Null
             }
@@ -313,7 +316,8 @@ impl App {
                 .window
                 .clone(),
             SettingsAction::SetSystemLanguages { languages } => {
-                self.settings.system_languages = languages.into_iter().take(16).collect();
+                self.settings.system_languages =
+                    languages.into_iter().take(SYSTEM_LANGUAGES_MAX).collect();
                 self.apply_language();
                 Value::Null
             }

@@ -3,6 +3,7 @@
 
 //! The Settings page's view: the saved settings and what each section shows.
 
+use crate::api::actions::{GPU_FILTER_MAX, LIST_SORT_MAX, LIST_TIER_MAX};
 use crate::api::view::DeveloperView;
 use crate::app::App;
 use crate::core::dirs::cache_root;
@@ -11,6 +12,9 @@ use crate::core::dirs::workspace;
 use crate::core::i18n::localize_opt;
 use crate::settings::GraphicsSettings;
 use serde::Serialize;
+
+/// A right shift by this many bits turns bytes into MiB.
+const BYTES_TO_MIB_SHIFT: u32 = 20;
 
 /// The keyboard-as-controller settings: on or off, and every control with its key.
 #[derive(Serialize)]
@@ -228,8 +232,8 @@ impl App {
                 &crate::play::streamline::needed(true, true),
             )
             .is_none(),
-            got_mb: fetch.got >> 20,
-            total_mb: fetch.total >> 20,
+            got_mb: fetch.got >> BYTES_TO_MIB_SHIFT,
+            total_mb: fetch.total >> BYTES_TO_MIB_SHIFT,
             dir: dir.display().to_string(),
         }
     }
@@ -266,12 +270,12 @@ impl App {
             launch_args: self.settings.saved.launch_args.clone(),
             extra_env: self.settings.saved.extra_env.clone(),
             graphics: self.settings.saved.default_graphics(),
-            gpu_filter: self.settings.saved.gpu_filter.min(2),
+            gpu_filter: self.settings.saved.gpu_filter.min(GPU_FILTER_MAX),
             show_nuked: self.settings.saved.show_nuked,
-            list_sort: self.settings.saved.list_sort.min(5),
+            list_sort: self.settings.saved.list_sort.min(LIST_SORT_MAX),
             include_exact_60_fps: self.settings.saved.include_exact_60_fps,
             share_sessions: self.settings.saved.sharing_sessions(),
-            list_tier: self.settings.saved.list_tier.min(2),
+            list_tier: self.settings.saved.list_tier.min(LIST_TIER_MAX),
             spec_ram_gb: self.settings.saved.spec_ram_gb,
             spec_vram_gb: self.settings.saved.spec_vram_gb,
             backgrounds_dir: crate::settings::backgrounds::folder().display().to_string(),

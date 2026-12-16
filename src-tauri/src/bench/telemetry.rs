@@ -75,6 +75,18 @@ const PROCESSES: usize = 16;
 /// bench-v2's limits on `diag.kp` and `diag.fix`.
 const IDS: usize = 16;
 const ID_CHARS: usize = 64;
+/// Milliseconds in a second.
+const MS_PER_SEC: f64 = 1000.0;
+/// Times are given to a tenth of a second: this many parts to one.
+const TENTHS: f64 = 10.0;
+/// A `u64` has at most this many digits.
+const U64_MAX_DIGITS: usize = 20;
+/// The shortest Agility SDK version (`1.6`), in characters.
+const AGILITY_VERSION_MIN: usize = 3;
+/// The longest Agility SDK version, in characters.
+const AGILITY_VERSION_MAX: usize = 16;
+/// The most digits of one part of an Agility SDK version.
+const VERSION_PART_MAX_DIGITS: usize = 5;
 
 /// What the launcher knows when the game starts.
 #[derive(Clone, Debug, Default)]
@@ -218,7 +230,7 @@ impl Observer {
         if line.contains("first frame presented") && self.first_frame.is_none() {
             // Only the first process: a restart's first frame is not the session's.
             if self.processes.len() <= 1 {
-                self.first_frame = field(line, "ms").map(|ms| ms as f64 / 1000.0);
+                self.first_frame = field(line, "ms").map(|ms| ms as f64 / MS_PER_SEC);
             }
             return;
         }
@@ -330,8 +342,8 @@ impl Observer {
             .iter()
             .filter(|p| p.made.is_some() || p.loaded.is_some())
             .collect();
-        let sum = |f: fn(&Process) -> Option<u64>| {
-            (!saved.is_empty()).then(|| small(saved.iter().filter_map(|p| f(p)).sum()))
+        let sum = |field: fn(&Process) -> Option<u64>| {
+            (!saved.is_empty()).then(|| small(saved.iter().filter_map(|p| field(p)).sum()))
         };
         let tel = Telemetry {
             rv: None,
@@ -345,12 +357,12 @@ impl Observer {
             devrm: count(|p| u64::from(p.device_removed)),
             dips: None,
         };
-        let mut kp: BTreeSet<String> = diagnose::from_log_ids(&self.kept)
+        let mut known: BTreeSet<String> = diagnose::from_log_ids(&self.kept)
             .into_iter()
             .map(|(id, _)| id.to_string())
             .collect();
         if let Some(manifest) = &self.manifest {
-            kp.extend(self.symptoms(manifest, &self.kept));
+            known.extend(self.symptoms(manifest, &self.kept));
         }
         let agi = match &self.agility {
             Printed::Version(version) => Some(version.clone()),
@@ -359,7 +371,8 @@ impl Observer {
         };
         let diag = Diag {
             kp: Some(
-                kp.into_iter()
+                known
+                    .into_iter()
                     .filter(|id| id.chars().count() <= ID_CHARS)
                     .take(IDS)
                     .collect(),
@@ -373,23 +386,26 @@ impl Observer {
 
     /// One line for the job log: the parser's version and the counts, nothing else.
     pub(crate) fn summary(tel: &Telemetry, diag: &Diag) -> String {
-        let n = |v: Option<u32>| v.map_or("-".to_string(), |v| v.to_string());
-        let s = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.1}"));
+        let count_text =
+            |count: Option<u32>| count.map_or("-".to_string(), |count| count.to_string());
+        let seconds_text = |seconds: Option<f64>| {
+            seconds.map_or("-".to_string(), |seconds| format!("{seconds:.1}"))
+        };
         format!(
             "Build telemetry (parser {PARSER}): first frame {} s, shader preparation {} s, pipelines made {} loaded {}, library rejected {}, refused for memory {}, memory guard {}, device lost {}, dips {}; known problems {}; fixes {}; Agility {}; switches {}",
-            s(tel.ttff),
-            s(tel.shp),
-            n(tel.pmade),
-            n(tel.ploaded),
-            n(tel.prej),
-            n(tel.prefused),
-            n(tel.mguard),
-            n(tel.devrm),
-            n(tel.dips),
+            seconds_text(tel.ttff),
+            seconds_text(tel.shp),
+            count_text(tel.pmade),
+            count_text(tel.ploaded),
+            count_text(tel.prej),
+            count_text(tel.prefused),
+            count_text(tel.mguard),
+            count_text(tel.devrm),
+            count_text(tel.dips),
             diag.kp.as_ref().filter(|v| !v.is_empty()).map_or("none".into(), |v| v.join(", ")),
             diag.fix.as_ref().filter(|v| !v.is_empty()).map_or("none".into(), |v| v.join(", ")),
             diag.agi.as_deref().unwrap_or("-"),
-            n(diag.sw),
+            count_text(diag.sw),
         )
     }
 }
@@ -408,7 +424,7 @@ pub(crate) fn switch_count<'a>(names: impl Iterator<Item = &'a std::ffi::OsStr>)
 }
 
 fn tenth(value: f64) -> f64 {
-    (value * 10.0).round() / 10.0
+    (value * TENTHS).round() / TENTHS
 }
 
 /// The first [`LINE_BYTES`] of a line, cut at a character.
@@ -430,23 +446,23 @@ pub(crate) fn strip_ansi(line: &str) -> Cow<'_, str> {
     }
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c != '\x1b' {
-            out.push(c);
+    while let Some(next) = chars.next() {
+        if next != '\x1b' {
+            out.push(next);
             continue;
         }
         match chars.next() {
             Some('[') => {
-                for c in chars.by_ref() {
-                    if ('\x40'..='\x7e').contains(&c) {
+                for character in chars.by_ref() {
+                    if ('\x40'..='\x7e').contains(&character) {
                         break;
                     }
                 }
             }
             Some(']') => {
                 // An operating-system command runs to BEL or ESC \.
-                for c in chars.by_ref() {
-                    if c == '\x07' || c == '\x1b' {
+                for character in chars.by_ref() {
+                    if character == '\x07' || character == '\x1b' {
                         break;
                     }
                 }
@@ -464,7 +480,7 @@ fn field(line: &str, name: &str) -> Option<u64> {
     let digits: String = line[at..]
         .chars()
         .take_while(char::is_ascii_digit)
-        .take(20)
+        .take(U64_MAX_DIGITS)
         .collect();
     digits.parse().ok()
 }
@@ -504,7 +520,7 @@ fn agility_line(line: &str) -> Option<Printed> {
         let version: String = rest
             .chars()
             .take_while(|c| c.is_ascii_digit() || *c == '.')
-            .take(16)
+            .take(AGILITY_VERSION_MAX)
             .collect();
         let version = version.trim_end_matches('.').to_string();
         return plain_version(&version).then_some(Printed::Version(version));
@@ -515,10 +531,12 @@ fn agility_line(line: &str) -> Option<Printed> {
 
 /// `1.618` or `1.620.2`: digits and dots only, short.
 fn plain_version(text: &str) -> bool {
-    (3..=16).contains(&text.len())
+    (AGILITY_VERSION_MIN..=AGILITY_VERSION_MAX).contains(&text.len())
         && text.contains('.')
         && text.split('.').all(|part| {
-            !part.is_empty() && part.len() <= 5 && part.bytes().all(|b| b.is_ascii_digit())
+            !part.is_empty()
+                && part.len() <= VERSION_PART_MAX_DIGITS
+                && part.bytes().all(|b| b.is_ascii_digit())
         })
 }
 
@@ -601,7 +619,7 @@ mod tests {
     fn the_commit_running_out_gives_refusals_guard_counts_and_the_library() {
         let observer = run(NVIDIA_COMMIT);
         let (tel, diag) = observer.finish();
-        let kp = diag.kp.clone().unwrap();
+        let known = diag.kp.clone().unwrap();
         assert_eq!(tel.ttff, Some(41.2), "first frame presented ms=41234");
         assert_eq!(tel.pmade, Some(413));
         assert_eq!(tel.ploaded, Some(407));
@@ -618,10 +636,10 @@ mod tests {
             "the printed version wins"
         );
         assert!(
-            kp.contains(&diagnose::LOG_COMMIT_MEMORY.to_string()),
-            "{kp:?}"
+            known.contains(&diagnose::LOG_COMMIT_MEMORY.to_string()),
+            "{known:?}"
         );
-        assert!(!kp.contains(&diagnose::LOG_OUT_OF_MEMORY.to_string()));
+        assert!(!known.contains(&diagnose::LOG_OUT_OF_MEMORY.to_string()));
         assert!(observer.kept.len() <= 4, "{:?}", observer.kept);
         // No path, name or hash from the lines is in the result.
         let json = serde_json::to_string(&(tel, diag)).unwrap();

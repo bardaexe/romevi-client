@@ -48,18 +48,18 @@ pub(crate) fn view(on: bool, saved_agent: Option<&str>, auto_approve: bool) -> R
         agent: chosen(saved_agent).map(|a| a.id),
         agents: installed()
             .into_iter()
-            .map(|a| AgentView {
-                id: a.id,
-                name: a.name,
+            .map(|agent| AgentView {
+                id: agent.id,
+                name: agent.name,
             })
             .collect(),
         auto_approve,
-        run: run.as_ref().map(|r| RunView {
-            repo: r.repo.clone(),
-            agent: r.agent,
-            running: r.running,
-            events: r.omitted + r.events.len(),
-            pending: r.pending.clone(),
+        run: run.as_ref().map(|run| RunView {
+            repo: run.repo.clone(),
+            agent: run.agent,
+            running: run.running,
+            events: run.omitted + run.events.len(),
+            pending: run.pending.clone(),
         }),
     }
 }
@@ -74,17 +74,22 @@ pub(crate) struct EventsView {
 
 pub(crate) fn events_from(from: usize) -> EventsView {
     let run = RUN.lock().unwrap();
-    let Some(r) = run.as_ref() else {
+    let Some(current) = run.as_ref() else {
         return EventsView {
             from: 0,
             events: Vec::new(),
             omitted: 0,
         };
     };
-    let start = from.max(r.omitted);
+    let start = from.max(current.omitted);
     EventsView {
         from: start,
-        events: r.events.iter().skip(start - r.omitted).cloned().collect(),
-        omitted: r.omitted,
+        events: current
+            .events
+            .iter()
+            .skip(start - current.omitted)
+            .cloned()
+            .collect(),
+        omitted: current.omitted,
     }
 }

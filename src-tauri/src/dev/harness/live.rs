@@ -30,6 +30,11 @@ use std::sync::Mutex;
 use std::time::Instant;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
+
+/// Milliseconds in a second.
+const MS_PER_SEC: f64 = 1000.0;
+/// Times and frame rates in a verdict are rounded to a tenth.
+const TENTHS: f64 = 10.0;
 /// One run while it goes: the output's markers and frames, the stop, the exit and the memory.
 pub(crate) struct Live {
     pub scenario: Scenario,
@@ -62,9 +67,9 @@ pub(crate) fn short(line: &str) -> String {
     if line.chars().count() <= LINE_CHARS {
         line.to_string()
     } else {
-        let mut s: String = line.chars().take(LINE_CHARS).collect();
-        s.push('…');
-        s
+        let mut shown: String = line.chars().take(LINE_CHARS).collect();
+        shown.push('…');
+        shown
     }
 }
 
@@ -73,7 +78,7 @@ pub(crate) fn first_frame(line: &str) -> Option<f64> {
     let rest = line.split_once("first frame presented")?.1;
     let ms = rest.split_once("ms=")?.1;
     let digits: String = ms.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse::<f64>().ok().map(|ms| ms / 1000.0)
+    digits.parse::<f64>().ok().map(|ms| ms / MS_PER_SEC)
 }
 
 impl Live {
@@ -86,14 +91,17 @@ impl Live {
             .map(|m| Regex::new(m).map_err(|e| e.to_string()))
             .collect::<Result<_, _>>()?;
         let mut fail = Vec::new();
-        for m in scenario
+        for marker in scenario
             .fail_markers
             .iter()
             .map(String::as_str)
             .chain(extra_fail.iter().copied())
         {
-            if !fail.iter().any(|(have, _)| have == m) {
-                fail.push((m.to_string(), Regex::new(m).map_err(|e| e.to_string())?));
+            if !fail.iter().any(|(have, _)| have == marker) {
+                fail.push((
+                    marker.to_string(),
+                    Regex::new(marker).map_err(|e| e.to_string())?,
+                ));
             }
         }
         Ok(Live {
@@ -138,7 +146,7 @@ impl Live {
         let line = line.as_ref();
         let mut guard = self.state.lock().unwrap();
         let state = &mut *guard;
-        let at_s = (Self::elapsed(state) * 10.0).round() / 10.0;
+        let at_s = (Self::elapsed(state) * TENTHS).round() / TENTHS;
         let hit = |state: &mut State, kind: &str, pattern: &str| {
             if state.hits.len() < MAX_HITS {
                 state.hits.push(MarkerHit {
@@ -215,7 +223,7 @@ impl Live {
             crashes_grew: !crashes.is_empty(),
         };
         let (result, reasons) = decide(&self.scenario, &facts);
-        let tenth = |v: f64| (v * 10.0).round() / 10.0;
+        let tenth = |value: f64| (value * TENTHS).round() / TENTHS;
         let frames = (state.fps_count > 0 || state.first_frame_s.is_some()).then(|| Frames {
             readings: state.fps_count,
             fps_min: state.fps_min.map(tenth),
@@ -281,10 +289,11 @@ pub(crate) fn crash_growth(data: &Path, before: &BTreeMap<String, u64>) -> Vec<S
         }
         let from = old.max(size.saturating_sub(CRASH_BYTES));
         let mut text = Vec::new();
-        let read = std::fs::File::open(data.join(&title).join("crashes.log")).and_then(|mut f| {
-            f.seek(SeekFrom::Start(from))?;
-            f.take(CRASH_BYTES).read_to_end(&mut text)
-        });
+        let read =
+            std::fs::File::open(data.join(&title).join("crashes.log")).and_then(|mut file| {
+                file.seek(SeekFrom::Start(from))?;
+                file.take(CRASH_BYTES).read_to_end(&mut text)
+            });
         lines.push(format!("{title}/crashes.log:"));
         if read.is_ok() {
             lines.extend(

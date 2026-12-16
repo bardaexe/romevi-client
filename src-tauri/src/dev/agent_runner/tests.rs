@@ -7,27 +7,27 @@ use super::*;
 use serde_json::json;
 use serde_json::Value;
 
-fn line(s: &str) -> Value {
-    serde_json::from_str(s).unwrap()
+fn line(line_text: &str) -> Value {
+    serde_json::from_str(line_text).unwrap()
 }
 
 fn events(steps: Vec<Step>) -> Vec<Event> {
     steps
         .into_iter()
-        .map(|s| match s {
-            Step::Event(e) => e,
-            Step::Delta(t) => Event::Text { text: t },
+        .map(|step| match step {
+            Step::Event(event) => event,
+            Step::Delta(text) => Event::Text { text },
         })
         .collect()
 }
 
 #[test]
 fn claude_lines_become_events() {
-    let v = line(
+    let value = line(
         r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Looking at the log."},{"type":"tool_use","id":"t1","name":"mcp__romevi__log","input":{"repo":"a/b"}}]}}"#,
     );
     assert_eq!(
-        events(parse("claude", &v)),
+        events(parse("claude", &value)),
         vec![
             Event::Text {
                 text: "Looking at the log.".into()
@@ -38,21 +38,21 @@ fn claude_lines_become_events() {
             },
         ]
     );
-    let v = line(
+    let value = line(
         r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"no log yet"}],"is_error":true}]}}"#,
     );
     assert_eq!(
-        events(parse("claude", &v)),
+        events(parse("claude", &value)),
         vec![Event::Result {
             text: "no log yet".into(),
             error: true
         }]
     );
-    let v = line(r#"{"type":"result","subtype":"success","is_error":false,"result":"done"}"#);
-    assert!(parse("claude", &v).is_empty());
-    let v = line(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
+    let value = line(r#"{"type":"result","subtype":"success","is_error":false,"result":"done"}"#);
+    assert!(parse("claude", &value).is_empty());
+    let value = line(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
     assert_eq!(
-        events(parse("claude", &v)),
+        events(parse("claude", &value)),
         vec![Event::Error {
             text: "error_max_turns".into()
         }]
@@ -62,48 +62,48 @@ fn claude_lines_become_events() {
 
 #[test]
 fn codex_lines_become_events() {
-    let v = line(
+    let value = line(
         r#"{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"romevi","tool":"status","arguments":{},"status":"in_progress"}}"#,
     );
     assert_eq!(
-        events(parse("codex", &v)),
+        events(parse("codex", &value)),
         vec![Event::Tool {
             name: "romevi.status".into(),
             args: "{}".into()
         }]
     );
-    let v = line(
+    let value = line(
         r#"{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"romevi","tool":"status","status":"completed","error":null,"result":{"content":[{"type":"text","text":"ok"}]}}}"#,
     );
     assert_eq!(
-        events(parse("codex", &v)),
+        events(parse("codex", &value)),
         vec![Event::Result {
             text: "ok".into(),
             error: false
         }]
     );
-    let v = line(
+    let value = line(
         r#"{"type":"item.completed","item":{"id":"i2","type":"command_execution","command":"git status","aggregated_output":"fatal","exit_code":128,"status":"failed"}}"#,
     );
     assert_eq!(
-        events(parse("codex", &v)),
+        events(parse("codex", &value)),
         vec![Event::Result {
             text: "fatal".into(),
             error: true
         }]
     );
-    let v = line(
+    let value = line(
         r#"{"type":"item.completed","item":{"id":"i3","type":"agent_message","text":"All done."}}"#,
     );
     assert_eq!(
-        events(parse("codex", &v)),
+        events(parse("codex", &value)),
         vec![Event::Text {
             text: "All done.".into()
         }]
     );
-    let v = line(r#"{"type":"turn.failed","error":{"message":"not logged in"}}"#);
+    let value = line(r#"{"type":"turn.failed","error":{"message":"not logged in"}}"#);
     assert_eq!(
-        events(parse("codex", &v)),
+        events(parse("codex", &value)),
         vec![Event::Error {
             text: "not logged in".into()
         }]
@@ -113,36 +113,36 @@ fn codex_lines_become_events() {
 
 #[test]
 fn gemini_lines_become_events() {
-    let v = line(r#"{"type":"message","role":"assistant","content":"Hel","delta":true}"#);
-    assert_eq!(parse("gemini", &v), vec![Step::Delta("Hel".into())]);
+    let value = line(r#"{"type":"message","role":"assistant","content":"Hel","delta":true}"#);
+    assert_eq!(parse("gemini", &value), vec![Step::Delta("Hel".into())]);
     assert!(parse(
         "gemini",
         &line(r#"{"type":"message","role":"user","content":"x"}"#)
     )
     .is_empty());
-    let v = line(
+    let value = line(
         r#"{"type":"tool_use","tool_name":"patch_status","tool_id":"t","parameters":{"repo":"a/b"}}"#,
     );
     assert_eq!(
-        events(parse("gemini", &v)),
+        events(parse("gemini", &value)),
         vec![Event::Tool {
             name: "patch_status".into(),
             args: r#"{"repo":"a/b"}"#.into()
         }]
     );
-    let v = line(
+    let value = line(
         r#"{"type":"tool_result","tool_id":"t","status":"error","error":{"type":"x","message":"denied"}}"#,
     );
     assert_eq!(
-        events(parse("gemini", &v)),
+        events(parse("gemini", &value)),
         vec![Event::Result {
             text: "denied".into(),
             error: true
         }]
     );
-    let v = line(r#"{"type":"result","status":"error","error":{"message":"quota"}}"#);
+    let value = line(r#"{"type":"result","status":"error","error":{"message":"quota"}}"#);
     assert_eq!(
-        events(parse("gemini", &v)),
+        events(parse("gemini", &value)),
         vec![Event::Error {
             text: "quota".into()
         }]
@@ -301,8 +301,8 @@ fn the_system_prompt_names_the_project_and_carries_the_skill() {
 
 #[test]
 fn transcript_values_are_scrubbed() {
-    let mut v = json!({ "a": ["C:\\Users\\Alice\\x", { "b": "c:/users/alice/y" }], "n": 3 });
-    scrub_value(&mut v, &["C:\\Users\\Alice".to_string()]);
-    assert_eq!(v["a"][0], "<private>\\x");
-    assert_eq!(v["a"][1]["b"], "<private>/y");
+    let mut value = json!({ "a": ["C:\\Users\\Alice\\x", { "b": "c:/users/alice/y" }], "n": 3 });
+    scrub_value(&mut value, &["C:\\Users\\Alice".to_string()]);
+    assert_eq!(value["a"][0], "<private>\\x");
+    assert_eq!(value["a"][1]["b"], "<private>/y");
 }
