@@ -16,16 +16,19 @@ pub(crate) enum Stop {
 
 /// When the harness stops the program, `elapsed_s` after it started.
 pub(crate) fn stop_due(
-    s: &Scenario,
+    scenario: &Scenario,
     elapsed_s: f64,
     pass_hit: bool,
     fail_hit: bool,
 ) -> Option<Stop> {
     if fail_hit {
         Some(Stop::FailMarker)
-    } else if !s.pass_markers.is_empty() && pass_hit && elapsed_s >= s.min_alive_s as f64 {
+    } else if !scenario.pass_markers.is_empty()
+        && pass_hit
+        && elapsed_s >= scenario.min_alive_s as f64
+    {
         Some(Stop::PassMarker)
-    } else if elapsed_s >= s.timeout_s as f64 {
+    } else if elapsed_s >= scenario.timeout_s as f64 {
         Some(Stop::Timeout)
     } else {
         None
@@ -104,12 +107,12 @@ pub(crate) struct Facts {
 }
 
 /// The verdict and its reasons.
-pub(crate) fn decide(s: &Scenario, f: &Facts) -> (Outcome, Vec<String>) {
-    if f.stopped_by_player {
+pub(crate) fn decide(scenario: &Scenario, facts: &Facts) -> (Outcome, Vec<String>) {
+    if facts.stopped_by_player {
         return (Outcome::Error, vec!["Stopped by the player.".into()]);
     }
-    if !f.started {
-        let why = f
+    if !facts.started {
+        let why = facts
             .job_error
             .clone()
             .unwrap_or_else(|| "The program did not start.".into());
@@ -118,43 +121,43 @@ pub(crate) fn decide(s: &Scenario, f: &Facts) -> (Outcome, Vec<String>) {
             vec![format!("The program did not start: {why}")],
         );
     }
-    let mut reasons: Vec<String> = f
+    let mut reasons: Vec<String> = facts
         .fail_lines
         .iter()
         .map(|line| format!("Fail marker {line}"))
         .collect();
-    if f.crashes_grew {
+    if facts.crashes_grew {
         reasons.push("crashes.log grew during the run.".into());
     }
-    let wants_marker = !s.pass_markers.is_empty();
-    match f.stop {
-        Some(Stop::Timeout) if wants_marker && !f.pass_hit => {
-            reasons.push(format!("No pass marker within {} s.", s.timeout_s))
+    let wants_marker = !scenario.pass_markers.is_empty();
+    match facts.stop {
+        Some(Stop::Timeout) if wants_marker && !facts.pass_hit => {
+            reasons.push(format!("No pass marker within {} s.", scenario.timeout_s))
         }
         Some(_) => {}
         None => {
-            let exit = f.exit.unwrap_or_default();
+            let exit = facts.exit.unwrap_or_default();
             let clean = exit.code == Some(0);
-            let passed_early = wants_marker && f.pass_hit && clean;
+            let passed_early = wants_marker && facts.pass_hit && clean;
             if let Some(signal) = exit.signal {
                 reasons.push(format!(
                     "Ended by signal {signal} after {:.0} s.",
-                    f.alive_s
+                    facts.alive_s
                 ));
             } else if !clean {
                 let code = exit.code.map_or("unknown".into(), |c| c.to_string());
                 reasons.push(format!(
                     "Ended with exit code {code} after {:.0} s.",
-                    f.alive_s
+                    facts.alive_s
                 ));
             }
-            if !passed_early && f.alive_s < s.min_alive_s as f64 {
+            if !passed_early && facts.alive_s < scenario.min_alive_s as f64 {
                 reasons.push(format!(
                     "Ended after {:.0} s, before the {} s it must stay up.",
-                    f.alive_s, s.min_alive_s
+                    facts.alive_s, scenario.min_alive_s
                 ));
             }
-            if wants_marker && !f.pass_hit {
+            if wants_marker && !facts.pass_hit {
                 reasons.push("Ended without a pass marker.".into());
             }
         }
@@ -221,15 +224,15 @@ pub(crate) struct Summary {
 }
 
 impl Summary {
-    pub(crate) fn of(file: String, v: &Verdict) -> Summary {
+    pub(crate) fn of(file: String, value: &Verdict) -> Summary {
         Summary {
             file,
-            repo: v.repo.clone(),
-            scenario: v.scenario.clone(),
-            result: v.result,
-            finished_at: v.finished_at,
-            duration_s: v.duration_s,
-            reasons: v.reasons.clone(),
+            repo: value.repo.clone(),
+            scenario: value.scenario.clone(),
+            result: value.result,
+            finished_at: value.finished_at,
+            duration_s: value.duration_s,
+            reasons: value.reasons.clone(),
         }
     }
 }

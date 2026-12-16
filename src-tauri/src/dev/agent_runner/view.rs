@@ -74,17 +74,22 @@ pub(crate) struct EventsView {
 
 pub(crate) fn events_from(from: usize) -> EventsView {
     let run = RUN.lock().unwrap();
-    let Some(r) = run.as_ref() else {
+    let Some(current) = run.as_ref() else {
         return EventsView {
             from: 0,
             events: Vec::new(),
             omitted: 0,
         };
     };
-    let start = from.max(r.omitted);
+    let start = from.max(current.omitted);
     EventsView {
         from: start,
-        events: r.events.iter().skip(start - r.omitted).cloned().collect(),
-        omitted: r.omitted,
+        events: current
+            .events
+            .iter()
+            .skip(start - current.omitted)
+            .cloned()
+            .collect(),
+        omitted: current.omitted,
     }
 }

@@ -17,6 +17,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
+/// How many of a failed install's last output lines its error shows.
+const FAILURE_LINES: usize = 4;
+
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Tier {
@@ -331,8 +334,8 @@ pub(crate) fn start_install(id: &str, ctx: &Ctx) -> Result<(), String> {
 fn install(via: Via) -> Result<(), String> {
     let mut command = match via {
         Via::Winget(id) => {
-            let mut c = Command::new("winget");
-            c.args([
+            let mut command = Command::new("winget");
+            command.args([
                 "install",
                 "--id",
                 id,
@@ -343,20 +346,20 @@ fn install(via: Via) -> Result<(), String> {
                 "--accept-package-agreements",
                 "--accept-source-agreements",
             ]);
-            c
+            command
         }
         Via::Brew { name, cask } => {
             let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
                 .into_iter()
                 .find(|p| Path::new(p).is_file())
                 .ok_or("Homebrew is not installed: see https://brew.sh")?;
-            let mut c = Command::new(brew);
-            c.arg("install");
+            let mut command = Command::new(brew);
+            command.arg("install");
             if cask {
-                c.arg("--cask");
+                command.arg("--cask");
             }
-            c.arg(name);
-            c
+            command.arg(name);
+            command
         }
         Via::Npm(package) => npm(&["install", "--global", package])?,
         Via::Page => return Err("no installer".into()),
@@ -380,7 +383,7 @@ fn install(via: Via) -> Result<(), String> {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .rev()
-        .take(4)
+        .take(FAILURE_LINES)
         .collect();
     let detail: Vec<&str> = last.into_iter().rev().collect();
     Err(crate::fix::report::scrub(
@@ -401,15 +404,15 @@ fn npm(args: &[&str]) -> Result<Command, String> {
     {
         return Err("npm was not found: install Node.js first (Recommended tools).".into());
     }
-    let mut c = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/D", "/C", "npm"]);
-        c
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("cmd");
+        command.args(["/D", "/C", "npm"]);
+        command
     } else {
         Command::new("npm")
     };
-    c.args(args);
-    Ok(c)
+    command.args(args);
+    Ok(command)
 }
 
 #[cfg(test)]

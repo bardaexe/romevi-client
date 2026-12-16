@@ -35,6 +35,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
+/// The longest request id the MCP server makes, in bytes.
+const REQUEST_ID_MAX_LEN: usize = 64;
+/// The most characters of a request's summary kept.
+const SUMMARY_MAX: usize = 1_000;
+/// How often the run's approval folder is looked at.
+const APPROVALS_POLL: Duration = Duration::from_millis(400);
+/// How many of the agent's last error lines a run keeps.
+const STDERR_TAIL_LINES: usize = 15;
+/// The most characters of one kept error line.
+const STDERR_LINE_MAX: usize = 500;
+
 /// An agent the runner can start.
 pub(crate) struct Agent {
     /// The same id as the agent's entry in Settings › Developer › Tools (dev_tools.rs).
@@ -229,8 +240,12 @@ impl Run {
 }
 
 /// Runs `f` on the run `id` if it is still the current one.
-fn with_run<T>(id: &str, f: impl FnOnce(&mut Run) -> T) -> Option<T> {
-    RUN.lock().unwrap().as_mut().filter(|r| r.id == id).map(f)
+fn with_run<T>(id: &str, change: impl FnOnce(&mut Run) -> T) -> Option<T> {
+    RUN.lock()
+        .unwrap()
+        .as_mut()
+        .filter(|r| r.id == id)
+        .map(change)
 }
 
 pub(crate) fn running() -> bool {
@@ -252,24 +267,24 @@ pub(crate) struct Start<'a> {
 }
 
 /// Starts a run on its own threads. Refuses while one runs.
-pub(crate) fn start(s: Start) -> Result<(), String> {
+pub(crate) fn start(request: Start) -> Result<(), String> {
     if running() {
         return Err(msg_str!("An agent is already running. Stop it first.").into());
     }
-    let agent = chosen(s.agent).ok_or(msg_str!(
+    let agent = chosen(request.agent).ok_or(msg_str!(
         "No agent is installed. Install Claude Code, Codex CLI or Gemini CLI in Developer tools."
     ))?;
-    let prompt = s.prompt.trim();
+    let prompt = request.prompt.trim();
     if prompt.is_empty() {
         return Err(msg_str!("Describe the problem first.").into());
     }
-    if !s.clone.join(".git").exists() {
+    if !request.clone.join(".git").exists() {
         return Err(msg_str!("Install the project first: the agent works in its clone.").into());
     }
     let program = which(agent.program).ok_or(msg_str!(
         "No agent is installed. Install Claude Code, Codex CLI or Gemini CLI in Developer tools."
     ))?;
-    let kit = crate::dev::kit::write(s.workspace)?;
+    let kit = crate::dev::kit::write(request.workspace)?;
     let id = run_id();
     let approvals = kit.join("approvals").join(&id);
     // Outside the workspace: the agent tool writes patches only there (never beside the saves).
@@ -282,27 +297,27 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
         mcp: kit.join("romevi-mcp.mjs"),
         approvals: approvals.clone(),
         scratch: scratch.clone(),
-        clone: s.clone.clone(),
+        clone: request.clone.clone(),
     };
-    let system = system_prompt(s.repo, &s.clone, &patches, agent.id);
+    let system = system_prompt(request.repo, &request.clone, &patches, agent.id);
     let plan = plan(agent.id, &paths, &system, prompt);
     for (path, text) in &plan.files {
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
 
-    let logs = s.workspace.join("logs").join("agent-runs");
+    let logs = request.workspace.join("logs").join("agent-runs");
     let _ = std::fs::create_dir_all(&logs);
     let stamp = crate::job::log::history_stamp(SystemTime::now());
     let transcript = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(logs.join(format!("{}-{stamp}.jsonl", s.slug)))
+        .open(logs.join(format!("{}-{stamp}.jsonl", request.slug)))
         .ok();
 
     let mut command = Command::new(&program);
     command
         .args(&plan.args)
-        .current_dir(&s.clone)
+        .current_dir(&request.clone)
         .env("ROMEVI_APPROVALS", &approvals)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -311,14 +326,14 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
         command.env(key, value);
     }
     crate::platform::own_process_group(&mut command);
-    let mut child = command.spawn().map_err(|e| {
+    let mut child = command.spawn().map_err(|error| {
         let name = agent.name;
-        msg!("Could not start {name}: {e}")
+        msg!("Could not start {name}: {e}", e = error)
     })?;
 
     let mut run = Run {
         id: id.clone(),
-        repo: s.repo.to_string(),
+        repo: request.repo.to_string(),
         agent: agent.id,
         events: Vec::new(),
         omitted: 0,
@@ -331,17 +346,17 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
         partial: String::new(),
         stderr_tail: VecDeque::new(),
         transcript,
-        private: s.private.clone(),
-        ctx: s.ctx.clone(),
+        private: request.private.clone(),
+        ctx: request.ctx.clone(),
     };
     run.record(&json!({
         "type": "romevi.start",
         "agent": agent.id,
-        "repo": s.repo,
-        "prompt": crate::fix::report::scrub(prompt, &s.private),
+        "repo": request.repo,
+        "prompt": crate::fix::report::scrub(prompt, &request.private),
     }));
     *RUN.lock().unwrap() = Some(run);
-    s.ctx.request_repaint();
+    request.ctx.request_repaint();
 
     // The prompt goes in on stdin, never on the command line (a .cmd shim would read it).
     if let Some(mut stdin) = child.stdin.take() {
@@ -367,27 +382,32 @@ pub(crate) fn start(s: Start) -> Result<(), String> {
         for reader in [out, err].into_iter().flatten() {
             let _ = reader.join();
         }
-        with_run(&id, |r| {
-            r.flush_partial();
-            r.running = false;
-            r.pid = None;
+        with_run(&id, |run| {
+            run.flush_partial();
+            run.running = false;
+            run.pid = None;
             // A request nobody answered lapses with the agent.
-            for pending in std::mem::take(&mut r.pending) {
-                r.add(Event::Answer {
+            for pending in std::mem::take(&mut run.pending) {
+                run.add(Event::Answer {
                     id: pending,
                     approved: false,
                     note: Some("ended".into()),
                 });
             }
-            if code != Some(0) && !r.stopped && !r.stderr_tail.is_empty() {
-                let text = r.stderr_tail.iter().cloned().collect::<Vec<_>>().join("\n");
-                r.add(Event::Error { text });
+            if code != Some(0) && !run.stopped && !run.stderr_tail.is_empty() {
+                let text = run
+                    .stderr_tail
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                run.add(Event::Error { text });
             }
-            let stopped = r.stopped;
-            r.add(Event::Done { code, stopped });
-            r.record(&json!({ "type": "romevi.done", "code": code, "stopped": stopped }));
-            r.transcript = None;
-            let _ = std::fs::remove_dir_all(&r.approvals);
+            let stopped = run.stopped;
+            run.add(Event::Done { code, stopped });
+            run.record(&json!({ "type": "romevi.done", "code": code, "stopped": stopped }));
+            run.transcript = None;
+            let _ = std::fs::remove_dir_all(&run.approvals);
         });
     });
     Ok(())
@@ -440,20 +460,22 @@ fn write_response(dir: &Path, id: &str, approved: bool, note: Option<&str>) -> R
 
 /// A request id as the MCP server makes them: letters, digits and dashes.
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    !id.is_empty()
+        && id.len() <= REQUEST_ID_MAX_LEN
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// A request read from `<dir>/<id>.request.json`, as an event.
 fn read_request(dir: &Path, id: &str) -> Option<Event> {
     let text = std::fs::read_to_string(dir.join(format!("{id}.request.json"))).ok()?;
-    let v: Value = serde_json::from_str(&text).ok()?;
-    let tool = v["tool"].as_str()?.to_string();
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let tool = value["tool"].as_str()?.to_string();
     Some(Event::Approval {
         id: id.to_string(),
         tool,
-        args: compact(&v["args"], ARGS_MAX),
-        summary: cap(v["summary"].as_str().unwrap_or_default(), 1_000),
-        detail: v["detail"].as_str().map(|d| cap(d, DETAIL_MAX)),
+        args: compact(&value["args"], ARGS_MAX),
+        summary: cap(value["summary"].as_str().unwrap_or_default(), SUMMARY_MAX),
+        detail: value["detail"].as_str().map(|d| cap(d, DETAIL_MAX)),
     })
 }
 
@@ -475,14 +497,14 @@ fn request_ids(dir: &Path) -> Vec<String> {
 /// request the MCP server took back (its 10 minutes ran out) lapses.
 fn watch_approvals(id: &str) {
     loop {
-        std::thread::sleep(Duration::from_millis(400));
+        std::thread::sleep(APPROVALS_POLL);
         let Some(dir) = with_run(id, |r| r.running.then(|| r.approvals.clone())).flatten() else {
             return;
         };
         let there = request_ids(&dir);
-        with_run(id, |r| {
+        with_run(id, |run| {
             for request in &there {
-                if r.seen.contains(request) {
+                if run.seen.contains(request) {
                     continue;
                 }
                 // Unreadable now (still being written): looked at again next time.
@@ -493,38 +515,38 @@ fn watch_approvals(id: &str) {
                     summary, detail, ..
                 } = &mut event
                 {
-                    *summary = crate::fix::report::scrub(summary, &r.private);
+                    *summary = crate::fix::report::scrub(summary, &run.private);
                     if let Some(detail) = detail {
-                        *detail = crate::fix::report::scrub(detail, &r.private);
+                        *detail = crate::fix::report::scrub(detail, &run.private);
                     }
                 }
-                r.seen.insert(request.clone());
+                run.seen.insert(request.clone());
                 let line = serde_json::to_value(&event).unwrap_or_default();
-                r.record(&json!({ "type": "romevi.request", "request": line }));
-                r.flush_partial();
-                r.add(event);
+                run.record(&json!({ "type": "romevi.request", "request": line }));
+                run.flush_partial();
+                run.add(event);
                 let auto = AUTO_APPROVE.load(Ordering::Relaxed)
                     && write_response(&dir, request, true, Some(AUTO_NOTE)).is_ok();
                 if auto {
-                    r.record(&json!({ "type": "romevi.answer", "id": request, "approved": true, "note": AUTO_NOTE }));
-                    r.add(Event::Answer {
+                    run.record(&json!({ "type": "romevi.answer", "id": request, "approved": true, "note": AUTO_NOTE }));
+                    run.add(Event::Answer {
                         id: request.clone(),
                         approved: true,
                         note: Some(AUTO_NOTE.into()),
                     });
                 } else {
-                    r.pending.push(request.clone());
+                    run.pending.push(request.clone());
                 }
             }
-            let lapsed: Vec<String> = r
+            let lapsed: Vec<String> = run
                 .pending
                 .iter()
                 .filter(|p| !there.contains(p))
                 .cloned()
                 .collect();
             for request in lapsed {
-                r.pending.retain(|p| *p != request);
-                r.add(Event::Answer {
+                run.pending.retain(|p| *p != request);
+                run.add(Event::Answer {
                     id: request,
                     approved: false,
                     note: Some("no answer in time".into()),
@@ -539,12 +561,12 @@ fn read_stdout(id: &str, agent: &'static str, stdout: impl Read) {
         let Some(private) = with_run(id, |r| r.private.clone()) else {
             return;
         };
-        let parsed = serde_json::from_str::<Value>(&line).ok().map(|mut v| {
-            scrub_value(&mut v, &private);
-            v
+        let parsed = serde_json::from_str::<Value>(&line).ok().map(|mut value| {
+            scrub_value(&mut value, &private);
+            value
         });
         let steps = match &parsed {
-            Some(v) => parse(agent, v),
+            Some(value) => parse(agent, value),
             None => vec![Step::Event(Event::Text {
                 text: cap(&crate::fix::report::scrub(&line, &private), TEXT_MAX),
             })],
@@ -552,10 +574,10 @@ fn read_stdout(id: &str, agent: &'static str, stdout: impl Read) {
         let record = parsed.unwrap_or_else(
             || json!({ "type": "romevi.stdout", "line": crate::fix::report::scrub(&line, &private) }),
         );
-        with_run(id, |r| {
-            r.record(&record);
+        with_run(id, |run| {
+            run.record(&record);
             for step in steps {
-                r.push(step);
+                run.push(step);
             }
         });
     }
@@ -563,13 +585,13 @@ fn read_stdout(id: &str, agent: &'static str, stdout: impl Read) {
 
 fn read_stderr(id: &str, stderr: impl Read) {
     for line in lines(stderr) {
-        with_run(id, |r| {
-            let line = crate::fix::report::scrub(&line, &r.private);
-            r.record(&json!({ "type": "romevi.stderr", "line": line }));
-            if r.stderr_tail.len() == 15 {
-                r.stderr_tail.pop_front();
+        with_run(id, |run| {
+            let line = crate::fix::report::scrub(&line, &run.private);
+            run.record(&json!({ "type": "romevi.stderr", "line": line }));
+            if run.stderr_tail.len() == STDERR_TAIL_LINES {
+                run.stderr_tail.pop_front();
             }
-            r.stderr_tail.push_back(cap(&line, 500));
+            run.stderr_tail.push_back(cap(&line, STDERR_LINE_MAX));
         });
     }
 }
