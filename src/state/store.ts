@@ -94,9 +94,14 @@ export const useStore = create<State>((set, get) => ({
     const logs = keepUnchanged(get().logs, takeLogLengths(fresh))
     const snap = keepUnchanged(get().snap, fresh)
     if (snap !== get().snap || logs !== get().logs) set({ snap, logs })
-    // A project that left the list (removed, or no longer listed) is no longer picked.
-    const picked = get().picked.filter((repo) => allProjects(fresh).some((p) => p.repo === repo))
-    if (picked.length !== get().picked.length) set({ picked })
+    // A project that left the list (removed, or no longer listed) is no longer picked. The list's
+    // repos are gathered once, and only when something is picked (most snapshots, nothing is).
+    const picks = get().picked
+    if (picks.length > 0) {
+      const listed = new Set(allProjects(fresh).map((project) => project.repo))
+      const picked = picks.filter((repo) => listed.has(repo))
+      if (picked.length !== picks.length) set({ picked })
+    }
   },
 }))
 
