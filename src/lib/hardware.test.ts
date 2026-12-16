@@ -11,7 +11,7 @@ beforeAll(() => setLocale("en"))
 
 type Graphics = NonNullable<SystemInfo["graphics"]>
 
-const pc = (graphics: Partial<Graphics> | null, name = "NVIDIA GeForce RTX 4070", vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA"): SystemInfo => ({
+const computer = (graphics: Partial<Graphics> | null, name = "NVIDIA GeForce RTX 4070", vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA"): SystemInfo => ({
   gpus: [{ name, vendor, vram_gb: 12 }],
   ram_gb: 32,
   cpu: null,
@@ -56,64 +56,64 @@ describe("nameRunsMeshShaders", () => {
 describe("missing", () => {
   const all = { meshShaders: true, uploadHeaps: true }
   it("is empty when Direct3D 12 offers everything", () => {
-    expect(missing(all, pc({ mesh_shaders: true, upload_heaps: true, shader_model: "6.8", windows_build: 26100 }))).toEqual([])
+    expect(missing(all, computer({ mesh_shaders: true, upload_heaps: true, shader_model: "6.8", windows_build: 26100 }))).toEqual([])
   })
   it("names an old Windows before Resizable BAR", () => {
-    expect(missing(all, pc({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))).toEqual([{ key: "windows", sure: true }])
+    expect(missing(all, computer({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))).toEqual([{ key: "windows", sure: true }])
     // The build alone says so when the query was not answered.
-    expect(missing(all, pc({ mesh_shaders: true, windows_build: 19045 }))).toEqual([{ key: "windows", sure: true }])
+    expect(missing(all, computer({ mesh_shaders: true, windows_build: 19045 }))).toEqual([{ key: "windows", sure: true }])
   })
   it("names Resizable BAR on a new Windows", () => {
-    expect(missing(all, pc({ mesh_shaders: true, upload_heaps: false, windows_build: 26100 }))).toEqual([{ key: "rebar", sure: true }])
+    expect(missing(all, computer({ mesh_shaders: true, upload_heaps: false, windows_build: 26100 }))).toEqual([{ key: "rebar", sure: true }])
   })
   it("names the card on NVIDIA's RTX 20 and GTX 16", () => {
-    expect(missing({ uploadHeaps: true }, pc({ upload_heaps: false, windows_build: 26100 }, "NVIDIA GeForce RTX 2080"))).toEqual([{ key: "rebarCard", sure: true }])
-    expect(missing({ uploadHeaps: true }, pc({}, "NVIDIA GeForce GTX 1660"))).toEqual([{ key: "rebarCard", sure: false }])
+    expect(missing({ uploadHeaps: true }, computer({ upload_heaps: false, windows_build: 26100 }, "NVIDIA GeForce RTX 2080"))).toEqual([{ key: "rebarCard", sure: true }])
+    expect(missing({ uploadHeaps: true }, computer({}, "NVIDIA GeForce GTX 1660"))).toEqual([{ key: "rebarCard", sure: false }])
   })
   it("names the card without mesh shaders, surely when Direct3D said, else from its name", () => {
-    expect(missing({ meshShaders: true }, pc({ mesh_shaders: false }))).toEqual([{ key: "mesh", sure: true }])
-    expect(missing({ meshShaders: true }, pc(null, "NVIDIA GeForce GTX 1050"))).toEqual([{ key: "mesh", sure: false }])
-    expect(missing({ meshShaders: true }, pc(null))).toEqual([])
+    expect(missing({ meshShaders: true }, computer({ mesh_shaders: false }))).toEqual([{ key: "mesh", sure: true }])
+    expect(missing({ meshShaders: true }, computer(null, "NVIDIA GeForce GTX 1050"))).toEqual([{ key: "mesh", sure: false }])
+    expect(missing({ meshShaders: true }, computer(null))).toEqual([])
   })
   it("asks for a newer driver below shader model 6.6", () => {
-    expect(missing({ meshShaders: true }, pc({ mesh_shaders: true, shader_model: "6.5" }))).toEqual([{ key: "driver", sure: true }])
-    expect(missing({ meshShaders: true }, pc({ mesh_shaders: true, shader_model: "6.6" }))).toEqual([])
+    expect(missing({ meshShaders: true }, computer({ mesh_shaders: true, shader_model: "6.5" }))).toEqual([{ key: "driver", sure: true }])
+    expect(missing({ meshShaders: true }, computer({ mesh_shaders: true, shader_model: "6.6" }))).toEqual([])
   })
 })
 
 describe("featuresCheck", () => {
   it("is null for a build that needs nothing known", () => {
-    expect(featuresCheck(project("example/other"), pc({}))).toBeNull()
+    expect(featuresCheck(project("example/other"), computer({}))).toBeNull()
   })
   it("says what is missing in plain words", () => {
-    const c = featuresCheck(project(SANDBAR), pc({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))
-    expect(c).toMatchObject({ level: "close", value: "Missing", note: "Needs Windows 11 24H2 and Resizable BAR" })
+    const check = featuresCheck(project(SANDBAR), computer({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))
+    expect(check).toMatchObject({ level: "close", value: "Missing", note: "Needs Windows 11 24H2 and Resizable BAR" })
   })
   it("is no when Direct3D says the card has no mesh shaders", () => {
-    expect(featuresCheck(project(LITE), pc({ mesh_shaders: false }))?.level).toBe("concern")
+    expect(featuresCheck(project(LITE), computer({ mesh_shaders: false }))?.level).toBe("concern")
   })
   it("is only close when the card's name suggests it", () => {
-    expect(featuresCheck(project(LITE), pc(null, "NVIDIA GeForce GTX 1050"))?.level).toBe("close")
+    expect(featuresCheck(project(LITE), computer(null, "NVIDIA GeForce GTX 1050"))?.level).toBe("close")
   })
   it("is unknown off Windows, and ready when Direct3D offers all", () => {
-    expect(featuresCheck(project(SANDBAR), pc(null, "Apple M3", "Apple"))?.level).toBe("unknown")
-    expect(featuresCheck(project(SANDBAR), pc({ mesh_shaders: true, upload_heaps: true }))).toMatchObject({ level: "good", value: "Ready" })
+    expect(featuresCheck(project(SANDBAR), computer(null, "Apple M3", "Apple"))?.level).toBe("unknown")
+    expect(featuresCheck(project(SANDBAR), computer({ mesh_shaders: true, upload_heaps: true }))).toMatchObject({ level: "good", value: "Ready" })
   })
 })
 
 describe("assess with graphics features", () => {
   it("turns the fit to no without mesh shaders and gives the reason as the warning", () => {
-    const a = assess(project(LITE), pc({ mesh_shaders: false }))
-    expect(a.level).toBe("concern")
-    expect(a.headline).toBe("This PC lacks a graphics feature this build needs")
-    expect(a.warning).toBe("Needs a newer graphics card: GeForce GTX 16 or RTX, Radeon RX 6000, Intel Arc, or later")
+    const assessment = assess(project(LITE), computer({ mesh_shaders: false }))
+    expect(assessment.level).toBe("concern")
+    expect(assessment.headline).toBe("This PC lacks a graphics feature this build needs")
+    expect(assessment.warning).toBe("Needs a newer graphics card: GeForce GTX 16 or RTX, Radeon RX 6000, Intel Arc, or later")
   })
   it("turns the fit to close without upload heaps (it runs, slower) and names what is missing", () => {
-    const a = assess(project(SANDBAR), pc({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))
-    expect(a.level).toBe("close")
-    expect(a.warning).toBe("Needs Windows 11 24H2 and Resizable BAR")
+    const assessment = assess(project(SANDBAR), computer({ mesh_shaders: true, upload_heaps: false, windows_build: 22631 }))
+    expect(assessment.level).toBe("close")
+    expect(assessment.warning).toBe("Needs Windows 11 24H2 and Resizable BAR")
   })
   it("leaves other builds as they were", () => {
-    expect(assess(project("example/other"), pc({ upload_heaps: false })).features).toBeNull()
+    expect(assess(project("example/other"), computer({ upload_heaps: false })).features).toBeNull()
   })
 })

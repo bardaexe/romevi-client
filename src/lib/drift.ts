@@ -14,6 +14,9 @@ import { useCallback } from "react"
  */
 const STEPS_PER_SECOND = 12
 
+/** Milliseconds in a second. */
+const MS_PER_SECOND = 1000
+
 /** Where a layer sits: x and y in % of its own size, rotate in degrees. */
 export interface Pose {
   x: number
@@ -43,25 +46,25 @@ function tick() {
 }
 
 export function poseAt(drift: Drift, ms: number): Pose {
-  const phase = ((ms / 1000) % drift.duration) / drift.duration
+  const phase = ((ms / MS_PER_SECOND) % drift.duration) / drift.duration
   const there = phase < 0.5 ? phase * 2 : 2 - phase * 2
-  const k = 0.5 - Math.cos(Math.PI * there) / 2
-  const mix = (a: number, b: number) => a + (b - a) * k
+  const eased = 0.5 - Math.cos(Math.PI * there) / 2
+  const mix = (start: number, end: number) => start + (end - start) * eased
   const { from, to } = drift
   return { x: mix(from.x, to.x), y: mix(from.y, to.y), scale: mix(from.scale, to.scale), rotate: mix(from.rotate, to.rotate) }
 }
 
-export function transformOf(p: Pose) {
-  return `translateX(${p.x.toFixed(3)}%) translateY(${p.y.toFixed(3)}%) scale(${p.scale.toFixed(4)}) rotate(${p.rotate.toFixed(3)}deg)`
+export function transformOf(pose: Pose) {
+  return `translateX(${pose.x.toFixed(3)}%) translateY(${pose.y.toFixed(3)}%) scale(${pose.scale.toFixed(4)}) rotate(${pose.rotate.toFixed(3)}deg)`
 }
 
-function place(el: HTMLElement, drift: Drift) {
-  el.style.transform = transformOf(poseAt(drift, clock))
+function place(element: HTMLElement, drift: Drift) {
+  element.style.transform = transformOf(poseAt(drift, clock))
 }
 
 function step() {
   tick()
-  layers.forEach((drift, el) => place(el, drift))
+  layers.forEach((drift, element) => place(element, drift))
 }
 
 function shown() {
@@ -73,7 +76,7 @@ function sync() {
   if (run && timer === undefined) {
     last = performance.now()
     step()
-    timer = setInterval(step, 1000 / STEPS_PER_SECOND)
+    timer = setInterval(step, MS_PER_SECOND / STEPS_PER_SECOND)
   } else if (!run && timer !== undefined) {
     clearInterval(timer)
     timer = undefined
@@ -90,14 +93,14 @@ if (typeof window !== "undefined") {
  */
 export function useDrift(drift: Drift | null) {
   return useCallback(
-    (el: HTMLElement | null) => {
-      if (!el) return
+    (element: HTMLElement | null) => {
+      if (!element) return
       if (!drift) return
-      place(el, drift)
-      layers.set(el, drift)
+      place(element, drift)
+      layers.set(element, drift)
       sync()
       return () => {
-        layers.delete(el)
+        layers.delete(element)
         sync()
       }
     },

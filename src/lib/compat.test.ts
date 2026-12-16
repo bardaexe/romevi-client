@@ -171,40 +171,40 @@ describe("ratio", () => {
 
 describe("assess", () => {
   it("is unknown when the player's PC is not known", () => {
-    const a = assess(project(), null)
-    expect(a.level).toBe("unknown")
-    expect(a.warning).toBeNull()
+    const assessment = assess(project(), null)
+    expect(assessment.level).toBe("unknown")
+    expect(assessment.warning).toBeNull()
   })
 
   it("is good when the card and memory suit what the author used", () => {
-    const a = assess(
+    const assessment = assess(
       project({ reported: { ram_gb: 8, vram_gb: 6, commit_gb: null }, commit_short: false }),
       system({ ram_gb: 16, commit_limit_gb: 24 }),
     )
-    expect(a.gpu.level).toBe("good")
-    expect(a.ram.level).toBe("good")
-    expect(a.vram.level).toBe("good")
-    expect(a.level).toBe("good")
-    expect(a.warning).toBeNull()
+    expect(assessment.gpu.level).toBe("good")
+    expect(assessment.ram.level).toBe("good")
+    expect(assessment.vram.level).toBe("good")
+    expect(assessment.level).toBe("good")
+    expect(assessment.warning).toBeNull()
   })
 
   it("is a concern with a warning when the card was made for another vendor", () => {
-    const a = assess(project({ gpu: ["AMD"] }), system())
-    expect(a.gpu.level).toBe("concern")
-    expect(a.level).toBe("concern")
-    expect(a.warning).not.toBeNull()
+    const assessment = assess(project({ gpu: ["AMD"] }), system())
+    expect(assessment.gpu.level).toBe("concern")
+    expect(assessment.level).toBe("concern")
+    expect(assessment.warning).not.toBeNull()
   })
 
   it("is a concern about RAM when the PC has less than the author used", () => {
-    const a = assess(project({ reported: { ram_gb: 32, vram_gb: null, commit_gb: null } }), system({ ram_gb: 16 }))
-    expect(a.ram.level).toBe("concern")
-    expect(a.warning).toContain("16")
+    const assessment = assess(project({ reported: { ram_gb: 32, vram_gb: null, commit_gb: null } }), system({ ram_gb: 16 }))
+    expect(assessment.ram.level).toBe("concern")
+    expect(assessment.warning).toContain("16")
   })
 
   it("is close when memory is just short of what the author used", () => {
-    const a = assess(project({ reported: { ram_gb: 10, vram_gb: null, commit_gb: null } }), system({ ram_gb: 9 }))
-    expect(a.ram.level).toBe("close")
-    expect(a.level).toBe("close")
-    expect(a.warning).not.toBeNull()
+    const assessment = assess(project({ reported: { ram_gb: 10, vram_gb: null, commit_gb: null } }), system({ ram_gb: 9 }))
+    expect(assessment.ram.level).toBe("close")
+    expect(assessment.level).toBe("close")
+    expect(assessment.warning).not.toBeNull()
   })
 })

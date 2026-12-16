@@ -33,9 +33,12 @@ const KNOWN_NEEDS: Record<string, Needs> = {
 /** The Windows build that first offers GPU upload heaps: Windows 11 24H2. */
 export const UPLOAD_HEAPS_BUILD = 26100
 
+/** The first Radeon series with mesh shaders: the RX 6000 cards (RDNA 2). */
+const FIRST_MESH_SHADER_RADEON = 6000
+
 /** What `p` needs of the graphics card, or null when it needs nothing known. */
-export function needsOf(p: Pick<Project, "repo">): Needs | null {
-  return KNOWN_NEEDS[p.repo.toLowerCase()] ?? null
+export function needsOf(project: Pick<Project, "repo">): Needs | null {
+  return KNOWN_NEEDS[project.repo.toLowerCase()] ?? null
 }
 
 /** Why a build can't have what it needs, most basic first. */
@@ -55,7 +58,7 @@ export function nameRunsMeshShaders(gpu: Gpu | null): boolean | null {
   if (gpu.vendor === "AMD") {
     if (!/\bRX\s/i.test(name)) return false
     const model = name.split(/\s+/).find((w) => /^\d+$/.test(w))
-    return model != null && Number(model) >= 6000
+    return model != null && Number(model) >= FIRST_MESH_SHADER_RADEON
   }
   if (gpu.vendor === "Intel") return /\bArc\b/i.test(name)
   return null
@@ -66,9 +69,9 @@ const TURING = /\bRTX\s*20\d\d\b|\bGTX\s*16\d\d\b|\bTITAN RTX\b|\bQuadro RTX\b/i
 
 /** "6.5" is older than "6.6"; unreadable models are not. */
 function olderModel(model: string, than: string): boolean {
-  const [a, b] = [model, than].map((m) => m.split(".").map(Number))
-  if (a.some(Number.isNaN)) return false
-  return a[0] < b[0] || (a[0] === b[0] && (a[1] ?? 0) < (b[1] ?? 0))
+  const [modelParts, thanParts] = [model, than].map((m) => m.split(".").map(Number))
+  if (modelParts.some(Number.isNaN)) return false
+  return modelParts[0] < thanParts[0] || (modelParts[0] === thanParts[0] && (modelParts[1] ?? 0) < (thanParts[1] ?? 0))
 }
 
 /**
@@ -76,18 +79,18 @@ function olderModel(model: string, than: string): boolean {
  * only suggests it (false). Empty when nothing is known to be missing.
  */
 export function missing(needs: Needs, system: SystemInfo | null): { key: Missing; sure: boolean }[] {
-  const g = system?.graphics ?? null
+  const graphics = system?.graphics ?? null
   const gpu = system?.gpus[0] ?? null
   const out: { key: Missing; sure: boolean }[] = []
   if (needs.meshShaders) {
-    if (g?.mesh_shaders === false) out.push({ key: "mesh", sure: true })
-    else if (g?.mesh_shaders == null && nameRunsMeshShaders(gpu) === false) out.push({ key: "mesh", sure: false })
-    else if (g?.shader_model && olderModel(g.shader_model, "6.6")) out.push({ key: "driver", sure: true })
+    if (graphics?.mesh_shaders === false) out.push({ key: "mesh", sure: true })
+    else if (graphics?.mesh_shaders == null && nameRunsMeshShaders(gpu) === false) out.push({ key: "mesh", sure: false })
+    else if (graphics?.shader_model && olderModel(graphics.shader_model, "6.6")) out.push({ key: "driver", sure: true })
   }
-  if (needs.uploadHeaps && g?.upload_heaps !== true) {
-    const said = g?.upload_heaps === false
+  if (needs.uploadHeaps && graphics?.upload_heaps !== true) {
+    const said = graphics?.upload_heaps === false
     if (gpu && TURING.test(gpu.name)) out.push({ key: "rebarCard", sure: said })
-    else if (g?.windows_build != null && g.windows_build < UPLOAD_HEAPS_BUILD) out.push({ key: "windows", sure: true })
+    else if (graphics?.windows_build != null && graphics.windows_build < UPLOAD_HEAPS_BUILD) out.push({ key: "windows", sure: true })
     else if (said) out.push({ key: "rebar", sure: true })
   }
   return out
@@ -97,8 +100,8 @@ export function missing(needs: Needs, system: SystemInfo | null): { key: Missing
  * The graphics features row of the fit, for a build that needs some; null for one that
  * doesn't. Its note is the plain reason ("Needs Windows 11 24H2 and Resizable BAR").
  */
-export function featuresCheck(p: Project, system: SystemInfo | null): Check | null {
-  const needs = needsOf(p)
+export function featuresCheck(project: Project, system: SystemInfo | null): Check | null {
+  const needs = needsOf(project)
   if (!needs) return null
   const label = t("hardware.label")
   const gone = missing(needs, system)
@@ -108,8 +111,8 @@ export function featuresCheck(p: Project, system: SystemInfo | null): Check | nu
     const level: Level = gone.some((m) => m.sure && (m.key === "mesh" || m.key === "driver")) ? "concern" : "close"
     return { label, level, value: t("hardware.value.missing"), note: t(`hardware.need.${gone[0].key}`) }
   }
-  const g = system?.graphics
-  const known = !!g && (!needs.meshShaders || g.mesh_shaders === true) && (!needs.uploadHeaps || g.upload_heaps === true)
+  const graphics = system?.graphics
+  const known = !!graphics && (!needs.meshShaders || graphics.mesh_shaders === true) && (!needs.uploadHeaps || graphics.upload_heaps === true)
   return known
     ? { label, level: "good", value: t("hardware.value.ready"), note: t("hardware.ready") }
     : { label, level: "unknown", value: null, note: t("hardware.unknown") }

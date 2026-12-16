@@ -43,7 +43,7 @@ describe("graphics modes", () => {
 })
 
 describe("recommendedMode", () => {
-  const pc = (vram: number | null, ram: number | null): SystemInfo => ({
+  const computer = (vram: number | null, ram: number | null): SystemInfo => ({
     gpus: [{ name: "", vendor: "AMD", vram_gb: vram }],
     ram_gb: ram,
     cpu: null,
@@ -51,13 +51,13 @@ describe("recommendedMode", () => {
   })
 
   it("suggests Fast for 8 GB of video memory or 16 GB of RAM", () => {
-    expect(recommendedMode(pc(8, 32))).toBe("fast")
-    expect(recommendedMode(pc(16, 16))).toBe("fast")
+    expect(recommendedMode(computer(8, 32))).toBe("fast")
+    expect(recommendedMode(computer(16, 16))).toBe("fast")
   })
 
   it("suggests Balanced for bigger PCs and when the PC is not known", () => {
-    expect(recommendedMode(pc(12, 32))).toBe("balanced")
-    expect(recommendedMode(pc(null, null))).toBe("balanced")
+    expect(recommendedMode(computer(12, 32))).toBe("balanced")
+    expect(recommendedMode(computer(null, null))).toBe("balanced")
     expect(recommendedMode(null)).toBe("balanced")
   })
 })

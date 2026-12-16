@@ -40,6 +40,9 @@ const art = (id: string, name: string, anchor: number, more: Partial<Backdrop> =
   ...more,
 })
 
+/** The postcards' frame: width / height. */
+const POSTCARD_ASPECT = 2768 / 1641
+
 export const BACKDROPS: Backdrop[] = [
   // The artwork's own titles, kept as Rockstar names them (see docs/I18N.md: names stay as they are).
   { id: "robbery", name: "Jason and Lucia: Robbery", src: "/gta6/hero-bg.webp", thumb: "/gta6/art/thumbs/robbery.webp", aspect: 2707 / 2000, anchor: 0.7067, target: 0.816, ty: 1 }, // i18n-ignore
@@ -58,14 +61,14 @@ export const BACKDROPS: Backdrop[] = [
   art("raul-bautista", "Raul Bautista", 0.712, { ty: 0.1 }), // i18n-ignore
   art("real-dimez", "Real Dimez", 0.504, { ty: 0.1 }), // i18n-ignore
   // The postcards (one frame for all, straightened in compose-backdrops.py), by where their titles stand.
-  art("vice-city", "Vice City", 0.6, { aspect: 2768 / 1641, ty: 0.5 }), // i18n-ignore
-  art("leonida-keys", "Leonida Keys", 1, { aspect: 2768 / 1641, target: 1, ty: 0.5 }), // i18n-ignore
+  art("vice-city", "Vice City", 0.6, { aspect: POSTCARD_ASPECT, ty: 0.5 }), // i18n-ignore
+  art("leonida-keys", "Leonida Keys", 1, { aspect: POSTCARD_ASPECT, target: 1, ty: 0.5 }), // i18n-ignore
   // Titles that run wide: the photo is centred on the page, so the whole title shows.
-  art("port-gellhorn", "Port Gellhorn", 0.6, { aspect: 2768 / 1641, target: 0.5, ty: 0.5 }), // i18n-ignore
-  art("ambrosia", "Ambrosia", 0.6, { aspect: 2768 / 1641, target: 0.5, ty: 0.5 }), // i18n-ignore
-  art("grassrivers", "Grassrivers", 0.6, { aspect: 2768 / 1641, target: 0.5, ty: 0.5 }), // i18n-ignore
+  art("port-gellhorn", "Port Gellhorn", 0.6, { aspect: POSTCARD_ASPECT, target: 0.5, ty: 0.5 }), // i18n-ignore
+  art("ambrosia", "Ambrosia", 0.6, { aspect: POSTCARD_ASPECT, target: 0.5, ty: 0.5 }), // i18n-ignore
+  art("grassrivers", "Grassrivers", 0.6, { aspect: POSTCARD_ASPECT, target: 0.5, ty: 0.5 }), // i18n-ignore
   // The postcard's title is on its right edge: keep that edge on the page's.
-  art("mount-kalaga", "Mount Kalaga National Park", 1, { aspect: 2768 / 1641, target: 1, ty: 0.5 }), // i18n-ignore
+  art("mount-kalaga", "Mount Kalaga National Park", 1, { aspect: POSTCARD_ASPECT, target: 1, ty: 0.5 }), // i18n-ignore
   // The same art with Rockstar's logos on it.
   art("robbery-logos", "Jason and Lucia: Robbery (With Logo)", 0.64, { ty: 0.3 }), // i18n-ignore
   art("beach-logos", "Jason and Lucia: Beach (With Logos)", 0.696), // i18n-ignore
@@ -106,6 +109,6 @@ export function useBackdropChoice(): BackdropChoice {
 
 /** The picture to show now. */
 export function useBackdrop(): Backdrop {
-  const c = useBackdropChoice()
-  return c === "shuffle" ? shuffled : (ALL_BACKDROPS.find((b) => b.id === c) ?? BACKDROPS[0])
+  const savedChoice = useBackdropChoice()
+  return savedChoice === "shuffle" ? shuffled : (ALL_BACKDROPS.find((b) => b.id === savedChoice) ?? BACKDROPS[0])
 }

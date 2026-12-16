@@ -5,6 +5,21 @@ import { formatList, formatNumber, t } from "@/i18n"
 import { featuresCheck } from "./hardware"
 import type { Project, SystemInfo } from "./types"
 
+/** Share of what the author used that still counts as a fit ("yes"). */
+const GOOD_SHARE = 0.95
+/** Share of what the author used that counts as "close". */
+const CLOSE_SHARE = 0.8
+/** Highest fit score when the PC lacks a graphics feature the build needs. */
+const CEILING_MISSING_FEATURE = 10
+/** Highest fit score when the card is not one the build was made for. */
+const CEILING_WRONG_GPU = 20
+/** Highest fit score when the PC has less memory than the author reported using. */
+const CEILING_BELOW_MEMORY = 60
+/** Highest fit score of all. */
+const CEILING_FULL = 100
+/** The fit score is rounded to bands of this many points. */
+const SCORE_BAND = 5
+
 /**
  * How a build suits the player's PC, from what is known: the cards it was
  * made for, and the memory its author reported it using. Reported use is not
@@ -57,8 +72,15 @@ export function hardwareFitScore(fit: Assessment): number | null {
   const credit: Record<Level, number> = { good: 1, close: 0.65, concern: 0.2, unknown: 0.5 }
   const points = signals.reduce((total, { level, weight }) => total + credit[level] * weight, 0)
   const belowMemory = [fit.vram, fit.ram, fit.commit].some(({ level }) => level === "concern")
-  const ceiling = fit.features?.level === "concern" ? 10 : fit.gpu.level === "concern" ? 20 : belowMemory ? 60 : 100
-  return Math.min(ceiling, Math.round(points / 5) * 5)
+  const ceiling =
+    fit.features?.level === "concern"
+      ? CEILING_MISSING_FEATURE
+      : fit.gpu.level === "concern"
+        ? CEILING_WRONG_GPU
+        : belowMemory
+          ? CEILING_BELOW_MEMORY
+          : CEILING_FULL
+  return Math.min(ceiling, Math.round(points / SCORE_BAND) * SCORE_BAND)
 }
 
 type Gpu = SystemInfo["gpus"][number]
@@ -73,20 +95,20 @@ export function mainGpu(system: SystemInfo | null): Gpu | null {
 }
 
 /** Uses structured targets first, then an explicit target in the catalog summary. */
-export function gpuFocus(p: Pick<Project, "gpu" | "summary">): string[] {
-  if (p.gpu.length) return p.gpu
-  const target = p.summary.match(/\b(?:tuned for|built for|designed for|optimized for|optimised for|focused on|targets?)\s+(AMD|NVIDIA|Intel)(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?\b/i)
+export function gpuFocus(project: Pick<Project, "gpu" | "summary">): string[] {
+  if (project.gpu.length) return project.gpu
+  const target = project.summary.match(/\b(?:tuned for|built for|designed for|optimized for|optimised for|focused on|targets?)\s+(AMD|NVIDIA|Intel)(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?(?:\s*(?:,|\/|&|and)\s*(AMD|NVIDIA|Intel))?\b/i)
   if (!target) return []
-  const suffix = p.summary.slice((target.index ?? 0) + target[0].length)
+  const suffix = project.summary.slice((target.index ?? 0) + target[0].length)
   if (/^\s+(?:Ryzen|Threadripper|Xeon|Core|CPUs?|processors?)\b/i.test(suffix)) return []
   const vendors = new Map([["amd", "AMD"], ["nvidia", "NVIDIA"], ["intel", "Intel"]])
   return [...new Set(target.slice(1).filter(Boolean).map((vendor) => vendors.get(vendor.toLowerCase())!))]
 }
 
 /** Whether `p` was made for the player's card: null when either is unknown. */
-export function matchesCard(p: Project, system: SystemInfo | null): boolean | null {
+export function matchesCard(project: Project, system: SystemInfo | null): boolean | null {
   const gpu = mainGpu(system)
-  const focus = gpuFocus(p)
+  const focus = gpuFocus(project)
   if (!gpu || focus.length === 0 || (gpu.vendor !== "NVIDIA" && gpu.vendor !== "AMD")) return null
   return focus.some((g) => g.toLowerCase() === gpu.vendor.toLowerCase())
 }
@@ -108,16 +130,16 @@ export function withSpec(
 
 /** yes at 95% of what the author used, close at 80%, else no (the same marks as the GTA VI check). */
 export function ratio(have: number, used: number): Level {
-  return have >= used * 0.95 ? "good" : have >= used * 0.8 ? "close" : "concern"
+  return have >= used * GOOD_SHARE ? "good" : have >= used * CLOSE_SHARE ? "close" : "concern"
 }
 
 /** A size in GB, written the current language's way: "16 GB", "7.5 GB". */
-const gb = (n: number) => `${formatNumber(n, Number.isInteger(n) ? undefined : { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`
+const formatGigabytes = (gigabytes: number) => `${formatNumber(gigabytes, Number.isInteger(gigabytes) ? undefined : { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`
 
-export function assess(p: Project, system: SystemInfo | null): Assessment {
+export function assess(project: Project, system: SystemInfo | null): Assessment {
   const gpu = mainGpu(system)
-  const match = matchesCard(p, system)
-  const focus = gpuFocus(p)
+  const match = matchesCard(project, system)
+  const focus = gpuFocus(project)
   const cards = formatList(focus)
   const gpuCheck: Check = {
     label: t("format.compat.gpu"),
@@ -136,37 +158,37 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
     const level: Level = have && used ? ratio(have, used) : "unknown"
     return {
       label,
-      value: have ? gb(have) : null,
+      value: have ? formatGigabytes(have) : null,
       level,
       note: !used
         ? t("format.compat.noUsage")
         : !have
-          ? t("format.compat.reported", { amount: gb(used) })
+          ? t("format.compat.reported", { amount: formatGigabytes(used) })
           : level === "good"
-            ? t("format.compat.above", { amount: gb(used) })
+            ? t("format.compat.above", { amount: formatGigabytes(used) })
             : level === "close"
-              ? t("format.compat.close", { amount: gb(used) })
-              : t("format.compat.below", { amount: gb(used) }),
+              ? t("format.compat.close", { amount: formatGigabytes(used) })
+              : t("format.compat.below", { amount: formatGigabytes(used) }),
     }
   }
-  const ram = memory(t("format.compat.ram"), system?.ram_gb, p.reported.ram_gb)
-  const vram = memory(t("format.compat.vram"), gpu?.vram_gb, p.reported.vram_gb)
+  const ram = memory(t("format.compat.ram"), system?.ram_gb, project.reported.ram_gb)
+  const vram = memory(t("format.compat.vram"), gpu?.vram_gb, project.reported.vram_gb)
   // The verdict comes from the launcher (system.rs COMMIT_MARGIN_GB decides "short"); this row shows it.
-  const commitPeak = p.reported.commit_gb
+  const commitPeak = project.reported.commit_gb
   const commit: Check = {
     label: t("format.compat.commit"),
-    value: system?.commit_limit_gb ? gb(system.commit_limit_gb) : null,
-    level: p.commit_short == null ? "unknown" : p.commit_short ? "concern" : "good",
+    value: system?.commit_limit_gb ? formatGigabytes(system.commit_limit_gb) : null,
+    level: project.commit_short == null ? "unknown" : project.commit_short ? "concern" : "good",
     note:
       commitPeak == null
         ? t("format.compat.noCommitUsage")
-        : p.commit_short == null
+        : project.commit_short == null
           ? t("format.compat.commitUnknown")
-          : p.commit_short
-            ? t("format.compat.commitBelow", { amount: gb(commitPeak) })
-            : t("format.compat.commitAbove", { amount: gb(commitPeak) }),
+          : project.commit_short
+            ? t("format.compat.commitBelow", { amount: formatGigabytes(commitPeak) })
+            : t("format.compat.commitAbove", { amount: formatGigabytes(commitPeak) }),
   }
-  const features = featuresCheck(p, system)
+  const features = featuresCheck(project, system)
   const checks = [gpuCheck, ram, vram, commit, ...(features ? [features] : [])]
   const level: Level = checks.some((c) => c.level === "concern")
     ? "concern"
@@ -193,11 +215,11 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
       : features?.level === "concern"
         ? features.note
         : ram.level === "concern"
-          ? t("format.compat.warning.ram", { used: gb(p.reported.ram_gb!), have: gb(system!.ram_gb!) })
+          ? t("format.compat.warning.ram", { used: formatGigabytes(project.reported.ram_gb!), have: formatGigabytes(system!.ram_gb!) })
           : vram.level === "concern"
-            ? t("format.compat.warning.vram", { used: gb(p.reported.vram_gb!), have: gb(gpu!.vram_gb!) })
+            ? t("format.compat.warning.vram", { used: formatGigabytes(project.reported.vram_gb!), have: formatGigabytes(gpu!.vram_gb!) })
             : commit.level === "concern"
-              ? t("format.compat.warning.commit", { used: gb(commitPeak!), have: gb(system!.commit_limit_gb!) })
+              ? t("format.compat.warning.commit", { used: formatGigabytes(commitPeak!), have: formatGigabytes(system!.commit_limit_gb!) })
               : features?.level === "close"
                 ? features.note
                 : level === "close"
