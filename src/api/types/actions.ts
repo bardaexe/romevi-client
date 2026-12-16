@@ -1,8 +1,8 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Everything the window can ask the launcher to do (the `act` command, launcher/actions.rs `Action`),
-// by area. Each area's actions are in its own file.
+// Everything the window can ask the launcher to do (the `act` command, src-tauri/src/api/actions/ `Action`),
+// by area. Each area's actions are in its own file; an action names its area and its type.
 
 import type { LibraryAction } from "./library"
 import type { InstallAction } from "./install"
@@ -18,17 +18,21 @@ import type { BenchAction } from "./bench"
 import type { UpdaterAction } from "./updater"
 import type { SystemAction } from "./system"
 
+/** The area an action belongs to: the launcher reads `area`, then `type` within it. */
+export type ActionArea = Action["area"]
+
+/** One action as sent: `{ area: "install", type: "install", repo }`. */
 export type Action =
-  | LibraryAction
-  | InstallAction
-  | PlayAction
-  | SavesAction
-  | LaunchAction
-  | GameSettingsAction
-  | ModsAction
-  | FixAction
-  | SettingsAction
-  | DeveloperAction
-  | BenchAction
-  | UpdaterAction
-  | SystemAction
+  | ({ area: "library" } & LibraryAction)
+  | ({ area: "install" } & InstallAction)
+  | ({ area: "play" } & PlayAction)
+  | ({ area: "saves" } & SavesAction)
+  | ({ area: "launch" } & LaunchAction)
+  | ({ area: "game_settings" } & GameSettingsAction)
+  | ({ area: "mods" } & ModsAction)
+  | ({ area: "fix" } & FixAction)
+  | ({ area: "settings" } & SettingsAction)
+  | ({ area: "developer" } & DeveloperAction)
+  | ({ area: "bench" } & BenchAction)
+  | ({ area: "updater" } & UpdaterAction)
+  | ({ area: "system" } & SystemAction)

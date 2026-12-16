@@ -74,7 +74,7 @@ export interface SwitchGuide {
   suggested: { name: string; value: string }[]
 }
 
-/** An add-on for a project, as the `addons` action lists it (src-tauri/src/launcher/actions.rs, AddonView). */
+/** An add-on for a project, as the `addons` action lists it (src-tauri/src/api/actions/launch.rs, AddonView). */
 export interface AddonView {
   id: string
   name: string

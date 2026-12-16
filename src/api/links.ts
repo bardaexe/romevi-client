@@ -7,7 +7,7 @@ import { backend, inTauri } from "./backend"
 import { openLinkInBrowser } from "./system"
 
 /**
- * Opens a web link in the player's browser through the launcher (launcher/actions.rs `open_link`:
+ * Opens a web link in the player's browser through the launcher (src-tauri/src/api/actions/system.rs `open_link`:
  * https links only, the system's own way of opening one). The opener plugin is not asked: its
  * permission has no URL scope, so it refused every link and each click went the long way round.
  * Throws when the link could not be opened, so the caller can say so (`openLink` does).

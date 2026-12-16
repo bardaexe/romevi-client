@@ -4,7 +4,7 @@
 //! The launcher's contracts with the window and the settings file, held still while the code
 //! is reorganized (refactor stage S0). The samples are in `tests/golden/`:
 //!
-//! - `actions.jsonl`: one action per kind the window can send; each must be read.
+//! - `actions.jsonl`: one action per kind the window can send, with its area; each must be read.
 //! - `snapshot-keys.json`: the key paths of the snapshot the window reads, from the default
 //!   settings and from `settings-full.json`.
 //! - `settings-default.json`: the default settings as written to `settings.json`.
@@ -62,13 +62,25 @@ fn every_action_sample_is_read() {
         .filter(|(_, l)| !l.trim().is_empty())
     {
         let value: Value = serde_json::from_str(line).unwrap();
-        let kind = value["type"].as_str().unwrap().to_owned();
+        let kind = format!(
+            "{}/{}",
+            value["area"].as_str().unwrap(),
+            value["type"].as_str().unwrap()
+        );
         assert!(kinds.insert(kind.clone()), "{kind} is sampled twice");
         if let Err(error) = serde_json::from_value::<Action>(value) {
             panic!("line {}: {kind}: {error}", number + 1);
         }
     }
     assert_eq!(kinds.len(), 168, "one sample per action");
+}
+
+#[test]
+fn an_action_without_its_area_is_refused() {
+    let flat = serde_json::json!({ "type": "select", "repo": null });
+    assert!(serde_json::from_value::<Action>(flat).is_err());
+    let elsewhere = serde_json::json!({ "area": "install", "type": "select", "repo": null });
+    assert!(serde_json::from_value::<Action>(elsewhere).is_err());
 }
 
 #[test]

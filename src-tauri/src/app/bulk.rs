@@ -9,6 +9,8 @@
 //! builds joins it instead of building beside it, and the player can move a waiting project
 //! up or down or take it out.
 
+use crate::api::actions::InstallAction;
+use crate::api::actions::PlayAction;
 use crate::api::Action;
 use crate::app::jobs::ProjectBuilds;
 use crate::app::App;
@@ -390,8 +392,8 @@ impl App {
             BulkKind::Warm if !self.files_ok() => {
                 return Err(msg_str!("Choose the folder with your game files first.").into());
             }
-            BulkKind::Warm => Action::Warm { repo: p.repo },
-            BulkKind::Uninstall => Action::Uninstall { repo: p.repo },
+            BulkKind::Warm => Action::Play(PlayAction::Warm { repo: p.repo }),
+            BulkKind::Uninstall => Action::Install(InstallAction::Uninstall { repo: p.repo }),
         };
         self.act(action).map(|_| ())
     }
@@ -582,17 +584,17 @@ mod tests {
         // Another project builds: the pressed ones wait, in the order pressed, once each.
         let other = app.jobs.builds.start("x/building", 1).unwrap();
         assert!(app.should_queue(&app.project(&repos[0]).unwrap()));
-        app.act(Action::Install {
+        app.act(Action::Install(InstallAction::Install {
             repo: repos[0].clone(),
-        })
+        }))
         .unwrap();
-        app.act(Action::Install {
+        app.act(Action::Install(InstallAction::Install {
             repo: repos[1].clone(),
-        })
+        }))
         .unwrap();
-        app.act(Action::Install {
+        app.act(Action::Install(InstallAction::Install {
             repo: repos[0].clone(),
-        })
+        }))
         .unwrap();
         let bulk = app.jobs.bulk.as_ref().unwrap();
         assert_eq!(bulk.total, 2);
@@ -609,20 +611,20 @@ mod tests {
         app.start_bulk(BulkKind::Update, vec![repos[1].clone()])
             .unwrap();
         assert_eq!(app.jobs.bulk.as_ref().unwrap().total, 2);
-        app.act(Action::MoveQueued {
+        app.act(Action::Install(InstallAction::MoveQueued {
             repo: repos[1].clone(),
             up: true,
-        })
+        }))
         .unwrap();
         assert_eq!(app.jobs.bulk.as_ref().unwrap().waiting[0].repo, repos[1]);
-        app.act(Action::Unqueue {
+        app.act(Action::Install(InstallAction::Unqueue {
             repo: repos[1].clone(),
-        })
+        }))
         .unwrap();
         assert!(app
-            .act(Action::Unqueue {
+            .act(Action::Install(InstallAction::Unqueue {
                 repo: repos[1].clone()
-            })
+            }))
             .is_err());
         assert_eq!(app.jobs.bulk.as_ref().unwrap().total, 1);
         // A warm-up cannot join a queue of builds.

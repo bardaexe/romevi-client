@@ -13,7 +13,7 @@ import { joinLocal, joinServer } from "./connect-link"
 
 // The pieces Servers' list and a server's page share.
 
-/** Join: starts the build the player is on into the server (launcher/actions.rs join_channel);
+/** Join: starts the build the player is on into the server (api/actions/play.rs join_channel);
  * `id` null: the server on this PC (join_local). */
 export function JoinButton({ id, full, size = "sm", className }: { id: string | null; full: boolean; size?: "sm" | "lg"; className?: string }) {
   const t = useT()

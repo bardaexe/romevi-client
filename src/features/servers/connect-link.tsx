@@ -15,12 +15,12 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
- * the one played last; join_channel in launcher/actions.rs); says so in a toast. */
+ * the one played last; join_channel in api/actions/play.rs); says so in a toast. */
 export async function joinServer(id: string, starting: string): Promise<boolean> {
   return startJoin(sendJoinServer(id), starting)
 }
 
-/** The same for the server running on this PC (join_local in launcher/actions.rs). */
+/** The same for the server running on this PC (join_local in api/actions/play.rs). */
 export async function joinLocal(starting: string): Promise<boolean> {
   return startJoin(sendJoinLocal(), starting)
 }

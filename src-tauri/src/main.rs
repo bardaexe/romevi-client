@@ -38,6 +38,7 @@ mod settings;
 mod splash;
 mod update_screen;
 
+use crate::api::actions::LibraryAction;
 use api::Action;
 use app::App;
 use std::sync::Mutex;
@@ -324,7 +325,7 @@ async fn ingame_bar_do(what: String, handle: tauri::AppHandle) -> Result<(), Str
         "stop" => {
             ingame_bar::mark_stopping();
             off_window(handle, |state, handle| {
-                act_now(Action::Stop, state, handle).map(|_| ())
+                act_now(Action::Library(LibraryAction::Stop), state, handle).map(|_| ())
             })
             .await
         }

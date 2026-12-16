@@ -3,7 +3,7 @@
 
 // Fixing problems: Fix and verify, reports, storage.
 
-/** Everything the window can ask the launcher to do (src-tauri/src/launcher/actions.rs). */
+/** Everything the window can ask the launcher to do (src-tauri/src/api/actions/fix.rs). */
 /** A problem report: the full text, what a ticket to ROME VI support carries, and the project's
  *  GitHub issue link (src-tauri/src/report.rs). */
 export interface ReportView {

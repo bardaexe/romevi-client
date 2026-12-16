@@ -58,6 +58,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::actions::PlayAction;
     use crate::api::Action;
     use crate::core::notify::Ctx;
     use crate::settings::Saved;
@@ -115,7 +116,7 @@ mod tests {
         );
         app.arm_autoplay(true);
         assert_eq!(app.jobs.autoplay, Autoplay::Armed);
-        app.act(Action::CancelAutoplay).unwrap();
+        app.act(Action::Play(PlayAction::CancelAutoplay)).unwrap();
         assert_eq!(app.jobs.autoplay, Autoplay::Off);
     }
 }

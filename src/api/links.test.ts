@@ -28,7 +28,7 @@ describe("openUrl in the window", () => {
     const { openUrl } = await apiInTauri()
     await openUrl("https://vicemods6.com/mods/maksim-mods/menyoo")
     expect(invoke).toHaveBeenCalledTimes(1)
-    expect(invoke).toHaveBeenCalledWith("act", { action: { type: "open_link", url: "https://vicemods6.com/mods/maksim-mods/menyoo" } })
+    expect(invoke).toHaveBeenCalledWith("act", { action: { area: "system", type: "open_link", url: "https://vicemods6.com/mods/maksim-mods/menyoo" } })
   })
 
   it("passes the launcher's refusal on", async () => {

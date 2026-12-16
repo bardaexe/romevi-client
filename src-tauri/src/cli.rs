@@ -11,6 +11,10 @@
 //! Exit codes: 0 ok, 1 refused, 2 usage, 3 failure. Errors go to stderr. Everything printed
 //! is scrubbed of the player's name and folders, as the job log is.
 
+use crate::api::actions::DeveloperAction;
+use crate::api::actions::FixAction;
+use crate::api::actions::InstallAction;
+use crate::api::actions::PlayAction;
 use crate::api::{Action, Outcome, SaveChoice};
 use crate::app::App;
 use serde_json::{json, Value};
@@ -808,7 +812,7 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
             if repo.is_some() {
                 wait_snapshot(&mut app, false);
             }
-            match app.act(Action::RuntimeDeps { repo }) {
+            match app.act(Action::Developer(DeveloperAction::RuntimeDeps { repo })) {
                 Ok(Outcome::Value(mut report)) => {
                     if let Value::Object(map) = &mut report {
                         map.insert("ok".into(), Value::Bool(true));
@@ -839,12 +843,12 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
                 DevKey::VerboseBuilds => (None, Some(value), None),
                 DevKey::DiagnosticsBuilds => (None, None, Some(value)),
             };
-            if let Err(error) = app.act(Action::SetDeveloper {
+            if let Err(error) = app.act(Action::Developer(DeveloperAction::SetDeveloper {
                 developer_mode: None,
                 keep_log_history: keep,
                 verbose_builds: verbose,
                 diagnostics_builds: diag,
-            }) {
+            })) {
                 return fail(FAILURE, &error, json);
             }
             crate::settings::store::save(&app.settings.saved, &mut String::new());
@@ -871,7 +875,9 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
         } => run_harness(&mut app, &repo, scenario, minutes, json, &private),
         Cmd::HarnessList { repo } => {
             wait_snapshot(&mut app, false);
-            match app.act(Action::HarnessScenarios { repo: repo.clone() }) {
+            match app.act(Action::Developer(DeveloperAction::HarnessScenarios {
+                repo: repo.clone(),
+            })) {
                 Ok(Outcome::Value(mut found)) => {
                     let mut lines = vec![format!("Test harness scenarios for {repo}:")];
                     for s in found["scenarios"].as_array().into_iter().flatten() {
@@ -897,10 +903,10 @@ fn with_app(cmd: Cmd, json: bool) -> i32 {
         }
         Cmd::HarnessResults { repo, last } => {
             wait_snapshot(&mut app, false);
-            match app.act(Action::HarnessResults {
+            match app.act(Action::Developer(DeveloperAction::HarnessResults {
                 repo: Some(repo.clone()),
                 last: Some(last.unwrap_or(10)),
-            }) {
+            })) {
                 Ok(Outcome::Value(list)) => {
                     let items = list.as_array().cloned().unwrap_or_default();
                     let mut lines = vec![if items.is_empty() {
@@ -1011,16 +1017,20 @@ fn run_job(app: &mut App, kind: JobKind, repo: &str, json: bool, private: &[Stri
         return fail(REFUSED, "Wait for the current job to finish.", json);
     }
     let started = match kind {
-        JobKind::Install | JobKind::Update => app.act(Action::Install { repo: repo.clone() }),
-        JobKind::Fix => app.act(Action::Fix { repo: repo.clone() }),
-        JobKind::DevRun => app.act(Action::DevRun { repo: repo.clone() }),
-        JobKind::Play => match app.act(Action::Play { repo: repo.clone() }) {
+        JobKind::Install | JobKind::Update => app.act(Action::Install(InstallAction::Install {
+            repo: repo.clone(),
+        })),
+        JobKind::Fix => app.act(Action::Fix(FixAction::Fix { repo: repo.clone() })),
+        JobKind::DevRun => app.act(Action::Developer(DeveloperAction::DevRun {
+            repo: repo.clone(),
+        })),
+        JobKind::Play => match app.act(Action::Play(PlayAction::Play { repo: repo.clone() })) {
             Ok(Outcome::Value(answer)) => match play_next(&answer) {
                 PlayNext::Started => Ok(Outcome::Value(Value::Null)),
-                PlayNext::Saves => app.act(Action::StartWithSave {
+                PlayNext::Saves => app.act(Action::Play(PlayAction::StartWithSave {
                     repo: repo.clone(),
                     choice: SaveChoice::Continue,
-                }),
+                })),
                 PlayNext::Refuse(reason) => return fail(REFUSED, &reason, json),
             },
             other => other,
@@ -1116,11 +1126,11 @@ fn run_harness(
     if app.job_running().0 {
         return fail(REFUSED, "Wait for the current job to finish.", json);
     }
-    let started = app.act(Action::HarnessRun {
+    let started = app.act(Action::Developer(DeveloperAction::HarnessRun {
         repo: repo.clone(),
         scenario: scenario.unwrap_or_else(|| "boot".into()),
         minutes,
-    });
+    }));
     if let Err(error) = started {
         return fail(REFUSED, &crate::fix::report::scrub(&error, private), json);
     }
