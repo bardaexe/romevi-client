@@ -4,12 +4,16 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import { FileText, FolderOpen, Plus, Trash2 } from "lucide-react"
+import { pickFile } from "@/api/dialogs"
+import { addMod, removeMod, setModOn } from "@/api/mods"
+import { openFolder } from "@/api/system"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { formatBytes, useT } from "@/i18n"
-import { pickFile } from "@/lib/api"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useSettings } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 
 /**
  * VIctory-NVIDIA's mods folder (src-tauri/src/mods.rs): every DLL in it loads at each start.
@@ -18,7 +22,7 @@ import { run, useStore } from "@/lib/store"
  */
 export function ModsGroups() {
   const t = useT()
-  const mods = useStore((s) => s.snap)!.settings.mods
+  const mods = useSettings().mods
   // Screenshot mode hides paths: the folder's has the player's Windows user name.
   const screenshot = useStore((s) => s.screenshot)
   const [removing, setRemoving] = useState<string | null>(null)
@@ -27,7 +31,7 @@ export function ModsGroups() {
   const add = async () => {
     const path = await pickFile(t("settings.mods.pickTitle"), [{ name: t("settings.mods.filterName"), extensions: ["dll"] }])
     if (!path) return
-    const file = await run<string>({ type: "mod_add", path })
+    const file = await run(addMod(path))
     if (file) toast.success(t("settings.mods.added", { file }))
   }
 
@@ -43,7 +47,7 @@ export function ModsGroups() {
         }
       >
         <Row label={t("settings.mods.folder")} hint={screenshot ? undefined : <span className="font-mono">{mods.folder}</span>}>
-          <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "mods" })}>
+          <Button size="sm" variant="ghost" onClick={() => void run(openFolder("mods"))}>
             <FolderOpen /> {t("common.openFolder")}
           </Button>
         </Row>
@@ -60,7 +64,7 @@ export function ModsGroups() {
                   size="sm"
                   variant="danger-solid"
                   onClick={async () => {
-                    await run({ type: "mod_remove", entry: mod.entry }, t("settings.mods.removed", { file: mod.file }))
+                    await run(removeMod(mod.entry), t("settings.mods.removed", { file: mod.file }))
                     setRemoving(null)
                   }}
                 >
@@ -77,7 +81,7 @@ export function ModsGroups() {
                 </Button>
                 <Switch
                   checked={mod.on}
-                  onCheckedChange={(on) => void run({ type: "mod_set_on", entry: mod.entry, on })}
+                  onCheckedChange={(on) => void run(setModOn(mod.entry, on))}
                   aria-label={t("settings.mods.load", { file: mod.file })}
                 />
               </>
@@ -89,7 +93,7 @@ export function ModsGroups() {
 
       <Group title={t("settings.mods.controlsTitle")} description={t("settings.mods.controlsDescription")}>
         <Row label={t("settings.mods.mnk")} hint={mods.bindings ? t("settings.mods.mnkHint") : `${t("settings.mods.mnkHint")} ${t("settings.mods.noBindings")}`}>
-          <Button size="sm" variant="ghost" onClick={() => void run({ type: "open", what: "bindings" })}>
+          <Button size="sm" variant="ghost" onClick={() => void run(openFolder("bindings"))}>
             <FileText /> {t("settings.mods.openBindings")}
           </Button>
         </Row>

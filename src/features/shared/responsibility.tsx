@@ -3,11 +3,12 @@
 
 import { AlertTriangle } from "lucide-react"
 import { useEffect, useState } from "react"
+import { acknowledge } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { type Key, useT } from "@/i18n"
-import { run } from "@/lib/store"
 import type { ResponsibilityId } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 /** A message of the warnings (legal.responsibility); none has placeholders. */
 type WarningKey = Extract<Key, `legal.responsibility.${string}`>
@@ -92,7 +93,7 @@ export function ResponsibilityDialog({
   const accept = async () => {
     setBusy(true)
     // run() reports a failure as undefined (and shows the error), so only a saved acceptance goes on.
-    const saved = await run({ type: "acknowledge", id })
+    const saved = await run(acknowledge(id))
     setBusy(false)
     if (saved === undefined) return
     onOpenChange(false)

@@ -6,7 +6,8 @@ import { createRoot } from "react-dom/client"
 import { App } from "./App"
 import { IngameBar } from "./features/overlay/ingame-bar"
 import { UpdateScreen } from "./features/updater/update-screen"
-import { inTauri, platformName } from "./lib/api"
+import { inTauri } from "./api/backend"
+import { platformName } from "./api/window"
 import "./styles.css"
 
 // Inside the window the system's glass (Mica on Windows, the sidebar material

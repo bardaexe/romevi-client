@@ -113,6 +113,12 @@ app = 6
 [ui.neighbours]
 "features/friends" = ["features/servers"]
 "features/project" = ["features/bench", "features/game-settings", "features/mods"]
+# The Library page holds the selected build's tabs (and reads their activity helpers).
+"features/library" = ["features/project"]
+# Settings shows rows that belong to other features (Share, the in-game bar, Developer).
+"features/settings" = ["features/bench", "features/developer", "features/overlay"]
+# The harness page writes a run's time as the bench does.
+"features/developer" = ["features/bench"]
 
 # Areas that must not import these areas, though the layers would allow it.
 [ui.forbid]

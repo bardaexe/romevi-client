@@ -8,8 +8,8 @@ import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
 import { SHOTS } from "@/lib/backdrop-shots"
 import { type Backdrop, BACKDROPS, setBackdrop, useBackdropChoice } from "@/lib/backdrops"
-import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 
 /** The screenshots under a heading each, in the pack's order. */
 const SHOT_GROUPS = SHOTS.reduce<{ name: string; shots: Backdrop[] }[]>((groups, shot) => {

@@ -1,22 +1,19 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { Check, Ellipsis, Gamepad2, LogIn, Play, Search, UserMinus, UserPlus, Users, X } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { Search, UserPlus, X } from "lucide-react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
+import { friendsRemove, friendsRequest } from "@/api/friends"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
-import { Avatar, ServerIcon } from "@/components/ui/picture"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { useAccount } from "@/lib/account"
-import { friendsAccept, friendsRemove, friendsRequest } from "@/lib/api"
-import type { Friend, FriendPerson, Friends } from "@/lib/types"
+import type { FriendPerson } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { joinServer } from "@/features/servers/connect-link"
-import { useOpenServer } from "@/features/servers/open-server"
 import { useFriends } from "./friends-store"
+import { FriendSections } from "./friend-sections"
+import { iconButton, labelClass, SignIn } from "./friends-parts"
 
 /*
  * The friends list, as the portal's (romevi-portal web/src/components/friends/friends-panel.tsx):
@@ -24,69 +21,6 @@ import { useFriends } from "./friends-store"
  * The line is the server they play on, when they play on one; Join starts the game there. Friends
  * playing come first. Requests to the player sit on top; the ones they sent below.
  */
-
-const iconButton =
-  "grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-fill-3 hover:text-fg active:translate-y-px disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-3.5"
-
-const labelClass = "text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase"
-
-function Label({ children, count }: { children: ReactNode; count?: number }) {
-  return (
-    <div className={cn("flex items-baseline gap-1.5 pt-5 pb-1.5 ps-[22px]", labelClass)}>
-      {children}
-      {count !== undefined && <span className="tracking-normal tabular-nums">{count}</span>}
-    </div>
-  )
-}
-
-/** One person: the sidebar's row, with actions at its end. */
-function Row({ person, below, actions, dim, online }: { person: FriendPerson; below?: ReactNode; actions?: ReactNode; dim?: boolean; online?: boolean }) {
-  const t = useT()
-  return (
-    <li className="group/row relative flex h-[52px] items-center gap-3 ps-4 pe-[14px]">
-      <span aria-hidden className="absolute inset-y-[4px] start-[10px] end-[10px] rounded-lg transition-colors duration-150 group-focus-within/row:bg-fill-1 group-hover/row:bg-fill-1" />
-      <span className="relative ms-[2px] shrink-0">
-        <Avatar name={person.nickname} url={person.avatar_url} className={cn(dim && "opacity-60")} />
-        {online && <span role="img" aria-label={t("friends.online")} className="absolute -end-[3px] -bottom-[3px] size-[11px] rounded-full bg-ok ring-[2.5px] ring-page" />}
-      </span>
-      <span className="relative min-w-0 flex-1">
-        <span className={cn("block truncate text-body font-semibold", dim ? "text-fg-2" : "text-fg")}>{person.nickname}</span>
-        <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
-      </span>
-      {actions && <span className="relative flex shrink-0 items-center gap-0.5">{actions}</span>}
-    </li>
-  )
-}
-
-/** Where a friend plays: the server's icon and name, opening its page. */
-function Where({ friend }: { friend: Friend }) {
-  const t = useT()
-  const show = useOpenServer((s) => s.show)
-  if (friend.server) {
-    const server = friend.server
-    return (
-      <button onClick={() => show(server.id)} className="inline-flex max-w-full cursor-pointer items-center gap-1.5 text-fg-2 hover:text-fg">
-        <ServerIcon name={server.name} url={server.icon_url} size="xs" />
-        <span className="truncate">{server.name}</span>
-      </button>
-    )
-  }
-  if (friend.playing) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-fg-2">
-        <Gamepad2 className="size-3.5 text-ok" aria-hidden /> {t("friends.privateServer")}
-      </span>
-    )
-  }
-  return null
-}
-
-/** Whether a person matches the search: their nickname or username contains it. */
-function matching<T extends FriendPerson>(people: T[], query: string): T[] {
-  const q = query.trim().replace(/^@/, "").toLowerCase()
-  if (!q) return people
-  return people.filter((p) => p.nickname.toLowerCase().includes(q) || p.username.toLowerCase().includes(q))
-}
 
 /** The friends list. In a sheet, `onClose` adds a close button beside the title. */
 export function FriendsPanel({ className, onClose }: { className?: string; onClose?: () => void }) {
@@ -130,36 +64,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
     }
   }
 
-  const searching = query.trim().replace(/^@/, "") !== ""
-  // The search narrows every section.
-  const data: Friends | null = all && {
-    friends: matching(all.friends, query),
-    incoming: matching(all.incoming, query),
-    outgoing: matching(all.outgoing, query),
-  }
   const everyone = all ? all.friends.length + all.incoming.length + all.outgoing.length : 0
-  const found = data ? data.friends.length + data.incoming.length + data.outgoing.length : 0
-  const playing = data?.friends.filter((f) => f.playing) ?? []
-  // Online first; the portal's order (by name) within each.
-  const resting = (data?.friends.filter((f) => !f.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online))
-
-  const friendMenu = (f: Friend) => (
-    <Menu>
-      <MenuTrigger asChild>
-        <button
-          className={cn(iconButton, "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100")}
-          aria-label={t("friends.actions", { name: f.nickname })}
-        >
-          <Ellipsis />
-        </button>
-      </MenuTrigger>
-      <MenuContent align="end" className="min-w-44">
-        <MenuItem onSelect={() => setRemoving(f)}>
-          <UserMinus /> {t("friends.remove")}
-        </MenuItem>
-      </MenuContent>
-    </Menu>
-  )
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
@@ -254,127 +159,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
           )}
 
           <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-            {!all && !error ? (
-              <div className="flex flex-col gap-1 px-[14px] pt-5" aria-busy="true" aria-label={t("friends.loading")}>
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="flex h-[44px] items-center gap-3 px-1">
-                    <div className="size-8 animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none" />
-                    <div className="h-3 w-24 animate-pulse rounded bg-fill-2 motion-reduce:animate-none" />
-                  </div>
-                ))}
-              </div>
-            ) : !data ? (
-              <p className="px-[22px] pt-5 text-secondary text-fg-3">{error ?? t("friends.loadFailed")}</p>
-            ) : (
-              <>
-                {data.incoming.length > 0 && (
-                  <section aria-label={t("friends.requestsLabel")}>
-                    <Label count={data.incoming.length}>{t("friends.requests")}</Label>
-                    <ul>
-                      {data.incoming.map((p) => (
-                        <Row
-                          key={p.id}
-                          person={p}
-                          below={t("friends.wantsToBeFriends")}
-                          actions={
-                            <>
-                              <button
-                                className={cn(iconButton, "text-ok hover:text-ok")}
-                                aria-label={t("friends.accept", { name: p.nickname })}
-                                title={t("friends.accept", { name: p.nickname })}
-                                disabled={busy !== null}
-                                onClick={() => void act(`accept-${p.id}`, () => friendsAccept(p.id))}
-                              >
-                                {busy === `accept-${p.id}` ? <Spinner className="size-3.5" /> : <Check />}
-                              </button>
-                              <button
-                                className={iconButton}
-                                aria-label={t("friends.decline", { name: p.nickname })}
-                                title={t("friends.decline", { name: p.nickname })}
-                                disabled={busy !== null}
-                                onClick={() => void act(`remove-${p.id}`, () => friendsRemove(p.id))}
-                              >
-                                {busy === `remove-${p.id}` ? <Spinner className="size-3.5" /> : <X />}
-                              </button>
-                            </>
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                )}
-
-                {playing.length > 0 && (
-                  <section aria-label={t("friends.playingLabel")}>
-                    <Label count={playing.length}>{t("friends.playing")}</Label>
-                    <ul>
-                      {playing.map((f) => (
-                        <Row
-                          key={f.id}
-                          person={f}
-                          online
-                          below={<Where friend={f} />}
-                          actions={
-                            <>
-                              {f.server && <JoinFriend server={f.server} />}
-                              {friendMenu(f)}
-                            </>
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                )}
-
-                {resting.length > 0 && (
-                  <section aria-label={t("friends.title")}>
-                    <Label count={resting.length}>{playing.length ? t("friends.notPlaying") : t("friends.title")}</Label>
-                    <ul>
-                      {resting.map((f) => (
-                        <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? t("friends.online") : undefined} actions={friendMenu(f)} />
-                      ))}
-                    </ul>
-                  </section>
-                )}
-
-                {searching && found === 0 && <p className="px-[22px] pt-5 text-secondary text-fg-3">{t("friends.noMatch", { query: query.trim() })}</p>}
-
-                {!searching && data.friends.length === 0 && data.incoming.length === 0 && (
-                  <div className="flex flex-col items-start gap-1 px-[22px] pt-5">
-                    <Users className="mb-2 size-6 text-fg-4" strokeWidth={1.5} aria-hidden />
-                    <p className="text-body font-medium text-fg">{t("friends.none.title")}</p>
-                    <p className="text-secondary text-fg-3">{t("friends.none.body")}</p>
-                  </div>
-                )}
-
-                {data.outgoing.length > 0 && (
-                  <section aria-label={t("friends.sentRequests")}>
-                    <Label count={data.outgoing.length}>{t("friends.sentLabel")}</Label>
-                    <ul>
-                      {data.outgoing.map((p) => (
-                        <Row
-                          key={p.id}
-                          person={p}
-                          dim
-                          below={t("friends.requestSent")}
-                          actions={
-                            <button
-                              className={iconButton}
-                              aria-label={t("friends.cancel", { name: p.nickname })}
-                              title={t("friends.cancel", { name: p.nickname })}
-                              disabled={busy !== null}
-                              onClick={() => void act(`remove-${p.id}`, () => friendsRemove(p.id))}
-                            >
-                              {busy === `remove-${p.id}` ? <Spinner className="size-3.5" /> : <X />}
-                            </button>
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                )}
-              </>
-            )}
+            <FriendSections all={all} error={error} query={query} busy={busy} act={act} onRemove={setRemoving} />
           </div>
         </>
       )}
@@ -400,45 +185,6 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
           </>
         }
       />
-    </div>
-  )
-}
-
-/** Join the server a friend plays on, with the build the player is on. */
-function JoinFriend({ server }: { server: { id: string; name: string } }) {
-  const t = useT()
-  const [joining, setJoining] = useState(false)
-  const label = t("friends.join", { server: server.name })
-  return (
-    <button
-      className={cn(iconButton, "text-accent-fg hover:text-accent-fg")}
-      aria-label={label}
-      title={label}
-      disabled={joining}
-      onClick={async () => {
-        setJoining(true)
-        await joinServer(server.id, t("servers.joining"))
-        setJoining(false)
-      }}
-    >
-      {joining ? <Spinner className="size-3.5" /> : <Play className="fill-current" />}
-    </button>
-  )
-}
-
-/** Signed out: what the list would show, and the way to sign in. */
-function SignIn() {
-  const t = useT()
-  const { signingIn, error, signIn } = useAccount()
-  return (
-    <div className="flex flex-col items-start gap-1 px-[22px] pt-5">
-      <Users className="mb-2 size-6 text-fg-4" strokeWidth={1.5} aria-hidden />
-      <p className="text-body font-medium text-fg">{t("friends.signedOut.title")}</p>
-      <p className="text-secondary text-fg-3">{signingIn ? t("friends.signedOut.waiting") : t("friends.signedOut.body")}</p>
-      <Button size="sm" variant="primary" className="mt-3" disabled={signingIn} onClick={() => void signIn()}>
-        {signingIn ? <Spinner className="size-3.5 text-white" /> : <LogIn />} {t("friends.signedOut.signIn")}
-      </Button>
-      {error && <p className="pt-2 text-secondary text-bad">{error}</p>}
     </div>
   )
 }

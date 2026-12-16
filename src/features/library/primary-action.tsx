@@ -2,18 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Download, Play, RefreshCw, Square, Wrench } from "lucide-react"
-import { toast } from "sonner"
+import { fixProject } from "@/api/fix"
+import { rollbackProject, unqueue } from "@/api/install"
+import { stopJob } from "@/api/library"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { startPlay } from "@/features/shared/start-play"
+import { requestInstall } from "@/features/shared/trust"
 import { formatList, t, Trans, useT } from "@/i18n"
-import { shortCommit, shortStage } from "@/lib/format"
-import { allProjects, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
-import type { PlayNext, Project, Snapshot } from "@/lib/types"
-import { isChannel } from "@/lib/utils"
-import { requestInstall } from "@/features/dialogs/trust-dialog"
+import { shortCommit, shortStage } from "@/lib/format"
+import type { Project, Snapshot } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useAlias, useJob } from "@/state/snapshot"
+import { allProjects, useStore } from "@/state/store"
 import { UpdateButton } from "./update-button"
-import { progressLabel, progressShare } from "@/components/shell/job-progress"
+import { progressLabel, progressShare } from "@/components/job-progress"
 
 export type ActionState =
   /** `share`: how much of the stage is done (0 to 1) when its tools say; null otherwise. */
@@ -57,35 +61,6 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
 /** A running job's button: "Building · 120 of 340" when its tools say how far it is, else its short stage. */
 function busy(job: Snapshot["job"]): ActionState {
   return { kind: "busy", label: progressLabel(job.progress) ?? shortStage(job.stage_kind, job.stage), share: progressShare(job.progress) }
-}
-
-const ALWAYS_ALLOW_TOLD = "romevi.vicemods-always-allow-told"
-
-export async function startPlay(repo: string) {
-  // A ROME VI channel build starts only into a server: Join on the Servers page starts it.
-  // The build Join then starts is the selected one: this one.
-  if (isChannel(repo)) {
-    await run({ type: "select", repo })
-    useStore.getState().setView("servers")
-    toast(t("servers.pickServer"))
-    return
-  }
-  const next = await run<PlayNext>({ type: "play", repo })
-  if (!next) return
-  const open = useStore.getState().open
-  if (next.next === "presets") open({ kind: "presets", repo, choice: next.choice })
-  else if (next.next === "saves") open({ kind: "saves", repo })
-  else if (next.next === "vicemods_signin") open({ kind: "vicemods_signin", repo })
-  else {
-    toast(t("library.action.starting"))
-    // The first Play with a preset: Vice Mods VI asks before it starts a build from the launcher,
-    // which its own setting can skip. Said once on this PC.
-    const p = useStore.getState().snap?.list.items.find((x) => x.repo === repo)
-    if (p?.vicemods?.preset && !localStorage.getItem(ALWAYS_ALLOW_TOLD)) {
-      localStorage.setItem(ALWAYS_ALLOW_TOLD, "1")
-      toast(t("library.mods.alwaysAllow"), { duration: 12_000 })
-    }
-  }
 }
 
 export function PrimaryAction({ project: p }: { project: Project }) {
@@ -147,7 +122,7 @@ export function PrimaryAction({ project: p }: { project: Project }) {
       )
     case "stop":
       return (
-        <Button variant="danger" size="lg" onClick={() => void run({ type: "stop" })}>
+        <Button variant="danger" size="lg" onClick={() => void run(stopJob())}>
           <Square /> {t("library.action.stop")}
         </Button>
       )
@@ -181,7 +156,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       text = state.other ? t("library.note.waitingFor", { name: state.other }) : t("library.note.waitingForJob")
       break
     case "queued":
-      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run({ type: "unqueue", repo: p.repo })) }} />
+      text = <Trans k="library.note.queued" tags={{ link: (label) => link(label, () => void run(unqueue(p.repo))) }} />
       break
     case "setup":
       text = state.reason
@@ -196,7 +171,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       text =
         (p.build_job ?? (job.repo === p.repo ? job : null))?.failed ? (
           <>
-            {p.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run({ type: "fix", repo: p.repo }))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
+            {p.build_job?.stage ?? job.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), () => setTab("activity"))}
           </>
         ) : p.activity ? (
           [p.activity.updated_ago, p.activity.last_run ? t("library.note.lastPlayed", { time: p.activity.last_run }) : p.activity.pending].filter(Boolean).join(" · ")
@@ -219,7 +194,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       <p className="text-caption text-fg-3">
         {link(
           p.previous_build ? t("library.note.restoreCommit", { commit: shortCommit(p.previous_build)! }) : t("library.note.restore"),
-          () => void run({ type: "rollback", repo: p.repo }),
+          () => void run(rollbackProject(p.repo)),
         )}
       </p>
     ) : null

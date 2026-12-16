@@ -4,27 +4,29 @@
 import { Users } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { onLink, takeLink } from "@/api/links"
+import { getServerInfo, joinLocal as sendJoinLocal, joinServer as sendJoinServer } from "@/api/play"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { act, onLink, takeLink } from "@/lib/api"
-import { run, useStore } from "@/lib/store"
-import type { Action, ServerJoinable } from "@/lib/types"
+import type { PlayNext, ServerJoinable } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
  * the one played last; join_channel in launcher/actions.rs); says so in a toast. */
 export async function joinServer(id: string, starting: string): Promise<boolean> {
-  return startJoin({ type: "join_server", id }, starting)
+  return startJoin(sendJoinServer(id), starting)
 }
 
 /** The same for the server running on this PC (join_local in launcher/actions.rs). */
 export async function joinLocal(starting: string): Promise<boolean> {
-  return startJoin({ type: "join_local" }, starting)
+  return startJoin(sendJoinLocal(), starting)
 }
 
-async function startJoin(action: Action, starting: string): Promise<boolean> {
-  const next = await run<{ next: string }>(action)
+async function startJoin(join: Promise<PlayNext>, starting: string): Promise<boolean> {
+  const next = await run(join)
   if (next?.next !== "started") return false
   toast(starting)
   // The job shows on the build's page.
@@ -65,7 +67,7 @@ export function ConnectLink() {
       useStore.getState().setView("servers")
       setShown({ id, server: null, error: null })
       try {
-        const server = await act<ServerJoinable>({ type: "server_info", id })
+        const server = await getServerInfo(id)
         if (live) setShown((s) => (s?.id === id ? { id, server, error: null } : s))
       } catch (error) {
         if (live) setShown((s) => (s?.id === id ? { id, server: null, error: String(error) } : s))

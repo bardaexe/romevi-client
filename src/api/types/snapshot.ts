@@ -1,0 +1,213 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The launcher's snapshot, as src-tauri/src/launcher/view.rs sends it, and a job's log.
+
+import type { DeveloperView } from "./developer"
+import type { ControllerKeys } from "./game-settings"
+import type { BulkKind } from "./install"
+import type { Graphics, LaunchPreset } from "./launch"
+import type { Project } from "./library"
+import type { ModsView } from "./mods"
+import type { ProfilePrompt } from "./play"
+import type { MacRunner, ResponsibilityId } from "./settings"
+import type { SystemInfo } from "./system"
+
+/** An installed language pack, as Settings › Language lists it. */
+export interface LanguageInfo {
+  tag: string
+  name: string
+  rtl: boolean
+  /** How many of the window's messages it has. */
+  window_count: number
+  /** How many of the launcher's messages it has, of `launcher_total`. */
+  launcher_count: number
+  launcher_total: number
+}
+
+export interface Snapshot {
+  version: string
+  /** The language the launcher's messages in this snapshot are in (src/i18n/locales.ts). */
+  /** The language the launcher's messages are in: "en" or an installed pack's tag. */
+  locale: string
+  /** Whether that language reads right to left. */
+  locale_rtl: boolean
+  /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
+  languages: LanguageInfo[]
+  notice_accepted: boolean
+  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string }
+  list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
+  custom: Project[]
+  selected: string | null
+  settings: {
+    proxy_url: string
+    game_dir: string
+    workspace: string
+    install_dir_custom: boolean
+    /** Where the shader and pipeline caches are; each build has its own folder inside. */
+    cache_dir: string
+    cache_dir_custom: boolean
+    /** Where builds play their saves from: the shared folder, or the install folder's data (one per build). */
+    saves_dir: string
+    saves_shared: boolean
+    warm_before_play: boolean
+    /** Play the game played last (or the only one installed) when the launcher opens (#313). */
+    play_on_open: boolean
+    /** Off by default: the in-game bar over the game while it plays (src-tauri/src/ingame_bar.rs, Windows only). */
+    ingame_bar: boolean
+    /** The keys that close the game from inside it, as Stop does (src-tauri/src/quit_hotkey.rs, Windows only): "Alt+F4" by default, "Ctrl+Shift+Q", or "off". */
+    quit_hotkey: string
+    /** On by default: strict handle checks in the sandbox that draws server pages (the game's ROMEVI_PAGES_STRICT_HANDLES); off for graphics drivers that crash it. */
+    pages_strict_handles: boolean
+    warm_pipelines: boolean
+    launch_args: string
+    extra_env: string
+    graphics: Graphics
+    nvidia: { busy: boolean; status: string | null; ready: boolean; got_mb: number; total_mb: number; dir: string }
+    fsr_dll: string | null
+    fsr_ok: boolean
+    /** Windows builds on a Mac: the compatibility runner and MetalFX. Empty off macOS. */
+    mac_runner: MacRunner
+    gpu_filter: number
+    show_nuked: boolean
+    /** 0 VIPortLive's order, 1 name, 2 frame rate, 3 stars, 4 recent commits. */
+    list_sort: number
+    include_exact_60_fps: boolean
+    /** Sessions go to the portal's benchmark when they end (Settings › Privacy). */
+    share_sessions: boolean
+    /** 0 all, 1 tracked, 2 watchlist. */
+    list_tier: number
+    spec_ram_gb: number | null
+    spec_vram_gb: number | null
+    backgrounds_dir: string
+    skip_update_warning: boolean
+    /** Off by default. Turning it on needs the "agent-access" warning first. */
+    save_protection: boolean
+    agent_access: boolean
+    /** Settings › Developer: Developer mode, its logs and builds, the agent kit and the tools. */
+    developer: DeveloperView
+    /** Warnings the player accepted. */
+    acknowledged: ResponsibilityId[]
+    /** Projects (repo) the player said they trust, asked before each one's first install. */
+    trusted: string[]
+    /** The player's language ("en", "zh-TW", "zh-CN"); null follows the system. */
+    language: string | null
+    /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
+    controller_keys: ControllerKeys
+    /** VIctory-NVIDIA's mods folder; null where there is none (off Windows). */
+    mods: ModsView | null
+    /** Off by default: PS4 and PS5 pads play as Xbox pads through the launcher's xinput1_4.dll (src-tauri/src/pad_bridge.rs). */
+    ps_pads: { on: boolean; available: boolean }
+    /** Off by default: on, no prompt to share a session when one ends (sharing stays a click on its report). */
+    never_ask_share?: boolean
+    /** On by default: Discord shows that the launcher is open, the listed build being played, or the server played on with its player count, for how long, and what the server's scripts set (src-tauri/src/discord.rs). */
+    discord_presence?: boolean
+    /** On by default: the game may record gameplay telemetry; it records it only when the server's owner allows it too (src-tauri/src/romevi/online.rs). */
+    gameplay_telemetry?: boolean
+  }
+  /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
+  offline: OfflineFolder[]
+  files: {
+    chosen: boolean
+    ok: boolean
+    empty: boolean
+    unplugged: boolean
+    missing: string[]
+    searching: boolean
+    find_error: string | null
+  }
+  tools: { ready: boolean; missing: string[] } | null
+  job: {
+    running: boolean
+    generation: number
+    repo: string | null
+    /** What the job is doing, in the player's language. */
+    stage: string
+    /** The stage as a fixed word to act on; `stage` is only for showing. */
+    stage_kind: StageKind
+    failed: boolean
+    stoppable: boolean
+    /** How far the stage is, while the job runs, when its tools say; null otherwise. */
+    progress: JobProgress | null
+    log_lines: number
+    import_error: string | null
+  }
+  active_builds: number
+  /** The same job for several projects, one after another (src-tauri/src/launcher/bulk.rs). */
+  bulk: {
+    kind: BulkKind
+    running: boolean
+    total: number
+    done: number
+    /** The projects still waiting, in the order they start: Install or Update pressed while another project builds joins them. */
+    waiting: string[]
+    /** The project at work. */
+    current: string | null
+    /** `reason`: why it was not started; null: its job failed, see its log. */
+    failed: { repo: string; reason: string | null }[]
+  } | null
+  updater: {
+    state: "idle" | "checking" | "current" | "available" | "downloading" | "downloaded" | "failed"
+    tag: string | null
+    error: string | null
+    restart_error: string | null
+    releases: string
+    /** Update downloads and installs here (Windows, macOS); false on Linux, where it opens the release's page. */
+    self_update: boolean
+    /** Bytes of the update downloaded so far, and its size (0 before the download starts). */
+    got: number
+    total: number
+    /** While GitHub limits requests from this network ("failed"): until when, in Unix ms. */
+    limited_until: number | null
+  }
+  pending_move: [string, string] | null
+  presets: LaunchPreset[]
+  backgrounds: string[]
+  /** Null while the launcher is still looking. */
+  system: SystemInfo | null
+  /** Play on open (#313): the game to count down to, once, at the launcher's start; null otherwise. */
+  autoplay: string | null
+  /** A server asks for some of the player's ROME VI profile (src-tauri/src/romevi/profiles.rs); null when nothing is asked. */
+  profile_prompt: ProfilePrompt | null
+}
+
+/** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */
+export interface JobProgress {
+  phase: ProgressPhase
+  done: number
+  total: number | null
+  /** What could not be made (shaders that do not translate, pipelines that failed). */
+  failed: number
+}
+
+export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
+
+/** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
+export type StageKind =
+  | "update_failed"
+  | "failed"
+  | "none"
+  | "playing"
+  | "downloading"
+  | "building"
+  | "warming"
+  | "installing_tools"
+  | "uninstalling"
+  | "moving"
+  | "importing"
+  | "checking"
+  | "queued"
+  | "other"
+
+export interface LogView {
+  from: number
+  lines: string[]
+  omitted: number
+}
+
+/** A chosen folder whose drive is not connected; `drive` is "D:" or a Mac volume's name. */
+export interface OfflineFolder {
+  what: "install" | "cache" | "saves" | "game"
+  path: string
+  drive: string
+}

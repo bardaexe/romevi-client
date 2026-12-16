@@ -3,9 +3,12 @@
 
 import { useEffect } from "react"
 import { toast } from "sonner"
+import { cancelAutoplay } from "@/api/play"
+import { startPlay } from "@/features/shared/start-play"
 import { t } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
-import { startPlay } from "./primary-action"
+import { run } from "@/state/refresh"
+import { useAlias } from "@/state/snapshot"
+import { allProjects, useStore } from "@/state/store"
 
 /** How long the countdown gives to cancel, in seconds. */
 const COUNTDOWN = 5
@@ -31,7 +34,7 @@ export function useAutoplay() {
       done = true
       clearInterval(timer)
       toast.dismiss(id)
-      void run({ type: "cancel_autoplay" })
+      void run(cancelAutoplay())
     }
     const show = () =>
       toast(t("library.action.autoplay", { name, seconds: left }), {

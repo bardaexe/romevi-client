@@ -3,11 +3,13 @@
 
 import { useState } from "react"
 import type * as React from "react"
+import { setSettings } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** The default, as src-tauri/src/quit_hotkey.rs saves it. */
 const DEFAULT = "Alt+F4"
@@ -61,7 +63,7 @@ export function QuitHotkeyRow() {
   const [listening, setListening] = useState<"keys" | "modifier" | null>(null)
   if (!windows) return null
 
-  const save = (keys: string) => void run({ type: "set_settings", patch: { quit_hotkey: keys } })
+  const save = (keys: string) => void run(setSettings({ quit_hotkey: keys }))
   const shown = (keys: string) =>
     keys.toLowerCase() === "off"
       ? t("overlay.quitKey.off")

@@ -3,9 +3,9 @@
 
 import { useEffect } from "react"
 import { create } from "zustand"
-import { useAccount } from "@/lib/account"
-import { friendsList } from "@/lib/api"
+import { friendsList } from "@/api/friends"
 import type { Friends } from "@/lib/types"
+import { useAccount } from "@/state/account"
 
 /** The list is read again this often while the launcher is open, and when its window comes forward. */
 const POLL_MS = 30_000

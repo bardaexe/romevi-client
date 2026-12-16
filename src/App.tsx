@@ -1,6 +1,9 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { setSystemLanguages } from "@/api/settings"
+import { onLauncherChange } from "@/api/snapshot"
+import { platformName } from "@/api/window"
 import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink } from "@/features/servers/connect-link"
 import { useLocalServer } from "@/features/servers/local-server"
@@ -9,27 +12,27 @@ import { useFriendsPolling } from "@/features/friends/friends-store"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
-import { AppBackdrop } from "@/components/shell/backdrop"
+import { AppBackdrop } from "@/app/shell/backdrop"
 import { cn } from "@/lib/utils"
-import { Brand } from "@/components/shell/brand"
-import { OfflineStrip } from "@/components/shell/offline-strip"
-import { Sidebar } from "@/components/shell/sidebar"
-import { TopNav } from "@/components/shell/top-nav"
-import { WindowControls } from "@/components/shell/window-controls"
+import { Brand } from "@/app/shell/brand"
+import { OfflineStrip } from "@/app/shell/offline-strip"
+import { Sidebar } from "@/app/shell/sidebar/sidebar"
+import { TopNav } from "@/app/shell/top-nav"
+import { WindowControls } from "@/app/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ShareDialog } from "@/features/bench/share-dialog"
 import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
 import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
 import { useForcedUpdate } from "@/features/shared/forced-update"
-import { Dialogs } from "@/features/dialogs/dialogs"
+import { DialogHost } from "@/app/dialog-host"
 import { isRtl, useLocale, useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
-import { ModsView } from "@/features/library/mods-view"
+import { ModsView } from "@/features/mods/mods-view"
 import { SettingsView } from "@/features/settings/settings-view"
 import { SystemView } from "@/features/system/system-view"
-import { act, getBackend, platformName } from "@/lib/api"
-import { scheduleRefresh, useStore } from "@/lib/store"
+import { scheduleRefresh } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 export function App() {
   const t = useT()
@@ -50,10 +53,10 @@ export function App() {
   useEffect(() => void useLocalServer.getState().probe(), [])
   useEffect(() => {
     let off: (() => void) | undefined
-    void getBackend().then(async (b) => {
-      off = await b.onChange(scheduleRefresh)
+    void onLauncherChange(scheduleRefresh).then(async (stop) => {
+      off = stop
       // The launcher follows the system's language unless the player chose one.
-      await act({ type: "set_system_languages", languages: [...navigator.languages] }).catch(() => undefined)
+      await setSystemLanguages([...navigator.languages]).catch(() => undefined)
       scheduleRefresh()
     })
     return () => off?.()
@@ -101,7 +104,7 @@ export function App() {
             {ready && <FriendsRail />}
           </div>
         </div>
-        <Dialogs />
+        <DialogHost />
         <ShareDialog />
         {ready && <ProfilePromptDialog />}
         {ready && <ConnectLink />}

@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from "react"
+import { openLink } from "@/api/links"
+import { onLauncherChange } from "@/api/snapshot"
+import { checkUpdate, restartToUpdate, updateNow } from "@/api/updater"
 import { Button } from "@/components/ui/button"
 import { formatBytes, formatNumber, useT } from "@/i18n"
-import { act, getBackend, openLink } from "@/lib/api"
-import { scheduleRefresh, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { scheduleRefresh } from "@/state/refresh"
+import { useStore } from "@/state/store"
 import { phaseOf, shareOf, shouldDownload, shouldRestart, troubleOf, type Phase } from "./screen"
 
 /** How long "Installing update…" shows on the full bar before the launcher swaps itself and restarts. */
@@ -33,8 +36,8 @@ export function UpdateScreen() {
 
   useEffect(() => {
     let off: (() => void) | undefined
-    void getBackend().then(async (b) => {
-      off = await b.onChange(scheduleRefresh)
+    void onLauncherChange(scheduleRefresh).then((stop) => {
+      off = stop
       scheduleRefresh()
     })
     return () => off?.()
@@ -44,7 +47,7 @@ export function UpdateScreen() {
   useEffect(() => {
     if (!download || asked.current) return
     asked.current = true
-    act({ type: "update_now" }).catch((error) => setProblem(String(error)))
+    updateNow().catch((error) => setProblem(String(error)))
   }, [download])
 
   // Downloaded: a beat on the full bar, then the launcher swaps itself for the new version.
@@ -52,7 +55,7 @@ export function UpdateScreen() {
     if (!restart) return
     const timer = setTimeout(() => {
       setRestarting(true)
-      act({ type: "restart_to_update" }).catch((error) => {
+      restartToUpdate().catch((error) => {
         setProblem(String(error))
         setRestarting(false)
       })
@@ -66,7 +69,7 @@ export function UpdateScreen() {
     // A refused download or restart is asked for again by the effects above; anything else
     // checks again, and an update found downloads.
     if (u?.state === "available" || u?.state === "downloaded" || u?.state === "downloading") return
-    act({ type: "check_update" }).catch((error) => setProblem(String(error)))
+    checkUpdate().catch((error) => setProblem(String(error)))
   }
 
   const detail = !trouble ? null : "text" in trouble ? trouble.text : trouble.key === "current" ? t("settings.updates.current") : null

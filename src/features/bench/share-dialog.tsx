@@ -4,14 +4,17 @@
 import { Check, Copy, LogIn, Send, ShieldCheck } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { benchSend, prepareBenchShare } from "@/api/bench"
+import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { useAccount } from "@/lib/account"
-import { benchSend, copyText } from "@/lib/api"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { BenchPreview, BenchSent } from "@/lib/types"
+import { useAccount } from "@/state/account"
+import { run } from "@/state/refresh"
+import { useAlias } from "@/state/snapshot"
+import { allProjects, useStore } from "@/state/store"
 import { sessionWhen } from "./format"
 import { useShare } from "./share-store"
 
@@ -45,7 +48,7 @@ export function ShareDialog() {
     if (!target) return
     let live = true
     setPreview(null)
-    void run<BenchPreview>({ type: "bench_share", repo: target.repo, at: target.at }).then((p) => {
+    void run(prepareBenchShare(target.repo, target.at)).then((p) => {
       if (!live) return
       if (!p) return close()
       setPreview(p)

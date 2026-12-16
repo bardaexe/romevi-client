@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { publicServers } from "@/api/servers"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { Search, Users } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -9,7 +10,6 @@ import { Input } from "@/components/ui/input"
 import { Country, ServerIcon } from "@/components/ui/picture"
 import { Spinner } from "@/components/ui/spinner"
 import { formatNumber, useT } from "@/i18n"
-import { publicServers } from "@/lib/api"
 import { countryName } from "@/lib/regions"
 import type { LocalServer, ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"

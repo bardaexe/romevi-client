@@ -1,11 +1,10 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md).
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState } from "react"
+import { installProject } from "@/api/install"
 import { Button, type ButtonProps } from "@/components/ui/button"
-import { Dialog } from "@/components/ui/dialog"
-import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * The one Update entry point, for every control that replaces an installed build
@@ -14,44 +13,8 @@ import { run, useStore } from "@/lib/store"
  */
 export function askUpdate(repo: string) {
   const { snap, open } = useStore.getState()
-  if (snap?.settings.skip_update_warning) void run({ type: "install", repo })
+  if (snap?.settings.skip_update_warning) void run(installProject(repo))
   else open({ kind: "update", repo })
-}
-
-/** The warning before an update replaces the installed build, with "Don't show this again". */
-export function UpdateWarningDialog({ repo, onClose }: { repo: string; onClose(): void }) {
-  const t = useT()
-  const [dontShow, setDontShow] = useState(false)
-
-  const update = async () => {
-    onClose()
-    if (dontShow) await run({ type: "set_update_warning", show: false })
-    void run({ type: "install", repo })
-  }
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("library.updateDialog.title")}
-      description={t("library.updateDialog.description")}
-      footer={
-        <>
-          <Button variant="primary" onClick={() => void update()}>
-            {t("library.action.update")}
-          </Button>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-        </>
-      }
-    >
-      <label className="flex cursor-pointer items-center gap-2.5 text-body text-fg-2">
-        <input type="checkbox" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} className="size-4" />
-        {t("library.updateDialog.dontShow")}
-      </label>
-    </Dialog>
-  )
 }
 
 /** An Update button that goes through the warning. */

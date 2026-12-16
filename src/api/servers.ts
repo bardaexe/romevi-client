@@ -1,0 +1,17 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The server list and the server on this PC (main.rs public_servers, local_server).
+
+import { backend } from "./backend"
+import type { LocalServer, ServerPage } from "./types/online"
+
+/** A page of the portal's public server list (main.rs public_servers); errors are sentences. */
+export async function publicServers(query: string, offset = 0): Promise<ServerPage> {
+  return (await backend()).publicServers(query, offset)
+}
+
+/** The ROME VI server running on this PC (main.rs local_server), or null: a quick look, off the window's thread. */
+export async function localServer(): Promise<LocalServer | null> {
+  return (await backend()).localServer()
+}

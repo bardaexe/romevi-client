@@ -12,8 +12,9 @@ import { ServerList } from "./servers-view"
 
 const localServer = vi.hoisted(() => vi.fn<() => Promise<unknown>>())
 // The launcher's store reads the browser's storage; the list needs none of it here.
-vi.mock("@/lib/store", () => ({ useStore: Object.assign(() => null, { getState: () => ({ setView: () => undefined }) }), run: vi.fn() }))
-vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), localServer }))
+vi.mock("@/state/store", () => ({ useStore: Object.assign(() => null, { getState: () => ({ setView: () => undefined }) }) }))
+vi.mock("@/state/refresh", () => ({ run: vi.fn() }))
+vi.mock("@/api/servers", async (original) => ({ ...(await original<typeof import("@/api/servers")>()), localServer }))
 
 const mine: LocalServer = {
   id: "local-0f3c9a1e5b7d42c8086e1f2a3b4c5d6e",

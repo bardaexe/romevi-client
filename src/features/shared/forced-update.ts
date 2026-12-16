@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useEffect, useRef } from "react"
-import { act } from "@/lib/api"
-import { useStore } from "@/lib/store"
+import { checkUpdate, updateNow } from "@/api/updater"
+import { useStore } from "@/state/store"
 
 /** How often a running launcher asks the portal for a newer release. */
 const RECHECK_MS = 30 * 60 * 1000
@@ -27,7 +27,7 @@ export function useForcedUpdate() {
     const key = `${tag}:${state}`
     if (asked.current === key) return
     asked.current = key
-    void act({ type: "update_now" }).catch(() => {
+    void updateNow().catch(() => {
       asked.current = null
     })
   }, [state, tag, self, busy])
@@ -36,7 +36,7 @@ export function useForcedUpdate() {
     const timer = window.setInterval(() => {
       const u = useStore.getState().snap?.updater
       if (!u || ["checking", "available", "downloading", "downloaded"].includes(u.state)) return
-      void act({ type: "check_update" }).catch(() => undefined)
+      void checkUpdate().catch(() => undefined)
     }, RECHECK_MS)
     return () => window.clearInterval(timer)
   }, [])

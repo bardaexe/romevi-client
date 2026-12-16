@@ -2,20 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { FolderOpen } from "lucide-react"
+import { pickFile, pickFolder } from "@/api/dialogs"
+import { setMacRunner } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Row, Group } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { pickFile, pickFolder } from "@/lib/api"
-import { run } from "@/lib/store"
 import type { MacRunner, MacRunnerChoice, RunnerKind } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 /** Saves the runner settings with one change. */
 function save(runner: MacRunner, patch: Partial<MacRunnerChoice>) {
   const { kind, bottle, wine, prefix, metalfx, streamline_dir, proton } = { ...runner, ...patch }
-  void run({ type: "set_mac_runner", runner: { kind, bottle, wine, prefix, metalfx, streamline_dir, proton } })
+  void run(setMacRunner({ kind, bottle, wine, prefix, metalfx, streamline_dir, proton }))
 }
 
 /** The path as the hint shows it, or "Not set". */

@@ -51,18 +51,20 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,
        client_runtimes.rs, feed.rs, friends.rs, join.rs, links.rs, local.rs, mod.rs,
        profiles.rs, quic.rs, servers.rs)
-     src/components/shell/backdrop.tsx, src/components/ui/picture.tsx
-     src/features/friends/ (friends-panel.tsx, friends-rail.tsx, friends-store.ts)
-     src/features/library/controls-settings.tsx, custom-build.ts,
-       game-settings-rules.ts, game-settings-rules.test.ts, key-capture.ts,
-       key-capture.test.ts, launch-options.tsx, shaders-settings.tsx
+     src/app/shell/backdrop.tsx, src/components/ui/picture.tsx
+     src/features/friends/ (friend-sections.tsx, friends-panel.tsx, friends-parts.tsx,
+       friends-rail.tsx, friends-store.ts)
+     src/features/game-settings/ (controls-settings.tsx, game-settings-rules.ts,
+       game-settings-rules.test.ts, key-capture.ts, key-capture.test.ts,
+       launch-options.tsx, shaders-settings.tsx)
+     src/features/library/custom-build.ts
      src/features/servers/ (connect-link.tsx, local-server.ts, local-server.test.tsx,
        open-server.ts, parts.tsx, profile-prompt.tsx, profile-prompt.test.tsx,
        server-page.tsx, servers-view.tsx)
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
      src/i18n/messages/en/friends.ts, servers.ts, system.ts; src/i18n/test-packs.ts
-     src/lib/account.ts, layout.ts, regions.ts
+     src/lib/layout.ts, regions.ts; src/state/account.ts
 
    Later, the folders src-tauri/crates/romevi-online/ and src/romevi/, which will gather
    them. scripts/license-map.toml is this list in the form the check in CI reads.

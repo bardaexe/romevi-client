@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { PAGE_COLUMN } from "@/lib/layout"
+import { openLink } from "@/api/links"
 import { BadgeCheck, ExternalLink, MoreHorizontal } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
 import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
@@ -9,25 +9,16 @@ import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { openLink } from "@/lib/api"
 import { fps, gpuText } from "@/lib/format"
-import { useAlias, useStore } from "@/lib/store"
+import { PAGE_COLUMN } from "@/lib/layout"
+import { leadSentence } from "@/lib/lead-sentence"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useAlias } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { ActionNote, PrimaryAction } from "./primary-action"
 import { ProjectMenuItems } from "./project-menu"
 import { CUSTOM_BUILD } from "./custom-build"
-
-/**
- * The summary's first sentence, whole, or nothing: never cut mid-word. Too
- * long for two lines under the title, or no full sentence at all (the
- * tracker's text can be clipped), and it is left to Overview > About.
- */
-export function leadSentence(summary: string): string | null {
-  const m = summary.trim().match(/^[\s\S]+?[.!?](?=["”’)]?(\s+["“(]?[A-Z0-9]|\s*$))/)
-  const s = m?.[0].trim()
-  return s && s.length <= 170 ? s : null
-}
 
 const NO_PICTURES: string[] = []
 

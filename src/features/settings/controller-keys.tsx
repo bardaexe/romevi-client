@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useState } from "react"
+import { setControllerKey, setControllerKeys, setPsPads } from "@/api/game-settings"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { ControllerControl } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useSettings } from "@/state/snapshot"
 
 /** The controls VIctory reads from the keyboard (src-tauri/src/controller_keys.rs), by id. */
 const CONTROL_IDS = [
@@ -33,14 +35,14 @@ function isLetterOrDigit(code: number): boolean {
 /** PS4 and PS5 pads as Xbox pads (src-tauri/src/pad_bridge.rs); Windows launchers only. */
 export function PsPadsGroup() {
   const t = useT()
-  const pads = useStore((s) => s.snap)!.settings.ps_pads
+  const pads = useSettings().ps_pads
   if (!pads.available) return null
   return (
     <Group title={t("settings.psPads.title")} description={t("settings.psPads.description")}>
       <Row label={t("settings.psPads.on")} hint={t("settings.psPads.onHint")}>
         <Switch
           checked={pads.on}
-          onCheckedChange={(on) => void run({ type: "set_ps_pads", on })}
+          onCheckedChange={(on) => void run(setPsPads(on))}
           aria-label={t("settings.psPads.on")}
         />
       </Row>
@@ -50,7 +52,7 @@ export function PsPadsGroup() {
 
 export function ControllerKeysGroup() {
   const t = useT()
-  const keys = useStore((s) => s.snap)!.settings.controller_keys
+  const keys = useSettings().controller_keys
   const [capturing, setCapturing] = useState<string | null>(null)
 
   // While a control waits for its key, the next key press is the choice (Esc cancels).
@@ -62,7 +64,7 @@ export function ControllerKeysGroup() {
       event.stopPropagation()
       const id = capturing
       setCapturing(null)
-      if (event.keyCode !== ESCAPE) void run({ type: "set_controller_key", control: id, key: event.keyCode })
+      if (event.keyCode !== ESCAPE) void run(setControllerKey(id, event.keyCode))
     }
     window.addEventListener("keydown", onKey, true)
     return () => window.removeEventListener("keydown", onKey, true)
@@ -89,7 +91,7 @@ export function ControllerKeysGroup() {
             size="sm"
             variant="ghost"
             onClick={async () => {
-              for (const control of changed) await run({ type: "set_controller_key", control: control.id, key: null })
+              for (const control of changed) await run(setControllerKey(control.id, null))
             }}
           >
             {t("settings.controllerKeys.resetAll")}
@@ -100,7 +102,7 @@ export function ControllerKeysGroup() {
       <Row label={t("settings.controllerKeys.on")} hint={`${t("settings.controllerKeys.onHint")} ${t("settings.controllerKeys.ownKeyboard")}`}>
         <Switch
           checked={keys.on}
-          onCheckedChange={(on) => void run({ type: "set_controller_keys", on })}
+          onCheckedChange={(on) => void run(setControllerKeys(on))}
           aria-label={t("settings.controllerKeys.on")}
         />
       </Row>
@@ -119,7 +121,7 @@ export function ControllerKeysGroup() {
             {capturing === control.id ? t("settings.controllerKeys.press") : t("settings.controllerKeys.change")}
           </Button>
           {control.key !== control.default_key && (
-            <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_controller_key", control: control.id, key: null })}>
+            <Button size="sm" variant="ghost" onClick={() => void run(setControllerKey(control.id, null))}>
               {t("settings.controllerKeys.reset")}
             </Button>
           )}
