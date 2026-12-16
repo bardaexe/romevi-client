@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The launcher's snapshot, as src-tauri/src/launcher/view.rs sends it, and a job's log.
+// The launcher's snapshot, as src-tauri/src/api/view/ sends it, and a job's log.
 
 import type { DeveloperView } from "./developer"
 import type { ControllerKeys } from "./game-settings"
@@ -133,7 +133,7 @@ export interface Snapshot {
     import_error: string | null
   }
   active_builds: number
-  /** The same job for several projects, one after another (src-tauri/src/launcher/bulk.rs). */
+  /** The same job for several projects, one after another (src-tauri/src/app/bulk.rs). */
   bulk: {
     kind: BulkKind
     running: boolean
@@ -182,7 +182,7 @@ export interface JobProgress {
 
 export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
 
-/** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
+/** What a job's stage is about (src-tauri/src/api/view/job.rs, `stage_kind`). */
 export type StageKind =
   | "update_failed"
   | "failed"

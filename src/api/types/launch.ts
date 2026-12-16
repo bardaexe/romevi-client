@@ -7,7 +7,7 @@ import type { RuntimeControls } from "./game-settings"
 
 export type OutputResolution = "Default" | "P720" | "P936" | "P1080" | "P1440" | "P2160" | "Screen"
 
-/** How hard the game is asked to give memory back (src-tauri/src/launcher.rs MemorySaver). */
+/** How hard the game is asked to give memory back (src-tauri/src/settings/graphics.rs MemorySaver). */
 export type MemorySaver = "Normal" | "Light" | "VeryLight"
 
 export interface Graphics {

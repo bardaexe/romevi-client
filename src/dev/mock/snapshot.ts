@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The snapshot the mock launcher sends, built from its state (launcher/view.rs).
+// The snapshot the mock launcher sends, built from its state (src-tauri/src/api/view/).
 
 import type { MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
 import { BUILD_NOW, mockSessions } from "./bench"
@@ -49,7 +49,7 @@ function reshadeView(repo: string): ReshadeView | null {
   }
 }
 
-/** Developer mode's own build, as the launcher lists it (launcher.rs custom_build_project). */
+/** Developer mode's own build, as the launcher lists it (src-tauri/src/projects/list.rs custom_build_project). */
 function customBuild(folder: string): Project {
   const custom = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, played from ${folder}.` }, SAMPLE.length)
   return { ...custom, kind: "local", installed: true, update: null, listing: { ...custom.listing, activity: null, nuked: null } }

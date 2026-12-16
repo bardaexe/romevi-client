@@ -10,7 +10,7 @@ import { useStore } from "@/state/store"
 
 /**
  * Settings › Privacy: whether each session of a ROME VI build goes to the portal's benchmark
- * when it ends (src-tauri/src/launcher.rs `keep_and_share`). On by default, unless the player
+ * when it ends (src-tauri/src/play/record.rs `keep_and_share`). On by default, unless the player
  * had asked never to be asked about sharing. It took the place of that row, and its name.
  */
 export function NeverAskShareRow() {

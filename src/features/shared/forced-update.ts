@@ -11,7 +11,7 @@ const RECHECK_MS = 30 * 60 * 1000
 /**
  * The launcher always runs its newest release: a newer one is installed as soon as it is found
  * (the update screen downloads it and restarts into it), once no game or job is running, so a
- * session is never cut off. Checked at start (launcher.rs) and every 30 minutes here. Linux opens
+ * session is never cut off. Checked at start (src-tauri/src/app/auto_check.rs) and every 30 minutes here. Linux opens
  * the release's page instead (no self-update), so there the sidebar card stays.
  */
 export function useForcedUpdate() {

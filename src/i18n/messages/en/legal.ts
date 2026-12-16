@@ -4,7 +4,7 @@
 // The legal notice and the responsibility warnings (notice-dialog.tsx, src/features/shared/responsibility.tsx).
 export default {
   /**
-   * The legal notice (launcher.rs NOTICE_VERSION: a change of meaning raises it, and a point
+   * The legal notice (src-tauri/src/settings/saved.rs NOTICE_VERSION: a change of meaning raises it, and a point
    * whose meaning changes gets a new key, so an older translation falls back to English). The
    * English notice governs; translations say so in `translationNote`.
    * The bold lead of each point is its first sentence.
