@@ -12,9 +12,9 @@ import { Badge, Card, Country, LiveDot, Picture, ServerIcon } from "@/components
 import { formatNumber, intlLocale, useT } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
-import { useStore } from "@/lib/store"
 import type { ServerJoinable } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 import { onlineFor, useOpenServer } from "./open-server"
 import { CopyIcon, Empty, JoinButton } from "./parts"
 

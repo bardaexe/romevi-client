@@ -7,8 +7,9 @@ import { onLauncherChange } from "@/api/snapshot"
 import { checkUpdate, restartToUpdate, updateNow } from "@/api/updater"
 import { Button } from "@/components/ui/button"
 import { formatBytes, formatNumber, useT } from "@/i18n"
-import { scheduleRefresh, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { scheduleRefresh } from "@/state/refresh"
+import { useStore } from "@/state/store"
 import { phaseOf, shareOf, shouldDownload, shouldRestart, troubleOf, type Phase } from "./screen"
 
 /** How long "Installing update…" shows on the full bar before the launcher swaps itself and restarts. */

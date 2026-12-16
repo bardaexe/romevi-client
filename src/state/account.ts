@@ -3,8 +3,8 @@
 
 import { create } from "zustand"
 import { accountSignIn, accountSignOut, accountStatus } from "@/api/account"
-import { useStore } from "@/lib/store"
 import type { Account } from "@/lib/types"
+import { useStore } from "./store"
 
 /**
  * The ROME VI account the launcher is signed in with (romevi/account.rs). Read once, then kept

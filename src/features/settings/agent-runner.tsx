@@ -11,9 +11,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { useT } from "@/i18n"
-import { allProjects, run, useStore } from "@/lib/store"
 import type { AgentEvent, AgentRunnerView } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useProjects, useSettings } from "@/state/snapshot"
 
 /** The events of the current run, kept in step with the snapshot's count (as the activity log is). */
 function useRunEvents(count: number, key: string) {
@@ -51,14 +52,14 @@ function useRunEvents(count: number, key: string) {
  */
 export function AgentRunnerPage({ openTools }: { openTools(): void }) {
   const t = useT()
-  const snap = useStore((x) => x.snap)!
-  const s = snap.settings
+  const s = useSettings()
+  const all = useProjects()
   const runner = s.developer.agent_runner
   const [asking, setAsking] = useState(false)
   if (!runner) return null
   const access = s.agent_access
   const agents = runner.agents
-  const projects = allProjects(snap).filter((p) => p.installed)
+  const projects = all.filter((p) => p.installed)
 
   return (
     <>

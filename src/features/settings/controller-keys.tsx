@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { ControllerControl } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useSettings } from "@/state/snapshot"
 
 /** The controls VIctory reads from the keyboard (src-tauri/src/controller_keys.rs), by id. */
 const CONTROL_IDS = [
@@ -34,7 +35,7 @@ function isLetterOrDigit(code: number): boolean {
 /** PS4 and PS5 pads as Xbox pads (src-tauri/src/pad_bridge.rs); Windows launchers only. */
 export function PsPadsGroup() {
   const t = useT()
-  const pads = useStore((s) => s.snap)!.settings.ps_pads
+  const pads = useSettings().ps_pads
   if (!pads.available) return null
   return (
     <Group title={t("settings.psPads.title")} description={t("settings.psPads.description")}>
@@ -51,7 +52,7 @@ export function PsPadsGroup() {
 
 export function ControllerKeysGroup() {
   const t = useT()
-  const keys = useStore((s) => s.snap)!.settings.controller_keys
+  const keys = useSettings().controller_keys
   const [capturing, setCapturing] = useState<string | null>(null)
 
   // While a control waits for its key, the next key press is the choice (Esc cancels).

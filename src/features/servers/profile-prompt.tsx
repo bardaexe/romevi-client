@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Trans, useT } from "@/i18n"
-import { useStore } from "@/lib/store"
 import type { ProfileField, ProfilePrompt } from "@/lib/types"
+import { useStore } from "@/state/store"
 
 /** Every field but the email address starts ticked: that one needs the player's own tick. */
 export function initialChoice(prompt: ProfilePrompt): Set<ProfileField> {

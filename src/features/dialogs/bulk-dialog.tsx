@@ -8,9 +8,11 @@ import { trustProject } from "@/api/library"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { BulkKind } from "@/lib/types"
 import { isChannel } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias, useProjects, useSettings } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { source, TrustPoints } from "./trust-dialog"
 
 /**
@@ -21,14 +23,15 @@ import { source, TrustPoints } from "./trust-dialog"
 export function BulkDialog({ action, repos, onClose }: { action: BulkKind; repos: string[]; onClose(): void }) {
   const t = useT()
   const alias = useAlias()
-  const snap = useStore((s) => s.snap)!
+  const projects = useProjects()
+  const trusted = useSettings().trusted
   const screenshot = useStore((s) => s.screenshot)
   const clearPicks = useStore((s) => s.clearPicks)
   const [chosen, setChosen] = useState(repos)
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const rows = allProjects(snap).filter((p) => chosen.includes(p.repo))
-  const untrusted = action === "install" ? rows.filter((p) => !p.custom && !isChannel(p.repo) && !snap.settings.trusted.includes(p.repo)) : []
+  const rows = projects.filter((p) => chosen.includes(p.repo))
+  const untrusted = action === "install" ? rows.filter((p) => !p.custom && !isChannel(p.repo) && !trusted.includes(p.repo)) : []
 
   const go = async () => {
     setBusy(true)

@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { ENGLISH, languageName, systemLocale, t as translate, useT } from "@/i18n"
 import { en } from "@/i18n/messages/en"
-import { run, useStore } from "@/lib/store"
 import type { LanguageInfo } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * The window's language: the system's (named in its own language), English, or an installed

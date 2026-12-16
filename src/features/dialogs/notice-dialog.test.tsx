@@ -13,7 +13,8 @@ const state = vi.hoisted(() => ({
   dialog: null as null | { kind: "notice" }, open: vi.fn(),
 }))
 const run = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state), run }))
+vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
+vi.mock("@/state/refresh", () => ({ run }))
 // Portals are not emitted by server rendering. Keep the notice's real content and footer.
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ className, children, footer }: { className: string; children: ReactNode; footer: ReactNode }) =>

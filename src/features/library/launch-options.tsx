@@ -10,8 +10,8 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
-import { run } from "@/lib/store"
 import type { Graphics, LaunchOption, LaunchOptionsView, Project } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 type LaunchKey = Exclude<keyof typeof larpMessages.launch, "auto" | "number" | "range" | "values" | "console" | "skip_intro">
 type LaunchWord = keyof typeof larpMessages.launch.values

@@ -9,8 +9,10 @@ import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { BulkKind, Snapshot } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useAlias, useProjects, useSnap } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { bulkTargets } from "./bulk-targets"
 
 const KINDS: { kind: BulkKind; icon: ReactNode }[] = [
@@ -25,12 +27,16 @@ function joinsQueue(kind: BulkKind) {
   return kind === "install" || kind === "update"
 }
 
+/** The parts of the snapshot that decide whether a bulk action can run. */
+type Gate = Pick<Snapshot, "bulk" | "tools" | "files">
+const gateOf = (s: Snapshot): Gate => ({ bulk: s.bulk, tools: s.tools, files: s.files })
+
 /** Why a bulk action cannot run now, if it cannot: tools or game files missing, another queue running. */
-function blocked(kind: BulkKind, snap: Snapshot) {
-  const bulk = snap.bulk
+function blocked(kind: BulkKind, gate: Gate) {
+  const bulk = gate.bulk
   if (bulk?.running && !(joinsQueue(kind) && joinsQueue(bulk.kind))) return true
-  if (kind === "install") return !!snap.tools && !snap.tools.ready
-  if (kind === "warm") return !snap.files.ok
+  if (kind === "install") return !!gate.tools && !gate.tools.ready
+  if (kind === "warm") return !gate.files.ok
   return false
 }
 
@@ -38,9 +44,10 @@ function blocked(kind: BulkKind, snap: Snapshot) {
 export function UpdateAll() {
   const t = useT()
   const open = useStore((s) => s.open)
-  const snap = useStore((s) => s.snap)
-  const repos = useMemo(() => (snap ? bulkTargets("update", allProjects(snap)).map((p) => p.repo) : []), [snap?.custom, snap?.list])
-  if (repos.length < 2 || (snap?.bulk?.running && !joinsQueue(snap.bulk.kind))) return null
+  const projects = useProjects()
+  const bulk = useStore((s) => s.snap?.bulk)
+  const repos = useMemo(() => bulkTargets("update", projects).map((p) => p.repo), [projects])
+  if (repos.length < 2 || (bulk?.running && !joinsQueue(bulk.kind))) return null
   return (
     <Button variant="secondary" size="sm" className="mt-3 w-full" onClick={() => open({ kind: "bulk", action: "update", repos })}>
       <RefreshCw /> {t("shell.bulk.updateAll", { count: repos.length })}
@@ -54,9 +61,10 @@ export function PickBar() {
   const open = useStore((s) => s.open)
   const picked = useStore((s) => s.picked)
   const clear = useStore((s) => s.clearPicks)
-  const snap = useStore((s) => s.snap)
-  if (!snap || picked.length === 0) return null
-  const projects = allProjects(snap).filter((p) => picked.includes(p.repo))
+  const gate = useSnap(gateOf)
+  const all = useProjects()
+  if (!gate || picked.length === 0) return null
+  const projects = all.filter((p) => picked.includes(p.repo))
   return (
     <div role="toolbar" aria-label={t("shell.bulk.toolbar")} className="rounded-lg border border-line bg-fill-2 px-3 pt-2.5 pb-1.5">
       <p className="truncate text-secondary font-medium text-fg">{t("shell.bulk.picked", { count: projects.length })}</p>
@@ -66,7 +74,7 @@ export function PickBar() {
           const label = t(`shell.bulk.action.${kind}`)
           return (
             <Tooltip key={kind} label={label} side="top">
-              <Button variant="ghost" size="icon" aria-label={label} disabled={blocked(kind, snap) || repos.length === 0} onClick={() => open({ kind: "bulk", action: kind, repos })}>
+              <Button variant="ghost" size="icon" aria-label={label} disabled={blocked(kind, gate) || repos.length === 0} onClick={() => open({ kind: "bulk", action: kind, repos })}>
                 {icon}
               </Button>
             </Tooltip>
@@ -91,15 +99,15 @@ export function SelectionMenuItems() {
   const open = useStore((s) => s.open)
   const picked = useStore((s) => s.picked)
   const clear = useStore((s) => s.clearPicks)
-  const snap = useStore((s) => s.snap)!
-  const projects = allProjects(snap).filter((p) => picked.includes(p.repo))
+  const gate = useSnap(gateOf)!
+  const projects = useProjects().filter((p) => picked.includes(p.repo))
   return (
     <>
       {KINDS.map(({ kind, icon }) => {
         const repos = bulkTargets(kind, projects).map((p) => p.repo)
         if (repos.length === 0) return null
         return (
-          <MenuItem key={kind} tone={kind === "uninstall" ? "danger" : undefined} disabled={blocked(kind, snap)} onSelect={() => open({ kind: "bulk", action: kind, repos })}>
+          <MenuItem key={kind} tone={kind === "uninstall" ? "danger" : undefined} disabled={blocked(kind, gate)} onSelect={() => open({ kind: "bulk", action: kind, repos })}>
             {icon} {t(`shell.bulk.selected.${kind}`, { count: repos.length })}
           </MenuItem>
         )
@@ -116,11 +124,11 @@ export function SelectionMenuItems() {
 export function BulkCard() {
   const t = useT()
   const alias = useAlias()
-  const snap = useStore((s) => s.snap)
-  const bulk = snap?.bulk
-  if (!snap || !bulk) return null
+  const bulk = useStore((s) => s.snap?.bulk)
+  const projects = useProjects()
+  if (!bulk) return null
   const name = (repo: string) => {
-    const p = allProjects(snap).find((p) => p.repo === repo)
+    const p = projects.find((p) => p.repo === repo)
     return p ? alias(p).name : repo
   }
   const at = Math.min(bulk.done + bulk.failed.length + 1, bulk.total)

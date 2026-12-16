@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { formatBytes, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useSettings } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 
 /**
  * VIctory-NVIDIA's mods folder (src-tauri/src/mods.rs): every DLL in it loads at each start.
@@ -20,7 +22,7 @@ import { run, useStore } from "@/lib/store"
  */
 export function ModsGroups() {
   const t = useT()
-  const mods = useStore((s) => s.snap)!.settings.mods
+  const mods = useSettings().mods
   // Screenshot mode hides paths: the folder's has the player's Windows user name.
   const screenshot = useStore((s) => s.screenshot)
   const [removing, setRemoving] = useState<string | null>(null)

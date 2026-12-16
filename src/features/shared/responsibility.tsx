@@ -7,8 +7,8 @@ import { acknowledge } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { type Key, useT } from "@/i18n"
-import { run } from "@/lib/store"
 import type { ResponsibilityId } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 /** A message of the warnings (legal.responsibility); none has placeholders. */
 type WarningKey = Extract<Key, `legal.responsibility.${string}`>

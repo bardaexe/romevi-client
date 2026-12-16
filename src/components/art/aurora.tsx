@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { fileSrc } from "@/api/window"
 import { type Drift, transformOf, useDrift } from "@/lib/drift"
-import { useLook } from "@/lib/theme"
+import { useLook } from "@/state/theme"
 
 /**
  * The art behind a project, first match wins: the player's own pictures

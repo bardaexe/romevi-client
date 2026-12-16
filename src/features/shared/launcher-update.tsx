@@ -6,8 +6,9 @@ import { updateNow } from "@/api/updater"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { intlLocale, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { Snapshot } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * A new release of ROME VI itself: a card in the sidebar while it is available, downloading or

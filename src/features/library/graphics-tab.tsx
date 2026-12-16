@@ -13,6 +13,8 @@ import { useMemo, useState } from "react"
 import { ReshadeGroup, ReshadePackages } from "@/features/library/reshade-group"
 import { useT } from "@/i18n"
 import type { DlssModel } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 import { LarpGameSettings } from "./larp-game-settings"
 import { withSpec } from "@/lib/compat"
 import {
@@ -27,7 +29,6 @@ import {
   recommendedMode,
   withMode,
 } from "@/lib/format"
-import { run, useStore } from "@/lib/store"
 import { isChannel } from "@/lib/utils"
 import type { Graphics, Project, RuntimeControls } from "@/lib/types"
 

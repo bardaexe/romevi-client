@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { Trans, useLocale, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * The notice's numbered points, in order: the notice in legal.ts, in the player's language from the `legal.notice` messages. The English one governs.

@@ -16,9 +16,11 @@ import { AgentRunnerPage } from "@/features/settings/agent-runner"
 import { sessionWhen } from "@/features/bench/format"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, t as translate, useT } from "@/i18n"
-import { allProjects, run, useStore } from "@/lib/store"
 import type { DevToolView, HarnessResult, HarnessScenarios, HarnessSummary, ResponsibilityId, RuntimeReport } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useDeveloper, useProjects, useSettings } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 
 type Page = "logs" | "agents" | "runner" | "runtime" | "harness" | "tools"
 
@@ -28,8 +30,8 @@ type Page = "logs" | "agents" | "runner" | "runtime" | "harness" | "tools"
  */
 export function DeveloperGroups() {
   const t = useT()
-  const snap = useStore((x) => x.snap)!
-  const s = snap.settings
+  const s = useSettings()
+  const projects = useProjects()
   const dev = s.developer
   const [page, setPage] = useState<Page | null>(null)
   const [asking, setAsking] = useState<ResponsibilityId | null>(null)
@@ -65,7 +67,7 @@ export function DeveloperGroups() {
   // Off, the agent that is ready, or the project an agent works on.
   const runner = dev.agent_runner
   const runnerAgent = runner?.agents.find((a) => a.id === runner.agent)
-  const runnerProject = runner?.run?.running ? (allProjects(snap).find((p) => p.repo === runner.run?.repo)?.name) ?? runner.run.repo : null
+  const runnerProject = runner?.run?.running ? (projects.find((p) => p.repo === runner.run?.repo)?.name) ?? runner.run.repo : null
   const runnerHint =
     !runner?.on || !s.agent_access
       ? t("settings.developer.nav.runnerOff")
@@ -126,7 +128,7 @@ const isInstalled = (tool: DevToolView) => tool.found || tool.install?.state ===
 
 function LogsPage() {
   const t = useT()
-  const dev = useStore((x) => x.snap)!.settings.developer
+  const dev = useDeveloper()
   return (
     <Group title={t("settings.developer.logs.title")}>
       <SwitchRow label={t("settings.developer.logs.history")} hint={t("settings.developer.logs.historyHint")} checked={dev.keep_log_history} set={(v) => void run(setDeveloper({ keep_log_history: v }))} />
@@ -141,7 +143,7 @@ function LogsPage() {
 
 function AgentsPage({ askAccess }: { askAccess(): void }) {
   const t = useT()
-  const s = useStore((x) => x.snap)!.settings
+  const s = useSettings()
   const kit = s.developer.kit_dir
   return (
     <Group title={t("settings.developer.agents.title")}>
@@ -171,7 +173,7 @@ function AgentsPage({ askAccess }: { askAccess(): void }) {
 /** Recommended tools that are missing, one line for the installed ones, and the optional ones on request. */
 function ToolsPage() {
   const t = useT()
-  const tools = useStore((x) => x.snap)!.settings.developer.tools
+  const tools = useDeveloper().tools
   const [showOptional, setShowOptional] = useState(false)
   const recommended = tools.filter((x) => x.tier === "recommended")
   const optional = tools.filter((x) => x.tier === "optional")
@@ -265,11 +267,12 @@ const BUILTIN_SCENARIOS = {
  */
 function HarnessPage() {
   const t = useT()
-  const snap = useStore((x) => x.snap)!
-  const on = snap.settings.developer.harness_on
-  const busy = snap.job.running
-  const newest = snap.settings.developer.harness_last?.file
-  const installed = useMemo(() => [...snap.custom, ...snap.list.items].filter((p) => p.installed && p.runnable), [snap.custom, snap.list])
+  const dev = useDeveloper()
+  const projects = useProjects()
+  const on = dev.harness_on
+  const busy = useStore((x) => x.snap!.job.running)
+  const newest = dev.harness_last?.file
+  const installed = useMemo(() => projects.filter((p) => p.installed && p.runnable), [projects])
   const [chosen, setChosen] = useState("")
   const repo = installed.some((p) => p.repo === chosen) ? chosen : (installed[0]?.repo ?? "")
   const [found, setFound] = useState<HarnessScenarios | null>(null)

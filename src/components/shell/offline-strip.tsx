@@ -5,8 +5,8 @@ import { HardDrive } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useSettingsSection } from "@/features/settings/sections"
 import { formatList, useT } from "@/i18n"
-import { useStore } from "@/lib/store"
 import type { OfflineFolder } from "@/lib/types"
+import { useStore } from "@/state/store"
 
 /**
  * A chosen folder is on a drive that is not connected (an unplugged external SSD). Every folder

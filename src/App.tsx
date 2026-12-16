@@ -31,7 +31,8 @@ import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { ModsView } from "@/features/library/mods-view"
 import { SettingsView } from "@/features/settings/settings-view"
 import { SystemView } from "@/features/system/system-view"
-import { scheduleRefresh, useStore } from "@/lib/store"
+import { scheduleRefresh } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 export function App() {
   const t = useT()

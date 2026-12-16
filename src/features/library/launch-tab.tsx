@@ -17,13 +17,15 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Trans, useT } from "@/i18n"
 import { useDraft } from "@/lib/hooks"
-import { run, useStore } from "@/lib/store"
 import type { AddonView, Project } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useSettings } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { SwitchGuideRows } from "./switch-guide"
 
 export function LaunchTab({ project: p }: { project: Project }) {
   const t = useT()
-  const global = useStore((s) => s.snap!.settings)
+  const global = useSettings()
   const l = p.launch
   const [args, setArgs] = useDraft(l.args ?? (p.standalone ? "" : global.launch_args), (v) => void run(setProjectArgs(p.repo, v)))
   const [switches, setSwitches] = useDraft(l.switches ?? global.extra_env, (v) => void run(setProjectSwitches(p.repo, v)))

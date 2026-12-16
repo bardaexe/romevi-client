@@ -5,8 +5,8 @@ import { setProjectNotes } from "@/api/library"
 import { Textarea } from "@/components/ui/input"
 import { useT } from "@/i18n"
 import { useDraft } from "@/lib/hooks"
-import { run } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 export function NotesTab({ project: p }: { project: Project }) {
   const t = useT()

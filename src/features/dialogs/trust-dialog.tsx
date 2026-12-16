@@ -9,9 +9,11 @@ import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { isChannel } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias, useProject } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 
 /**
  * Starts an install, asking first whether the player trusts the project when it is a git
@@ -52,12 +54,12 @@ export function TrustPoints() {
 /** "Do you trust this project?": once per project, before its first install. */
 export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const running = useStore((s) => s.snap!.job.running)
   const alias = useAlias()
   const screenshot = useStore((s) => s.screenshot)
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const p = allProjects(snap).find((q) => q.repo === repo)
+  const p = useProject(repo)
   useEffect(() => setAgreed(false), [repo])
   if (!p) return null
 
@@ -79,7 +81,7 @@ export function TrustDialog({ repo, onClose }: { repo: string; onClose(): void }
       title={t("dialogs.trust.title")}
       footer={
         <>
-          <Button variant="primary" disabled={!agreed || busy || snap.job.running} onClick={() => void install()}>
+          <Button variant="primary" disabled={!agreed || busy || running} onClick={() => void install()}>
             {t("common.install")}
           </Button>
           <Button variant="ghost" onClick={onClose}>

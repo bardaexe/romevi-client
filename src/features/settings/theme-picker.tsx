@@ -11,7 +11,8 @@ import { Row } from "@/components/ui/group"
 import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import { useT } from "@/i18n"
-import { useStore } from "@/lib/store"
+import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 import {
   addTheme,
   type Base,
@@ -32,8 +33,7 @@ import {
   usableGround,
   useCustomThemes,
   useLook,
-} from "@/lib/theme"
-import { cn } from "@/lib/utils"
+} from "@/state/theme"
 
 const ACCENTS = ["#e0338a", "#7c5cff", "#2f7cf6", "#14a3a3", "#2fa25a", "#e0892f", "#e0473a", "#8a8f98"]
 const GROUNDS: Record<Base, string[]> = {

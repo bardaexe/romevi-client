@@ -11,8 +11,8 @@ import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run } from "@/lib/store"
 import type { Project, ReshadeLook, ReshadeView } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 /** The looks offered: Ignition's presets (src-tauri/src/reshade.rs, LOOKS). */
 const LOOKS: ReshadeLook[] = ["none", "sharp", "vivid", "cinematic", "own"]

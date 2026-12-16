@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useT } from "@/i18n"
-import { useStore, type View } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { useStore, type View } from "@/state/store"
 
 const ITEMS = [
   { view: "library", key: "shell.nav.builds" },

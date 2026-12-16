@@ -7,10 +7,12 @@ import { useEffect, useMemo, useState } from "react"
 import { selectProject, stopJob } from "@/api/library"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import { run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import { cn } from "@/lib/utils"
 import { shortStage } from "@/lib/format"
+import { run } from "@/state/refresh"
+import { useAlias, useJob } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { JobBar, progressLabel } from "./job-progress"
 
 /** What the launcher is doing now, in the corner of the sidebar, like a download. */

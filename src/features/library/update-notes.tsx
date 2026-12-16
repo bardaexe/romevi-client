@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { shortCommit } from "@/lib/format"
-import { run, useStore } from "@/lib/store"
 import type { Project, UpdateNotes } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** Commits shown before "Show all". */
 export const PREVIEW_COMMITS = 7

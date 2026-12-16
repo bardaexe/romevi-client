@@ -84,7 +84,7 @@ match = [
     "src/i18n/messages/en/servers.ts",
     "src/i18n/messages/en/system.ts",
     "src/i18n/test-packs.ts",
-    "src/lib/account.ts",
     "src/lib/layout.ts",
     "src/lib/regions.ts",
+    "src/state/account.ts",
 ]

@@ -5,8 +5,8 @@ import { formatNumber, useT } from "@/i18n"
 import { assess, gpuFocus, hardwareFitScore, withSpec } from "@/lib/compat"
 import { fpsEvidence } from "@/lib/fps-evidence"
 import { gpuText } from "@/lib/format"
-import { useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { useStore } from "@/state/store"
 
 /**
  * How well the build fits this PC, as one of the hero's figures: the score out of 100 and its

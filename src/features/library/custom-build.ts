@@ -3,7 +3,7 @@
 
 import { pickFolder } from "@/api/dialogs"
 import { setCustomBuild } from "@/api/library"
-import { run } from "@/lib/store"
+import { run } from "@/state/refresh"
 
 /** Developer mode's own build (src-tauri/src/romevi/channels.rs `CUSTOM`): a game client package on this PC, played from its folder. */
 export const CUSTOM_BUILD = "romevi://custom"

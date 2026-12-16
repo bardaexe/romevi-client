@@ -16,8 +16,9 @@ import { Textarea } from "@/components/ui/input"
 import { SessionReports } from "@/features/bench/session-report"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { Project, ReportView } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * After a failed job: a report to ROME VI support on the portal (a bug ticket, read here first

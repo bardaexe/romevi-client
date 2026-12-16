@@ -5,7 +5,8 @@ import { setShareSessions } from "@/api/bench"
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * Settings › Privacy: whether each session of a ROME VI build goes to the portal's benchmark

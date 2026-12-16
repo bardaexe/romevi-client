@@ -10,7 +10,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { PREVIEW_COMMITS, ProjectUpdateCard, UpdateNotesContent, visibleCommits } from "./update-notes"
 
 const state = vi.hoisted(() => ({ screenshot: false }))
-vi.mock("@/lib/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state), run: vi.fn() }))
+vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
+vi.mock("@/state/refresh", () => ({ run: vi.fn() }))
 // The window speaks English; the others are the repo's language packs, installed as a player would.
 beforeAll(() => {
   for (const tag of ["de", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR", "pl", "tr"]) loadPack(tag)

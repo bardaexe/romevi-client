@@ -3,6 +3,7 @@
 
 import { ExternalLink } from "lucide-react"
 import { useEffect, useState } from "react"
+import { useStore } from "@/state/store"
 import additionalTerms from "../../../ADDITIONAL-TERMS.md?raw"
 import gplText from "../../../LICENSES/GPL-3.0-or-later.txt?raw"
 import romeviText from "../../../LICENSES/ROMEVI-1.0.md?raw"
@@ -11,7 +12,6 @@ import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { useStore } from "@/lib/store"
 
 /**
  * Settings › About › Licenses: what the launcher is licensed under and where the source code of

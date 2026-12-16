@@ -25,9 +25,11 @@ import { SignInDialog } from "@/features/library/vicemods"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
 import { hideHome } from "@/lib/format"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { DownloadFile, LinkProbe, PlayChoice, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias, useFiles, useProject, useSnap } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { BulkDialog } from "./bulk-dialog"
 import { adoptPicked, besideInstall, emptyFound, FoundBuilds, type FoundState, scanFolder, useScanOnOpen } from "./found-builds"
 import { LicensesDialog } from "./licenses-dialog"
@@ -359,9 +361,8 @@ function DownloadOffer({ offer, picked, onPick }: { offer: Extract<LinkProbe, { 
 
 function UninstallDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
   const alias = useAlias()
-  const p = allProjects(snap).find((q) => q.repo === repo)
+  const p = useProject(repo)
   return (
     <Dialog
       open
@@ -423,16 +424,16 @@ function ImportErrorDialog() {
 /** Everything a project needs before Install or Play, each with its fix, in order. */
 function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const { tools, job, platform } = useSnap((s) => ({ tools: s.tools, job: s.job, platform: s.brand.platform }))!
+  const files = useFiles()
   const alias = useAlias()
-  const p = allProjects(snap).find((q) => q.repo === repo)
+  const p = useProject(repo)
   if (!p) return null
-  const tools = snap.tools
-  const toolsBusy = snap.job.running && !snap.job.repo
+  const toolsBusy = job.running && !job.repo
   const needTools = !p.installed && p.kind === "git"
   const needFiles = !p.standalone
   const toolsOk = !needTools || !!tools?.ready
-  const filesOk = !needFiles || snap.files.ok
+  const filesOk = !needFiles || files.ok
   const ready = toolsOk && filesOk
   return (
     <Dialog
@@ -445,7 +446,7 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
         <>
           <Button
             variant="primary"
-            disabled={!ready || snap.job.running}
+            disabled={!ready || job.running}
             onClick={() => {
               onClose()
               if (p.installed) void startPlay(p.repo)
@@ -464,10 +465,10 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             n={1}
             done={toolsOk}
             title={t("dialogs.setup.tools.title")}
-            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? snap.job.stage : t(snap.brand.platform === "macos" ? "dialogs.setup.tools.missingMac" : snap.brand.platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
+            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? job.stage : t(platform === "macos" ? "dialogs.setup.tools.missingMac" : platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
           >
             {tools && !tools.ready && (
-              <Button size="sm" disabled={snap.job.running} onClick={() => void run(installTools())}>
+              <Button size="sm" disabled={job.running} onClick={() => void run(installTools())}>
                 {toolsBusy ? <Spinner className="text-white" /> : <Download />} {toolsBusy ? t("dialogs.setup.tools.installing") : t("common.install")}
               </Button>
             )}
@@ -478,12 +479,12 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             n={needTools ? 2 : 1}
             done={filesOk}
             title={t("dialogs.setup.files.title")}
-            detail={snap.files.ok ? t("dialogs.setup.files.found") : snap.files.unplugged ? t("dialogs.setup.files.unplugged") : snap.files.find_error ?? (snap.files.chosen ? t("dialogs.setup.files.missing", { files: formatList(snap.files.missing) }) : t("dialogs.setup.files.hint"))}
+            detail={files.ok ? t("dialogs.setup.files.found") : files.unplugged ? t("dialogs.setup.files.unplugged") : files.find_error ?? (files.chosen ? t("dialogs.setup.files.missing", { files: formatList(files.missing) }) : t("dialogs.setup.files.hint"))}
           >
             {!filesOk && (
               <>
-                <Button size="sm" variant="ghost" disabled={snap.files.searching} onClick={() => void run(findGameFiles())}>
-                  {snap.files.searching ? <Spinner /> : <Search />} {t("common.find")}
+                <Button size="sm" variant="ghost" disabled={files.searching} onClick={() => void run(findGameFiles())}>
+                  {files.searching ? <Spinner /> : <Search />} {t("common.find")}
                 </Button>
                 <Button size="sm" onClick={async () => { const d = await pickFolder(t("dialogs.setup.files.pick")); if (d) void run(setGameDir(d)) }}>
                   <FolderOpen /> {t("common.choose")}
@@ -632,10 +633,10 @@ type SaveTab = "this_build" | "other_builds" | "favorites"
 
 function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const { filesOk, running } = useSnap((s) => ({ filesOk: s.files.ok, running: s.job.running }))!
   const screenshot = useStore((s) => s.screenshot)
   const alias = useAlias()
-  const p = allProjects(snap).find((q) => q.repo === repo)
+  const p = useProject(repo)
   const [list, setList] = useState<SavesList | null>(null)
   const [tab, setTab] = useState<SaveTab>("this_build")
   const [index, setIndex] = useState(0)
@@ -715,7 +716,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
           <>
             <Button
               variant="primary"
-              disabled={!option || !snap.files.ok || snap.job.running}
+              disabled={!option || !filesOk || running}
               onClick={() => {
                 if (!option) return
                 const choice = option.kind === "copy" ? { kind: "copy" as const, path: option.path! } : { kind: option.kind }
@@ -833,7 +834,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
         </div>
       )}
       {deleting && <p className="mt-4 text-secondary text-fg-2">{t("dialogs.saves.confirmDelete", { name: option?.title ?? "" })}</p>}
-      {!snap.files.ok && (
+      {!filesOk && (
         <p className="mt-3 flex items-center gap-2 text-secondary text-warn"><CheckCircle2 className="size-3.5" /> {t("dialogs.saves.needFiles")}</p>
       )}
     </Dialog>

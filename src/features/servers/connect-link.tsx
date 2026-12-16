@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { PlayNext, ServerJoinable } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
  * the one played last; join_channel in launcher/actions.rs); says so in a toast. */

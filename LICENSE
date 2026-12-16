@@ -60,7 +60,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
      src/i18n/messages/en/friends.ts, servers.ts, system.ts; src/i18n/test-packs.ts
-     src/lib/account.ts, layout.ts, regions.ts
+     src/lib/layout.ts, regions.ts; src/state/account.ts
 
    Later, the folders src-tauri/crates/romevi-online/ and src/romevi/, which will gather
    them. scripts/license-map.toml is this list in the form the check in CI reads.

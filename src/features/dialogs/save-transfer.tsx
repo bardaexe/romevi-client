@@ -12,9 +12,10 @@ import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, intlLocale, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { SaveSlot, SaveSource } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 import { backupName, nameOfId, restoreBackup } from "./save-import"
 
 const seconds = () => Math.floor(Date.now() / 1000)

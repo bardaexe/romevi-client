@@ -5,7 +5,9 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { cancelAutoplay } from "@/api/play"
 import { t } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useAlias } from "@/state/snapshot"
+import { allProjects, useStore } from "@/state/store"
 import { startPlay } from "./primary-action"
 
 /** How long the countdown gives to cancel, in seconds. */

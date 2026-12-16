@@ -3,8 +3,8 @@
 
 import { create } from "zustand"
 import { useT } from "@/i18n"
-import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 
 export type SectionId = "general" | "account" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "developer" | "about"
 

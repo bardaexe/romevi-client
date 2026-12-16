@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, intlLocale, t as translate, useT } from "@/i18n"
-import { run } from "@/lib/store"
 import type { SaveBackup, WgsScan } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
 
 const seconds = () => Math.floor(Date.now() / 1000)
 

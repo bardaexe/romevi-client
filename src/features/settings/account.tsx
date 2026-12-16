@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { useAccount } from "@/lib/account"
-import { useStore } from "@/lib/store"
+import { useAccount } from "@/state/account"
+import { useStore } from "@/state/store"
 
 /** Settings › Account: who the launcher is signed in as, and signing in or out (romevi/account.rs). */
 export function AccountGroups() {

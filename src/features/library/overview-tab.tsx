@@ -22,7 +22,9 @@ function versionLine(t: ReturnType<typeof useT>, version: string) {
 }
 import { ProjectUpdateCard } from "./update-notes"
 import { OverviewMods } from "./vicemods"
-import { run, useAlias, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useAlias } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 

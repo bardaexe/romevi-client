@@ -31,32 +31,36 @@ import { QuitHotkeyRow } from "@/features/overlay/quit-hotkey-row"
 import { LinuxRunnerGroup, MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguagePacks, LanguageSelect } from "@/features/shared/language-select"
 import { updateError } from "@/features/shared/launcher-update"
+import { run } from "@/state/refresh"
+import { useFiles, useProjects, useSettings, useSnap, useUpdater } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { BackdropPicker } from "./backdrop-picker"
 import { ThemeRows } from "./theme-picker"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { useDraft } from "@/lib/hooks"
 import { validProxy } from "@/lib/proxy"
-import { run, useStore } from "@/lib/store"
 import type { StorageView } from "@/lib/types"
 import { type SectionId, useCurrentSection } from "./sections"
 
 /** One Settings section as a flat list of rows; the sidebar (SettingsNav) chooses which. */
 export function SettingsView() {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const s = useSettings()
+  const u = useUpdater()
+  const files = useFiles()
+  const { tools, brand, version } = useSnap((x) => ({ tools: x.tools, brand: x.brand, version: x.version }))!
+  const busy = useStore((x) => x.snap!.job.running || x.snap!.active_builds > 0)
+  const projects = useProjects()
   const screenshot = useStore((s) => s.screenshot)
   const setScreenshot = useStore((s) => s.setScreenshot)
-  const s = snap.settings
   const [gameDir, setGameDirDraft] = useDraft(s.game_dir, (v) => void run(setGameDir(v)), 600)
   const [args, setArgs] = useDraft(s.launch_args, (v) => void run(setSettings({ launch_args: v })))
   const [env, setEnv] = useDraft(s.extra_env, (v) => void run(setSettings({ extra_env: v })))
   const [proxy, setProxy] = useState(s.proxy_url)
   useEffect(() => setProxy(s.proxy_url), [s.proxy_url])
   const proxyValid = !proxy.trim() || validProxy(proxy)
-  const busy = snap.job.running || snap.active_builds > 0
-  const u = snap.updater
   // On a Mac, Windows builds run through a runner (CrossOver or Wine) and DLSS goes through MetalFX.
-  const mac = snap.brand.platform === "macos"
+  const mac = brand.platform === "macos"
 
   const current = useCurrentSection()
   const pane = useRef<HTMLDivElement>(null)
@@ -89,7 +93,7 @@ export function SettingsView() {
         </Group>
         {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
         {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}
-        <Group title={t("settings.updates.title")} description={t("settings.updates.version", { version: snap.version })}>
+        <Group title={t("settings.updates.title")} description={t("settings.updates.version", { version: version })}>
           <Row
             label={
               u.state === "available"
@@ -120,7 +124,7 @@ export function SettingsView() {
           </Row>
           <Row label={t("settings.updates.warn")} hint={t("settings.updates.warnHint")}>
             <Switch
-              checked={!snap.settings.skip_update_warning}
+              checked={!s.skip_update_warning}
               onCheckedChange={(v) => void run(setUpdateWarning(v))}
               aria-label={t("settings.updates.warn")}
             />
@@ -146,11 +150,11 @@ export function SettingsView() {
             <Button size="md" onClick={async () => { const d = await pickFolder(t("settings.gameFiles.pickTitle")); if (d) void run(setGameDir(d)) }}>
               <FolderOpen /> {t("common.choose")}
             </Button>
-            <Button size="md" variant="ghost" disabled={snap.files.searching} onClick={() => void run(findGameFiles())}>
-              {snap.files.searching ? <Spinner /> : <Search />} {snap.files.searching ? t("settings.gameFiles.searching") : t("settings.gameFiles.find")}
+            <Button size="md" variant="ghost" disabled={files.searching} onClick={() => void run(findGameFiles())}>
+              {files.searching ? <Spinner /> : <Search />} {files.searching ? t("settings.gameFiles.searching") : t("settings.gameFiles.find")}
             </Button>
           </Row>
-          <Row label={t("settings.gameFiles.status")} hint={snap.files.find_error ?? undefined}>
+          <Row label={t("settings.gameFiles.status")} hint={files.find_error ?? undefined}>
             <FilesStatus />
           </Row>
         </Group>
@@ -158,22 +162,22 @@ export function SettingsView() {
         {s.developer.on && (
           <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
             <Row
-              label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
-              hint={snap.tools && !snap.tools.ready ? t(snap.brand.platform === "macos" ? "settings.tools.hintMac" : snap.brand.platform === "linux" ? "settings.tools.hintLinux" : "settings.tools.hint") : undefined}
+              label={!tools ? t("common.checking") : tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(tools.missing) })}
+              hint={tools && !tools.ready ? t(brand.platform === "macos" ? "settings.tools.hintMac" : brand.platform === "linux" ? "settings.tools.hintLinux" : "settings.tools.hint") : undefined}
             >
-              {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(installTools())}>{t("settings.tools.install")}</Button>}
-              {snap.tools?.ready && <Dot ok />}
+              {tools && !tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(installTools())}>{t("settings.tools.install")}</Button>}
+              {tools?.ready && <Dot ok />}
             </Row>
           </Group>
         )}
         {mac && <MacRunnerGroup runner={s.mac_runner} />}
-        {snap.brand.platform === "linux" && <LinuxRunnerGroup runner={s.mac_runner} />}
+        {brand.platform === "linux" && <LinuxRunnerGroup runner={s.mac_runner} />}
       </>
     ),
     graphics: () => (
       <>
         <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
-        {[...snap.custom, ...snap.list.items].some((p) => p.launch_profile) && (
+        {projects.some((p) => p.launch_profile) && (
           <RuntimeGroup graphics={s.graphics} onChange={(graphics) => void run(setDefaultGraphics(graphics))} />
         )}
         <Group
@@ -220,7 +224,7 @@ export function SettingsView() {
         </Row>
         <IngameBarRow />
         <QuitHotkeyRow />
-        {snap.brand.platform === "windows" && (
+        {brand.platform === "windows" && (
           <Row label={t("settings.shaders.strictHandles")} hint={t("settings.shaders.strictHandlesHint")}>
             <Switch checked={s.pages_strict_handles} onCheckedChange={(v) => void run(setSettings({ pages_strict_handles: v }))} aria-label={t("settings.shaders.strictHandles")} />
           </Row>
@@ -310,13 +314,13 @@ export function SettingsView() {
     developer: () => <DeveloperGroups />,
     about: () => (
       <Group>
-        {snap.brand.support && (
+        {brand.support && (
           <Row label={t("settings.about.support")} hint={t("settings.about.supportHint")}>
-            <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.support)}><ExternalLink /> {snap.brand.support_label}</Button>
+            <Button size="sm" variant="ghost" onClick={() => openLink(brand.support)}><ExternalLink /> {brand.support_label}</Button>
           </Row>
         )}
-        <Row label={t("settings.about.by", { name: snap.brand.name, team: snap.brand.team })} hint={t("settings.about.madeBy")}>
-          <Button size="sm" variant="ghost" onClick={() => openLink(snap.brand.site)}><ExternalLink /> {snap.brand.site_label}</Button>
+        <Row label={t("settings.about.by", { name: brand.name, team: brand.team })} hint={t("settings.about.madeBy")}>
+          <Button size="sm" variant="ghost" onClick={() => openLink(brand.site)}><ExternalLink /> {brand.site_label}</Button>
         </Row>
         <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
         <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
@@ -473,7 +477,7 @@ function Dot({ ok }: { ok: boolean }) {
 
 function FilesStatus() {
   const t = useT()
-  const f = useStore((s) => s.snap!.files)
+  const f = useFiles()
   if (!f.chosen) return <span className="text-secondary text-fg-3">{t("settings.gameFiles.none")}</span>
   if (f.ok) return <span className="flex items-center gap-2 text-secondary text-ok"><Dot ok /> {t("settings.gameFiles.ok")}</span>
   if (f.unplugged) return <span className="flex items-center gap-2 text-secondary text-bad"><Dot ok={false} /> {t("settings.gameFiles.unplugged")}</span>

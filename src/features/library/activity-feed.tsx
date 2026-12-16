@@ -8,9 +8,9 @@ import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { formatNumber, intlLocale, t as translate, useT } from "@/i18n"
-import { useStore } from "@/lib/store"
 import type { ActivityEvent, ActivityFeed, ActivityInfo, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 
 /*
  * What actiVIty (activity.wtf) says about a build, on its page: the score with its detail, where

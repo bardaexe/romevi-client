@@ -11,9 +11,9 @@ import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import larpMessages from "@/i18n/messages/en/larp"
-import { run } from "@/lib/store"
 import type { BindingControl, BindingOption, BindingsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
 import { fromKey, fromMouse, fromWheel, withKey, withoutKey } from "./key-capture"
 
 type ControlKey = keyof typeof larpMessages.controls.keys

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { create } from "zustand"
-import { useStore } from "@/lib/store"
+import { useStore } from "@/state/store"
 
 /** The server whose page Servers shows (null: the list). The friends list opens one too. */
 interface OpenServer {

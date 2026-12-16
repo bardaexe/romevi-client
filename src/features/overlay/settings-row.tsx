@@ -5,7 +5,8 @@ import { setSettings } from "@/api/settings"
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** Settings › Shaders and launch: the in-game bar over the game (src-tauri/src/ingame_bar.rs). Off by default; Windows only. */
 export function IngameBarRow() {

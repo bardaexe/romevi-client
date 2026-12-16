@@ -10,8 +10,8 @@ import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run } from "@/lib/store"
 import type { MacRunner, MacRunnerChoice, RunnerKind } from "@/lib/types"
+import { run } from "@/state/refresh"
 
 /** Saves the runner settings with one change. */
 function save(runner: MacRunner, patch: Partial<MacRunnerChoice>) {

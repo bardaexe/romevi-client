@@ -11,11 +11,11 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
 import { Avatar, ServerIcon } from "@/components/ui/picture"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { useAccount } from "@/lib/account"
 import type { Friend, FriendPerson, Friends } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { joinServer } from "@/features/servers/connect-link"
 import { useOpenServer } from "@/features/servers/open-server"
+import { useAccount } from "@/state/account"
 import { useFriends } from "./friends-store"
 
 /*

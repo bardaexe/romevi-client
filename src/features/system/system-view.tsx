@@ -10,9 +10,11 @@ import { FlatGroups, Group, Row } from "@/components/ui/group"
 import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project, RuntimeComponent, RuntimesView } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias } from "@/state/snapshot"
+import { allProjects, useStore } from "@/state/store"
 
 /** The NVIDIA shader heap larp's setup guide gives a card (launch_profile.rs, shader_heap_mb). */
 function shaderHeapMb(vram: number | null): number {

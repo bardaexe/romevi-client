@@ -9,7 +9,7 @@ import type { ActivityInfo, Project } from "@/lib/types"
 import { ActivityGroup, buildSystem, otherSystem, relativeTime, shortGpu } from "./activity-feed"
 
 const state = vi.hoisted(() => ({ screenshot: false, snap: { brand: { platform: "windows" } } }))
-vi.mock("@/lib/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
+vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
 beforeAll(() => setLocale("en"))
 afterEach(() => {
   state.screenshot = false

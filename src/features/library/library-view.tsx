@@ -4,6 +4,7 @@
 import { BadgeCheck, ChevronDown, Copy, ExternalLink, FolderOpen, FolderSync, Gamepad2, RefreshCw, RotateCcw, ShieldCheck, SquareTerminal, Trash2, Undo2, Wrench, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useShallow } from "zustand/react/shallow"
 import { copyText } from "@/api/clipboard"
 import { devRun } from "@/api/developer"
 import { pickFolder } from "@/api/dialogs"
@@ -22,9 +23,11 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Trans, useT } from "@/i18n"
 import { fps, hideHome, shortCommit, shortStage } from "@/lib/format"
-import { allProjects, run, useAlias, useSelected, useStore } from "@/lib/store"
-import type { Project, Snapshot } from "@/lib/types"
+import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias, useJob, useList, useProjects, useSelected, useSettings, useSnap } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 import { useFpsConfidence, usePcFit } from "./build-badges"
 import { leadSentence } from "./hero"
 import { actionState, startPlay } from "./primary-action"
@@ -39,23 +42,23 @@ import { CUSTOM_BUILD, chooseCustomBuild } from "./custom-build"
  * build's details (overview, graphics, launch options, notes, activity) right under it.
  */
 export function LibraryView() {
-  const snap = useStore((s) => s.snap)!
+  const list = useList()
+  const all = useProjects()
   const project = useSelected()
   // Nothing picked: an installed project, else the best listed one.
   useEffect(() => {
-    if (project || snap.list.status === "loading") return
-    const all = allProjects(snap)
-    const pick = all.find((p) => p.installed) ?? snap.list.items[0] ?? all[0]
+    if (project || list.status === "loading") return
+    const pick = all.find((p) => p.installed) ?? list.items[0] ?? all[0]
     if (pick) void run(selectProject(pick.repo))
-  }, [project, snap])
+  }, [project, list, all])
 
   return (
     <Stage below={project && <ProjectTabs project={project} />}>
       <GtaTitle />
       {project ? (
         <ProjectControls key={project.repo} project={project} />
-      ) : snap.list.status === "error" ? (
-        <ListError snap={snap} />
+      ) : list.status === "error" ? (
+        <ListError error={list.error} />
       ) : (
         <ControlsSkeleton />
       )}
@@ -436,11 +439,11 @@ const BIG_PRIMARY =
 /** Who made it, the button and kebab, where it comes from, its status and the downloads folder. */
 function ProjectControls({ project: p }: { project: Project }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const appJob = useJob()!
   const open = useStore((s) => s.open)
   const setTab = useStore((s) => s.setTab)
   const alias = useAlias()
-  const state = actionState(p, snap, (q) => alias(q).name)
+  const state = useStore(useShallow((s) => actionState(p, s.snap!, (q) => alias(q).name)))
   const showLog = () => {
     setTab("activity")
     document.getElementById("library-details")?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -450,7 +453,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       {label}
     </button>
   )
-  const job = p.build_job ?? (snap.job.repo === p.repo ? snap.job : null)
+  const job = p.build_job ?? (appJob.repo === p.repo ? appJob : null)
   const failed = !!job?.failed
 
   let label: React.ReactNode
@@ -473,7 +476,7 @@ function ProjectControls({ project: p }: { project: Project }) {
         </span>
       )
       tone = "pink"
-      status = <>{job?.stage ?? snap.job.stage} · {link(t("library.note.viewLog"), showLog)}</>
+      status = <>{job?.stage ?? appJob.stage} · {link(t("library.note.viewLog"), showLog)}</>
       break
     case "waiting":
       label = t("library.action.waiting")
@@ -502,7 +505,7 @@ function ProjectControls({ project: p }: { project: Project }) {
       onClick = () => void startPlay(p.repo)
       tone = failed ? "red" : "green"
       status = failed ? (
-        <>{job?.stage ?? snap.job.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), showLog)}</>
+        <>{job?.stage ?? appJob.stage} · {link(t("library.fix"), () => void run(fixProject(p.repo)))} · {link(t("library.note.viewLog"), showLog)}</>
       ) : (
         [p.activity?.last_run ? t("library.status.lastPlayed", { time: p.activity.last_run }) : t("library.status.ready"), p.playtime && `${t("library.hero.playtime")} ${p.playtime}`]
           .filter(Boolean)
@@ -565,12 +568,12 @@ function DownloadsLine({ project: p }: { project: Project }) {
   const t = useT()
   const tagged = p.release && p.release.kind !== "repo" ? p.release : null
   const commit = p.built && !tagged ? shortCommit(p.built) : null
-  const snap = useStore((s) => s.snap)!
+  const workspace = useSettings().workspace
+  const busy = useStore((s) => s.snap!.job.running)
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   // The player's account name never shows: the home folder reads "/user/...".
-  const path = screenshot ? "C:\\Games\\romevi" : hideHome(snap.settings.workspace)
-  const busy = snap.job.running
+  const path = screenshot ? "C:\\Games\\romevi" : hideHome(workspace)
   return (
     <p className="mt-[22px] flex flex-wrap items-center gap-x-[16px] gap-y-1 text-[13px] leading-[18px] whitespace-nowrap text-white/60 opacity-[calc(1-var(--squish,0)*2.2)] [text-shadow:0_1px_6px_rgb(20_10_35/0.6)]">
       {tagged && (
@@ -613,7 +616,7 @@ function DownloadsLine({ project: p }: { project: Project }) {
 /** The square button beside the main one: everything else the project can do. */
 function Kebab({ project: p }: { project: Project }) {
   const t = useT()
-  const snap = useStore((s) => s.snap)!
+  const snap = useSnap((s) => ({ settings: s.settings, files: s.files, job: s.job, active_builds: s.active_builds }))!
   const open = useStore((s) => s.open)
   const screenshot = useStore((s) => s.screenshot)
   const busy = snap.job.running || snap.active_builds > 0
@@ -722,7 +725,7 @@ function Kebab({ project: p }: { project: Project }) {
   )
 }
 
-function ListError({ snap }: { snap: Snapshot }) {
+function ListError({ error }: { error: string | null }) {
   const t = useT()
   const screenshot = useStore((s) => s.screenshot)
   return (
@@ -738,9 +741,9 @@ function ListError({ snap }: { snap: Snapshot }) {
         <span className={cn("mt-[5.5px] size-[7px] shrink-0 rounded-full", DOT.red)} aria-hidden />
         <span role="alert">{t("library.listError.body")}</span>
       </p>
-      {!screenshot && snap.list.error && (
+      {!screenshot && error && (
         <p className="mt-2 text-[12px] leading-4 text-white/65" data-selectable>
-          {snap.list.error}
+          {error}
         </p>
       )}
     </>

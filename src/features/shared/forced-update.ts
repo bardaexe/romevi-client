@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react"
 import { checkUpdate, updateNow } from "@/api/updater"
-import { useStore } from "@/lib/store"
+import { useStore } from "@/state/store"
 
 /** How often a running launcher asks the portal for a newer release. */
 const RECHECK_MS = 30 * 60 * 1000

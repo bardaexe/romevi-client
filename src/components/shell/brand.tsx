@@ -5,8 +5,8 @@ import { PawPrint } from "lucide-react"
 import { useRef } from "react"
 import { toast } from "sonner"
 import { t } from "@/i18n"
-import { pawsUnlocked, unlockPaws, useTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+import { pawsUnlocked, unlockPaws, useTheme } from "@/state/theme"
 
 /** The ROME VI mark (public/logo.png, the portal's, with room for its glow) and the name: "ROME VI" heavy, "Launcher" in pink script, as the portal sets "ROME VI Portal". */
 export function Brand({ size = "md" }: { size?: "md" | "lg" }) {

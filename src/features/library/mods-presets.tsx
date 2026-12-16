@@ -10,9 +10,10 @@ import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formatList, useT } from "@/i18n"
-import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { Project, ViceModsBuild, ViceModsPresetMod, ViceModsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useAlias, useProjects } from "@/state/snapshot"
 import { startPlay } from "./primary-action"
 import { choosable, NewPresetDialog, PresetSelect, ProblemButton, problemLine, sendLink, StepButton, type ViceMods } from "./vicemods"
 
@@ -109,10 +110,10 @@ function useEntries(v: ViceModsView): Entry[] {
 }
 
 function useNameOf() {
-  const snap = useStore((s) => s.snap)
+  const projects = useProjects()
   const alias = useAlias()
   return (b: ViceModsBuild) => {
-    const p = snap ? allProjects(snap).find((x) => x.repo === b.repo) : undefined
+    const p = projects.find((x) => x.repo === b.repo)
     return p ? alias(p).name : b.name
   }
 }
@@ -156,7 +157,7 @@ function EntryButton({ entry: e, selected, onClick }: { entry: Entry; selected: 
 
 /** Up to three build avatars, overlapping, then "+n". */
 function Faces({ builds }: { builds: ViceModsBuild[] }) {
-  const projects = useProjects(builds)
+  const projects = useBuildProjects(builds)
   const alias = useAlias()
   if (builds.length === 0) return null
   const shown = projects.slice(0, 3)
@@ -172,9 +173,8 @@ function Faces({ builds }: { builds: ViceModsBuild[] }) {
   )
 }
 
-function useProjects(builds: ViceModsBuild[]): { build: ViceModsBuild; project: Project | undefined }[] {
-  const snap = useStore((s) => s.snap)
-  const all = snap ? allProjects(snap) : []
+function useBuildProjects(builds: ViceModsBuild[]): { build: ViceModsBuild; project: Project | undefined }[] {
+  const all = useProjects()
   return builds.map((build) => ({ build, project: all.find((p) => p.repo === build.repo) }))
 }
 
@@ -251,7 +251,7 @@ function EntryPage({ entry: e, view: v, vice, onChanged }: { entry: Entry; view:
 /** One build on a preset's page: avatar, name, what's in the way if anything, and Play. */
 function BuildLine({ build: b, preset, vice, onChanged }: { build: ViceModsBuild; preset: string | null; vice: ViceMods; onChanged(): void }) {
   const t = useT()
-  const [{ project }] = useProjects([b])
+  const [{ project }] = useBuildProjects([b])
   const alias = useAlias()
   const nameOf = useNameOf()
   const name = nameOf(b)

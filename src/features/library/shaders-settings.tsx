@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * A ROME VI build's Shaders sub-section: its package prepares the game's shaders ahead

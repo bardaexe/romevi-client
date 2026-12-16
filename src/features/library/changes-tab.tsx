@@ -8,9 +8,10 @@ import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { isRtl, useLocale, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { githubVersionLinks } from "@/lib/version-links"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 export function ChangesTab({ project: p }: { project: Project }) {
   const t = useT()

@@ -5,9 +5,10 @@ import { useEffect, useState } from "react"
 import { getBenchCommunity } from "@/api/bench"
 import { Select } from "@/components/ui/select"
 import { formatNumber, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { BenchBucket, CommunityView, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 import { buildShort, duration, fps, gb, num1, percent } from "./format"
 
 /** How often the panel asks again while a newer aggregate downloads. */

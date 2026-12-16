@@ -12,8 +12,9 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { formatBytes, useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import type { Project, ViceModsBuild, ViceModsLink, ViceModsProblem, ViceModsStep, ViceModsView } from "@/lib/types"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 // Vice Mods VI (src-tauri/src/vice_mods.rs, vicemods_bridge.rs): the app that installs mods and
 // starts larp, ReVIctory and VODKA builds with them. The launcher reads where the player stands

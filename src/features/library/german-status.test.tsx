@@ -12,13 +12,15 @@ import { JobCard } from "@/components/shell/job-card"
 import { ActionNote, PrimaryAction } from "./primary-action"
 
 const state = vi.hoisted(() => ({ snap: null as Snapshot | null, setTab: vi.fn(), setView: vi.fn() }))
-vi.mock("@/lib/store", () => ({
+vi.mock("@/state/store", () => ({
   useStore: (select: (s: typeof state) => unknown) => select(state),
-  useJob: () => state.snap?.job,
-  useAlias: () => (p: Project) => ({ name: p.name }),
-  run: vi.fn(),
   allProjects: (snap: Snapshot) => [...snap.custom, ...snap.list.items],
 }))
+vi.mock("@/state/snapshot", () => ({
+  useJob: () => state.snap?.job,
+  useAlias: () => (p: Project) => ({ name: p.name }),
+}))
+vi.mock("@/state/refresh", () => ({ run: vi.fn() }))
 afterEach(() => { state.snap = null; setLocale("en") })
 
 it.each([

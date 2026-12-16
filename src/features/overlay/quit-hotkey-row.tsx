@@ -7,8 +7,9 @@ import { setSettings } from "@/api/settings"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** The default, as src-tauri/src/quit_hotkey.rs saves it. */
 const DEFAULT = "Alt+F4"

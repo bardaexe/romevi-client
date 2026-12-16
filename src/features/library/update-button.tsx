@@ -7,7 +7,8 @@ import { setUpdateWarning } from "@/api/settings"
 import { Button, type ButtonProps } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /**
  * The one Update entry point, for every control that replaces an installed build

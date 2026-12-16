@@ -5,7 +5,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { openLink } from "@/api/links"
 import { t } from "@/i18n"
-import { useStore } from "@/lib/store"
+import { useStore } from "@/state/store"
 
 const OPENS = "vil.support.opens"
 const LAST = "vil.support.last"

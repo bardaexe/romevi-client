@@ -3,7 +3,8 @@
 
 import { Aurora } from "@/components/art/aurora"
 import { useBackdrop } from "@/lib/backdrops"
-import { useSelected, useStore } from "@/lib/store"
+import { useSelected } from "@/state/snapshot"
+import { useStore } from "@/state/store"
 
 const NONE: string[] = []
 
