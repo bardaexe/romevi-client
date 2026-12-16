@@ -245,7 +245,7 @@ pub(crate) fn commit_fix_for(
     if profile {
         return diagnose::CommitFix::SeriesS;
     }
-    match crate::vicemods_bridge::runtime_of(repo, exe) {
+    match crate::mods::vicemods_bridge::runtime_of(repo, exe) {
         "cnf-larp" => diagnose::CommitFix::SeriesS,
         // ReVIctory reads `VICTORY_PIPELINE_WORKERS` but none of the memory saver's switches,
         // and Vesper only its own `VESPER_` ones (monte-alt/vesper README): both get Series S.
@@ -342,7 +342,7 @@ pub(crate) fn native_nvidia_command(
     // NVIDIA's files: the build's own copy, else the ones the player got with "Get NVIDIA's
     // files" (checked as NVIDIA's). Without either the build says frame generation is off.
     if std::env::var_os("VICTORY_STREAMLINE_DIR").is_none() {
-        if let Some(dir) = native_streamline_dir(root, &crate::streamline::default_dir()) {
+        if let Some(dir) = native_streamline_dir(root, &crate::play::streamline::default_dir()) {
             command.env("VICTORY_STREAMLINE_DIR", dir);
         }
     }
@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(native_streamline_dir(&build, &fetched), None);
         // The player's checked download.
         std::fs::create_dir_all(&fetched).unwrap();
-        for file in crate::streamline::needed(false, false) {
+        for file in crate::play::streamline::needed(false, false) {
             std::fs::write(fetched.join(file), file).unwrap();
         }
         assert_eq!(
@@ -507,7 +507,10 @@ mod tests {
             None,
             "not checked yet"
         );
-        crate::streamline::record_for_tests(&fetched, &crate::streamline::needed(false, false));
+        crate::play::streamline::record_for_tests(
+            &fetched,
+            &crate::play::streamline::needed(false, false),
+        );
         assert_eq!(
             native_streamline_dir(&build, &fetched),
             Some(fetched.clone())

@@ -55,7 +55,7 @@ pub(crate) struct ProjectLaunch {
     pub(crate) prepare_pipelines: bool,
     /// Add-ons turned on for this project, with what turning them off puts back (addons.rs).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub(crate) addons: std::collections::BTreeMap<String, crate::addons::Applied>,
+    pub(crate) addons: std::collections::BTreeMap<String, crate::mods::addons::Applied>,
 }
 
 impl ProjectLaunch {

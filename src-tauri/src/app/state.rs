@@ -113,9 +113,9 @@ pub(crate) struct Jobs {
 pub(crate) struct Services {
     pub(crate) updater: updater::Updater,
     /// "Get NVIDIA's files": the background download and its last status.
-    pub(crate) streamline: crate::streamline::Shared,
+    pub(crate) streamline: crate::play::streamline::Shared,
     /// ReShade on a larp build's Graphics tab (reshade.rs): the download and check that run.
-    pub(crate) reshade: crate::reshade::Shared,
+    pub(crate) reshade: crate::mods::reshade::Shared,
     /// The player's PC, once it was looked at (in the background at start).
     pub(crate) system: Arc<Mutex<Option<crate::system::SystemInfo>>>,
 }

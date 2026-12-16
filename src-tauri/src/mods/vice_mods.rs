@@ -511,9 +511,9 @@ pub(crate) struct View {
     pub download_page: &'static str,
     /// Where the player stands with the app (the status file, vicemods_bridge.rs); a build's
     /// own step (Not linked) is in `builds`.
-    pub state: crate::vicemods_bridge::Step,
+    pub state: crate::mods::vicemods_bridge::Step,
     /// The installed builds, with their presets.
-    pub builds: Vec<crate::vicemods_bridge::BuildView>,
+    pub builds: Vec<crate::mods::vicemods_bridge::BuildView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -525,11 +525,11 @@ pub(crate) struct OfferView {
 /// The row. Asks for the release list in the background (see [`offer`]).
 pub(crate) fn view(
     refresh: bool,
-    builds: Vec<crate::vicemods_bridge::BuildView>,
-    status: Option<&crate::vicemods_status::Status>,
+    builds: Vec<crate::mods::vicemods_bridge::BuildView>,
+    status: Option<&crate::mods::vicemods_status::Status>,
     changed: impl Fn() + Send + 'static,
 ) -> View {
-    use crate::vicemods_bridge::Step;
+    use crate::mods::vicemods_bridge::Step;
     let detected = detect();
     let state = match (detected.installed, status) {
         (false, _) => Step::Missing,
@@ -667,7 +667,7 @@ mod tests {
 
     #[test]
     fn the_row_says_where_the_player_stands() {
-        use crate::vicemods_bridge::Step;
+        use crate::mods::vicemods_bridge::Step;
         let v = view(false, Vec::new(), None, || {});
         assert_eq!(v.available, cfg!(windows));
         assert!(!v.installed);

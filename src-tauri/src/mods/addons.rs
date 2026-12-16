@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The manifests the launcher ships with. Their ids cannot be replaced by a player's file.
-const BUILT_IN: &[&str] = &[include_str!("../addons/memory-stack.json")];
+const BUILT_IN: &[&str] = &[include_str!("../../addons/memory-stack.json")];
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Addon {

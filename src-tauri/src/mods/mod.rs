@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The mods folder of VIctory-NVIDIA (PR #1892, release v2026.11.29.01 on).
+//! Mods (layer 3). This file: the mods folder of VIctory-NVIDIA (PR #1892, release v2026.11.29.01 on).
 //!
 //! At every start, `victory` loads each `*.dll` in `<home>\mods`, by name, before the title runs;
 //! `<home>` is `VICTORY_HOME`, else `%LOCALAPPDATA%\victory` (the same home as the F1 menu's
@@ -12,6 +12,18 @@
 //!
 //! A mod is native code run inside the game with the player's rights. The launcher only moves
 //! files: it never downloads a mod, and it never runs one itself.
+//!
+//! - [`reshade`]: ReShade, offered on a larp build's Graphics tab.
+//! - [`vicemods_bridge`]: the launcher's side of the contract with Vice Mods VI.
+//! - [`vicemods_status`]: Vice Mods VI's status file.
+//! - [`vice_mods`]: Vice Mods VI, the mod manager the Mods tab offers.
+//! - [`addons`]: add-ons: optional features for a VIctory project.
+
+pub(crate) mod addons;
+pub(crate) mod reshade;
+pub(crate) mod vice_mods;
+pub(crate) mod vicemods_bridge;
+pub(crate) mod vicemods_status;
 
 use std::path::{Path, PathBuf};
 

@@ -3,8 +3,6 @@
 
 //! Everything the window can ask the launcher to do. Each action answers
 //! with a value (often nothing) or a message for the player when it can't.
-
-use crate::addons;
 use crate::app::jobs::ProjectBuilds;
 use crate::app::App;
 use crate::app::Job;
@@ -42,7 +40,6 @@ use crate::projects::installed::previous_dir;
 use crate::projects::installed::project_installed;
 use crate::projects::links::parse_git_link;
 use crate::projects::Project;
-use crate::save_zip;
 use crate::saves;
 use crate::settings::saved::NOTICE_VERSION;
 use crate::settings::GraphicsSettings;
@@ -716,7 +713,7 @@ pub(crate) enum Action {
     ViceModsOpen,
     /// Sends a `vicemods://` link (vicemods_bridge.rs `Link`): detection, a preset, a new preset.
     ViceModsSend {
-        link: crate::vicemods_bridge::Link,
+        link: crate::mods::vicemods_bridge::Link,
     },
     /// The Vice Mods VI preset `repo` plays with; None plays clean.
     ViceModsPreset {
@@ -1598,10 +1595,10 @@ impl App {
                 Value::Null
             }
             Action::GetNvidiaFiles => {
-                crate::streamline::start(
+                crate::play::streamline::start(
                     &self.services.streamline,
                     &ctx,
-                    crate::streamline::default_dir(),
+                    crate::play::streamline::default_dir(),
                 );
                 Value::Null
             }
@@ -2242,7 +2239,7 @@ impl App {
             }
             Action::ImportSaveZip { path } => {
                 let root = workspace().join("checkpoints");
-                let (name, _) = save_zip::import(&root, Path::new(&path))
+                let (name, _) = crate::saves::zip::import(&root, Path::new(&path))
                     .map_err(|error| msg!("Could not import the save: {error}"))?;
                 json!(name)
             }
@@ -2350,23 +2347,24 @@ impl App {
             }
             Action::ViceMods { refresh } => {
                 let ctx = self.ctx.clone();
-                let status = crate::vicemods_status::cached();
+                let status = crate::mods::vicemods_status::cached();
                 let builds = self.vicemods_build_views(status.as_deref());
-                let view = crate::vice_mods::view(refresh, builds, status.as_deref(), move || {
-                    ctx.request_repaint()
-                });
+                let view =
+                    crate::mods::vice_mods::view(refresh, builds, status.as_deref(), move || {
+                        ctx.request_repaint()
+                    });
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             Action::ViceModsInstall => {
                 let ctx = self.ctx.clone();
-                crate::vice_mods::install(
+                crate::mods::vice_mods::install(
                     &workspace().join("downloads").join("vice-mods"),
                     move || ctx.request_repaint(),
                 )?;
                 Value::Null
             }
             Action::ViceModsOpen => {
-                crate::vice_mods::open_app()?;
+                crate::mods::vice_mods::open_app()?;
                 Value::Null
             }
             Action::ViceModsSend { link } => {
@@ -2389,7 +2387,7 @@ impl App {
                 } else {
                     destination
                 };
-                save_zip::export(Path::new(&source), &destination)
+                crate::saves::zip::export(Path::new(&source), &destination)
                     .map_err(|error| msg!("Could not export the save: {error}"))?;
                 json!(destination.display().to_string())
             }
@@ -2923,21 +2921,21 @@ impl App {
         let p = self.project(repo)?;
         let dir = repo_dir(&p.repo);
         let launch = self.settings.saved.project_launch.get(&project_key(repo));
-        let (catalog, _) = addons::catalog(&workspace().join("add-ons"));
+        let (catalog, _) = crate::mods::addons::catalog(&workspace().join("add-ons"));
         Ok(catalog
             .into_iter()
             .map(|addon| AddonView {
                 on: launch.is_some_and(|launch| launch.addons.contains_key(&addon.id)),
-                fits: addons::fits(&dir, &addon),
+                fits: crate::mods::addons::fits(&dir, &addon),
                 name: localize(&addon.name),
                 summary: localize(&addon.summary),
                 warning: localize(&addon.warning),
                 source: addon.source.repo.clone(),
-                source_url: addons::source_page(&addon, None),
+                source_url: crate::mods::addons::source_page(&addon, None),
                 guide_url: addon
                     .guide
                     .as_deref()
-                    .and_then(|guide| addons::source_page(&addon, Some(guide))),
+                    .and_then(|guide| crate::mods::addons::source_page(&addon, Some(guide))),
                 base: addon.patches.as_ref().and_then(|p| p.base.clone()),
                 switches: addon
                     .switches
@@ -2968,7 +2966,7 @@ impl App {
             if turned_on {
                 return Ok(());
             }
-            let (catalog, _) = addons::catalog(&workspace().join("add-ons"));
+            let (catalog, _) = crate::mods::addons::catalog(&workspace().join("add-ons"));
             let addon = catalog
                 .into_iter()
                 .find(|a| a.id == id)
@@ -2980,9 +2978,11 @@ impl App {
             if !dir.join(".git").is_dir() {
                 return Err(msg_str!("Install the project first.").into());
             }
-            let source =
-                addons::fetch_source(&addon, &workspace().join("add-on-sources").join(id))?;
-            let mut applied = addons::apply(&dir, &addon, &source)?;
+            let source = crate::mods::addons::fetch_source(
+                &addon,
+                &workspace().join("add-on-sources").join(id),
+            )?;
+            let mut applied = crate::mods::addons::apply(&dir, &addon, &source)?;
             // Remember what the player had, so turning the add-on off gives it back.
             let switches = self.effective_switches(repo);
             let args = self.effective_args(repo);
@@ -2996,10 +2996,15 @@ impl App {
             applied.prior = addon
                 .switches
                 .keys()
-                .map(|key| (key.clone(), addons::switch_value(&switches, key)))
+                .map(|key| {
+                    (
+                        key.clone(),
+                        crate::mods::addons::switch_value(&switches, key),
+                    )
+                })
                 .collect();
-            let new_switches = addons::with_switches(&switches, &addon.switches, true);
-            let new_args = addons::with_args(&args, &applied.added_args, true);
+            let new_switches = crate::mods::addons::with_switches(&switches, &addon.switches, true);
+            let new_args = crate::mods::addons::with_args(&args, &applied.added_args, true);
             let launch = self.launch_mut(repo);
             launch.switches = Some(new_switches);
             if !applied.added_args.is_empty() {
@@ -3016,11 +3021,11 @@ impl App {
                 .get(id)
                 .cloned()
                 .unwrap_or_default();
-            addons::remove(&dir, &applied)?;
+            crate::mods::addons::remove(&dir, &applied)?;
             let switches = self.effective_switches(repo);
             let args = self.effective_args(repo);
-            let new_switches = addons::restore_switches(&switches, &applied.prior);
-            let new_args = addons::with_args(&args, &applied.added_args, false);
+            let new_switches = crate::mods::addons::restore_switches(&switches, &applied.prior);
+            let new_args = crate::mods::addons::with_args(&args, &applied.added_args, false);
             let launch = self.launch_mut(repo);
             launch.switches = Some(new_switches);
             if !applied.added_args.is_empty() {
@@ -3619,7 +3624,7 @@ fn with_advice_switch(current: &str, switch: &str) -> Result<String, String> {
         .ok_or_else(|| msg!("The advice switch is not NAME=value."))?;
     let mut pairs = std::collections::BTreeMap::new();
     pairs.insert(name.to_string(), value.to_string());
-    Ok(addons::with_switches(current, &pairs, true))
+    Ok(crate::mods::addons::with_switches(current, &pairs, true))
 }
 
 /// One add-on for the Launch tab (`addons`).

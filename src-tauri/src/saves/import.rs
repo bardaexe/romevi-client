@@ -13,8 +13,8 @@ use crate::core::dirs::shared_saves;
 use crate::core::text::slug;
 
 use crate::core::dirs::workspace;
-use crate::save_transfer::{self, Source};
-use crate::{save_wgs, saves};
+use crate::saves;
+use crate::saves::transfer::Source;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -29,8 +29,8 @@ pub(crate) fn backup_root(repo: &str) -> PathBuf {
 }
 
 pub(crate) fn scan(repo: &str, folder: &Path) -> Result<Value, String> {
-    let found =
-        save_wgs::scan(folder).map_err(|error| msg!("Could not read the Xbox saves: {error}"))?;
+    let found = crate::saves::wgs::scan(folder)
+        .map_err(|error| msg!("Could not read the Xbox saves: {error}"))?;
     let save = saves::active_save_path(&project_data(repo)).ok();
     let slots: Vec<Value> = found
         .slots
@@ -41,7 +41,7 @@ pub(crate) fn scan(repo: &str, folder: &Path) -> Result<Value, String> {
                 "display": slot.display,
                 "modified": slot.modified,
                 "bytes": slot.bytes,
-                "replaces": save.as_deref().is_some_and(|save| save_wgs::has_slot(save, &slot.name)),
+                "replaces": save.as_deref().is_some_and(|save| crate::saves::wgs::has_slot(save, &slot.name)),
             })
         })
         .collect();
@@ -65,7 +65,7 @@ pub(crate) fn import(
 ) -> Result<Value, String> {
     let fail = |error: std::io::Error| msg!("Could not import the Xbox saves: {error}");
     // Read again now: the folder may have changed since it was listed.
-    let found = save_wgs::scan(folder).map_err(fail)?;
+    let found = crate::saves::wgs::scan(folder).map_err(fail)?;
     let chosen: Vec<_> = found
         .slots
         .iter()
@@ -78,7 +78,7 @@ pub(crate) fn import(
     let backup = saves::backup(&backup_root(repo), &project, "import", at).map_err(fail)?;
     let save = saves::active_save_path(&project).map_err(fail)?;
     for slot in &chosen {
-        save_wgs::write_slot(&save, slot).map_err(fail)?;
+        crate::saves::wgs::write_slot(&save, slot).map_err(fail)?;
     }
     Ok(json!({ "backup": backup, "imported": chosen.len() }))
 }
@@ -119,7 +119,7 @@ fn is_own(path: &Path) -> bool {
 }
 
 fn source_json(source: &Source, saves: &Path) -> Value {
-    let replaces = save_transfer::plan(&source.slots, saves)
+    let replaces = crate::saves::transfer::plan(&source.slots, saves)
         .iter()
         .filter(|(_, target)| target.is_dir())
         .count();
@@ -140,9 +140,12 @@ fn source_json(source: &Source, saves: &Path) -> Value {
 pub(crate) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
     let sources = match folder {
-        None => save_transfer::find(&save_transfer::Places::from_env(), &own_folders()),
+        None => crate::saves::transfer::find(
+            &crate::saves::transfer::Places::from_env(),
+            &own_folders(),
+        ),
         Some(folder) => {
-            let source = save_transfer::in_folder(folder)
+            let source = crate::saves::transfer::in_folder(folder)
                 .ok_or_else(|| msg!("No saves were found in that folder."))?;
             if is_own(&source.title) {
                 return Err(msg!("Those are this build's own saves."));
@@ -159,7 +162,7 @@ pub(crate) fn transfer_scan(repo: &str, folder: Option<&Path>) -> Result<Value, 
 pub(crate) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Result<Value, String> {
     let fail = |error: std::io::Error| msg!("Could not copy the saves: {error}");
     // Read again now: the folder may have changed since it was listed.
-    let source = save_transfer::in_folder(path)
+    let source = crate::saves::transfer::in_folder(path)
         .filter(|source| source.title == path)
         .ok_or_else(|| msg!("No saves were found in that folder."))?;
     if is_own(&source.title) {
@@ -170,15 +173,15 @@ pub(crate) fn transfer_import(repo: &str, path: &Path, at: Option<u64>) -> Resul
     let root = backup_root(repo);
     let backup = saves::backup(&root, &project, "import", at).map_err(fail)?;
     let at = saves::backup_time(at).map_err(fail)?;
-    save_transfer::keep_storage(&root, &title, at).map_err(fail)?;
-    let done = save_transfer::import(&source, &title).map_err(fail)?;
+    crate::saves::transfer::keep_storage(&root, &title, at).map_err(fail)?;
+    let done = crate::saves::transfer::import(&source, &title).map_err(fail)?;
     Ok(json!({ "backup": backup, "imported": done.slots }))
 }
 
 /// The slots of the build's active save, newest first.
 pub(crate) fn slots(repo: &str) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
-    let list: Vec<Value> = save_transfer::slots(&saves)
+    let list: Vec<Value> = crate::saves::transfer::slots(&saves)
         .iter()
         .map(|slot| {
             json!({
@@ -196,25 +199,25 @@ pub(crate) fn slots(repo: &str) -> Result<Value, String> {
 pub(crate) fn rename(repo: &str, id: &str, name: &str, at: Option<u64>) -> Result<Value, String> {
     let fail = |error: std::io::Error| msg!("Could not rename the slot: {error}");
     let saves = title_folder(repo)?.join("saves");
-    let slot = save_transfer::slot_at(&saves, id).map_err(fail)?;
+    let slot = crate::saves::transfer::slot_at(&saves, id).map_err(fail)?;
     if slot.display == name.trim() {
         return Ok(json!({ "backup": null }));
     }
     let backup =
         saves::backup(&backup_root(repo), &project_data(repo), "rename", at).map_err(fail)?;
-    save_transfer::rename(&saves, id, name).map_err(fail)?;
+    crate::saves::transfer::rename(&saves, id, name).map_err(fail)?;
     Ok(json!({ "backup": backup }))
 }
 
 /// The picture a slot keeps, as a `data:` address, or null.
 pub(crate) fn picture(repo: &str, id: &str) -> Result<Value, String> {
     let saves = title_folder(repo)?.join("saves");
-    let Ok(slot) = save_transfer::slot_at(&saves, id) else {
+    let Ok(slot) = crate::saves::transfer::slot_at(&saves, id) else {
         return Ok(Value::Null);
     };
     Ok(
-        save_transfer::picture(&slot).map_or(Value::Null, |(kind, bytes)| {
-            json!(save_transfer::data_url(kind, &bytes))
+        crate::saves::transfer::picture(&slot).map_or(Value::Null, |(kind, bytes)| {
+            json!(crate::saves::transfer::data_url(kind, &bytes))
         }),
     )
 }

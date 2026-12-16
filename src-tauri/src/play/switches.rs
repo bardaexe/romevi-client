@@ -76,12 +76,12 @@ pub(crate) fn streamline_switches(
         fit_to_rtx(gen, dlss, series_s, extra, &mut frames, &mut notes)
     };
     if why.is_none() {
-        let files = crate::streamline::needed(frames > 0, dlss);
+        let files = crate::play::streamline::needed(frames > 0, dlss);
         // The player's own folder on a Mac has no Windows signature check behind it: the files must be there.
         why = if metalfx {
-            crate::streamline::present(dir, &files)
+            crate::play::streamline::present(dir, &files)
         } else {
-            crate::streamline::missing(dir, &files)
+            crate::play::streamline::missing(dir, &files)
         };
     }
     if let Some(why) = why {
@@ -191,7 +191,7 @@ pub(crate) fn set_streamline_switches(
     let dir = l
         .metalfx
         .clone()
-        .unwrap_or_else(crate::streamline::default_dir);
+        .unwrap_or_else(crate::play::streamline::default_dir);
     let (mut env, notes) = streamline_switches(
         &f1_menu_switches(menu),
         &l.extra,
@@ -248,8 +248,8 @@ pub(crate) fn native_streamline_dir(root: &Path, fetched: &Path) -> Option<PathB
     if own.join("sl.interposer.dll").is_file() {
         return Some(own);
     }
-    let base = crate::streamline::needed(false, false);
-    crate::streamline::missing(fetched, &base)
+    let base = crate::play::streamline::needed(false, false);
+    crate::play::streamline::missing(fetched, &base)
         .is_none()
         .then(|| fetched.to_path_buf())
 }
@@ -346,11 +346,11 @@ mod launch_tests {
         );
 
         // With the files: DLSS on, with the menu's mode.
-        let files = crate::streamline::needed(true, true);
+        let files = crate::play::streamline::needed(true, true);
         for file in &files {
             std::fs::write(dir.join(file), b"").unwrap();
         }
-        crate::streamline::record_for_tests(&dir, &files);
+        crate::play::streamline::record_for_tests(&dir, &files);
         let (env, _) = streamline_switches(&dlss, "", &rtx40, true, true, false, &dir);
         assert!(env.contains(&("VICTORY_DLSS".to_string(), "1".to_string())));
         assert!(env.contains(&("VICTORY_DLSS_MODE".to_string(), "quality".to_string())));
@@ -421,7 +421,7 @@ mod launch_tests {
         assert!(notes.iter().any(|n| n.contains("is not in")), "{notes:?}");
 
         // With the files there (no record needed): DLSS on with the menu's mode; frame generation off.
-        for file in crate::streamline::needed(false, true) {
+        for file in crate::play::streamline::needed(false, true) {
             std::fs::write(dir.join(file), b"").unwrap();
         }
         let (env, notes) = streamline_switches(&dlss, "", &apple, false, true, true, &dir);

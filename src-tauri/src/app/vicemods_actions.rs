@@ -8,11 +8,11 @@ use crate::app::App;
 use crate::core::dirs::project_data;
 use crate::core::text::project_key;
 use crate::fix::fixers::cache::run_cache;
+use crate::mods::vicemods_bridge::{self as bridge, BuildView, Link, Step};
+use crate::mods::vicemods_status::Status;
 use crate::play::plan::project_exe;
 use crate::projects::installed::vicemods_build_id;
 use crate::projects::Project;
-use crate::vicemods_bridge::{self as bridge, BuildView, Link, Step};
-use crate::vicemods_status::Status;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -62,7 +62,7 @@ impl App {
     /// The preset Play starts `p` with through Vice Mods VI: the player's, when the app lists
     /// it, the player is signed in and the app takes `play` links. Otherwise None: clean Play.
     pub(crate) fn vicemods_play_preset(&self, p: &Project) -> Option<String> {
-        let status = crate::vicemods_status::cached()?;
+        let status = crate::mods::vicemods_status::cached()?;
         if !status.supports("play") || !status.supports("play?profile") {
             return None;
         }
@@ -75,7 +75,7 @@ impl App {
     /// A preset is chosen for `p` but the player is signed out of Vice Mods VI: Play shows the
     /// sign-in step instead of starting.
     pub(crate) fn vicemods_needs_sign_in(&self, p: &Project) -> bool {
-        let Some(status) = crate::vicemods_status::cached() else {
+        let Some(status) = crate::mods::vicemods_status::cached() else {
             return false;
         };
         self.vicemods_build_view(p, Some(&status))
@@ -87,7 +87,7 @@ impl App {
     /// path the window sends).
     pub(crate) fn vicemods_folder(&self, repo: &str) -> Result<PathBuf, String> {
         let p = self.project(repo)?;
-        let status = crate::vicemods_status::cached();
+        let status = crate::mods::vicemods_status::cached();
         let folder = self
             .vicemods_build_view(&p, status.as_deref())
             .and_then(|v| v.folder)
@@ -108,7 +108,7 @@ impl App {
             }
             Some(id) => {
                 let p = self.project(repo)?;
-                let status = crate::vicemods_status::cached();
+                let status = crate::mods::vicemods_status::cached();
                 let listed = self
                     .vicemods_build_view(&p, status.as_deref())
                     .is_some_and(|v| v.presets.iter().any(|x| x.id == id));
@@ -125,7 +125,7 @@ impl App {
     /// Sends a link to Vice Mods VI, when the app takes it (an older one takes none).
     pub(crate) fn send_vicemods_link(&self, link: &Link) -> Result<(), String> {
         let takes =
-            crate::vicemods_status::cached().is_some_and(|s| s.supports(bridge::needs(link)));
+            crate::mods::vicemods_status::cached().is_some_and(|s| s.supports(bridge::needs(link)));
         if !takes {
             return Err(msg_str!("Update Vice Mods VI to use this from the launcher.").into());
         }

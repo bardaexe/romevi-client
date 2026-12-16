@@ -1,7 +1,17 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! The saves (layer 3): the backups of the game's saves, and moving them between builds.
+//!
+//! - [`import`]: saves taken in from another folder.
+//! - [`transfer`]: the game's saves slot by slot, between larp and VIctory.
+//! - [`wgs`]: a copy of an Xbox connected-storage folder.
+//! - [`zip`]: saves in and out of ZIP files.
+
 pub(crate) mod import;
+pub(crate) mod transfer;
+pub(crate) mod wgs;
+pub(crate) mod zip;
 
 use std::fs;
 use std::io::{self, ErrorKind};

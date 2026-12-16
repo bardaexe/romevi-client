@@ -36,7 +36,7 @@ pub(crate) fn follow_reshade(job: &Arc<Mutex<Job>>, p: &Project) {
     let Some(dir) = reshade_dir(p) else {
         return;
     };
-    if let Some(line) = crate::reshade::follow(&dir, &reshade_store(&p.repo)) {
+    if let Some(line) = crate::mods::reshade::follow(&dir, &reshade_store(&p.repo)) {
         job.lock().unwrap().state.log.push(line);
     }
 }

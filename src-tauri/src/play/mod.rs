@@ -21,6 +21,7 @@
 //! - [`linux_runner`]: a Windows build on Linux through Proton or Wine.
 //! - [`record`]: the session record of a Play.
 //! - [`victory`]: what a VIctory build offers.
+//! - [`streamline`]: NVIDIA's Streamline files for DLSS.
 
 pub(crate) mod channel;
 pub(crate) mod env;
@@ -36,6 +37,7 @@ pub(crate) mod run;
 pub(crate) mod server;
 pub(crate) mod session;
 pub(crate) mod standalone;
+pub(crate) mod streamline;
 pub(crate) mod switches;
 pub(crate) mod vicemods;
 pub(crate) mod victory;

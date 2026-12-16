@@ -286,7 +286,7 @@ pub(crate) struct ProjectView {
     reshade: Option<ReshadeView>,
     /// Vice Mods VI's view of the installed build (vicemods_bridge.rs): its preset for the
     /// Builds row and the Overview's Mods row. None when not installed or off Windows.
-    vicemods: Option<crate::vicemods_bridge::BuildView>,
+    vicemods: Option<crate::mods::vicemods_bridge::BuildView>,
     activity: Option<ActivityView>,
     launch: LaunchView,
 }
@@ -295,7 +295,7 @@ pub(crate) struct ProjectView {
 #[derive(Serialize)]
 struct ReshadeView {
     #[serde(flatten)]
-    state: crate::reshade::State,
+    state: crate::mods::reshade::State,
     /// reshade.me's newest version, once looked up.
     latest: Option<String>,
     /// `latest` is newer than the version installed.
@@ -328,8 +328,8 @@ impl crate::app::state::App {
             return None;
         }
         let dir = reshade_dir(p)?;
-        let state = crate::reshade::state(&dir, &reshade_store(&p.repo));
-        let work = crate::reshade::lock(&self.services.reshade).clone();
+        let state = crate::mods::reshade::state(&dir, &reshade_store(&p.repo));
+        let work = crate::mods::reshade::lock(&self.services.reshade).clone();
         let busy = work
             .busy
             .as_ref()
@@ -350,7 +350,9 @@ impl crate::app::state::App {
         let latest = work.latest.map(|(version, _)| version);
         Some(ReshadeView {
             update: match (&latest, &state.version) {
-                (Some(latest), Some(installed)) => crate::reshade::is_newer(latest, installed),
+                (Some(latest), Some(installed)) => {
+                    crate::mods::reshade::is_newer(latest, installed)
+                }
                 _ => false,
             },
             latest,
@@ -994,8 +996,11 @@ impl App {
             bottles: crate::runner::bottles(),
             found_wine: crate::runner::found_wine().map(|wine| wine.display().to_string()),
             streamline_ok: !choice.streamline_dir.trim().is_empty()
-                && crate::streamline::present(streamline, &crate::streamline::needed(false, true))
-                    .is_none(),
+                && crate::play::streamline::present(
+                    streamline,
+                    &crate::play::streamline::needed(false, true),
+                )
+                .is_none(),
             choice,
             protons: Vec::new(),
         }
@@ -1003,12 +1008,15 @@ impl App {
 
     fn nvidia_view(&self) -> NvidiaView {
         let fetch = self.services.streamline.lock().unwrap().clone();
-        let dir = crate::streamline::default_dir();
+        let dir = crate::play::streamline::default_dir();
         NvidiaView {
             busy: fetch.busy,
             status: localize_opt(fetch.status.as_deref()),
-            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true))
-                .is_none(),
+            ready: crate::play::streamline::missing(
+                &dir,
+                &crate::play::streamline::needed(true, true),
+            )
+            .is_none(),
             got_mb: fetch.got >> 20,
             total_mb: fetch.total >> 20,
             dir: dir.display().to_string(),
@@ -1181,7 +1189,9 @@ impl App {
                 .map(|profile| profile.id),
             reshade: self.reshade_view(p, installed),
             vicemods: installed
-                .then(|| self.vicemods_build_view(p, crate::vicemods_status::cached().as_deref()))
+                .then(|| {
+                    self.vicemods_build_view(p, crate::mods::vicemods_status::cached().as_deref())
+                })
                 .flatten(),
             activity: state.activity.as_ref().map(|a| ActivityView {
                 updated_ago: localize(&a.updated_ago()),

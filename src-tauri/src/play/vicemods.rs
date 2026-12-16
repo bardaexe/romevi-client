@@ -27,7 +27,7 @@ pub(crate) fn play_through_vice_mods(
     preset: &str,
     spawned: impl FnOnce(u32),
 ) -> Result<(), String> {
-    use crate::vicemods_bridge as bridge;
+    use crate::mods::vicemods_bridge as bridge;
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     if let Some(profile) = bridge::profile_from(c) {
         match bridge::write_profile(exe, &profile) {
@@ -70,7 +70,8 @@ pub(crate) fn play_through_vice_mods(
         let waited = started.elapsed();
         if waited > std::time::Duration::from_secs(8) && waited.as_millis() % 4000 < 500 {
             let id = vicemods_build_id(&p.repo);
-            let known = crate::vicemods_status::read().is_none_or(|s| s.linked(&id).is_some());
+            let known =
+                crate::mods::vicemods_status::read().is_none_or(|s| s.linked(&id).is_some());
             if !known {
                 return Err(msg!(
                     "Vice Mods VI hasn't set up {build} yet. Set it up there, then press Play again.",
@@ -100,7 +101,9 @@ pub(crate) fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
     let Ok(exe) = project_exe(p) else {
         return;
     };
-    if p.local_exe.is_some() || crate::vicemods_bridge::runtime_of(&p.repo, &exe) != "cnf-larp" {
+    if p.local_exe.is_some()
+        || crate::mods::vicemods_bridge::runtime_of(&p.repo, &exe) != "cnf-larp"
+    {
         return;
     }
     let Some(data) = exe.parent().map(|dir| dir.join("data")) else {
@@ -124,10 +127,10 @@ pub(crate) fn keep_modded_saves(job: &Arc<Mutex<Job>>, p: &Project) {
 /// Puts the build's launcher profile back beside its program after an install or update
 /// replaced the folder (the copy kept at the last modded Play). Nothing when there is none.
 pub(crate) fn restore_launcher_profile(p: &Project) {
-    let kept = project_state(&p.repo).join(crate::vicemods_bridge::PROFILE_FILE);
+    let kept = project_state(&p.repo).join(crate::mods::vicemods_bridge::PROFILE_FILE);
     if let (true, Ok(exe)) = (kept.is_file(), project_exe(p)) {
-        if let Some(dir) = crate::vicemods_bridge::profile_root(&exe) {
-            let _ = std::fs::copy(&kept, dir.join(crate::vicemods_bridge::PROFILE_FILE));
+        if let Some(dir) = crate::mods::vicemods_bridge::profile_root(&exe) {
+            let _ = std::fs::copy(&kept, dir.join(crate::mods::vicemods_bridge::PROFILE_FILE));
         }
     }
 }

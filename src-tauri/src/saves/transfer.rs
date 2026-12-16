@@ -17,7 +17,7 @@
 //! `settings.ini` or `temp`, which larp's FAQ says make the game crash when copied.
 // Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs and SavesPage.cs.
 
-use crate::save_wgs::container_folder;
+use crate::saves::wgs::container_folder;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};

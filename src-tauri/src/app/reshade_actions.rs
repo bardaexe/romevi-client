@@ -7,10 +7,10 @@
 
 use crate::app::App;
 use crate::core::dirs::workspace;
+use crate::mods::reshade::Package;
 use crate::play::reshade::reshade_dir;
 use crate::play::reshade::reshade_store;
 use crate::projects::Project;
-use crate::reshade::{self, Package};
 use std::path::PathBuf;
 
 impl App {
@@ -33,10 +33,13 @@ impl App {
             )
             .into());
         }
-        if reshade::lock(&self.services.reshade).busy.is_some() {
+        if crate::mods::reshade::lock(&self.services.reshade)
+            .busy
+            .is_some()
+        {
             return Err(msg_str!("Wait for the ReShade download to finish.").into());
         }
-        reshade::lock(&self.services.reshade).said = None;
+        crate::mods::reshade::lock(&self.services.reshade).said = None;
         Ok((p, dir))
     }
 
@@ -45,21 +48,21 @@ impl App {
     pub(crate) fn reshade_check(&mut self, again: bool) {
         let cache = workspace().join("reshade").join("EffectPackages.ini");
         {
-            let mut work = reshade::lock(&self.services.reshade);
+            let mut work = crate::mods::reshade::lock(&self.services.reshade);
             if work.checking || (work.checked && !again) {
                 return;
             }
             work.checking = true;
             if work.packages.is_empty() {
-                work.packages = reshade::cached_packages(&cache);
+                work.packages = crate::mods::reshade::cached_packages(&cache);
             }
         }
         let (work, ctx) = (self.services.reshade.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let latest = reshade::latest();
-            let packages = reshade::packages(&cache);
+            let latest = crate::mods::reshade::latest();
+            let packages = crate::mods::reshade::packages(&cache);
             {
-                let mut work = reshade::lock(&work);
+                let mut work = crate::mods::reshade::lock(&work);
                 if let Ok(latest) = latest {
                     work.latest = Some(latest);
                 }
@@ -80,7 +83,7 @@ impl App {
         start: String,
         task: impl FnOnce(&dyn Fn(String)) -> Result<(), String> + Send + 'static,
     ) {
-        reshade::lock(&self.services.reshade).busy = Some((repo.to_owned(), start));
+        crate::mods::reshade::lock(&self.services.reshade).busy = Some((repo.to_owned(), start));
         let (work, ctx, repo) = (
             self.services.reshade.clone(),
             self.ctx.clone(),
@@ -88,7 +91,7 @@ impl App {
         );
         std::thread::spawn(move || {
             let say = |text: String| {
-                if let Some(busy) = reshade::lock(&work).busy.as_mut() {
+                if let Some(busy) = crate::mods::reshade::lock(&work).busy.as_mut() {
                     busy.1 = text;
                 }
                 ctx.request_repaint();
@@ -101,7 +104,7 @@ impl App {
                     )
                 });
             {
-                let mut work = reshade::lock(&work);
+                let mut work = crate::mods::reshade::lock(&work);
                 work.busy = None;
                 work.said = outcome.err().map(|error| (repo.clone(), error));
             }
@@ -113,7 +116,9 @@ impl App {
     pub(crate) fn reshade_install(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
-        let latest = reshade::lock(&self.services.reshade).latest.clone();
+        let latest = crate::mods::reshade::lock(&self.services.reshade)
+            .latest
+            .clone();
         let work = self.services.reshade.clone();
         self.reshade_background(
             repo,
@@ -122,13 +127,13 @@ impl App {
                 let latest = match latest {
                     Some(latest) => latest,
                     None => {
-                        let found = reshade::latest()?;
-                        reshade::lock(&work).latest = Some(found.clone());
+                        let found = crate::mods::reshade::latest()?;
+                        crate::mods::reshade::lock(&work).latest = Some(found.clone());
                         found
                     }
                 };
                 let progress = |bytes: u64| say(downloading("ReShade", bytes));
-                reshade::download_and_install(&dir, &store, &latest, &progress)
+                crate::mods::reshade::download_and_install(&dir, &store, &latest, &progress)
             },
         );
         Ok(())
@@ -136,16 +141,16 @@ impl App {
 
     pub(crate) fn reshade_set_on(&mut self, repo: &str, on: bool) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
-        reshade::set_on(&dir, &reshade_store(&p.repo), on)
+        crate::mods::reshade::set_on(&dir, &reshade_store(&p.repo), on)
     }
 
     pub(crate) fn reshade_remove(&mut self, repo: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
-        reshade::remove(&dir, &reshade_store(&p.repo))
+        crate::mods::reshade::remove(&dir, &reshade_store(&p.repo))
     }
 
     fn reshade_package(&self, name: &str) -> Result<Package, String> {
-        reshade::lock(&self.services.reshade)
+        crate::mods::reshade::lock(&self.services.reshade)
             .packages
             .iter()
             .find(|package| package.name == name)
@@ -162,12 +167,12 @@ impl App {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
         if !on {
-            return reshade::remove_package(&dir, &store, name);
+            return crate::mods::reshade::remove_package(&dir, &store, name);
         }
         let package = self.reshade_package(name)?;
         self.reshade_background(repo, downloading(&package.name, 0), move |say| {
             let progress = |bytes: u64| say(downloading(&package.name, bytes));
-            reshade::download_package(&dir, &store, &package, &progress)
+            crate::mods::reshade::download_package(&dir, &store, &package, &progress)
         });
         Ok(())
     }
@@ -176,17 +181,21 @@ impl App {
     pub(crate) fn reshade_set_look(&mut self, repo: &str, look: &str) -> Result<(), String> {
         let (p, dir) = self.reshade_ready(repo)?;
         let store = reshade_store(&p.repo);
-        let have = reshade::state(&dir, &store);
-        if !reshade::look_needs_sweetfx(look) || have.packages.iter().any(|n| n == reshade::SWEETFX)
+        let have = crate::mods::reshade::state(&dir, &store);
+        if !crate::mods::reshade::look_needs_sweetfx(look)
+            || have
+                .packages
+                .iter()
+                .any(|n| n == crate::mods::reshade::SWEETFX)
         {
-            return reshade::set_look(&dir, &store, look);
+            return crate::mods::reshade::set_look(&dir, &store, look);
         }
-        let package = self.reshade_package(reshade::SWEETFX)?;
+        let package = self.reshade_package(crate::mods::reshade::SWEETFX)?;
         let look = look.to_owned();
         self.reshade_background(repo, downloading(&package.name, 0), move |say| {
             let progress = |bytes: u64| say(downloading(&package.name, bytes));
-            reshade::download_package(&dir, &store, &package, &progress)?;
-            reshade::set_look(&dir, &store, &look)
+            crate::mods::reshade::download_package(&dir, &store, &package, &progress)?;
+            crate::mods::reshade::set_look(&dir, &store, &look)
         });
         Ok(())
     }

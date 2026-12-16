@@ -17,7 +17,7 @@ fn every_agent_keeps_its_settings() {
         ("prebuilt shaders", crate::play::warm::PREBUILT_HTTP),
         ("release lookup", crate::build::release::LOOKUP_HTTP),
         ("release asset", crate::build::release::ASSET_HTTP),
-        ("reshade", crate::reshade::RESHADE_HTTP),
+        ("reshade", crate::mods::reshade::RESHADE_HTTP),
         ("account", crate::online::account::ACCOUNT_HTTP),
         ("portal client", crate::online::client::CLIENT_HTTP),
         (
@@ -27,7 +27,7 @@ fn every_agent_keeps_its_settings() {
         ("update feed", crate::online::feed::FEED_HTTP),
         ("server list", crate::online::servers::SERVERS_HTTP),
         ("launcher update", crate::updater::UPDATE_HTTP),
-        ("vice mods", crate::vice_mods::VICE_MODS_HTTP),
+        ("vice mods", crate::mods::vice_mods::VICE_MODS_HTTP),
     ];
     let shown: Vec<String> = agents
         .iter()

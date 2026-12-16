@@ -24,7 +24,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::vicemods_status::{Install, Status};
+use crate::mods::vicemods_status::{Install, Status};
 
 /// The schema written and read.
 const SCHEMA: u32 = 1;
@@ -511,7 +511,7 @@ pub(crate) fn needs(link: &Link) -> &'static str {
 
 /// Sends a link to the app (its `vicemods://` scheme).
 pub(crate) fn send(text: &str) -> Result<(), String> {
-    if !crate::vice_mods::detect().scheme {
+    if !crate::mods::vice_mods::detect().scheme {
         return Err(msg_str!("Vice Mods VI is not installed on this PC.").into());
     }
     crate::platform::open_url(text)
@@ -580,7 +580,7 @@ pub(crate) fn presets_of(
     preset: Option<&str>,
     runtime: &str,
 ) -> (Vec<PresetView>, Vec<PresetMod>) {
-    let mods_of = |p: &crate::vicemods_status::Profile| -> Vec<PresetMod> {
+    let mods_of = |p: &crate::mods::vicemods_status::Profile| -> Vec<PresetMod> {
         p.mods
             .iter()
             .map(|m| PresetMod {
@@ -630,7 +630,7 @@ pub(crate) fn app_installed() -> bool {
             return installed;
         }
     }
-    let installed = crate::vice_mods::detect().installed;
+    let installed = crate::mods::vice_mods::detect().installed;
     *last = Some((Instant::now(), installed));
     installed
 }
@@ -832,7 +832,7 @@ fn build_view_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vicemods_status::{parse, tests::SAMPLE};
+    use crate::mods::vicemods_status::{parse, tests::SAMPLE};
 
     #[test]
     fn runtimes_from_the_program_and_the_repo() {

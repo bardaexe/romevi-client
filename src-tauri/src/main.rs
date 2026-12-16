@@ -13,7 +13,6 @@
 #[macro_use]
 mod core;
 mod activity_api;
-mod addons;
 mod api;
 #[cfg(test)]
 mod api_golden_tests;
@@ -55,12 +54,8 @@ mod previous;
 mod projects;
 mod proton;
 mod quit_hotkey;
-mod reshade;
 mod runner;
 mod rust_project;
-mod save_transfer;
-mod save_wgs;
-mod save_zip;
 mod saves;
 mod script_preset;
 mod session_record;
@@ -68,7 +63,6 @@ mod settings;
 mod shader_cache;
 mod splash;
 mod storage;
-mod streamline;
 mod switch_guide;
 mod system;
 mod telemetry;
@@ -77,9 +71,6 @@ mod update_notes;
 mod update_screen;
 mod updater;
 mod versions;
-mod vice_mods;
-mod vicemods_bridge;
-mod vicemods_status;
 
 use api::Action;
 use app::App;
