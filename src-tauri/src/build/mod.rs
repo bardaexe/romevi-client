@@ -4,7 +4,9 @@
 //! Building a project (layer 3): Install and Update, from git, a channel, a download or a
 //! release; Cargo and Rust; why a build failed; uninstall and rollback.
 //!
-//! - [`install`]: Install and Update by source.
+//! - [`install`]: Install and Update: a Git checkout built here, and the steps after the build.
+//! - [`source`]: the other sources: a channel, a download link, a release, a found build, a
+//!   program in the project's files.
 //! - [`git`]: the git steps.
 //! - [`cargo`]: building with Cargo.
 //! - [`rust`]: the Rust toolchain and its repair.
@@ -20,4 +22,5 @@ pub(crate) mod git;
 pub(crate) mod install;
 pub(crate) mod output;
 pub(crate) mod rust;
+pub(crate) mod source;
 pub(crate) mod uninstall;

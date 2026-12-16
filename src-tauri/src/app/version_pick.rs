@@ -8,7 +8,7 @@
 //! (installing a picked version, keeping the one it replaces to go back to).
 
 use crate::app::App;
-use crate::build::install::is_download;
+use crate::build::source::link::is_download;
 use crate::core::dirs::target_dir;
 use crate::projects::installed::project_installed;
 use crate::release;

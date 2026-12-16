@@ -20,60 +20,75 @@ pub(crate) fn explain_build_failure(job: &Arc<Mutex<Job>>, error: String) -> Str
 
 /// What to do about a failed build whose log shows a cause the player can act on.
 pub(crate) fn build_failure_hint(log: &[String]) -> Option<&'static str> {
-    let has = |needle: &str| log.iter().any(|line| line.contains(needle));
+    CAUSES
+        .iter()
+        .find(|(shows, _)| shows(log))
+        .map(|(_, hint)| *hint)
+}
+
+/// The causes a failed build's log can show and what the player can do about each, in the
+/// order they are checked: the drive and the tools on this PC first, the project's own code
+/// last.
+#[allow(clippy::type_complexity)]
+const CAUSES: &[(fn(&[String]) -> bool, &str)] = &[
     // The drive dropped out under the build (an external one, mid-build): every write after
     // fails, with Windows' "device does not exist", "not connected" or "not ready".
-    if drive_dropped(log) {
-        return Some(msg_str!("The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again."));
-    }
+    (drive_dropped, msg_str!("The drive with the install folder stopped responding or was disconnected during the build, so the build could not write its files. This is the drive, not the project: check its cable and power (an external drive works best plugged straight into the PC), let Windows scan and repair it, or move the install folder to an internal drive in Settings › Storage. Then press Install again.")),
     // The drive filled up while the build wrote its files or Cargo its downloads (#310).
-    if log.iter().any(|line| tools::disk_full(line)) {
-        return Some(msg_str!("The drive is full, so the build could not write its files. Free space on the drive with the install folder (Settings › Storage) and on the one with your user folder, where Rust keeps its downloads: a build needs several GB. Then press Install again."));
-    }
-    if windows_sdk_missing(log) {
-        return Some(msg_str!("The Windows SDK is missing or incomplete, so Rust cannot link the program (LNK1181: a Windows library such as kernel32.lib or dbghelp.lib was not found). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
-    }
+    (drive_full, msg_str!("The drive is full, so the build could not write its files. Free space on the drive with the install folder (Settings › Storage) and on the one with your user folder, where Rust keeps its downloads: a build needs several GB. Then press Install again.")),
+    (windows_sdk_missing, msg_str!("The Windows SDK is missing or incomplete, so Rust cannot link the program (LNK1181: a Windows library such as kernel32.lib or dbghelp.lib was not found). Press Fix and verify to install the C++ build tools with it, or add the Windows 11 SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.")),
     // Smart App Control or an organisation's App Control (WDAC) policy refuses programs it
     // does not know, and every build makes new ones (#209, #211, #220).
-    if has("os error 4551") || has("Application Control policy has blocked") {
-        return Some(msg_str!("Windows blocked the programs the build makes (os error 4551: an Application Control policy). Smart App Control, or a policy set by your school or workplace, refuses new unsigned programs, and building a project from source makes many. Check Windows Security, App & browser control, Smart App Control: while it is On, projects cannot be built on this PC. Turning it off is your choice; on some Windows versions it cannot be turned back on without resetting Windows. On a managed PC, ask its administrator. Antivirus exclusions do not change this policy."));
-    }
+    (app_control_blocked, msg_str!("Windows blocked the programs the build makes (os error 4551: an Application Control policy). Smart App Control, or a policy set by your school or workplace, refuses new unsigned programs, and building a project from source makes many. Check Windows Security, App & browser control, Smart App Control: while it is On, projects cannot be built on this PC. Turning it off is your choice; on some Windows versions it cannot be turned back on without resetting Windows. On a managed PC, ask its administrator. Antivirus exclusions do not change this policy.")),
     // Cargo's download folder belongs to another account or refuses writing (#246).
-    if has("Access is denied. (os error 5)") && (has(".cargo") || has("cargo-home")) {
-        return Some(msg_str!("Windows refused access to Rust's download folder (.cargo), so Cargo could not keep the project's libraries. The launcher tried its own Cargo folder too. Antivirus may be holding the files: allow the launcher's install folder and the .cargo folder in your user folder, or delete the .cargo\\registry folder there, then press Install again."));
-    }
+    (cargo_folder_denied, msg_str!("Windows refused access to Rust's download folder (.cargo), so Cargo could not keep the project's libraries. The launcher tried its own Cargo folder too. Antivirus may be holding the files: allow the launcher's install folder and the .cargo folder in your user folder, or delete the .cargo\\registry folder there, then press Install again.")),
     // A MinGW (-gnu) Rust toolchain linking through a clang without MinGW's libgcc (#166).
-    if has("unable to find library -lgcc") || has("cannot find -lgcc") {
-        return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
-    }
+    (mingw_libgcc_missing, msg_str!("Rust is set up for MinGW (the -gnu toolchain), and its linker cannot find MinGW's libgcc. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.")),
     // A MinGW (-gnu) Rust toolchain without MinGW's own tools: no gcc for build scripts, no
     // dlltool for the windows crates (#277).
-    if mingw_tools_missing(log) {
-        return Some(msg_str!("Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal."));
-    }
+    (mingw_tools_missing, msg_str!("Rust is set up for MinGW (the -gnu toolchain), and MinGW's tools (gcc, dlltool) are not on this PC. The launcher builds with Visual C++ instead when the C++ build tools are installed: press Fix and verify to install them, then press Install again. Or run `rustup default stable-msvc` in a terminal.")),
     // The C++ build tools' linker without their C runtime libraries (#268).
-    if cpp_libraries_missing(log) {
-        return Some(msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again."));
-    }
+    (cpp_libraries_missing, msg_str!("The C++ build tools are missing their libraries, so Rust cannot link the program (LNK1104: msvcrt.lib). Press Fix and verify to add them, or add the MSVC C++ x64/x86 build tools and a Windows SDK in the Visual Studio Installer (Modify, Individual components), then press Install again.")),
     // The project's build compiles its own shaders with dxc, and dxc refused one (#377).
-    if shader_source_refused(log) {
-        return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
-    }
+    (shader_source_refused, msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it.")),
     // The project's build compiles its shaders with dxc, and this PC has none (#422: larp on
     // Linux, where no Windows SDK brings it).
-    if shader_compiler_missing(log) {
-        return Some(msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again."));
-    }
+    (shader_compiler_missing, msg_str!("This project compiles its shaders with Microsoft's shader compiler (dxc), and this PC has none. On Windows it comes with the Windows SDK. Elsewhere, download it from github.com/microsoft/DirectXShaderCompiler/releases (the linux_dxc archive on Linux) and put its bin folder on the PATH, or set DXC to the dxc program, then press Install again.")),
     // macOS: the C compiler found no SDK, so a crate's C code (cc-rs) stopped at its first
     // system header (#450: blake3, "'assert.h' file not found").
-    if cfg!(target_os = "macos") && c_headers_missing(log) {
-        return Some(msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again."));
-    }
+    (macos_c_headers_missing, msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again.")),
     // Last, as the causes on this PC above come first: the project's own code.
-    if project_code_broken(log) {
-        return Some(PROJECT_CODE_BROKEN);
-    }
-    None
+    (project_code_broken, PROJECT_CODE_BROKEN),
+];
+
+/// Whether a line of `log` contains `needle`.
+fn has(log: &[String], needle: &str) -> bool {
+    log.iter().any(|line| line.contains(needle))
+}
+
+/// The drive filled up while the build wrote its files or Cargo its downloads.
+fn drive_full(log: &[String]) -> bool {
+    log.iter().any(|line| tools::disk_full(line))
+}
+
+/// Windows' App Control (Smart App Control or a WDAC policy) refused a program the build made.
+fn app_control_blocked(log: &[String]) -> bool {
+    has(log, "os error 4551") || has(log, "Application Control policy has blocked")
+}
+
+/// Windows refused Cargo's download folder.
+fn cargo_folder_denied(log: &[String]) -> bool {
+    has(log, "Access is denied. (os error 5)") && (has(log, ".cargo") || has(log, "cargo-home"))
+}
+
+/// A MinGW Rust toolchain linked through a clang without MinGW's libgcc.
+fn mingw_libgcc_missing(log: &[String]) -> bool {
+    has(log, "unable to find library -lgcc") || has(log, "cannot find -lgcc")
+}
+
+/// macOS: the C compiler found no SDK headers.
+fn macos_c_headers_missing(log: &[String]) -> bool {
+    cfg!(target_os = "macos") && c_headers_missing(log)
 }
 
 /// What an Install or Update does after its build failed.
@@ -490,7 +505,7 @@ mod windows_only_hint_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build::install::same_version_as;
+    use crate::build::source::from_release::same_version_as;
 
     #[test]
     fn a_missing_c_standard_header_is_found() {

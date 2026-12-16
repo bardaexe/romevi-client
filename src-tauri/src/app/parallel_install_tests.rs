@@ -16,6 +16,7 @@ use crate::projects::installed::installed_exe;
 use crate::projects::installed::previous_dir;
 use crate::projects::installed::project_installed;
 use crate::projects::installed::repo_state;
+#[cfg(test)]
 use crate::projects::model::test_project;
 use crate::projects::Project;
 use crate::tools;

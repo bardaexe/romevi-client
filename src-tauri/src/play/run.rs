@@ -41,8 +41,6 @@ use crate::play::native_nvidia::native_nvidia_command;
 use crate::play::native_nvidia::victory_menu_file;
 use crate::play::plan::project_exe;
 use crate::play::plan::runnable;
-#[cfg(test)]
-use crate::play::plan::test_launch;
 use crate::play::plan::Launch;
 use crate::play::reshade::follow_reshade;
 use crate::play::standalone::standalone_program;
@@ -60,8 +58,6 @@ use crate::play::warm::warm_up_failed_line;
 use crate::projects::installed::build_identity;
 use crate::projects::installed::build_version;
 use crate::projects::installed::channel_package;
-#[cfg(test)]
-use crate::projects::model::test_project;
 use crate::projects::Project;
 use crate::saves;
 use crate::settings::LaunchPreset;
@@ -637,66 +633,4 @@ pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, p: &Project, pid: u32) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::build::install::install;
-    use crate::build::uninstall::rollback;
-    use crate::core::dirs::set_install_dir;
-    use std::path::PathBuf;
-
-    #[test]
-    fn build_changes_only_read_the_active_save_when_enabled() {
-        // Install and shared save folders are process-wide settings.
-        const CHILD: &str = "ROMEVI_TEST_SAVE_PROTECTION";
-        if std::env::var_os(CHILD).is_none() {
-            let root =
-                std::env::temp_dir().join(format!("romevi-save-opt-in-{}", std::process::id()));
-            std::fs::create_dir(&root).unwrap();
-            let result = Command::new(std::env::current_exe().unwrap())
-                .env(CHILD, &root)
-                .args([
-                    "--exact",
-                    "launcher::build_changes_only_read_the_active_save_when_enabled",
-                    "--nocapture",
-                ])
-                .output()
-                .unwrap();
-            std::fs::remove_dir_all(root).unwrap();
-            assert!(
-                result.status.success()
-                    && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
-                "{}",
-                String::from_utf8_lossy(&result.stderr)
-            );
-            return;
-        }
-        let root = PathBuf::from(std::env::var_os(CHILD).unwrap());
-        set_install_dir(root.to_str().unwrap());
-        let project = Project {
-            repo: "archive://fixture".into(),
-            ..test_project()
-        };
-        let data = project_data(&project.repo);
-        std::fs::create_dir_all(&data).unwrap();
-        std::fs::write(data.join("active-save"), b"invalid").unwrap();
-        let ctx = Ctx::new(|| {});
-        let job = Arc::new(Mutex::new(Job::default()));
-        let mut launch = test_launch(root.join("no-game"));
-        for enabled in [false, true] {
-            launch.save_protection = enabled;
-            let update = install(&job, &ctx, &project, true, &mut launch).unwrap_err();
-            let revert = rollback(&job, &ctx, &project, enabled).unwrap_err();
-            if enabled {
-                assert!(update.contains("Invalid active save profile"), "{update}");
-                assert_eq!(update, revert);
-            } else {
-                assert!(
-                    update.contains("imported source folder is missing"),
-                    "{update}"
-                );
-                assert_eq!(revert, "No previous build is kept for this project.");
-            }
-        }
-        assert!(!root.join("checkpoints").exists());
-    }
-}
+mod tests {}

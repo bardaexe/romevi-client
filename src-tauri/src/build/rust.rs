@@ -98,44 +98,7 @@ pub(crate) fn repair_rust_toolchain(
     ctx: &Ctx,
     dir: Option<&Path>,
 ) -> Result<Option<String>, String> {
-    let check = || -> Result<String, String> {
-        let mut c = tools::rustc();
-        c.arg("-vV");
-        if let Some(dir) = dir {
-            c.current_dir(dir);
-        }
-        hide_window(&mut c);
-        let out = c
-            .output()
-            .map_err(|error| format!("could not start rustc: {error}"))?;
-        let text = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        if !out.status.success() {
-            return Err(text.trim().to_owned());
-        }
-        // rustc can answer while cargo of the same toolchain is missing, from an install cut
-        // short (#321): "the 'cargo.exe' binary … is not applicable to the '1.98.1-…'
-        // toolchain". Only a toolchain problem counts: a cargo not found is the build's to say.
-        let mut cargo = match dir {
-            Some(dir) => tools::cargo_for(dir),
-            None => tools::cargo(),
-        };
-        cargo.arg("-V");
-        if let Some(dir) = dir {
-            cargo.current_dir(dir);
-        }
-        hide_window(&mut cargo);
-        if let Ok(out) = cargo.output() {
-            let answer = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-            if !out.status.success() && tools::toolchain_problem(&answer).is_some() {
-                return Err(answer);
-            }
-        }
-        Ok(text)
-    };
+    let check = || rustc_answers(dir);
     let failure = match check() {
         Ok(version) => return Ok(Some(version)),
         Err(failure) => failure,
@@ -171,8 +134,87 @@ pub(crate) fn repair_rust_toolchain(
         .state
         .log
         .push(format!("rustc did not answer: {failure}"));
-    for args in tools::toolchain_repair(&problem) {
-        let mut c = Command::new(&rustup);
+    run_repair(job, ctx, &rustup, &problem, dir)?;
+    match check() {
+        Ok(version) => {
+            job.lock()
+                .unwrap()
+                .state.log
+                .push("The Rust toolchain answers again.".into());
+            Ok(Some(version))
+        }
+        Err(still) if tools::disk_full(&still) => {
+            job.lock().unwrap().state.log.push(still);
+            Err(rust_drive_full())
+        }
+        Err(still) if tools::download_failed(&still) => {
+            job.lock().unwrap().state.log.push(still);
+            Err(RUST_DOWNLOAD_FAILED.to_owned())
+        }
+        Err(still) => Err(match problem {
+            tools::ToolchainProblem::Broken(toolchain)
+            | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
+                "Rust's toolchain {toolchain} is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall {toolchain}` and then `rustup toolchain install {toolchain}` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+            tools::ToolchainProblem::NoDefault => msg!(
+                "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
+            ),
+        }),
+    }
+}
+
+/// rustc's `-vV` answer in `dir` (where a project's rust-toolchain.toml counts), or why it
+/// did not answer: its error, or cargo's when cargo of the same toolchain is missing.
+fn rustc_answers(dir: Option<&Path>) -> Result<String, String> {
+    let mut c = tools::rustc();
+    c.arg("-vV");
+    if let Some(dir) = dir {
+        c.current_dir(dir);
+    }
+    hide_window(&mut c);
+    let out = c
+        .output()
+        .map_err(|error| format!("could not start rustc: {error}"))?;
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !out.status.success() {
+        return Err(text.trim().to_owned());
+    }
+    // rustc can answer while cargo of the same toolchain is missing, from an install cut
+    // short (#321): "the 'cargo.exe' binary … is not applicable to the '1.98.1-…'
+    // toolchain". Only a toolchain problem counts: a cargo not found is the build's to say.
+    let mut cargo = match dir {
+        Some(dir) => tools::cargo_for(dir),
+        None => tools::cargo(),
+    };
+    cargo.arg("-V");
+    if let Some(dir) = dir {
+        cargo.current_dir(dir);
+    }
+    hide_window(&mut cargo);
+    if let Ok(out) = cargo.output() {
+        let answer = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+        if !out.status.success() && tools::toolchain_problem(&answer).is_some() {
+            return Err(answer);
+        }
+    }
+    Ok(text)
+}
+
+/// Runs rustup's repair of `problem`: an uninstall that fails leaves its folder removed by
+/// hand, so the install after it starts clean.
+fn run_repair(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    rustup: &Path,
+    problem: &tools::ToolchainProblem,
+    dir: Option<&Path>,
+) -> Result<(), String> {
+    for args in tools::toolchain_repair(problem) {
+        let mut c = Command::new(rustup);
         c.args(&args);
         if let Some(dir) = dir {
             c.current_dir(dir);
@@ -200,32 +242,7 @@ pub(crate) fn repair_rust_toolchain(
         }
         result.map_err(|error| format!("Rust: {error}"))?;
     }
-    match check() {
-        Ok(version) => {
-            job.lock()
-                .unwrap()
-                .state.log
-                .push("The Rust toolchain answers again.".into());
-            Ok(Some(version))
-        }
-        Err(still) if tools::disk_full(&still) => {
-            job.lock().unwrap().state.log.push(still);
-            Err(rust_drive_full())
-        }
-        Err(still) if tools::download_failed(&still) => {
-            job.lock().unwrap().state.log.push(still);
-            Err(RUST_DOWNLOAD_FAILED.to_owned())
-        }
-        Err(still) => Err(match problem {
-            tools::ToolchainProblem::Broken(toolchain)
-            | tools::ToolchainProblem::NotInstalled(toolchain) => msg!(
-                "Rust's toolchain {toolchain} is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall {toolchain}` and then `rustup toolchain install {toolchain}` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
-            ),
-            tools::ToolchainProblem::NoDefault => msg!(
-                "Rust's toolchain is damaged and the repair did not work: {still}. Run `rustup toolchain uninstall stable` and then `rustup default stable` in a terminal, or reinstall Rust from rustup.rs, then press Install again."
-            ),
-        }),
-    }
+    Ok(())
 }
 
 /// What a Rust toolchain whose download broke off is told as (#416).

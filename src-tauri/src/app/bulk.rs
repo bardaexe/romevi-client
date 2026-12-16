@@ -389,6 +389,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::core::notify::Ctx;
+    #[cfg(test)]
     use crate::projects::model::test_project;
     use crate::settings::Saved;
 

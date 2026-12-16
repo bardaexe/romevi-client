@@ -5,9 +5,9 @@
 //! or channel build it came from, and the folders an install keeps.
 
 use crate::build::git::remote_head;
-use crate::build::install::is_download;
-use crate::build::install::same_version_as;
 use crate::build::output::built_exe;
+use crate::build::source::from_release::same_version_as;
+use crate::build::source::link::is_download;
 use crate::build_activity;
 use crate::build_zip;
 use crate::core::dirs::project_state;
