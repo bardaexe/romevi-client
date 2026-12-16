@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// The schema this launcher reads; a higher one is refused.
 const SCHEMA: u64 = 1;
-/// The largest status file read.
+/// The largest status file read, in bytes.
 const LIMIT: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]

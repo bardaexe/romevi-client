@@ -133,7 +133,7 @@ pub(crate) fn apply_finding(
     done
 }
 
-/// Checks `p` for every known problem, runs each fix that `all` allows and checks the result.
+/// Checks `project` for every known problem, runs each fix that `all` allows and checks the result.
 pub(crate) fn run_fixes(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,

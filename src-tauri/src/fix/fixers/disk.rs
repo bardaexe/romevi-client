@@ -155,6 +155,7 @@ mod tests {
 
     #[test]
     fn the_disk_fix_answer_reads_as_its_own_sentence() {
+        /// One GiB, in bytes.
         const GB: u64 = 1024 * 1024 * 1024;
         let error = disk_fix_outcome(0, 0, Some(3 * GB)).unwrap_err();
         assert!(
