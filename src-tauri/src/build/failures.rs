@@ -265,6 +265,11 @@ pub(crate) fn cargo_folder_refused(log: &[String]) -> bool {
     })
 }
 
+/// How many of the job log's last lines are looked at for a full drive.
+const FULL_DRIVE_LINES: usize = 40;
+/// Bytes in a gigabyte (GiB), as the message counts them.
+const BYTES_PER_GB: f64 = 1_073_741_824.0;
+
 /// Whether the last lines of the job's log say the drive is full.
 pub(crate) fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
     let job = job.lock().unwrap();
@@ -272,7 +277,7 @@ pub(crate) fn job_log_shows_full_drive(job: &Arc<Mutex<Job>>) -> bool {
         .log
         .iter()
         .rev()
-        .take(40)
+        .take(FULL_DRIVE_LINES)
         .any(|line| crate::build::tools::disk_full(line))
 }
 
@@ -295,7 +300,7 @@ pub(crate) fn rust_drive_full_text(home: Option<&Path>, free: Option<u64>) -> St
     let folder = home.map_or_else(|| ".rustup".to_owned(), |home| home.display().to_string());
     match free {
         Some(bytes) => {
-            let free = format!("{:.1} GB", bytes as f64 / 1_073_741_824.0);
+            let free = format!("{:.1} GB", bytes as f64 / BYTES_PER_GB);
             msg!(
                 "The drive with Rust's folder ({folder}) is full: rustup could not unpack the Rust toolchain this project needs, and only {free} is free there. A toolchain takes about 1.5 GB, and the build needs several more. Free at least 5 GB on that drive, then press Install again."
             )

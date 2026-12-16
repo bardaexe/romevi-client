@@ -30,7 +30,7 @@ use std::sync::Mutex;
 pub(crate) fn build_project(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     dir: &Path,
     target: &Path,
     verbose: bool,
@@ -43,8 +43,9 @@ pub(crate) fn build_project(
     // A listed project is built by name only when its workspace has the `victory` program
     // (under any name); otherwise the whole workspace is built and its program found from
     // Cargo's output.
-    let victory = crate::build::rust_project::victory_program(&metadata)
-        .filter(|_| !p.custom || crate::build::rust_project::is_victory(&workspace, &metadata));
+    let victory = crate::build::rust_project::victory_program(&metadata).filter(|_| {
+        !project.custom || crate::build::rust_project::is_victory(&workspace, &metadata)
+    });
     // VIctory games are Windows-only (their code calls Windows' own libraries), and so is a
     // workspace whose own packages say so (a VIctory layer crate, or a Windows library on every
     // target) whatever its program is called (AnyXboxX, #439). On Linux the program is built
@@ -130,7 +131,7 @@ pub(crate) fn build_project(
         if !executable.is_file() {
             return Err(format!("the build made no {}", executable.display()));
         }
-        let marker = rust_install_file(&p.repo);
+        let marker = rust_install_file(&project.repo);
         // A diagnostics build's program is under target\diag\, and a build for Windows made on
         // Linux under target/x86_64-pc-windows-gnu/: not where Play looks by default.
         if renamed || profile != "release" || cross.is_some() {
@@ -139,7 +140,7 @@ pub(crate) fn build_project(
                 .map(Path::to_path_buf)
                 .map_err(|error| error.to_string())?;
             record_rust_install(
-                &p.repo,
+                &project.repo,
                 &RustInstall {
                     executable: Some(executable),
                     victory: true,
@@ -183,7 +184,7 @@ pub(crate) fn build_project(
             .transpose()
             .map_err(|_| "Cargo reported an executable outside the install folder")?;
         record_rust_install(
-            &p.repo,
+            &project.repo,
             &RustInstall {
                 executable,
                 victory: false,

@@ -13,22 +13,27 @@ use crate::projects::Project;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
-/// The newest commit of `p`'s branch online (`git ls-remote`, no download).
-pub(crate) fn remote_head(p: &Project) -> Option<String> {
-    let url = p.clone_url();
-    let mut c = crate::build::tools::git();
-    c.args(["ls-remote", "--"]).arg(&url);
-    match &p.branch {
-        Some(b) => c.arg(format!("refs/heads/{b}")),
-        None => c.arg("HEAD"),
+/// A commit's SHA-1 and SHA-256, written as hex, in characters.
+const SHA1_HEX_LEN: usize = 40;
+const SHA256_HEX_LEN: usize = 64;
+
+/// The newest commit of `project`'s branch online (`git ls-remote`, no download).
+pub(crate) fn remote_head(project: &Project) -> Option<String> {
+    let url = project.clone_url();
+    let mut command = crate::build::tools::git();
+    command.args(["ls-remote", "--"]).arg(&url);
+    match &project.branch {
+        Some(branch) => command.arg(format!("refs/heads/{branch}")),
+        None => command.arg("HEAD"),
     };
-    hide_window(&mut c);
-    let out = c.output().ok()?;
+    hide_window(&mut command);
+    let out = command.output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     text.split_whitespace()
         .next()
         .filter(|hash| {
-            matches!(hash.len(), 40 | 64) && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            matches!(hash.len(), SHA1_HEX_LEN | SHA256_HEX_LEN)
+                && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
         })
         .map(str::to_string)
 }
@@ -78,18 +83,19 @@ pub(crate) fn init_submodules(
         job,
         ctx,
         || {
-            let mut c = crate::build::tools::git();
-            c.args([
-                "submodule",
-                "update",
-                "--init",
-                "--recursive",
-                "--progress",
-                "--depth",
-                "1",
-            ])
-            .current_dir(dir);
-            c
+            let mut command = crate::build::tools::git();
+            command
+                .args([
+                    "submodule",
+                    "update",
+                    "--init",
+                    "--recursive",
+                    "--progress",
+                    "--depth",
+                    "1",
+                ])
+                .current_dir(dir);
+            command
         },
         || {},
     )

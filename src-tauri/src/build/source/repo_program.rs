@@ -19,19 +19,23 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-/// The ready-made program `p`'s checkout ships for this PC (release.rs), relative to `dir`.
-pub(crate) fn repo_program(p: &Project, dir: &Path) -> Option<PathBuf> {
-    let repo_name = repo_name(p);
+/// The ready-made program `project`'s checkout ships for this PC (release.rs), relative to `dir`.
+pub(crate) fn repo_program(project: &Project, dir: &Path) -> Option<PathBuf> {
+    let repo_name = repo_name(project);
     let pc = crate::build::release::Pc::this(None);
-    crate::build::release::prebuilt_program(dir, &[repo_name.as_str(), p.name.as_str()], pc.os)
+    crate::build::release::prebuilt_program(
+        dir,
+        &[repo_name.as_str(), project.name.as_str()],
+        pc.os,
+    )
 }
 
-/// Records `program`, a ready-made program in `p`'s checkout, as the one Play starts. It runs
+/// Records `program`, a ready-made program in `project`'s checkout, as the one Play starts. It runs
 /// from the checkout; the commit is recorded, so updates come from the repo as for a build.
 pub(crate) fn install_repo_program(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
     dir: &Path,
     program: &Path,
@@ -44,33 +48,34 @@ pub(crate) fn install_repo_program(
     let full = dir.join(program);
     job.lock().unwrap().state.log.push(format!(
         "Installing {} from the program in its repository: {}.",
-        p.name,
+        project.name,
         program.display()
     ));
     crate::platform::make_executable(&full);
-    let target = target_dir(&p.repo);
+    let target = target_dir(&project.repo);
     std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
     // Kept relative to the install folder (workspace/target/<slug> to workspace/repos/<slug>),
     // so the record holds when the player moves the install folder.
     let executable = Path::new("..")
         .join("..")
         .join("repos")
-        .join(slug(&p.repo))
+        .join(slug(&project.repo))
         .join(program);
     // A VIctory fork under its own name (RAZDA4A_XEN.exe) is played the VIctory way.
     let victory = crate::build::zip::is_victory(program) || is_victory_fork(&full);
     record_rust_install(
-        &p.repo,
+        &project.repo,
         &RustInstall {
             executable: Some(executable),
             victory,
         },
     )?;
     let commit = {
-        let mut c = crate::build::tools::git();
-        c.args(["rev-parse", "HEAD"]).current_dir(dir);
-        hide_window(&mut c);
-        c.output()
+        let mut command = crate::build::tools::git();
+        command.args(["rev-parse", "HEAD"]).current_dir(dir);
+        hide_window(&mut command);
+        command
+            .output()
             .ok()
             .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
@@ -89,7 +94,7 @@ pub(crate) fn install_repo_program(
             source: None,
         },
     )?;
-    let record = std::fs::write(built_file(&p.repo), &commit).and_then(|_| {
+    let record = std::fs::write(built_file(&project.repo), &commit).and_then(|_| {
         crate::projects::build_activity::BuildActivity::record_build(&target, updating)
     });
     if let Err(error) = record {

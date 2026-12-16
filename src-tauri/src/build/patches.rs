@@ -17,44 +17,94 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub(crate) const KEEP: usize = 5;
 const SUFFIX: &str = ".patch";
 
+/// Milliseconds in a second.
+const MILLIS_PER_SEC: i64 = 1000;
+/// Seconds in a day, an hour and a minute.
+const SECS_PER_DAY: i64 = 86_400;
+const SECS_PER_HOUR: i64 = 3600;
+const SECS_PER_MINUTE: i64 = 60;
+/// A stamp's length, `YYYYMMDD-HHMMSSmmm`, in bytes...
+const STAMP_LEN: usize = 18;
+/// ...and where its dash stands.
+const STAMP_DASH_AT: usize = 8;
+
 /// `YYYYMMDD-HHMMSSmmm` in UTC. Sorts by time as plain text.
 pub(crate) fn stamp(now: SystemTime) -> String {
     let millis = now
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as i64;
-    let secs = millis.div_euclid(1000);
-    let ms = millis.rem_euclid(1000);
-    let (year, month, day) = civil_from_days(secs.div_euclid(86_400));
-    let rest = secs.rem_euclid(86_400);
+    let secs = millis.div_euclid(MILLIS_PER_SEC);
+    let ms = millis.rem_euclid(MILLIS_PER_SEC);
+    let (year, month, day) = civil_from_days(secs.div_euclid(SECS_PER_DAY));
+    let rest = secs.rem_euclid(SECS_PER_DAY);
     format!(
         "{year:04}{month:02}{day:02}-{:02}{:02}{:02}{ms:03}",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
+        rest / SECS_PER_HOUR,
+        rest % SECS_PER_HOUR / SECS_PER_MINUTE,
+        rest % SECS_PER_MINUTE
     )
 }
 
-/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+/// Days from 0000-03-01, where the algorithm's eras start, to 1970-01-01.
+const DAYS_TO_EPOCH: i64 = 719_468;
+/// Days in an era: the 400 years after which the Gregorian calendar repeats.
+const DAYS_PER_ERA: i64 = 146_097;
+/// Years in an era.
+const YEARS_PER_ERA: i64 = 400;
+/// Days in a century without its fourth-century leap day.
+const DAYS_PER_CENTURY: i64 = 36_524;
+/// Days in four years with their leap day.
+const DAYS_PER_FOUR_YEARS: i64 = 1461;
+/// Days in a common year.
+const DAYS_PER_YEAR: i64 = 365;
+/// Every this many years is a leap year...
+const LEAP_EVERY: i64 = 4;
+/// ...except every century.
+const YEARS_PER_CENTURY: i64 = 100;
+/// The days of five months from March (March to July, and again August to December).
+const DAYS_PER_FIVE_MONTHS: i64 = 153;
+/// The months in a group of [`DAYS_PER_FIVE_MONTHS`].
+const MONTHS_PER_GROUP: i64 = 5;
+/// The algorithm's year starts in March: months March to December come first.
+const MARCH_TO_DECEMBER: i64 = 10;
+/// March's month number.
+const MARCH: i64 = 3;
+/// Months in a year.
+const MONTHS_PER_YEAR: i64 = 12;
+/// February's month number: January and February belong to the next calendar year.
+const FEBRUARY: i64 = 2;
+
+/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian (Howard Hinnant's
+/// algorithm).
+fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
+    let days = days_since_epoch + DAYS_TO_EPOCH;
+    let era = days.div_euclid(DAYS_PER_ERA);
+    let day_of_era = days - era * DAYS_PER_ERA;
+    let year_of_era = (day_of_era - day_of_era / (DAYS_PER_FOUR_YEARS - 1)
+        + day_of_era / DAYS_PER_CENTURY
+        - day_of_era / (DAYS_PER_ERA - 1))
+        / DAYS_PER_YEAR;
+    let day_of_year = day_of_era
+        - (DAYS_PER_YEAR * year_of_era + year_of_era / LEAP_EVERY
+            - year_of_era / YEARS_PER_CENTURY);
+    let month_from_march = (MONTHS_PER_GROUP * day_of_year + 2) / DAYS_PER_FIVE_MONTHS;
+    let day = day_of_year - (DAYS_PER_FIVE_MONTHS * month_from_march + 2) / MONTHS_PER_GROUP + 1;
+    let month = if month_from_march < MARCH_TO_DECEMBER {
+        month_from_march + MARCH
+    } else {
+        month_from_march + MARCH - MONTHS_PER_YEAR
+    };
+    let year = year_of_era + era * YEARS_PER_ERA + i64::from(month <= FEBRUARY);
     (year, month, day)
 }
 
 /// The slug as a file name: anything other than a letter, digit, `-`, `_` or `.` becomes `_`.
 fn file_slug(slug: &str) -> String {
     slug.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
-                c
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || "-_.".contains(character) {
+                character
             } else {
                 '_'
             }
@@ -74,12 +124,12 @@ fn stamp_of(file_name: &str, slug: &str) -> Option<String> {
         .strip_prefix('-')?;
     let stamp = rest.strip_suffix(SUFFIX)?;
     let bytes = stamp.as_bytes();
-    let well_formed = bytes.len() == 18
-        && bytes[8] == b'-'
+    let well_formed = bytes.len() == STAMP_LEN
+        && bytes[STAMP_DASH_AT] == b'-'
         && bytes
             .iter()
             .enumerate()
-            .all(|(i, b)| i == 8 || b.is_ascii_digit());
+            .all(|(i, b)| i == STAMP_DASH_AT || b.is_ascii_digit());
     well_formed.then(|| stamp.to_string())
 }
 
@@ -147,13 +197,18 @@ fn nul_paths(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// The `XY ` status in front of each path of `git status --porcelain`, in bytes.
+const STATUS_PREFIX_LEN: usize = 3;
+
 /// The tracked files in `git status --porcelain -z --no-renames` output: every entry but
 /// the untracked (`??`) and ignored (`!!`) ones.
 fn tracked_changes(status: &[u8]) -> Vec<String> {
     nul_paths(status)
         .into_iter()
-        .filter(|entry| entry.len() > 3 && !entry.starts_with("??") && !entry.starts_with("!!"))
-        .map(|entry| entry[3..].to_owned())
+        .filter(|entry| {
+            entry.len() > STATUS_PREFIX_LEN && !entry.starts_with("??") && !entry.starts_with("!!")
+        })
+        .map(|entry| entry[STATUS_PREFIX_LEN..].to_owned())
         .collect()
 }
 

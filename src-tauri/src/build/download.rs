@@ -95,7 +95,7 @@ pub(crate) fn repository_gone_error(job: &Arc<Mutex<Job>>, lines: &[String]) -> 
 mod tests {
     use super::*;
     use std::process::Stdio;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn a_download_after_a_network_error_is_tried_again_then_explained() {
@@ -105,42 +105,44 @@ mod tests {
         // A command that prints a 504 and fails, as git does on a busy server (#191).
         let failing = || {
             tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let mut c = if cfg!(windows) {
-                let mut c = Command::new("cmd");
-                c.args([
+            let mut command = if cfg!(windows) {
+                let mut command = Command::new("cmd");
+                command.args([
                     "/C",
                     "echo fatal: The requested URL returned error: 504 1>&2 && exit 128",
                 ]);
-                c
+                command
             } else {
-                let mut c = Command::new("sh");
-                c.args([
+                let mut command = Command::new("sh");
+                command.args([
                     "-c",
                     "echo 'fatal: The requested URL returned error: 504' >&2; exit 128",
                 ]);
-                c
+                command
             };
-            c.stdin(Stdio::null());
-            c
+            command.stdin(Stdio::null());
+            command
         };
         let started = Instant::now();
         let error = run_download_with(&job, &ctx, failing, || {}, &[0, 0]).unwrap_err();
         assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 3);
         assert!(error.contains("3 times"), "{error}");
-        assert!(started.elapsed().as_secs() < 30);
+        // With no pauses the three tries end well within this.
+        const TRIES_TIMEOUT: Duration = Duration::from_secs(30);
+        assert!(started.elapsed() < TRIES_TIMEOUT);
         // A lasting error is not tried again.
         let lasting = || {
-            let mut c = if cfg!(windows) {
-                let mut c = Command::new("cmd");
-                c.args(["/C", "echo fatal: repository not found 1>&2 && exit 128"]);
-                c
+            let mut command = if cfg!(windows) {
+                let mut command = Command::new("cmd");
+                command.args(["/C", "echo fatal: repository not found 1>&2 && exit 128"]);
+                command
             } else {
-                let mut c = Command::new("sh");
-                c.args(["-c", "echo 'fatal: repository not found' >&2; exit 128"]);
-                c
+                let mut command = Command::new("sh");
+                command.args(["-c", "echo 'fatal: repository not found' >&2; exit 128"]);
+                command
             };
-            c.stdin(Stdio::null());
-            c
+            command.stdin(Stdio::null());
+            command
         };
         let error = run_download_with(&job, &ctx, lasting, || {}, &[0, 0]).unwrap_err();
         assert!(!error.contains("times"), "{error}");
@@ -151,23 +153,23 @@ mod tests {
         let tries = std::sync::atomic::AtomicUsize::new(0);
         let dmca = || {
             tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let mut c = if cfg!(windows) {
-                let mut c = Command::new("cmd");
-                c.args([
+            let mut command = if cfg!(windows) {
+                let mut command = Command::new("cmd");
+                command.args([
                     "/C",
                     "echo remote: Repository unavailable due to DMCA takedown. 1>&2 && echo fatal: The requested URL returned error: 403 1>&2 && exit 128",
                 ]);
-                c
+                command
             } else {
-                let mut c = Command::new("sh");
-                c.args([
+                let mut command = Command::new("sh");
+                command.args([
                     "-c",
                     "echo 'remote: Repository unavailable due to DMCA takedown.' >&2; echo 'fatal: The requested URL returned error: 403' >&2; exit 128",
                 ]);
-                c
+                command
             };
-            c.stdin(Stdio::null());
-            c
+            command.stdin(Stdio::null());
+            command
         };
         let error = run_download_with(&job, &ctx, dmca, || {}, &[0, 0]).unwrap_err();
         assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -187,23 +189,23 @@ mod tests {
         let tries = std::sync::atomic::AtomicUsize::new(0);
         let failing = || {
             tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let mut c = if cfg!(windows) {
-                let mut c = Command::new("cmd");
-                c.args([
+            let mut command = if cfg!(windows) {
+                let mut command = Command::new("cmd");
+                command.args([
                     "/C",
                     "echo fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate 1>&2 && exit 128",
                 ]);
-                c
+                command
             } else {
-                let mut c = Command::new("sh");
-                c.args([
+                let mut command = Command::new("sh");
+                command.args([
                     "-c",
                     "echo \"fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: unable to get local issuer certificate\" >&2; exit 128",
                 ]);
-                c
+                command
             };
-            c.stdin(Stdio::null());
-            c
+            command.stdin(Stdio::null());
+            command
         };
         let error = run_download_with(&job, &ctx, failing, || {}, &[0, 0]).unwrap_err();
         // Once more with Windows' own store; not a network error, so not tried three times.

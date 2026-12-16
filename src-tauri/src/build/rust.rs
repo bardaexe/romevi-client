@@ -166,13 +166,13 @@ pub(crate) fn repair_rust_toolchain(
 /// rustc's `-vV` answer in `dir` (where a project's rust-toolchain.toml counts), or why it
 /// did not answer: its error, or cargo's when cargo of the same toolchain is missing.
 fn rustc_answers(dir: Option<&Path>) -> Result<String, String> {
-    let mut c = crate::build::tools::rustc();
-    c.arg("-vV");
+    let mut rustc = crate::build::tools::rustc();
+    rustc.arg("-vV");
     if let Some(dir) = dir {
-        c.current_dir(dir);
+        rustc.current_dir(dir);
     }
-    hide_window(&mut c);
-    let out = c
+    hide_window(&mut rustc);
+    let out = rustc
         .output()
         .map_err(|error| format!("could not start rustc: {error}"))?;
     let text = format!(
@@ -214,12 +214,12 @@ fn run_repair(
     dir: Option<&Path>,
 ) -> Result<(), String> {
     for args in crate::build::tools::toolchain_repair(problem) {
-        let mut c = Command::new(rustup);
-        c.args(&args);
+        let mut rustup_command = Command::new(rustup);
+        rustup_command.args(&args);
         if let Some(dir) = dir {
-            c.current_dir(dir);
+            rustup_command.current_dir(dir);
         }
-        let result = run(job, ctx, &mut c);
+        let result = run(job, ctx, &mut rustup_command);
         if args.get(1).map(String::as_str) == Some("uninstall") {
             // rustup can refuse to uninstall a toolchain whose manifest is gone: remove
             // its folder, so the install after it starts clean.

@@ -19,7 +19,7 @@ use std::sync::Mutex;
 pub(crate) fn install_channel(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
     channel: crate::online::feed::Channel,
 ) -> Result<(), String> {
@@ -30,12 +30,12 @@ pub(crate) fn install_channel(
     })?;
     job.lock().unwrap().state.log.push(format!(
         "{} {}: {} ({} bytes).",
-        p.name,
+        project.name,
         build.version,
         client::FILE,
         build.size
     ));
-    let downloads = target_dir(&p.repo)
+    let downloads = target_dir(&project.repo)
         .join(crate::build::release::FOLDER)
         .join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
@@ -49,7 +49,7 @@ pub(crate) fn install_channel(
     let installed = install_file(
         job,
         ctx,
-        p,
+        project,
         updating,
         &file,
         (client::FILE, "the portal's Downloads"),
@@ -62,14 +62,14 @@ pub(crate) fn install_channel(
     installed?;
     // The package's SHA-256, checked against the portal's, is the build's identity
     // (session_record.rs), as an imported ZIP's is: its sessions can be shared.
-    if let Err(error) = std::fs::write(archive_hash_file(&p.repo), &build.sha256) {
+    if let Err(error) = std::fs::write(archive_hash_file(&project.repo), &build.sha256) {
         job.lock()
             .unwrap()
             .state
             .log
             .push(format!("Could not record the package's hash: {error}"));
     }
-    if let Err(error) = std::fs::write(build_version_file(&p.repo), &build.version) {
+    if let Err(error) = std::fs::write(build_version_file(&project.repo), &build.version) {
         job.lock()
             .unwrap()
             .state
