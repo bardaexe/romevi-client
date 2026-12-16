@@ -156,32 +156,47 @@ pub(crate) fn binary_kind(path: &Path) -> Binary {
     let Ok(mut file) = std::fs::File::open(path) else {
         return Binary::Unknown;
     };
-    let mut magic = [0u8; 4];
+    let mut magic = [0u8; MAGIC_LEN];
     let read = file.read(&mut magic).unwrap_or(0);
-    if read >= 2 && &magic[..2] == b"MZ" {
+    if read >= WINDOWS_PROGRAM_MAGIC.len() && magic.starts_with(WINDOWS_PROGRAM_MAGIC) {
         return Binary::Windows;
     }
-    if read >= 2 && &magic[..2] == b"#!" {
+    if read >= SCRIPT_MAGIC.len() && magic.starts_with(SCRIPT_MAGIC) {
         return Binary::Script;
     }
-    if read == 4 {
-        let m = u32::from_be_bytes(magic);
-        // Mach-O thin (both byte orders, 32 and 64 bit) and universal ("fat") images.
-        if matches!(
-            m,
-            0xfeed_face | 0xfeed_facf | 0xcefa_edfe | 0xcffa_edfe | 0xcafe_babe | 0xbeba_feca
-        ) {
+    if read == MAGIC_LEN {
+        let big_endian = u32::from_be_bytes(magic);
+        if MACH_O_MAGICS.contains(&big_endian) {
             return Binary::Native;
         }
     }
-    if read == 4 {
-        let m = u32::from_le_bytes(magic);
-        if matches!(m, 0xfeed_face | 0xfeed_facf) {
+    if read == MAGIC_LEN {
+        let little_endian = u32::from_le_bytes(magic);
+        if MACH_O_THIN_MAGICS.contains(&little_endian) {
             return Binary::Native;
         }
     }
     Binary::Unknown
 }
+
+/// The bytes [`binary_kind`] reads from a file's start.
+const MAGIC_LEN: usize = 4;
+/// How a Windows program starts.
+const WINDOWS_PROGRAM_MAGIC: &[u8] = b"MZ";
+/// How a script with an interpreter line starts.
+const SCRIPT_MAGIC: &[u8] = b"#!";
+/// Mach-O thin images (32 and 64 bit), also looked for read little-endian.
+const MACH_O_THIN_MAGICS: [u32; 2] = [0xfeed_face, 0xfeed_facf];
+/// Mach-O thin (both byte orders, 32 and 64 bit) and universal ("fat") images, read
+/// big-endian.
+const MACH_O_MAGICS: [u32; 6] = [
+    0xfeed_face,
+    0xfeed_facf,
+    0xcefa_edfe,
+    0xcffa_edfe,
+    0xcafe_babe,
+    0xbeba_feca,
+];
 
 /// Whether `path` is the program, a bundle, or a folder holding it: the thing
 /// to run. A macOS `.app` runs its own program with the arguments and

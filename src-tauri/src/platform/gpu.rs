@@ -62,14 +62,18 @@ pub(crate) fn commit_from_pages(
     used_pages: usize,
     page_bytes: usize,
 ) -> Option<CommitCharge> {
+    /// Bytes in a gibibyte.
     const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+    /// Tenths in one: gigabytes are rounded to one decimal.
+    const TENTHS: f64 = 10.0;
     if limit_pages == 0 || page_bytes == 0 {
         return None;
     }
-    let gb = |pages: usize| (pages as f64 * page_bytes as f64 / GIB * 10.0).round() / 10.0;
+    let gigabytes =
+        |pages: usize| (pages as f64 * page_bytes as f64 / GIB * TENTHS).round() / TENTHS;
     Some(CommitCharge {
-        limit_gb: gb(limit_pages),
-        used_gb: gb(used_pages),
+        limit_gb: gigabytes(limit_pages),
+        used_gb: gigabytes(used_pages),
     })
 }
 

@@ -171,10 +171,10 @@ const CARGO_FOLDERS: &[&str] = &["doc", "package", "tmp", "debug", "release"];
 /// of [`CARGO_FOLDERS`].
 fn cargo_folder(dir: &Path) -> bool {
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let profile = |d: &Path| {
+    let profile = |dir: &Path| {
         [".fingerprint", "deps", "build"]
             .iter()
-            .any(|p| d.join(p).is_dir())
+            .any(|folder| dir.join(folder).is_dir())
     };
     name.starts_with('.')
         || CARGO_FOLDERS.contains(&name)

@@ -59,13 +59,16 @@ fn output_within(mut command: Command, limit: Duration) -> Option<Output> {
     receive.recv_timeout(limit).ok()??.into()
 }
 
+/// How long the login shell (and then `path_helper`) has to print the `PATH`.
+const PATH_LOOKUP_LIMIT: Duration = Duration::from_secs(2);
+
 /// The `PATH` the user's login shell sets, as `-lc` (non-interactive: an
 /// interactive shell waits for a TTY) with a hard two-second limit, then
 /// `/usr/libexec/path_helper` when the shell printed nothing usable.
 fn login_path() -> Option<OsString> {
     let mut shell = Command::new(user_shell());
     shell.args(["-lc", "printf %s \"$PATH\""]);
-    if let Some(output) = output_within(shell, Duration::from_secs(2)) {
+    if let Some(output) = output_within(shell, PATH_LOOKUP_LIMIT) {
         if let Some(path) = path_line(&String::from_utf8_lossy(&output.stdout)) {
             return Some(OsString::from(path));
         }
@@ -73,7 +76,7 @@ fn login_path() -> Option<OsString> {
     // Apple's own tool: prints `PATH="..."; export PATH;`.
     let mut helper = Command::new("/usr/libexec/path_helper");
     helper.arg("-s");
-    let output = output_within(helper, Duration::from_secs(2))?;
+    let output = output_within(helper, PATH_LOOKUP_LIMIT)?;
     let text = String::from_utf8_lossy(&output.stdout);
     let line = text
         .lines()
@@ -138,6 +141,12 @@ pub(super) fn reveal(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("Could not show {}: {error}", path.display()))
 }
 
+/// The column of `df -P`'s output with the space available.
+const DF_AVAILABLE_COLUMN: usize = 3;
+
+/// Bytes in one of `df -k`'s blocks.
+const DF_BLOCK_BYTES: u64 = 1024;
+
 /// Free bytes on the volume holding `dir`, from `df`.
 pub(super) fn free_bytes(dir: &Path) -> Option<u64> {
     let output = Command::new("/bin/df")
@@ -150,8 +159,12 @@ pub(super) fn free_bytes(dir: &Path) -> Option<u64> {
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let line = text.lines().nth(1)?;
-    let available: u64 = line.split_whitespace().nth(3)?.parse().ok()?;
-    available.checked_mul(1024)
+    let available: u64 = line
+        .split_whitespace()
+        .nth(DF_AVAILABLE_COLUMN)?
+        .parse()
+        .ok()?;
+    available.checked_mul(DF_BLOCK_BYTES)
 }
 
 /// Every process whose program lives under `dir`.
@@ -177,12 +190,15 @@ fn pids_under(dir: &Path) -> Vec<u32> {
         .collect()
 }
 
+/// How long the programs under a folder have to close before they are ended.
+const FOLDER_STOP_GRACE: Duration = Duration::from_millis(400);
+
 /// Ends every process running from `dir`, so it can be deleted.
 pub(super) fn stop_programs_under(dir: &Path) {
     for pid in pids_under(dir) {
         signal(pid, "-TERM");
     }
-    std::thread::sleep(Duration::from_millis(400));
+    std::thread::sleep(FOLDER_STOP_GRACE);
     for pid in pids_under(dir) {
         signal(pid, "-KILL");
     }
@@ -201,12 +217,15 @@ fn signal(pid: u32, name: &str) {
         .status();
 }
 
+/// How long a program asked to close (SIGTERM) has before it is ended (SIGKILL).
+const STOP_GRACE: Duration = Duration::from_secs(8);
+
 /// A polite close first, so the game can save; forced only if it is still
 /// there a few seconds later.
 pub(super) fn stop_program(pid: u32) {
     std::thread::spawn(move || {
         signal(pid, "-TERM");
-        std::thread::sleep(Duration::from_secs(8));
+        std::thread::sleep(STOP_GRACE);
         signal(pid, "-KILL");
     });
 }

@@ -17,6 +17,7 @@ pub(crate) mod progress;
 
 /// The most log lines the job keeps; past it, the oldest thousand go.
 const LOG_KEEP: usize = 4000;
+/// How many of the oldest log lines go at once when the log is full.
 const LOG_DROP: usize = 1000;
 
 /// What the window shows of the job.

@@ -135,6 +135,10 @@ mod tests {
             );
             return;
         }
+        /// Enough of a request to read its first line.
+        const REQUEST_BUFFER: usize = 2048;
+        /// How long the test waits for a request to reach the proxy.
+        const PROXY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", server.local_addr().unwrap());
         apply(&address);
@@ -143,7 +147,7 @@ mod tests {
         std::thread::spawn(move || {
             for client in server.incoming() {
                 let mut client = client.unwrap();
-                let mut bytes = [0; 2048];
+                let mut bytes = [0; REQUEST_BUFFER];
                 let read = client.read(&mut bytes).unwrap_or(0);
                 let text = String::from_utf8_lossy(&bytes[..read]).into_owned();
                 let _ = seen.send(text.lines().next().unwrap_or_default().to_owned());
@@ -153,7 +157,7 @@ mod tests {
         // Names that do not exist: only the proxy can be asked for them.
         let asked = |host: &str| {
             let request = requests
-                .recv_timeout(std::time::Duration::from_secs(20))
+                .recv_timeout(PROXY_TIMEOUT)
                 .unwrap_or_else(|_| panic!("the proxy was not asked for {host}"));
             assert!(request.contains(host), "{request}");
             while requests.try_recv().is_ok() {}

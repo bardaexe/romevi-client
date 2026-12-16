@@ -88,33 +88,36 @@ const SKIP_DIRS: [&str; 8] = [
 /// `host/owner/name` in lower case for a remote or a list entry, or None when it isn't one.
 /// A bare `owner/name` is GitHub's.
 pub(crate) fn normalize_remote(url: &str) -> Option<String> {
-    let mut s = url.trim().trim_start_matches("git+").to_owned();
+    let mut address = url.trim().trim_start_matches("git+").to_owned();
     for scheme in ["https://", "http://", "ssh://", "git://"] {
-        if let Some(rest) = s.strip_prefix(scheme) {
-            s = rest.to_owned();
+        if let Some(rest) = address.strip_prefix(scheme) {
+            address = rest.to_owned();
             break;
         }
     }
     // user@host:owner/name (scp form) and user@host/owner/name.
-    if let Some((_, rest)) = s.split_once('@') {
-        s = rest.to_owned();
+    if let Some((_, rest)) = address.split_once('@') {
+        address = rest.to_owned();
     }
-    if !s.contains('/') {
+    if !address.contains('/') {
         return None;
     }
-    if let Some((host, path)) = s.split_once(':') {
+    if let Some((host, path)) = address.split_once(':') {
         if !host.contains('/') && !path.starts_with("//") {
             // host:port/owner/name keeps only the host; host:owner/name is the scp form.
             let path = match path.split_once('/') {
                 Some((port, rest)) if port.bytes().all(|b| b.is_ascii_digit()) => rest,
                 _ => path,
             };
-            s = format!("{host}/{path}");
+            address = format!("{host}/{path}");
         }
     }
-    let s = s.trim_end_matches('/');
-    let s = s.strip_suffix(".git").unwrap_or(s).trim_end_matches('/');
-    let parts: Vec<&str> = s.split('/').filter(|p| !p.is_empty()).collect();
+    let address = address.trim_end_matches('/');
+    let address = address
+        .strip_suffix(".git")
+        .unwrap_or(address)
+        .trim_end_matches('/');
+    let parts: Vec<&str> = address.split('/').filter(|p| !p.is_empty()).collect();
     let full = match parts.as_slice() {
         [owner, name] if !owner.contains('.') => format!("github.com/{owner}/{name}"),
         [_, _, _, ..] => parts.join("/"),
@@ -126,32 +129,32 @@ pub(crate) fn normalize_remote(url: &str) -> Option<String> {
 /// A folder's or project's name to compare: lower case, letters and digits only, without the
 /// `-main`, `-master`, `-release`, `-dl` endings and a version (`-v1.2.3`, `_1.0`).
 pub(crate) fn name_key(name: &str) -> String {
-    let mut s = name.trim().to_lowercase();
+    let mut key = name.trim().to_lowercase();
     loop {
-        let before = s.len();
+        let before = key.len();
         for end in [
             "-main", "-master", "-release", "-dl", "_main", "_master", "_release",
         ] {
-            if let Some(rest) = s.strip_suffix(end) {
-                s = rest.to_owned();
+            if let Some(rest) = key.strip_suffix(end) {
+                key = rest.to_owned();
             }
         }
         // A version at the end: a separator, an optional `v`, then digits and dots.
-        if let Some(at) = s.rfind(['-', '_', ' ']) {
-            let tail = &s[at + 1..];
+        if let Some(at) = key.rfind(['-', '_', ' ']) {
+            let tail = &key[at + 1..];
             let digits = tail.strip_prefix('v').unwrap_or(tail);
             if !digits.is_empty()
                 && digits.starts_with(|c: char| c.is_ascii_digit())
                 && digits.chars().all(|c| c.is_ascii_digit() || c == '.')
             {
-                s.truncate(at);
+                key.truncate(at);
             }
         }
-        if s.len() == before {
+        if key.len() == before {
             break;
         }
     }
-    s.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+    key.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
 }
 
 /// The project whose repository (or mirror) `remote` is.
@@ -160,27 +163,30 @@ pub(crate) fn match_remote<'a>(
     list: &'a [Candidate<'a>],
 ) -> Option<&'a Candidate<'a>> {
     let remote = normalize_remote(remote)?;
-    list.iter().find(|c| {
-        normalize_remote(c.repo).as_deref() == Some(remote.as_str())
-            || c.mirror.and_then(normalize_remote).as_deref() == Some(remote.as_str())
+    list.iter().find(|candidate| {
+        normalize_remote(candidate.repo).as_deref() == Some(remote.as_str())
+            || candidate.mirror.and_then(normalize_remote).as_deref() == Some(remote.as_str())
     })
 }
+
+/// The shortest name key matched by name: shorter ones match too much.
+const MIN_NAME_KEY_LEN: usize = 3;
 
 /// The first project (the list's order is its rank) whose repository name or listed name is the
 /// folder's.
 pub(crate) fn match_name<'a>(folder: &str, list: &'a [Candidate<'a>]) -> Option<&'a Candidate<'a>> {
     let key = name_key(folder);
-    if key.len() < 3 {
+    if key.len() < MIN_NAME_KEY_LEN {
         return None;
     }
-    list.iter().find(|c| {
-        let repo_name = c
+    list.iter().find(|candidate| {
+        let repo_name = candidate
             .repo
             .trim_end_matches('/')
             .rsplit('/')
             .next()
-            .unwrap_or(c.repo);
-        name_key(repo_name) == key || name_key(c.name) == key
+            .unwrap_or(candidate.repo);
+        name_key(repo_name) == key || name_key(candidate.name) == key
     })
 }
 
@@ -234,8 +240,11 @@ pub(crate) fn find_program(dir: &Path, prefer: &str) -> Option<PathBuf> {
     found.into_iter().next().map(|(_, _, path)| path)
 }
 
+/// How many folders down a build's folder is walked for its program.
+const MAX_WALK_DEPTH: usize = 4;
+
 fn walk(dir: &Path, depth: usize, on_file: &mut dyn FnMut(&Path, usize) -> Option<()>) {
-    if depth > 4 {
+    if depth > MAX_WALK_DEPTH {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -284,25 +293,25 @@ pub(crate) fn identify(folder: &Path, list: &[Candidate]) -> Option<Found> {
     let name = folder.file_name()?.to_string_lossy().into_owned();
     if folder.join(".git").exists() {
         // A checkout of something else (a fork the list doesn't carry) is never guessed by name.
-        let c = match_remote(&origin_remote(folder)?, list)?;
-        let own = c.repo.rsplit('/').next().unwrap_or(c.repo);
+        let candidate = match_remote(&origin_remote(folder)?, list)?;
+        let own = candidate.repo.rsplit('/').next().unwrap_or(candidate.repo);
         return Some(Found {
             folder: folder.display().to_string(),
-            repo: c.repo.to_owned(),
-            name: c.name.to_owned(),
+            repo: candidate.repo.to_owned(),
+            name: candidate.name.to_owned(),
             how: How::Remote,
             checkout: true,
             program: find_program(folder, own).map(|p| p.display().to_string()),
             skip: None,
         });
     }
-    let c = match_name(&name, list)?;
-    let own = c.repo.rsplit('/').next().unwrap_or(c.repo);
+    let candidate = match_name(&name, list)?;
+    let own = candidate.repo.rsplit('/').next().unwrap_or(candidate.repo);
     let program = find_program(folder, own)?;
     Some(Found {
         folder: folder.display().to_string(),
-        repo: c.repo.to_owned(),
-        name: c.name.to_owned(),
+        repo: candidate.repo.to_owned(),
+        name: candidate.name.to_owned(),
         how: How::Name,
         checkout: false,
         program: Some(program.display().to_string()),
@@ -331,9 +340,9 @@ pub(crate) fn scan(
     // One per project: a checkout found by its remote first, then the first in the folder.
     out.sort_by_key(|f| f.how != How::Remote);
     let mut seen: Vec<String> = Vec::new();
-    for f in &mut out {
-        let key = f.repo.to_lowercase();
-        f.skip = if installed(&f.repo) {
+    for found in &mut out {
+        let key = found.repo.to_lowercase();
+        found.skip = if installed(&found.repo) {
             Some(Skip::Installed)
         } else if seen.contains(&key) {
             Some(Skip::Duplicate)
@@ -386,9 +395,9 @@ mod tests {
 
     #[test]
     fn remotes_are_the_same_project_however_they_are_written() {
-        let n = |s| normalize_remote(s);
+        let normalized = |remote| normalize_remote(remote);
         assert_eq!(
-            n("larpcity/larp").as_deref(),
+            normalized("larpcity/larp").as_deref(),
             Some("github.com/larpcity/larp")
         );
         for same in [
@@ -400,24 +409,24 @@ mod tests {
             "git+https://github.com/larpcity/larp.git",
         ] {
             assert_eq!(
-                n(same).as_deref(),
+                normalized(same).as_deref(),
                 Some("github.com/larpcity/larp"),
                 "{same}"
             );
         }
         assert_eq!(
-            n("https://git.gtahub.st/recklessfish/CNF-Larp").as_deref(),
+            normalized("https://git.gtahub.st/recklessfish/CNF-Larp").as_deref(),
             Some("git.gtahub.st/recklessfish/cnf-larp")
         );
         assert_eq!(
-            n("ssh://git@host:2222/o/p.git").as_deref(),
+            normalized("ssh://git@host:2222/o/p.git").as_deref(),
             Some("host/o/p")
         );
-        assert_eq!(n("not a remote"), None);
-        assert_eq!(n("C:\\\\repos\\\\larp"), None);
+        assert_eq!(normalized("not a remote"), None);
+        assert_eq!(normalized("C:\\\\repos\\\\larp"), None);
 
-        let l = list();
-        let name = |r: &str| match_remote(r, &l).map(|c| c.name);
+        let candidates = list();
+        let name = |r: &str| match_remote(r, &candidates).map(|c| c.name);
         assert_eq!(
             name("https://git.gtahub.st/recklessfish/CNF-Larp.git"),
             Some("CNF")
@@ -444,8 +453,8 @@ mod tests {
         assert_eq!(name_key("vodka-dl"), "vodka");
         assert_eq!(name_key("larp_1.0-master"), "larp");
         assert_eq!(name_key("GTA6 Build"), "gta6build");
-        let l = list();
-        let name = |f: &str| match_name(f, &l).map(|c| c.name);
+        let candidates = list();
+        let name = |f: &str| match_name(f, &candidates).map(|c| c.name);
         assert_eq!(name("cool_fox-main"), Some("cgbj"));
         assert_eq!(name("vodka"), Some("vodka"));
         assert_eq!(name("CNF-Larp-release"), Some("CNF"));
@@ -464,10 +473,16 @@ mod tests {
         let Some(dir) = std::env::var_os("VIL_FIND_DIR") else {
             return;
         };
-        for f in scan(Path::new(&dir), &list(), &|_| false) {
+        for found in scan(Path::new(&dir), &list(), &|_| false) {
             println!(
                 "{:?} {} -> {} ({:?}, checkout {}, skip {:?}) program {:?}",
-                f.how, f.folder, f.name, f.repo, f.checkout, f.skip, f.program
+                found.how,
+                found.folder,
+                found.name,
+                found.repo,
+                found.checkout,
+                found.skip,
+                found.program
             );
         }
     }
@@ -505,16 +520,22 @@ mod tests {
         );
         file(&format!("Fork/target/release/{}", exe("larp")), "MZ");
 
-        let l = list();
-        let found = scan(&root, &l, &|repo| repo == "skuza-oss/vodka");
-        let line = |f: &Found| {
-            let folder = Path::new(&f.folder)
+        let candidates = list();
+        let found = scan(&root, &candidates, &|repo| repo == "skuza-oss/vodka");
+        let line = |found: &Found| {
+            let folder = Path::new(&found.folder)
                 .strip_prefix(&root)
                 .unwrap()
                 .display()
                 .to_string()
                 .replace('\\', "/");
-            (folder, f.name.clone(), f.how, f.checkout, f.skip)
+            (
+                folder,
+                found.name.clone(),
+                found.how,
+                found.checkout,
+                found.skip,
+            )
         };
         let lines: Vec<_> = found.iter().map(line).collect();
         assert_eq!(

@@ -29,17 +29,17 @@ impl Tools {
 
     /// What is missing, for people.
     pub fn missing(&self) -> Vec<&'static str> {
-        let mut m = Vec::new();
+        let mut missing = Vec::new();
         if !self.clt {
-            m.push(BUILD_TOOLS);
+            missing.push(BUILD_TOOLS);
         }
         if self.git.is_none() {
-            m.push("Git");
+            missing.push("Git");
         }
         if self.cargo.is_none() {
-            m.push("Rust");
+            missing.push("Rust");
         }
-        m
+        missing
     }
 }
 
@@ -80,6 +80,8 @@ pub fn player_cargo_home() -> Option<PathBuf> {
 /// when missing). A folder made by another account, or by an installer run as
 /// administrator, can refuse it (#246).
 pub fn cargo_home_writable(cargo_home: &Path) -> bool {
+    /// How many folders in `index` and in `cache` are tried.
+    const FOLDERS_TRIED: usize = 4;
     let registry = cargo_home.join("registry");
     let mut folders = vec![registry.clone()];
     for sub in ["index", "cache"] {
@@ -90,7 +92,7 @@ pub fn cargo_home_writable(cargo_home: &Path) -> bool {
                     .filter_map(Result::ok)
                     .map(|entry| entry.path())
                     .filter(|path| path.is_dir())
-                    .take(4),
+                    .take(FOLDERS_TRIED),
             );
         }
         folders.push(dir);
@@ -112,13 +114,14 @@ fn env_path(var: &str) -> Option<PathBuf> {
 }
 
 fn answers(program: &Path) -> bool {
-    let mut c = Command::new(program);
-    c.arg("--version")
+    let mut probe = Command::new(program);
+    probe
+        .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    platform::hide_window(&mut c);
-    c.status().map(|s| s.success()).unwrap_or(false)
+    platform::hide_window(&mut probe);
+    probe.status().map(|s| s.success()).unwrap_or(false)
 }
 
 /// `name` on the PATH, else the first of `places` that exists and answers.
@@ -137,12 +140,12 @@ fn find(name: &str, places: &[Option<PathBuf>]) -> Option<PathBuf> {
 fn git_places() -> Vec<Option<PathBuf>> {
     #[cfg(windows)]
     {
-        let pf = env_path("ProgramFiles");
-        let pf86 = env_path("ProgramFiles(x86)");
+        let program_files = env_path("ProgramFiles");
+        let program_files_x86 = env_path("ProgramFiles(x86)");
         let local = env_path("LOCALAPPDATA");
         vec![
-            pf.map(|p| p.join("Git").join("cmd").join("git.exe")),
-            pf86.map(|p| p.join("Git").join("cmd").join("git.exe")),
+            program_files.map(|p| p.join("Git").join("cmd").join("git.exe")),
+            program_files_x86.map(|p| p.join("Git").join("cmd").join("git.exe")),
             local.map(|p| p.join("Programs").join("Git").join("cmd").join("git.exe")),
         ]
     }
@@ -173,7 +176,7 @@ fn cargo_places(program: &str) -> Vec<Option<PathBuf>> {
 
 /// Looks for the tools now.
 pub fn detect() -> Tools {
-    let t = Tools {
+    let tools = Tools {
         git: find("git", &git_places()),
         cargo: find("cargo", &cargo_places("cargo")),
         clt: platform::build_tools_installed(),
@@ -181,24 +184,24 @@ pub fn detect() -> Tools {
     let mut found = FOUND.lock().unwrap();
     // The C++ tools or the Windows SDK came (or went) since the last look: builds read the
     // developer environment again instead of the one from before (#61, #208).
-    if found.as_ref().is_some_and(|before| before.clt != t.clt) {
+    if found.as_ref().is_some_and(|before| before.clt != tools.clt) {
         platform::forget_msvc_env();
         platform::forget_build_env();
     }
-    *found = Some(t.clone());
-    t
+    *found = Some(tools.clone());
+    tools
 }
 
 /// A command for a tool, by the path it was found at, with the tools'
 /// folders first on its PATH (cargo runs rustc and git from there).
 fn command(path: Option<PathBuf>, name: &str) -> Command {
     let program = path.unwrap_or_else(|| PathBuf::from(name));
-    let mut c = Command::new(&program);
+    let mut tool = Command::new(&program);
     let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(t) = current() {
-        for p in [t.git, t.cargo].into_iter().flatten() {
-            if let Some(d) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
-                dirs.push(d.to_path_buf());
+    if let Some(tools) = current() {
+        for path in [tools.git, tools.cargo].into_iter().flatten() {
+            if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+                dirs.push(dir.to_path_buf());
             }
         }
     }
@@ -210,7 +213,7 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     if let Some(vars) = &msvc {
         for (key, value) in vars {
             if !key.eq_ignore_ascii_case("PATH") {
-                c.env(key, value);
+                tool.env(key, value);
             }
         }
     }
@@ -232,16 +235,16 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
     };
     value = platform::with_tool_dirs(value);
     if let Some(value) = value {
-        c.env("PATH", value);
+        tool.env("PATH", value);
     }
     // macOS: the SDK for C code a crate builds (#450).
     for (key, value) in platform::build_env() {
-        c.env(key, value);
+        tool.env(key, value);
     }
     if let Some(home) = cargo_home_override() {
-        c.env("CARGO_HOME", home);
+        tool.env("CARGO_HOME", home);
     }
-    c
+    tool
 }
 
 /// Git for the launcher's own folders. They are trusted whoever owns them: a workspace on
@@ -249,12 +252,12 @@ fn command(path: Option<PathBuf>, name: &str) -> Command {
 /// Windows account makes git refuse every command with "detected dubious ownership" and exit
 /// code 128 (#323). `-c` reaches the git processes this one starts (submodules) too.
 pub fn git() -> Command {
-    let mut c = command(current().and_then(|t| t.git), "git");
-    c.args(SAFE_DIRECTORY);
+    let mut git = command(current().and_then(|t| t.git), "git");
+    git.args(SAFE_DIRECTORY);
     if SYSTEM_CERTIFICATES.load(std::sync::atomic::Ordering::Relaxed) {
-        c.args(platform::git_system_certificates());
+        git.args(platform::git_system_certificates());
     }
-    c
+    git
 }
 
 /// The arguments every [`git`] command starts with: trust the folder it works in.
@@ -310,11 +313,11 @@ pub fn cargo_for(workspace: &Path) -> Command {
         None
     };
     let pinned = proxy.is_some();
-    let mut c = command(proxy.or_else(|| current().and_then(|t| t.cargo)), "cargo");
+    let mut cargo = command(proxy.or_else(|| current().and_then(|t| t.cargo)), "cargo");
     if pinned {
-        c.env_remove("RUSTUP_TOOLCHAIN");
+        cargo.env_remove("RUSTUP_TOOLCHAIN");
     }
-    c
+    cargo
 }
 
 /// Whether `dir` or a folder above it pins the Rust toolchain, as rustup looks for it.
@@ -702,13 +705,51 @@ fn exit_code(error: &str) -> Option<u32> {
         .or_else(|| digits.parse::<i32>().ok().map(|code| code as u32))
 }
 
+/// winget: no newer version of the package is available.
+const WINGET_NO_NEWER_VERSION: u32 = 0x8A15_002B;
+/// winget: the package is already installed.
+const WINGET_ALREADY_INSTALLED: u32 = 0x8A15_0061;
+/// winget's installer: another version of the program is already installed.
+const WINGET_OTHER_VERSION_INSTALLED: u32 = 0x8A15_010D;
+/// winget's installer: restart the PC to finish the install.
+const WINGET_RESTART_TO_FINISH: u32 = 0x8A15_0109;
+/// winget's installer: the PC restarts to finish the install.
+const WINGET_RESTART_STARTED: u32 = 0x8A15_010B;
+/// Windows Installer: done, a restart is needed (`ERROR_SUCCESS_REBOOT_REQUIRED`).
+const INSTALLER_RESTART_REQUIRED: u32 = 3010;
+/// Windows Installer: done, a restart was started (`ERROR_SUCCESS_REBOOT_INITIATED`).
+const INSTALLER_RESTART_STARTED: u32 = 1641;
+/// winget's installer: the player cancelled the install.
+const WINGET_CANCELLED: u32 = 0x8A15_010C;
+/// Windows Installer: the player cancelled the install (`ERROR_INSTALL_USEREXIT`).
+const INSTALLER_CANCELLED: u32 = 1602;
+/// Windows: the player said no (`ERROR_CANCELLED`).
+const WINDOWS_CANCELLED: u32 = 1223;
+/// winget's installer: another installation is running.
+const WINGET_OTHER_INSTALL_RUNNING: u32 = 0x8A15_0102;
+/// winget's installer: Windows needs a restart before it installs anything.
+const WINGET_RESTART_FIRST: u32 = 0x8A15_010A;
+/// Windows Installer: another installation is running (`ERROR_INSTALL_ALREADY_RUNNING`).
+const INSTALLER_OTHER_INSTALL_RUNNING: u32 = 1618;
+
 /// Reads a failed winget install's error (see [`WingetOutcome`]).
 pub fn winget_outcome(error: &str) -> WingetOutcome {
     match exit_code(error) {
-        Some(0x8A15_002B | 0x8A15_0061 | 0x8A15_010D) => WingetOutcome::AlreadyInstalled,
-        Some(0x8A15_0109 | 0x8A15_010B | 3010 | 1641) => WingetOutcome::RestartToFinish,
-        Some(0x8A15_010C | 1602 | 1223) => WingetOutcome::Cancelled,
-        Some(0x8A15_0102 | 0x8A15_010A | 1618) => WingetOutcome::Blocked,
+        Some(
+            WINGET_NO_NEWER_VERSION | WINGET_ALREADY_INSTALLED | WINGET_OTHER_VERSION_INSTALLED,
+        ) => WingetOutcome::AlreadyInstalled,
+        Some(
+            WINGET_RESTART_TO_FINISH
+            | WINGET_RESTART_STARTED
+            | INSTALLER_RESTART_REQUIRED
+            | INSTALLER_RESTART_STARTED,
+        ) => WingetOutcome::RestartToFinish,
+        Some(WINGET_CANCELLED | INSTALLER_CANCELLED | WINDOWS_CANCELLED) => {
+            WingetOutcome::Cancelled
+        }
+        Some(
+            WINGET_OTHER_INSTALL_RUNNING | WINGET_RESTART_FIRST | INSTALLER_OTHER_INSTALL_RUNNING,
+        ) => WingetOutcome::Blocked,
         _ => WingetOutcome::Failed,
     }
 }
@@ -728,8 +769,8 @@ pub struct Step {
     pub opens_installer: bool,
 }
 
-/// The installs for what `t` lacks, run in this order.
-pub fn install_steps(t: &Tools) -> Vec<Step> {
+/// The installs for what `tools` lacks, run in this order.
+pub fn install_steps(tools: &Tools) -> Vec<Step> {
     #[cfg(windows)]
     {
         let common = [
@@ -751,10 +792,10 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
                 opens_installer: false,
             });
         };
-        if t.git.is_none() {
+        if tools.git.is_none() {
             step("Git", "Git.Git", &["--silent"]);
         }
-        if !t.clt {
+        if !tools.clt {
             step(
                 BUILD_TOOLS,
                 "Microsoft.VisualStudio.2022.BuildTools",
@@ -769,7 +810,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
         }
         // An installed rustup without a working toolchain is repaired with rustup itself
         // (the caller runs it), not installed again.
-        if t.cargo.is_none() && rustup().is_none() {
+        if tools.cargo.is_none() && rustup().is_none() {
             step("Rust", "Rustlang.Rustup", &["--silent"]);
         }
         steps
@@ -777,7 +818,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
     #[cfg(target_os = "macos")]
     {
         let mut steps = Vec::new();
-        if !t.clt {
+        if !tools.clt {
             // Apple's installer window opens; the caller waits for the tools to answer.
             steps.push(Step {
                 what: BUILD_TOOLS,
@@ -786,7 +827,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
                 opens_installer: true,
             });
         }
-        if t.git.is_none() && answers(Path::new("/opt/homebrew/bin/brew")) {
+        if tools.git.is_none() && answers(Path::new("/opt/homebrew/bin/brew")) {
             steps.push(Step {
                 what: "Git",
                 program: "/opt/homebrew/bin/brew",
@@ -794,7 +835,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
                 opens_installer: false,
             });
         }
-        if t.cargo.is_none() && rustup().is_none() {
+        if tools.cargo.is_none() && rustup().is_none() {
             steps.extend(rustup_steps("/usr/bin/curl"));
         }
         steps
@@ -805,7 +846,7 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
         // so the player is told what to run (`LINUX_PACKAGES_HINT`). Never winget. A rustup
         // that is already there (a distribution's package, #189) is used as it is: the
         // caller sets up its stable toolchain.
-        if t.cargo.is_some() || rustup().is_some() {
+        if tools.cargo.is_some() || rustup().is_some() {
             return Vec::new();
         }
         let downloader = ["curl", "wget"]
@@ -817,6 +858,9 @@ pub fn install_steps(t: &Tools) -> Vec<Step> {
         }
     }
 }
+
+/// How often [`wait_until_installed`] looks for the tool again.
+const TOOL_CHECK_GAP: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Waits (up to `seconds`) for a just-started install to answer.
 pub fn wait_until_installed(what: &str, seconds: u64) -> bool {
@@ -834,16 +878,16 @@ pub fn wait_until_installed(what: &str, seconds: u64) -> bool {
         if std::time::Instant::now() >= deadline {
             return false;
         }
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::thread::sleep(TOOL_CHECK_GAP);
     }
 }
 
 /// The version of the found git, for the log.
 pub fn git_version() -> Option<String> {
-    let t = current()?;
-    let mut c = command(t.git, "git");
-    c.arg("--version");
-    let out = c.output().ok()?;
+    let tools = current()?;
+    let mut git = command(tools.git, "git");
+    git.arg("--version");
+    let out = git.output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())

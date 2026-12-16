@@ -119,55 +119,60 @@ fn plain(line: &str) -> std::borrow::Cow<'_, str> {
 /// What `line` says about the job's progress, if anything.
 fn parse(line: &str) -> Option<Update> {
     let line = plain(line);
-    let t = line.trim();
+    let trimmed = line.trim();
     // Most lines (a game's own output while it plays) have no count at all.
-    if !t.bytes().any(|b| b.is_ascii_digit()) && !t.starts_with("Compiling ") {
+    if !trimmed.bytes().any(|b| b.is_ascii_digit()) && !trimmed.starts_with("Compiling ") {
         return None;
     }
-    git(t)
-        .or_else(|| cargo(t))
-        .or_else(|| prepared(t))
-        .or_else(|| shaders(t, &line))
-        .or_else(|| pipelines(t))
+    git(trimmed)
+        .or_else(|| cargo(trimmed))
+        .or_else(|| prepared(trimmed))
+        .or_else(|| shaders(trimmed, &line))
+        .or_else(|| pipelines(trimmed))
 }
 
 /// A ROME VI package's shader preparation (`prepare-shaders.ps1`): "PROGRESS 120/3400".
-fn prepared(t: &str) -> Option<Update> {
-    let m = pattern!(r"^PROGRESS (\d+)/(\d+)$").captures(t)?;
-    let total = num(&m[2]);
+fn prepared(line: &str) -> Option<Update> {
+    let captures = pattern!(r"^PROGRESS (\d+)/(\d+)$").captures(line)?;
+    let total = num(&captures[2]);
     Some(Update::count(
         Phase::Translating,
-        num(&m[1]),
+        num(&captures[1]),
         (total > 0).then_some(total),
     ))
 }
 
 /// "Receiving objects:  42% (420/1000), 1.2 MiB | 2 MiB/s", "Resolving deltas: 30% (3/10)",
 /// "Updating files: 50% (5/10)", and the host's own ("remote: Counting objects: 50% (5/10)").
-fn git(t: &str) -> Option<Update> {
-    let m = pattern!(r"^(remote: )?([A-Za-z][A-Za-z ]+):\s+\d+% \((\d+)/(\d+)\)").captures(t)?;
-    if m.get(1).is_some() {
+fn git(line: &str) -> Option<Update> {
+    let captures =
+        pattern!(r"^(remote: )?([A-Za-z][A-Za-z ]+):\s+\d+% \((\d+)/(\d+)\)").captures(line)?;
+    if captures.get(1).is_some() {
         // The host getting the download ready: the download has begun, with no count of its own yet.
         return Some(Update::new(Phase::Receiving));
     }
-    let phase = match &m[2] {
+    let phase = match &captures[2] {
         "Receiving objects" => Phase::Receiving,
         "Resolving deltas" => Phase::Resolving,
         "Updating files" | "Checking out files" => Phase::CheckingOut,
         _ => return None,
     };
-    Some(Update::count(phase, num(&m[3]), Some(num(&m[4]))))
+    Some(Update::count(
+        phase,
+        num(&captures[3]),
+        Some(num(&captures[4])),
+    ))
 }
 
 /// Cargo's bar ("Building [=====>    ] 120/340: serde, syn") and its "Compiling foo v1" lines.
-fn cargo(t: &str) -> Option<Update> {
-    if let Some(m) = pattern!(r"^Building \[[ =>-]*\]\s+(\d+)/(\d+)").captures(t) {
+fn cargo(line: &str) -> Option<Update> {
+    if let Some(captures) = pattern!(r"^Building \[[ =>-]*\]\s+(\d+)/(\d+)").captures(line) {
         return Some(Update {
             bar: true,
-            ..Update::count(Phase::Compiling, num(&m[1]), Some(num(&m[2])))
+            ..Update::count(Phase::Compiling, num(&captures[1]), Some(num(&captures[2])))
         });
     }
-    if pattern!(r"^Compiling \S+ v\d").is_match(t) {
+    if pattern!(r"^Compiling \S+ v\d").is_match(line) {
         return Some(Update {
             step: true,
             ..Update::new(Phase::Compiling)
@@ -177,90 +182,104 @@ fn cargo(t: &str) -> Option<Update> {
 }
 
 /// The game's shaders translated ahead (`victory shaders`, `translate --cache`, `warm` on DexNom).
-fn shaders(t: &str, untrimmed: &str) -> Option<Update> {
-    let p = Phase::Translating;
+fn shaders(line: &str, untrimmed: &str) -> Option<Update> {
+    let phase = Phase::Translating;
     // VIctory, cool_fox, larp: "N shaders in the cache, S s" now and then, no total.
-    if let Some(m) = pattern!(r"^(\d+) shaders in the cache, \d+ s$").captures(t) {
-        return Some(Update::count(p, num(&m[1]), None));
+    if let Some(captures) = pattern!(r"^(\d+) shaders in the cache, \d+ s$").captures(line) {
+        return Some(Update::count(phase, num(&captures[1]), None));
     }
     // ... and at the end "N shaders in the cache, B do not translate, S s" (other forks' too).
-    if let Some(m) =
-        pattern!(r"^(\d+) shaders in the cache, (\d+) do not translate, \d+ s$").captures(t)
+    if let Some(captures) =
+        pattern!(r"^(\d+) shaders in the cache, (\d+) do not translate, \d+ s$").captures(line)
     {
         return Some(Update {
-            failed: Failed::Set(num(&m[2])),
+            failed: Failed::Set(num(&captures[2])),
             complete: true,
-            ..Update::count(p, num(&m[1]), None)
+            ..Update::count(phase, num(&captures[1]), None)
         });
     }
     // A fork's preload: "S shaders in the cache, file F of T (33 %, 41 % of bytes), 173 s".
-    if let Some(m) = pattern!(r"^\d+ shaders in the cache, file (\d+) of (\d+)\b").captures(t) {
-        return Some(Update::count(p, num(&m[1]), Some(num(&m[2]))));
+    if let Some(captures) =
+        pattern!(r"^\d+ shaders in the cache, file (\d+) of (\d+)\b").captures(line)
+    {
+        return Some(Update::count(
+            phase,
+            num(&captures[1]),
+            Some(num(&captures[2])),
+        ));
     }
     // DexNom: "   12 s  2000 shaders", then its summary.
-    if let Some(m) = pattern!(r"^ *\d+ s  (\d+) shaders$").captures(untrimmed.trim_end()) {
-        return Some(Update::count(p, num(&m[1]), None));
+    if let Some(captures) = pattern!(r"^ *\d+ s  (\d+) shaders$").captures(untrimmed.trim_end()) {
+        return Some(Update::count(phase, num(&captures[1]), None));
     }
-    if let Some(m) = pattern!(r"^warm +(\d+) translated, (\d+) refused;").captures(t) {
+    if let Some(captures) = pattern!(r"^warm +(\d+) translated, (\d+) refused;").captures(line) {
         return Some(Update {
-            failed: Failed::Set(num(&m[2])),
+            failed: Failed::Set(num(&captures[2])),
             complete: true,
-            ..Update::count(p, num(&m[1]), None)
+            ..Update::count(phase, num(&captures[1]), None)
         });
     }
     None
 }
 
 /// Pipelines made ahead (`warm --used`, `warm`, a fork's `preload`, Kelvaroq's `precompile`).
-fn pipelines(t: &str) -> Option<Update> {
-    let (p, store) = (Phase::Pipelines, Phase::Storing);
+fn pipelines(line: &str) -> Option<Update> {
+    let (phase, store) = (Phase::Pipelines, Phase::Storing);
     // "9000 pipelines known, 7000 made before (last run), 4 bad; 1996 to make, 16 processes"
-    if let Some(m) =
-        pattern!(r"^\d+ pipelines known, .*; (\d+) to make, \d+ processes$").captures(t)
+    if let Some(captures) =
+        pattern!(r"^\d+ pipelines known, .*; (\d+) to make, \d+ processes$").captures(line)
     {
-        return Some(Update::count(p, 0, Some(num(&m[1]))));
+        return Some(Update::count(phase, 0, Some(num(&captures[1]))));
     }
     // A fork's preload: "into the pipeline library: 5595 pipelines (...)", "1000 of 5595 in the library, 12 s"
-    if let Some(m) = pattern!(
+    if let Some(captures) = pattern!(
         r"^(?:into the pipeline library: |host pipeline library: making )(\d+) pipelines\b"
     )
-    .captures(t)
+    .captures(line)
     {
-        return Some(Update::count(store, 0, Some(num(&m[1]))));
+        return Some(Update::count(store, 0, Some(num(&captures[1]))));
     }
-    if let Some(m) = pattern!(r"^(\d+) of (\d+) in the library, \d+ s$").captures(t) {
-        return Some(Update::count(store, num(&m[1]), Some(num(&m[2]))));
+    if let Some(captures) = pattern!(r"^(\d+) of (\d+) in the library, \d+ s$").captures(line) {
+        return Some(Update::count(
+            store,
+            num(&captures[1]),
+            Some(num(&captures[2])),
+        ));
     }
     // "500 of 1996, 40 s"
-    if let Some(m) = pattern!(r"^(\d+) of (\d+), \d+ s$").captures(t) {
-        return Some(Update::count(p, num(&m[1]), Some(num(&m[2]))));
+    if let Some(captures) = pattern!(r"^(\d+) of (\d+), \d+ s$").captures(line) {
+        return Some(Update::count(
+            phase,
+            num(&captures[1]),
+            Some(num(&captures[2])),
+        ));
     }
     // "pipeline 17 00ff13a2c4b5d6e7aa: the compiler ended the process"
-    if pattern!(r"^pipeline \d+ \S+: .+$").is_match(t) {
+    if pattern!(r"^pipeline \d+ \S+: .+$").is_match(line) {
         return Some(Update {
             failed: Failed::One,
-            ..Update::new(p)
+            ..Update::new(phase)
         });
     }
     // "2101 made in 133 s (2 have no host pipeline, 1 ended their process); ms each: ..."
-    if let Some(m) =
+    if let Some(captures) =
         pattern!(r"^(\d+) made in \d+ s \((\d+) have no host pipeline, (\d+) ended their process\)")
-            .captures(t)
+            .captures(line)
     {
         return Some(Update {
-            failed: Failed::Set(num(&m[2]) + num(&m[3])),
+            failed: Failed::Set(num(&captures[2]) + num(&captures[3])),
             complete: true,
-            ..Update::count(p, num(&m[1]), None)
+            ..Update::count(phase, num(&captures[1]), None)
         });
     }
     // Kelvaroq: "precompile-check 812", then "precompile 120 812 2" (done, total, failed).
-    if let Some(m) = pattern!(r"^precompile-check (\d+)$").captures(t) {
-        return Some(Update::count(p, 0, Some(num(&m[1]))));
+    if let Some(captures) = pattern!(r"^precompile-check (\d+)$").captures(line) {
+        return Some(Update::count(phase, 0, Some(num(&captures[1]))));
     }
-    if let Some(m) = pattern!(r"^precompile (\d+) (\d+) (\d+)$").captures(t) {
+    if let Some(captures) = pattern!(r"^precompile (\d+) (\d+) (\d+)$").captures(line) {
         return Some(Update {
-            failed: Failed::Set(num(&m[3])),
-            ..Update::count(p, num(&m[1]), Some(num(&m[2])))
+            failed: Failed::Set(num(&captures[3])),
+            ..Update::count(phase, num(&captures[1]), Some(num(&captures[2])))
         });
     }
     None
@@ -317,47 +336,50 @@ impl Tracker {
         false
     }
 
-    fn apply(&mut self, u: Update) {
-        if u.step && self.bar {
+    fn apply(&mut self, update: Update) {
+        if update.step && self.bar {
             // Cargo's bar counts these already.
             return;
         }
-        if u.bar {
+        if update.bar {
             self.bar = true;
         }
-        let same = self.now.as_ref().is_some_and(|p| p.phase == u.phase);
-        let mut p = match self.now.take() {
-            Some(p) if same => p,
+        let same = self
+            .now
+            .as_ref()
+            .is_some_and(|progress| progress.phase == update.phase);
+        let mut progress = match self.now.take() {
+            Some(progress) if same => progress,
             _ => Progress {
-                phase: u.phase,
+                phase: update.phase,
                 done: 0,
                 total: None,
                 failed: 0,
             },
         };
-        if u.step {
+        if update.step {
             self.compiled += 1;
-            p.done = self.compiled;
+            progress.done = self.compiled;
             // A count past the lock's (it is only an upper bound... usually) leaves the bar unsure.
-            p.total = self.crates.filter(|&n| n > self.compiled);
+            progress.total = self.crates.filter(|&n| n > self.compiled);
         }
-        if let Some(done) = u.done {
-            p.done = done;
+        if let Some(done) = update.done {
+            progress.done = done;
         }
-        if u.total.is_some() {
-            p.total = u.total;
+        if update.total.is_some() {
+            progress.total = update.total;
         }
-        match u.failed {
+        match update.failed {
             Failed::Keep => {}
-            Failed::Set(n) => p.failed = n,
-            Failed::One => p.failed += 1,
+            Failed::Set(count) => progress.failed = count,
+            Failed::One => progress.failed += 1,
         }
-        if u.complete {
-            let total = p.total.unwrap_or(p.done).max(p.done);
-            p.done = total;
-            p.total = Some(total);
+        if update.complete {
+            let total = progress.total.unwrap_or(progress.done).max(progress.done);
+            progress.done = total;
+            progress.total = Some(total);
         }
-        self.now = Some(p);
+        self.now = Some(progress);
     }
 }
 
@@ -373,8 +395,11 @@ pub fn crates_in_lock(workspace: &Path) -> Option<u64> {
 pub fn cargo_bar(command: &mut std::process::Command) {
     command
         .env("CARGO_TERM_PROGRESS_WHEN", "always")
-        .env("CARGO_TERM_PROGRESS_WIDTH", "120");
+        .env("CARGO_TERM_PROGRESS_WIDTH", CARGO_BAR_WIDTH);
 }
+
+/// The width, in columns, Cargo draws its progress bar at for [`cargo_bar`].
+const CARGO_BAR_WIDTH: &str = "120";
 
 /// One piece of a program's output: a line, or a line it redraws in place (`redraw`: it ended
 /// at `\r`). `again`: a line ended by `\r\n`, already given as a redraw just before.
@@ -394,9 +419,9 @@ pub struct Segments<R> {
 }
 
 impl<R: Read> Segments<R> {
-    pub fn new(r: R) -> Self {
+    pub fn new(reader: R) -> Self {
         Self {
-            reader: BufReader::new(r),
+            reader: BufReader::new(reader),
             after_cr: None,
         }
     }
@@ -410,7 +435,7 @@ impl<R: Read> Iterator for Segments<R> {
         loop {
             let available = match self.reader.fill_buf() {
                 Ok(bytes) => bytes,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(_) => &[],
             };
             if available.is_empty() {
@@ -429,19 +454,19 @@ impl<R: Read> Iterator for Segments<R> {
             }
             match available.iter().position(|&b| b == b'\n' || b == b'\r') {
                 Some(at) => {
-                    let cr = available[at] == b'\r';
+                    let carriage_return = available[at] == b'\r';
                     buf.extend_from_slice(&available[..at]);
                     self.reader.consume(at + 1);
-                    let s = segment(buf, cr, false);
-                    if cr {
-                        self.after_cr = Some(s.text.clone());
+                    let piece = segment(buf, carriage_return, false);
+                    if carriage_return {
+                        self.after_cr = Some(piece.text.clone());
                     }
-                    return Some(s);
+                    return Some(piece);
                 }
                 None => {
-                    let n = available.len();
+                    let len = available.len();
                     buf.extend_from_slice(available);
-                    self.reader.consume(n);
+                    self.reader.consume(len);
                 }
             }
         }
@@ -461,11 +486,11 @@ mod tests {
     use super::*;
 
     fn seen(lines: &[&str]) -> Option<Progress> {
-        let mut t = Tracker::default();
+        let mut tracker = Tracker::default();
         for line in lines {
-            t.observe(line);
+            tracker.observe(line);
         }
-        t.view()
+        tracker.view()
     }
 
     fn at(phase: Phase, done: u64, total: Option<u64>, failed: u64) -> Option<Progress> {
@@ -534,14 +559,14 @@ mod tests {
             at(Phase::Compiling, 120, Some(300), 0)
         );
         // No bar: "Compiling" lines counted against the lock's crates.
-        let mut t = Tracker::default();
-        t.expect_crates(Some(3));
-        t.observe("   Compiling serde v1.0.200");
-        assert_eq!(t.view(), at(Phase::Compiling, 1, Some(3), 0));
-        t.observe("   Compiling syn v2.0.1");
-        t.observe("   Compiling victory v0.1.0 (C:\\x)");
+        let mut tracker = Tracker::default();
+        tracker.expect_crates(Some(3));
+        tracker.observe("   Compiling serde v1.0.200");
+        assert_eq!(tracker.view(), at(Phase::Compiling, 1, Some(3), 0));
+        tracker.observe("   Compiling syn v2.0.1");
+        tracker.observe("   Compiling victory v0.1.0 (C:\\x)");
         // Past the lock's count: unsure, the count alone.
-        assert_eq!(t.view(), at(Phase::Compiling, 3, None, 0));
+        assert_eq!(tracker.view(), at(Phase::Compiling, 3, None, 0));
         // Without a crate count, the count alone.
         assert_eq!(
             seen(&["   Compiling serde v1.0.200"]),
@@ -671,30 +696,30 @@ mod tests {
             ]),
             at(Phase::Compiling, 1, Some(300), 0)
         );
-        let mut t = Tracker::default();
-        t.observe("500 of 1996, 40 s");
-        t.reset();
-        assert_eq!(t.view(), None);
+        let mut tracker = Tracker::default();
+        tracker.observe("500 of 1996, 40 s");
+        tracker.reset();
+        assert_eq!(tracker.view(), None);
     }
 
     #[test]
     fn observe_tells_the_window_of_changes_not_repeats() {
-        let mut t = Tracker::default();
-        assert!(t.observe("Receiving objects:  1% (1/100)"));
-        assert!(!t.observe("Receiving objects:  1% (1/100)"));
-        assert!(!t.observe("a line of the game"));
+        let mut tracker = Tracker::default();
+        assert!(tracker.observe("Receiving objects:  1% (1/100)"));
+        assert!(!tracker.observe("Receiving objects:  1% (1/100)"));
+        assert!(!tracker.observe("a line of the game"));
         // A new phase is told at once.
-        assert!(t.observe("Resolving deltas:  1% (1/100)"));
+        assert!(tracker.observe("Resolving deltas:  1% (1/100)"));
         // Within the gap a change waits for the next repaint, but is kept.
-        assert!(!t.observe("Resolving deltas:  2% (2/100)"));
-        assert_eq!(t.view().unwrap().done, 2);
+        assert!(!tracker.observe("Resolving deltas:  2% (2/100)"));
+        assert_eq!(tracker.view().unwrap().done, 2);
     }
 
     #[test]
     fn segments_split_redraws_from_lines() {
         let out = b"Cloning into 'x'...\nReceiving objects:  1% (1/100)\rReceiving objects: 100% (100/100), done.\nwin line\r\nlast";
         let got: Vec<Segment> = Segments::new(&out[..]).collect();
-        let s = |text: &str, redraw, again| Segment {
+        let expected = |text: &str, redraw, again| Segment {
             text: text.into(),
             redraw,
             again,
@@ -702,12 +727,12 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                s("Cloning into 'x'...", false, false),
-                s("Receiving objects:  1% (1/100)", true, false),
-                s("Receiving objects: 100% (100/100), done.", false, false),
-                s("win line", true, false),
-                s("win line", false, true),
-                s("last", false, false),
+                expected("Cloning into 'x'...", false, false),
+                expected("Receiving objects:  1% (1/100)", true, false),
+                expected("Receiving objects: 100% (100/100), done.", false, false),
+                expected("win line", true, false),
+                expected("win line", false, true),
+                expected("last", false, false),
             ]
         );
     }

@@ -12,13 +12,13 @@ use std::path::PathBuf;
 
 /// A folder from what the player typed or picked: quotes and spaces off, and
 /// the folder of a file if a file was given (the game's exe, say).
-pub(crate) fn normalize_dir(s: &str) -> PathBuf {
-    let t = s.trim().trim_matches('"').trim();
-    let p = PathBuf::from(t);
-    if p.is_file() {
-        p.parent().map(Path::to_path_buf).unwrap_or(p)
+pub(crate) fn normalize_dir(typed: &str) -> PathBuf {
+    let trimmed = typed.trim().trim_matches('"').trim();
+    let path = PathBuf::from(trimmed);
+    if path.is_file() {
+        path.parent().map(Path::to_path_buf).unwrap_or(path)
     } else {
-        p
+        path
     }
 }
 
@@ -52,8 +52,8 @@ pub(crate) fn walk_for_game(
         return None;
     }
     let entries = std::fs::read_dir(dir).ok()?;
-    for e in entries.flatten() {
-        let name = e.file_name().to_string_lossy().to_lowercase();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
         // Not worth walking into.
         let skip = [
             "windows",
@@ -71,8 +71,8 @@ pub(crate) fn walk_for_game(
         if name.starts_with('$') || name.starts_with('.') || skip.contains(&name.as_str()) {
             continue;
         }
-        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            let path = e.path();
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            let path = entry.path();
             if skip_folders.iter().any(|done| same_folder(done, &path)) {
                 continue;
             }
@@ -88,6 +88,9 @@ pub(crate) fn walk_for_game(
 /// drive's root: deep enough for `D:\Games\Xbox\<title>\Content` and
 /// `<home>\Downloads\<copy>\<title>`.
 pub(crate) const GAME_SEARCH_DEPTH: u32 = 4;
+
+/// How many folders down the search for the game walks under the folder the player chose.
+const CHOSEN_FOLDER_DEPTH: u32 = 3;
 
 /// Where the search for the game looks after the chosen folder, in order: the player's home
 /// folder (a copy unpacked in Downloads, on the Desktop or in Documents), then the root of
@@ -112,7 +115,7 @@ pub(crate) fn game_search_places(
 
 /// Whether two paths name the same folder, ignoring a trailing separator (and case on
 /// Windows). An empty path is no folder.
-pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_folder(first: &Path, second: &Path) -> bool {
     fn text(path: &Path) -> Option<String> {
         let text = path.to_string_lossy();
         if text.is_empty() {
@@ -130,7 +133,7 @@ pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
             trimmed.to_string()
         })
     }
-    matches!((text(a), text(b)), (Some(a), Some(b)) if a == b)
+    matches!((text(first), text(second)), (Some(first), Some(second)) if first == second)
 }
 
 /// What a search for the game found: a folder with every required file, else the first folder
@@ -157,7 +160,7 @@ pub(crate) fn search_for_game(chosen: &Path, places: &[PathBuf]) -> GameSearch {
     let mut found = None;
     let mut walked: Vec<PathBuf> = Vec::new();
     if chosen.is_dir() {
-        found = find_game_where(chosen, 3, &complete);
+        found = find_game_where(chosen, CHOSEN_FOLDER_DEPTH, &complete);
         walked.push(chosen.to_path_buf());
     }
     if found.is_none() {

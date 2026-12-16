@@ -18,20 +18,20 @@ use std::sync::Mutex;
 /// `place_build_outputs`; CNF's replacement shaders, #375). After every build, and before
 /// Play and warm-up, so a build made before this existed plays too. Nothing for a program the
 /// player chose or a maker's release.
-pub(crate) fn place_build_outputs(job: &Arc<Mutex<Job>>, p: &Project) {
-    if !p.is_git()
-        || crate::build::release::read(&target_dir(&p.repo))
-            .is_some_and(|r| r.kind != crate::build::release::Kind::Repo)
+pub(crate) fn place_build_outputs(job: &Arc<Mutex<Job>>, project: &Project) {
+    if !project.is_git()
+        || crate::build::release::read(&target_dir(&project.repo))
+            .is_some_and(|record| record.kind != crate::build::release::Kind::Repo)
     {
         return;
     }
-    let root = repo_dir(&p.repo);
+    let root = repo_dir(&project.repo);
     let Ok(workspace) = cargo_workspace(&root) else {
         return;
     };
     let line = match crate::build::rust_project::place_build_outputs(
         &workspace.join("target"),
-        &target_dir(&p.repo),
+        &target_dir(&project.repo),
     ) {
         Ok(names) if names.is_empty() => return,
         Ok(names) => format!(
@@ -217,10 +217,10 @@ pub(crate) fn detect_launch_env(repo_dir: &Path) -> Vec<(String, String)> {
 /// The program the installed build runs: a Rust project's recorded exe, else victory.exe.
 /// The program a project's build runs, for Developer mode's dependency check: a local or
 /// downloaded program, else the installed build's. None when nothing is installed.
-pub(crate) fn dev_program(p: &Project) -> Option<PathBuf> {
-    standalone_program(p)
+pub(crate) fn dev_program(project: &Project) -> Option<PathBuf> {
+    standalone_program(project)
         .ok()
-        .or_else(|| Some(installed_exe(&p.repo)))
+        .or_else(|| Some(installed_exe(&project.repo)))
         .filter(|exe| exe.is_file())
         .map(|exe| crate::platform::program_for(&exe).0)
 }

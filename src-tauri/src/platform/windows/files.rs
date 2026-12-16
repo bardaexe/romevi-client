@@ -18,10 +18,13 @@ pub(crate) fn create_junction(
     target: &std::path::Path,
     link: &std::path::Path,
 ) -> Result<(), String> {
-    let mut c = Command::new("cmd");
-    c.args(["/D", "/C", "mklink", "/J"]).arg(link).arg(target);
-    hide_window(&mut c);
-    let out = c.output().map_err(|error| error.to_string())?;
+    let mut command = Command::new("cmd");
+    command
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target);
+    hide_window(&mut command);
+    let out = command.output().map_err(|error| error.to_string())?;
     if out.status.success() && link.is_dir() {
         Ok(())
     } else {
@@ -29,18 +32,21 @@ pub(crate) fn create_junction(
     }
 }
 
+/// A path's drive root, in components: its letter (`D:`) and the root folder.
+const DRIVE_ROOT_COMPONENTS: usize = 2;
+
 /// Free bytes on the volume holding `dir`, read with `fsutil`.
 pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     let drive: String = dir
         .components()
-        .take(2)
+        .take(DRIVE_ROOT_COMPONENTS)
         .collect::<PathBuf>()
         .display()
         .to_string();
-    let mut c = Command::new("fsutil");
-    c.args(["volume", "diskfree", &drive]);
-    hide_window(&mut c);
-    let output = c.output().ok()?;
+    let mut command = Command::new("fsutil");
+    command.args(["volume", "diskfree", &drive]);
+    hide_window(&mut command);
+    let output = command.output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     let after = text.lines().next()?.split(':').nth(1)?;
     let digits: String = after
@@ -68,10 +74,19 @@ pub(crate) fn game_search_roots() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether a drive of this `GetDriveTypeW` kind is searched for the game: 2 (removable),
-/// 3 (fixed) or 6 (RAM disk). Not 4 (network), 5 (CD/DVD), 0 or 1 (unknown, no root).
+/// `GetDriveTypeW`'s kinds of drive.
+const DRIVE_REMOVABLE: u32 = 2;
+const DRIVE_FIXED: u32 = 3;
+#[cfg(test)]
+const DRIVE_REMOTE: u32 = 4;
+#[cfg(test)]
+const DRIVE_CDROM: u32 = 5;
+const DRIVE_RAMDISK: u32 = 6;
+
+/// Whether a drive of this `GetDriveTypeW` kind is searched for the game: removable, fixed or
+/// a RAM disk. Not a network drive, a CD/DVD, 0 or 1 (unknown, no root).
 fn searchable_drive(kind: u32) -> bool {
-    matches!(kind, 2 | 3 | 6)
+    matches!(kind, DRIVE_REMOVABLE | DRIVE_FIXED | DRIVE_RAMDISK)
 }
 
 /// The same folder on another drive (an external SSD that came back as F:
@@ -87,21 +102,25 @@ pub(crate) fn moved_folder_candidates(_saved: &Path, tail: &Path) -> Vec<PathBuf
 /// letter counts as connected.
 pub(crate) fn drive_connected(dir: &Path) -> bool {
     match dir.components().next() {
-        Some(Component::Prefix(_)) => dir.components().take(2).collect::<PathBuf>().exists(),
+        Some(Component::Prefix(_)) => dir
+            .components()
+            .take(DRIVE_ROOT_COMPONENTS)
+            .collect::<PathBuf>()
+            .exists(),
         _ => true,
     }
 }
 
 #[cfg(test)]
 mod game_search_tests {
-    use super::searchable_drive;
+    use super::{searchable_drive, DRIVE_CDROM, DRIVE_FIXED, DRIVE_REMOTE, DRIVE_REMOVABLE};
 
     #[test]
     fn only_local_drives_are_searched_for_the_game() {
-        assert!(searchable_drive(3)); // fixed
-        assert!(searchable_drive(2)); // removable (a USB disk)
-        assert!(!searchable_drive(4)); // network
-        assert!(!searchable_drive(5)); // CD/DVD
+        assert!(searchable_drive(DRIVE_FIXED));
+        assert!(searchable_drive(DRIVE_REMOVABLE)); // a USB disk
+        assert!(!searchable_drive(DRIVE_REMOTE)); // network
+        assert!(!searchable_drive(DRIVE_CDROM)); // CD/DVD
         assert!(!searchable_drive(1)); // no root
         assert!(!searchable_drive(0)); // unknown
     }

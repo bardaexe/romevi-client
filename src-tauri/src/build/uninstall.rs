@@ -20,19 +20,19 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-/// Deletes `p`'s download and build (and its shader cache); its saves stay.
+/// Deletes `project`'s download and build (and its shader cache); its saves stay.
 /// Swaps the installed build with the previous one (the one before the last update).
 pub(crate) fn rollback(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     save_protection: bool,
 ) -> Result<(), String> {
     if save_protection {
-        backup_before_port_change(job, ctx, p, "rollback")?;
+        backup_before_port_change(job, ctx, project, "rollback")?;
     }
     stage(job, ctx, msg_str!("Restoring the previous build"));
-    crate::build::previous::swap(&previous_dir(&p.repo), &built_file(&p.repo))
+    crate::build::previous::swap(&previous_dir(&project.repo), &built_file(&project.repo))
 }
 
 /// The folders a project's programs run from, where the controller bridge may have gone.
@@ -40,18 +40,18 @@ pub(crate) fn pad_bridge_roots(repo: &str) -> Vec<PathBuf> {
     vec![repo_dir(repo), target_dir(repo)]
 }
 
-pub(crate) fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
-    if p.local_exe.is_some() {
+pub(crate) fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, project: &Project) -> Result<(), String> {
+    if project.local_exe.is_some() {
         return Err("this build was not installed by ROME VI".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
-    crate::play::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&p.repo));
-    uninstall_release(job, p);
+    crate::play::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&project.repo));
+    uninstall_release(job, project);
     let mut moved = false;
     for dir in [
-        repo_dir(&p.repo),
-        target_dir(&p.repo),
-        project_cache(&p.repo),
+        repo_dir(&project.repo),
+        target_dir(&project.repo),
+        project_cache(&project.repo),
     ] {
         if dir.exists() {
             job.lock()
@@ -146,8 +146,8 @@ pub(crate) fn empty_trash_in_background() {
 /// For a project a release's setup installed: its own uninstaller runs first, so the setup's
 /// shortcuts and its entry in the system's list of programs go too. A failure is logged; the
 /// folder is deleted after it either way.
-pub(crate) fn uninstall_release(job: &Arc<Mutex<Job>>, p: &Project) {
-    let target = target_dir(&p.repo);
+pub(crate) fn uninstall_release(job: &Arc<Mutex<Job>>, project: &Project) {
+    let target = target_dir(&project.repo);
     let Some(record) = crate::build::release::read(&target) else {
         return;
     };
@@ -208,17 +208,21 @@ pub(crate) fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(
     if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
         return Ok(());
     }
+    /// How many times a busy folder is tried again.
+    const REMOVE_TRIES: u64 = 10;
+    /// The pause after each failed try grows by this much.
+    const RETRY_STEP: std::time::Duration = std::time::Duration::from_millis(400);
     let mut last = None;
-    for attempt in 1..=10u64 {
+    for attempt in 1..=REMOVE_TRIES {
         stop_programs_under(dir);
         clear_read_only(dir);
         match std::fs::remove_dir_all(dir) {
             Ok(()) => return Ok(()),
             Err(_) if !dir.exists() => return Ok(()),
             Err(error) => {
-                log(format!("still busy ({attempt}/10): {error}"));
+                log(format!("still busy ({attempt}/{REMOVE_TRIES}): {error}"));
                 last = Some(error);
-                std::thread::sleep(std::time::Duration::from_millis(400 * attempt));
+                std::thread::sleep(RETRY_STEP * attempt as u32);
             }
         }
     }
@@ -226,7 +230,7 @@ pub(crate) fn remove_tree_forcibly(dir: &Path, log: &dyn Fn(String)) -> Result<(
     Err(msg!(
         "could not remove {path}: {error}",
         path = dir.display(),
-        error = last.map(|e| e.to_string()).unwrap_or_default()
+        error = last.map(|error| error.to_string()).unwrap_or_default()
     ))
 }
 

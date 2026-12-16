@@ -134,7 +134,7 @@ pub fn previous_saves(project: &Path) -> Vec<(String, PathBuf)> {
         .map(|entry| entry.path())
         .filter(|path| path != &active && contains_files(&path.join(SAVE_PATH)))
         .collect();
-    profiles.sort_unstable_by(|a, b| b.cmp(a));
+    profiles.sort_unstable_by(|first, second| second.cmp(first));
     let mut saves: Vec<_> = profiles
         .into_iter()
         .enumerate()
@@ -236,10 +236,13 @@ pub fn prepare(project: &Path, choice: &LaunchSave) -> io::Result<PathBuf> {
     Ok(data)
 }
 
+/// The longest checkpoint name, in characters (the message says so).
+const MAX_CHECKPOINT_NAME: usize = 60;
+
 pub fn checkpoint(root: &Path, name: &str, source: &Path) -> io::Result<PathBuf> {
     let name = name.trim();
     if name.is_empty()
-        || name.len() > 60
+        || name.len() > MAX_CHECKPOINT_NAME
         || !name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || " _-".contains(c))
@@ -261,7 +264,9 @@ pub fn checkpoint(root: &Path, name: &str, source: &Path) -> io::Result<PathBuf>
 
 // Hash every file and include directories, rejecting links and reparse points.
 // A backup is only published after the source and copy agree.
-type SaveFingerprint = std::collections::BTreeMap<PathBuf, Option<[u8; 32]>>;
+type SaveFingerprint = std::collections::BTreeMap<PathBuf, Option<Vec<u8>>>;
+/// The size of each piece a file is read in to hash it, in bytes.
+const HASH_BUFFER: usize = 65536;
 
 fn checked_metadata(path: &Path) -> io::Result<fs::Metadata> {
     let metadata = fs::symlink_metadata(path)?;
@@ -296,17 +301,12 @@ fn fingerprint(root: &Path) -> io::Result<SaveFingerprint> {
             } else if metadata.is_file() {
                 let mut file = fs::File::open(&path)?;
                 let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
-                let mut buffer = [0; 65536];
-                loop {
-                    let n = file.read(&mut buffer)?;
-                    if n == 0 {
-                        break;
-                    }
-                    hash.update(&buffer[..n]);
+                let mut buffer = [0; HASH_BUFFER];
+                // Up to the end of the file, where a read gives 0 bytes.
+                while let read @ 1.. = file.read(&mut buffer)? {
+                    hash.update(&buffer[..read]);
                 }
-                let mut digest = [0; 32];
-                digest.copy_from_slice(hash.finish().as_ref());
-                entries.insert(relative, Some(digest));
+                entries.insert(relative, Some(hash.finish().as_ref().to_vec()));
             } else {
                 return Err(io::Error::new(
                     ErrorKind::InvalidData,
@@ -407,8 +407,8 @@ pub struct Backup {
 
 fn parse_backup_id(id: &str) -> Option<(u64, &str)> {
     let (at, rest) = id.split_once('-')?;
-    let reason = rest.split_once('-').map_or(rest, |(reason, n)| {
-        if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) {
+    let reason = rest.split_once('-').map_or(rest, |(reason, number)| {
+        if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
             reason
         } else {
             ""
@@ -439,7 +439,9 @@ pub(crate) fn backup_time(at: Option<u64>) -> io::Result<u64> {
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
         .as_secs();
-    Ok(at.filter(|at| at.abs_diff(now) < 86_400).unwrap_or(now))
+    /// A day, in seconds: a time further from now than this is not today's.
+    const ONE_DAY: u64 = 86_400;
+    Ok(at.filter(|at| at.abs_diff(now) < ONE_DAY).unwrap_or(now))
 }
 
 fn safe_backup_root(root: &Path) -> io::Result<()> {
@@ -494,10 +496,10 @@ pub fn backup_from(
             ));
         }
         let mut id = format!("{at}-{reason}");
-        let mut n = 1;
+        let mut number = 1;
         while root.join(&id).try_exists()? {
-            n += 1;
-            id = format!("{at}-{reason}-{n}");
+            number += 1;
+            id = format!("{at}-{reason}-{number}");
         }
         fs::rename(&pending, root.join(&id))?;
         Ok(Some(id))

@@ -19,9 +19,9 @@ use std::sync::Mutex;
 pub(crate) fn update_found(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     exe: &Path,
-    l: &Launch,
+    launch: &Launch,
 ) -> Result<(), String> {
     let say = |line: String| job.lock().unwrap().state.log.push(line);
     let folder = exe
@@ -33,7 +33,7 @@ pub(crate) fn update_found(
     }
     stage(job, ctx, msg_str!("Updating the build found on this PC"));
     let installed = crate::projects::found_update::version_of(exe);
-    let (found, asset, kind) = release_for(job, p, l)?.ok_or_else(|| {
+    let (found, asset, kind) = release_for(job, project, launch)?.ok_or_else(|| {
         String::from(msg_str!("Its latest release has no download for this PC, so the build found on this PC was not updated."))
     })?;
     if kind != crate::build::release::Kind::Zip {
@@ -45,7 +45,7 @@ pub(crate) fn update_found(
         found.tag,
         asset.name
     ));
-    let downloads = target_dir(&p.repo)
+    let downloads = target_dir(&project.repo)
         .join(crate::build::release::FOLDER)
         .join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
@@ -56,8 +56,8 @@ pub(crate) fn update_found(
         ctx.request_repaint();
     })?;
     // The release's own checksums, when it lists them, as well as GitHub's.
-    let sums = found.assets.iter().find(|a| {
-        let name = a.name.to_ascii_lowercase();
+    let sums = found.assets.iter().find(|asset| {
+        let name = asset.name.to_ascii_lowercase();
         name.starts_with("sha256sums") || name == "checksums.txt"
     });
     if let Some(sums) = sums {

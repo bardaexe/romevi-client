@@ -5,7 +5,18 @@ use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// The most a ZIP may unpack to, in bytes.
 const MAX_EXPANDED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// The most entries a ZIP may hold.
+const MAX_ENTRIES: usize = 50_000;
+/// A path of at most this many parts is at the top or one folder down.
+const NEAR_TOP_PARTS: usize = 2;
+/// The largest script read for the program it starts, in bytes.
+const MAX_SCRIPT_BYTES: u64 = 128 * 1024;
+/// The shortest project name looked for in a program's name.
+const MIN_NAME_LEN: usize = 3;
+/// The shortest word of a project's name looked for in a program's name.
+const MIN_WORD_LEN: usize = 4;
 
 /// Whether `part` is a safe file or folder name on every system.
 pub(crate) fn valid_component(part: &str) -> bool {
@@ -83,7 +94,7 @@ fn extract_contents(
     destination: &Path,
     names: &[&str],
 ) -> io::Result<Extracted> {
-    if zip.len() > 50_000 {
+    if zip.len() > MAX_ENTRIES {
         return Err(io::Error::other(msg_str!(
             "The build ZIP contains too many entries."
         )));
@@ -115,7 +126,7 @@ fn extract_contents(
         if relative
             .file_name()
             .is_some_and(|file| file == "Cargo.toml")
-            && relative.components().count() <= 2
+            && relative.components().count() <= NEAR_TOP_PARTS
         {
             manifest = true;
         }
@@ -173,7 +184,7 @@ fn extract_contents(
         if executable {
             crate::platform::make_executable(&output);
             executables.push(relative);
-        } else if relative.components().count() <= 2
+        } else if relative.components().count() <= NEAR_TOP_PARTS
             && relative.extension().is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat")
             })
@@ -270,20 +281,20 @@ const NAME_ENDS: &[&str] = &[
 fn name_words(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut previous_lower = false;
-    for ch in name.chars() {
-        if !ch.is_ascii_alphanumeric() {
+    for character in name.chars() {
+        if !character.is_ascii_alphanumeric() {
             words.push(String::new());
             previous_lower = false;
             continue;
         }
-        if ch.is_ascii_uppercase() && previous_lower {
+        if character.is_ascii_uppercase() && previous_lower {
             words.push(String::new());
         }
-        previous_lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+        previous_lower = character.is_ascii_lowercase() || character.is_ascii_digit();
         words
             .last_mut()
             .expect("never empty")
-            .push(ch.to_ascii_lowercase());
+            .push(character.to_ascii_lowercase());
     }
     words.retain(|word| !word.is_empty());
     words
@@ -330,7 +341,7 @@ pub(crate) fn main_program(executables: &[PathBuf], names: &[&str]) -> Option<Pa
     let names: Vec<String> = names
         .iter()
         .map(|name| product(name))
-        .filter(|name| name.len() >= 3)
+        .filter(|name| name.len() >= MIN_NAME_LEN)
         .collect();
     let programs: Vec<&PathBuf> = executables.iter().filter(|path| !is_tool(path)).collect();
     if let [only] = programs.as_slice() {
@@ -393,7 +404,7 @@ fn started_by_script(
         let full = destination.join(script);
         if !full
             .metadata()
-            .is_ok_and(|metadata| metadata.len() <= 128 * 1024)
+            .is_ok_and(|metadata| metadata.len() <= MAX_SCRIPT_BYTES)
         {
             continue;
         }
@@ -429,7 +440,7 @@ fn script_programs(text: &str) -> Vec<String> {
         }
         let mut from = 0;
         while let Some(at) = lower[from..].find(".exe") {
-            let end = from + at + 4;
+            let end = from + at + ".exe".len();
             from = end;
             // `.exe.config` or `.exes` is not a program's name.
             if lower[end..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_')
@@ -437,9 +448,9 @@ fn script_programs(text: &str) -> Vec<String> {
                 continue;
             }
             let start = lower[..end]
-                .rfind(|c: char| {
+                .rfind(|character: char| {
                     matches!(
-                        c,
+                        character,
                         '"' | '\'' | ' ' | '\t' | '=' | '(' | '>' | '<' | '|' | '&'
                     )
                 })
@@ -483,7 +494,7 @@ fn sharing_a_word(executables: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
                 .into_iter()
                 .take_while(|word| !ends_name(word))
         })
-        .filter(|word| word.len() >= 4)
+        .filter(|word| word.len() >= MIN_WORD_LEN)
         .collect();
     let matching: Vec<&PathBuf> = executables
         .iter()
@@ -526,7 +537,7 @@ pub fn launch_defaults(directory: &Path) -> Vec<(String, String)> {
     };
     if !script
         .metadata()
-        .is_ok_and(|metadata| metadata.len() <= 128 * 1024)
+        .is_ok_and(|metadata| metadata.len() <= MAX_SCRIPT_BYTES)
     {
         return Vec::new();
     }
@@ -573,7 +584,7 @@ pub fn batch_defaults(directory: &Path) -> Vec<(String, String)> {
         .filter(|entry| {
             entry
                 .metadata()
-                .is_ok_and(|m| m.is_file() && m.len() <= 128 * 1024)
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= MAX_SCRIPT_BYTES)
         })
         .filter_map(|entry| fs::read_to_string(entry.path()).ok())
         .map(|text| parse_batch_defaults(&text))

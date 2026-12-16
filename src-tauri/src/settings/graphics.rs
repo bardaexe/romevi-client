@@ -135,15 +135,30 @@ impl OutputResolution {
     }
 }
 
+/// The size [`screen_16_9`] gives when the screen is not known, in pixels.
+const NO_SCREEN_SIZE: (u32, u32) = (1920, 1080);
+
+/// The width part of the 16:9 aspect ratio.
+const ASPECT_WIDTH: f64 = 16.0;
+
+/// The height part of the 16:9 aspect ratio.
+const ASPECT_HEIGHT: f64 = 9.0;
+
 /// A 16:9 size at the screen's height, no wider than the screen (KLBF Lab's choice for its
 /// presets): 2560x1080 gives 1920x1080, 1920x1200 gives 1920x1080. No screen: 1920x1080.
 pub(crate) fn screen_16_9(screen: Option<(u32, u32)>) -> (u32, u32) {
     let Some((width, height)) = screen.filter(|(w, h)| *w > 0 && *h > 0) else {
-        return (1920, 1080);
+        return NO_SCREEN_SIZE;
     };
-    let mut out = ((height as f64 * 16.0 / 9.0).round() as u32, height);
+    let mut out = (
+        (height as f64 * ASPECT_WIDTH / ASPECT_HEIGHT).round() as u32,
+        height,
+    );
     if out.0 > width {
-        out = (width, (width as f64 * 9.0 / 16.0).round() as u32);
+        out = (
+            width,
+            (width as f64 * ASPECT_HEIGHT / ASPECT_WIDTH).round() as u32,
+        );
     }
     // Even sizes: some upscalers refuse odd ones.
     (out.0 & !1, out.1 & !1)

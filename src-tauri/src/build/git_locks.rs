@@ -118,6 +118,13 @@ pub fn stale_locks(git_dir: &Path, now: SystemTime, grace: Duration) -> Vec<Path
     found
 }
 
+/// The most submodules nested in one another that are looked into.
+const MAX_SUBMODULE_DEPTH: usize = 4;
+/// The most folders a submodule's path has under `.git/modules`.
+const MAX_SUBMODULE_PATH_LEVELS: usize = 8;
+/// The most folders nested under `.git/refs` that are looked into.
+const MAX_REF_LEVELS: usize = 16;
+
 fn collect(git_dir: &Path, found: &mut Vec<PathBuf>, depth: usize) {
     for name in NAMED {
         let path = git_dir.join(name);
@@ -127,7 +134,7 @@ fn collect(git_dir: &Path, found: &mut Vec<PathBuf>, depth: usize) {
     }
     locks_under(&git_dir.join("refs"), found, 0);
     // A submodule's own repository folder: `.git/modules/<path>`, nested for nested ones.
-    if depth < 4 {
+    if depth < MAX_SUBMODULE_DEPTH {
         submodules(&git_dir.join("modules"), found, depth, 0);
     }
 }
@@ -138,12 +145,12 @@ fn submodules(dir: &Path, found: &mut Vec<PathBuf>, depth: usize, level: usize) 
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
         if path.join("HEAD").is_file() {
             collect(&path, found, depth + 1);
-        } else if level < 8 {
+        } else if level < MAX_SUBMODULE_PATH_LEVELS {
             // A submodule at `a/b` has its folder at `modules/a/b`.
             submodules(&path, found, depth, level + 1);
         }
@@ -160,7 +167,7 @@ fn locks_under(dir: &Path, found: &mut Vec<PathBuf>, level: usize) {
             continue;
         };
         if kind.is_dir() {
-            if level < 16 {
+            if level < MAX_REF_LEVELS {
                 locks_under(&path, found, level + 1);
             }
         } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "lock") {
@@ -203,6 +210,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("vil-git-locks-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let git = root.join(".git");
+        // Ten minutes: far older than [`GRACE`].
         let old = Duration::from_secs(600);
         // Left by a stopped `git fetch --depth 1` (#362, #372) and a stopped checkout.
         touch(&git.join("shallow.lock"), old);

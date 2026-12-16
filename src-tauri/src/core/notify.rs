@@ -53,6 +53,15 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::time::Instant;
 
+    /// How long a test waits for an event before it fails.
+    const EVENT_TIMEOUT: Duration = Duration::from_secs(2);
+
+    /// How often a test looks at the event count while it waits.
+    const POLL_STEP: Duration = Duration::from_millis(5);
+
+    /// Long enough for every waiting event to have gone out: three gaps.
+    const SETTLE: Duration = GAP.saturating_mul(3);
+
     fn counter() -> (Ctx, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
         let seen = count.clone();
@@ -64,11 +73,11 @@ mod tests {
 
     fn wait_for(count: &AtomicUsize, at_least: usize) -> bool {
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(2) {
+        while start.elapsed() < EVENT_TIMEOUT {
             if count.load(Ordering::SeqCst) >= at_least {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(POLL_STEP);
         }
         false
     }
@@ -87,7 +96,7 @@ mod tests {
             ctx.request_repaint();
         }
         assert!(wait_for(&count, 1));
-        std::thread::sleep(GAP * 3);
+        std::thread::sleep(SETTLE);
         let sent = count.load(Ordering::SeqCst);
         assert!((1..=2).contains(&sent), "{sent} events");
     }
@@ -95,7 +104,7 @@ mod tests {
     #[test]
     fn nothing_changed_nothing_sent() {
         let (_ctx, count) = counter();
-        std::thread::sleep(GAP * 3);
+        std::thread::sleep(SETTLE);
         assert_eq!(count.load(Ordering::SeqCst), 0);
     }
 
@@ -104,7 +113,7 @@ mod tests {
         let (ctx, count) = counter();
         ctx.request_repaint();
         assert!(wait_for(&count, 1));
-        std::thread::sleep(GAP * 3);
+        std::thread::sleep(SETTLE);
         ctx.request_repaint();
         assert!(wait_for(&count, 2));
     }

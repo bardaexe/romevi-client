@@ -10,6 +10,17 @@ pub(crate) trait IpcStream: std::io::Read + std::io::Write + Send {}
 
 impl<T: std::io::Read + std::io::Write + Send> IpcStream for T {}
 
+/// The random bytes in a game pipe's or socket's name, so another program cannot guess it.
+const NAME_RANDOM_BYTES: usize = 8;
+
+/// Who may use the game's socket: its owner only (read and write).
+#[cfg(unix)]
+const SOCKET_MODE: u32 = 0o600;
+
+/// How long the launcher waits for the game to write on its socket.
+#[cfg(unix)]
+const SOCKET_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The game's private line to the launcher (romevi/online.rs): a named pipe
 /// `\\.\pipe\romevi-<pid>-<random>` on Windows, a socket `/tmp/romevi-<pid>-<random>.sock`
 /// (this user only) elsewhere. The game accepts only these names.
@@ -24,7 +35,7 @@ pub(crate) struct LocalListener {
 impl LocalListener {
     pub(crate) fn bind() -> std::io::Result<Self> {
         use ring::rand::SecureRandom;
-        let mut random = [0u8; 8];
+        let mut random = [0u8; NAME_RANDOM_BYTES];
         ring::rand::SystemRandom::new()
             .fill(&mut random)
             .map_err(|_| std::io::Error::other("no random numbers"))?;
@@ -41,7 +52,7 @@ impl LocalListener {
             use std::os::unix::fs::PermissionsExt;
             let endpoint = format!("/tmp/romevi-{id}-{tag}.sock");
             let socket = std::os::unix::net::UnixListener::bind(&endpoint)?;
-            std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600))?;
+            std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(SOCKET_MODE))?;
             Ok(Self { endpoint, socket })
         }
     }
@@ -59,7 +70,7 @@ impl LocalListener {
         #[cfg(unix)]
         {
             let (stream, _) = self.socket.accept()?;
-            stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
+            stream.set_read_timeout(Some(SOCKET_READ_TIMEOUT))?;
             Ok(Box::new(stream))
         }
     }

@@ -23,8 +23,8 @@ use std::sync::Mutex;
 /// is not on GitHub, has no release, or its release has nothing for this PC (the log says why).
 pub(crate) fn release_for(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
 ) -> Result<
     Option<(
         crate::build::release::Release,
@@ -33,11 +33,11 @@ pub(crate) fn release_for(
     )>,
     String,
 > {
-    let Some(repo) = crate::build::release::github_repo(&p.repo) else {
+    let Some(repo) = crate::build::release::github_repo(&project.repo) else {
         return Ok(None);
     };
     let say = |line: String| job.lock().unwrap().state.log.push(line);
-    let latest = crate::projects::versions::release_wanted(&p.repo, &repo);
+    let latest = crate::projects::versions::release_wanted(&project.repo, &repo);
     if latest
         .as_ref()
         .is_err_and(|error| error == crate::build::release::TAKEN_DOWN)
@@ -50,7 +50,7 @@ pub(crate) fn release_for(
         say(format!("{repo} has no GitHub release."));
         return Ok(None);
     };
-    let pc = crate::build::release::Pc::this(l.hardware.os_build);
+    let pc = crate::build::release::Pc::this(launch.hardware.os_build);
     // A release with nothing for this PC can have a twin of the same version that does
     // (#422: larp's Linux/Proton ZIP is in the pre-release `v1.2.4-linux`).
     let found = match crate::build::release::choose(&found.assets, &pc) {
@@ -91,9 +91,9 @@ pub(crate) fn release_for(
     Ok(Some((found, asset, kind)))
 }
 
-/// The last part of `p`'s repo link: `OpenScarlett` for `californiaAlmonds/OpenScarlett`.
-pub(crate) fn repo_name(p: &Project) -> String {
-    repo_link_parts(&p.repo)
+/// The last part of `project`'s repo link: `OpenScarlett` for `californiaAlmonds/OpenScarlett`.
+pub(crate) fn repo_name(project: &Project) -> String {
+    repo_link_parts(&project.repo)
         .0
         .trim_end_matches('/')
         .trim_end_matches(".git")
@@ -103,13 +103,13 @@ pub(crate) fn repo_name(p: &Project) -> String {
         .to_owned()
 }
 
-/// Installs `p` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
+/// Installs `project` from a release download (release.rs): unpacks a ZIP, keeps a lone program, or
 /// runs a setup quietly into the project's install folder; then records the program for Play
 /// and the release for Update and Uninstall.
 pub(crate) fn install_from_release(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
     (found, asset, kind): (
         crate::build::release::Release,
@@ -120,9 +120,9 @@ pub(crate) fn install_from_release(
     stage(job, ctx, msg_str!("Installing from the project's release"));
     job.lock().unwrap().state.log.push(format!(
         "Installing {} from its GitHub release {}: {}.",
-        p.name, found.tag, asset.name
+        project.name, found.tag, asset.name
     ));
-    let target = target_dir(&p.repo);
+    let target = target_dir(&project.repo);
     let root = target.join(crate::build::release::FOLDER);
     let downloads = root.join("download");
     std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
@@ -135,7 +135,7 @@ pub(crate) fn install_from_release(
     install_file(
         job,
         ctx,
-        p,
+        project,
         updating,
         &file,
         (&asset.name, &asset.url),
@@ -155,7 +155,7 @@ pub(crate) fn install_from_release(
 pub(crate) fn install_file(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
     file: &Path,
     (asset_name, asset_url): (&str, &str),
@@ -163,7 +163,7 @@ pub(crate) fn install_file(
     tag: &str,
     source: Option<crate::net::download::Source>,
 ) -> Result<bool, String> {
-    let target = target_dir(&p.repo);
+    let target = target_dir(&project.repo);
     let app = target.join(crate::build::release::FOLDER).join("app");
     // What runs from the folder now is closed, so its files can be replaced.
     if app.exists() {
@@ -174,10 +174,10 @@ pub(crate) fn install_file(
             if app.exists() {
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().state.log.push(line))?;
             }
-            let repo_name = repo_name(p);
-            let mut names = vec![repo_name.as_str(), p.name.as_str(), asset_name];
+            let repo_name = repo_name(project);
+            let mut names = vec![repo_name.as_str(), project.name.as_str(), asset_name];
             // A channel's package: its program is the game client's.
-            if p.is_channel() {
+            if project.is_channel() {
                 names.insert(0, crate::online::client::PROGRAM);
             }
             match crate::build::zip::extract(file, &app, &names)? {
@@ -256,7 +256,7 @@ pub(crate) fn install_file(
         .log
         .push(format!("Installed {}", target.join(&program).display()));
     record_rust_install(
-        &p.repo,
+        &project.repo,
         &RustInstall {
             victory: crate::build::zip::is_victory(&program),
             executable: Some(program),
@@ -271,7 +271,7 @@ pub(crate) fn install_file(
             source,
         },
     )?;
-    let record = std::fs::write(built_file(&p.repo), tag).and_then(|_| {
+    let record = std::fs::write(built_file(&project.repo), tag).and_then(|_| {
         crate::projects::build_activity::BuildActivity::record_build(&target, updating)
     });
     if let Err(error) = record {

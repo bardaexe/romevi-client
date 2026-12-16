@@ -27,10 +27,10 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// The latest release's lookup.
+/// The latest release's lookup: the whole request within 20 s, no redirects.
 pub(crate) const LOOKUP_HTTP: crate::net::http::Http =
     crate::net::http::Http::total(20).redirects(0);
-/// A release's asset.
+/// A release's asset: connecting within 30 s, then each read within 120 s.
 pub(crate) const ASSET_HTTP: crate::net::http::Http = crate::net::http::Http::split(30, 120);
 
 /// The record of a release install, in the project's install folder.
@@ -40,6 +40,17 @@ pub(crate) const RECORD: &str = "release.json";
 pub(crate) const FOLDER: &str = "from-release";
 /// The largest download taken.
 const MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// The largest GitHub answer or page read, in bytes.
+const MAX_PAGE_BYTES: u64 = 4 * 1024 * 1024;
+/// The first Windows 11 build: lower ones are Windows 10.
+const WINDOWS_11_FIRST_BUILD: u32 = 22000;
+/// HTTP statuses: 404 Not Found and 451 Unavailable For Legal Reasons (a DMCA takedown).
+const HTTP_NOT_FOUND: u16 = 404;
+const HTTP_LEGAL_REASONS: u16 = 451;
+/// HTTP's redirect statuses.
+const HTTP_REDIRECTS: std::ops::Range<u16> = 300..400;
+/// A SHA-256 written as hex, in characters.
+const SHA256_HEX_LEN: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Asset {
@@ -130,7 +141,8 @@ impl Pc {
         Pc {
             os,
             arm: cfg!(target_arch = "aarch64"),
-            windows10: os == Os::Windows && os_build.is_some_and(|build| build < 22000),
+            windows10: os == Os::Windows
+                && os_build.is_some_and(|build| build < WINDOWS_11_FIRST_BUILD),
         }
     }
 }
@@ -147,11 +159,12 @@ pub(crate) fn github_repo(repo: &str) -> Option<String> {
         Some(_) => return None,
     };
     let (owner, name) = path.split_once('/')?;
-    let part = |s: &str| {
-        !s.is_empty()
-            && s != "."
-            && s != ".."
-            && s.bytes()
+    let part = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
     };
     (part(owner) && part(name)).then(|| format!("{owner}/{name}"))
@@ -202,8 +215,10 @@ pub(crate) fn parse_companion(body: &[u8], tag: &str, pc: &Pc) -> Result<Option<
 /// [`parse_companion`] for `repo`'s releases on GitHub; None when it has none or GitHub could
 /// not be asked.
 pub(crate) fn companion(repo: &str, tag: &str, pc: &Pc) -> Option<Release> {
-    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
-    let body = crate::net::github::get(&url, 4 * 1024 * 1024).ok()?;
+    /// The releases looked through for a companion.
+    const COMPANION_RELEASES: usize = 20;
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page={COMPANION_RELEASES}");
+    let body = crate::net::github::get(&url, MAX_PAGE_BYTES).ok()?;
     parse_companion(&body, tag, pc).ok().flatten()
 }
 
@@ -255,14 +270,17 @@ pub(crate) const TAKEN_DOWN_INSTALL: &str = msg_str!(
 /// when it has no release. [`TAKEN_DOWN`] when GitHub blocked the repository.
 pub(crate) fn latest(repo: &str) -> Result<Option<Release>, String> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    match crate::net::github::get(&url, 4 * 1024 * 1024) {
+    /// The releases looked through for the newest pre-release.
+    const NEWEST_RELEASES: usize = 10;
+    match crate::net::github::get(&url, MAX_PAGE_BYTES) {
         Ok(body) => parse(&body).map(Some),
         // No full release: GitHub's list has the pre-releases too, newest first.
-        Err(Error::Status(404)) => {
-            let url = format!("https://api.github.com/repos/{repo}/releases?per_page=10");
-            match crate::net::github::get(&url, 4 * 1024 * 1024) {
+        Err(Error::Status(HTTP_NOT_FOUND)) => {
+            let url =
+                format!("https://api.github.com/repos/{repo}/releases?per_page={NEWEST_RELEASES}");
+            match crate::net::github::get(&url, MAX_PAGE_BYTES) {
                 Ok(body) => parse_newest(&body),
-                Err(Error::Status(404)) => Ok(None),
+                Err(Error::Status(HTTP_NOT_FOUND)) => Ok(None),
                 Err(Error::Limited(until)) => from_web_while_limited(repo, until),
                 Err(error) => Err(api_error(error)),
             }
@@ -287,16 +305,21 @@ fn from_web_while_limited(repo: &str, until: u64) -> Result<Option<Release>, Str
 /// What a failed request to GitHub's API is told as.
 fn api_error(error: Error) -> String {
     match error {
-        Error::Status(451) => TAKEN_DOWN.into(),
+        Error::Status(HTTP_LEGAL_REASONS) => TAKEN_DOWN.into(),
         Error::Limited(until) => format!(
             "GitHub limits requests from this network for {} more minutes; try again then",
-            until.saturating_sub(crate::net::github::now()).div_ceil(60)
+            until
+                .saturating_sub(crate::net::github::now())
+                .div_ceil(SECS_PER_MINUTE)
         ),
         Error::Status(status) => format!("GitHub answered {status}"),
         Error::TooLarge => "GitHub's answer was too long".into(),
         Error::Other(error) => error,
     }
 }
+
+/// Seconds in a minute.
+const SECS_PER_MINUTE: u64 = 60;
 
 /// How long a release read from github.com's pages is used again before they are read again.
 const WEB_KEPT: Duration = Duration::from_secs(10 * 60);
@@ -316,7 +339,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
     }
     let agent = LOOKUP_HTTP.agent();
     let failed = |error: ureq::Error| match error {
-        ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
+        ureq::Error::Status(HTTP_LEGAL_REASONS, _) => TAKEN_DOWN.to_owned(),
         ureq::Error::Status(code, _) => format!("GitHub answered {code}"),
         other => other.to_string(),
     };
@@ -325,7 +348,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
         let mut html = Vec::new();
         response
             .into_reader()
-            .take(4 * 1024 * 1024)
+            .take(MAX_PAGE_BYTES)
             .read_to_end(&mut html)
             .map_err(|error| error.to_string())?;
         Ok(String::from_utf8_lossy(&html).into_owned())
@@ -334,7 +357,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
         .get(&format!("https://github.com/{repo}/releases/latest"))
         .call()
     {
-        Ok(response) if (300..400).contains(&response.status()) => {
+        Ok(response) if HTTP_REDIRECTS.contains(&response.status()) => {
             match response.header("location").and_then(tag_of_location) {
                 Some(raw) => Some(raw.to_owned()),
                 // No full release: the list page, newest first, has the pre-releases (#350).
@@ -343,7 +366,7 @@ fn latest_from_web(repo: &str) -> Result<Option<Release>, String> {
             }
         }
         Ok(response) => return Err(format!("GitHub answered {}", response.status())),
-        Err(ureq::Error::Status(404, _)) => None,
+        Err(ureq::Error::Status(HTTP_NOT_FOUND, _)) => None,
         Err(error) => return Err(failed(error)),
     };
     let release = match raw {
@@ -397,11 +420,13 @@ fn assets_of_page(html: &str) -> Vec<Asset> {
             continue;
         };
         let name = percent_decode(href.rsplit('/').next().unwrap_or_default());
-        if !crate::build::zip::valid_component(&name) || assets.iter().any(|a| a.name == name) {
+        if !crate::build::zip::valid_component(&name)
+            || assets.iter().any(|asset| asset.name == name)
+        {
             continue;
         }
         let digest = row.split("sha256:").skip(1).find_map(|rest| {
-            let hex = rest.get(..64)?;
+            let hex = rest.get(..SHA256_HEX_LEN)?;
             hex.bytes()
                 .all(|b| b.is_ascii_hexdigit())
                 .then(|| format!("sha256:{hex}"))
@@ -416,6 +441,9 @@ fn assets_of_page(html: &str) -> Vec<Asset> {
     assets
 }
 
+/// A `%XX` escape's length, in bytes.
+const PERCENT_ESCAPE_LEN: usize = 3;
+
 /// `text` with its `%XX` escapes decoded.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -423,13 +451,13 @@ fn percent_decode(text: &str) -> String {
     let mut at = 0;
     while at < bytes.len() {
         let byte = text
-            .get(at + 1..at + 3)
+            .get(at + 1..at + PERCENT_ESCAPE_LEN)
             .filter(|_| bytes[at] == b'%')
             .and_then(|hex| u8::from_str_radix(hex, 16).ok());
         match byte {
             Some(byte) => {
                 out.push(byte);
-                at += 3;
+                at += PERCENT_ESCAPE_LEN;
             }
             None => {
                 out.push(bytes[at]);
@@ -710,7 +738,7 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
         .get(&asset.url)
         .call()
         .map_err(|error| match error {
-            ureq::Error::Status(451, _) => TAKEN_DOWN.to_owned(),
+            ureq::Error::Status(HTTP_LEGAL_REASONS, _) => TAKEN_DOWN.to_owned(),
             ureq::Error::Status(code, _) => format!("GitHub answered {code} for {}", asset.name),
             other => format!("Could not download {}: {other}", asset.name),
         })?;
@@ -719,7 +747,7 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
     if let Some(expected) = asset
         .digest
         .as_deref()
-        .and_then(|d| d.strip_prefix("sha256:"))
+        .and_then(|digest| digest.strip_prefix("sha256:"))
     {
         if !expected.eq_ignore_ascii_case(&hex) {
             let _ = std::fs::remove_file(to);
@@ -728,6 +756,13 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
     }
     Ok(())
 }
+
+/// The size of each piece a download is read in, in bytes.
+const READ_BUFFER: usize = 1 << 20;
+/// How often a download's progress is told.
+const PROGRESS_EVERY: Duration = Duration::from_secs(2);
+/// Shifting bytes right by this gives megabytes (MiB).
+const BYTES_TO_MB_SHIFT: u32 = 20;
 
 /// Saves a download's body to `to` (through `<to>.part`), checking its size when known and
 /// taking no more than `max` bytes; returns its SHA-256. `say` hears the progress about every
@@ -745,7 +780,7 @@ pub(crate) fn save(
         let mut file = std::fs::File::create(&partial).map_err(|error| error.to_string())?;
         let mut reader = response.into_reader().take(size.unwrap_or(max) + 1);
         let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-        let mut buffer = vec![0u8; 1 << 20];
+        let mut buffer = vec![0u8; READ_BUFFER];
         let (mut got, mut told) = (0u64, Instant::now());
         loop {
             let read = match reader.read(&mut buffer) {
@@ -761,11 +796,15 @@ pub(crate) fn save(
             digest.update(&buffer[..read]);
             file.write_all(&buffer[..read])
                 .map_err(|error| error.to_string())?;
-            if told.elapsed() > Duration::from_secs(2) {
+            if told.elapsed() > PROGRESS_EVERY {
                 told = Instant::now();
                 say(match size {
-                    Some(size) => format!("Downloading {name}: {} of {} MB", got >> 20, size >> 20),
-                    None => format!("Downloading {name}: {} MB", got >> 20),
+                    Some(size) => format!(
+                        "Downloading {name}: {} of {} MB",
+                        got >> BYTES_TO_MB_SHIFT,
+                        size >> BYTES_TO_MB_SHIFT
+                    ),
+                    None => format!("Downloading {name}: {} MB", got >> BYTES_TO_MB_SHIFT),
                 });
             }
         }
@@ -815,7 +854,7 @@ pub(crate) fn setup_maker_of(path: &Path) -> Option<Maker> {
     let mut start = Vec::new();
     std::fs::File::open(path)
         .ok()?
-        .take(4 * 1024 * 1024)
+        .take(MAX_PAGE_BYTES)
         .read_to_end(&mut start)
         .ok()?;
     setup_maker(&start)
@@ -849,8 +888,8 @@ pub(crate) fn uninstaller(folder: &Path) -> Option<(PathBuf, String)> {
 /// uninstaller; among several, the one named like the download (`FurrVI.exe` for
 /// `FurrVI_1.0.14_x64-setup.exe`), else the largest.
 pub(crate) fn installed_program(folder: &Path, asset: &str) -> Option<PathBuf> {
-    let squash = |s: &str| -> String {
-        s.chars()
+    let squash = |text: &str| -> String {
+        text.chars()
             .filter(char::is_ascii_alphanumeric)
             .collect::<String>()
             .to_ascii_lowercase()
@@ -933,8 +972,12 @@ const NOT_THE_PROGRAM: &[&str] = &[
 /// for RAZDA4A-XEN) wins over one that only has the name in it (`RAZDA4A XEN Launcher.exe`);
 /// then the top folder wins. Several with no such name are no guess: None.
 pub(crate) fn prebuilt_program(repo: &Path, names: &[&str], os: Os) -> Option<PathBuf> {
-    let squash = |s: &str| -> String {
-        s.chars()
+    // How well a program is named: exactly like the project, with its name in it, or neither.
+    const NAMED_EXACTLY: u8 = 0;
+    const NAMED_PARTLY: u8 = 1;
+    const NOT_NAMED: u8 = 2;
+    let squash = |text: &str| -> String {
+        text.chars()
             .filter(char::is_ascii_alphanumeric)
             .collect::<String>()
             .to_ascii_lowercase()
@@ -976,15 +1019,15 @@ pub(crate) fn prebuilt_program(repo: &Path, names: &[&str], os: Os) -> Option<Pa
             if is_program(&path, is_dir) {
                 let stem = squash(&path.file_stem().unwrap_or_default().to_string_lossy());
                 let named = if names.contains(&stem) {
-                    0
+                    NAMED_EXACTLY
                 } else if !stem.is_empty()
                     && names
                         .iter()
                         .any(|n| stem.contains(n.as_str()) || n.contains(&stem))
                 {
-                    1
+                    NAMED_PARTLY
                 } else {
-                    2
+                    NOT_NAMED
                 };
                 if let Ok(relative) = path.strip_prefix(repo) {
                     found.push((named, depth, relative.to_owned()));
@@ -1005,7 +1048,7 @@ pub(crate) fn prebuilt_program(repo: &Path, names: &[&str], os: Os) -> Option<Pa
         [] => None,
         [(_, _, only)] => Some(only.clone()),
         [(named, depth, first), (next_named, next_depth, _), ..] => {
-            let clear = *named < 2 && (named, depth) != (next_named, next_depth);
+            let clear = *named < NOT_NAMED && (named, depth) != (next_named, next_depth);
             clear.then(|| first.clone())
         }
     }

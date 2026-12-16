@@ -60,10 +60,10 @@ use std::sync::Mutex;
 pub(crate) fn backup_before_port_change(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     operation: &str,
 ) -> Result<(), String> {
-    if p.runs_standalone() {
+    if project.runs_standalone() {
         job.lock()
             .unwrap()
             .state
@@ -71,7 +71,7 @@ pub(crate) fn backup_before_port_change(
             .push("Standalone program: save location unknown; back up its saves manually.".into());
         return Ok(());
     }
-    let data = project_data(&p.repo);
+    let data = project_data(&project.repo);
     if shared_saves().is_some() && !data.is_dir() {
         return Err(msg!(
             "Save backup failed: the shared saves folder is unavailable."
@@ -97,39 +97,39 @@ pub(crate) fn backup_before_port_change(
     Ok(())
 }
 
-/// Downloads `p` (or its newest version) and builds it, once; it stays
+/// Downloads `project` (or its newest version) and builds it, once; it stays
 /// installed until the player updates it.
 pub(crate) fn install(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
-    l: &mut Launch,
+    launch: &mut Launch,
 ) -> Result<(), String> {
-    if let Some(channel) = crate::online::channels::of(&p.repo) {
-        return install_channel(job, ctx, p, updating, channel);
+    if let Some(channel) = crate::online::channels::of(&project.repo) {
+        return install_channel(job, ctx, project, updating, channel);
     }
-    if crate::online::channels::is_custom(&p.repo) {
+    if crate::online::channels::is_custom(&project.repo) {
         return Err(msg_str!(
             "Your custom build plays from its own folder: there is nothing to install. If the folder no longer holds a package, choose it again."
         )
         .into());
     }
     // A version picked in the Changes tab is for this install only (versions.rs).
-    let _picked = crate::projects::versions::hold(&p.repo);
+    let _picked = crate::projects::versions::hold(&project.repo);
     // A build found on this PC is updated where it is, from its release.
-    if let Some(exe) = l.found_exe.clone() {
-        return update_found(job, ctx, p, &exe, l);
+    if let Some(exe) = launch.found_exe.clone() {
+        return update_found(job, ctx, project, &exe, launch);
     }
-    if updating && l.save_protection {
-        backup_before_port_change(job, ctx, p, "update")?;
+    if updating && launch.save_protection {
+        backup_before_port_change(job, ctx, project, "update")?;
     }
-    let ws = workspace();
-    make_repos_folder(&ws)?;
+    let workspace_folder = workspace();
+    make_repos_folder(&workspace_folder)?;
     // A download link: its file is downloaded and installed; a ZIP of source goes on to the
     // build below, with the link's version as what was built.
-    let downloaded = if is_download(p) {
-        match install_from_download(job, ctx, p, updating, l)? {
+    let downloaded = if is_download(project) {
+        match install_from_download(job, ctx, project, updating, launch)? {
             None => return Ok(()),
             Some(tag) => Some(tag),
         }
@@ -138,36 +138,36 @@ pub(crate) fn install(
     };
     // A project installed from its release is updated from its release: its source, which the
     // launcher cannot build, is not downloaded again.
-    if let Some(record) = crate::build::release::read(&target_dir(&p.repo))
+    if let Some(record) = crate::build::release::read(&target_dir(&project.repo))
         .filter(|r| r.kind != crate::build::release::Kind::Repo && downloaded.is_none())
     {
-        let found = release_for(job, p, l)?.ok_or_else(|| {
+        let found = release_for(job, project, launch)?.ok_or_else(|| {
             format!(
                 "This project was installed from its release {}, and its latest release has no download for this PC now.",
                 record.tag
             )
         })?;
-        return install_from_release(job, ctx, p, updating, found);
+        return install_from_release(job, ctx, project, updating, found);
     }
     // Where the build being replaced runs from, read before the download changes anything.
-    let replaced = updating.then(|| installed_exe(&p.repo));
-    let dir = repo_dir(&p.repo);
+    let replaced = updating.then(|| installed_exe(&project.repo));
+    let dir = repo_dir(&project.repo);
     if downloaded.is_some() {
         // The download's source was put in its folder above.
-    } else if p.is_source_archive() {
+    } else if project.is_source_archive() {
         // The source tree is already in its folder (imported from a ZIP): nothing to download.
         if !dir.is_dir() {
             return Err("the imported source folder is missing; import the ZIP again".into());
         }
     } else if dir.join(".git").is_dir() {
-        update_checkout(job, ctx, p, &dir, &ws)?;
+        update_checkout(job, ctx, project, &dir, &workspace_folder)?;
     } else {
-        clone(job, ctx, p, &dir)?;
+        clone(job, ctx, project, &dir)?;
     }
     // A repo with one folder per card maker: keep only the folder for this PC's card. The
     // checkout remembers it, so updates and the build find that one workspace.
-    if p.subdir().is_none() && dir.join(".git").is_dir() {
-        if let Some(folder) = pick_flavour(&dir, l.gpu_vendor)? {
+    if project.subdir().is_none() && dir.join(".git").is_dir() {
+        if let Some(folder) = pick_flavour(&dir, launch.gpu_vendor)? {
             job.lock().unwrap().state.log.push(format!(
                 "This repo has a version for each graphics card maker; building {folder} for this PC's card."
             ));
@@ -176,70 +176,76 @@ pub(crate) fn install(
     }
     // Source the launcher cannot build (no Rust, or a Tauri app missing what `tauri build`
     // makes): its release is installed instead when it has a download for this PC.
-    let unbuildable = if p.is_source_archive() || downloaded.is_some() {
+    let unbuildable = if project.is_source_archive() || downloaded.is_some() {
         None
     } else {
         crate::build::release::unbuildable(&dir)
     };
     if let Some(why) = &unbuildable {
-        if install_unbuildable(job, ctx, p, updating, l, &dir, why)? {
+        if install_unbuildable(job, ctx, project, updating, launch, &dir, why)? {
             return Ok(());
         }
     }
-    if build_or_fall_back(job, ctx, p, l, &dir, &replaced, unbuildable.is_some())? {
+    let cannot_build = unbuildable.is_some();
+    if build_or_fall_back(job, ctx, project, launch, &dir, &replaced, cannot_build)? {
         return Ok(());
     }
-    place_build_outputs(job, p);
-    after_build(job, ctx, p, updating, l);
-    record_built(job, p, updating, &dir, downloaded.as_deref());
+    place_build_outputs(job, project);
+    after_build(job, ctx, project, updating, launch);
+    record_built(job, project, updating, &dir, downloaded.as_deref());
     Ok(())
 }
 
 /// Makes the install folder's `repos` folder; a drive that is gone is said as such.
-fn make_repos_folder(ws: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(ws.join("repos")).map_err(|e| {
+fn make_repos_folder(workspace_folder: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(workspace_folder.join("repos")).map_err(|error| {
         // The install folder's drive is gone (an external one unplugged or dropping out).
-        if !drive_connected(ws) || drive_dropped(&[e.to_string()]) {
+        if !drive_connected(workspace_folder) || drive_dropped(&[error.to_string()]) {
             msg_str!("The drive with the install folder is not connected or not responding. Plug it back in (an external drive works best plugged straight into the PC), or choose an install folder on another drive in Settings › Storage. Then press Install again.").to_owned()
         } else {
-            format!("cannot make {}: {e}", ws.display())
+            format!("cannot make {}: {error}", workspace_folder.display())
         }
     })
 }
 
-/// Updates `p`'s Git checkout in `dir`: fetches the version to install (from the mirror when
+/// Updates `project`'s Git checkout in `dir`: fetches the version to install (from the mirror when
 /// there is one), saves uncommitted edits as a patch, then resets to it.
 fn update_checkout(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     dir: &Path,
-    ws: &Path,
+    workspace_folder: &Path,
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Downloading the new version"));
     clear_stale_git_locks(job, dir);
-    let refspec = crate::projects::versions::refspec(&p.repo)
-        .unwrap_or_else(|| p.branch.clone().unwrap_or_else(|| "HEAD".into()));
+    let refspec = crate::projects::versions::refspec(&project.repo)
+        .unwrap_or_else(|| project.branch.clone().unwrap_or_else(|| "HEAD".into()));
     // A mirrored project is fetched from its mirror: `origin` is still the GitHub repo
     // it was cloned from. The remote is left as it is, for when GitHub has it again.
-    let from = p.listing.mirror.clone().unwrap_or_else(|| "origin".into());
+    let from = project
+        .listing
+        .mirror
+        .clone()
+        .unwrap_or_else(|| "origin".into());
     run_download(
         job,
         ctx,
         || {
-            let mut c = crate::build::tools::git();
-            c.args(["fetch", "--progress", "--depth", "1", &from, &refspec])
+            let mut command = crate::build::tools::git();
+            command
+                .args(["fetch", "--progress", "--depth", "1", &from, &refspec])
                 .current_dir(dir);
-            c
+            command
         },
         || {},
     )?;
-    if let Some(folder) = p.subdir() {
+    if let Some(folder) = project.subdir() {
         sparse_checkout(job, ctx, dir, folder)?;
     }
     // Uncommitted edits in the folder are saved as a patch before the reset discards them.
-    let patches_dir = ws.join("patches");
-    match crate::build::patches::save(dir, &patches_dir, &slug(&p.repo)) {
+    let patches_dir = workspace_folder.join("patches");
+    match crate::build::patches::save(dir, &patches_dir, &slug(&project.repo)) {
         Ok(None) => {}
         Ok(Some(saved)) => {
             let mut j = job.lock().unwrap();
@@ -255,7 +261,7 @@ fn update_checkout(
             drop(j);
             if let Err(error) = crate::build::patches::rotate(
                 &patches_dir,
-                &slug(&p.repo),
+                &slug(&project.repo),
                 crate::build::patches::KEEP,
             ) {
                 job.lock()
@@ -283,25 +289,25 @@ fn update_checkout(
     Ok(())
 }
 
-/// Clones `p` into `dir` (sparse when the project is one folder of its repo).
-fn clone(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, dir: &Path) -> Result<(), String> {
-    let url = p.clone_url();
+/// Clones `project` into `dir` (sparse when the project is one folder of its repo).
+fn clone(job: &Arc<Mutex<Job>>, ctx: &Ctx, project: &Project, dir: &Path) -> Result<(), String> {
+    let url = project.clone_url();
     stage(job, ctx, msg_str!("Downloading the project"));
     let existed = dir.exists();
     run_download(
         job,
         ctx,
         || {
-            let mut c = crate::build::tools::git();
-            c.args(["clone", "--progress", "--depth", "1"]);
-            if p.subdir().is_some() {
-                c.arg("--sparse");
+            let mut command = crate::build::tools::git();
+            command.args(["clone", "--progress", "--depth", "1"]);
+            if project.subdir().is_some() {
+                command.arg("--sparse");
             }
-            if let Some(b) = &p.branch {
-                c.args(["--branch", b]);
+            if let Some(branch) = &project.branch {
+                command.args(["--branch", branch]);
             }
-            c.arg("--").arg(&url).arg(dir);
-            c
+            command.arg("--").arg(&url).arg(dir);
+            command
         },
         // A failed clone can leave its half-made folder, which the next clone refuses.
         || {
@@ -310,7 +316,7 @@ fn clone(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, dir: &Path) -> Result<()
             }
         },
     )?;
-    if let Some(folder) = p.subdir() {
+    if let Some(folder) = project.subdir() {
         sparse_checkout(job, ctx, dir, folder)?;
     }
     init_submodules(job, ctx, dir)?;
@@ -323,9 +329,9 @@ fn clone(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, dir: &Path) -> Result<()
 fn install_unbuildable(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
+    project: &Project,
     updating: bool,
-    l: &Launch,
+    launch: &Launch,
     dir: &Path,
     why: &str,
 ) -> Result<bool, String> {
@@ -334,9 +340,9 @@ fn install_unbuildable(
         .state
         .log
         .push(format!("The launcher cannot build this project: {why}."));
-    let lookup_failed = match release_for(job, p, l) {
+    let lookup_failed = match release_for(job, project, launch) {
         Ok(Some(found)) => {
-            return install_from_release(job, ctx, p, updating, found).map(|()| true)
+            return install_from_release(job, ctx, project, updating, found).map(|()| true)
         }
         Ok(None) => None,
         Err(error) => {
@@ -363,8 +369,9 @@ fn install_unbuildable(
     match cargo_workspace(dir) {
         Err(error) => {
             // Last, a ready-made program in the repo's own files (RAZDA4A-XEN ships its exe).
-            if let Some(program) = repo_program(p, dir) {
-                return install_repo_program(job, ctx, p, updating, dir, &program).map(|()| true);
+            if let Some(program) = repo_program(project, dir) {
+                return install_repo_program(job, ctx, project, updating, dir, &program)
+                    .map(|()| true);
             }
             if taken_down {
                 return Err(taken_down_error());
@@ -393,14 +400,14 @@ fn install_unbuildable(
     Ok(false)
 }
 
-/// Builds `p` in `dir`, keeping the build it replaces (`replaced`, on an update) so a failed
+/// Builds `project` in `dir`, keeping the build it replaces (`replaced`, on an update) so a failed
 /// build can be put back. A failed build tries Cargo's folder once more, then the release when
 /// the cause may be the project's code. True when the release was installed instead.
 fn build_or_fall_back(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
-    p: &Project,
-    l: &Launch,
+    project: &Project,
+    launch: &Launch,
     dir: &Path,
     replaced: &Option<PathBuf>,
     unbuildable: bool,
@@ -411,14 +418,17 @@ fn build_or_fall_back(
         ctx,
         msg_str!("Building (the first time takes several minutes)"),
     );
-    let target = target_dir(&p.repo);
+    let target = target_dir(&project.repo);
     // An update keeps the build it replaces, so a failed build can be put back (previous.rs).
-    let previous = previous_dir(&p.repo);
+    let previous = previous_dir(&project.repo);
     let kept = match replaced {
-        Some(old) => crate::build::previous::keep_for_update(old, &built_file(&p.repo), &previous)?,
+        Some(old) => {
+            crate::build::previous::keep_for_update(old, &built_file(&project.repo), &previous)?
+        }
         None => false,
     };
-    let mut built = build_project(job, ctx, p, dir, &target, l.verbose, l.diagnostics);
+    let (verbose, diagnostics) = (launch.verbose, launch.diagnostics);
+    let mut built = build_project(job, ctx, project, dir, &target, verbose, diagnostics);
     // Windows refused Cargo's download folder (#246): once more with the launcher's own.
     if built.is_err()
         && crate::build::tools::cargo_home_override().is_none()
@@ -430,7 +440,7 @@ fn build_or_fall_back(
             ctx,
             msg_str!("Building again with the launcher's own Cargo folder"),
         );
-        built = build_project(job, ctx, p, dir, &target, l.verbose, l.diagnostics);
+        built = build_project(job, ctx, project, dir, &target, verbose, diagnostics);
     }
     if let Err(error) = built {
         let mut old_back = false;
@@ -461,9 +471,9 @@ fn build_or_fall_back(
                 job.state.log.push(why.to_owned());
             }
         }
-        match release_for(job, p, l) {
+        match release_for(job, project, launch) {
             Ok(Some(found)) => {
-                return install_from_release(job, ctx, p, updating, found).map(|()| true)
+                return install_from_release(job, ctx, project, updating, found).map(|()| true)
             }
             Ok(None) => {}
             Err(lookup) => job
@@ -481,14 +491,20 @@ fn build_or_fall_back(
 /// What a new build needs before its first Play: its replacement shaders, then the preflight
 /// fixes that are quick (the D3D12 Agility files and the like). A failure here is logged; Play
 /// tries again.
-fn after_build(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, updating: bool, l: &mut Launch) {
+fn after_build(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    project: &Project,
+    updating: bool,
+    launch: &mut Launch,
+) {
     // A build of a runtime without its compiled replacement shaders (a source without them)
     // takes them from its author's ready-made package now; Play tries again if this fails.
-    if let Some((profile, exe)) = project_exe(p)
+    if let Some((profile, exe)) = project_exe(project)
         .ok()
         .and_then(|exe| crate::play::profile::for_program(&exe).map(|profile| (profile, exe)))
     {
-        if let Err(error) = ensure_replacements(job, ctx, p, profile, &exe) {
+        if let Err(error) = ensure_replacements(job, ctx, project, profile, &exe) {
             job.lock()
                 .unwrap()
                 .state
@@ -499,36 +515,37 @@ fn after_build(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, updating: bool, l:
     // The runtime loads Microsoft's D3D12 Agility files from D3D12\ next to its exe. Put them
     // there now and check them, so the new build is playable as soon as it finishes.
     // Other Rust programs need none of that.
-    let runtime = project_exe(p)
+    let runtime = project_exe(project)
         .ok()
-        .filter(|exe| !p.runs_standalone() || diagnose::exe_names_agility(exe));
+        .filter(|exe| !project.runs_standalone() || diagnose::exe_names_agility(exe));
     if let Some(exe) = runtime {
-        let data = project_data(&p.repo);
-        let cache = run_cache(&p.repo, &l.game_dir);
+        let data = project_data(&project.repo);
+        let cache = run_cache(&project.repo, &launch.game_dir);
         let check = diagnose::Check {
             exe: &exe,
-            game_dir: &l.game_dir,
-            repo_dir: &repo_dir(&p.repo),
+            game_dir: &launch.game_dir,
+            repo_dir: &repo_dir(&project.repo),
             data: &data,
             cache: &cache,
             last_log: &[],
-            switches: &check_switches(l, starts_native(&exe, l)),
+            switches: &check_switches(launch, starts_native(&exe, launch)),
             installed: true,
-            game_ok: game_files_ok(&l.game_dir),
-            unplugged: !drive_connected(&l.game_dir),
+            game_ok: game_files_ok(&launch.game_dir),
+            unplugged: !drive_connected(&launch.game_dir),
             slow: false,
             free_bytes: None,
-            gpu: l.gpu_vendor,
-            hardware: Some(&l.hardware),
+            gpu: launch.gpu_vendor,
+            hardware: Some(&launch.hardware),
             // No game output is read here.
             commit_fix: diagnose::CommitFix::default(),
         };
-        for finding in diagnose::preflight_with_permissions(&check, !updating || l.save_protection)
+        for finding in
+            diagnose::preflight_with_permissions(&check, !updating || launch.save_protection)
         {
             if finding.heavy {
                 continue;
             }
-            match apply_finding(job, ctx, p, l, &exe, &finding) {
+            match apply_finding(job, ctx, project, launch, &exe, &finding) {
                 Ok(Some(done)) => job
                     .lock()
                     .unwrap()
@@ -548,28 +565,29 @@ fn after_build(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, updating: bool, l:
 /// Records what was built: the commit, `source` for a source tree, or the download's version.
 fn record_built(
     job: &Arc<Mutex<Job>>,
-    p: &Project,
+    project: &Project,
     updating: bool,
     dir: &Path,
     downloaded: Option<&str>,
 ) {
-    let target = target_dir(&p.repo);
+    let target = target_dir(&project.repo);
     // The commit built; a source tree has none, so it is marked as built from its ZIP.
-    let stamp = if p.is_source_archive() {
+    let stamp = if project.is_source_archive() {
         Some("source".to_owned())
     } else if let Some(tag) = downloaded {
         Some(tag.to_owned())
     } else {
-        let mut c = crate::build::tools::git();
-        c.args(["rev-parse", "HEAD"]).current_dir(dir);
-        hide_window(&mut c);
-        c.output()
+        let mut command = crate::build::tools::git();
+        command.args(["rev-parse", "HEAD"]).current_dir(dir);
+        hide_window(&mut command);
+        command
+            .output()
             .ok()
             .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     };
     if let Some(stamp) = stamp {
-        let record = std::fs::write(built_file(&p.repo), stamp).and_then(|_| {
+        let record = std::fs::write(built_file(&project.repo), stamp).and_then(|_| {
             crate::projects::build_activity::BuildActivity::record_build(&target, updating)
         });
         if let Err(error) = record {
@@ -582,19 +600,19 @@ fn record_built(
     }
 }
 
-/// Whether installing or updating `p` may compile it. A release's download, or a download
+/// Whether installing or updating `project` may compile it. A release's download, or a download
 /// link's program, compiles nothing. A download link not installed before is taken as a
 /// program; if it turns out to be a ZIP of source, its build still waits for [`BUILD_SLOT`].
-pub(crate) fn may_compile(p: &Project) -> bool {
-    if p.local_exe.is_some() {
+pub(crate) fn may_compile(project: &Project) -> bool {
+    if project.local_exe.is_some() {
         return false;
     }
-    match crate::build::release::read(&target_dir(&p.repo)) {
+    match crate::build::release::read(&target_dir(&project.repo)) {
         Some(record) => matches!(
             record.kind,
             crate::build::release::Kind::Repo | crate::build::release::Kind::Source
         ),
-        None => !is_download(p),
+        None => !is_download(project),
     }
 }
 

@@ -29,6 +29,7 @@ pub const TITLE: &str = "7952987A";
 /// How deep below `saves` slots are looked for, and how many folders at most.
 const MAX_DEPTH: usize = 6;
 const MAX_FOLDERS: usize = 4000;
+/// The largest manifest read, in bytes.
 const MAX_MANIFEST: u64 = 1 << 20;
 /// The longest name the game shows that a rename writes (Ignition's limit).
 const MAX_DISPLAY: usize = 200;
@@ -44,8 +45,8 @@ fn invalid(message: &str) -> io::Error {
 
 /// A link, junction or reparse point is never followed.
 fn linked(path: &Path) -> bool {
-    fs::symlink_metadata(path).map_or(true, |m| {
-        m.file_type().is_symlink() || crate::platform::is_reparse_point(&m)
+    fs::symlink_metadata(path).map_or(true, |metadata| {
+        metadata.file_type().is_symlink() || crate::platform::is_reparse_point(&metadata)
     })
 }
 
@@ -67,11 +68,13 @@ pub struct Slot {
 
 /// The strings of a manifest; `None` when the bytes are not one.
 pub fn parse_manifest(bytes: &[u8]) -> Option<Vec<String>> {
+    /// Each string's length comes first, as a little-endian `u32`.
+    const LENGTH_BYTES: usize = std::mem::size_of::<u32>();
     let mut parts = Vec::new();
     let mut at = 0usize;
     while at < bytes.len() {
-        let len = u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
-        at += 4;
+        let len = u32::from_le_bytes(bytes.get(at..at + LENGTH_BYTES)?.try_into().ok()?) as usize;
+        at += LENGTH_BYTES;
         let text = bytes.get(at..at.checked_add(len)?)?;
         parts.push(String::from_utf8(text.to_vec()).ok()?);
         at += len;
@@ -117,9 +120,9 @@ fn read_slot(container: &Path, relative: PathBuf) -> Option<Slot> {
         .ok()?
         .flatten()
         .filter_map(|entry| {
-            let n = version_number(entry.file_name().to_str()?, false)?;
+            let version = version_number(entry.file_name().to_str()?, false)?;
             let path = entry.path();
-            (!linked(&path) && path.is_dir()).then_some((n, path))
+            (!linked(&path) && path.is_dir()).then_some((version, path))
         })
         .collect();
     versions.sort_by_key(|v| std::cmp::Reverse(v.0));
@@ -198,10 +201,11 @@ pub fn slots(saves: &Path) -> Vec<Slot> {
         let mut budget = MAX_FOLDERS;
         walk(saves, saves, 1, &mut budget, &mut out);
     }
-    out.sort_by(|a, b| {
-        b.modified
-            .cmp(&a.modified)
-            .then_with(|| a.name.cmp(&b.name))
+    out.sort_by(|first, second| {
+        second
+            .modified
+            .cmp(&first.modified)
+            .then_with(|| first.name.cmp(&second.name))
     });
     out
 }
@@ -509,10 +513,10 @@ pub fn keep_storage(root: &Path, title: &Path, at: u64) -> io::Result<Option<Pat
     }
     fs::create_dir_all(root)?;
     let mut id = format!("{at}-storage");
-    let mut n = 1;
+    let mut number = 1;
     while root.join(&id).try_exists()? {
-        n += 1;
-        id = format!("{at}-storage-{n}");
+        number += 1;
+        id = format!("{at}-storage-{number}");
     }
     let destination = root.join(id);
     if let Err(error) = merge_tree(&storage, &destination) {
@@ -610,11 +614,11 @@ pub fn rename(saves: &Path, relative: &str, display: &str) -> io::Result<()> {
         .filter_map(|e| version_number(e.file_name().to_str()?, true))
         .max()
         .unwrap_or(0);
-    let n = highest
+    let next = highest
         .checked_add(1)
         .ok_or_else(|| invalid(msg_str!("This slot is damaged.")))?;
-    let staged = container.join(format!("v{n}.new"));
-    let done = container.join(format!("v{n}"));
+    let staged = container.join(format!("v{next}.new"));
+    let done = container.join(format!("v{next}"));
     fs::create_dir(&staged)?;
     let result = (|| {
         for i in 0..slot.blobs.len() {
@@ -658,6 +662,12 @@ pub fn picture(slot: &Slot) -> Option<(&'static str, Vec<u8>)> {
     None
 }
 
+/// How many places that start like a picture are tried per kind of picture.
+const MAX_PICTURE_TRIES: usize = 8;
+/// The smallest picture taken, in pixels: smaller ones are icons.
+const MIN_PICTURE_WIDTH: u32 = 96;
+const MIN_PICTURE_HEIGHT: u32 = 54;
+
 fn find_picture(bytes: &[u8]) -> Option<(&'static str, Vec<u8>)> {
     const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -670,12 +680,13 @@ fn find_picture(bytes: &[u8]) -> Option<(&'static str, Vec<u8>)> {
         ("image/png", PNG, png_extent),
     ] {
         let mut from = 0;
-        for _ in 0..8 {
+        for _ in 0..MAX_PICTURE_TRIES {
             let Some(at) = position(&bytes[from..], signature).map(|i| i + from) else {
                 break;
             };
             if let Some((len, width, height)) = extent(&bytes[at..]) {
-                if width >= 96 && height >= 54 && len <= MAX_PICTURE {
+                if width >= MIN_PICTURE_WIDTH && height >= MIN_PICTURE_HEIGHT && len <= MAX_PICTURE
+                {
                     return Some((kind, bytes[at..at + len].to_vec()));
                 }
             }
@@ -689,26 +700,40 @@ fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-fn be16(b: &[u8], at: usize) -> Option<u32> {
-    Some(u16::from_be_bytes(b.get(at..at + 2)?.try_into().ok()?) as u32)
+fn be16(bytes: &[u8], at: usize) -> Option<u32> {
+    let end = at + std::mem::size_of::<u16>();
+    Some(u16::from_be_bytes(bytes.get(at..end)?.try_into().ok()?) as u32)
 }
 
-fn be32(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
+fn be32(bytes: &[u8], at: usize) -> Option<u32> {
+    let end = at + std::mem::size_of::<u32>();
+    Some(u32::from_be_bytes(bytes.get(at..end)?.try_into().ok()?))
 }
+
+/// A PNG's signature, in bytes: its first chunk follows.
+const PNG_SIGNATURE_LEN: usize = 8;
+/// A PNG chunk: its data's length (4 bytes), its kind (4), its data, then a CRC (4).
+const PNG_KIND_AT: usize = 4;
+const PNG_DATA_AT: usize = 8;
+const PNG_CHUNK_OVERHEAD: usize = 12;
+/// `IHDR`'s data: the width (4 bytes), then the height.
+const PNG_HEIGHT_IN_DATA: usize = 4;
 
 /// A PNG's length, width and height: its chunks walked from `IHDR` to `IEND`.
-fn png_extent(b: &[u8]) -> Option<(usize, u32, u32)> {
-    let mut at = 8;
-    if b.get(at + 4..at + 8)? != b"IHDR" {
+fn png_extent(bytes: &[u8]) -> Option<(usize, u32, u32)> {
+    let mut at = PNG_SIGNATURE_LEN;
+    if bytes.get(at + PNG_KIND_AT..at + PNG_DATA_AT)? != b"IHDR" {
         return None;
     }
-    let (width, height) = (be32(b, at + 8)?, be32(b, at + 12)?);
+    let (width, height) = (
+        be32(bytes, at + PNG_DATA_AT)?,
+        be32(bytes, at + PNG_DATA_AT + PNG_HEIGHT_IN_DATA)?,
+    );
     loop {
-        let len = be32(b, at)? as usize;
-        let kind = b.get(at + 4..at + 8)?;
-        at = at.checked_add(12 + len)?;
-        if at > b.len() {
+        let len = be32(bytes, at)? as usize;
+        let kind = bytes.get(at + PNG_KIND_AT..at + PNG_DATA_AT)?;
+        at = at.checked_add(PNG_CHUNK_OVERHEAD + len)?;
+        if at > bytes.len() {
             return None;
         }
         if kind == b"IEND" {
@@ -717,37 +742,75 @@ fn png_extent(b: &[u8]) -> Option<(usize, u32, u32)> {
     }
 }
 
+/// JPEG markers: each is this byte, then the marker's code.
+const JPEG_MARKER: u8 = 0xFF;
+/// A marker's length: [`JPEG_MARKER`] and its code. A segment's length (2 bytes, which it
+/// counts) follows.
+const JPEG_MARKER_LEN: usize = 2;
+/// End of image.
+const JPEG_END: u8 = 0xD9;
+/// A temporary marker (TEM), with no segment.
+const JPEG_TEMPORARY: u8 = 0x01;
+/// The restart markers (RST0 to RST7), with no segment.
+const JPEG_RESTARTS: std::ops::RangeInclusive<u8> = 0xD0..=0xD7;
+/// The start-of-frame markers (SOF0 to SOF15)...
+const JPEG_FRAMES: std::ops::RangeInclusive<u8> = 0xC0..=0xCF;
+/// ...save these three in their range: Huffman tables (DHT), the reserved JPG and arithmetic
+/// coding (DAC).
+const JPEG_HUFFMAN_TABLES: u8 = 0xC4;
+const JPEG_RESERVED: u8 = 0xC8;
+const JPEG_ARITHMETIC: u8 = 0xCC;
+/// Start of scan: the picture's data follows its segment.
+const JPEG_SCAN: u8 = 0xDA;
+/// A byte after [`JPEG_MARKER`] in scan data that makes it data, not a marker.
+const JPEG_STUFFED: u8 = 0x00;
+/// A frame segment, from its marker: the height (2 bytes) after the length and precision,
+/// then the width.
+const JPEG_HEIGHT_AT: usize = 5;
+const JPEG_WIDTH_AT: usize = 7;
+
 /// A JPEG's length, width and height: its markers walked, and its scan data to the end marker.
-fn jpeg_extent(b: &[u8]) -> Option<(usize, u32, u32)> {
-    let mut at = 2;
+fn jpeg_extent(bytes: &[u8]) -> Option<(usize, u32, u32)> {
+    let mut at = JPEG_MARKER_LEN;
     let mut size = None;
     loop {
-        if *b.get(at)? != 0xFF {
+        if *bytes.get(at)? != JPEG_MARKER {
             return None;
         }
-        while *b.get(at + 1)? == 0xFF {
+        while *bytes.get(at + 1)? == JPEG_MARKER {
             at += 1;
         }
-        let marker = *b.get(at + 1)?;
+        let marker = *bytes.get(at + 1)?;
         match marker {
-            0xD9 => {
+            JPEG_END => {
                 let (width, height) = size?;
-                return Some((at + 2, width, height));
+                return Some((at + JPEG_MARKER_LEN, width, height));
             }
-            0x01 | 0xD0..=0xD7 => at += 2,
+            marker if marker == JPEG_TEMPORARY || JPEG_RESTARTS.contains(&marker) => {
+                at += JPEG_MARKER_LEN
+            }
             _ => {
-                let len = be16(b, at + 2)? as usize;
-                if len < 2 {
+                let len = be16(bytes, at + JPEG_MARKER_LEN)? as usize;
+                if len < std::mem::size_of::<u16>() {
                     return None;
                 }
-                if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-                    size = Some((be16(b, at + 7)?, be16(b, at + 5)?));
+                if JPEG_FRAMES.contains(&marker)
+                    && ![JPEG_HUFFMAN_TABLES, JPEG_RESERVED, JPEG_ARITHMETIC].contains(&marker)
+                {
+                    size = Some((
+                        be16(bytes, at + JPEG_WIDTH_AT)?,
+                        be16(bytes, at + JPEG_HEIGHT_AT)?,
+                    ));
                 }
-                at = at.checked_add(2 + len)?;
-                if marker == 0xDA {
+                at = at.checked_add(JPEG_MARKER_LEN + len)?;
+                if marker == JPEG_SCAN {
                     // Scan data: up to the next marker that isn't a stuffed byte or a restart.
                     loop {
-                        if *b.get(at)? == 0xFF && !matches!(*b.get(at + 1)?, 0x00 | 0xD0..=0xD7) {
+                        let next = *bytes.get(at + 1)?;
+                        if *bytes.get(at)? == JPEG_MARKER
+                            && next != JPEG_STUFFED
+                            && !JPEG_RESTARTS.contains(&next)
+                        {
                             break;
                         }
                         at += 1;
@@ -760,18 +823,32 @@ fn jpeg_extent(b: &[u8]) -> Option<(usize, u32, u32)> {
 
 /// A picture as a `data:` address the window can show.
 pub fn data_url(kind: &str, bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4 + kind.len() + 13);
-    out.push_str("data:");
+    /// Base64's 64 digits, in order.
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    /// Base64 writes each group of three bytes as four digits of six bits.
+    const GROUP_BYTES: usize = 3;
+    const GROUP_DIGITS: usize = 4;
+    const DIGIT_BITS: u32 = 6;
+    const DIGIT_MASK: u32 = (1 << DIGIT_BITS) - 1;
+    /// Bits in a byte.
+    const BYTE_BITS: u32 = 8;
+    const PREFIX: &str = "data:";
+    const BASE64: &str = ";base64,";
+    let mut out = String::with_capacity(
+        bytes.len().div_ceil(GROUP_BYTES) * GROUP_DIGITS + PREFIX.len() + kind.len() + BASE64.len(),
+    );
+    out.push_str(PREFIX);
     out.push_str(kind);
-    out.push_str(";base64,");
-    for chunk in bytes.chunks(3) {
-        let n = (chunk[0] as u32) << 16
-            | (*chunk.get(1).unwrap_or(&0) as u32) << 8
-            | *chunk.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
+    out.push_str(BASE64);
+    for chunk in bytes.chunks(GROUP_BYTES) {
+        // The group's bytes as one number, the first byte highest; a short group with zeros.
+        let group = (0..GROUP_BYTES).fold(0u32, |group, i| {
+            group << BYTE_BITS | *chunk.get(i).unwrap_or(&0) as u32
+        });
+        for i in 0..GROUP_DIGITS {
+            let shift = DIGIT_BITS * (GROUP_DIGITS - 1 - i) as u32;
             out.push(if i <= chunk.len() {
-                ABC[(n >> (18 - 6 * i) & 63) as usize] as char
+                DIGITS[(group >> shift & DIGIT_MASK) as usize] as char
             } else {
                 '='
             });
@@ -846,8 +923,8 @@ mod tests {
 
     #[test]
     fn slots_take_the_highest_whole_version() {
-        let t = Temp::new("slots");
-        let title = t.0.join(TITLE);
+        let temp = Temp::new("slots");
+        let title = temp.0.join(TITLE);
         let container = put_slot(&title, "u1", "Slot01", "Old name", 1, &[b"one"]);
         put_slot(&title, "u1", "Slot01", "New name", 2, &[b"two!"]);
         // v3 is missing a data file, v4.new is half-written: neither is the slot.
@@ -876,9 +953,9 @@ mod tests {
 
     #[test]
     fn finds_larp_and_forks_but_not_our_own() {
-        let t = Temp::new("find");
-        let local = t.0.join("Local");
-        let roaming = t.0.join("Roaming");
+        let temp = Temp::new("find");
+        let local = temp.0.join("Local");
+        let roaming = temp.0.join("Roaming");
         put_slot(
             &local.join("larp/data").join(TITLE),
             "u",
@@ -898,9 +975,9 @@ mod tests {
         // A larp folder with no saves isn't listed.
         fs::create_dir_all(roaming.join("larp-empty/data").join(TITLE).join("saves")).unwrap();
         // Our own workspace, even when LARP_DATA_DIR points into it.
-        let ws = t.0.join("romevi");
+        let workspace = temp.0.join("romevi");
         put_slot(
-            &ws.join("data/build").join(TITLE),
+            &workspace.join("data/build").join(TITLE),
             "u",
             "D",
             "D",
@@ -910,9 +987,9 @@ mod tests {
         let places = Places {
             local: Some(local.clone()),
             roaming: Some(roaming),
-            larp_data_dir: Some(ws.join("data/build")),
+            larp_data_dir: Some(workspace.join("data/build")),
         };
-        let found = find(&places, &[ws]);
+        let found = find(&places, &[workspace]);
         let kinds: Vec<_> = found.iter().map(|s| (s.kind, s.name.as_str())).collect();
         assert_eq!(kinds, [(Kind::Larp, ""), (Kind::Fork, "GimzzyLarp")]);
         assert!(found.iter().all(|s| s.slots.len() == 1));
@@ -920,8 +997,8 @@ mod tests {
 
     #[test]
     fn a_picked_folder_is_read_at_any_level() {
-        let t = Temp::new("picked");
-        let ignition = t.0.join("Ignition");
+        let temp = Temp::new("picked");
+        let ignition = temp.0.join("Ignition");
         put_slot(
             &ignition.join("data").join(TITLE),
             "u",
@@ -937,13 +1014,13 @@ mod tests {
         let title = ignition.join("data").join(TITLE);
         assert_eq!(in_folder(&title).unwrap().kind, Kind::Folder);
         assert_eq!(in_folder(&title.join("saves")).unwrap().title, title);
-        assert!(in_folder(&t.0).is_none());
+        assert!(in_folder(&temp.0).is_none());
     }
 
     #[test]
     fn import_copies_saves_and_storage_only_and_leaves_the_source() {
-        let t = Temp::new("import");
-        let from = t.0.join("larp/data").join(TITLE);
+        let temp = Temp::new("import");
+        let from = temp.0.join("larp/data").join(TITLE);
         put_slot(
             &from,
             "larp-user",
@@ -962,12 +1039,12 @@ mod tests {
         let before = fs::read_dir(&from).unwrap().count();
 
         // The build already keeps its slots under another user: they go there.
-        let dest = t.0.join("ws/data/build").join(TITLE);
+        let dest = temp.0.join("ws/data/build").join(TITLE);
         put_slot(&dest, "0009000000000001", "Slot02", "Mine", 5, &[b"mine"]);
         fs::create_dir_all(dest.join("storage")).unwrap();
         fs::write(dest.join("storage/only-mine"), b"kept").unwrap();
 
-        let source = in_folder(&t.0.join("larp")).unwrap();
+        let source = in_folder(&temp.0.join("larp")).unwrap();
         assert!(source.has_storage());
         let home = Path::new("0009000000000001").join("config");
         let planned: Vec<_> = plan(&source.slots, &dest.join("saves"))
@@ -1022,11 +1099,11 @@ mod tests {
 
     #[test]
     fn a_fresh_build_gets_the_source_layout() {
-        let t = Temp::new("fresh");
-        let from = t.0.join("from").join(TITLE);
+        let temp = Temp::new("fresh");
+        let from = temp.0.join("from").join(TITLE);
         put_slot(&from, "u7", "Slot01", "A", 1, &[b"a"]);
         let source = in_folder(&from).unwrap();
-        let dest = t.0.join("to").join(TITLE);
+        let dest = temp.0.join("to").join(TITLE);
         import(&source, &dest).unwrap();
         assert!(dest
             .join("saves/u7/config")
@@ -1037,23 +1114,23 @@ mod tests {
 
     #[test]
     fn storage_is_kept_before_an_import() {
-        let t = Temp::new("keep");
-        let title = t.0.join(TITLE);
-        assert_eq!(keep_storage(&t.0.join("b"), &title, 5).unwrap(), None);
+        let temp = Temp::new("keep");
+        let title = temp.0.join(TITLE);
+        assert_eq!(keep_storage(&temp.0.join("b"), &title, 5).unwrap(), None);
         fs::create_dir_all(title.join("storage")).unwrap();
         fs::write(title.join("storage/x"), b"1").unwrap();
-        let first = keep_storage(&t.0.join("b"), &title, 5).unwrap().unwrap();
-        let second = keep_storage(&t.0.join("b"), &title, 5).unwrap().unwrap();
+        let first = keep_storage(&temp.0.join("b"), &title, 5).unwrap().unwrap();
+        let second = keep_storage(&temp.0.join("b"), &title, 5).unwrap().unwrap();
         assert!(first.ends_with("5-storage") && second.ends_with("5-storage-2"));
         assert_eq!(fs::read(first.join("x")).unwrap(), b"1");
         // The save backups list never shows it.
-        assert!(crate::saves::backups(&t.0.join("b")).is_empty());
+        assert!(crate::saves::backups(&temp.0.join("b")).is_empty());
     }
 
     #[test]
     fn rename_writes_a_new_version_the_way_larp_does() {
-        let t = Temp::new("rename");
-        let title = t.0.join(TITLE);
+        let temp = Temp::new("rename");
+        let title = temp.0.join(TITLE);
         let container = put_slot(&title, "u", "Slot01", "Vice City", 2, &[b"data0", b"data1"]);
         fs::create_dir_all(container.join("v7.new")).unwrap();
         let saves = title.join("saves");
@@ -1083,8 +1160,8 @@ mod tests {
 
     #[test]
     fn rename_refuses_a_slot_missing_files() {
-        let t = Temp::new("rename-missing");
-        let title = t.0.join(TITLE);
+        let temp = Temp::new("rename-missing");
+        let title = temp.0.join(TITLE);
         let container = put_slot(&title, "u", "Slot01", "A", 1, &[b"a", b"b"]);
         fs::remove_file(container.join("v1/1")).unwrap();
         let relative = Path::new("u/config").join(container_folder("Slot01"));
@@ -1144,8 +1221,8 @@ mod tests {
 
     #[test]
     fn a_slot_picture_comes_from_its_data_files() {
-        let t = Temp::new("picture");
-        let title = t.0.join(TITLE);
+        let temp = Temp::new("picture");
+        let title = temp.0.join(TITLE);
         let mut data = vec![7u8; 30];
         data.extend(png(200, 120));
         put_slot(&title, "u", "Slot01", "A", 1, &[b"small".as_slice(), &data]);

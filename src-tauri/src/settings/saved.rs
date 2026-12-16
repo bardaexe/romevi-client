@@ -377,24 +377,24 @@ mod tests {
 
     #[test]
     fn auto_approve_goes_off_with_agent_access_or_developer_mode() {
-        let mut s: Saved = serde_json::from_str(
+        let mut saved: Saved = serde_json::from_str(
             r#"{"developer_mode":true,"agent_access":true,"agent_runner_auto_approve":true}"#,
         )
         .unwrap();
-        s.agent_gates_changed();
-        assert!(s.agent_runner_auto_approve);
-        s.agent_access = false;
-        s.agent_gates_changed();
-        assert!(!s.agent_runner_auto_approve);
-        s.agent_access = true;
-        s.agent_runner_auto_approve = true;
-        s.developer_mode = false;
+        saved.agent_gates_changed();
+        assert!(saved.agent_runner_auto_approve);
+        saved.agent_access = false;
+        saved.agent_gates_changed();
+        assert!(!saved.agent_runner_auto_approve);
+        saved.agent_access = true;
+        saved.agent_runner_auto_approve = true;
+        saved.developer_mode = false;
         // Agent access alone still counts as Developer mode (settings from before it existed).
-        s.agent_gates_changed();
-        assert!(s.agent_runner_auto_approve);
-        s.agent_access = false;
-        s.agent_gates_changed();
-        assert!(!s.agent_runner_auto_approve);
+        saved.agent_gates_changed();
+        assert!(saved.agent_runner_auto_approve);
+        saved.agent_access = false;
+        saved.agent_gates_changed();
+        assert!(!saved.agent_runner_auto_approve);
         assert!(!Saved::default().agent_runner_auto_approve);
         crate::dev::agent_runner::set_auto_approve(false);
     }
