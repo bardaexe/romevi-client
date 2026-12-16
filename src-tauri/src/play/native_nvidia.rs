@@ -15,7 +15,7 @@ use crate::play::plan::project_exe;
 use crate::play::plan::Launch;
 use crate::play::standalone::standalone_start;
 use crate::play::switches::native_streamline_dir;
-use crate::play::warm::victory_help;
+use crate::play::victory::victory_help;
 use crate::projects::Project;
 use crate::script_preset;
 use crate::settings::MemorySaver;

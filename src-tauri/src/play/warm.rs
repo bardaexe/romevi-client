@@ -15,18 +15,18 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::fix::cache::run_cache;
 use crate::gamefiles::EXE_NAME;
-use crate::platform::hide_window;
 use crate::play::env::victory_env;
 use crate::play::plan::project_exe;
 use crate::play::plan::runnable;
 use crate::play::plan::Launch;
+use crate::play::victory::victory_help;
+use crate::play::victory::victory_output;
 use crate::projects::installed::built_file;
 use crate::projects::Project;
 use crate::release;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
 /// The game files `victory translate --cache` reads shaders from (those that exist are passed).
@@ -36,46 +36,6 @@ pub(crate) const WARM_FILES: &[&str] = &[
     "XboxBvhBuilder.dll",
     "amd_fidelityfx_upscaler_xbox.dll",
 ];
-
-pub(crate) fn victory_help(exe: &Path, subcommand: &str) -> Option<String> {
-    // Asked again for every check and start (through Wine or CrossOver on a Mac, seconds each):
-    // one answer per program, subcommand and build of the file.
-    type Key = (PathBuf, String, Option<std::time::SystemTime>, u64);
-    static ANSWERS: std::sync::OnceLock<Mutex<std::collections::HashMap<Key, Option<String>>>> =
-        std::sync::OnceLock::new();
-    let meta = std::fs::metadata(exe).ok()?;
-    let key = (
-        exe.to_path_buf(),
-        subcommand.to_owned(),
-        meta.modified().ok(),
-        meta.len(),
-    );
-    let answers = ANSWERS.get_or_init(Default::default);
-    if let Some(answer) = answers.lock().unwrap().get(&key) {
-        return answer.clone();
-    }
-    let answer = victory_help_uncached(exe, subcommand);
-    answers.lock().unwrap().insert(key, answer.clone());
-    answer
-}
-
-pub(crate) fn victory_help_uncached(exe: &Path, subcommand: &str) -> Option<String> {
-    let mut command = Command::new(exe);
-    command.args([subcommand, "--help"]);
-    crate::runner::adapt(&mut command);
-    hide_window(&mut command);
-    let output = command.output().ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-/// Whether a program is a VIctory fork under any name: it exports the Agility SDK symbols
-/// and its `run` command answers `--help`. Only then is it started with `run`.
-pub(crate) fn is_victory_fork(exe: &Path) -> bool {
-    crate::diagnose::exe_names_agility(exe) && victory_help(exe, "run").is_some()
-}
 
 /// Some forks open their pipeline bookkeeping files even before the first game run.
 pub(crate) fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
@@ -354,39 +314,7 @@ pub(crate) fn warm(
     if files.is_empty() {
         return Err("the game files were not found: choose their folder in Settings".into());
     }
-    let translate = victory_help(&exe, "translate");
-    let supports_flag = |help: &str, flag: &str| help.split_whitespace().any(|word| word == flag);
-    let translate_cache = translate
-        .as_deref()
-        .filter(|help| supports_flag(help, "--cache"));
-    let mut commands = Vec::new();
-    let mut shaders = Command::new(&exe);
-    if let Some(help) = translate_cache {
-        shaders.args(["translate", "--cache"]);
-        if l.pipelines && supports_flag(help, "--pipelines") {
-            shaders.arg("--pipelines");
-        }
-    } else if victory_help(&exe, "shaders").is_some() {
-        shaders.arg("shaders");
-    } else {
-        return Err(
-            "this build offers neither translate --cache nor shaders for shader warm-up".into(),
-        );
-    }
-    shaders.args(&files);
-    commands.push(shaders);
-    if l.pipelines && !translate_cache.is_some_and(|help| supports_flag(help, "--pipelines")) {
-        if victory_help(&exe, "warm").is_some_and(|help| supports_flag(&help, "--used")) {
-            let mut pipelines = Command::new(&exe);
-            pipelines.args(["warm", "--used"]);
-            commands.push(pipelines);
-        } else {
-            job.lock().unwrap().state.log.push(
-                "This build does not expose a supported pipeline warm-up. Warming shaders only."
-                    .into(),
-            );
-        }
-    }
+    let commands = warm_commands(job, l, &exe, &files)?;
     stage(
         job,
         ctx,
@@ -421,6 +349,51 @@ pub(crate) fn warm(
     Ok(())
 }
 
+/// The warm-up's commands the build offers: its shaders (`translate --cache`, else `shaders`)
+/// over the game's `files`, and its pipelines when the player wants them (`--pipelines`, else
+/// `warm --used`).
+fn warm_commands(
+    job: &Arc<Mutex<Job>>,
+    l: &Launch,
+    exe: &Path,
+    files: &[PathBuf],
+) -> Result<Vec<Command>, String> {
+    let translate = victory_help(exe, "translate");
+    let supports_flag = |help: &str, flag: &str| help.split_whitespace().any(|word| word == flag);
+    let translate_cache = translate
+        .as_deref()
+        .filter(|help| supports_flag(help, "--cache"));
+    let mut commands = Vec::new();
+    let mut shaders = Command::new(exe);
+    if let Some(help) = translate_cache {
+        shaders.args(["translate", "--cache"]);
+        if l.pipelines && supports_flag(help, "--pipelines") {
+            shaders.arg("--pipelines");
+        }
+    } else if victory_help(exe, "shaders").is_some() {
+        shaders.arg("shaders");
+    } else {
+        return Err(
+            "this build offers neither translate --cache nor shaders for shader warm-up".into(),
+        );
+    }
+    shaders.args(files);
+    commands.push(shaders);
+    if l.pipelines && !translate_cache.is_some_and(|help| supports_flag(help, "--pipelines")) {
+        if victory_help(exe, "warm").is_some_and(|help| supports_flag(&help, "--used")) {
+            let mut pipelines = Command::new(exe);
+            pipelines.args(["warm", "--used"]);
+            commands.push(pipelines);
+        } else {
+            job.lock().unwrap().state.log.push(
+                "This build does not expose a supported pipeline warm-up. Warming shaders only."
+                    .into(),
+            );
+        }
+    }
+    Ok(commands)
+}
+
 /// The mark of the last translation ahead, in the project's cache: the [`shader_stamp`] it was made for.
 pub(crate) const SHADERS_AHEAD_MARK: &str = "shaders-ahead.txt";
 
@@ -443,6 +416,20 @@ pub(crate) fn prepare_ahead(
     exe: &Path,
 ) -> Result<(), String> {
     let cache = run_cache(&p.repo, &l.game_dir);
+    translate_ahead(job, ctx, p, l, exe, &cache)?;
+    warm_pipelines_ahead(job, ctx, p, l, exe, &cache)?;
+    Ok(())
+}
+
+/// `victory shaders` over the game's shaders, once per translator (the mark in the cache).
+fn translate_ahead(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+    cache: &Path,
+) -> Result<(), String> {
     let rpf = l.game_dir.join("shaders.rpf");
     // The player's own warm-up (Settings) translated them already for this Play.
     if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
@@ -464,7 +451,7 @@ pub(crate) fn prepare_ahead(
             match ran? {
                 Ok(()) => {
                     if let Some(stamp) = stamp {
-                        let _ = std::fs::create_dir_all(&cache);
+                        let _ = std::fs::create_dir_all(cache);
                         let _ = std::fs::write(&mark, stamp);
                     }
                 }
@@ -474,6 +461,18 @@ pub(crate) fn prepare_ahead(
             }
         }
     }
+    Ok(())
+}
+
+/// `victory warm` over the pipelines earlier runs wrote down, when they wrote down new ones.
+fn warm_pipelines_ahead(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &Launch,
+    exe: &Path,
+    cache: &Path,
+) -> Result<(), String> {
     let pipelines = cache.join("pipelines");
     if warm_needed(
         &pipelines.join(PIPELINE_BOOK),
@@ -554,19 +553,6 @@ pub(crate) fn warm_needed(book: &Path, mark: &Path) -> bool {
         (Ok(_), Err(_)) => true,
         (Ok(book), Ok(mark)) => book > mark,
     }
-}
-
-/// The output of `exe args`, when it ran and succeeded. No window.
-pub(crate) fn victory_output(exe: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new(exe);
-    command.args(args).stdin(Stdio::null());
-    crate::runner::adapt(&mut command);
-    hide_window(&mut command);
-    let output = command.output().ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(test)]

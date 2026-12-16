@@ -228,7 +228,7 @@ pub(crate) fn dev_program(p: &Project) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::play::warm::is_victory_fork;
+    use crate::play::victory::is_victory_fork;
 
     #[test]
     fn a_repo_with_no_rust_source_says_so() {

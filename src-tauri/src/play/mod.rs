@@ -18,14 +18,19 @@
 //! - [`server`]: the server a channel build starts into.
 //! - [`session`]: what a Play keeps with the job while the game runs.
 //! - [`presets`]: the launch presets of a project.
+//! - [`linux_runner`]: a Windows build on Linux through Proton or Wine.
+//! - [`record`]: the session record of a Play.
+//! - [`victory`]: what a VIctory build offers.
 
 pub(crate) mod channel;
 pub(crate) mod env;
 pub(crate) mod follow;
+pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;
 pub(crate) mod own;
 pub(crate) mod plan;
 pub(crate) mod presets;
+pub(crate) mod record;
 pub(crate) mod reshade;
 pub(crate) mod run;
 pub(crate) mod server;
@@ -33,6 +38,7 @@ pub(crate) mod session;
 pub(crate) mod standalone;
 pub(crate) mod switches;
 pub(crate) mod vicemods;
+pub(crate) mod victory;
 pub(crate) mod warm;
 
 pub(crate) use server::OnlineServer;

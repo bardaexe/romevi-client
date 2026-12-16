@@ -66,46 +66,15 @@ pub(crate) fn streamline_switches(
         .map(|(_, name)| rtx_generation(name))
         .max()
         .unwrap_or(0);
-    let mut why: Option<String> = None;
-    if metalfx {
-        // A Mac through a runner: its D3DMetal runs DLSS upscaling on MetalFX, on any Apple GPU.
-        if frames > 0 {
-            notes.push("frame generation does not run through MetalFX: off".into());
-            frames = 0;
-        }
-        if !dlss {
-            why = Some("nothing left to turn on".into());
-        }
+    let mut why = if metalfx {
+        fit_through_metalfx(dlss, &mut frames, &mut notes)
     } else if !windows {
-        why = Some("NVIDIA's files are checked on Windows only".into());
+        Some("NVIDIA's files are checked on Windows only".into())
     } else if gen < 20 {
-        why = Some("no NVIDIA RTX card found".into());
+        Some("no NVIDIA RTX card found".into())
     } else {
-        if frames > 0 && gen < 40 {
-            notes.push("frame generation needs an RTX 40 or 50 card: off".into());
-            frames = 0;
-        }
-        if frames > 1 && gen < 50 {
-            notes.push("more than 2x needs an RTX 50 card: 2x".into());
-            frames = 1;
-        }
-        let draw_threads = extra_sets(extra, "VICTORY_THIN", "1")
-            || extra_sets(extra, "VICTORY_ASYNC_SUBMIT", "1");
-        if frames > 0 && !draw_threads {
-            notes.push(
-                "frame generation needs Extra draw threads (VICTORY_THIN=1 in Launch options): off"
-                    .into(),
-            );
-            frames = 0;
-        }
-        if frames > 0 && !dlss && !series_s {
-            notes.push("frame generation on Series X needs DLSS upscaling as well: off".into());
-            frames = 0;
-        }
-        if frames == 0 && !dlss {
-            why = Some("nothing left to turn on".into());
-        }
-    }
+        fit_to_rtx(gen, dlss, series_s, extra, &mut frames, &mut notes)
+    };
     if why.is_none() {
         let files = crate::streamline::needed(frames > 0, dlss);
         // The player's own folder on a Mac has no Windows signature check behind it: the files must be there.
@@ -119,21 +88,7 @@ pub(crate) fn streamline_switches(
         notes.push(format!("DLSS and frame generation off: {why}"));
         return (Vec::new(), notes);
     }
-    let mut env = vec![(
-        "VICTORY_STREAMLINE_DIR".to_string(),
-        dir.display().to_string(),
-    )];
-    if frames > 0 {
-        env.push(("VICTORY_FRAMEGEN".into(), "1".into()));
-        env.push(("VICTORY_FRAMEGEN_FRAMES".into(), frames.to_string()));
-        env.push(("VICTORY_FRAMEGEN_X".into(), (frames + 1).to_string()));
-    }
-    if dlss {
-        env.push(("VICTORY_DLSS".into(), "1".into()));
-        if let Some(mode) = value("VICTORY_DLSS_MODE") {
-            env.push(("VICTORY_DLSS_MODE".into(), mode.to_string()));
-        }
-    }
+    let env = streamline_env(dir, dlss, frames, value("VICTORY_DLSS_MODE"));
     if metalfx {
         notes.push(format!(
             "DLSS upscaling through MetalFX, with the Streamline files in {}; the runner's DLSS setting must be on (in CrossOver: the bottle's DLSS)",
@@ -152,6 +107,77 @@ pub(crate) fn streamline_switches(
         dir.display()
     ));
     (env, notes)
+}
+
+/// Through MetalFX (a Mac through a runner, whose D3DMetal runs DLSS upscaling on any Apple
+/// GPU): no frame generation. Why nothing is turned on, if so.
+fn fit_through_metalfx(dlss: bool, frames: &mut u32, notes: &mut Vec<String>) -> Option<String> {
+    if *frames > 0 {
+        notes.push("frame generation does not run through MetalFX: off".into());
+        *frames = 0;
+    }
+    (!dlss).then(|| "nothing left to turn on".into())
+}
+
+/// What an RTX card of generation `gen` runs: frame generation from the 40 series, more than
+/// 2x from the 50 series, only with Extra draw threads, and on Series X only with DLSS
+/// upscaling. Why nothing is turned on, if so.
+fn fit_to_rtx(
+    gen: u32,
+    dlss: bool,
+    series_s: bool,
+    extra: &str,
+    frames: &mut u32,
+    notes: &mut Vec<String>,
+) -> Option<String> {
+    if *frames > 0 && gen < 40 {
+        notes.push("frame generation needs an RTX 40 or 50 card: off".into());
+        *frames = 0;
+    }
+    if *frames > 1 && gen < 50 {
+        notes.push("more than 2x needs an RTX 50 card: 2x".into());
+        *frames = 1;
+    }
+    let draw_threads =
+        extra_sets(extra, "VICTORY_THIN", "1") || extra_sets(extra, "VICTORY_ASYNC_SUBMIT", "1");
+    if *frames > 0 && !draw_threads {
+        notes.push(
+            "frame generation needs Extra draw threads (VICTORY_THIN=1 in Launch options): off"
+                .into(),
+        );
+        *frames = 0;
+    }
+    if *frames > 0 && !dlss && !series_s {
+        notes.push("frame generation on Series X needs DLSS upscaling as well: off".into());
+        *frames = 0;
+    }
+    (*frames == 0 && !dlss).then(|| "nothing left to turn on".into())
+}
+
+/// The switches for DLSS upscaling (`mode` from the F1 menu) and `frames` generated frames,
+/// with NVIDIA's files in `dir`.
+fn streamline_env(
+    dir: &Path,
+    dlss: bool,
+    frames: u32,
+    mode: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut env = vec![(
+        "VICTORY_STREAMLINE_DIR".to_string(),
+        dir.display().to_string(),
+    )];
+    if frames > 0 {
+        env.push(("VICTORY_FRAMEGEN".into(), "1".into()));
+        env.push(("VICTORY_FRAMEGEN_FRAMES".into(), frames.to_string()));
+        env.push(("VICTORY_FRAMEGEN_X".into(), (frames + 1).to_string()));
+    }
+    if dlss {
+        env.push(("VICTORY_DLSS".into(), "1".into()));
+        if let Some(mode) = mode {
+            env.push(("VICTORY_DLSS_MODE".into(), mode.to_string()));
+        }
+    }
+    env
 }
 
 /// Sets this run's Streamline switches on `c` from the F1 menu's file `menu` (see [`streamline_switches`]),

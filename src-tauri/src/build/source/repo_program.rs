@@ -12,7 +12,7 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
 use crate::platform::hide_window;
-use crate::play::warm::is_victory_fork;
+use crate::play::victory::is_victory_fork;
 use crate::projects::installed::built_file;
 use crate::projects::installed::record_rust_install;
 use crate::projects::installed::RustInstall;

@@ -626,7 +626,9 @@ mod tests {
     use crate::build::failures::PROJECT_CODE_BROKEN;
     use crate::build::uninstall::rollback;
     use crate::core::dirs::set_install_dir;
+    #[cfg(test)]
     use crate::play::plan::test_launch;
+    #[cfg(test)]
     use crate::projects::model::test_project;
     use std::process::Command;
 

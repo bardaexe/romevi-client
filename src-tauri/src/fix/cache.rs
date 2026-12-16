@@ -18,7 +18,7 @@ use crate::fix::start_fixes;
 use crate::platform::hide_window;
 use crate::play::plan::project_exe;
 use crate::play::plan::Launch;
-use crate::play::warm::victory_help;
+use crate::play::victory::victory_help;
 use crate::projects::installed::channel_package;
 #[cfg(test)]
 use crate::projects::model::test_project;

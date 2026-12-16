@@ -18,10 +18,11 @@ use crate::fix::cache::run_cache;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
 use crate::play::plan::Launch;
-use crate::play::run::record_play_spawn;
+use crate::play::record::record_play_spawn;
 use crate::play::standalone::pages_strict_handles_value;
 use crate::play::standalone::PAGES_STRICT_HANDLES;
 use crate::play::warm::shader_prep_took;
+use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
 use crate::projects::Project;
 use std::path::Path;
@@ -251,45 +252,8 @@ pub(crate) fn play_channel(
     if !cfg!(windows) {
         return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
     }
-    let title = l.game_dir.join("game_scarlett_master.exe");
-    if !title.is_file() {
-        return Err(msg_str!(
-            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
-        )
-        .into());
-    }
-    // bin\larp-multiplayer.exe: the package's folder is the one above bin.
-    let package = channel_package(&p.repo).ok_or(msg_str!(
-        "This build's files are incomplete: press Fix and verify, or install it again."
-    ))?;
-    std::fs::write(
-        package.join("game-dir.txt"),
-        format!("{}\n", l.game_dir.display()),
-    )
-    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
-    // What the last run applied is not this one's: the runtime writes its own once it starts.
-    let _ = std::fs::remove_file(crate::larp_settings::status_file(
-        &crate::larp_settings::package_file(&package),
-    ));
-    // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
-    // start, then the file as the game starts with it, so the build's Game settings can tell
-    // a change made while it runs.
-    let features = crate::package_features::read(&package);
-    let options = crate::launch_options::path(&package);
-    let options_text = std::fs::read_to_string(&options).unwrap_or_default();
-    let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
-    if for_start != options_text {
-        if let Err(error) = crate::larp_settings::write(&options, &for_start) {
-            job.lock()
-                .unwrap()
-                .state
-                .log
-                .push(format!("Could not write options.ini: {error}"));
-        }
-    }
-    let state = project_state(&p.repo);
-    let _ = std::fs::create_dir_all(&state);
-    let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    let package = channel_package_for_start(p, l)?;
+    let features = write_start_options(job, p, &package);
     // The channel's shader cache, shared by its builds, where the package takes it.
     let cache = channel_cache(job, p, l, &package, features.as_ref());
     // The build's "Prepare before each Play": its package prepares the shaders first. A failure
@@ -315,50 +279,7 @@ pub(crate) fn play_channel(
         )?,
         None => crate::romevi::online::GameLink::single_player()?,
     };
-    let mut command = Command::new("powershell.exe");
-    command
-        .current_dir(&package)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(package.join("bin").join("launch.ps1"))
-        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
-        // the same program without it, as the plain game, for single player.
-        .arg(if server.is_some() {
-            "-Multiplayer"
-        } else {
-            "-SinglePlayer"
-        });
-    if l.series_s {
-        command.arg("-SeriesS");
-    }
-    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
-    if !l.graphics.runtime.skip_intro {
-        command.arg("-Intro");
-    }
-    let env = match &server {
-        Some(_) => link.env(),
-        None => link.session_env(),
-    };
-    for (key, value) in env {
-        command.env(key, value);
-    }
-    if let Some(cache) = &cache {
-        command.env(CHANNEL_CACHE_VAR, cache);
-    }
-    if let Some(server) = &server {
-        command.env("ROMEVI_GAME_MODE", "free-roam");
-        command.env("ROMEVI_SERVER_WORLD", &server.world);
-        command.env(
-            PAGES_STRICT_HANDLES,
-            pages_strict_handles_value(l.pages_strict_handles),
-        );
-    }
-    hide_window(&mut command);
+    let mut command = channel_command(&package, server.as_ref(), l, &link, cache.as_deref());
     job.lock().unwrap().state.log.push(match &server {
         Some(server) => format!("Joining {} ({}).", server.name, server.address),
         None => "Starting single player: the plain game, without the framework or a server.".into(),
@@ -415,6 +336,119 @@ pub(crate) fn play_channel(
         Some(reason) => Err(msg!("Disconnected from the server: {reason}")),
         None => result,
     }
+}
+
+/// The channel build's package folder, made ready for a start: the game must be in the game
+/// folder, which is written beside the package (`game-dir.txt`); the last run's settings status
+/// is removed, as it was not this run's.
+fn channel_package_for_start(p: &Project, l: &Launch) -> Result<PathBuf, String> {
+    let title = l.game_dir.join("game_scarlett_master.exe");
+    if !title.is_file() {
+        return Err(msg_str!(
+            "The game folder is not set, or the game is not in it: choose it in Settings › Game."
+        )
+        .into());
+    }
+    // bin\larp-multiplayer.exe: the package's folder is the one above bin.
+    let package = channel_package(&p.repo).ok_or(msg_str!(
+        "This build's files are incomplete: press Fix and verify, or install it again."
+    ))?;
+    std::fs::write(
+        package.join("game-dir.txt"),
+        format!("{}\n", l.game_dir.display()),
+    )
+    .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
+    // What the last run applied is not this one's: the runtime writes its own once it starts.
+    let _ = std::fs::remove_file(crate::larp_settings::status_file(
+        &crate::larp_settings::package_file(&package),
+    ));
+    Ok(package)
+}
+
+/// Writes the launch options (options.ini) for this start: the launcher's own keys, then the
+/// file as the game starts with it, so the build's Game settings can tell a change made while
+/// it runs. Returns the package's features.
+fn write_start_options(
+    job: &Arc<Mutex<Job>>,
+    p: &Project,
+    package: &Path,
+) -> Option<crate::package_features::Features> {
+    // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
+    // start, then the file as the game starts with it, so the build's Game settings can tell
+    // a change made while it runs.
+    let features = crate::package_features::read(package);
+    let options = crate::launch_options::path(package);
+    let options_text = std::fs::read_to_string(&options).unwrap_or_default();
+    let for_start = crate::launch_options::for_start(&options_text, features.as_ref());
+    if for_start != options_text {
+        if let Err(error) = crate::larp_settings::write(&options, &for_start) {
+            job.lock()
+                .unwrap()
+                .state
+                .log
+                .push(format!("Could not write options.ini: {error}"));
+        }
+    }
+    let state = project_state(&p.repo);
+    let _ = std::fs::create_dir_all(&state);
+    let _ = std::fs::write(crate::launch_options::started_file(&state), &for_start);
+    features
+}
+
+/// The package's `bin\launch.ps1` for this start: online into `server`, or single player
+/// without one, with the link's environment, the shared shader cache and the build's options.
+fn channel_command(
+    package: &Path,
+    server: Option<&OnlineServer>,
+    l: &Launch,
+    link: &crate::romevi::online::GameLink,
+    cache: Option<&Path>,
+) -> Command {
+    let mut command = Command::new("powershell.exe");
+    command
+        .current_dir(package)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(package.join("bin").join("launch.ps1"))
+        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
+        // the same program without it, as the plain game, for single player.
+        .arg(if server.is_some() {
+            "-Multiplayer"
+        } else {
+            "-SinglePlayer"
+        });
+    if l.series_s {
+        command.arg("-SeriesS");
+    }
+    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
+    if !l.graphics.runtime.skip_intro {
+        command.arg("-Intro");
+    }
+    let env = match server {
+        Some(_) => link.env(),
+        None => link.session_env(),
+    };
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    if let Some(cache) = cache {
+        command.env(CHANNEL_CACHE_VAR, cache);
+    }
+    if let Some(server) = server {
+        command.env("ROMEVI_GAME_MODE", "free-roam");
+        command.env("ROMEVI_SERVER_WORLD", &server.world);
+        command.env(
+            PAGES_STRICT_HANDLES,
+            pages_strict_handles_value(l.pages_strict_handles),
+        );
+    }
+    hide_window(&mut command);
+    command
 }
 
 /// A channel build's launch configuration, from its settings file (larp_settings.rs) and the

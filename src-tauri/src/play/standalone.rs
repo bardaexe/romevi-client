@@ -6,8 +6,8 @@
 use crate::core::dirs::target_dir;
 use crate::fix::start_fixes;
 use crate::play::plan::Launch;
-use crate::play::warm::is_victory_fork;
-use crate::play::warm::victory_help;
+use crate::play::victory::is_victory_fork;
+use crate::play::victory::victory_help;
 use crate::projects::installed::rust_install;
 use crate::projects::Project;
 use std::path::PathBuf;
