@@ -45,6 +45,18 @@ pub(crate) enum PlayAction {
         #[serde(default)]
         repo: Option<String>,
     },
+    /// Joins the server an invite code leads to (romevi/invites.rs).
+    JoinInvite {
+        code: String,
+        #[serde(default)]
+        repo: Option<String>,
+    },
+    /// Joins a server on the home network at `address` (romevi/lan.rs), if it answers now.
+    JoinLan {
+        address: String,
+        #[serde(default)]
+        repo: Option<String>,
+    },
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json
     /// `single_player`): its options, settings, keys and shader cache as for Join.
@@ -90,31 +102,12 @@ impl App {
                 let server = crate::online::servers::by_id(&id)?;
                 serde_json::to_value(server).map_err(|error| error.to_string())?
             }
-            PlayAction::JoinServer { id, repo } => {
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
-                let server = crate::online::servers::by_id(&id)?;
-                let (Some(address), Some(port)) = (server.address.as_deref(), server.port) else {
-                    return Err(msg_str!("This server is not running right now.").into());
-                };
-                let project = self.join_build(repo.as_deref())?;
-                self.start_join(
-                    project,
-                    crate::play::server::OnlineServer {
-                        address: format!("{address}:{port}"),
-                        id: server.id.clone(),
-                        world: crate::online::servers::world_of(&server.id),
-                        name: server.name.clone(),
-                        players: server.players,
-                        max_players: server.max_players,
-                        key: server.key.clone(),
-                    },
-                )
-            }
+            PlayAction::JoinServer { id, repo } => self.join_listed(&id, repo.as_deref())?,
             PlayAction::JoinLocal { repo } => {
                 self.join_local(crate::online::local::PORTS, repo.as_deref())?
             }
+            PlayAction::JoinInvite { code, repo } => self.join_invite(&code, repo.as_deref())?,
+            PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
@@ -371,7 +364,8 @@ pub(crate) enum SaveChoice {
     Copy { path: String },
 }
 
-/// Where the game goes for a server on this PC: its own id and world, never a portal id's.
+/// Where the game goes for a server on this PC (or the home network, its key pinned): its own id
+/// and world, never a portal id's.
 pub(crate) fn local_online(
     server: crate::online::local::LocalServer,
 ) -> crate::play::server::OnlineServer {
@@ -382,7 +376,8 @@ pub(crate) fn local_online(
         name: server.name,
         players: server.players,
         max_players: server.capacity,
-        key: None,
+        key: server.key,
+        punch: None,
     }
 }
 
@@ -443,6 +438,7 @@ mod join_local_tests {
             page: None,
             world: world.clone(),
             claimed: None,
+            key: None,
         });
         assert_eq!(server.address, "127.0.0.1:46060");
         assert_eq!(server.world, world);
@@ -474,6 +470,7 @@ mod join_local_tests {
                 page: None,
                 world,
                 claimed: Some(id.into()),
+                key: None,
             },
             None,
         ));

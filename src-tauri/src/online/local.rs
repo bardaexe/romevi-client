@@ -86,6 +86,10 @@ pub struct LocalServer {
     /// The portal id its answer names (a UUID), not yet checked.
     #[serde(skip)]
     pub claimed: Option<String>,
+    /// The server key a server on the home network announced (64 hex), pinned when it is
+    /// joined ([`super::lan`]); none for one on this PC, looked at with loopback trust.
+    #[serde(skip)]
+    pub key: Option<String>,
 }
 
 /// The world a server on this PC keeps its online saves under: 32 hex digits from its sign-in
@@ -117,7 +121,7 @@ fn sign_in_key(text: &str) -> Option<String> {
 
 /// What a server's answer makes of it: only one that takes ROME VI accounts can be joined. It
 /// goes by its local id here; [`with_page`] decides about the portal id it names.
-fn joinable(port: u16, info: super::join::ServerInfo) -> Option<LocalServer> {
+pub(super) fn joinable(port: u16, info: super::join::ServerInfo) -> Option<LocalServer> {
     if !info.sign_in {
         return None;
     }
@@ -135,6 +139,7 @@ fn joinable(port: u16, info: super::join::ServerInfo) -> Option<LocalServer> {
         page: None,
         world,
         claimed: info.id.as_deref().and_then(super::servers::server_id),
+        key: None,
     })
 }
 
@@ -352,6 +357,7 @@ mod tests {
                 page: None,
                 world,
                 claimed: None,
+                key: None,
             }
         );
         // The first port that answers.
@@ -434,6 +440,7 @@ mod tests {
             page: None,
             world,
             claimed: id.map(str::to_owned),
+            key: None,
         }
     }
 

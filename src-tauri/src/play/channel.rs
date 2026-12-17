@@ -272,11 +272,7 @@ pub(crate) fn play_channel(
         .into());
     }
     let link = match &server {
-        Some(server) => crate::online::join::GameLink::start(
-            &server.address,
-            server.portal_id(),
-            server.key.as_deref(),
-        )?,
+        Some(server) => server.game_link()?,
         None => crate::online::join::GameLink::single_player()?,
     };
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());

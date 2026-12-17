@@ -55,6 +55,7 @@ pub(crate) fn run() {
             commands::act,
             crate::api::commands::public_servers,
             crate::api::commands::local_server,
+            crate::api::commands::lan_servers,
             crate::api::commands::friends_list,
             crate::api::commands::friends_request,
             crate::api::commands::friends_accept,

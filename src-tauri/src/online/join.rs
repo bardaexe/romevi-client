@@ -64,12 +64,11 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use x25519_dalek::{PublicKey, StaticSecret};
 
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
+use super::sealed::Sealed;
 
 /// How long each answer may take.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -79,8 +78,6 @@ const AUTH_INFO: &[u8] = b"romevi-auth-1";
 const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
 /// How often a lease is renewed; the server lets one lapse after 8 seconds.
 const LEASE_PING: Duration = Duration::from_secs(2);
-/// An X25519 key and the AEAD key made from it, in bytes.
-const KEY_LEN: usize = 32;
 /// Random bytes in the secret the game signs its link with.
 const LINK_SECRET_BYTES: usize = 32;
 /// Hex digits per byte.
@@ -165,7 +162,7 @@ pub(crate) fn look_local(
     Ok((info, link.key()))
 }
 
-fn random<const N: usize>() -> Result<[u8; N], String> {
+pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; N];
     ring::rand::SystemRandom::new()
@@ -174,11 +171,11 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(bytes)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn unhex(text: &str) -> Option<Vec<u8>> {
+pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
     if text.len() % HEX_DIGITS_PER_BYTE != 0 || text.len() > HEX_DIGITS_PER_BYTE * FRAME_LIMIT {
         return None;
     }
@@ -186,80 +183,6 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .step_by(HEX_DIGITS_PER_BYTE)
         .map(|i| u8::from_str_radix(text.get(i..i + HEX_DIGITS_PER_BYTE)?, 16).ok())
         .collect()
-}
-
-/// One encrypted conversation with a server: our X25519 key and the AEAD key it gives with the
-/// server's.
-struct Sealed {
-    ours: [u8; KEY_LEN],
-    key: LessSafeKey,
-}
-
-struct Len32;
-
-impl ring::hkdf::KeyType for Len32 {
-    fn len(&self) -> usize {
-        KEY_LEN
-    }
-}
-
-impl Sealed {
-    fn new(server_key: &str, info: &[u8]) -> Result<Self, String> {
-        Self::with_secret(StaticSecret::from(random::<KEY_LEN>()?), server_key, info)
-    }
-
-    fn with_secret(mine: StaticSecret, server_key: &str, info: &[u8]) -> Result<Self, String> {
-        let refused = || msg_str!("This server's sign-in key is not valid.").to_string();
-        let theirs: [u8; KEY_LEN] = unhex(server_key)
-            .and_then(|b| b.try_into().ok())
-            .ok_or_else(refused)?;
-        let theirs = PublicKey::from(theirs);
-        let ours = PublicKey::from(&mine).to_bytes();
-        let shared = mine.diffie_hellman(&theirs);
-        if !shared.was_contributory() {
-            return Err(refused());
-        }
-        let mut salt = ours.to_vec();
-        salt.extend_from_slice(theirs.as_bytes());
-        let prk = ring::hkdf::Salt::new(ring::hkdf::HKDF_SHA256, &salt).extract(shared.as_bytes());
-        let mut key = [0u8; 32];
-        prk.expand(&[info], Len32)
-            .and_then(|okm| okm.fill(&mut key))
-            .map_err(|_| refused())?;
-        let key = UnboundKey::new(&CHACHA20_POLY1305, &key).map_err(|_| refused())?;
-        Ok(Self {
-            ours,
-            key: LessSafeKey::new(key),
-        })
-    }
-
-    /// `(nonce hex, sealed hex)`.
-    fn seal(&self, clear: &[u8]) -> Result<(String, String), String> {
-        let nonce = random::<NONCE_LEN>()?;
-        let mut buffer = clear.to_vec();
-        self.key
-            .seal_in_place_append_tag(
-                Nonce::assume_unique_for_key(nonce),
-                Aad::empty(),
-                &mut buffer,
-            )
-            .map_err(|_| msg_str!("Could not join the server.").to_string())?;
-        Ok((hex(&nonce), hex(&buffer)))
-    }
-
-    fn open(&self, nonce: &str, sealed: &str) -> Option<Vec<u8>> {
-        let nonce: [u8; NONCE_LEN] = unhex(nonce)?.try_into().ok()?;
-        let mut buffer = unhex(sealed)?;
-        let clear = self
-            .key
-            .open_in_place(
-                Nonce::assume_unique_for_key(nonce),
-                Aad::empty(),
-                &mut buffer,
-            )
-            .ok()?;
-        Some(clear.to_vec())
-    }
 }
 
 /// A sign-in at one server.
@@ -336,7 +259,7 @@ pub(crate) struct Lease {
 
 /// Who hears a lease's answers in the launcher: the player count and the server's own presence
 /// go to Discord (discord.rs), and the profile requests they name to the prompts (profiles.rs).
-fn lease_heard() -> Heard {
+pub(super) fn lease_heard() -> Heard {
     Box::new(|reply| {
         crate::integrations::discord::server_said(reply);
         super::profiles::lease_said(reply);
@@ -459,6 +382,8 @@ pub(crate) type AskTicket =
     Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
 /// Asks the portal for the key it lists for the server with this portal id now.
 pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+/// Connects to the server: straight, or punching through its router ([`super::invites`]).
+pub(crate) type Connect = Box<dyn Fn(SocketAddr, Trust) -> Result<Link, Failure> + Send + Sync>;
 
 /// What [`join`] asks the portal; tests replace it.
 pub(crate) struct Portal {
@@ -467,13 +392,15 @@ pub(crate) struct Portal {
     pub ticket: AskTicket,
     /// The key the portal lists for the server with this portal id now (its page), if any.
     pub key: AskKey,
+    pub connect: Connect,
 }
 
 impl Portal {
-    fn launchers() -> Self {
+    pub(super) fn launchers() -> Self {
         Self {
             ticket: Box::new(super::account::join_ticket),
             key: Box::new(|id| super::servers::by_id(id).ok().and_then(|page| page.key)),
+            connect: Box::new(|address, trust| Link::connect(address, trust, CONNECT_TIMEOUT)),
         }
     }
 }
@@ -508,7 +435,7 @@ pub(crate) fn join(
     )
 }
 
-fn join_with(
+pub(super) fn join_with(
     address: SocketAddr,
     server_id: &str,
     pinned: Option<&str>,
@@ -530,7 +457,7 @@ fn join_with(
             None if address.ip().is_loopback() => Trust::Loopback,
             None => return Err(no_key()),
         };
-        let link = match Link::connect(address, trust, CONNECT_TIMEOUT) {
+        let link = match (portal.connect)(address, trust) {
             Ok(link) => link,
             Err(Failure::Identity) if listed && !refetched && pin.is_some() => {
                 refetched = true;
@@ -566,8 +493,13 @@ fn join_with(
                 continue;
             }
             Some(None) => return Err(identity_mismatch()),
-            // Only a server on this PC goes without the portal's word.
-            None if !address.ip().is_loopback() => return Err(no_key_now()),
+            // Only a server on this PC, or one on the home network at the key it announced
+            // there ([`super::lan`]), goes without the portal's word.
+            None if !(address.ip().is_loopback()
+                || (super::lan::is_home(address.ip()) && pinned.is_some())) =>
+            {
+                return Err(no_key_now())
+            }
             None => {}
         }
         let signed = sign_in(&link, public_key, &ticket.ticket)?;
@@ -670,6 +602,9 @@ struct LinkShared {
     join: Joiner,
     /// Telemetry tokens the game asks for; tests replace the portal.
     telemetry: Teller,
+    /// The STUN servers, when the game punches through the server's router to join (a server
+    /// joined by invite code, [`super::invites`]).
+    punch: std::sync::OnceLock<Vec<String>>,
     /// The player's choice, read at each request; tests replace the setting.
     consent: Consent,
     /// The profile prompts; tests replace them.
@@ -698,21 +633,41 @@ enum GameRequest {
     ProfilePrompt,
     /// The player's answer to a profile prompt, given in the game.
     ProfileAnswer(super::profiles::Answer),
+    /// Where the game's socket is seen outside: the portal has the server knock on it.
+    Punch {
+        outside: String,
+    },
 }
 
 impl GameLink {
     /// Opens the pipe for a game that will play on `server` (`host:port`), whose portal id is
-    /// `server_id` and whose key the portal lists as `key` (none for a server on this PC).
-    pub(crate) fn start(server: &str, server_id: &str, key: Option<&str>) -> Result<Self, String> {
-        Self::start_with(
+    /// `server_id` and whose key the portal lists as `key` (none for a server on this PC);
+    /// `punch` names STUN servers when both punch through the server's router.
+    pub(crate) fn start(
+        server: &str,
+        server_id: &str,
+        key: Option<&str>,
+        punch: Option<Vec<String>>,
+    ) -> Result<Self, String> {
+        let joiner: Joiner = match punch.clone() {
+            Some(stun) => Box::new(move |address, id, key| {
+                super::invites::join_punched(address, id, key, &stun)
+            }),
+            None => Box::new(join),
+        };
+        let link = Self::start_with(
             server,
             server_id,
             key,
-            Box::new(join),
+            joiner,
             Box::new(super::account::telemetry_token),
             Box::new(gameplay_telemetry),
             Prompts::launchers(),
-        )
+        )?;
+        if let Some(stun) = punch {
+            let _ = link.shared.punch.set(stun);
+        }
+        Ok(link)
     }
 
     /// Opens the pipe for a single-player game (Developer mode's "Launch single-player"): the
@@ -758,6 +713,7 @@ impl GameLink {
             offline: Mutex::default(),
             join,
             telemetry,
+            punch: Default::default(),
             consent,
             prompts,
         });
@@ -991,9 +947,10 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
                 leases.insert(lease.token.clone(), lease);
             }
+            let punch = shared.punch.get().map(|stun| json!({ "stun": stun }));
             Ok(
                 json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
-                "lease": token, "key": joined.key }),
+                "lease": token, "key": joined.key, "punch": punch }),
             )
         }
         GameRequest::Leave { lease } => {
@@ -1003,6 +960,16 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             Ok(Value::Null)
         }
         GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
+        GameRequest::Punch { outside } => {
+            if shared.punch.get().is_none() {
+                return Err(msg_str!("This server is joined without punching.").into());
+            }
+            let outside = outside
+                .parse()
+                .map_err(|_| msg_str!("Could not join the server."))?;
+            super::invites::punch(&shared.server_id, outside)?;
+            Ok(Value::Null)
+        }
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;
@@ -1054,7 +1021,10 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::super::quic::tests::{Answerer, Fake};
+    use super::super::sealed::{Len32, KEY_LEN};
     use super::*;
+    use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
+    use x25519_dalek::{PublicKey, StaticSecret};
 
     /// How much longer than one lease ping a test waits for its answer (a slow runner).
     const LEASE_WAIT_SLACK: Duration = Duration::from_secs(10);
@@ -1332,6 +1302,7 @@ mod tests {
                     page.clone()
                 }
             }),
+            connect: Portal::launchers().connect,
         };
         FakePortal {
             portal,

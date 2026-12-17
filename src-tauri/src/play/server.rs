@@ -25,9 +25,22 @@ pub(crate) struct OnlineServer {
     /// The server key the portal lists for it (64 hex), pinned when the game joins; none for a
     /// server on this PC, which is looked at with loopback trust (romevi/online.rs).
     pub key: Option<String>,
+    /// The STUN servers, when the launcher and the game punch through the server's router to
+    /// join (a server joined by invite code, romevi/invites.rs).
+    pub punch: Option<Vec<String>>,
 }
 
 impl OnlineServer {
+    /// The game's pipe to the launcher for joining this server.
+    pub(crate) fn game_link(&self) -> Result<crate::online::join::GameLink, String> {
+        crate::online::join::GameLink::start(
+            &self.address,
+            self.portal_id(),
+            self.key.as_deref(),
+            self.punch.clone(),
+        )
+    }
+
     /// The id the portal knows the server by, or empty for a server on this PC that names none:
     /// then the game gets no telemetry token and Discord no party or page link.
     pub(crate) fn portal_id(&self) -> &str {

@@ -76,6 +76,15 @@ pub(crate) async fn local_server() -> Result<Option<crate::online::local::LocalS
     .map_err(|error| error.to_string())
 }
 
+/// The ROME VI servers on the home network and this PC (romevi/lan.rs): what answers within
+/// about half a second, off the window's thread.
+#[tauri::command]
+pub(crate) async fn lan_servers() -> Result<Vec<crate::online::local::LocalServer>, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::lan::find)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// The player's friends on the portal (romevi/friends.rs); null when signed out.
 #[tauri::command]
 pub(crate) async fn friends_list() -> Result<Option<crate::online::friends::Friends>, String> {
