@@ -382,7 +382,7 @@ pub(crate) type AskTicket =
     Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
 /// Asks the portal for the key it lists for the server with this portal id now.
 pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
-/// Connects to the server: straight, or punching through its router ([`super::invites`]).
+/// Connects to the server: straight, or punching through its router ([`super::punch`]).
 pub(crate) type Connect = Box<dyn Fn(SocketAddr, Trust) -> Result<Link, Failure> + Send + Sync>;
 
 /// What [`join`] asks the portal; tests replace it.
@@ -603,7 +603,7 @@ struct LinkShared {
     /// Telemetry tokens the game asks for; tests replace the portal.
     telemetry: Teller,
     /// The STUN servers, when the game punches through the server's router to join (a server
-    /// joined by invite code, [`super::invites`]).
+    /// joined by invite code, [`super::punch`]).
     punch: std::sync::OnceLock<Vec<String>>,
     /// The player's choice, read at each request; tests replace the setting.
     consent: Consent,
@@ -651,7 +651,7 @@ impl GameLink {
     ) -> Result<Self, String> {
         let joiner: Joiner = match punch.clone() {
             Some(stun) => Box::new(move |address, id, key| {
-                super::invites::join_punched(address, id, key, &stun)
+                super::punch::join_punched(address, id, key, &stun)
             }),
             None => Box::new(join),
         };
@@ -947,11 +947,12 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
                 leases.insert(lease.token.clone(), lease);
             }
-            let punch = shared.punch.get().map(|stun| json!({ "stun": stun }));
-            Ok(
-                json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
-                "lease": token, "key": joined.key, "punch": punch }),
-            )
+            let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
+                "lease": token, "key": joined.key });
+            Ok(super::punch::with_punch(
+                answer,
+                shared.punch.get().map(Vec::as_slice),
+            ))
         }
         GameRequest::Leave { lease } => {
             if let Ok(mut leases) = shared.leases.lock() {
@@ -967,7 +968,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             let outside = outside
                 .parse()
                 .map_err(|_| msg_str!("Could not join the server."))?;
-            super::invites::punch(&shared.server_id, outside)?;
+            super::punch::punch(&shared.server_id, outside)?;
             Ok(Value::Null)
         }
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),

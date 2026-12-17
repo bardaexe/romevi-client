@@ -45,12 +45,6 @@ pub(crate) enum PlayAction {
         #[serde(default)]
         repo: Option<String>,
     },
-    /// Joins the server an invite code leads to (romevi/invites.rs).
-    JoinInvite {
-        code: String,
-        #[serde(default)]
-        repo: Option<String>,
-    },
     /// Joins a server on the home network at `address` (romevi/lan.rs), if it answers now.
     JoinLan {
         address: String,
@@ -106,7 +100,6 @@ impl App {
             PlayAction::JoinLocal { repo } => {
                 self.join_local(crate::online::local::PORTS, repo.as_deref())?
             }
-            PlayAction::JoinInvite { code, repo } => self.join_invite(&code, repo.as_deref())?,
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {

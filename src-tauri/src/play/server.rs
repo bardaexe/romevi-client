@@ -26,7 +26,7 @@ pub(crate) struct OnlineServer {
     /// server on this PC, which is looked at with loopback trust (romevi/online.rs).
     pub key: Option<String>,
     /// The STUN servers, when the launcher and the game punch through the server's router to
-    /// join (a server joined by invite code, romevi/invites.rs).
+    /// join (a listed server behind a router, romevi/punch.rs).
     pub punch: Option<Vec<String>>,
 }
 

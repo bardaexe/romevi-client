@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Where a socket is seen from outside its router: a STUN Binding request (RFC 8489) to a public
-//! STUN server, from the very socket the join then connects from ([`super::invites`]). Only the
+//! STUN server, from the very socket the join then connects from ([`super::punch`]). Only the
 //! answer's XOR-MAPPED-ADDRESS (or the older MAPPED-ADDRESS) is read; nothing is sent but the
 //! bare request.
 

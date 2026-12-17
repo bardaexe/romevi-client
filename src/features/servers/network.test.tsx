@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeAll, expect, it, vi } from "vitest"
 import { setLocale } from "@/i18n"
 import type { LocalServer } from "@/lib/types"
-import { InviteForm, NetworkList } from "./network"
+import { NetworkList } from "./network"
 
 // The launcher's store reads the browser's storage; these parts need none of it.
 vi.mock("@/state/store", () => ({ useStore: Object.assign(() => null, { getState: () => ({ setView: () => undefined }) }) }))
@@ -37,10 +37,4 @@ it("lists the home network's servers but the one already shown as On this PC", (
 
 it("shows nothing when no server answers", () => {
   expect(renderToStaticMarkup(<NetworkList servers={[]} localId={null} />)).toBe("")
-})
-
-it("offers an invite code field", () => {
-  const html = renderToStaticMarkup(<InviteForm />)
-  expect(html).toContain("Join with a code")
-  expect(html).toContain("XXXX-XXXX-XXXX")
 })

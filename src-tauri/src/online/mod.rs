@@ -17,9 +17,9 @@
 //! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
 //! - [`lan`]: servers on the home network (and this PC, any port), found without the portal.
-//! - [`invites`]: joining a server by invite code, punching through its router.
 //! - [`join`]: joining a server: the portal join ticket, the server sign-in and lease, and
 //!   the game's private pipe.
+//! - [`punch`]: joining a listed server behind a router, punching through it.
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
@@ -29,7 +29,6 @@ pub(crate) mod channels;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod friends;
-pub(crate) mod invites;
 pub(crate) mod join;
 mod keylog;
 pub(crate) mod lan;
@@ -37,6 +36,7 @@ pub(crate) mod links;
 pub(crate) mod local;
 pub(crate) mod messages;
 pub(crate) mod profiles;
+pub(crate) mod punch;
 pub(crate) mod quic;
 mod sealed;
 pub(crate) mod servers;

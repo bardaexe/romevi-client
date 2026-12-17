@@ -51,8 +51,6 @@ export type PlayAction =
   | { type: "join_server"; id: string; repo?: string | null }
   /** Starts the installed channel build into the server running on this PC; refused when none answers. */
   | { type: "join_local"; repo?: string | null }
-  /** Starts the installed channel build into the server an invite code leads to. */
-  | { type: "join_invite"; code: string; repo?: string | null }
   /** Starts the installed channel build into a server on the home network; refused when it does not answer. */
   | { type: "join_lan"; address: string; repo?: string | null }
   /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */

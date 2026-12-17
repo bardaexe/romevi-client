@@ -55,9 +55,6 @@ export async function actPlay(action: Action): Promise<unknown> {
     case "join_local":
       if (!mockLocal()) throw "No ROME VI server is running on this PC right now. Start it, then press Join again."
       return { next: "started" }
-    case "join_invite":
-      if (action.code.replace(/[-\s]/g, "").length !== 12) throw "This code does not work. Check it, or ask the server's owner for a new one."
-      return { next: "started" }
     case "join_lan":
       return { next: "started" }
     case "play_single_player":

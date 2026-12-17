@@ -1,8 +1,8 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! Join for a listed server, a server an invite code leads to, and a server on the home network:
-//! each makes the [`OnlineServer`] the build starts into.
+//! Join for a listed server (punching through its router when the portal says so) and a server
+//! on the home network: each makes the [`OnlineServer`] the build starts into.
 
 use serde_json::Value;
 
@@ -10,7 +10,8 @@ use crate::app::App;
 use crate::play::server::OnlineServer;
 
 impl App {
-    /// Join for a listed server: its address and key as the portal lists them now.
+    /// Join for a listed server: its address and key as the portal lists them now, punching
+    /// through its router when the portal says to.
     pub(crate) fn join_listed(&mut self, id: &str, repo: Option<&str>) -> Result<Value, String> {
         self.no_job_running()?;
         let server = crate::online::servers::by_id(id)?;
@@ -28,29 +29,7 @@ impl App {
                 players: server.players,
                 max_players: server.max_players,
                 key: server.key.clone(),
-                punch: None,
-            },
-        ))
-    }
-
-    /// Join for the server an invite code leads to, punching through its router when the
-    /// portal says so.
-    pub(crate) fn join_invite(&mut self, code: &str, repo: Option<&str>) -> Result<Value, String> {
-        self.no_job_running()?;
-        let invited = crate::online::invites::resolve(code)?;
-        let project = self.join_build(repo)?;
-        let punch = invited.punch.then(|| invited.stun.clone());
-        Ok(self.start_join(
-            project,
-            OnlineServer {
-                address: invited.host_port(),
-                world: crate::online::servers::world_of(&invited.server_id),
-                id: invited.server_id,
-                name: invited.name,
-                players: 0,
-                max_players: 0,
-                key: Some(invited.key),
-                punch,
+                punch: server.punch.then(crate::online::punch::stun_servers),
             },
         ))
     }

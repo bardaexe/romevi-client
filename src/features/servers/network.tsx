@@ -2,22 +2,16 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { Users } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { create } from "zustand"
 import { lanServers } from "@/api/servers"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { ServerIcon } from "@/components/ui/picture"
-import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import type { LocalServer } from "@/lib/types"
-import { joinInvite } from "./connect-link"
 import { JoinButton } from "./parts"
 
 /** How often Servers asks the home network while it shows (each look takes about half a second). */
 export const LAN_POLL_MS = 5_000
-/** The longest invite code the field takes: twelve characters with dashes and a few spaces. */
-const CODE_MAX = 32
 
 /**
  * The ROME VI servers on the home network and this PC (romevi/lan.rs), for Servers' "On this
@@ -102,47 +96,5 @@ function NetworkRow({ server }: { server: LocalServer }) {
       <code className="hidden shrink-0 font-mono text-caption text-fg-3 tabular-nums @3xl:block">{server.address}</code>
       <JoinButton id={null} lan={server.address} full={crowded} />
     </div>
-  )
-}
-
-/** "Join with a code": an invite code a server's owner gave, joined even when their port is not open. */
-export function InviteForm() {
-  const t = useT()
-  const [code, setCode] = useState("")
-  const [joining, setJoining] = useState(false)
-  const join = async () => {
-    if (!code.trim() || joining) return
-    setJoining(true)
-    if (await joinInvite(code, t("servers.joining"))) setCode("")
-    setJoining(false)
-  }
-  return (
-    <section className="mb-8" aria-labelledby="servers-invite">
-      <h3 id="servers-invite" className="mb-2 text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">
-        {t("servers.invite.title")}
-      </h3>
-      <form
-        className="flex max-w-md items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void join()
-        }}
-      >
-        <Input
-          className="font-mono uppercase"
-          aria-label={t("servers.invite.label")}
-          placeholder={t("servers.invite.placeholder")}
-          value={code}
-          maxLength={CODE_MAX}
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(event) => setCode(event.target.value)}
-        />
-        <Button type="submit" size="sm" variant="primary" className="min-w-[72px]" disabled={joining || !code.trim()}>
-          {joining ? <Spinner className="size-3.5 text-white" /> : t("servers.invite.join")}
-        </Button>
-      </form>
-      <p className="mt-1.5 text-caption text-fg-4">{t("servers.invite.hint")}</p>
-    </section>
   )
 }
