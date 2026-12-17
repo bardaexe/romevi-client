@@ -80,7 +80,7 @@ impl App {
                 let report = self.problem_report(&repo)?;
                 let subject: String = report.title.chars().take(SUBJECT_MAX_CHARS).collect();
                 let body = crate::fix::report::with_note(&note, &report.ticket);
-                let (number, url) = crate::online::account::send_report(&subject, &body)?;
+                let (number, url) = crate::online::tickets::send_report(&subject, &body)?;
                 serde_json::json!({ "number": number, "url": url })
             }
             FixAction::DiagnosticSummary { repo } => {

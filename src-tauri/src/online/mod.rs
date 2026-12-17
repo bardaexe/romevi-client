@@ -12,6 +12,8 @@
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
+//! - [`messages`]: the player's conversations on the portal, read and written there, and their
+//!   inbox (conversations and [`tickets`], the support tickets and staff answers).
 //! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
 //! - [`join`]: joining a server: the portal join ticket, the server sign-in and lease, and
@@ -28,9 +30,11 @@ pub(crate) mod friends;
 pub(crate) mod join;
 pub(crate) mod links;
 pub(crate) mod local;
+pub(crate) mod messages;
 pub(crate) mod profiles;
 pub(crate) mod quic;
 pub(crate) mod servers;
+pub(crate) mod tickets;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]
 pub(crate) mod feed;

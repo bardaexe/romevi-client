@@ -63,6 +63,10 @@ const CLIENT_ERRORS: std::ops::Range<u16> = 400..500;
 /// The account as the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
+    /// The portal account's id (a UUID): tells the player's own messages from others'. Empty in
+    /// a sign-in saved before it was kept, until the next refresh.
+    #[serde(default)]
+    pub id: String,
     pub username: String,
     pub nickname: String,
     pub roles: Vec<String>,
@@ -606,37 +610,6 @@ pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Resu
         Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
-        }
-        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
-        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
-    }
-}
-
-/// A problem report the player read and chose to send: a bug ticket to ROME VI support on the
-/// portal, in their name. Answers the ticket's number and its page. Blocks on the network.
-pub(crate) fn send_report(subject: &str, body: &str) -> Result<(i64, String), String> {
-    #[derive(Deserialize)]
-    struct Sent {
-        number: i64,
-        url: String,
-    }
-    let token = token()
-        .ok_or_else(|| msg_str!("Sign in to your ROME VI account to send a report.").to_string())?;
-    let response = agent()
-        .post(&format!(
-            "{}/api/v1/launcher/reports",
-            crate::core::brand::portal_url()
-        ))
-        .set("Authorization", &format!("Bearer {token}"))
-        .send_json(serde_json::json!({ "subject": subject, "body": body }));
-    match response {
-        Ok(response) => response
-            .into_json::<Sent>()
-            .map(|s| (s.number, s.url))
-            .map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
-            forget();
-            Err(msg_str!("Your sign-in has ended. Sign in again to send a report.").into())
         }
         Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
         Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),

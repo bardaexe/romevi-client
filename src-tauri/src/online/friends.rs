@@ -118,7 +118,7 @@ fn failed(error: ureq::Error) -> String {
 
 /// The API's messages are lowercase phrases ("no player has that username"): shown on their own,
 /// they read as sentences.
-fn sentence(message: &str) -> String {
+pub(super) fn sentence(message: &str) -> String {
     let mut chars = message.trim().chars();
     let Some(first) = chars.next() else {
         return String::new();
