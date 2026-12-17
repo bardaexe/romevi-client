@@ -603,7 +603,7 @@ struct LinkShared {
     /// Telemetry tokens the game asks for; tests replace the portal.
     telemetry: Teller,
     /// The STUN servers, when the game punches through the server's router to join (a server
-    /// joined by invite code, [`super::punch`]).
+    /// listed behind a router, [`super::punch`]).
     punch: std::sync::OnceLock<Vec<String>>,
     /// The player's choice, read at each request; tests replace the setting.
     consent: Consent,
