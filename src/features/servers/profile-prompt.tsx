@@ -34,7 +34,7 @@ function useSecondsLeft(prompt: ProfilePrompt): number {
 }
 
 /**
- * A server asks for some of the player's ROME VI profile (src-tauri/src/romevi/profiles.rs). The
+ * A server asks for some of the player's ROME VI profile (src-tauri/src/online/profiles.rs). The
  * launcher came to the front for it; the game shows the same prompt, and an answer in either
  * settles both. The server is named as the portal lists it. Closing the dialog answers nothing.
  */

@@ -102,7 +102,7 @@ export interface Snapshot {
     never_ask_share?: boolean
     /** On by default: Discord shows that the launcher is open, the listed build being played, or the server played on with its player count, for how long, and what the server's scripts set (src-tauri/src/discord.rs). */
     discord_presence?: boolean
-    /** On by default: the game may record gameplay telemetry; it records it only when the server's owner allows it too (src-tauri/src/romevi/online.rs). */
+    /** On by default: the game may record gameplay telemetry; it records it only when the server's owner allows it too (src-tauri/src/online/join.rs). */
     gameplay_telemetry?: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
@@ -167,7 +167,7 @@ export interface Snapshot {
   system: SystemInfo | null
   /** Play on open (#313): the game to count down to, once, at the launcher's start; null otherwise. */
   autoplay: string | null
-  /** A server asks for some of the player's ROME VI profile (src-tauri/src/romevi/profiles.rs); null when nothing is asked. */
+  /** A server asks for some of the player's ROME VI profile (src-tauri/src/online/profiles.rs); null when nothing is asked. */
   profile_prompt: ProfilePrompt | null
 }
 

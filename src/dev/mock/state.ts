@@ -18,7 +18,7 @@ const COUNT_PER_TICK = 1000
 export const SKIP = Symbol("skip")
 /** What an area's `act` answers for an action that changed the state and answers nothing. */
 export const CHANGED = Symbol("changed")
-// ROME VI's channels, as the launcher lists them (src-tauri/src/romevi/channels.rs). Dev only in
+// ROME VI's channels, as the launcher lists them (src-tauri/src/online/channels.rs). Dev only in
 // Developer mode; ?developer=1 gives the mock account the developer role.
 export const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [
   { name: "Release", repo: "romevi://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },

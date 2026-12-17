@@ -3,7 +3,7 @@
 
 // The PC and a ROME VI build's runtimes.
 
-/** A ROME VI build's runtimes (src-tauri/src/romevi/client_runtimes.rs; actions.rs RuntimesView): its package's bin\\runtimes.json, checked. */
+/** A ROME VI build's runtimes (src-tauri/src/online/client_runtimes.rs; src-tauri/src/api/actions/system.rs RuntimesView): its package's bin\\runtimes.json, checked. */
 export interface RuntimesView {
   /** The package lists them; an older one does not. */
   listed: boolean

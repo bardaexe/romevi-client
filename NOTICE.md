@@ -24,7 +24,7 @@ repository at the tag of that release (`v<version>`); the ROME VI portal's Licen
 | Path | License |
 |---|---|
 | Every file not named below | `GPL-3.0-or-later` |
-| The files listed in `LICENSE`, section 3 (`src-tauri/src/romevi/`, the friends and servers pages and others) | `LicenseRef-ROMEVI-1.0` |
+| The files listed in `LICENSE`, section 3 (`src-tauri/src/online/`, the friends and servers pages and others) | `LicenseRef-ROMEVI-1.0` |
 | Fonts: Inter, Schibsted Grotesk, Vazirmatn | `OFL-1.1` |
 | Font: Yellowtail | `Apache-2.0` |
 | ROME VI name, logos, icons, backdrops | All rights reserved |

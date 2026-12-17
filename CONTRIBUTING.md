@@ -7,7 +7,7 @@ Thank you for helping. Please read this page before opening a pull request.
 | Where you contribute | License of that part | Agreement needed |
 |---|---|---|
 | Every file that comes from VILauncher and Mandyhub (everything not listed in `LICENSE`, section 3) | GPL-3.0-or-later | Sign-off only (below). Your contribution is licensed under GPL-3.0-or-later, like the rest of those files |
-| The files written for ROME VI (`LICENSE`, section 3: `src-tauri/src/romevi/`, the friends and servers pages and others; later `src-tauri/crates/romevi-online/` and `src/romevi/`) | ROME VI Source-Available License | Sign-off **and** the contributor agreement |
+| The files written for ROME VI (`LICENSE`, section 3: `src-tauri/src/online/`, the friends and servers pages and others; later `src-tauri/crates/romevi-online/` and `src/romevi/`) | ROME VI Source-Available License | Sign-off **and** the contributor agreement |
 
 The root `LICENSE` of this repository is the exact list. Each source file names its license
 in its first lines.
