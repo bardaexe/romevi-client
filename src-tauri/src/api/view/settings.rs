@@ -23,6 +23,24 @@ pub(crate) struct ControllerKeysView {
     controls: Vec<ControlView>,
 }
 
+/// Settings for playing on a server, in the settings' own keys.
+#[derive(Serialize)]
+pub(crate) struct OnlinePlayView {
+    /// Strict handle checks in the sandbox that draws server pages (`ROMEVI_PAGES_STRICT_HANDLES`).
+    pages_strict_handles: bool,
+    /// A server's streamed assets before Play (online/assets.rs).
+    server_assets: ServerAssetsView,
+}
+
+/// A server's streamed assets before Play: "always", "up-to" (at most `limit_mb`) or "never";
+/// the cache keeps at most `cache_gb`.
+#[derive(Serialize)]
+pub(crate) struct ServerAssetsView {
+    choice: &'static str,
+    limit_mb: u64,
+    cache_gb: u64,
+}
+
 /// The PS4/PS5 controller bridge (pad_bridge.rs).
 #[derive(Serialize)]
 pub(crate) struct PsPadsView {
@@ -96,8 +114,9 @@ pub(crate) struct SettingsView {
     ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs): "Alt+F4", or "off".
     quit_hotkey: String,
-    /// Strict handle checks in the sandbox that draws server pages (`ROMEVI_PAGES_STRICT_HANDLES`).
-    pages_strict_handles: bool,
+    /// Strict handle checks for server pages, and a server's streamed assets.
+    #[serde(flatten)]
+    online: OnlinePlayView,
     launch_args: String,
     extra_env: String,
     graphics: GraphicsSettings,
@@ -265,7 +284,18 @@ impl App {
             play_on_open: self.settings.saved.play_on_open,
             ingame_bar: self.settings.saved.ingame_bar,
             quit_hotkey: self.settings.saved.quit_hotkey.to_string(),
-            pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
+            online: OnlinePlayView {
+                pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
+                server_assets: ServerAssetsView {
+                    choice: match self.settings.saved.asset_choice() {
+                        crate::online::assets::Choice::Always => "always",
+                        crate::online::assets::Choice::Never => "never",
+                        crate::online::assets::Choice::UpTo(_) => "up-to",
+                    },
+                    limit_mb: self.settings.saved.asset_limit_mb(),
+                    cache_gb: self.settings.saved.asset_cache_gb(),
+                },
+            },
             warm_pipelines: self.settings.saved.warm_pipelines,
             launch_args: self.settings.saved.launch_args.clone(),
             extra_env: self.settings.saved.extra_env.clone(),

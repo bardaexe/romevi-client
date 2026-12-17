@@ -39,6 +39,8 @@ quinn = { version = "0.11", default-features = false, features = ["rustls-ring",
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+# A server's streamed assets (online/assets.rs): the hash every file is kept and checked under.
+blake3 = { version = "1", features = ["pure"] }
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

@@ -175,6 +175,7 @@ export function snapshot(): Snapshot {
       ingame_bar: state.ingameBar,
       quit_hotkey: state.quitHotkey,
       pages_strict_handles: state.pagesStrictHandles,
+      server_assets: state.serverAssets,
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",

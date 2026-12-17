@@ -197,15 +197,7 @@ impl App {
                     // A game running now follows the new keys.
                     crate::play::quit_hotkey::set_current(keys);
                 }
-                if let Some(value) = patch.pages_strict_handles {
-                    self.settings.saved.pages_strict_handles_off = !value;
-                }
-                if let Some(value) = patch.launch_args {
-                    self.settings.saved.launch_args = value;
-                }
-                if let Some(value) = patch.extra_env {
-                    self.settings.saved.extra_env = value;
-                }
+                patch.play.apply(&mut self.settings.saved)?;
                 Value::Null
             }
             SettingsAction::ChooseInstallDir { path } => {
@@ -335,6 +327,11 @@ impl App {
     }
 }
 
+/// The most a server's streamed assets may be set to weigh before Play, in MB.
+const MAX_ASSET_LIMIT_MB: u64 = 64 * 1024;
+/// The most the streamed assets' cache may be set to keep, in GB.
+const MAX_ASSET_CACHE_GB: u64 = 1024;
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub(crate) struct SettingsPatch {
@@ -345,8 +342,52 @@ pub(crate) struct SettingsPatch {
     ingame_bar: Option<bool>,
     /// "Alt+F4", "Ctrl+Shift+Q" or "off" (quit_hotkey.rs).
     quit_hotkey: Option<String>,
+    #[serde(flatten)]
+    play: PlayPatch,
+}
+
+/// The settings of a patch for Play.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct PlayPatch {
     /// Strict handle checks in the sandbox that draws server pages; the next game start uses it.
     pages_strict_handles: Option<bool>,
+    /// A server's streamed assets before Play: "always", "up-to" or "never".
+    server_assets: Option<String>,
+    /// Up to how many MB of a server's streamed assets are downloaded before Play.
+    server_assets_limit_mb: Option<u64>,
+    /// The most the streamed assets' cache keeps, in GB.
+    asset_cache_gb: Option<u64>,
     launch_args: Option<String>,
     extra_env: Option<String>,
+}
+
+impl PlayPatch {
+    /// The pages' strict handles, a server's streamed assets, and the build's arguments and
+    /// environment.
+    fn apply(self, saved: &mut crate::settings::Saved) -> Result<(), String> {
+        if let Some(value) = self.pages_strict_handles {
+            saved.pages_strict_handles_off = !value;
+        }
+        if let Some(value) = self.server_assets {
+            saved.server_assets = match value.as_str() {
+                "always" | "never" => value,
+                "up-to" => String::new(),
+                _ => return Err(msg_str!("Unknown choice for server assets.").into()),
+            };
+        }
+        if let Some(value) = self.server_assets_limit_mb {
+            saved.server_assets_limit_mb = value.clamp(1, MAX_ASSET_LIMIT_MB);
+        }
+        if let Some(value) = self.asset_cache_gb {
+            saved.asset_cache_gb = value.clamp(1, MAX_ASSET_CACHE_GB);
+        }
+        if let Some(value) = self.launch_args {
+            saved.launch_args = value;
+        }
+        if let Some(value) = self.extra_env {
+            saved.extra_env = value;
+        }
+        Ok(())
+    }
 }

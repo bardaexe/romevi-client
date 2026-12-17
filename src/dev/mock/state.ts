@@ -119,6 +119,7 @@ export const state = {
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,
+  serverAssets: { choice: "up-to" as "always" | "up-to" | "never", limit_mb: 1024, cache_gb: 20 },
   controllerKeysOn: false,
   psPadsOn: false,
   controllerBindings: {} as Record<string, number>,

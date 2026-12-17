@@ -21,8 +21,12 @@
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
+//! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
+//!   before the game starts, as the player allows.
 
 pub(crate) mod account;
+pub(crate) mod asset_download;
+pub(crate) mod assets;
 pub(crate) mod channels;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
