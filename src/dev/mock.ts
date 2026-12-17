@@ -26,6 +26,7 @@ import { actInstall } from "./mock/install"
 import { actLaunch } from "./mock/launch"
 import { actLibrary, mockActivityFeed, mockProbe, mockUpdateNotes, mockVersions } from "./mock/library"
 import { actMods } from "./mock/mods"
+import { inbox } from "./mock/inbox"
 import { online } from "./mock/online"
 import { mockBarDo, mockBarInfo } from "./mock/overlay"
 import { actPlay } from "./mock/play"
@@ -64,6 +65,7 @@ export const mockBackend = {
   buildActivityFeed: async (id: string) => mockActivityFeed(id),
   probeLink: (link: string) => mockProbe(link),
   ...online,
+  ...inbox,
   benchSend,
   snapshot: async () => snapshot(),
   act,

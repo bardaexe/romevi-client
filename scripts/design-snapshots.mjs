@@ -250,6 +250,24 @@ const SHOTS = [
       ;document.querySelector("button[aria-label^='Friends']")?.click()`,
     wait: 800,
   },
+  // Messages (src/features/inbox/): the sheet from the bar's Messages button, then a conversation.
+  {
+    name: "messages-sheet",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
+      ;document.querySelector("button[aria-label^='Messages']")?.click()`,
+    wait: 800,
+  },
+  {
+    name: "messages-conversation",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
+      ;document.querySelector("button[aria-label^='Messages']")?.click(); await new Promise((r) => setTimeout(r, 600))
+      ;[...document.querySelectorAll("[role=dialog] li button")].find((b) => b.textContent.includes("Ana"))?.click()`,
+    wait: 800,
+  },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",

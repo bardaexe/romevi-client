@@ -17,8 +17,8 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 - The bar: `h-16 border-b border-line`, frosted (`bg-page/55 backdrop-blur-lg`). The logo
   (`<Brand size="lg" />`) on the left at `ps-4`, level with the sidebar's icons (macOS `ps-[88px]`:
   its traffic lights sit at the bar's left end, `trafficLightPosition` 20, 26 in
-  `tauri.macos.conf.json`). On the right the page nav and, below `xl`, the friends button
-  (`pe-6`), then the window controls in the corner (`self-start`, 28 px tall, Windows and Linux).
+  `tauri.macos.conf.json`). On the right the page nav, the Messages button (every width; see
+  [Messages](#messages)) and, below `xl`, the friends button (`pe-6`), then the window controls in the corner (`self-start`, 28 px tall, Windows and Linux).
   The whole bar drags the window.
 - The side panels are frosted glass too: `bg-page/55 backdrop-blur-lg` with their hairline
   (`border-e` / `border-s border-line`). 16 px of blur, under the 20 px where blur gets costly;
@@ -549,6 +549,34 @@ focus; mock `?friends=none` or `?friends=down`.
 ![Friends signed out](design/screens/friends-signedout-windows.png)
 ![Friends in a narrower window](design/screens/friends-sheet-windows.png)
 
+### Messages
+
+`src/features/inbox/`, the player's messages on the portal from the portal's launcher routes
+(`src-tauri/src/online/messages.rs`, `tickets.rs`): conversations with friends (direct and
+groups, as the portal's friends rail shows them) and support tickets with staff answers (as its
+Support page). The inbox is read at start, every minute while the window shows, on focus and on
+sign-in; an open conversation every 10 s. Mock `?inbox=none`, `nochat` or `down`.
+
+- A 36 px `MessageSquare` button in the bar, before the friends button, on every width; while
+  messages are unread or support answered, a 16 px accent count on its corner (`9+` past nine).
+  It opens a sheet from the right (`w-[min(380px,100vw)]`, the friends sheet's overlay and frame).
+- The list: the portal's email notice while the account's email is not confirmed (`MailWarning`
+  in `warn`, a link to the account page), then Conversations (32 px avatar, or a `Users` tile for
+  a group; the title in `text-body font-semibold`, dimmed when read; the last message under it,
+  "Name: " before it in groups; the time and an accent unread count at the end), then Support
+  (a `LifeBuoy` tile, the subject, "Ticket #n · status", accent while support answered).
+- A conversation replaces the list, with Back in the header: messages as bubbles (the player's
+  on the end in `bg-accent`, others' on the start in `bg-fill-2` with the sender's name), the
+  newest at the bottom, and a reply box (Enter sends, Shift+Enter a new line). Opening it marks it
+  read on the portal too. Someone the player can't message: one line saying why instead.
+- A ticket: its messages (support's framed in accent, signed "ROME VI Support") and *Reply on the
+  portal* (primary while support answered) opening its page there.
+- New messages and answers raise a toast with *Open*, except for what the sheet shows.
+- Signed out: an icon, "Your messages", one line and *Sign in*.
+
+![Messages](design/screens/messages-sheet-windows.png)
+![A conversation](design/screens/messages-conversation-windows.png)
+
 ### Add a build › On this PC
 
 `src/features/add-build/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
@@ -663,5 +691,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `servers-profile-prompt` | `/?profileask=1` | SERVERS |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |
+| `messages-sheet` | `/` | SERVERS, then the Messages button |
+| `messages-conversation` | `/` | SERVERS, the Messages button, then Ana |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

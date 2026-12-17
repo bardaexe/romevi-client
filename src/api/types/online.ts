@@ -5,6 +5,8 @@
 
 /** The ROME VI account the launcher is signed in with (romevi/account.rs `Account`). */
 export interface Account {
+  /** The portal account's id; empty until the launcher refreshed an older sign-in. */
+  id: string
   username: string
   nickname: string
   roles: string[]

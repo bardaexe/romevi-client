@@ -19,8 +19,9 @@ import saveImport from "./saveImport"
 import larp from "./larp"
 import servers from "./servers"
 import friends from "./friends"
+import inbox from "./inbox"
 import system from "./system"
 
-export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, larp, servers, friends, system } as const
+export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, larp, servers, friends, inbox, system } as const
 
 export type Messages = typeof en

@@ -9,6 +9,8 @@ import { ConnectLink } from "@/features/servers/connect-link"
 import { useLocalServer } from "@/features/servers/local-server"
 import { FriendsButton, FriendsRail } from "@/features/friends/friends-rail"
 import { useFriendsPolling } from "@/features/friends/friends-store"
+import { InboxButton } from "@/features/inbox/inbox-button"
+import { useInboxPolling } from "@/features/inbox/inbox-store"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
@@ -48,6 +50,7 @@ export function App() {
   useAutoplay()
   useForcedUpdate()
   useFriendsPolling()
+  useInboxPolling()
   // A server on this PC is looked for when the window opens, so Servers shows it at once; Servers
   // keeps looking while it shows (local-server.ts).
   useEffect(() => void useLocalServer.getState().probe(), [])
@@ -82,6 +85,7 @@ export function App() {
             <Brand size="lg" />
             <div className="ms-auto flex items-center gap-4 pe-6 rtl:flex-row-reverse">
               <TopNav onArt={view === "library"} />
+              {ready && <InboxButton onArt={view === "library"} className="-my-1" />}
               {ready && <FriendsButton onArt={view === "library"} className="-my-1 xl:hidden" />}
             </div>
             {!mac && (

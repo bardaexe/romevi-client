@@ -15,7 +15,7 @@ const ANSWER_DELAY_MS = 400
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
     ? null
-    : { username: "player", nickname: "Player", roles: [], trusted: true }
+    : { id: "me", username: "player", nickname: "Player", roles: [], trusted: true }
 
 /** The portal's server list in the mock: `?servers=none` for an empty list, `?servers=down` for an error. */
 let mockLinkTaken = false
@@ -137,7 +137,7 @@ export const online = {
   accountStatus: async (): Promise<Account | null> => mockAccount,
   accountSignIn: async (): Promise<Account> => {
     await new Promise((r) => setTimeout(r, SIGN_IN_DELAY_MS))
-    mockAccount = { username: "player", nickname: "Player", roles: [], trusted: true }
+    mockAccount = { id: "me", username: "player", nickname: "Player", roles: [], trusted: true }
     return mockAccount
   },
   accountSignOut: async (): Promise<void> => {
