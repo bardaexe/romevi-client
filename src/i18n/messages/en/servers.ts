@@ -32,6 +32,17 @@ export default {
     title: "On this PC",
     line: "Running on this PC",
   },
+  lan: {
+    title: "On this network",
+    line: "On your home network",
+  },
+  invite: {
+    title: "Join with a code",
+    label: "Invite code",
+    placeholder: "XXXX-XXXX-XXXX",
+    hint: "A server's owner can give you a code. It also gets you in when their port is not open.",
+    join: "Join",
+  },
   pickServer: "ROME VI plays online: pick a server and press Join.",
   page: {
     back: "Server list",

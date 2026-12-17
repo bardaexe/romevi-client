@@ -76,6 +76,12 @@ export function mockLocal(): LocalServer | null {
   return { id: page.id, address: "127.0.0.1:46060", port: 46060, name: page.name, mode: "free-roam", players: 1, capacity: 8, page }
 }
 
+/** Servers on the home network in the mock (romevi/lan.rs): `?lan=1` one besides this PC's. */
+export function mockLan(): LocalServer[] {
+  if (new URLSearchParams(location.search).get("lan") !== "1") return []
+  return [{ id: "local-7a1c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "192.168.1.20:46060", port: 46060, name: "Living room", mode: "free-roam", players: 2, capacity: 8, page: null }]
+}
+
 /** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */
 let mockFriendList: Friends = {
   friends: [
@@ -103,10 +109,11 @@ function mockDropPerson(id: string) {
   }
 }
 
-/** The portal's commands in the mock (main.rs public_servers, local_server, take_link, friends_*, account_*, profile_answer). */
+/** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, friends_*, account_*, profile_answer). */
 export const online = {
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
   localServer: async (): Promise<LocalServer | null> => mockLocal(),
+  lanServers: async (): Promise<LocalServer[]> => mockLan(),
   // ?link=<id> previews a romevi://connect link that started the launcher.
   takeLink: async (): Promise<string | null> => {
     const id = new URLSearchParams(location.search).get("link")

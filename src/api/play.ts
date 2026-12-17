@@ -56,6 +56,16 @@ export function joinLocal(repo?: string | null): Promise<PlayNext> {
   return act({ area: "play", type: "join_local", repo })
 }
 
+/** Starts the installed channel build into the server an invite code leads to (romevi/invites.rs). */
+export function joinInvite(code: string, repo?: string | null): Promise<PlayNext> {
+  return act({ area: "play", type: "join_invite", code, repo })
+}
+
+/** Starts the installed channel build into a server on the home network (romevi/lan.rs); refused when it does not answer. */
+export function joinLan(address: string, repo?: string | null): Promise<PlayNext> {
+  return act({ area: "play", type: "join_lan", address, repo })
+}
+
 /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
 export function playSinglePlayer(repo: string): Promise<PlayNext> {
   return act({ area: "play", type: "play_single_player", repo })

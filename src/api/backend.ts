@@ -25,6 +25,7 @@ export interface Backend {
   agentEvents(from: number): Promise<AgentEventsView>
   publicServers(query: string, offset: number): Promise<ServerPage>
   localServer(): Promise<LocalServer | null>
+  lanServers(): Promise<LocalServer[]>
   friendsList(): Promise<Friends | null>
   friendsRequest(username: string): Promise<"requested" | "friends">
   friendsAccept(id: string): Promise<void>
@@ -71,6 +72,7 @@ const tauriBackend: Backend = {
   agentEvents: (from) => invoke("agent_events", { from }),
   publicServers: (query, offset) => invoke("public_servers", { query, offset }),
   localServer: () => invoke("local_server"),
+  lanServers: () => invoke("lan_servers"),
   friendsList: () => invoke("friends_list"),
   friendsRequest: (username) => invoke("friends_request", { username }),
   friendsAccept: async (id) => void (await invoke("friends_accept", { id })),

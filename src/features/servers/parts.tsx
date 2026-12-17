@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
-import { joinLocal, joinServer } from "./connect-link"
+import { joinLan, joinLocal, joinServer } from "./connect-link"
 
 /** How long a copy button shows it copied, in milliseconds. */
 const COPIED_MS = 1600
@@ -17,8 +17,8 @@ const COPIED_MS = 1600
 // The pieces Servers' list and a server's page share.
 
 /** Join: starts the build the player is on into the server (api/actions/play.rs join_channel);
- * `id` null: the server on this PC (join_local). */
-export function JoinButton({ id, full, size = "sm", className }: { id: string | null; full: boolean; size?: "sm" | "lg"; className?: string }) {
+ * `id` null: the server on this PC (join_local), or with `lan` the one on the home network there. */
+export function JoinButton({ id, full, lan, size = "sm", className }: { id: string | null; full: boolean; lan?: string; size?: "sm" | "lg"; className?: string }) {
   const t = useT()
   const [joining, setJoining] = useState(false)
   return (
@@ -29,7 +29,8 @@ export function JoinButton({ id, full, size = "sm", className }: { id: string | 
       disabled={joining || full}
       onClick={async () => {
         setJoining(true)
-        await (id === null ? joinLocal(t("servers.joining")) : joinServer(id, t("servers.joining")))
+        const starting = t("servers.joining")
+        await (lan ? joinLan(lan, starting) : id === null ? joinLocal(starting) : joinServer(id, starting))
         setJoining(false)
       }}
     >
