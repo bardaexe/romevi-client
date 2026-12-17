@@ -14,6 +14,7 @@ import { useStore } from "@/state/store"
 import { useT } from "@/i18n"
 import { DiskSpace } from "./disk-space"
 import { offerFound } from "./offer-found"
+import { ServerAssetsGroup } from "./server-assets"
 
 /** Settings › Storage: the install, cache and saves folders, and what takes space. */
 export function StorageSection() {
@@ -44,6 +45,7 @@ export function StorageSection() {
           <Button size="sm" onClick={() => void run(openFolder("backgrounds"))}><FolderOpen /> {t("common.openFolder")}</Button>
         </Row>
       </Group>
+      <ServerAssetsGroup />
       <DiskSpace />
     </>
   )

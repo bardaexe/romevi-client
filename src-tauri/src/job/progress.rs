@@ -336,6 +336,19 @@ impl Tracker {
         false
     }
 
+    /// A count the launcher keeps itself (a server's streamed assets, online/asset_download.rs);
+    /// true when the window should be told now.
+    pub fn count(&mut self, phase: Phase, done: u64, total: u64) -> bool {
+        let before = self.now.clone();
+        self.apply(Update::count(phase, done, Some(total)));
+        let due = self.repainted.is_none_or(|at| at.elapsed() >= REPAINT_GAP);
+        if self.now != before && due {
+            self.repainted = Some(Instant::now());
+            return true;
+        }
+        false
+    }
+
     fn apply(&mut self, update: Update) {
         if update.step && self.bar {
             // Cargo's bar counts these already.

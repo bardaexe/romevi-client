@@ -14,6 +14,8 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::fix::fixers::cache::run_cache;
+use crate::online::asset_download::Prepared;
+use crate::online::join::GameLink;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
 use crate::play::plan::Launch;
@@ -271,15 +273,9 @@ pub(crate) fn play_channel(
         )
         .into());
     }
-    let link = match &server {
-        Some(server) => crate::online::join::GameLink::start(
-            &server.address,
-            server.portal_id(),
-            server.key.as_deref(),
-        )?,
-        None => crate::online::join::GameLink::single_player()?,
-    };
+    let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
+    command.envs(assets.env);
     job.lock().unwrap().state.log.push(match &server {
         Some(server) => format!("Joining {} ({}).", server.name, server.address),
         None => "Starting single player: the plain game, without the framework or a server.".into(),
@@ -398,6 +394,70 @@ fn write_start_options(
 
 /// The package's `bin\launch.ps1` for this start: online into `server`, or single player
 /// without one, with the link's environment, the shared shader cache and the build's options.
+/// The game's home in a channel package (where launch.ps1 points `ROMEVI_HOME`): its streamed
+/// assets' cache is there.
+const PACKAGE_HOME: [&str; 2] = ["framework", "home"];
+
+/// The game's link to the launcher: on a server, after its streamed assets (what the game starts
+/// with besides); in single player, the launcher's session alone.
+fn start_link(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    package: &Path,
+    server: Option<&OnlineServer>,
+    launch: &Launch,
+) -> Result<(GameLink, Prepared), String> {
+    let Some(server) = server else {
+        return Ok((GameLink::single_player()?, Prepared::default()));
+    };
+    let assets = server_assets(job, ctx, package, server, launch);
+    let link = GameLink::start(&server.address, server.portal_id(), server.key.as_deref())?;
+    Ok((link, assets))
+}
+
+/// The server's streamed assets into the game's cache before it starts, with the bar's count;
+/// what the game starts with (the player's "never", or a download over their limit).
+fn server_assets(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    package: &Path,
+    server: &OnlineServer,
+    launch: &Launch,
+) -> Prepared {
+    use crate::job::progress::Phase;
+    if launch.online.server_assets != crate::online::assets::Choice::Never {
+        stage(job, ctx, msg_str!("Downloading the server's assets"));
+    }
+    let home = PACKAGE_HOME
+        .iter()
+        .fold(package.to_path_buf(), |path, part| path.join(part));
+    let prepared = crate::online::asset_download::before_play(
+        &server.address,
+        server.portal_id(),
+        server.key.as_deref(),
+        &home,
+        launch.online.server_assets,
+        launch.online.asset_cache_gb,
+        &mut |done, total| {
+            if job
+                .lock()
+                .unwrap()
+                .state
+                .progress
+                .count(Phase::Receiving, done, total)
+            {
+                ctx.request_repaint();
+            }
+        },
+    );
+    job.lock()
+        .unwrap()
+        .state
+        .log
+        .extend(prepared.log.iter().cloned());
+    prepared
+}
+
 fn channel_command(
     package: &Path,
     server: Option<&OnlineServer>,
@@ -445,7 +505,7 @@ fn channel_command(
         command.env("ROMEVI_SERVER_WORLD", &server.world);
         command.env(
             PAGES_STRICT_HANDLES,
-            pages_strict_handles_value(launch.pages_strict_handles),
+            pages_strict_handles_value(launch.online.pages_strict_handles),
         );
     }
     hide_window(&mut command);

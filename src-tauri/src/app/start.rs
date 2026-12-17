@@ -180,7 +180,11 @@ impl App {
             pipelines: self.settings.saved.warm_pipelines,
             ingame_bar: self.settings.saved.ingame_bar,
             quit_hotkey: self.settings.saved.quit_hotkey,
-            pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
+            online: crate::play::plan::OnlinePlay {
+                pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
+                server_assets: self.settings.saved.asset_choice(),
+                asset_cache_gb: self.settings.saved.asset_cache_gb(),
+            },
             vicemods_preset: matches!(kind, Kind::Play(_))
                 .then(|| self.vicemods_play_preset(project))
                 .flatten(),

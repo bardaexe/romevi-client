@@ -59,6 +59,8 @@ export interface Snapshot {
     quit_hotkey: string
     /** On by default: strict handle checks in the sandbox that draws server pages (the game's ROMEVI_PAGES_STRICT_HANDLES); off for graphics drivers that crash it. */
     pages_strict_handles: boolean
+    /** A server's streamed assets before Play: what the player allows, up to how many MB, and the most their cache keeps in GB. */
+    server_assets: { choice: ServerAssetsChoice; limit_mb: number; cache_gb: number }
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -179,6 +181,9 @@ export interface JobProgress {
   /** What could not be made (shaders that do not translate, pipelines that failed). */
   failed: number
 }
+
+/** What a server's streamed assets may download before Play. */
+export type ServerAssetsChoice = "always" | "up-to" | "never"
 
 export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
 

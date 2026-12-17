@@ -148,6 +148,16 @@ pub(crate) struct Saved {
     /// the "off".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pages_strict_handles_off: bool,
+    /// A server's streamed assets before Play (Settings › Online): `always`, `never`, or empty:
+    /// up to [`Saved::asset_limit_mb`] a server (online/assets.rs).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) server_assets: String,
+    /// The most a server's streamed assets may weigh before Play, in MB; 0: the default.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(crate) server_assets_limit_mb: u64,
+    /// The most the streamed assets' cache keeps, in GB; 0: the default.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(crate) asset_cache_gb: u64,
     /// No question when a session ends whether to share it (sharing stays a click). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) never_ask_share: bool,
@@ -180,7 +190,45 @@ pub(crate) struct Saved {
     pub(crate) language: Option<String>,
 }
 
+/// For settings saved only when not their default (0).
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+/// The default most a server's streamed assets may weigh before Play, in MB.
+pub(crate) const ASSET_LIMIT_MB: u64 = 1024;
+/// The default most the streamed assets' cache keeps, in GB.
+pub(crate) const ASSET_CACHE_GB: u64 = 20;
+
 impl Saved {
+    /// What the player allows of a server's streamed assets.
+    pub(crate) fn asset_choice(&self) -> crate::online::assets::Choice {
+        use crate::online::assets::Choice;
+        match self.server_assets.as_str() {
+            "always" => Choice::Always,
+            "never" => Choice::Never,
+            _ => Choice::UpTo(self.asset_limit_mb()),
+        }
+    }
+
+    /// The most a server's streamed assets may weigh before Play, in MB.
+    pub(crate) fn asset_limit_mb(&self) -> u64 {
+        if self.server_assets_limit_mb == 0 {
+            ASSET_LIMIT_MB
+        } else {
+            self.server_assets_limit_mb
+        }
+    }
+
+    /// The most the streamed assets' cache keeps, in GB.
+    pub(crate) fn asset_cache_gb(&self) -> u64 {
+        if self.asset_cache_gb == 0 {
+            ASSET_CACHE_GB
+        } else {
+            self.asset_cache_gb
+        }
+    }
+
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
         crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)

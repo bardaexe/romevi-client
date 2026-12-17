@@ -23,6 +23,9 @@ export async function actSettings(action: Action): Promise<unknown> {
       if (action.patch.quit_hotkey != null) state.quitHotkey = action.patch.quit_hotkey
       if (action.patch.pages_strict_handles != null) state.pagesStrictHandles = action.patch.pages_strict_handles
       if (action.patch.proxy_url != null) state.proxyUrl = action.patch.proxy_url
+      if (action.patch.server_assets != null) state.serverAssets = { ...state.serverAssets, choice: action.patch.server_assets }
+      if (action.patch.server_assets_limit_mb != null) state.serverAssets = { ...state.serverAssets, limit_mb: action.patch.server_assets_limit_mb }
+      if (action.patch.asset_cache_gb != null) state.serverAssets = { ...state.serverAssets, cache_gb: action.patch.asset_cache_gb }
       break
     case "accept_notice":
       state.notice = true
