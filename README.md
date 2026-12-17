@@ -1,6 +1,6 @@
-# ROME VI (Rage Online Modding Engine VI)
+# ROME VI (Runtime Online Modding Engine VI)
 
-The launcher for ROME VI, the Rage Online Modding Engine VI multiplayer mod. It installs and updates the game runtime and the
+The launcher for ROME VI, the Runtime Online Modding Engine VI multiplayer mod. It installs and updates the game runtime and the
 ROME VI framework from the release, beta, alpha or dev channel, keeps itself up to date, and
 starts the game with **your own copy of the game files**.
 
@@ -177,6 +177,6 @@ checks them in CI. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Trademarks
 
-"ROME VI" and "Rage Online Modding Engine VI" and the ROME VI logos are not licensed by any of
+"ROME VI" and "Runtime Online Modding Engine VI" and the ROME VI logos are not licensed by any of
 the licenses above. ROME VI is not affiliated with, approved or endorsed by the publisher of
 the game it works with.

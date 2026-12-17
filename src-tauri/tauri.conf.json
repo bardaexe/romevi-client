@@ -49,7 +49,7 @@
     ],
     "publisher": "ROME VI team",
     "copyright": "GPL-3.0-or-later. Based on VILauncher by the VIPortLive team and Mandyhub by Zettrox.",
-    "shortDescription": "The Rage Online Modding Engine VI (ROME VI) launcher",
+    "shortDescription": "The Runtime Online Modding Engine VI (ROME VI) launcher",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

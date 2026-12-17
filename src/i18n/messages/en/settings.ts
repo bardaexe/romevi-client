@@ -462,7 +462,7 @@ export default {
   about: {
     title: "About",
     by: "{name} by the {team}",
-    madeBy: "ROME VI (Rage Online Modding Engine VI) is made by the ROME VI team. Its own code is source-available under the ROME VI Source-Available License; the parts that come from free software stay under their own licenses.",
+    madeBy: "ROME VI (Runtime Online Modding Engine VI) is made by the ROME VI team. Its own code is source-available under the ROME VI Source-Available License; the parts that come from free software stay under their own licenses.",
     launcherOrigin: "This launcher",
     launcherLicense:
       "It began as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox, and has been heavily changed since. Those parts stay under the GNU General Public License v3 or later, and their source code, with ROME VI's changes, is published at each release's tag. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
