@@ -61,6 +61,10 @@ export interface Snapshot {
     pages_strict_handles: boolean
     /** A server's streamed assets before Play: what the player allows, up to how many MB, and the most their cache keeps in GB. */
     server_assets: { choice: ServerAssetsChoice; limit_mb: number; cache_gb: number }
+    /** Settings › Voice: how the player talks and hears on servers with voice (src-tauri/src/settings/voice.rs). */
+    voice: VoiceSettings
+    /** The microphones and speakers Settings › Voice offers; empty off Windows. */
+    audio_devices: { inputs: AudioDevice[]; outputs: AudioDevice[] }
     warm_pipelines: boolean
     launch_args: string
     extra_env: string
@@ -184,6 +188,29 @@ export interface JobProgress {
 
 /** What a server's streamed assets may download before Play. */
 export type ServerAssetsChoice = "always" | "up-to" | "never"
+
+/** A microphone or speakers: Windows' endpoint id, and its name. */
+export interface AudioDevice {
+  id: string
+  name: string
+}
+
+/** The player's voice settings, as the launcher saves them and the game reads them. */
+export interface VoiceSettings {
+  enabled: boolean
+  /** Off (push to talk) by default. */
+  open_microphone: boolean
+  /** The talk key's Windows virtual-key code, and its name. */
+  key: number
+  key_name: string
+  /** null: Windows' default. */
+  input: AudioDevice | null
+  output: AudioDevice | null
+  /** Percent: microphone 50 to 150, voice volume 0 to 150. */
+  microphone: number
+  volume: number
+  noise_suppression: boolean
+}
 
 export type ProgressPhase = "receiving" | "resolving" | "checking_out" | "compiling" | "translating" | "pipelines" | "storing"
 

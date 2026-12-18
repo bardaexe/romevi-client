@@ -22,6 +22,7 @@ import { GeneralSection } from "./general-section"
 import { GraphicsSection } from "./graphics-section"
 import { LaunchSection } from "./launch-section"
 import { NetworkSection } from "./network-section"
+import { VoiceSection } from "./voice-section"
 import { StorageSection } from "./storage-section"
 import { type SectionId, useCurrentSection } from "./sections"
 
@@ -67,6 +68,7 @@ export function SettingsView() {
         <ControllerKeysGroup />
       </>
     ),
+    voice: () => <VoiceSection />,
     mods: () => <ModsGroups />,
     network: () => <NetworkSection proxy={proxy} setProxy={setProxy} />,
     storage: () => <StorageSection />,

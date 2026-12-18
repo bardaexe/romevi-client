@@ -9,6 +9,7 @@
 //! - [`store`]: reading and writing settings.json.
 //! - [`legacy`]: settings and folders of the launcher's earlier versions.
 //! - [`backgrounds`]: the player's own pictures behind each project's page.
+//! - [`voice`]: how the player talks and hears on servers with voice.
 
 pub(crate) mod backgrounds;
 pub(crate) mod graphics;
@@ -16,6 +17,7 @@ pub(crate) mod legacy;
 pub(crate) mod presets;
 pub(crate) mod saved;
 pub(crate) mod store;
+pub(crate) mod voice;
 
 pub(crate) use graphics::{GraphicsSettings, MemorySaver, OutputResolution};
 pub(crate) use presets::{LaunchPreset, ProjectLaunch};

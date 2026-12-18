@@ -30,6 +30,9 @@ pub(crate) struct OnlinePlayView {
     pages_strict_handles: bool,
     /// A server's streamed assets before Play (online/assets.rs).
     server_assets: ServerAssetsView,
+    /// Settings › Voice (settings/voice.rs), and the devices it offers.
+    voice: crate::settings::voice::VoiceSettings,
+    audio_devices: crate::platform::AudioDevices,
 }
 
 /// A server's streamed assets before Play: "always", "up-to" (at most `limit_mb`) or "never";
@@ -295,6 +298,8 @@ impl App {
                     limit_mb: self.settings.saved.asset_limit_mb(),
                     cache_gb: self.settings.saved.asset_cache_gb(),
                 },
+                voice: self.settings.saved.voice.clone(),
+                audio_devices: crate::platform::audio_devices(),
             },
             warm_pipelines: self.settings.saved.warm_pipelines,
             launch_args: self.settings.saved.launch_args.clone(),

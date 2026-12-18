@@ -176,6 +176,11 @@ export function snapshot(): Snapshot {
       quit_hotkey: state.quitHotkey,
       pages_strict_handles: state.pagesStrictHandles,
       server_assets: state.serverAssets,
+      voice: state.voice,
+      audio_devices: {
+        inputs: [{ id: "{0.0.1.00000000}.{mic}", name: "Microphone (USB Headset)" }],
+        outputs: [{ id: "{0.0.0.00000000}.{speakers}", name: "Speakers (USB Headset)" }],
+      },
       warm_pipelines: false,
       launch_args: "",
       extra_env: "",
