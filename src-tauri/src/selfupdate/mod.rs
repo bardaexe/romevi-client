@@ -743,7 +743,7 @@ fn the_release_found_is_kept_through_its_download_and_a_failure() {
 fn compares_stable_versions_numerically() {
     assert!(version("v0.10.0") > version("0.2.0"));
     assert_eq!(version("v0.2.0"), version("0.2.0"));
-    assert!(version("v0.3.0-beta").is_none());
+    assert!(version("v0.3.0-rc").is_none());
     assert!(version("v0.3.0/other").is_none());
 }
 
@@ -767,7 +767,7 @@ fn the_newest_launcher_for_this_system_is_picked_from_the_portal() {
         entry("b", "launcher", "release", PLATFORM, "2.5.10", ASSET, &digest),
         // Not this product, channel, system or file; no checksum; not a version.
         entry("c", "server", "release", PLATFORM, "9.0.0", ASSET, &digest),
-        entry("d", "launcher", "beta", PLATFORM, "9.0.0", ASSET, &digest),
+        entry("d", "launcher", "dev", PLATFORM, "9.0.0", ASSET, &digest),
         entry("e", "launcher", "release", "amiga", "9.0.0", ASSET, &digest),
         entry(
             "f",

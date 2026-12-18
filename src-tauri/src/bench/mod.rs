@@ -172,7 +172,7 @@ pub(crate) struct Diag {
 pub(crate) struct Payload {
     pub v: u32,
     pub lv: String,
-    /// The channel the build came from: "release", "beta", "alpha" or "dev".
+    /// The channel the build came from: "release" or "dev".
     pub ch: String,
     pub b: String,
     /// The build's version as its channel feed names it.
@@ -1411,7 +1411,7 @@ pub(crate) struct CommunityView {
 
 /// The channel's buckets, by GPU class, for the player's configuration. `channel` is the
 /// payload's `ch`; `build` the installed build ("zip:…"/"git:…"), also found under another
-/// channel (a Beta build promoted to Release unchanged).
+/// channel (a Dev build promoted to Release unchanged).
 pub(crate) fn community(
     agg: Option<&Aggregate>,
     channel: &str,
@@ -1691,7 +1691,7 @@ mod tests {
                 "git:{}",
                 "3f9c2e1".repeat(6).chars().take(40).collect::<String>()
             ),
-            version: Some("0.1.16-beta.2".into()),
+            version: Some("16".into()),
             cfg: Cfg {
                 rt: Some(false),
                 up: Some("dlss-q".into()),
@@ -1833,7 +1833,7 @@ mod tests {
         assert!(bad(&|v| v["extra"] = 1.into()));
         assert!(bad(&|v| v["b"] = "git:abc".into()));
         assert!(bad(&|v| v["ch"] = "Release".into()));
-        assert!(bad(&|v| v["bv"] = "0.1 beta".into()));
+        assert!(bad(&|v| v["bv"] = "build 16".into()));
         assert!(bad(&|v| v["log"] = false.into()));
         assert!(bad(&|v| v["fps"]["p1"] = 60.0.into()));
         assert!(bad(
@@ -2151,7 +2151,7 @@ mod tests {
     #[test]
     fn a_build_promoted_to_another_channel_is_still_found() {
         let agg: Aggregate = serde_json::from_value(serde_json::json!({
-            "v": 2, "channels": {"beta": {"builds": {"zip:ff": {"version": "0.1.16-beta.2", "buckets": [
+            "v": 2, "channels": {"dev": {"builds": {"zip:ff": {"version": "16", "buckets": [
                 {"cfg": {"os": "windows"}, "gpu": "RX 7900 XTX class", "n": 2, "pcs": 2, "level": "early"}
             ]}}}}
         }))
@@ -2167,10 +2167,7 @@ mod tests {
         assert_eq!(view.classes.len(), 1);
         assert_eq!(view.yours, Some(0));
         assert!(view.classes[0].rows[0].yours);
-        assert_eq!(
-            view.classes[0].rows[0].version.as_deref(),
-            Some("0.1.16-beta.2")
-        );
+        assert_eq!(view.classes[0].rows[0].version.as_deref(), Some("16"));
     }
 
     #[test]

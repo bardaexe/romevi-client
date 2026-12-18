@@ -146,7 +146,7 @@ const SHOTS = [
   ].map(([name, extra, section, heading]) => ({
     name,
     platforms: ["windows"],
-    query: `profile=larp&larp=vodka&select=romevi://beta${extra}`,
+    query: `profile=larp&larp=vodka&select=romevi://release${extra}`,
     run: `(await store()).setTab("graphics"); await new Promise((r) => setTimeout(r, 600)); details()
       ;[...document.querySelectorAll("#library-details nav button")].find((b) => b.textContent === ${JSON.stringify(section)})?.click()
       await new Promise((r) => setTimeout(r, 600)); details()

@@ -19,12 +19,13 @@ pub(crate) fn file() -> PathBuf {
 }
 
 pub fn load() -> Saved {
-    if let Ok(text) = std::fs::read_to_string(file()) {
-        if let Ok(saved) = serde_json::from_str(&text) {
-            return saved;
-        }
-    }
-    legacy().unwrap_or_default()
+    let mut saved = std::fs::read_to_string(file())
+        .ok()
+        .and_then(|text| serde_json::from_str::<Saved>(&text).ok())
+        .or_else(legacy)
+        .unwrap_or_default();
+    saved.retire_old_channels();
+    saved
 }
 
 /// Writes the settings when they changed since the last write (a new file, then a rename).

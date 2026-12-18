@@ -694,7 +694,7 @@ mod tests {
         observer.line(r"C:\Games\VI\D3D12\D3D12Core.dll is not a D3D12 Agility SDK runtime Windows can use: Windows' own is used.", 0.0);
         assert_eq!(observer.finish().1.agi, None);
         assert_eq!(agility_line("x is the D3D12 Agility SDK 1.: asking"), None);
-        assert!(!plain_version("1.620.2-beta"));
+        assert!(!plain_version("1.620.2-rc"));
         assert!(plain_version("1.620.2"));
     }
 

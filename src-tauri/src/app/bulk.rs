@@ -521,7 +521,7 @@ mod tests {
         };
         assert!(app.needs_trust(&listed));
         let channel = Project {
-            repo: "romevi://beta".into(),
+            repo: "romevi://dev".into(),
             ..listed
         };
         assert!(!app.needs_trust(&channel));

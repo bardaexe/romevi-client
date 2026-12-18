@@ -114,7 +114,7 @@ pub(crate) const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
 /// The shader and pipeline cache a channel build's package is given, where its features.json
 /// says it takes one (`cache_from_launcher`): the launcher's folder for the channel
 /// ([`run_cache`]: the channel's own folder in the shader cache folder, named as its other
-/// folders are), one each for Dev, Custom, Alpha, Beta and Release, shared by every build the
+/// folders are), one each for Dev, Custom and Release, shared by every build the
 /// channel installs, so an update keeps its pipelines (the runtime keys what it keeps, and
 /// makes again what a new version cannot use). The first time, the cache the installed package
 /// kept itself is moved there. None for a package that keeps its own (`<package>\cache`).

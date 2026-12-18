@@ -7,7 +7,7 @@
     python scripts/publish-release.py <product> <channel> <platform> <version> <file> [--notes FILE]
     python scripts/publish-release.py notes <release id> <notes FILE>   (replace a release's notes)
 
-product: launcher | build | server; channel: release | beta | alpha | dev;
+product: launcher | build | server; channel: release | dev;
 platform: windows | linux | macos | any. The file is published under its own name.
 
 Asks the API for an upload link, sends the file straight to storage, then registers it with

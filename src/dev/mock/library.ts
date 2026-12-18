@@ -4,7 +4,7 @@
 // The project list in the mock: found builds, links, versions, update notes and activity.
 
 import type { Action, ActivityFeed, DownloadFile, FoundBuild, LinkProbe, ProjectVersions, UpdateNotes } from "@/lib/types"
-import { CHANGED, params, platform, SAMPLE, SKIP, state } from "./state"
+import { CHANGED, MAIN_SAMPLE, params, platform, SAMPLE, SKIP, state } from "./state"
 
 /** How long the mock takes to look at a link, in milliseconds. */
 const PROBE_DELAY_MS = 400
@@ -98,9 +98,9 @@ export async function mockProbe(link: string): Promise<LinkProbe> {
 }
 
 // The Changes tab's versions: recent commits (the installed one among them), or with ?release=1
-// the second project's releases.
+// the main sample's releases.
 export function mockVersions(repo: string): ProjectVersions {
-  if (SAMPLE.findIndex((s) => s.repo === repo) === 1 && params.get("release")) {
+  if (SAMPLE.findIndex((s) => s.repo === repo) === MAIN_SAMPLE && params.get("release")) {
     const releases = [["v1.0.15", "", false, "2026-11-28"], ["v1.0.14", "", false, "2026-11-12"], ["v1.0.14-rc1", "Release candidate", true, "2026-11-05"], ["v1.0.13", "", false, "2026-10-21"]] as const
     return { kind: "releases", versions: releases.map(([tag, title, prerelease, date]) => ({ id: `release:${tag}`, commit: null, tag, title, date: `${date}T12:00:00Z`, prerelease })) }
   }

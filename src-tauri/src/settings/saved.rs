@@ -229,6 +229,40 @@ impl Saved {
         }
     }
 
+    /// Settings saved while ROME VI still published the Alpha and Beta channels: what named one
+    /// names Release now (the selection, favourites, a build's launch options and Vice Mods VI
+    /// profile, when Release has none of its own), and what only made sense for that channel
+    /// (an update put off, a branch, trust, a kept install, a program found on this PC) is
+    /// dropped. The retired channel's files on disk are left as they are.
+    pub(crate) fn retire_old_channels(&mut self) {
+        use crate::online::channels::{current_repo, is_retired};
+        if let Some(selected) = self.selected.as_mut() {
+            *selected = current_repo(selected);
+        }
+        let mut favorites = Vec::with_capacity(self.favorites.len());
+        for favorite in self.favorites.drain(..).map(|key| current_repo(&key)) {
+            if !favorites.contains(&favorite) {
+                favorites.push(favorite);
+            }
+        }
+        self.favorites = favorites;
+        self.later.retain(|(repo, _)| !is_retired(repo));
+        self.branches.retain(|(repo, _)| !is_retired(repo));
+        self.trusted.retain(|repo| !is_retired(repo));
+        self.kept.retain(|project| !is_retired(&project.repo));
+        self.found_programs.retain(|key, _| !is_retired(key));
+        fn move_to_release<T>(map: &mut std::collections::BTreeMap<String, T>) {
+            let retired: Vec<String> = map.keys().filter(|key| is_retired(key)).cloned().collect();
+            for key in retired {
+                if let Some(value) = map.remove(&key) {
+                    map.entry(current_repo(&key)).or_insert(value);
+                }
+            }
+        }
+        move_to_release(&mut self.project_launch);
+        move_to_release(&mut self.vicemods_presets);
+    }
+
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
         crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)
@@ -421,6 +455,36 @@ mod tests {
         }
         assert_eq!(drive_label(Path::new("/Volumes/SSD/VIL")), "SSD");
         assert_eq!(drive_label(Path::new("/home/me/VIL")), "/home/me/VIL");
+    }
+
+    #[test]
+    fn settings_naming_a_retired_channel_load_as_release() {
+        let mut saved: Saved = serde_json::from_str(
+            r#"{"selected":"romevi://beta","favorites":["romevi://alpha","romevi://release","romevi://dev"],
+                "later":[["romevi://beta","abc"],["owner/game","def"]],
+                "branches":[["romevi://alpha","main"]],"trusted":["romevi://beta","owner/game"],
+                "kept":[{"name":"Beta","repo":"romevi://beta","gpu":[],"verified":false,"summary":"","custom":false}],
+                "vicemods_presets":{"romevi://alpha":"fast","romevi://beta":"pretty"}}"#,
+        )
+        .unwrap();
+        saved.retire_old_channels();
+        assert_eq!(saved.selected.as_deref(), Some("romevi://release"));
+        assert_eq!(saved.favorites, ["romevi://release", "romevi://dev"]);
+        assert_eq!(saved.later, [("owner/game".to_owned(), "def".to_owned())]);
+        assert!(saved.branches.is_empty() && saved.kept.is_empty());
+        assert_eq!(saved.trusted, ["owner/game"]);
+        // The first retired channel's profile is Release's; Release's own would have stayed.
+        assert_eq!(
+            saved.vicemods_presets.into_iter().collect::<Vec<_>>(),
+            [("romevi://release".to_owned(), "fast".to_owned())]
+        );
+        // Anything else is left as it was.
+        let mut current: Saved =
+            serde_json::from_str(r#"{"selected":"romevi://dev","favorites":["owner/beta"]}"#)
+                .unwrap();
+        current.retire_old_channels();
+        assert_eq!(current.selected.as_deref(), Some("romevi://dev"));
+        assert_eq!(current.favorites, ["owner/beta"]);
     }
 
     #[test]
