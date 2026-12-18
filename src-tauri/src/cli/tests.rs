@@ -187,7 +187,7 @@ fn job_prechecks() {
     assert!(job_precheck(JobKind::Install, &zip, &[]).is_ok());
     // ROME VI's own channels are never asked about.
     let channel =
-        project(r#"{"repo":"romevi://beta","installed":false,"kind":"git","custom":false}"#);
+        project(r#"{"repo":"romevi://dev","installed":false,"kind":"git","custom":false}"#);
     assert!(job_precheck(JobKind::Install, &channel, &[]).is_ok());
     let built = project(r#"{"repo":"a/b","installed":true,"kind":"git","runnable":true}"#);
     assert!(job_precheck(JobKind::Install, &built, &[]).is_err());

@@ -4,7 +4,7 @@
 // How a build starts in the mock: graphics, switches, add-ons and the switch guide.
 
 import type { Action, AddonView, SwitchGuide } from "@/lib/types"
-import { CHANGED, SAMPLE, SKIP, state } from "./state"
+import { CHANGED, MAIN_SAMPLE, SAMPLE, SKIP, state } from "./state"
 
 /** A short version of KLBF Lab's docs/klbf/launch-options.json, as switch_guide.rs gives it. */
 function mockSwitchGuide(): SwitchGuide {
@@ -48,7 +48,7 @@ export async function actLaunch(action: Action): Promise<unknown> {
           base: "e94251a",
           switches: ["VICTORY_GPU_DETILE=1", "VICTORY_SLOT_EVICT=1", "VICTORY_BINDLESS_FEEDBACK=1"],
           on: state.addons.get(action.repo)?.has("memory-stack") ?? false,
-          fits: installed ? action.repo === SAMPLE[1]?.repo : null,
+          fits: installed ? action.repo === SAMPLE[MAIN_SAMPLE]?.repo : null,
         },
       ]
       return view

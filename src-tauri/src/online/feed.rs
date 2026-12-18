@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! The signed feeds: which build each channel (Release, Beta, Alpha, Dev) offers, and which
+//! The signed feeds: which build each channel (Release, Dev) offers, and which
 //! launcher is current. Ported from the old Electron launcher's `release-feed.cjs` (schema 1) and
 //! extended with channels (schema 2).
 //!
@@ -18,14 +18,14 @@
 //! signature, made by the operator's offline key, over the payload's bytes. The payload is JSON:
 //!
 //! ```json
-//! { "schema": 2, "product": "build", "channel": "beta", "version": "0.1.16-beta.2",
-//!   "serial": 41, "file": "romevi-beta-0.1.16-beta.2.zip", "size": 123456789,
+//! { "schema": 2, "product": "build", "channel": "dev", "version": "0.1.16",
+//!   "serial": 41, "file": "romevi-dev-0.1.16.zip", "size": 123456789,
 //!   "digest": "sha256:<64 hex>", "expires": 1767225600, "published": 1765497600,
 //!   "minimumLauncher": "3.0.0", "protocol": 10, "notes": "…" }
 //! ```
 //!
 //! Nothing in it is trusted until the signature checks out against the key built into the
-//! launcher. Then: the product and channel must be the ones asked for (a Beta file can't be
+//! launcher. Then: the product and channel must be the ones asked for (a Dev file can't be
 //! served as Release), the file name must be the one the version gives (so the host can't point
 //! the launcher at another file), it must not have expired (an old, signed feed can't be
 //! replayed forever), and its serial must not be lower than the last one this PC accepted for that
@@ -91,30 +91,21 @@ pub(crate) const MAX_LAUNCHER: u64 = 1024 * 1024 * 1024;
 /// Release notes are cut to this many characters.
 const MAX_NOTES: usize = 4096;
 
-/// A build channel. A player follows any of them side by side; Dev only with a member account.
+/// A build channel: Release, and Dev for a member account. A player follows them side by side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Channel {
     Release,
-    Beta,
-    Alpha,
     Dev,
 }
 
 impl Channel {
     /// In the order the library lists them: the safest first.
-    pub(crate) const ALL: [Channel; 4] = [
-        Channel::Release,
-        Channel::Beta,
-        Channel::Alpha,
-        Channel::Dev,
-    ];
+    pub(crate) const ALL: [Channel; 2] = [Channel::Release, Channel::Dev];
 
     pub(crate) fn id(self) -> &'static str {
         match self {
             Channel::Release => "release",
-            Channel::Beta => "beta",
-            Channel::Alpha => "alpha",
             Channel::Dev => "dev",
         }
     }
@@ -454,7 +445,7 @@ pub(crate) fn fetch(
     verify(&bytes, config, product, now).map(Some)
 }
 
-/// `MAJOR.MINOR.PATCH`, optionally `-` and dot-separated identifiers (`0.1.16-beta.2`). Numbers
+/// `MAJOR.MINOR.PATCH`, optionally `-` and dot-separated identifiers (`0.1.16-rc.2`). Numbers
 /// have no leading zeros, as in SemVer.
 pub(crate) fn parse_version(text: &str) -> Option<([u64; VERSION_CORE_PARTS], Vec<&str>)> {
     if text.len() > VERSION_MAX_LEN {
@@ -626,10 +617,10 @@ mod tests {
         .unwrap()
     }
 
-    fn beta() -> serde_json::Value {
+    fn dev_feed() -> serde_json::Value {
         serde_json::json!({
-            "schema": 2, "product": "build", "channel": "beta", "version": "0.1.16-beta.2",
-            "serial": 41, "file": "romevi-beta-0.1.16-beta.2.zip", "size": 1000,
+            "schema": 2, "product": "build", "channel": "dev", "version": "0.1.16",
+            "serial": 41, "file": "romevi-dev-0.1.16.zip", "size": 1000,
             "digest": format!("sha256:{}", "ab".repeat(32)), "expires": NOW + 3600,
             "minimumLauncher": "3.0.0", "protocol": 10, "notes": "Fixes"
         })
@@ -639,17 +630,17 @@ mod tests {
     fn a_signed_channel_feed_is_read() {
         let pair = keys();
         let release = verify(
-            &envelope(&pair, beta()),
+            &envelope(&pair, dev_feed()),
             &config(&pair),
-            Product::Build(Channel::Beta),
+            Product::Build(Channel::Dev),
             NOW,
         )
         .unwrap();
-        assert_eq!(release.channel, Some(Channel::Beta));
-        assert_eq!(release.version, "0.1.16-beta.2");
+        assert_eq!(release.channel, Some(Channel::Dev));
+        assert_eq!(release.version, "0.1.16");
         assert_eq!(
             release.url,
-            "https://updates.example.com/romevi/Channels/beta/romevi-beta-0.1.16-beta.2.zip"
+            "https://updates.example.com/romevi/Channels/dev/romevi-dev-0.1.16.zip"
         );
         assert_eq!(release.sha256, "ab".repeat(32));
         assert_eq!(release.protocol, Some(10));
@@ -659,22 +650,22 @@ mod tests {
     fn another_key_or_a_changed_payload_is_refused() {
         let pair = keys();
         let other = Ed25519KeyPair::from_seed_unchecked(&[8u8; 32]).unwrap();
-        let bytes = envelope(&other, beta());
-        assert!(verify(&bytes, &config(&pair), Product::Build(Channel::Beta), NOW).is_err());
+        let bytes = envelope(&other, dev_feed());
+        assert!(verify(&bytes, &config(&pair), Product::Build(Channel::Dev), NOW).is_err());
 
         let mut tampered: serde_json::Value =
-            serde_json::from_slice(&envelope(&pair, beta())).unwrap();
-        let mut payload = serde_json::to_vec(&beta()).unwrap();
+            serde_json::from_slice(&envelope(&pair, dev_feed())).unwrap();
+        let mut payload = serde_json::to_vec(&dev_feed()).unwrap();
         payload[10] ^= 1;
         tampered["payload"] = b64(&payload).into();
         let bytes = serde_json::to_vec(&tampered).unwrap();
-        assert!(verify(&bytes, &config(&pair), Product::Build(Channel::Beta), NOW).is_err());
+        assert!(verify(&bytes, &config(&pair), Product::Build(Channel::Dev), NOW).is_err());
     }
 
     #[test]
     fn a_feed_for_another_channel_or_product_is_refused() {
         let pair = keys();
-        let bytes = envelope(&pair, beta());
+        let bytes = envelope(&pair, dev_feed());
         let config = config(&pair);
         assert!(verify(&bytes, &config, Product::Build(Channel::Release), NOW).is_err());
         assert!(verify(&bytes, &config, Product::Launcher, NOW).is_err());
@@ -684,14 +675,14 @@ mod tests {
     fn an_expired_feed_or_a_file_name_off_the_version_is_refused() {
         let pair = keys();
         let config = config(&pair);
-        let product = Product::Build(Channel::Beta);
-        let mut expired = beta();
+        let product = Product::Build(Channel::Dev);
+        let mut expired = dev_feed();
         expired["expires"] = NOW.into();
         assert!(verify(&envelope(&pair, expired), &config, product, NOW).is_err());
-        let mut renamed = beta();
+        let mut renamed = dev_feed();
         renamed["file"] = "../../secret.zip".into();
         assert!(verify(&envelope(&pair, renamed), &config, product, NOW).is_err());
-        let mut huge = beta();
+        let mut huge = dev_feed();
         huge["size"] = (MAX_BUILD + 1).into();
         assert!(verify(&envelope(&pair, huge), &config, product, NOW).is_err());
     }
@@ -730,11 +721,11 @@ mod tests {
     fn versions_follow_semver_precedence() {
         let ordered = [
             "0.1.9",
-            "0.1.16-alpha.1",
-            "0.1.16-alpha.2",
-            "0.1.16-beta",
-            "0.1.16-beta.2",
-            "0.1.16-beta.11",
+            "0.1.16-pre.1",
+            "0.1.16-pre.2",
+            "0.1.16-rc",
+            "0.1.16-rc.2",
+            "0.1.16-rc.11",
             "0.1.16",
             "1.0.0",
         ];
@@ -765,8 +756,8 @@ mod tests {
         let path = dir.join("feed-serials.json");
         let _ = std::fs::remove_dir_all(&dir);
         let pair = keys();
-        let product = Product::Build(Channel::Beta);
-        let release = verify(&envelope(&pair, beta()), &config(&pair), product, NOW).unwrap();
+        let product = Product::Build(Channel::Dev);
+        let release = verify(&envelope(&pair, dev_feed()), &config(&pair), product, NOW).unwrap();
         let mut serials = Serials::load(&path);
         serials.accept(product, &release).unwrap();
         let older = Release {
@@ -776,7 +767,7 @@ mod tests {
         assert!(Serials::load(&path).accept(product, &older).is_err());
         // Another channel's serials are its own.
         assert!(Serials::load(&path)
-            .accept(Product::Build(Channel::Alpha), &older)
+            .accept(Product::Build(Channel::Release), &older)
             .is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -502,7 +502,7 @@ mod join_channel_tests {
             Some("romevi://dev")
         );
         assert_eq!(
-            join_channel(Some("romevi://beta"), &dev_last).as_deref(),
+            join_channel(Some("romevi://nightly"), &dev_last).as_deref(),
             Some("romevi://dev")
         );
         // Nothing known: the safest installed, Release first.

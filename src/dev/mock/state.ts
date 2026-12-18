@@ -21,11 +21,13 @@ export const CHANGED = Symbol("changed")
 // ROME VI's channels, as the launcher lists them (src-tauri/src/online/channels.rs). Dev only in
 // Developer mode; ?developer=1 gives the mock account the developer role.
 export const SAMPLE: { name: string; repo: string; gpu: string[]; fps: number | null; render: number | null; verified: boolean; summary: string }[] = [
-  { name: "Release", repo: "romevi://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Version 0.1.15" },
-  { name: "Beta", repo: "romevi://beta", gpu: [], fps: null, render: null, verified: false, summary: "The next release, early. Version 0.1.16-beta.2" },
-  { name: "Alpha", repo: "romevi://alpha", gpu: [], fps: null, render: null, verified: false, summary: "New work for testers. Expect problems. Not published yet" },
-  { name: "Dev", repo: "romevi://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Version 0.2.0-dev.41" },
+  { name: "Release", repo: "romevi://release", gpu: [], fps: null, render: null, verified: false, summary: "The tested build, for everyone. Build 40" },
+  { name: "Dev", repo: "romevi://dev", gpu: [], fps: null, render: null, verified: false, summary: "The team's working build. Build 41" },
 ]
+/** The sample the mock shows installed and selected (Release): its launch profile, ReShade and benchmark. */
+export const MAIN_SAMPLE = 0
+/** The other sample (Dev): the one a build job and an install batch work on. */
+export const OTHER_SAMPLE = 1
 export const DEVELOPER_ROLE = new URLSearchParams(location.search).get("developer") === "1"
 
 export const params = new URLSearchParams(location.search)
@@ -47,7 +49,7 @@ const graphics: Graphics = {
 
 export const state = {
   proxyUrl: "",
-  selected: (params.get("select") ?? SAMPLE[1]?.repo ?? null) as string | null,
+  selected: (params.get("select") ?? SAMPLE[MAIN_SAMPLE]?.repo ?? null) as string | null,
   gpu: 0,
   showNuked: false,
   listSort: 0,
@@ -57,15 +59,15 @@ export const state = {
   specRam: null as number | null,
   specVram: null as number | null,
   // With ?vicemods=, also a build no Vice Mods VI loader starts (mock-vicemods.ts); ?builds=none installs none.
-  installed: new Set(mode === "fresh" || params.get("builds") === "none" ? [] : [SAMPLE[1]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
+  installed: new Set(mode === "fresh" || params.get("builds") === "none" ? [] : [SAMPLE[MAIN_SAMPLE]?.repo, SAMPLE[4]?.repo, ...(params.get("vicemods") ? [MOCK_NO_LOADER] : [])]),
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Scarlett",
   toolsReady: mode !== "fresh",
   // ?state=job: a build part way, as Cargo's bar counts it (progress.rs).
   // ?playing=1: the selected sample's game runs (a channel build's Game settings while playing).
   job: (mode === "job" || params.get("queue")
-    ? { repo: SAMPLE[0]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
+    ? { repo: SAMPLE[OTHER_SAMPLE]?.repo ?? "", stage: "Building (the first time takes several minutes)", progress: mode === "job" ? { phase: "compiling", done: 120, total: 340, failed: 0 } : null }
     : params.get("playing")
-      ? { repo: SAMPLE[1]?.repo ?? "", stage: "Playing", progress: null }
+      ? { repo: SAMPLE[MAIN_SAMPLE]?.repo ?? "", stage: "Playing", progress: null }
       : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
@@ -77,7 +79,7 @@ export const state = {
   runtimes: new Map<string, RuntimeComponent[]>(),
   // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
   reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
-    params.get("reshade") && SAMPLE[1] ? [[SAMPLE[1].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
+    params.get("reshade") && SAMPLE[MAIN_SAMPLE] ? [[SAMPLE[MAIN_SAMPLE].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
   ),
   // Add-ons turned on, per project.
   addons: new Map<string, Set<string>>(),
@@ -91,11 +93,11 @@ export const state = {
   notes: new Map<string, string>(),
   favorites: new Set<string>(params.get("favorites")?.split(",")),
   bulk: (params.get("queue")
-    ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[0]?.repo ?? null, failed: [] }
+    ? { kind: "install", running: true, total: 4, done: 0, waiting: [SAMPLE[2]?.repo, SAMPLE[3]?.repo, SAMPLE[5]?.repo].filter((r): r is string => !!r), current: SAMPLE[OTHER_SAMPLE]?.repo ?? null, failed: [] }
     : null) as Snapshot["bulk"],
   warm: false,
   playOnOpen: !!params.get("autoplay"),
-  autoplay: (params.get("autoplay") ? SAMPLE[1]?.repo ?? null : null) as string | null,
+  autoplay: (params.get("autoplay") ? SAMPLE[MAIN_SAMPLE]?.repo ?? null : null) as string | null,
   // A server's profile prompt (romevi/profiles.rs): two minutes from when the mock opened.
   profilePrompt: (params.get("profileask")
     ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email"], email_verified: true, until: Date.now() + 120_000 }

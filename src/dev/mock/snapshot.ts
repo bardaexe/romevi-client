@@ -9,7 +9,7 @@ import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { MOCK_DEV_TOOLS } from "./data/developer"
 import { RESHADE_PACKAGES } from "./data/reshade"
 import { mockLocale, PACK_INFO } from "./languages"
-import { DEVELOPER_ROLE, params, platform, SAMPLE, state } from "./state"
+import { DEVELOPER_ROLE, MAIN_SAMPLE, OTHER_SAMPLE, params, platform, SAMPLE, state } from "./state"
 import { update, UPDATE_BYTES } from "./updater"
 import { mockViceModsBuild } from "./vicemods"
 
@@ -57,16 +57,16 @@ function customBuild(folder: string): Project {
 
 function project(sample: (typeof SAMPLE)[number], index: number): Project {
   const installed = state.installed.has(sample.repo)
-  // ?release=1 shows the second project as installed from its GitHub release.
-  const fromRelease = installed && index === 1 && !!params.get("release")
+  // ?release=1 shows the main sample as installed from its GitHub release.
+  const fromRelease = installed && index === MAIN_SAMPLE && !!params.get("release")
   return {
     ...sample,
     favorite: state.favorites.has(sample.repo),
     personal_fps: installed && !state.resetPersonalFps.has(sample.repo) ? (state.includeExact60Fps ? 38.7 : 37.2) : null,
     playtime: installed ? "1h 18m" : null,
     build_job: null,
-    highlights: index === 1 ? ["Open world renders lit, with textures, people and vehicles", "Plays through story missions without crashing"] : [],
-    blockers: index === 1 ? ["About 3 fps in busy streets", "Needs 30 GB of system memory"] : [],
+    highlights: index === MAIN_SAMPLE ? ["Open world renders lit, with textures, people and vehicles", "Plays through story missions without crashing"] : [],
+    blockers: index === MAIN_SAMPLE ? ["About 3 fps in busy streets", "Needs 30 GB of system memory"] : [],
     advice: [],
     listing: {
       id: `mock-${index}`,
@@ -94,8 +94,8 @@ function project(sample: (typeof SAMPLE)[number], index: number): Project {
       stars: 100 - index,
       commits7d: index * 3,
     },
-    reported: index === 1 ? { ram_gb: 30, vram_gb: 12, commit_gb: 40 } : { ram_gb: null, vram_gb: null, commit_gb: null },
-    commit_short: index === 1 ? true : null,
+    reported: index === MAIN_SAMPLE ? { ram_gb: 30, vram_gb: 12, commit_gb: 40 } : { ram_gb: null, vram_gb: null, commit_gb: null },
+    commit_short: index === MAIN_SAMPLE ? true : null,
     owner: sample.repo.split("/")[0],
     custom: false,
     kind: index === 3 ? "zip" : "git",
@@ -110,13 +110,13 @@ function project(sample: (typeof SAMPLE)[number], index: number): Project {
     update: installed && index === 4 ? "f00dbabe1234" : null,
     previous_build: installed && state.picked.has(sample.repo) ? state.picked.get(sample.repo)!.previous : installed && index === 4 ? "9a8b7c6d5e4f" : null,
     release: fromRelease ? { tag: "v1.0.14", asset: "Belobug_1.0.14_x64-setup.exe", kind: "setup" } : null,
-    own_launcher: installed && index === 0 ? { name: "VesperLauncher", ready: false } : null,
+    own_launcher: installed && index === OTHER_SAMPLE ? { name: "VesperLauncher", ready: false } : null,
     standalone: fromRelease,
     runnable: true,
     single_player: installed && sample.repo.startsWith("romevi://") && (state.developer.on || state.agentAccess),
     // `?profile=larp` previews a build with a launch profile (its Graphics tab).
-    launch_profile: installed && index === 1 ? params.get("profile") : null,
-    reshade: installed && index === 1 && params.get("profile") ? reshadeView(sample.repo) : null,
+    launch_profile: installed && index === MAIN_SAMPLE ? params.get("profile") : null,
+    reshade: installed && index === MAIN_SAMPLE && params.get("profile") ? reshadeView(sample.repo) : null,
     vicemods: installed ? mockViceModsBuild(sample.repo, sample.name, params.get("vicemods"), platform) : null,
     activity: installed ? { updated_ago: "Updated 2 days ago", updated_when: "2 days ago", pending: null, new_install: false, last_run: "Yesterday, 21:14", warm_up: index === 0 } : null,
     launch: {

@@ -6,7 +6,7 @@
 // ?bench=missing previews the panel before any aggregate was downloaded.
 
 import type { Action, BenchBucket, BenchMine, BenchPreview, BenchSent, CommunityView, SessionRecord } from "@/lib/types"
-import { CHANGED, platform, SAMPLE, SKIP, state } from "./state"
+import { CHANGED, MAIN_SAMPLE, OTHER_SAMPLE, platform, SAMPLE, SKIP, state } from "./state"
 import { system } from "./snapshot"
 
 /** How long the mock portal takes to answer a shared session, in milliseconds. */
@@ -127,7 +127,7 @@ export function mockCommunity(index: number, gpuName: string | null, installed: 
   if (params.get("bench") === "missing") return { ...view, status: "missing", generated: null }
   const mine = yourClass ?? "RTX 4060 class"
   const own = (build: string) => build === installed
-  if (index === 1) {
+  if (index === MAIN_SAMPLE) {
     view.classes = [
       { gpu: mine, rows: [bucket(BUILD_NOW, mine, "full", 7, 5, 24.1, own(BUILD_NOW)), bucket(BUILD_BEFORE, mine, "full", 9, 6, 20.4, own(BUILD_BEFORE)), bucket(BUILD_OLDER, mine, "early", 2, 2, 18.0)] },
       { gpu: "RX 7900 XTX class", rows: [bucket(BUILD_NOW, "RX 7900 XTX class", "full", 12, 8, 31.5)] },
@@ -138,7 +138,7 @@ export function mockCommunity(index: number, gpuName: string | null, installed: 
       { gpu: mine, rows: [bucket(BUILD_NOW, mine, "early", 2, 2, 15.2, own(BUILD_NOW))] },
       { gpu: "RX 7900 XTX class", rows: [bucket(BUILD_NOW, "RX 7900 XTX class", "full", 6, 4, 16.8)] },
     ]
-  } else if (index === 0) {
+  } else if (index === OTHER_SAMPLE) {
     view.classes = [{ gpu: mine, rows: [bucket(BUILD_NOW, mine, "none", 1, 1)] }]
   }
   const at = view.classes.findIndex((c) => c.gpu === mine)

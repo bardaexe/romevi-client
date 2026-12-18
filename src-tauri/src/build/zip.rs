@@ -715,7 +715,7 @@ mod tests {
         );
         // Several programs, none named like the project: no guess.
         assert_eq!(
-            main_program(&paths(&["alpha.exe", "beta.exe"]), &["Other"]),
+            main_program(&paths(&["first.exe", "second.exe"]), &["Other"]),
             None
         );
         // Two front ends named like it are still two.

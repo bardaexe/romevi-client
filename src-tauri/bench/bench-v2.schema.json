@@ -42,8 +42,6 @@
     "ch": {
       "enum": [
         "release",
-        "beta",
-        "alpha",
         "dev"
       ],
       "description": "The channel the build came from."

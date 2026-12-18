@@ -2,8 +2,8 @@
 
 ## ROME VI's builds
 
-The library lists ROME VI's channels as `romevi://release`, `romevi://beta`, `romevi://alpha` and,
-in Developer mode, `romevi://dev`: each installs its newest game client package from the portal.
+The library lists ROME VI's channels as `romevi://release` and, in Developer mode,
+`romevi://dev`: each installs its newest game client package from the portal.
 Developer mode also lists `romevi://custom`, the developer's own package folder (Builds › Add your
 own build; docs/DEVELOPER.md › Your own build), played where it is. To test a game client or
 framework change without a release: `romevi-client-artifacts\scripts\package-local.ps1` builds

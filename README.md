@@ -1,7 +1,7 @@
 # ROME VI (Runtime Online Modding Engine VI)
 
 The launcher for ROME VI, the Runtime Online Modding Engine VI multiplayer mod. It installs and updates the game runtime and the
-ROME VI framework from the release, beta, alpha or dev channel, keeps itself up to date, and
+ROME VI framework from the release or dev channel, keeps itself up to date, and
 starts the game with **your own copy of the game files**.
 
 > **Work in progress.** This launcher replaced the old Electron launcher. Channels, accounts
@@ -16,8 +16,6 @@ starts the game with **your own copy of the game files**.
 | Channel | For |
 | --- | --- |
 | Release | Everyone |
-| Beta | Players who want the next release early |
-| Alpha | Testers |
 | Dev | Team members only (needs a ROME VI account with the dev role) |
 
 Each channel is a signed package with its own runtime and framework, published on the

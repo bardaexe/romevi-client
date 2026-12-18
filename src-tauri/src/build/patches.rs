@@ -352,8 +352,8 @@ mod tests {
     #[test]
     fn patch_names_carry_the_slug_and_stamp() {
         assert_eq!(
-            patch_name("alpha", "20010909-014640789"),
-            "alpha-20010909-014640789.patch"
+            patch_name("release", "20010909-014640789"),
+            "release-20010909-014640789.patch"
         );
     }
 
@@ -361,20 +361,20 @@ mod tests {
     fn rotation_keeps_the_newest_five_of_one_project_only() {
         let root = scratch("rotate");
         let names: Vec<String> = (0..7)
-            .map(|i| patch_name("alpha", &format!("2001090{i}-000000000")))
+            .map(|i| patch_name("release", &format!("2001090{i}-000000000")))
             .collect();
         for name in &names {
             fs::write(root.join(name), "diff").unwrap();
         }
         // Another project whose slug starts with the same text, and an unrelated file.
         fs::write(
-            root.join(patch_name("alpha-beta", "20010101-000000000")),
+            root.join(patch_name("release-dev", "20010101-000000000")),
             "x",
         )
         .unwrap();
         fs::write(root.join("notes.txt"), "x").unwrap();
 
-        assert_eq!(rotate(&root, "alpha", KEEP).unwrap(), 2);
+        assert_eq!(rotate(&root, "release", KEEP).unwrap(), 2);
 
         assert!(!root.join(&names[0]).exists());
         assert!(!root.join(&names[1]).exists());
@@ -382,17 +382,17 @@ mod tests {
             assert!(root.join(name).is_file(), "{name} should be kept");
         }
         assert!(root
-            .join(patch_name("alpha-beta", "20010101-000000000"))
+            .join(patch_name("release-dev", "20010101-000000000"))
             .is_file());
         assert!(root.join("notes.txt").is_file());
-        assert_eq!(rotate(&root, "alpha", KEEP).unwrap(), 0);
+        assert_eq!(rotate(&root, "release", KEEP).unwrap(), 0);
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn rotation_of_a_missing_folder_does_nothing() {
         let root = scratch("missing");
-        assert_eq!(rotate(&root.join("nope"), "alpha", KEEP).unwrap(), 0);
+        assert_eq!(rotate(&root.join("nope"), "release", KEEP).unwrap(), 0);
         let _ = fs::remove_dir_all(root);
     }
 }

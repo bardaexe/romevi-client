@@ -105,6 +105,26 @@ pub(crate) fn of(repo: &str) -> Option<Channel> {
     repo.strip_prefix(SCHEME).and_then(Channel::parse)
 }
 
+/// The channels ROME VI no longer publishes (only Release and Dev are left). A saved setting
+/// that names one reads as Release ([`current_repo`]).
+const RETIRED: [&str; 2] = ["alpha", "beta"];
+
+/// Whether `repo` is the library entry of a channel ROME VI no longer publishes.
+pub(crate) fn is_retired(repo: &str) -> bool {
+    repo.strip_prefix(SCHEME)
+        .is_some_and(|id| RETIRED.contains(&id))
+}
+
+/// `repo` as the library has it now: a retired channel's entry is Release's, anything else is
+/// unchanged.
+pub(crate) fn current_repo(repo: &str) -> String {
+    if is_retired(repo) {
+        self::repo(Channel::Release)
+    } else {
+        repo.to_owned()
+    }
+}
+
 /// The channels the library lists, safest first.
 pub(crate) fn listed(developer: bool) -> Vec<Channel> {
     Channel::ALL
@@ -117,8 +137,6 @@ pub(crate) fn listed(developer: bool) -> Vec<Channel> {
 pub(crate) fn name(channel: Channel) -> &'static str {
     match channel {
         Channel::Release => "Release",
-        Channel::Beta => "Beta",
-        Channel::Alpha => "Alpha",
         Channel::Dev => "Dev",
     }
 }
@@ -127,8 +145,6 @@ pub(crate) fn name(channel: Channel) -> &'static str {
 pub(crate) fn purpose(channel: Channel) -> &'static str {
     match channel {
         Channel::Release => msg_str!("The tested build, for everyone."),
-        Channel::Beta => msg_str!("The next release, early."),
-        Channel::Alpha => msg_str!("New work for testers. Expect problems."),
         Channel::Dev => msg_str!("The team's working build."),
     }
 }
@@ -185,10 +201,7 @@ mod tests {
 
     #[test]
     fn dev_is_listed_only_for_developers() {
-        assert_eq!(
-            listed(false),
-            [Channel::Release, Channel::Beta, Channel::Alpha]
-        );
+        assert_eq!(listed(false), [Channel::Release]);
         assert_eq!(listed(true), Channel::ALL);
     }
 
@@ -197,8 +210,17 @@ mod tests {
         for channel in Channel::ALL {
             assert_eq!(of(&repo(channel)), Some(channel));
         }
-        assert_eq!(repo(Channel::Beta), "romevi://beta");
+        assert_eq!(repo(Channel::Dev), "romevi://dev");
         assert_eq!(of("romevi://nightly"), None);
+        // The retired channels are no channel now, and read as Release.
+        for retired in ["romevi://alpha", "romevi://beta"] {
+            assert_eq!(of(retired), None);
+            assert!(is_retired(retired));
+            assert_eq!(current_repo(retired), "romevi://release");
+        }
+        assert_eq!(current_repo("romevi://dev"), "romevi://dev");
+        assert_eq!(current_repo("owner/beta"), "owner/beta");
+        assert!(!is_retired("owner/beta"));
         assert_eq!(of("owner/release"), None);
     }
 }

@@ -3,7 +3,7 @@
 
 //! The game client's builds, one per channel, from the portal's Downloads: product `client`,
 //! system `windows` (the game is Windows only), one ZIP per version. The Release channel's build
-//! comes from romevi-client-artifacts' `main` branch, Beta, Alpha and Dev from their branches.
+//! comes from romevi-client-artifacts' `main` branch, Dev's from its `dev` branch.
 //!
 //! The list is read with the account's access token when signed in: the portal lists and serves
 //! Dev to the developer role only, whoever asks. The download is checked against the size and
@@ -251,8 +251,8 @@ mod tests {
         let list = serde_json::json!([
             entry("release", "launcher", "romevi.exe", &sha),
             entry("release", "client", FILE, &sha),
-            entry("beta", "client", FILE, &sha),
-            entry("alpha", "client", "other.zip", &sha),
+            entry("release", "client", "other.zip", &sha),
+            entry("dev", "client", FILE, &sha),
             entry("dev", "client", FILE, "nothex"),
         ]);
         let bytes = serde_json::to_vec(&list).unwrap();
@@ -261,12 +261,17 @@ mod tests {
             "release-client"
         );
         assert_eq!(
-            pick(&bytes, Channel::Beta).unwrap().unwrap().id,
-            "beta-client"
+            pick(&bytes, Channel::Dev).unwrap().unwrap().id,
+            "dev-client"
         );
         // Another file name, or a broken checksum, is not this package.
-        assert_eq!(pick(&bytes, Channel::Alpha).unwrap(), None);
-        assert_eq!(pick(&bytes, Channel::Dev).unwrap(), None);
+        let other = serde_json::to_vec(&serde_json::json!([
+            entry("release", "client", "other.zip", &sha),
+            entry("dev", "client", FILE, "nothex"),
+        ]))
+        .unwrap();
+        assert_eq!(pick(&other, Channel::Release).unwrap(), None);
+        assert_eq!(pick(&other, Channel::Dev).unwrap(), None);
         assert!(pick(b"<html>", Channel::Release).is_err());
     }
 

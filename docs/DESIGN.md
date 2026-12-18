@@ -263,7 +263,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   profile's rows; Experimental is the untested options behind their Show row. Each row is a
   settings.ini option, a launch option or one of the build's own (console, skip intro), in that
   file's own order of importance; one the build lacks is left out, not disabled. The sub-section
-  shown is kept per build while the window is open. Mock: `?profile=larp&larp=vodka&select=romevi://beta`.
+  shown is kept per build while the window is open. Mock: `?profile=larp&larp=vodka&select=romevi://release`.
   The launch options (the package's `options.ini`, read when the game starts). Lists open on
   "Default (value)" where the default is known; numbers are a narrow `Input` whose placeholder is
   the default, saved on blur or Enter, empty for Default, with the unit after it in `text-fg-3`; an option that takes a word or a number (texture mip bias) is a list whose last entry, Number, puts the field before it. Only the options the package lists
