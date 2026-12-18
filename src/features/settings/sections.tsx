@@ -6,7 +6,7 @@ import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
 
-export type SectionId = "general" | "account" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "mods" | "network" | "storage" | "developer" | "about"
+export type SectionId = "general" | "account" | "appearance" | "background" | "game" | "graphics" | "launch" | "controller" | "voice" | "mods" | "network" | "storage" | "developer" | "about"
 
 export interface SectionInfo {
   id: SectionId
@@ -38,6 +38,7 @@ export function useSettingsSections(): SectionInfo[] {
     { id: "graphics", label: t("settings.nav.graphics"), description: t("settings.graphics.description"), private: true },
     { id: "launch", label: t("settings.shaders.title"), description: t("settings.shaders.description"), private: true },
     { id: "controller", label: t("settings.nav.controller") },
+    { id: "voice", label: t("settings.voice.title"), description: t("settings.voice.description") },
     // VIctory-NVIDIA's mods folder and controls: a Windows folder, so none elsewhere.
     { id: "mods", label: t("settings.nav.mods"), hidden: !mods || !developer },
     { id: "network", label: t("settings.network.title"), description: t("settings.network.description"), private: true, hidden: !developer },

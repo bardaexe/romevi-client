@@ -3,6 +3,8 @@
 
 // The launcher's own settings.
 
+import type { VoiceSettings } from "./snapshot"
+
 /** Which compatibility runner starts Windows builds on a Mac. */
 export type RunnerKind = "none" | "crossover" | "wine" | "proton"
 
@@ -34,7 +36,7 @@ export interface MacRunner extends MacRunnerChoice {
 }
 
 /** The plain settings `set_settings` changes; what it leaves out stays as it is. */
-export type SettingsPatch = Partial<{ warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; quit_hotkey: string; pages_strict_handles: boolean; server_assets: "always" | "up-to" | "never"; server_assets_limit_mb: number; asset_cache_gb: number; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
+export type SettingsPatch = Partial<{ voice: VoiceSettings; warm_before_play: boolean; play_on_open: boolean; ingame_bar: boolean; quit_hotkey: string; pages_strict_handles: boolean; server_assets: "always" | "up-to" | "never"; server_assets_limit_mb: number; asset_cache_gb: number; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
 
 export type ResponsibilityId = "import-repo" | "agent-access" | "agent-patch" | "dev-mode" | "agent-auto-approve"
 

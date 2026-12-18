@@ -53,6 +53,8 @@
 //! before each batch, so a change while playing applies at once. While it is off the launcher
 //! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
 //! a game that ignored the choice gets no token, and nothing it recorded can be sent.
+//!
+//! Voice ([`set_voice`]): `ROMEVI_PROXIMITY_VOICE` at start, `voice-settings` every second.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -91,18 +93,8 @@ const MUSIC_VOLUME_MAX: u8 = 100;
 /// The longest offline reason from the game that is shown, in characters.
 const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
-/// Whether the player allows gameplay telemetry (Settings › Privacy; on by default).
-static GAMEPLAY_TELEMETRY: AtomicBool = AtomicBool::new(true);
-
-/// The player's choice, from the saved settings at start and from Settings › Privacy: games
-/// started later get it in their environment, and a game playing now on its pipe.
-pub(crate) fn set_gameplay_telemetry(on: bool) {
-    GAMEPLAY_TELEMETRY.store(on, Ordering::Release);
-}
-
-fn gameplay_telemetry() -> bool {
-    GAMEPLAY_TELEMETRY.load(Ordering::Acquire)
-}
+use super::choices::{gameplay_telemetry, voice_enabled, voice_settings};
+pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
 
 /// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
 /// facts, and the rest stays for the log and the tests.
@@ -624,6 +616,8 @@ enum GameRequest {
     Telemetry,
     /// Whether the player allows gameplay telemetry now.
     TelemetryConsent,
+    /// The player's voice settings now (Settings › Voice), asked every second.
+    VoiceSettings,
     /// The game is not on the server and closes: why, for the launcher to show.
     Offline {
         reason: String,
@@ -756,6 +750,11 @@ impl GameLink {
             (
                 "ROMEVI_TELEMETRY",
                 if (self.shared.consent)() { "1" } else { "0" }.to_owned(),
+            ),
+            // Voice at the game's start; the voice settings on the pipe decide from then on.
+            (
+                "ROMEVI_PROXIMITY_VOICE",
+                if voice_enabled() { "1" } else { "0" }.to_owned(),
             ),
         ]
     }
@@ -961,6 +960,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             Ok(Value::Null)
         }
         GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
+        GameRequest::VoiceSettings => voice_settings().map_err(Refusal::from),
         GameRequest::Punch { outside } => {
             if shared.punch.get().is_none() {
                 return Err(msg_str!("This server is joined without punching.").into());
@@ -1778,6 +1778,28 @@ mod tests {
         allowed.store(true, Ordering::Release);
         let got = game_request(&link, 5, json!({ "op": "telemetry-consent" }));
         assert_eq!(got, json!({ "ok": true, "value": { "telemetry": true } }));
+    }
+
+    #[test]
+    fn the_game_reads_the_voice_settings_on_its_pipe_and_follows_a_change() {
+        let link = GameLink::single_player().unwrap();
+        set_voice(
+            json!({ "enabled": true, "mode": "push", "keyName": "N" }),
+            true,
+        );
+        let got = game_request(&link, 1, json!({ "op": "voice-settings" }));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["value"]["mode"], "push");
+        assert_eq!(got["value"]["keyName"], "N");
+        // Changed while playing: the next question gets the change, and a game started now
+        // starts without voice.
+        set_voice(json!({ "enabled": false, "volume": 40 }), false);
+        let got = game_request(&link, 2, json!({ "op": "voice-settings" }));
+        assert_eq!(got["value"]["enabled"], false, "{got}");
+        assert_eq!(got["value"]["volume"], 40, "{got}");
+        let env: BTreeMap<_, _> = link.env().into_iter().collect();
+        assert_eq!(env["ROMEVI_PROXIMITY_VOICE"], "0");
+        set_voice(json!({ "enabled": true }), true);
     }
 
     #[test]

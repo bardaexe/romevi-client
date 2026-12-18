@@ -360,11 +360,14 @@ pub(crate) struct PlayPatch {
     asset_cache_gb: Option<u64>,
     launch_args: Option<String>,
     extra_env: Option<String>,
+    /// Settings › Voice, whole; a game playing now follows it within a second.
+    /// Boxed: the settings are larger than every other action.
+    voice: Option<Box<crate::settings::voice::VoiceSettings>>,
 }
 
 impl PlayPatch {
-    /// The pages' strict handles, a server's streamed assets, and the build's arguments and
-    /// environment.
+    /// The pages' strict handles, a server's streamed assets, the build's arguments and
+    /// environment, and the voice settings.
     fn apply(self, saved: &mut crate::settings::Saved) -> Result<(), String> {
         if let Some(value) = self.pages_strict_handles {
             saved.pages_strict_handles_off = !value;
@@ -387,6 +390,10 @@ impl PlayPatch {
         }
         if let Some(value) = self.extra_env {
             saved.extra_env = value;
+        }
+        if let Some(value) = self.voice {
+            saved.voice = (*value).checked()?;
+            crate::online::join::set_voice(saved.voice.answer(), saved.voice.enabled);
         }
         Ok(())
     }

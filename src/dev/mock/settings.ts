@@ -26,6 +26,7 @@ export async function actSettings(action: Action): Promise<unknown> {
       if (action.patch.server_assets != null) state.serverAssets = { ...state.serverAssets, choice: action.patch.server_assets }
       if (action.patch.server_assets_limit_mb != null) state.serverAssets = { ...state.serverAssets, limit_mb: action.patch.server_assets_limit_mb }
       if (action.patch.asset_cache_gb != null) state.serverAssets = { ...state.serverAssets, cache_gb: action.patch.asset_cache_gb }
+      if (action.patch.voice != null) state.voice = action.patch.voice
       break
     case "accept_notice":
       state.notice = true

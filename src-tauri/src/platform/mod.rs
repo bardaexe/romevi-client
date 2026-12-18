@@ -10,6 +10,7 @@
 //! needs a `#[cfg]` for these jobs. Each system's own code is in its file:
 //! `windows.rs`, `macos.rs` and `linux.rs` (Linux and the other Unix desktops).
 //!
+//! - [`audio`]: the microphones and speakers Settings › Voice offers.
 //! - [`build_tools`]: Git's certificates and Visual Studio's build tools.
 //! - [`files`]: links, free space, where games are found, program kinds.
 //! - [`gpu`]: the graphics card and the per-program GPU choice.
@@ -18,6 +19,7 @@
 //! - [`shell`]: opening links and folders, the registry, local time.
 //! - [`window`]: the in-game bar's window helpers, the primary screen.
 
+pub(crate) mod audio;
 pub(crate) mod build_tools;
 pub(crate) mod files;
 pub(crate) mod gpu;
@@ -26,6 +28,7 @@ pub(crate) mod process;
 pub(crate) mod shell;
 pub(crate) mod window;
 
+pub(crate) use audio::*;
 pub(crate) use build_tools::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;

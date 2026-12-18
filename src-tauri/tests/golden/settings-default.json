@@ -56,6 +56,17 @@
   "skip_update_warning": false,
   "save_protection": false,
   "agent_access": false,
+  "voice": {
+    "enabled": true,
+    "open_microphone": false,
+    "key": 78,
+    "key_name": "N",
+    "input": null,
+    "output": null,
+    "microphone": 100,
+    "volume": 100,
+    "noise_suppression": true
+  },
   "controller_keys_on": false,
   "controller_key_bindings": {},
   "ps_pads_on": false,

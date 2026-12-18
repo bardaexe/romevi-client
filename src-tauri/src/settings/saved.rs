@@ -142,6 +142,8 @@ pub(crate) struct Saved {
     /// "off". The server's owner can turn it off too; it needs both.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) gameplay_telemetry_off: bool,
+    /// Settings › Voice: how the player talks and hears on servers with voice (voice.rs).
+    pub(crate) voice: crate::settings::voice::VoiceSettings,
     /// The player turned strict handle checks off for the sandbox that draws server pages
     /// (Settings › Shaders and launch): the game starts with `ROMEVI_PAGES_STRICT_HANDLES=0`, for
     /// graphics drivers that crash the page host with them. On by default, so the saved value is
