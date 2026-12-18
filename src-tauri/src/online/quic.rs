@@ -23,16 +23,15 @@
 //!
 //! **Runtime.** quinn runs on a tokio runtime of the launcher's own with one worker thread
 //! (`romevi-quic`); the functions here block the calling thread, as the TCP code before did. One
-//! client endpoint (one UDP socket) per address family is made on first use and shared.
+//! client endpoint (one UDP socket) per address family is made on first use and shared; a join
+//! that punches through the server's router brings its own socket ([`Link::connect_from`]).
 //!
 //! **Key log.** With `ROMEVI_KEYLOGFILE=<path>` in the launcher's environment, the TLS secrets
 //! are appended to that file in the NSS key log format, which Wireshark reads to decrypt QUIC.
 //! Off by default; nothing in Settings turns it on.
 
 use std::fmt;
-use std::fs::{File, OpenOptions};
 use std::future::Future;
-use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -337,41 +336,6 @@ impl ServerCertVerifier for Pin {
     }
 }
 
-/// `ROMEVI_KEYLOGFILE`: TLS secrets in the NSS key log format.
-#[derive(Debug)]
-struct KeyLogFile(Mutex<File>);
-
-impl rustls::KeyLog for KeyLogFile {
-    fn log(&self, label: &str, client_random: &[u8], secret: &[u8]) {
-        let hex = |bytes: &[u8]| -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() };
-        let line = format!("{label} {} {}\n", hex(client_random), hex(secret));
-        let mut file = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let _ = file.write_all(line.as_bytes());
-    }
-}
-
-/// The key log, when `ROMEVI_KEYLOGFILE` names a file; opened once.
-fn key_log() -> Option<Arc<dyn rustls::KeyLog>> {
-    static KEY_LOG: OnceLock<Option<Arc<KeyLogFile>>> = OnceLock::new();
-    let log = KEY_LOG.get_or_init(|| {
-        let path = std::env::var_os("ROMEVI_KEYLOGFILE").filter(|p| !p.is_empty())?;
-        let shown = std::path::Path::new(&path).display().to_string();
-        match OpenOptions::new().create(true).append(true).open(&path) {
-            Ok(file) => {
-                eprintln!(
-                    "TLS keys are written to {shown}; anyone with that file can read the launcher's traffic"
-                );
-                Some(Arc::new(KeyLogFile(Mutex::new(file))))
-            }
-            Err(error) => {
-                eprintln!("ROMEVI_KEYLOGFILE: could not open {shown}: {error}");
-                None
-            }
-        }
-    });
-    log.clone().map(|log| log as Arc<dyn rustls::KeyLog>)
-}
-
 /// A client configuration for one connection: TLS 1.3, the ALPN, the pin, no SNI, no
 /// resumption and no early data; `refused` is set if the server's key or signature is refused.
 fn client_config(
@@ -393,7 +357,7 @@ fn client_config(
     tls.enable_sni = false;
     tls.enable_early_data = false;
     tls.resumption = rustls::client::Resumption::disabled();
-    if let Some(log) = key_log() {
+    if let Some(log) = super::keylog::key_log() {
         tls.key_log = log;
     }
     let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls)
@@ -420,6 +384,8 @@ pub(crate) struct Link {
     connection: quinn::Connection,
     key: Key,
     address: SocketAddr,
+    /// The endpoint of a socket of its own ([`Link::connect_from`]), kept while the link lives.
+    _own: Option<quinn::Endpoint>,
 }
 
 impl Link {
@@ -435,6 +401,38 @@ impl Link {
             Trust::Loopback => return Err(Failure::NotLoopback),
         };
         let endpoint = endpoint(address).map_err(|error| Failure::Other(error.to_string()))?;
+        Self::connect_on(&endpoint, address, pinned, timeout)
+    }
+
+    /// [`Link::connect`] from `socket`, with the key pinned: the socket the join punched
+    /// through the server's router from.
+    pub(crate) fn connect_from(
+        socket: std::net::UdpSocket,
+        address: SocketAddr,
+        key: Key,
+        timeout: Duration,
+    ) -> Result<Self, Failure> {
+        let endpoint = {
+            let _runtime = runtime().enter();
+            quinn::Endpoint::new(
+                Default::default(),
+                None,
+                socket,
+                Arc::new(quinn::TokioRuntime),
+            )
+        };
+        let endpoint = endpoint.map_err(|error| Failure::Other(error.to_string()))?;
+        let mut link = Self::connect_on(&endpoint, address, Some(key), timeout)?;
+        link._own = Some(endpoint);
+        Ok(link)
+    }
+
+    fn connect_on(
+        endpoint: &quinn::Endpoint,
+        address: SocketAddr,
+        pinned: Option<Key>,
+        timeout: Duration,
+    ) -> Result<Self, Failure> {
         let refused = Arc::new(AtomicBool::new(false));
         let config = client_config(pinned, refused.clone())?;
         let connection = block_on(async {
@@ -461,6 +459,7 @@ impl Link {
             connection,
             key,
             address,
+            _own: None,
         })
     }
 

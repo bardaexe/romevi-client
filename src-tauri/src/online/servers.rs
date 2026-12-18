@@ -132,6 +132,10 @@ pub struct Joinable {
     /// old to speak QUIC. Join pins it (romevi/online.rs). Not sent to the window.
     #[serde(default, skip_serializing)]
     pub key: Option<String>,
+    /// While online: the server is behind a router players punch through to join, and `port` is
+    /// the port the router shows outside (romevi/punch.rs). Not sent to the window.
+    #[serde(default, deserialize_with = "nullable", skip_serializing)]
+    pub punch: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

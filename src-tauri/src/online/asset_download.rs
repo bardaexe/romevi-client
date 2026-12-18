@@ -23,12 +23,19 @@ pub(crate) struct Prepared {
     pub log: Vec<String>,
 }
 
+/// The server the assets come from: where it is, the id the portal knows it by, its key, and
+/// the STUN servers when the launcher punches through its router to reach it ([`super::punch`]).
+pub(crate) struct Source<'a> {
+    pub address: &'a str,
+    pub server_id: &'a str,
+    pub key: Option<&'a str>,
+    pub punch: Option<&'a [String]>,
+}
+
 /// The server's assets into the cache under `home`: `choice` is the player's, `cache_gb` the
 /// most the cache may keep. `progress` hears the bytes fetched and the total.
 pub(crate) fn before_play(
-    address: &str,
-    server_id: &str,
-    key: Option<&str>,
+    source: &Source,
     home: &Path,
     choice: Choice,
     cache_gb: u64,
@@ -39,7 +46,7 @@ pub(crate) fn before_play(
         prepared.env.push((CONSENT_ENV, NEVER.into()));
         return prepared;
     }
-    match fetch(address, server_id, key, home, choice, cache_gb, progress) {
+    match fetch(source, home, choice, cache_gb, progress) {
         Ok(Some(line)) => prepared.log.push(line),
         Ok(None) => {}
         Err(Refused(line)) => {
@@ -54,17 +61,18 @@ pub(crate) fn before_play(
 struct Refused(String);
 
 fn fetch(
-    address: &str,
-    server_id: &str,
-    key: Option<&str>,
+    source: &Source,
     home: &Path,
     choice: Choice,
     cache_gb: u64,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Option<String>, Refused> {
     let attempt = || -> Result<Option<(super::join::Joined, Vec<assets::Listed>, super::quic::Line)>, String> {
-        let address = super::join::resolve(address)?;
-        let joined = super::join::join(address, server_id, key)?;
+        let address = super::join::resolve(source.address)?;
+        let joined = match source.punch {
+            Some(stun) => super::punch::join_punched(address, source.server_id, source.key, stun)?,
+            None => super::join::join(address, source.server_id, source.key)?,
+        };
         let Some(lease) = joined.lease.as_ref() else {
             return Ok(None);
         };

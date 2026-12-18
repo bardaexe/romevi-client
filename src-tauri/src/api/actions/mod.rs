@@ -34,6 +34,7 @@ pub(crate) mod developer;
 pub(crate) mod fix;
 pub(crate) mod game_settings;
 pub(crate) mod install;
+mod joins;
 pub(crate) mod launch;
 pub(crate) mod library;
 pub(crate) mod mods;

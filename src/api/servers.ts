@@ -1,7 +1,8 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The server list and the server on this PC (main.rs public_servers, local_server).
+// The server list, the server on this PC and those on the home network (main.rs public_servers,
+// local_server, lan_servers).
 
 import { backend } from "./backend"
 import type { LocalServer, ServerPage } from "./types/online"
@@ -14,4 +15,9 @@ export async function publicServers(query: string, offset = 0): Promise<ServerPa
 /** The ROME VI server running on this PC (main.rs local_server), or null: a quick look, off the window's thread. */
 export async function localServer(): Promise<LocalServer | null> {
   return (await backend()).localServer()
+}
+
+/** The ROME VI servers on the home network and this PC (main.rs lan_servers): what answers within about half a second. */
+export async function lanServers(): Promise<LocalServer[]> {
+  return (await backend()).lanServers()
 }

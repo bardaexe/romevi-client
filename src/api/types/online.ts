@@ -66,11 +66,12 @@ export interface ServerJoinable {
   peak_24h: number
 }
 
-/** A ROME VI server running on this PC, found without the portal (romevi/local.rs `LocalServer`). */
+/** A ROME VI server running on this PC, or on the home network (romevi/lan.rs), found without the
+ * portal (romevi/local.rs `LocalServer`). */
 export interface LocalServer {
   /** Its portal id when it names one (romevi/local.rs `with_page`); else `local-<world>`, never a portal id. */
   id: string
-  /** `127.0.0.1:<port>`. */
+  /** `127.0.0.1:<port>`, or the home network address it answered from. */
   address: string
   port: number
   /** The portal's name for it when it has a page there; else its own. */

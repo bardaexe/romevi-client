@@ -32,6 +32,10 @@ export default {
     title: "On this PC",
     line: "Running on this PC",
   },
+  lan: {
+    title: "On this network",
+    line: "On your home network",
+  },
   pickServer: "ROME VI plays online: pick a server and press Join.",
   page: {
     back: "Server list",

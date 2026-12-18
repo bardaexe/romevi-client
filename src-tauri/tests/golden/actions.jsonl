@@ -25,6 +25,7 @@
 {"area":"play","type":"server_info","id":"x"}
 {"area":"play","type":"join_server","id":"x","repo":null}
 {"area":"play","type":"join_local","repo":null}
+{"area":"play","type":"join_lan","address":"192.168.1.20:46060","repo":null}
 {"area":"play","type":"play_single_player","repo":"x"}
 {"area":"play","type":"confirm_preset","repo":"x","index":null}
 {"area":"play","type":"start_with_save","repo":"x","choice":{"kind":"copy","path":"x"}}

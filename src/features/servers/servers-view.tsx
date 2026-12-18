@@ -15,6 +15,7 @@ import type { LocalServer, ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CopyButton, Empty, JoinButton } from "./parts"
 import { useLocalServer, useLocalServerPolling } from "./local-server"
+import { NetworkEntries } from "./network"
 import { useOpenServer } from "./open-server"
 import { ServerPage } from "./server-page"
 
@@ -74,7 +75,8 @@ function useServerList() {
   return { servers, error, busy, load }
 }
 
-/** The page: the server on this PC (`local`) when one answers, then the portal's list. */
+/** The page: the server on this PC (`local`) when one answers, those on the home network, then
+ * the portal's list. */
 export function ServerList({ servers: all, error, busy, load, local }: List & { local: LocalServer | null }) {
   const t = useT()
   const [query, setQuery] = useState("")
@@ -120,6 +122,7 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
         {local && <LocalEntry server={local} />}
+        <NetworkEntries localId={local?.id ?? null} />
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />

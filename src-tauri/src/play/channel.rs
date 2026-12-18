@@ -411,7 +411,7 @@ fn start_link(
         return Ok((GameLink::single_player()?, Prepared::default()));
     };
     let assets = server_assets(job, ctx, package, server, launch);
-    let link = GameLink::start(&server.address, server.portal_id(), server.key.as_deref())?;
+    let link = server.game_link()?;
     Ok((link, assets))
 }
 
@@ -431,10 +431,14 @@ fn server_assets(
     let home = PACKAGE_HOME
         .iter()
         .fold(package.to_path_buf(), |path, part| path.join(part));
+    let source = crate::online::asset_download::Source {
+        address: &server.address,
+        server_id: server.portal_id(),
+        key: server.key.as_deref(),
+        punch: server.punch.as_deref(),
+    };
     let prepared = crate::online::asset_download::before_play(
-        &server.address,
-        server.portal_id(),
-        server.key.as_deref(),
+        &source,
         &home,
         launch.online.server_assets,
         launch.online.asset_cache_gb,
