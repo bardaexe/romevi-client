@@ -91,18 +91,8 @@ const MUSIC_VOLUME_MAX: u8 = 100;
 /// The longest offline reason from the game that is shown, in characters.
 const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
-/// Whether the player allows gameplay telemetry (Settings › Privacy; on by default).
-static GAMEPLAY_TELEMETRY: AtomicBool = AtomicBool::new(true);
-
-/// The player's choice, from the saved settings at start and from Settings › Privacy: games
-/// started later get it in their environment, and a game playing now on its pipe.
-pub(crate) fn set_gameplay_telemetry(on: bool) {
-    GAMEPLAY_TELEMETRY.store(on, Ordering::Release);
-}
-
-fn gameplay_telemetry() -> bool {
-    GAMEPLAY_TELEMETRY.load(Ordering::Acquire)
-}
+use super::choices::gameplay_telemetry;
+pub(crate) use super::choices::set_gameplay_telemetry;
 
 /// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
 /// facts, and the rest stays for the log and the tests.

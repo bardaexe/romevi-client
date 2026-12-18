@@ -30,6 +30,7 @@ pub(crate) mod account;
 pub(crate) mod asset_download;
 pub(crate) mod assets;
 pub(crate) mod channels;
+mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod friends;

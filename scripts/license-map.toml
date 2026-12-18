@@ -50,6 +50,7 @@ match = [
     "src-tauri/src/online/feed.rs",
     "src-tauri/src/online/friends.rs",
     "src-tauri/src/online/join.rs",
+    "src-tauri/src/online/choices.rs",
     "src-tauri/src/online/local.rs",
     "src-tauri/src/online/mod.rs",
     "src-tauri/src/online/profiles.rs",
