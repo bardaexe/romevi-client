@@ -85,6 +85,10 @@ jobs:
 
       # Each source file names the license of its path (LICENSE, scripts/license-map.toml), and
       # every Rust library is under an allowed license (src-tauri/deny.toml).
+      # Ubuntu 22.04's own Python is 3.10; the check reads TOML with tomllib (3.11 and later).
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Check the license lines
         run: python3 scripts/check-licenses.py
 
