@@ -455,8 +455,6 @@
     "settings.developer.agent_runner.agent",
     "settings.developer.agent_runner.agents",
     "settings.developer.agent_runner.agents[]",
-    "settings.developer.agent_runner.agents[].id",
-    "settings.developer.agent_runner.agents[].name",
     "settings.developer.agent_runner.auto_approve",
     "settings.developer.agent_runner.on",
     "settings.developer.agent_runner.run",

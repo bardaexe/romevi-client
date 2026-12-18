@@ -130,6 +130,7 @@ fn key_paths(value: &Value, prefix: &str, out: &mut BTreeSet<String>) {
 const PC_LISTS: &[&str] = &[
     "offline[]",
     "settings.developer.tools[]",
+    "settings.developer.agent_runner.agents[]",
     "settings.mac_runner.protons[]",
     "backgrounds[]",
     "languages[]",
