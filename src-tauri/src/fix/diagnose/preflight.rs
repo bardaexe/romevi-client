@@ -74,7 +74,6 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
     if check.installed && check.exe.is_file() {
         #[cfg(unix)]
         {
-            use crate::fix::diagnose::FIX_EXEC_BIT;
             use std::os::unix::fs::PermissionsExt;
             let executable = check
                 .exe
@@ -86,7 +85,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
                     title: "The build's program is not marked executable.".to_string(),
                     detail: "macOS refuses to start it as it is. Fix and verify sets the execute bit and checks that the system sees it."
                         .to_string(),
-                    fix: Some(FIX_EXEC_BIT),
+                    fix: Some(crate::fix::diagnose::FIX_EXEC_BIT),
                     heavy: false,
                     data: None,
                     advice: None,
