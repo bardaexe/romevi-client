@@ -4,6 +4,7 @@
 //! Files and folders: links, free space, where games are found, program kinds and their
 //! quarantine.
 
+#[cfg(windows)]
 use crate::platform::is_reparse_point;
 use std::path::{Path, PathBuf};
 
