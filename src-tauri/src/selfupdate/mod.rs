@@ -57,10 +57,6 @@ const SHA256_HEX_LEN: usize = 64;
 const PROGRESS_STEPS: u64 = 100;
 /// How much of the download is read at a time, in bytes.
 const READ_CHUNK: usize = 64 * 1024;
-/// How many times deleting the previous launcher's file is tried.
-const REMOVE_TRIES: u32 = 120;
-/// How long between two tries to delete it (a minute in all).
-const REMOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The newest launcher on the portal's release channel for this system.
 #[derive(Clone)]
@@ -425,6 +421,10 @@ fn previous_path(executable: &std::path::Path) -> PathBuf {
 /// a few seconds to close after starting this one).
 #[cfg(windows)]
 pub fn remove_previous() {
+    /// How many times deleting the previous launcher's file is tried.
+    const REMOVE_TRIES: u32 = 120;
+    /// How long between two tries to delete it (a minute in all).
+    const REMOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
     let Ok(executable) = std::env::current_exe() else {
         return;
     };
