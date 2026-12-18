@@ -11,7 +11,7 @@ export default {
    */
   notice: {
     title: "Before you start",
-    summary: "ROME VI (Rage Online Modding Engine VI) is a multiplayer mod. This launcher installs and updates ROME VI's own builds for your account and starts them with your own copy of the game.",
+    summary: "ROME VI (Runtime Online Modding Engine VI) is a multiplayer mod. This launcher installs and updates ROME VI's own builds for your account and starts them with your own copy of the game.",
     points: {
       game: "<b>You must provide the game.</b> ROME VI does not include, download, host or distribute any game, game build, game executable, game files or other copyrighted game content. It works only with a copy of a game that you own and supply yourself, from a folder on your own PC. Without one, it cannot run any project that needs that game.",
       buildsLicense: "<b>Use ROME VI's builds as their licenses allow.</b> The game client and framework the launcher downloads are made by the ROME VI team and come only from ROME VI's servers, for your own use with your ROME VI account. Their ROME VI parts are under the ROME VI Source-Available License, which does not allow sharing, selling or republishing them. Their free-software parts (the game runtime, from VODKA and larp, and the key prompts) are under the GNU General Public License, which lets you share them with their source code, as it says.",

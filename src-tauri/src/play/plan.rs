@@ -42,9 +42,8 @@ pub(crate) struct Launch {
     pub(crate) ingame_bar: bool,
     /// The keys that close the game from inside it (quit_hotkey.rs).
     pub(crate) quit_hotkey: crate::play::quit_hotkey::Setting,
-    /// A channel build's Play: strict handle checks in the sandbox that draws server pages
-    /// (`ROMEVI_PAGES_STRICT_HANDLES`); on unless the player turned them off.
-    pub(crate) pages_strict_handles: bool,
+    /// A channel build's Play on a server: its pages and streamed assets.
+    pub(crate) online: OnlinePlay,
     /// The Vice Mods VI preset Play starts the build with, through the app; None plays clean.
     pub(crate) vicemods_preset: Option<String>,
     pub(crate) args: Vec<String>,
@@ -74,6 +73,18 @@ pub(crate) struct Launch {
     pub(crate) single_player: bool,
 }
 
+/// A channel build's Play on a server.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OnlinePlay {
+    /// Strict handle checks in the sandbox that draws server pages
+    /// (`ROMEVI_PAGES_STRICT_HANDLES`); on unless the player turned them off.
+    pub(crate) pages_strict_handles: bool,
+    /// What the player allows of the server's streamed assets, and the most their cache keeps in
+    /// GB (online/assets.rs).
+    pub(crate) server_assets: crate::online::assets::Choice,
+    pub(crate) asset_cache_gb: u64,
+}
+
 #[cfg(test)]
 pub(crate) fn test_launch(dir: PathBuf) -> Launch {
     Launch {
@@ -94,7 +105,11 @@ pub(crate) fn test_launch(dir: PathBuf) -> Launch {
         pipelines: false,
         ingame_bar: false,
         quit_hotkey: crate::play::quit_hotkey::Setting::default(),
-        pages_strict_handles: true,
+        online: OnlinePlay {
+            pages_strict_handles: true,
+            server_assets: crate::online::assets::Choice::Never,
+            asset_cache_gb: crate::settings::saved::ASSET_CACHE_GB,
+        },
         vicemods_preset: None,
         args: Vec::new(),
         program_args: Vec::new(),

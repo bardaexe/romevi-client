@@ -3,7 +3,7 @@
 Copyright (c) 2026 ROME VI and the ROME VI contributors.
 Portions copyright (c) the VILauncher and Mandyhub authors, and the other authors below.
 
-ROME VI (Rage Online Modding Engine VI) is not affiliated with, approved or endorsed by the
+ROME VI (Runtime Online Modding Engine VI) is not affiliated with, approved or endorsed by the
 publisher of the game it works with. All game names and marks belong to their owners.
 
 This file is built into the launcher (Settings > About > Licenses).

@@ -369,12 +369,11 @@ fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Val
 }
 
 /// A server joined: the sign-in, the lease when it wants one (holding the connection), and the
-/// server's key, which the game pins.
+/// connection, whose server key the game pins and which the launcher's other streams use.
 pub(crate) struct Joined {
     pub signed: SignedIn,
     pub lease: Option<Lease>,
-    /// 64 lowercase hex digits.
-    pub key: String,
+    pub link: Link,
 }
 
 /// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`.
@@ -510,7 +509,7 @@ pub(super) fn join_with(
         return Ok(Joined {
             signed,
             lease,
-            key: link.key().to_string(),
+            link,
         });
     }
 }
@@ -940,7 +939,8 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
             // A key the portal named for the next join (the game joins again after a server
             // restart); a server on this PC is looked at with loopback trust each time.
             if pinned.is_some() {
-                *shared.server_key.lock().map_err(|e| e.to_string())? = Some(joined.key.clone());
+                *shared.server_key.lock().map_err(|e| e.to_string())? =
+                    Some(joined.link.key().to_string());
             }
             let token = joined.lease.as_ref().map(|l| l.token.clone());
             if let Some(lease) = joined.lease {
@@ -948,7 +948,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 leases.insert(lease.token.clone(), lease);
             }
             let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
-                "lease": token, "key": joined.key });
+                "lease": token, "key": joined.link.key().to_string() });
             Ok(super::punch::with_punch(
                 answer,
                 shared.punch.get().map(Vec::as_slice),
@@ -1336,7 +1336,7 @@ mod tests {
             quiet(),
         )
         .unwrap();
-        assert_eq!(joined.key, server.key());
+        assert_eq!(joined.link.key().to_string(), server.key());
         assert_eq!(joined.signed.name, "Autumn_Leaf");
         assert_eq!(joined.lease.as_ref().unwrap().token, "l1.lease");
         assert_eq!(server.asked()[..3], ["PUBLIC", "AUTH", "LAUNCHER"]);
@@ -1363,7 +1363,7 @@ mod tests {
             quiet(),
         )
         .unwrap();
-        assert_eq!(joined.key, server.key());
+        assert_eq!(joined.link.key().to_string(), server.key());
         assert!(joined.lease.is_none(), "this server wants no lease");
         assert_eq!(*fake.pages.lock().unwrap(), 1);
         assert_eq!(server.asked(), ["PUBLIC", "AUTH"]);
@@ -1426,7 +1426,7 @@ mod tests {
             quiet(),
         )
         .unwrap();
-        assert_eq!(joined.key, server.key());
+        assert_eq!(joined.link.key().to_string(), server.key());
     }
 
     #[test]
@@ -1435,7 +1435,7 @@ mod tests {
         // No portal id: the portal names no key, and loopback trust is enough.
         let fake = portal(vec![None], None);
         let joined = join_with(server.address, "", None, &fake.portal, quiet()).unwrap();
-        assert_eq!(joined.key, server.key());
+        assert_eq!(joined.link.key().to_string(), server.key());
         assert_eq!(
             *fake.tickets.lock().unwrap(),
             [(server.key_hex.clone(), String::new())]

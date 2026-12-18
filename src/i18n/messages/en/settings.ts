@@ -113,6 +113,19 @@ export default {
     telemetryHint: "While you play on a ROME VI server, the game records what your player does (position, actions, shots, hits, damage, deaths) and sends it to ROME VI to detect cheating. It is on unless you turn it off here or the server's owner turns it off. Off: nothing is recorded or sent, on any server, and you can still join every server. A change applies at once, even while you play.",
     othersHidden: "The other settings are hidden in Screenshot mode.",
   },
+  serverAssets: {
+    title: "Server assets",
+    description: "Servers can stream their own textures, props, clothing and vehicles to your game. They are downloaded before Play and kept here for the next time; servers that use the same files share them.",
+    choice: "Download before Play",
+    choiceHint: "Always, up to a size, or never. Never: you can still join, but you see the game's own things where a server uses its own. Every file is checked against its hash before the game uses it, and no server can send programs.",
+    always: "Always",
+    upTo: "Up to a size",
+    never: "Never",
+    limit: "Most per server (MB)",
+    limitHint: "A server whose assets you lack weigh more than this starts without them.",
+    cache: "Most to keep (GB)",
+    cacheHint: "Over this, the files you used least recently are removed; the next server that needs them downloads them again.",
+  },
   gameFiles: {
     title: "Game files",
     description: "The folder with game_scarlett_master.exe from your own copy of the game. ROME VI never downloads game files.",
@@ -462,7 +475,7 @@ export default {
   about: {
     title: "About",
     by: "{name} by the {team}",
-    madeBy: "ROME VI (Rage Online Modding Engine VI) is made by the ROME VI team. Its own code is source-available under the ROME VI Source-Available License; the parts that come from free software stay under their own licenses.",
+    madeBy: "ROME VI (Runtime Online Modding Engine VI) is made by the ROME VI team. Its own code is source-available under the ROME VI Source-Available License; the parts that come from free software stay under their own licenses.",
     launcherOrigin: "This launcher",
     launcherLicense:
       "It began as a fork of VILauncher by the VIPortLive team, itself a fork of Mandyhub by Zettrox, and has been heavily changed since. Those parts stay under the GNU General Public License v3 or later, and their source code, with ROME VI's changes, is published at each release's tag. Redesign of the original by ellion369; save picker, checkpoints, presets and build tracking by TheGameOnAddict.",
