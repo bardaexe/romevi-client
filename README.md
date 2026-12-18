@@ -112,10 +112,8 @@ and Linux (macOS is no longer built or released) and gives the build the next ve
 `src-tauri/tauri.conf.json`, and the patch counts up from the last `v*` tag. Bump `major.minor`
 there to start a new series. Each platform publishes on its own, on the same count: a version
 can have only the platforms that built, and **Run workflow** on GitHub can build just one. The files go on the portal's Downloads page, where players get
-the launcher and its updater looks for new versions. The patch notes are written from the
-commits by Claude Haiku 5.5, signed in by Workload Identity Federation (no stored key; without
-the IDs in the workflow the notes are the commit list);
-correct them with
+the launcher and its updater looks for new versions. The patch notes are the ones each
+commit's message carries (AGENTS.md, "Patch notes"); correct them with
 `python scripts/publish-to-portal.py notes <release id> notes.md`. The workflow needs the
 repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
 
