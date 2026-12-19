@@ -560,16 +560,30 @@ sign-in; an open conversation every 10 s. Mock `?inbox=none`, `nochat` or `down`
 - A 36 px `MessageSquare` button in the bar, before the friends button, on every width; while
   messages are unread or support answered, a 16 px accent count on its corner (`9+` past nine).
   It opens a sheet from the right (`w-[min(380px,100vw)]`, the friends sheet's overlay and frame).
+The sheet draws its parts 1-to-1 as the portal does (its friends rail and thread in
+`web/src/features/chat/` and `friends/`, its Support pages in `support/`); a change to either
+look changes both.
+
 - The list: the portal's email notice while the account's email is not confirmed (`MailWarning`
-  in `warn`, a link to the account page), then Conversations (32 px avatar, or a `Users` tile for
-  a group; the title in `text-body font-semibold`, dimmed when read; the last message under it,
-  "Name: " before it in groups; the time and an accent unread count at the end), then Support
-  (a `LifeBuoy` tile, the subject, "Ticket #n · status", accent while support answered).
-- A conversation replaces the list, with Back in the header: messages as bubbles (the player's
-  on the end in `bg-accent`, others' on the start in `bg-fill-2` with the sender's name), the
-  newest at the bottom, and a reply box (Enter sends, Shift+Enter a new line). Opening it marks it
-  read on the portal too. Someone the player can't message: one line saying why instead.
-- A ticket: its messages (support's framed in accent, signed "ROME VI Support") and *Reply on the
+  in `warn`, a link to the account page), then Conversations and Support, in the portal's 52 px
+  friends-list rows (hover fill inset 10 px, `rounded-lg`). A conversation: a 32 px avatar, or a
+  group's `Users` tile in `bg-accent-soft text-accent-fg`; the title in `text-body
+  font-semibold`, `text-fg-2` once read; the last message under it ("Name: " before it in groups,
+  "n people" in a group without one); an 18 px accent unread pill at the end (`99+`). A ticket: a
+  `LifeBuoy` tile, the subject, "#n · category · updated 2 hours ago", and the portal's outlined
+  status tag (Answered in accent, Open in warn, Closed quiet). While loading, three pulsing rows.
+- A conversation replaces the list, as the portal's thread: a 56 px header (Back, the other
+  person's avatar with "@username", or the group's tile with "n people", then Close); messages
+  as rows, not bubbles: avatar, name and time ("9:30 AM" today, the weekday this week, else
+  "Dec 1"), the text in `text-fg-2`; one person's messages within five minutes join under one
+  header, their time on hover; a line with "Today", "Yesterday" or the date between days; "No
+  messages yet. Say hello." when empty. The reply box: one line that grows to 180 px in a
+  `rounded-lg` frame, a primary 32 px Send, "Message Name" as its hint, characters left near the
+  2000 limit (Enter sends, Shift+Enter a new line). Opening it marks it read on the portal too.
+  Someone the player can't message: the portal's line saying why instead.
+- A ticket, as the portal's ticket page: the header with "#n" and the status tag, each message a
+  card (support's in `border-accent/25 bg-accent/[0.04]`, signed "ROME VI Support" or "Name
+  (staff)"; the player's "@username"), its time "Dec 17, 2026, 9:30 AM", then *Reply on the
   portal* (primary while support answered) opening its page there.
 - New messages and answers raise a toast with *Open*, except for what the sheet shows.
 - Signed out: an icon, "Your messages", one line and *Sign in*.

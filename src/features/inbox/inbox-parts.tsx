@@ -7,6 +7,7 @@ import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
+import type { SupportTicket } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAccount } from "@/state/account"
 import { useStore } from "@/state/store"
@@ -67,5 +68,22 @@ export function EmailNotice() {
         </button>
       </div>
     </div>
+  )
+}
+
+/** The portal's status tags for a ticket: Answered in accent, Open in warn, Closed quiet. */
+const TICKET_TONES: Record<SupportTicket["status"], string> = {
+  answered: "border-accent/40 text-accent-fg",
+  open: "border-warn/45 text-warn",
+  closed: "border-line-2 text-fg-3",
+}
+
+/** A ticket's status, as the portal's small outlined tag. */
+export function TicketStatus({ status }: { status: SupportTicket["status"] }) {
+  const t = useT()
+  return (
+    <span className={cn("inline-flex h-5 shrink-0 items-center gap-1.5 rounded-[4px] border px-1.5 text-[11px] leading-none font-semibold whitespace-nowrap", TICKET_TONES[status])}>
+      {t(`inbox.ticket.${status}`)}
+    </span>
   )
 }

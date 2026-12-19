@@ -1,22 +1,39 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { ExternalLink } from "lucide-react"
+import { ExternalLink, LifeBuoy } from "lucide-react"
 import { useEffect, useState } from "react"
 import { messagesTicket } from "@/api/inbox"
 import { openLink } from "@/api/links"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import type { TicketDetail } from "@/lib/types"
+import type { TicketDetail, TicketMessage } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { formatWhen } from "./inbox-format"
+import { dateTime } from "./inbox-format"
+import { TicketStatus } from "./inbox-parts"
+import { ThreadHeader } from "./thread-header"
+
+/** One message on a ticket, as the portal's ticket page: a card, support's framed in accent. */
+function TicketCard({ message }: { message: TicketMessage }) {
+  const t = useT()
+  const author = message.staff ? (message.author ? t("inbox.ticket.staffNamed", { name: message.author }) : t("inbox.ticket.staff")) : message.author ? `@${message.author}` : t("inbox.you")
+  return (
+    <li className={cn("rounded-lg border border-line bg-fill-1 p-4", message.staff && "border-accent/25 bg-accent/[0.04]")}>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-secondary">
+        <span className="font-medium text-fg">{author}</span>
+        <span className="text-fg-4">{dateTime(message.created_at)}</span>
+      </div>
+      <p className="text-body leading-relaxed break-words whitespace-pre-wrap text-fg/90">{message.body}</p>
+    </li>
+  )
+}
 
 /**
- * One support ticket: its messages, oldest first, support's signed "ROME VI Support". The player
- * answers on the ticket's page on the portal (its reply box, attachments and closing live there).
+ * One support ticket: its messages, oldest first, as the portal's ticket page shows them. The
+ * player answers on that page (its reply box, attachments and closing live there).
  */
-export function TicketView({ id }: { id: string }) {
+export function TicketView({ id, onClose }: { id: string; onClose: () => void }) {
   const t = useT()
   const [ticket, setTicket] = useState<TicketDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -27,31 +44,26 @@ export function TicketView({ id }: { id: string }) {
     return error ? (
       <p className="px-[22px] pt-5 text-secondary text-bad">{error}</p>
     ) : (
-      <div className="grid place-items-center pt-10 text-fg-3" aria-label={t("inbox.loading")}>
-        <Spinner className="size-5" />
+      <div className="grid flex-1 place-items-center text-accent" aria-label={t("inbox.loading")}>
+        <Spinner className="size-4" />
       </div>
     )
   }
+  const picture = (
+    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-fill-3 text-fg-2">
+      <LifeBuoy className="size-4" aria-hidden />
+    </span>
+  )
+  const number = <span className="font-mono">{t("inbox.ticket.number", { number: ticket.number })}</span>
   return (
     <>
-      <div className="px-[22px] pb-2">
-        <h3 className="text-body font-semibold text-fg">{ticket.subject}</h3>
-        <p className="text-caption text-fg-3">
-          {t("inbox.ticket.number", { number: ticket.number })} · {t(`inbox.ticket.${ticket.status}`)}
-        </p>
-      </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t border-line px-[14px] py-3">
+      <ThreadHeader picture={picture} title={ticket.subject} below={number} end={<TicketStatus status={ticket.status} />} onClose={onClose} />
+      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[14px] py-3">
         {ticket.messages.map((message) => (
-          <li key={message.id} className={cn("rounded-lg px-3 py-2", message.staff ? "border border-accent/30 bg-accent/8" : "bg-fill-1")}>
-            <p className="flex items-baseline justify-between gap-2 pb-1 text-[11px]">
-              <span className={cn("font-semibold", message.staff ? "text-accent-fg" : "text-fg-2")}>{message.staff ? t("inbox.ticket.staff") : (message.author ?? t("inbox.you"))}</span>
-              <span className="text-fg-4">{formatWhen(message.created_at)}</span>
-            </p>
-            <p className="text-secondary break-words whitespace-pre-wrap text-fg">{message.body}</p>
-          </li>
+          <TicketCard key={message.id} message={message} />
         ))}
-      </ul>
-      <div className="border-t border-line px-[14px] py-3">
+      </ol>
+      <div className="shrink-0 border-t border-line p-2">
         <Button size="sm" variant={ticket.status === "answered" ? "primary" : "secondary"} className="w-full" onClick={() => openLink(ticket.url)}>
           <ExternalLink /> {ticket.status === "closed" ? t("inbox.ticket.openOnPortal") : t("inbox.ticket.replyOnPortal")}
         </Button>
