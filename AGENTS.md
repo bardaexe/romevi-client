@@ -190,3 +190,6 @@ Patch notes:
 - Stop only processes you started (a dev server you launched included). Never read or print
   secrets.
 - No time estimates in plans or reports.
+- **Plans, research notes and work logs are temporary.** When the work one describes is finished
+  and merged, delete it in the same work; move what still holds into the lasting docs first.
+  Never leave a finished plan behind, and never keep one "for history": git has it.
