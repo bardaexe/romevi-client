@@ -12,7 +12,6 @@ export default {
     builds: "Play",
     servers: "Servers",
     mods: "Mods",
-    system: "System",
     label: "Pages",
     library: "Library",
     settings: "Settings",

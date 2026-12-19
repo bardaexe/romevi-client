@@ -271,8 +271,7 @@ export default {
     },
   },
   /** Under the Ray Reconstruction row when the build lists it as an optional runtime not installed. */
-  rayReconstructionMissing: "Needs the DLSS Ray Reconstruction runtime, which this build does not install by itself.",
-  rayReconstructionInstall: "Install on the System page",
+  rayReconstructionMissing: "Needs the DLSS Ray Reconstruction runtime, whose files are missing: Fix and verify installs it again.",
   /** A ROME VI build's Shaders sub-section: its package prepares the game's shaders ahead (bin\prepare-shaders.ps1). */
   shaders: {
     intro: "The game prepares its shaders while it plays, which can stutter the first minutes in new places. Preparing them ahead does that work before Play, into this build's shader cache.",

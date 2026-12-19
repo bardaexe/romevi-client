@@ -113,7 +113,6 @@ impl App {
                 | Action::Developer(
                     DeveloperAction::DevRun { .. } | DeveloperAction::HarnessRun { .. }
                 )
-                | Action::System(SystemAction::RepairRuntimes { .. })
         );
         if starts_job {
             if let Some(why) = self.settings.saved.offline_block() {

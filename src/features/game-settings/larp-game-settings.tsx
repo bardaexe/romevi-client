@@ -7,7 +7,6 @@ import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
 import type { Project } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
-import { useStore } from "@/state/store"
 import { ControlsSettings } from "./controls-settings"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
 import { ShadersSettings } from "./shaders-settings"
@@ -56,7 +55,6 @@ export function LarpGameSettings({
   // A channel build's launch options (its package's options.ini), read at each start.
   const channel = isChannel(project.repo)
   const launch = useLaunchOptions(project.repo, playing)
-  const openSystem = useStore((s) => s.openSystem)
   /** A row by its key in SECTIONS: the build's own, a launch option, or a settings.ini option; null where the build has none. */
   const rowFor = (key: string): ReactNode => {
     if (key === "console") return <ConsoleRow key={key} project={project} />
@@ -64,8 +62,8 @@ export function LarpGameSettings({
     const started = launch.view?.options.find((o) => o.key === key)
     if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} set={(k, value) => void launch.set(k, value)} />
     const option = view ? byKey.get(key) : undefined
-    // Ray Reconstruction needs its optional runtime: where the build lists it uninstalled, the
-    // row says so and links to the System page, which installs it.
+    // Ray Reconstruction needs its runtime, which comes with the build: where its files are
+    // missing, the row says so (Fix and verify lays them again).
     if (option && key === "ray_reconstruction" && launch.view?.ray_reconstruction === false)
       return (
         <Row
@@ -74,12 +72,7 @@ export function LarpGameSettings({
           hint={
             <>
               {hint(option)}
-              <span className="mt-1 block">
-                {t("larp.rayReconstructionMissing")}{" "}
-                <button type="button" onClick={() => openSystem(project.repo)} className="cursor-pointer text-accent-fg underline-offset-2 hover:underline">
-                  {t("larp.rayReconstructionInstall")}
-                </button>
-              </span>
+              <span className="mt-1 block">{t("larp.rayReconstructionMissing")}</span>
             </>
           }
         >

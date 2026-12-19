@@ -24,8 +24,8 @@ use crate::dev::DevJob;
 use crate::fix::findings::fix_known_problems;
 use crate::fix::fixers::cache::clear_shader_cache_job;
 use crate::fix::fixers::cache::shader_heap_job;
+use crate::play::channel::lay_build_runtimes;
 use crate::play::channel::prepare_channel_shaders;
-use crate::play::channel::runtimes_job;
 use crate::play::own::open_own_launcher;
 use crate::play::plan::Launch;
 use crate::play::record::finish_session;
@@ -291,11 +291,22 @@ fn run_job(
         keep_modded_saves(job, project);
     }
     let result = run_kind(job, project, kind, updating, launch, &context);
+    // A ROME VI build's runtimes come with it: laid once its files are in place.
+    let runtimes = match result {
+        Ok(()) if lays_runtimes(kind) && !job.lock().unwrap().process.stopped => {
+            lay_build_runtimes(job, &context.ctx, project)
+        }
+        _ => Ok(()),
+    };
     // The kinds that start the game (record_play_spawn): Discord is told it ended.
     if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
         crate::integrations::discord::stopped_playing();
     }
-    finish_stage(job, project, kind, updating, result);
+    let runtimes_missing = runtimes.is_err();
+    finish_stage(job, project, kind, updating, result.and(runtimes));
+    if runtimes_missing {
+        runtimes_failed(job);
+    }
     write_job_log(job, project, kind, launch, context.chosen.clone());
     refresh_installs(project, kind, &context);
     job.lock().unwrap().state.running = false;
@@ -320,7 +331,6 @@ fn run_kind(
         Kind::Uninstall => uninstall(job, ctx, project),
         Kind::Warm => warm(job, ctx, project, launch),
         Kind::PrepareShaders => prepare_channel_shaders(job, ctx, project, launch).and_then(|r| r),
-        Kind::Runtimes(name) => runtimes_job(job, ctx, project, name.as_deref()),
         Kind::Fix => fix_known_problems(job, ctx, project, launch),
         Kind::ClearCache => clear_shader_cache_job(job, ctx, project, launch),
         Kind::Rollback => rollback(job, ctx, project, launch.save_protection)
@@ -331,6 +341,22 @@ fn run_kind(
         Kind::Harness(scenario) => harness_run(job, ctx, project, launch, scenario),
         Kind::OwnLauncher => open_own_launcher(job, ctx, project),
         Kind::ShaderHeap => shader_heap_job(job, ctx, project, launch),
+    }
+}
+
+/// The jobs after which a ROME VI build's runtimes are laid: those that put its files in place
+/// (Play lays them itself before the game starts).
+fn lays_runtimes(kind: &Kind) -> bool {
+    matches!(kind, Kind::Install | Kind::Fix | Kind::Rollback)
+}
+
+/// The stage a job ends on when the build's files are in place but its runtimes are not: the
+/// error is in the log already.
+fn runtimes_failed(job: &Arc<Mutex<Job>>) {
+    let mut locked = job.lock().unwrap();
+    if !locked.process.stopped {
+        locked.state.stage =
+            msg_str!("The game's runtimes could not be installed (see the log)").into();
     }
 }
 
@@ -397,7 +423,6 @@ fn done_stage(kind: &Kind, updating: bool, project: &Project) -> String {
         Kind::Uninstall => msg_str!("Uninstalled").into(),
         Kind::Warm => msg_str!("Shaders warmed up: ready to play").into(),
         Kind::PrepareShaders => msg_str!("Shaders prepared: ready to play").into(),
-        Kind::Runtimes(_) => msg_str!("Runtimes checked and in place").into(),
         Kind::Fix => msg_str!("Checked: everything a known fix covers is in place").into(),
         Kind::Rollback => msg_str!("Restored the previous build: ready to play").into(),
         Kind::ClearCache => msg_str!("Shader cache cleared").into(),
@@ -417,7 +442,6 @@ fn failed_stage(kind: &Kind, updating: bool) -> String {
         Kind::Install => msg_str!("Install failed (see the log)").into(),
         Kind::Warm => msg_str!("Warm-up failed (see the log)").into(),
         Kind::PrepareShaders => msg_str!("Preparing the shaders failed (see the log)").into(),
-        Kind::Runtimes(_) => msg_str!("Repairing the runtimes failed (see the log)").into(),
         Kind::Fix => msg_str!("Fix and verify failed (see the log)").into(),
         Kind::Rollback => msg_str!("Restore failed (see the log)").into(),
         Kind::DevRun => msg_str!("Developer run failed (see the log)").into(),

@@ -22,6 +22,14 @@ Each channel is a signed package with its own runtime and framework, published o
 ROME VI update host. The launcher checks the signature, the channel and the version before
 it installs anything, and never installs an older package over a newer one.
 
+A package lists the third-party runtimes the game needs (the Direct3D 12 Agility SDK, DLSS,
+Streamline, FSR, XeSS, SDL3 and DLSS Ray Reconstruction) with the SHA-256 of each file. Every
+install, update and Fix and verify downloads them from their publishers, checks each against its
+pinned SHA-256 and puts them in the build; a start puts back any that are missing or changed. The
+downloads are kept in a cache shared by every build, so an update downloads only what changed. A
+runtime that cannot be downloaded or does not match fails the job: the game does not run without
+them.
+
 The library lists only these channels, in this order: no filters, sorting or search. Each
 entry shows what its feed offers now (its version, or that nothing is published yet).
 Installing a channel comes with the update server; until then Install says so.

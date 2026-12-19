@@ -97,7 +97,7 @@ On Settings the same sidebar shows the sections (`src/features/settings/sections
 
 ## Top nav
 
-`src/app/shell/top-nav.tsx`, in the bar on the right: PLAY · SERVERS · MODS · SYSTEM · SETTINGS (MODS in Developer mode only). PLAY opens the Builds page (`library` view); only the nav's label says Play.
+`src/app/shell/top-nav.tsx`, in the bar on the right: PLAY · SERVERS · MODS · SETTINGS (MODS in Developer mode only). PLAY opens the Builds page (`library` view); only the nav's label says Play.
 
 - `font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase`, `gap-[42px]`.
 - No underline, no pill, no accent. The current page is told by brightness only:
@@ -282,8 +282,8 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   `text-body text-fg-2` line on what preparing does, then a Group: "Prepare shaders now" with a
   small secondary Prepare button (disabled, its hint saying why, while the game or another job
   runs), "Prepare before each Play" and "Also build the pipelines" (switches, saved per build).
-  Ray Reconstruction, where the build lists its runtime as optional and it is not installed, adds a
-  line under its hint with an accent link, "Install on the System page".
+  Ray Reconstruction, where its runtime's files are missing (every runtime comes with the build),
+  adds a line under its hint saying that Fix and verify installs it again (mock `&runtimes=missing`).
   Preparing is a job like a warm-up: its stage and `PROGRESS done/total` count show in the
   job bar, and Stop stops it.
 
@@ -412,36 +412,6 @@ installed build plays with, None meaning the launcher's own clean Play. No catal
 ![Mods, macOS](design/screens/mods-macos.png)
 ![Overview, Mods row](design/screens/builds-mods-row-windows.png)
 ![Play with a preset, signed out](design/screens/builds-mods-signin-windows.png)
-
-### System
-
-A ROME VI build's runtimes and this PC (`src/features/system/system-view.tsx`,
-`src-tauri/src/online/client_runtimes.rs`; mock `?larp=vodka`, `&runtimes=broken` for a runtime
-that needs repair, without `larp=vodka` a package too old to list them). Same page column, header
-and flat groups as Mods and Settings.
-
-- Header: "System" and one line; on the right a `Select` of the installed ROME VI builds when there
-  is more than one (runtimes are per package). Game settings' Ray Reconstruction link opens the page
-  on its build.
-- **Runtimes**: one row per component of the package's `bin\runtimes.json` that it installs: name
-  and version as the label; the hint lists the missing and changed files (`break-all`) and "For
-  NVIDIA graphics cards." where that holds; at the right a 6 px status dot (`bg-ok` Verified,
-  `bg-warn` Needs repair, `bg-fg-4` Not installed) with the word in `text-secondary text-fg-3`,
-  then a small secondary Repair (or Install) button when not verified. The group's action: a ghost
-  *Open folder* (the package's `bin`) and *Verify all*, or *Repair all* while one needs repair.
-- **Optional**: the components the package lists but does not install (DLSS Ray Reconstruction),
-  each with Install.
-- Buttons are disabled while a job runs or the build's game runs (a line says so). Repairing is a
-  job (its download count in the job bar): every file is checked against its pinned SHA-256, kept
-  in a cache shared by every build, and nothing is placed until every download checked out.
-- **This PC** (Windows): the NVIDIA shader heap row (Set, through the administrator prompt), or a
-  line that the PC has no NVIDIA card.
-- A package without the list: one line, "This build does not list its runtimes. Fix and verify
-  checks its files."; This PC stays.
-
-![System](design/screens/system-windows.png)
-![System, a runtime needs repair](design/screens/system-repair-windows.png)
-![System, a build that does not list its runtimes](design/screens/system-unlisted-windows.png)
 
 ### Servers
 

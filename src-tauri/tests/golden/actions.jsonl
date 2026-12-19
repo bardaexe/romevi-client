@@ -31,8 +31,6 @@
 {"area":"play","type":"start_with_save","repo":"x","choice":{"kind":"copy","path":"x"}}
 {"area":"play","type":"warm","repo":"x"}
 {"area":"play","type":"prepare_shaders","repo":"x"}
-{"area":"system","type":"runtimes","repo":"x"}
-{"area":"system","type":"repair_runtimes","repo":"x","name":null}
 {"area":"play","type":"set_project_shaders","repo":"x","before_play":false,"pipelines":false}
 {"area":"play","type":"open_own_launcher","repo":"x"}
 {"area":"fix","type":"fix","repo":"x"}

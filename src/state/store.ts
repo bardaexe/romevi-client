@@ -11,7 +11,7 @@ import type { BulkKind, PlayChoice, Project, Snapshot } from "@/lib/types"
 import { keepUnchanged } from "./keep-unchanged"
 import { followLanguage } from "./language"
 
-export type View = "library" | "servers" | "mods" | "system" | "settings"
+export type View = "library" | "servers" | "mods" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =
@@ -43,11 +43,6 @@ interface State {
   tab: ProjectTab
   screenshot: boolean
   dialog: Dialog
-  /** The ROME VI build the System page shows (null: the first installed one). */
-  systemBuild: string | null
-  /** The System page, for 
-epo where given. */
-  openSystem(repo?: string): void
   /** The projects picked in the list for a bulk action (Ctrl or Cmd + click), by repo. */
   picked: string[]
   togglePick(repo: string): void
@@ -70,8 +65,6 @@ export const useStore = create<State>((set, get) => ({
   tab: "overview",
   screenshot: false,
   dialog: null,
-  systemBuild: null,
-  openSystem: (repo) => set((s) => ({ view: "system", systemBuild: repo ?? s.systemBuild })),
   picked: [],
   togglePick: (repo) => set(({ picked }) => ({ picked: picked.includes(repo) ? picked.filter((r) => r !== repo) : [...picked, repo] })),
   clearPicks: () => set({ picked: [] }),

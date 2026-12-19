@@ -185,30 +185,31 @@ pub(crate) fn client_runtimes_cache() -> PathBuf {
     workspace().join("cache").join("client-runtimes")
 }
 
-/// Repairs a ROME VI build's runtimes from their publishers (client_runtimes.rs): every required
-/// one, or the component `name` (an optional one is installed so). The game must not run (its
-/// files are in use).
-pub(crate) fn runtimes_job(
+/// Lays every runtime a ROME VI build's package lists (client_runtimes.rs), required and
+/// optional alike, once its files are in place: an install, an update, Fix and verify, a
+/// restore. Nothing to do for another build, a channel build not installed, or a package that
+/// lists none (an older build).
+pub(crate) fn lay_build_runtimes(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     project: &Project,
-    name: Option<&str>,
 ) -> Result<(), String> {
-    stage(job, ctx, msg_str!("Checking the game's runtimes"));
-    let package = channel_package(&project.repo).ok_or(msg_str!(
-        "This build's files are incomplete: press Fix and verify, or install it again."
-    ))?;
-    let (bin, manifest) = channel_runtimes(&package).ok_or(msg_str!(
-        "This build does not list its runtimes. Fix and verify checks its files."
-    ))?;
-    let chosen: Vec<_> = manifest
-        .runtimes
-        .into_iter()
-        .filter(|runtime| name.map_or(runtime.required, |name| runtime.name == name))
-        .collect();
-    if chosen.is_empty() {
-        return Err(msg_str!("This build does not list that runtime.").into());
+    match channel_package(&project.repo).filter(|_| project.is_channel()) {
+        Some(package) => lay_package_runtimes(job, ctx, &package),
+        None => Ok(()),
     }
+}
+
+/// Lays the runtimes `package` lists in its `bin\`: files already right are left alone, the
+/// rest come from the cache shared by every build or from their publishers, each checked
+/// against the SHA-256 the package pins. A runtime that cannot be downloaded, or is not the
+/// pinned file, fails: the game does not run without them. The game must not run (its files
+/// are in use).
+fn lay_package_runtimes(job: &Arc<Mutex<Job>>, ctx: &Ctx, package: &Path) -> Result<(), String> {
+    let Some((bin, manifest)) = channel_runtimes(package) else {
+        return Ok(());
+    };
+    stage(job, ctx, msg_str!("Checking the game's runtimes"));
     let say = |line: String| {
         job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
@@ -216,12 +217,17 @@ pub(crate) fn runtimes_job(
     let downloading = || stage(job, ctx, msg_str!("Downloading the game's runtimes"));
     let laid = crate::online::client_runtimes::lay(
         &bin,
-        &chosen,
+        &manifest.runtimes,
         &client_runtimes_cache(),
         &crate::online::client_runtimes::Http::new(),
         &say,
         &downloading,
-    )?;
+    )
+    .map_err(|error| {
+        msg!(
+            "The game's runtimes are not in place, and the game does not run without them: {error}"
+        )
+    })?;
     say(format!(
         "Runtimes: {} file(s) already right, {} put in place, {} download(s).",
         laid.kept, laid.copied, laid.downloaded
@@ -255,6 +261,9 @@ pub(crate) fn play_channel(
         return Err(msg_str!("The ROME VI game client runs on Windows only.").into());
     }
     let package = channel_package_for_start(project, launch)?;
+    // A build installed before its runtimes came with it, or one whose files changed, gets
+    // them now.
+    lay_package_runtimes(job, ctx, &package)?;
     let features = write_start_options(job, project, &package);
     // The channel's shader cache, shared by its builds, where the package takes it.
     let cache = channel_cache(job, project, launch, &package, features.as_ref());

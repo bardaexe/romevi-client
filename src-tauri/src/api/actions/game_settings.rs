@@ -369,8 +369,8 @@ impl App {
                 .ok()
             })
             .flatten();
-        // DLSS Ray Reconstruction, an optional runtime: whether its files are there (the System
-        // page checks them; here only the Upscaling row's line).
+        // DLSS Ray Reconstruction, an optional runtime laid with the build: whether its files
+        // are there, for the Upscaling row's line.
         let ray_reconstruction =
             crate::play::channel::channel_runtimes(&package).and_then(|(bin, manifest)| {
                 let files: Vec<_> = manifest

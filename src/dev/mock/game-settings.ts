@@ -9,7 +9,6 @@ import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { LARP_SETTINGS, VODKA_SETTINGS } from "./data/larp-settings"
 import { LAUNCH_OPTIONS } from "./data/launch-options"
 import { CHANGED, params, SKIP, state } from "./state"
-import { runtimesOf } from "./system"
 
 /**
  * larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running
@@ -74,7 +73,8 @@ function launchOptionsView(repo: string): LaunchOptionsView {
   return {
     running: playing,
     prepare_shaders: true,
-    ray_reconstruction: runtimesOf(repo).find((c) => c.name === "DLSSRR")?.state === "verified",
+    // Every runtime comes with the build; ?runtimes=missing previews a build without Ray Reconstruction.
+    ray_reconstruction: params.get("runtimes") !== "missing",
     options: LAUNCH_OPTIONS.map(([key, group, choices, defaultIs, number]) => ({
       key,
       group,

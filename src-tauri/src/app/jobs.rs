@@ -62,9 +62,6 @@ pub(crate) enum Kind {
     Warm,
     /// A ROME VI build's shaders prepared by its package (`bin\prepare-shaders.ps1`).
     PrepareShaders,
-    /// A ROME VI build's runtimes (`bin\runtimes.json`) repaired: the required ones, or the one
-    /// component named (an optional one is installed).
-    Runtimes(Option<String>),
     /// Known problems: fix and verify them without playing.
     Fix,
     /// The player's "Clear shader cache" (opt-in), through the same fix step as Fix.

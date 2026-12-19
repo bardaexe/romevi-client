@@ -3,8 +3,9 @@
 
 //! The third-party runtimes a ROME VI game client package lists in `bin\runtimes.json` (the
 //! Direct3D 12 Agility SDK, DLSS, Streamline, FSR, XeSS, SDL3, and the optional DLSS Ray
-//! Reconstruction): checked against the SHA-256 the package pins, and repaired or installed
-//! from each publisher, as the package's own `get-runtimes.ps1` does. The System page shows them.
+//! Reconstruction): checked against the SHA-256 the package pins, and installed or repaired from
+//! each publisher, as the package's own `get-runtimes.ps1` does. Every one is laid with the build
+//! (an install, an update, Fix and verify) and again before a start where one is missing or changed.
 //!
 //! Every downloaded file is kept in a cache shared by all client builds, by its own SHA-256
 //! (`<workspace>\cache\client-runtimes\<sha256>`), so a runtime is downloaded again only when a
@@ -14,7 +15,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// A client runtime's download.
 pub(crate) const RUNTIME_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
@@ -53,7 +54,7 @@ pub(crate) struct Runtime {
     pub label: Option<String>,
     #[serde(default)]
     pub version: Option<String>,
-    /// Installed with the package; an optional one (`DLSSRR`) is offered.
+    /// Whether the package marks it required; the launcher lays optional ones (`DLSSRR`) too.
     #[serde(default = "yes")]
     pub required: bool,
     /// `nvidia` or `any`.
@@ -131,78 +132,6 @@ pub(crate) fn file_sha256(path: &Path) -> std::io::Result<String> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect())
-}
-
-/// How a component's files are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum State {
-    /// Every file as pinned.
-    Verified,
-    /// A file is missing or changed.
-    NeedsRepair,
-    /// An optional component with none of its files.
-    NotInstalled,
-}
-
-/// One component as the System page shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Component {
-    pub name: String,
-    pub label: String,
-    pub version: Option<String>,
-    pub required: bool,
-    /// For NVIDIA cards only.
-    pub nvidia: bool,
-    pub state: State,
-    /// Files not there (relative to `bin\`).
-    pub missing: Vec<String>,
-    /// Files there that are not the pinned ones.
-    pub changed: Vec<String>,
-}
-
-/// Each component of `runtimes`, in the list's order, with its files checked in `bin`.
-pub(crate) fn check(bin: &Path, runtimes: &[Runtime]) -> Vec<Component> {
-    let mut out: Vec<Component> = Vec::new();
-    for runtime in runtimes {
-        let at = bin.join(&runtime.path);
-        let index = match out.iter().position(|c| c.name == runtime.name) {
-            Some(index) => index,
-            None => {
-                out.push(Component {
-                    name: runtime.name.clone(),
-                    label: runtime.label().to_owned(),
-                    version: runtime.version.clone(),
-                    required: runtime.required,
-                    nvidia: runtime
-                        .vendor
-                        .as_deref()
-                        .is_some_and(|v| v.eq_ignore_ascii_case("nvidia")),
-                    state: State::Verified,
-                    missing: Vec::new(),
-                    changed: Vec::new(),
-                });
-                out.len() - 1
-            }
-        };
-        let component = &mut out[index];
-        if !at.is_file() {
-            component.missing.push(runtime.path.clone());
-        } else if !matches(&at, &runtime.sha256) {
-            component.changed.push(runtime.path.clone());
-        }
-    }
-    for component in &mut out {
-        let files = runtimes.iter().filter(|r| r.name == component.name).count();
-        component.state = if component.missing.is_empty() && component.changed.is_empty() {
-            State::Verified
-        } else if !component.required && component.missing.len() == files {
-            State::NotInstalled
-        } else {
-            State::NeedsRepair
-        };
-    }
-    out
 }
 
 /// Fetches a URL to a file. The real one is [`Http`]; tests use local files or servers.
@@ -595,42 +524,6 @@ mod tests {
         .unwrap();
         assert!(read(&file).is_none());
         assert!(read(&root.join("none.json")).is_none());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn components_say_what_is_missing_or_changed() {
-        let root = temp("check");
-        let (mut runtimes, _) = pinned(b"dlss", b"sl");
-        let mut optional = entry(
-            "DLSSRR",
-            "https://example.com/rr.dll",
-            b"rr",
-            "dlss/rr.dll",
-            None,
-        );
-        optional.required = false;
-        optional.vendor = Some("nvidia".into());
-        runtimes.push(optional);
-        std::fs::create_dir_all(root.join("dlss")).unwrap();
-        std::fs::create_dir_all(root.join("streamline")).unwrap();
-        std::fs::write(root.join("dlss/nvngx_dlss.dll"), b"dlss").unwrap();
-        std::fs::write(root.join("streamline/sl.interposer.dll"), b"patched").unwrap();
-        let found = check(&root, &runtimes);
-        assert_eq!(
-            found
-                .iter()
-                .map(|c| (c.name.as_str(), c.state))
-                .collect::<Vec<_>>(),
-            [
-                ("DLSS", State::Verified),
-                ("Streamline", State::NeedsRepair),
-                ("DLSSRR", State::NotInstalled)
-            ]
-        );
-        assert_eq!(found[1].changed, ["streamline/sl.interposer.dll"]);
-        assert_eq!(found[1].missing, ["streamline/sl.common.dll"]);
-        assert!(found[2].nvidia && !found[2].required);
         std::fs::remove_dir_all(root).unwrap();
     }
 

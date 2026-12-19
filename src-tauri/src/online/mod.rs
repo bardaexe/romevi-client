@@ -8,7 +8,7 @@
 //! - [`channels`]: the library, the four build channels, and who may see Dev.
 //! - [`client`]: each channel's game client build, from the portal's Downloads.
 //! - [`client_runtimes`]: the third-party runtimes a game client package lists, checked and
-//!   repaired from their publishers (the System page).
+//!   laid from their publishers with the build.
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.

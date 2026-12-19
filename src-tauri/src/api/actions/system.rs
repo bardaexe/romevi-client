@@ -6,16 +6,14 @@
 use crate::api::actions::NO_MODS;
 use crate::api::Outcome;
 use crate::app::App;
-use crate::app::Kind;
 use crate::core::dirs::cache_root;
 use crate::core::dirs::project_data;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::shared_saves;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
-use crate::projects::installed::channel_package;
 use crate::saves;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
 
@@ -26,24 +24,8 @@ const LINK_MAX_LEN: usize = 2048;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum SystemAction {
-    OpenLink {
-        url: String,
-    },
-    /// A ROME VI build's runtimes (`bin\runtimes.json`), each checked against its pinned SHA-256.
-    Runtimes {
-        repo: String,
-    },
-    /// Repair a ROME VI build's runtimes from their publishers: the required ones, or the
-    /// component named (an optional one is installed so).
-    RepairRuntimes {
-        repo: String,
-        #[serde(default)]
-        name: Option<String>,
-    },
-    Open {
-        what: String,
-        repo: Option<String>,
-    },
+    OpenLink { url: String },
+    Open { what: String, repo: Option<String> },
 }
 
 impl App {
@@ -51,28 +33,6 @@ impl App {
         let value = match action {
             SystemAction::OpenLink { url } => {
                 open_link(&url)?;
-                Value::Null
-            }
-            SystemAction::Runtimes { repo } => serde_json::to_value(self.runtimes_view(&repo)?)
-                .map_err(|error| error.to_string())?,
-            SystemAction::RepairRuntimes { repo, name } => {
-                let project = self.project(&repo)?;
-                if !project.is_channel() {
-                    return Err(msg_str!(
-                        "This build does not list its runtimes. Fix and verify checks its files."
-                    )
-                    .to_owned());
-                }
-                if self.larp_game_running(&repo) {
-                    return Err(
-                        msg_str!("Close the game first: it has the runtimes' files open.")
-                            .to_owned(),
-                    );
-                }
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
-                self.start(&ctx, project, Kind::Runtimes(name));
                 Value::Null
             }
             SystemAction::Open { what, repo } => {
@@ -93,16 +53,6 @@ impl App {
                         saves::active_save_folder(&data)
                             .filter(|folder| folder.is_dir())
                             .unwrap_or(data)
-                    }
-                    // The System page: a ROME VI build's runtimes, in its package's bin folder.
-                    ("runtimes", Some(repo)) => {
-                        let project = self.project(repo)?;
-                        channel_package(&project.repo)
-                            .filter(|_| project.is_channel())
-                            .map(|package| package.join("bin"))
-                            .ok_or(msg_str!(
-                                "This build's files are incomplete: press Fix and verify, or install it again."
-                            ))?
                     }
                     ("backgrounds", _) => crate::settings::backgrounds::folder(),
                     ("workspace", _) => workspace(),
@@ -150,31 +100,6 @@ impl App {
         };
         ctx.request_repaint();
         Ok(Outcome::Value(value))
-    }
-
-    /// A ROME VI build's runtimes, as the System page shows them: each component of its
-    /// package's `runtimes.json`, its files checked against their pinned SHA-256. `listed` is
-    /// false for a package without the list (an older build).
-    pub(crate) fn runtimes_view(&self, repo: &str) -> Result<RuntimesView, String> {
-        let project = self.project(repo)?;
-        let running = self.larp_game_running(repo);
-        let listed = project
-            .is_channel()
-            .then(|| channel_package(&project.repo))
-            .flatten()
-            .and_then(|package| crate::play::channel::channel_runtimes(&package));
-        Ok(match listed {
-            Some((bin, manifest)) => RuntimesView {
-                listed: true,
-                running,
-                components: crate::online::client_runtimes::check(&bin, &manifest.runtimes),
-            },
-            None => RuntimesView {
-                listed: false,
-                running,
-                components: Vec::new(),
-            },
-        })
     }
 }
 
@@ -255,14 +180,4 @@ mod responsibility_tests {
         assert_eq!(known_responsibility("import-repo "), None);
         assert_eq!(known_responsibility("../settings"), None);
     }
-}
-
-/// A ROME VI build's runtimes as the System page shows them (client_runtimes.rs).
-#[derive(Serialize)]
-pub(crate) struct RuntimesView {
-    /// The package lists them (`bin\runtimes.json`); an older one does not.
-    listed: bool,
-    /// The build's game runs: its runtimes' files are in use.
-    running: bool,
-    components: Vec<crate::online::client_runtimes::Component>,
 }

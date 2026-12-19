@@ -5,7 +5,7 @@
 // the listeners told when it changes.
 
 import { isLocale } from "@/i18n/locales"
-import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, RuntimeComponent, Snapshot } from "@/lib/types"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, Snapshot } from "@/lib/types"
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
@@ -75,8 +75,6 @@ export const state = {
   keepGame: new Set<string>(),
   /** Builds whose shaders are prepared before each Play, and with their pipelines (set_project_shaders). */
   prepareShaders: new Map<string, { before_play: boolean; pipelines: boolean }>(),
-  /** Each ROME VI build's runtimes (client_runtimes.rs), once the System page asked for them. */
-  runtimes: new Map<string, RuntimeComponent[]>(),
   // ReShade per larp build (reshade.rs): ?reshade=1 starts with it installed.
   reshade: new Map<string, { on: boolean; look: ReshadeLook; packages: string[] }>(
     params.get("reshade") && SAMPLE[MAIN_SAMPLE] ? [[SAMPLE[MAIN_SAMPLE].repo, { on: true, look: "sharp", packages: ["Standard effects", "SweetFX by CeeJay.dk"] }]] : [],
