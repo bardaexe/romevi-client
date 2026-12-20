@@ -249,7 +249,7 @@ const SHOTS = [
     platforms: ["windows"],
     query: "",
     run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
-      ;document.querySelector("button[aria-label^='Messages']")?.click()`,
+      ;document.querySelector("button[aria-label^='Messages']")?.click(); await new Promise((r) => setTimeout(r, 600))`,
     wait: 800,
   },
   {
