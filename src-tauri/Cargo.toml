@@ -30,6 +30,9 @@ ureq = { version = "2.10", features = ["json", "proxy-from-env"] }
 url = "2"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 ring = "0.17"
+# The networks of this PC's interfaces: servers on a virtual network (Radmin VPN, Hamachi,
+# ZeroTier, Tailscale) are found under "On this network" like the home network's.
+if-addrs = "0.16"
 # Joining a ROME VI server (romevi/online.rs): the server's X25519 sign-in key, and its answers.
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 base64 = "0.22"
