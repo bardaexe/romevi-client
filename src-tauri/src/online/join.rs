@@ -484,10 +484,10 @@ pub(super) fn join_with(
                 continue;
             }
             Some(None) => return Err(identity_mismatch()),
-            // Only a server on this PC, or one on the home network at the key it announced
-            // there ([`super::lan`]), goes without the portal's word.
+            // Only a server on this PC, or one on this network (virtual ones too) at the key
+            // it announced there ([`super::lan`]), goes without the portal's word.
             None if !(address.ip().is_loopback()
-                || (super::lan::is_home(address.ip()) && pinned.is_some())) =>
+                || (pinned.is_some() && super::lan::on_network(address.ip()))) =>
             {
                 return Err(no_key_now())
             }
