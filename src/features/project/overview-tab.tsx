@@ -18,9 +18,9 @@ import { ActivityFeedSection, ActivityGroup } from "./activity-feed"
 import { ProjectUpdateCard } from "./update-notes"
 import { YourPc } from "./your-pc"
 
-/** "Build 12" for the game client's numbered builds, "Version 0.1.18" for the rest. */
+/** "Version 0.1.32": the game client and every other build are versioned X.Y.Z. */
 function versionLine(t: ReturnType<typeof useT>, version: string) {
-  return /^\d+$/.test(version) ? t("library.details.build", { version }) : t("library.details.version", { version })
+  return t("library.details.version", { version })
 }
 
 export function OverviewTab({ project }: { project: Project }) {
