@@ -35,8 +35,10 @@
 //! - [`runner`]: Windows builds on a Mac or on Linux.
 //! - [`shader_cache`]: the shader cache a project keeps.
 //! - [`second_start`]: no second game while one runs.
+//! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
 pub(crate) mod channel;
+pub(crate) mod channel_crashes;
 pub(crate) mod env;
 pub(crate) mod env_preset;
 pub(crate) mod follow;

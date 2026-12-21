@@ -4,6 +4,7 @@
 //! Starting a job: the job it uses, what it is told about the launch, and its own thread,
 //! which runs the kind's function and then writes its stage, its log and what is installed.
 
+use crate::app::channel_crashes::ChannelCrashes;
 use crate::app::jobs::ProjectBuilds;
 use crate::app::App;
 use crate::app::Job;
@@ -369,9 +370,13 @@ fn play_and_record(
     choice: &saves::LaunchSave,
     context: &JobContext,
 ) -> Result<(), String> {
+    let crashes = ChannelCrashes::before(project);
     // One game at a time: Play waits while one already runs (and never ends it).
     let result = wait_for_running_game(job, &context.ctx, project)
         .and_then(|()| play(job, &context.ctx, project, launch, choice));
+    if let (Err(_), Some(crashes)) = (&result, &crashes) {
+        crashes.report(job);
+    }
     if let Some(record) = finish_session(
         job,
         project,
