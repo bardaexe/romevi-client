@@ -160,10 +160,7 @@ mod tests {
             assets(),
             &mut |_, _| {},
         )
-        .and_then(|prepared| {
-            started.set(started.get() + 1);
-            Ok(prepared)
-        });
+        .inspect(|_| started.set(started.get() + 1));
         let error = result.err().unwrap();
         assert!(error.starts_with(PORTAL_DOWN_START), "{error}");
         assert!(is_portal_down(&error));
