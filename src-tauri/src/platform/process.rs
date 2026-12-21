@@ -362,6 +362,19 @@ pub(crate) fn process_alive(pid: u32) -> bool {
     }
 }
 
+/// Every running process with its program's file name, windowless ones included (Windows;
+/// elsewhere none: a game there runs inside a runner, under the runner's names).
+pub(crate) fn process_names() -> Vec<(u32, String)> {
+    #[cfg(windows)]
+    {
+        super::windows::process_names()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 /// Whether another launcher window runs besides this process.
 pub(crate) fn other_launcher_running(me: u32) -> Result<bool, String> {
     #[cfg(windows)]

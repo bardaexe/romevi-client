@@ -33,6 +33,7 @@ use crate::play::record::keep_and_share;
 use crate::play::record::recorded_preset;
 use crate::play::reshade::follow_reshade;
 use crate::play::run::play;
+use crate::play::second_start::wait_for_running_game;
 use crate::play::vicemods::keep_modded_saves;
 use crate::play::vicemods::restore_launcher_profile;
 use crate::play::warm::warm;
@@ -368,7 +369,9 @@ fn play_and_record(
     choice: &saves::LaunchSave,
     context: &JobContext,
 ) -> Result<(), String> {
-    let result = play(job, &context.ctx, project, launch, choice);
+    // One game at a time: Play waits while one already runs (and never ends it).
+    let result = wait_for_running_game(job, &context.ctx, project)
+        .and_then(|()| play(job, &context.ctx, project, launch, choice));
     if let Some(record) = finish_session(
         job,
         project,

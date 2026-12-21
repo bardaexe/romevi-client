@@ -34,6 +34,7 @@
 //! - [`proton`]: Proton on Linux.
 //! - [`runner`]: Windows builds on a Mac or on Linux.
 //! - [`shader_cache`]: the shader cache a project keeps.
+//! - [`second_start`]: no second game while one runs.
 
 pub(crate) mod channel;
 pub(crate) mod env;
@@ -56,6 +57,7 @@ pub(crate) mod reshade;
 pub(crate) mod run;
 pub(crate) mod runner;
 pub(crate) mod script_preset;
+pub(crate) mod second_start;
 pub(crate) mod server;
 pub(crate) mod session;
 pub(crate) mod shader_cache;
