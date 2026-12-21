@@ -48,8 +48,9 @@ const MAX_HITS: usize = 20;
 const LINE_CHARS: usize = 300;
 /// Lines of new crashes.log output kept in a verdict.
 const CRASH_LINES: usize = 40;
-/// The most new crashes.log bytes read per file.
-const CRASH_BYTES: u64 = 64 * 1024;
+/// The most new crashes.log bytes read per file: enough for the game client's two stall
+/// samples of every thread's stack before the crash that follows them.
+const CRASH_BYTES: u64 = 1024 * 1024;
 
 /// Fail markers every scenario gets on a VIctory build: a Rust panic, DXGI's device removed
 /// (0x887A0006 hung, and the renderer's own line), and a lost device.

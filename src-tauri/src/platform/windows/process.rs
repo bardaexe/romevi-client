@@ -445,6 +445,41 @@ pub(crate) fn process_parents() -> Vec<(u32, u32)> {
     out
 }
 
+/// Every process with its program's file name (`larp-multiplayer.exe`), from a Toolhelp
+/// snapshot: it lists processes that have no window too.
+pub(crate) fn process_names() -> Vec<(u32, String)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut out = Vec::new();
+    // SAFETY: the snapshot is checked and closed; each entry is plain data with its size set.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
+            return out;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            let name = &entry.szExeFile;
+            let length = name
+                .iter()
+                .position(|unit| *unit == 0)
+                .unwrap_or(name.len());
+            out.push((
+                entry.th32ProcessID,
+                String::from_utf16_lossy(&name[..length]),
+            ));
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    out
+}
+
 /// The program a process runs, by its id; None when it cannot be asked.
 fn process_image(pid: u32) -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;

@@ -16,6 +16,7 @@ use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
 use crate::core::text::slug;
 use crate::fix::diagnose;
+use crate::fix::diagnose::is_stall_line;
 use crate::fix::findings::report_known_problems;
 use crate::fix::findings::run_fixes;
 use crate::fix::fixers::cache::run_cache;
@@ -200,7 +201,7 @@ pub(crate) fn play(
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = play_ended(job);
     if let (Err(error), false) = (&result, stopped) {
-        let crashes = crate::dev::harness::crash_growth(&data, &crash_sizes);
+        let crashes = crate::dev::harness::crash_growth_keeping(&data, &crash_sizes, is_stall_line);
         if !crashes.is_empty() {
             let mut locked_job = job.lock().unwrap();
             let log = &mut locked_job.state.log;

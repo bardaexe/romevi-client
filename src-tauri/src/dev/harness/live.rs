@@ -281,6 +281,16 @@ pub(crate) fn crash_sizes(data: &Path) -> BTreeMap<String, u64> {
 /// What the crashes.log files gained since `before`: their new lines, the last
 /// [`CRASH_LINES`], each file's under a `<title id>/crashes.log:` line. Empty: none grew.
 pub(crate) fn crash_growth(data: &Path, before: &BTreeMap<String, u64>) -> Vec<String> {
+    crash_growth_keeping(data, before, |_| false)
+}
+
+/// [`crash_growth`], and before the last lines every earlier line `keep` takes (the game
+/// client's stall samples' heads, which its stacks push far up).
+pub(crate) fn crash_growth_keeping(
+    data: &Path,
+    before: &BTreeMap<String, u64>,
+    keep: impl Fn(&str) -> bool,
+) -> Vec<String> {
     let mut lines = Vec::new();
     for (title, size) in crash_sizes(data) {
         let old = before.get(&title).copied().unwrap_or(0);
@@ -304,6 +314,8 @@ pub(crate) fn crash_growth(data: &Path, before: &BTreeMap<String, u64>) -> Vec<S
             );
         }
     }
-    let keep = lines.len().saturating_sub(CRASH_LINES);
-    lines.split_off(keep)
+    let tail = lines.split_off(lines.len().saturating_sub(CRASH_LINES));
+    let mut kept: Vec<String> = lines.into_iter().filter(|line| keep(line)).collect();
+    kept.extend(tail);
+    kept
 }

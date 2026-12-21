@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, Check } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { profileAnswer } from "@/api/account"
@@ -17,9 +17,17 @@ const MS_PER_SECOND = 1000
 /** How often the countdown is redrawn, in milliseconds. */
 const TICK_MS = 500
 
-/** Every field but the email address starts ticked: that one needs the player's own tick. */
+/** The fields every server gets: shown as always shared, never a choice. */
+export const ALWAYS_SHARED: readonly ProfileField[] = ["avatar", "username", "nickname"]
+/** The fields that need the player's own tick: they start unticked. */
+const OWN_TICK: readonly ProfileField[] = ["email", "screenshots"]
+
+/** Whether every server gets `field`. */
+const always = (field: ProfileField) => ALWAYS_SHARED.includes(field)
+
+/** The fields the player decides that start ticked: all but the email address and screenshots. */
 export function initialChoice(prompt: ProfilePrompt): Set<ProfileField> {
-  return new Set(prompt.fields.filter((field) => field !== "email"))
+  return new Set(prompt.fields.filter((field) => !always(field) && !OWN_TICK.includes(field)))
 }
 
 /** Seconds left of `prompt`, counted from when this window first saw it. */
@@ -34,7 +42,8 @@ function useSecondsLeft(prompt: ProfilePrompt): number {
 }
 
 /**
- * A server asks for some of the player's ROME VI profile (src-tauri/src/online/profiles.rs). The
+ * A server asks for some of the player's ROME VI profile (the picture, username and nickname are
+ * always shared, and listed so) (src-tauri/src/online/profiles.rs). The
  * launcher came to the front for it; the game shows the same prompt, and an answer in either
  * settles both. The server is named as the portal lists it. Closing the dialog answers nothing.
  */
@@ -69,7 +78,8 @@ export function PromptDialog({ prompt }: { prompt: ProfilePrompt }) {
       else next.add(field)
       return next
     })
-  const shared = prompt.fields.filter((field) => chosen.has(field))
+  const given = prompt.fields.filter(always)
+  const shared = prompt.fields.filter((field) => always(field) || chosen.has(field))
 
   return (
     <Dialog
@@ -84,7 +94,7 @@ export function PromptDialog({ prompt }: { prompt: ProfilePrompt }) {
             {busy && <Spinner />}
             {t("servers.profile.share")}
           </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => void send([], false)}>
+          <Button variant="ghost" disabled={busy} onClick={() => void send(given, false)}>
             {t("servers.profile.refuse")}
           </Button>
           <span className="me-auto text-caption text-fg-3 tabular-nums">{t("servers.profile.timeLeft", { seconds: left })}</span>
@@ -92,7 +102,14 @@ export function PromptDialog({ prompt }: { prompt: ProfilePrompt }) {
       }
     >
       <div className="space-y-1">
-        {prompt.fields.map((field) => (
+        {given.map((field) => (
+          <div key={field} className="-mx-2 flex items-center gap-2.5 px-2 py-2 text-body text-fg">
+            <Check aria-hidden className="size-4 text-fg-3" />
+            {t(`servers.profile.fields.${field}`)}
+            <span className="ms-auto text-caption text-fg-3">{t("servers.profile.always")}</span>
+          </div>
+        ))}
+        {prompt.fields.filter((field) => !always(field)).map((field) => (
           <label key={field} className="-mx-2 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-body text-fg hover:bg-fill-2">
             <input
               type="checkbox"
@@ -109,6 +126,12 @@ export function PromptDialog({ prompt }: { prompt: ProfilePrompt }) {
         <p className="mt-3 flex items-start gap-2 rounded-md border border-warn/35 bg-warn/10 px-3 py-2.5 text-secondary text-warn">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t("servers.profile.emailWarning")}
+        </p>
+      )}
+      {prompt.fields.includes("screenshots") && (
+        <p className="mt-3 flex items-start gap-2 rounded-md border border-warn/35 bg-warn/10 px-3 py-2.5 text-secondary text-warn">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {t("servers.profile.screenshotsWarning")}
         </p>
       )}
       <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-body text-fg-2">

@@ -244,6 +244,27 @@ fn crash_growth_reads_only_new_lines_of_crashes_logs() {
 }
 
 #[test]
+fn crash_growth_keeps_the_lines_asked_for_before_its_last_lines() {
+    let data = std::env::temp_dir().join(format!("vil-harness-keep-{}", std::process::id()));
+    std::fs::create_dir_all(data.join("7952987A")).unwrap();
+    let stack: Vec<String> = (0..CRASH_LINES * 2)
+        .map(|i| format!("    #{i} a+0x{i}"))
+        .collect();
+    let text = format!(
+        "larp: stall 10 s without progress\n{}\nthe crash\n",
+        stack.join("\n")
+    );
+    std::fs::write(data.join("7952987A").join("crashes.log"), text).unwrap();
+    let kept = crash_growth_keeping(&data, &std::collections::BTreeMap::new(), |line| {
+        line.starts_with("larp: stall")
+    });
+    let _ = std::fs::remove_dir_all(data);
+    assert_eq!(kept.len(), CRASH_LINES + 1);
+    assert_eq!(kept[0], "larp: stall 10 s without progress");
+    assert_eq!(kept.last().map(String::as_str), Some("the crash"));
+}
+
+#[test]
 fn verdicts_are_written_scrubbed_listed_newest_first_and_pruned() {
     let workspace_dir = std::env::temp_dir().join(format!("vil-harness-ws-{}", std::process::id()));
     let dir = dir(&workspace_dir);
