@@ -68,6 +68,43 @@ pub(crate) fn find_mark(bytes: &[u8]) -> Option<String> {
     None
 }
 
+/// Whether a game client at protocol `build` (none: a build without the mark) may join a server
+/// at protocol `server` (empty: a server that does not say). There is no negotiation: another
+/// number is never joined, and the player hears which side is behind.
+pub(crate) fn check(build: Option<&str>, server: &str) -> Result<(), String> {
+    let Some(build) = build else {
+        return Ok(());
+    };
+    if server.is_empty() || build == server {
+        return Ok(());
+    }
+    match (build.parse::<u64>(), server.parse::<u64>()) {
+        (Ok(ours), Ok(theirs)) if ours < theirs => Err(msg!(
+            "This server runs a newer version of ROME VI than your game client (the server is on protocol {server}, your client on {build}). Update the game client on the Builds page, then join again."
+        )),
+        (Ok(ours), Ok(theirs)) if ours > theirs => Err(msg!(
+            "This server runs an older version of ROME VI than your game client (the server is on protocol {server}, your client on {build}). It can be joined once its owner updates it; a client on another channel may match it."
+        )),
+        _ => Err(different_versions()),
+    }
+}
+
+/// The words for a game client and a server on different protocols when the build's own is
+/// not known.
+fn different_versions() -> String {
+    msg_str!("Your game client and this server run different versions of ROME VI. Update the game client on the Builds page; if it is already the newest, the server's owner has to update the server.").to_owned()
+}
+
+/// What the server says when it refuses a game on another protocol (romevi-session's
+/// `Error::Version`).
+const REFUSED_VERSION: &str = "incompatible session protocol";
+
+/// The player's words for why the game left the server, when the reason is one the launcher
+/// explains better: a server that refused the game's protocol.
+pub(crate) fn explain_offline(reason: &str) -> Option<String> {
+    reason.contains(REFUSED_VERSION).then(different_versions)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +117,35 @@ mod tests {
         assert_eq!(find_mark(&dll).as_deref(), Some("25"));
         assert_eq!(find_mark(b"ROMEVI-SESSION-PROTOCOL=123456789;"), None);
         assert_eq!(find_mark(b""), None);
+    }
+
+    #[test]
+    fn another_protocol_is_never_joined_and_the_player_hears_which_side_is_behind() {
+        assert!(check(Some("25"), "25").is_ok());
+        assert!(
+            check(None, "26").is_ok(),
+            "an unknown build is told in the game"
+        );
+        assert!(check(Some("25"), "").is_ok());
+        let newer = check(Some("25"), "26").unwrap_err();
+        assert!(
+            newer.starts_with("This server runs a newer version"),
+            "{newer}"
+        );
+        assert!(newer.contains("protocol 26, your client on 25"), "{newer}");
+        let older = check(Some("26"), "25").unwrap_err();
+        assert!(
+            older.starts_with("This server runs an older version"),
+            "{older}"
+        );
+        assert!(check(Some("25"), "x1")
+            .unwrap_err()
+            .starts_with("Your game client and"));
+        let refused = "The server refused to let you in: incompatible session protocol.";
+        assert!(explain_offline(refused)
+            .unwrap()
+            .starts_with("Your game client and"));
+        assert_eq!(explain_offline("The server is full."), None);
     }
 
     #[test]
