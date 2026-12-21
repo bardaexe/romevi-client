@@ -18,20 +18,20 @@
 //! as it came from a server, not from us.
 //!
 //! The launcher speaks to the Discord app over its local IPC (a named pipe on Windows, a socket
-//! elsewhere: `platform::discord_ipc`) with Discord's framed JSON: a handshake (op 0) with the
-//! application ID, then `SET_ACTIVITY` frames (op 1). No library, and nothing goes anywhere but
-//! to the Discord app on this PC. Without Discord nothing fails and nothing is logged.
+//! elsewhere: `platform::discord_ipc`) with Discord's framed JSON ([`link`]). No library, and
+//! nothing goes anywhere but to the Discord app on this PC. Without Discord nothing fails and
+//! nothing is logged.
 //!
-//! One thread does the talking and waits on nothing the window or a job waits on. It connects
-//! when Discord is there, tries again every [`RETRY`] while it is not, and sends the activity
-//! again every [`RESEND`] so a Discord started or restarted later shows it too. A change of the
-//! same kind (a server's text, its player count) waits until [`MIN_GAP`] has passed since the last
-//! one, so a busy server cannot flood Discord.
+//! One thread does the talking and waits on nothing the window or a job waits on ([`Speaker`]).
+//! It connects when Discord is there, tries again every [`RETRY`] while it is not, and sends the
+//! activity again every [`RESEND`] so a Discord started or restarted later shows it too. A change
+//! of the same kind (a server's text, its player count) waits until [`MIN_GAP`] has passed since
+//! the last one, so a busy server cannot flood Discord.
 //!
 //! ROME VI's own presence needs [`brand::DISCORD_APP_ID`]; without it only a server with its own
-//! application shows anything.
+//! application shows anything. That, and Discord refusing an application or an activity, goes to
+//! the launcher's log (stderr) once each.
 
-use std::io::{self, Read, Write};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -39,20 +39,12 @@ use serde_json::{json, Value};
 
 use crate::core::brand;
 
-/// Discord's frame kinds.
-const HANDSHAKE: u32 = 0;
-const FRAME: u32 = 1;
-const CLOSE: u32 = 2;
-const PING: u32 = 3;
-const PONG: u32 = 4;
-/// The largest answer read; anything bigger is not Discord.
-const MAX_FRAME: usize = 1 << 20;
-/// A frame's header: its kind and its length, four bytes each.
-const HEADER_LEN: usize = 8;
+mod link;
+
+use link::{Link, Missed};
+
 /// The most buttons Discord shows under an activity.
 const MAX_BUTTONS: usize = 2;
-/// How long an answer from Discord is waited for.
-const REPLY_WAIT: Duration = Duration::from_secs(2);
 /// How often a missing Discord is looked for again.
 const RETRY: Duration = Duration::from_secs(20);
 /// How often an unchanged activity is sent again (Discord allows 5 in 20 seconds).
@@ -331,58 +323,116 @@ fn due(shown: Option<&Shown>, app: &str, text: &str, kind: u8, now: Instant) -> 
     gap.saturating_sub(now.saturating_duration_since(shown.at))
 }
 
+/// What goes in the log when ROME VI's presence has no application to speak as.
+const NO_APPLICATION: &str =
+    "this launcher has no Discord application ID (brand::DISCORD_APP_ID), \
+     so only servers with an application of their own show on Discord";
+/// The most problems written to the log, each once, before the rest go unsaid.
+const MAX_REPORTED: usize = 32;
+
+/// Connects to Discord as an application (`Link::connect`; another in the tests).
+type Connect<'a> = &'a mut dyn FnMut(&str) -> Result<Link, Missed>;
+
+/// The talking thread's side: the connection, what Discord last showed, and what was logged.
+struct Speaker {
+    /// ROME VI's own application, if this build has one.
+    platform: Option<String>,
+    link: Option<Link>,
+    shown: Option<Shown>,
+    /// The problems already written to the log.
+    reported: Vec<String>,
+}
+
+impl Speaker {
+    fn new(platform: Option<&str>) -> Self {
+        Speaker {
+            platform: platform.map(str::to_owned),
+            link: None,
+            shown: None,
+            reported: Vec::new(),
+        }
+    }
+
+    /// Brings Discord in line with the setting (`on`) and `doing` at `now`, connecting through
+    /// `connect` when there is no connection (Discord not found yet, or lost). Gives how long
+    /// until the next turn, unless the state changes first.
+    fn step(&mut self, on: bool, doing: &Doing, now: Instant, connect: Connect) -> Duration {
+        let Some((app, activity)) = on
+            .then(|| wanted(doing, self.platform.as_deref()))
+            .flatten()
+        else {
+            // Off, or nothing to show: cleared at once (closing alone would clear it too, a
+            // little later).
+            self.clear();
+            if on {
+                self.report(NO_APPLICATION.to_owned());
+            }
+            return RETRY;
+        };
+        let text = activity.to_string();
+        let after = due(self.shown.as_ref(), &app, &text, doing.kind(), now);
+        if !after.is_zero() {
+            return after;
+        }
+        // Another application: the old one's activity goes with its connection.
+        if self.link.as_ref().is_some_and(|link| link.app != app) {
+            self.clear();
+        }
+        self.shown = None;
+        let link = match self.link.take().map_or_else(|| connect(&app), Ok) {
+            Ok(link) => self.link.insert(link),
+            Err(Missed::NoDiscord) => return RETRY,
+            Err(Missed::Refused(why)) => {
+                self.report(format!("Discord refused the application {app}: {why}"));
+                return RETRY;
+            }
+        };
+        match link.set_activity(Some(&activity)) {
+            Ok(refused) => {
+                if let Some(why) = refused {
+                    self.report(format!("Discord refused the activity: {why}"));
+                }
+                self.shown = Some(Shown {
+                    app,
+                    text,
+                    kind: doing.kind(),
+                    at: now,
+                });
+                RESEND
+            }
+            // Discord closed or stopped answering: connect again next turn.
+            Err(_) => {
+                self.link = None;
+                RETRY
+            }
+        }
+    }
+
+    /// Clears the activity and closes the connection.
+    fn clear(&mut self) {
+        if let Some(mut open) = self.link.take() {
+            let _ = open.set_activity(None);
+        }
+        self.shown = None;
+    }
+
+    /// Writes `problem` to the log the first time it happens.
+    fn report(&mut self, problem: String) {
+        if self.reported.len() < MAX_REPORTED && !self.reported.contains(&problem) {
+            eprintln!("Discord Rich Presence: {problem}");
+            self.reported.push(problem);
+        }
+    }
+}
+
 fn worker() {
-    let mut link: Option<Link> = None;
-    let mut shown: Option<Shown> = None;
+    let mut speaker = Speaker::new(platform_app());
     loop {
         let (on, doing) = {
             let state = STATE.lock().unwrap();
             (state.on, state.doing.clone())
         };
-        let mut wait = RETRY;
-        match on.then(|| wanted(&doing)).flatten() {
-            Some((app, activity)) => {
-                let text = activity.to_string();
-                let now = Instant::now();
-                let after = due(shown.as_ref(), &app, &text, doing.kind(), now);
-                if !after.is_zero() {
-                    wait = after;
-                } else {
-                    // Another application: the old one's activity goes with its connection.
-                    if link.as_ref().is_some_and(|l| l.app != app) {
-                        if let Some(mut old) = link.take() {
-                            let _ = old.set_activity(None);
-                        }
-                    }
-                    if link.is_none() {
-                        link = Link::connect(&app);
-                    }
-                    shown = None;
-                    if let Some(open) = link.as_mut() {
-                        match open.set_activity(Some(&activity)) {
-                            Ok(()) => {
-                                shown = Some(Shown {
-                                    app,
-                                    text,
-                                    kind: doing.kind(),
-                                    at: now,
-                                });
-                                wait = RESEND;
-                            }
-                            Err(_) => link = None,
-                        }
-                    }
-                }
-            }
-            None => {
-                // Off, or nothing to show: cleared at once (closing alone would clear it too,
-                // a little later).
-                if let Some(mut open) = link.take() {
-                    let _ = open.set_activity(None);
-                }
-                shown = None;
-            }
-        }
+        let wait = speaker.step(on, &doing, Instant::now(), &mut Link::connect);
         let state = STATE.lock().unwrap();
         let _ = WAKE
             .wait_timeout_while(state, wait, |s| s.on == on && s.doing == doing)
@@ -390,14 +440,14 @@ fn worker() {
     }
 }
 
-/// The application and activity Discord is told for `doing`; none when there is no application
-/// to speak as.
-fn wanted(doing: &Doing) -> Option<(String, Value)> {
+/// The application and activity Discord is told for `doing`: the server's own application, else
+/// `platform` (ROME VI's); none when there is no application to speak as.
+fn wanted(doing: &Doing, platform: Option<&str>) -> Option<(String, Value)> {
     let own = match doing {
         Doing::Server(server) => server.custom.as_ref().and_then(|c| c.app_id.clone()),
         _ => None,
     };
-    let app = own.clone().or_else(|| platform_app().map(str::to_owned))?;
+    let app = own.clone().or_else(|| platform.map(str::to_owned))?;
     Some((app, activity(doing, own.is_none())))
 }
 
@@ -495,226 +545,10 @@ fn cut(text: &str) -> String {
     text.chars().take(LINE_MAX).collect()
 }
 
-/// One frame: its kind and length (little-endian), then the JSON.
-fn encode(opcode: u32, body: &str) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(HEADER_LEN + body.len());
-    frame.extend_from_slice(&opcode.to_le_bytes());
-    frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
-    frame.extend_from_slice(body.as_bytes());
-    frame
-}
-
-/// A frame's kind and length from its 8-byte header.
-fn decode_header(head: [u8; HEADER_LEN]) -> io::Result<(u32, usize)> {
-    let opcode = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
-    let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
-    if len > MAX_FRAME {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "frame too large",
-        ));
-    }
-    Ok((opcode, len))
-}
-
-/// A connection to the Discord app.
-struct Link {
-    stream: Box<dyn crate::platform::IpcStream>,
-    /// The application it speaks as.
-    app: String,
-    sent: u64,
-}
-
-impl Link {
-    /// The first Discord that answers the handshake, on IPC 0 to 9.
-    fn connect(app_id: &str) -> Option<Link> {
-        (0..10).find_map(|index| {
-            let stream = crate::platform::discord_ipc(index, REPLY_WAIT)?;
-            Link::handshake(stream, app_id).ok()
-        })
-    }
-
-    fn handshake(stream: Box<dyn crate::platform::IpcStream>, app_id: &str) -> io::Result<Link> {
-        let mut link = Link {
-            stream,
-            app: app_id.to_owned(),
-            sent: 0,
-        };
-        link.send(HANDSHAKE, &json!({ "v": 1, "client_id": app_id }))?;
-        // READY; a wrong ID gets a close frame, which `reply` turns into an error.
-        link.reply()?;
-        Ok(link)
-    }
-
-    /// Shows `activity`, or clears it with none.
-    fn set_activity(&mut self, activity: Option<&Value>) -> io::Result<()> {
-        self.sent += 1;
-        let mut args = json!({ "pid": std::process::id() });
-        if let Some(activity) = activity {
-            args["activity"] = activity.clone();
-        }
-        let command = json!({
-            "cmd": "SET_ACTIVITY",
-            "args": args,
-            "nonce": format!("{}-{}", std::process::id(), self.sent),
-        });
-        self.send(FRAME, &command)?;
-        // Discord's answer; an "ERROR" event (a refused activity) keeps the connection.
-        self.reply().map(drop)
-    }
-
-    fn send(&mut self, opcode: u32, body: &Value) -> io::Result<()> {
-        self.stream.write_all(&encode(opcode, &body.to_string()))?;
-        self.stream.flush()
-    }
-
-    /// The next answer, after any pings (answered). A close frame is an error.
-    fn reply(&mut self) -> io::Result<Value> {
-        loop {
-            let mut head = [0u8; HEADER_LEN];
-            self.stream.read_exact(&mut head)?;
-            let (opcode, len) = decode_header(head)?;
-            let mut body = vec![0u8; len];
-            self.stream.read_exact(&mut body)?;
-            match opcode {
-                CLOSE => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::ConnectionAborted,
-                        "closed by Discord",
-                    ))
-                }
-                PING => {
-                    let body = String::from_utf8_lossy(&body).into_owned();
-                    self.stream.write_all(&encode(PONG, &body))?;
-                    self.stream.flush()?;
-                }
-                _ => return Ok(serde_json::from_slice(&body).unwrap_or(Value::Null)),
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex as StdMutex};
-
-    /// Discord's side: answers queued in, what the launcher wrote kept.
-    struct FakeDiscord {
-        answers: io::Cursor<Vec<u8>>,
-        written: Arc<StdMutex<Vec<u8>>>,
-    }
-
-    impl Read for FakeDiscord {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            self.answers.read(buf)
-        }
-    }
-
-    impl Write for FakeDiscord {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.written.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    fn fake(
-        answers: &[(u32, &str)],
-    ) -> (Box<dyn crate::platform::IpcStream>, Arc<StdMutex<Vec<u8>>>) {
-        let bytes = answers
-            .iter()
-            .flat_map(|(opcode, body)| encode(*opcode, body))
-            .collect();
-        let written = Arc::new(StdMutex::new(Vec::new()));
-        let stream = FakeDiscord {
-            answers: io::Cursor::new(bytes),
-            written: written.clone(),
-        };
-        (Box::new(stream), written)
-    }
-
-    /// The frames in `bytes`, decoded.
-    fn frames(bytes: &[u8]) -> Vec<(u32, Value)> {
-        let mut out = Vec::new();
-        let mut rest = bytes;
-        while !rest.is_empty() {
-            let (opcode, len) = decode_header(rest[..HEADER_LEN].try_into().unwrap()).unwrap();
-            out.push((
-                opcode,
-                serde_json::from_slice(&rest[HEADER_LEN..HEADER_LEN + len]).unwrap(),
-            ));
-            rest = &rest[HEADER_LEN + len..];
-        }
-        out
-    }
-
-    #[test]
-    fn a_frame_is_its_kind_and_length_little_endian_then_the_json() {
-        let frame = encode(FRAME, r#"{"a":1}"#);
-        assert_eq!(&frame[..4], &[1, 0, 0, 0]);
-        assert_eq!(&frame[4..8], &[7, 0, 0, 0]);
-        assert_eq!(&frame[8..], br#"{"a":1}"#);
-        assert_eq!(
-            decode_header(frame[..8].try_into().unwrap()).unwrap(),
-            (FRAME, 7)
-        );
-    }
-
-    #[test]
-    fn an_oversized_frame_is_refused() {
-        let mut head = [0u8; 8];
-        head[4..].copy_from_slice(&((MAX_FRAME as u32) + 1).to_le_bytes());
-        assert!(decode_header(head).is_err());
-    }
-
-    #[test]
-    fn the_handshake_sends_the_app_id_and_reads_ready() {
-        let (stream, written) = fake(&[(FRAME, r#"{"evt":"READY"}"#)]);
-        Link::handshake(stream, "123456789012345678").unwrap();
-        let sent = frames(&written.lock().unwrap());
-        assert_eq!(
-            sent,
-            vec![(
-                HANDSHAKE,
-                json!({ "v": 1, "client_id": "123456789012345678" })
-            )]
-        );
-    }
-
-    #[test]
-    fn a_close_frame_ends_the_connection() {
-        let (stream, _) = fake(&[(CLOSE, r#"{"code":4000,"message":"Invalid Client ID"}"#)]);
-        assert!(Link::handshake(stream, "x").is_err());
-    }
-
-    #[test]
-    fn set_activity_sends_the_pid_and_activity_and_answers_pings() {
-        let (stream, written) = fake(&[
-            (FRAME, r#"{"evt":"READY"}"#),
-            (PING, r#"{"p":1}"#),
-            (FRAME, r#"{"cmd":"SET_ACTIVITY"}"#),
-            (FRAME, r#"{"cmd":"SET_ACTIVITY"}"#),
-        ]);
-        let mut link = Link::handshake(stream, "1").unwrap();
-        let shown = activity(&Doing::Launcher, true);
-        link.set_activity(Some(&shown)).unwrap();
-        link.set_activity(None).unwrap();
-        let sent = frames(&written.lock().unwrap());
-        assert_eq!(sent.len(), 4);
-        let (opcode, set) = &sent[1];
-        assert_eq!(*opcode, FRAME);
-        assert_eq!(set["cmd"], "SET_ACTIVITY");
-        assert_eq!(set["args"]["pid"], std::process::id());
-        assert_eq!(set["args"]["activity"], shown);
-        assert_eq!(sent[2], (PONG, json!({ "p": 1 })));
-        // Off: the activity is left out, which clears it.
-        assert!(sent[3].1["args"].get("activity").is_none());
-        assert_ne!(set["nonce"], sent[3].1["nonce"]);
-    }
+    use link::fake;
 
     #[test]
     fn the_activity_names_only_listed_projects_and_times_the_game() {
@@ -825,9 +659,11 @@ mod tests {
     #[test]
     fn the_application_is_the_servers_own_else_rome_vis() {
         let own = on_server(Custom::parse(&json!({ "app_id": "123456789012345678" })));
-        assert_eq!(wanted(&own).unwrap().0, "123456789012345678");
-        let ours = wanted(&on_server(None)).map(|(app, _)| app);
-        assert_eq!(ours.as_deref(), platform_app());
+        assert_eq!(wanted(&own, Some(ROME_VI)).unwrap().0, "123456789012345678");
+        assert_eq!(wanted(&own, None).unwrap().0, "123456789012345678");
+        let ours = wanted(&on_server(None), Some(ROME_VI)).map(|(app, _)| app);
+        assert_eq!(ours.as_deref(), Some(ROME_VI));
+        assert_eq!(wanted(&Doing::Launcher, None), None);
     }
 
     #[test]
@@ -920,5 +756,153 @@ mod tests {
 
     fn on_server_for_test() {
         super::on_server(SERVER_ID, "Vice Nights", 3, 32, 5);
+    }
+
+    /// An application ID for the tests of the talking thread.
+    const ROME_VI: &str = "100000000000000001";
+    /// Discord's answer to a `SET_ACTIVITY` it took.
+    const TAKEN: (u32, &str) = (link::FRAME, r#"{"cmd":"SET_ACTIVITY"}"#);
+
+    /// The `SET_ACTIVITY` frames a fake Discord got, with their activity (null: cleared).
+    fn activities(written: &fake::Written) -> Vec<Value> {
+        fake::frames(&written.lock().unwrap())
+            .into_iter()
+            .filter(|(_, body)| body["cmd"] == "SET_ACTIVITY")
+            .map(|(_, body)| body["args"]["activity"].clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_presence_waits_for_discord_and_shows_once_it_starts() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let (link, written) = fake::link(ROME_VI, &[TAKEN]);
+        let mut discord = vec![Ok(link), Err(Missed::NoDiscord)];
+        let mut connect = |app: &str| {
+            assert_eq!(app, ROME_VI);
+            discord.pop().unwrap()
+        };
+        // Discord not running: looked for again after RETRY, nothing logged.
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, at, &mut connect),
+            RETRY
+        );
+        assert!(speaker.link.is_none() && speaker.reported.is_empty());
+        // Discord started: connected, and the activity shown.
+        let later = at + RETRY;
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, later, &mut connect),
+            RESEND
+        );
+        assert_eq!(activities(&written), vec![activity(&Doing::Launcher, true)]);
+        // Unchanged: nothing sent until RESEND has passed, and no new connection.
+        let soon = later + Duration::from_secs(5);
+        let wait = speaker.step(true, &Doing::Launcher, soon, &mut |_| unreachable!());
+        assert_eq!(wait, RESEND - Duration::from_secs(5));
+        assert_eq!(activities(&written).len(), 1);
+    }
+
+    #[test]
+    fn a_lost_discord_is_connected_again_and_shown_the_activity_again() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        // The first Discord takes one activity, then is gone (Discord quit or restarted).
+        let (first, _) = fake::link(ROME_VI, &[TAKEN]);
+        let (second, written) = fake::link(ROME_VI, &[TAKEN]);
+        let mut discord = vec![Ok(second), Err(Missed::NoDiscord), Ok(first)];
+        let mut connect = |_: &str| discord.pop().unwrap();
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, at, &mut connect),
+            RESEND
+        );
+        // The resend finds it gone: the connection is dropped and looked for again.
+        let resend = at + RESEND;
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, resend, &mut connect),
+            RETRY
+        );
+        assert!(speaker.link.is_none() && speaker.shown.is_none());
+        // Not back yet, then back: shown again.
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, resend + RETRY, &mut connect),
+            RETRY
+        );
+        let back = resend + RETRY + RETRY;
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, back, &mut connect),
+            RESEND
+        );
+        assert_eq!(activities(&written), vec![activity(&Doing::Launcher, true)]);
+        assert!(speaker.reported.is_empty());
+    }
+
+    #[test]
+    fn turning_the_setting_off_clears_the_activity_and_closes() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let (link, written) = fake::link(ROME_VI, &[TAKEN, TAKEN]);
+        let mut discord = vec![Ok(link)];
+        let mut connect = |_: &str| discord.pop().unwrap();
+        speaker.step(true, &Doing::Launcher, at, &mut connect);
+        speaker.step(false, &Doing::Launcher, at, &mut |_| unreachable!());
+        assert_eq!(
+            activities(&written),
+            vec![activity(&Doing::Launcher, true), Value::Null]
+        );
+        assert!(speaker.link.is_none() && speaker.shown.is_none());
+    }
+
+    #[test]
+    fn a_missing_application_is_logged_once_and_discord_is_left_alone() {
+        let mut speaker = Speaker::new(None);
+        let at = Instant::now();
+        for _ in 0..2 {
+            let wait = speaker.step(true, &Doing::Launcher, at, &mut |_| unreachable!());
+            assert_eq!(wait, RETRY);
+        }
+        assert_eq!(speaker.reported, vec![NO_APPLICATION.to_owned()]);
+        // Off: nothing to say about it.
+        let mut off = Speaker::new(None);
+        off.step(false, &Doing::Launcher, at, &mut |_| unreachable!());
+        assert!(off.reported.is_empty());
+        // A server with its own application still shows.
+        let own = on_server(Custom::parse(&json!({ "app_id": ROME_VI })));
+        let (link, written) = fake::link(ROME_VI, &[TAKEN]);
+        let mut discord = vec![Ok(link)];
+        assert_eq!(
+            speaker.step(true, &own, at, &mut |_: &str| discord.pop().unwrap()),
+            RESEND
+        );
+        assert_eq!(activities(&written).len(), 1);
+    }
+
+    #[test]
+    fn discords_refusals_are_logged_once_each() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let refused = || Err(Missed::Refused("4000 Invalid Client ID".into()));
+        assert_eq!(
+            speaker.step(true, &Doing::Launcher, at, &mut |_| refused()),
+            RETRY
+        );
+        speaker.step(true, &Doing::Launcher, at + RETRY, &mut |_| refused());
+        let bad_activity =
+            r#"{"cmd":"SET_ACTIVITY","evt":"ERROR","data":{"code":4000,"message":"bad party"}}"#;
+        let (link, _) = fake::link(ROME_VI, &[(link::FRAME, bad_activity)]);
+        let mut discord = vec![Ok(link)];
+        let later = at + RETRY + RETRY;
+        let wait = speaker.step(true, &Doing::Launcher, later, &mut |_| {
+            discord.pop().unwrap()
+        });
+        // A refused activity is not sent again at once: the connection and the wait stay.
+        assert_eq!(wait, RESEND);
+        assert!(speaker.link.is_some());
+        assert_eq!(
+            speaker.reported,
+            vec![
+                format!("Discord refused the application {ROME_VI}: 4000 Invalid Client ID"),
+                "Discord refused the activity: 4000 bad party".to_owned(),
+            ]
+        );
     }
 }
