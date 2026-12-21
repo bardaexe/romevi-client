@@ -476,6 +476,7 @@ mod tests {
     use super::super::quic::tests::{Answerer, Fake};
     use super::super::quic::{Key, Link, Trust};
     use super::super::sealed::{Len32, Sealed, KEY_LEN};
+    use super::super::server_info::server_info;
     use super::*;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
     use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
