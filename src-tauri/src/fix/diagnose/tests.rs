@@ -992,6 +992,9 @@ fn larps_documented_crash_offsets_are_named() {
         ("4dcbc9d", "Spatial sound"),
         ("2215c35", "watchdog"),
         ("23cf683", "watchdog"),
+        ("3de5877", "restarted itself"),
+        ("3de5d73", "restarted itself"),
+        ("2426c2", "command queue"),
     ] {
         let line = format!(
             "larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x{offset}"

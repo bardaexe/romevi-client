@@ -112,6 +112,14 @@ pub(crate) fn larp_crash(offset: &str) -> Option<(&'static str, &'static str)> {
             msg_str!("The game found no audio output it could use."),
             msg_str!("It stopped about 15 seconds in because Windows' spatial audio could not be set up on the default playback device. Press Update: newer larp builds keep running without sound. What helped on one PC: in Settings, System, Sound, open the playback device and set Spatial sound to Windows Sonic for Headphones once (you can set it back to Off), then Play again."),
         ),
+        "3de5877" | "3de5d73" => (
+            msg_str!("A game script restarted itself until its stack was full."),
+            msg_str!("One of the game's own scripts kept starting itself again until the game ran out of room for it, and the game stopped. Play again. If it stops at the same moment again, send the report from Fix and verify: it names the place."),
+        ),
+        "2426c2" => (
+            msg_str!("The game's command queue was full."),
+            msg_str!("The game was given more commands at once than its queue holds, often by a server resource that sends one every frame, and it stopped. Play again. If it happens on one server only, tell its owner; otherwise send the report from Fix and verify."),
+        ),
         "2215c35" | "23cf683" => (
             msg_str!("The game stalled for 30 seconds and its watchdog closed it."),
             msg_str!("Its main loop waited too long, usually on first-time shader work or a slow disk. Play again: the pipelines already made stay in the cache, so it goes on where it stopped."),
