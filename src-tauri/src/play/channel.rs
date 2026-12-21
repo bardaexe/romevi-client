@@ -440,11 +440,13 @@ fn server_assets(
     let home = PACKAGE_HOME
         .iter()
         .fold(package.to_path_buf(), |path, part| path.join(part));
+    let protocol = crate::online::build_protocol::of_package(package);
     let source = crate::online::asset_download::Source {
         address: &server.address,
         server_id: server.portal_id(),
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
+        protocol: protocol.as_deref(),
     };
     let prepared = crate::online::asset_download::before_play(
         &source,

@@ -24,12 +24,15 @@ pub(crate) struct Prepared {
 }
 
 /// The server the assets come from: where it is, the id the portal knows it by, its key, and
-/// the STUN servers when the launcher punches through its router to reach it ([`super::punch`]).
+/// the STUN servers when the launcher punches through its router to reach it ([`super::punch`]);
+/// and the session protocol the game client build speaks, when its mark says
+/// ([`super::build_protocol`]).
 pub(crate) struct Source<'a> {
     pub address: &'a str,
     pub server_id: &'a str,
     pub key: Option<&'a str>,
     pub punch: Option<&'a [String]>,
+    pub protocol: Option<&'a str>,
 }
 
 /// The server's assets into the cache under `home`: `choice` is the player's, `cache_gb` the
@@ -77,7 +80,8 @@ fn fetch(
             return Ok(None);
         };
         let mut line = joined.link.open(ANSWER)?;
-        if !assets::open(&mut line, &lease.token)? {
+        let protocol = source.protocol.unwrap_or(&joined.protocol);
+        if !assets::open(&mut line, protocol, &lease.token)? {
             return Ok(None);
         }
         let files = assets::index(&mut line)?;

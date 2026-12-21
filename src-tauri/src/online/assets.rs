@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A server's streamed assets, downloaded before the game starts. The launcher joins as it does
-//! for the game (sign-in and lease), opens `ASSETFILES <version> <lease>` on that connection, asks
+//! for the game (sign-in and lease), opens `ASSETFILES <version> <lease>` on that connection (the
+//! game client build's protocol, else the one the server said it speaks), asks
 //! `ASSETS` (the asset index's size and hash) and fetches what this game's cache lacks with
 //! `ASSET <hash> <offset>`, a piece at a time, resumed where it stopped.
 //!
@@ -20,8 +21,6 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The session protocol this speaks (romevi-session's `VERSION`).
-const PROTOCOL: &str = "20";
 /// The most bytes of one piece (the server's own limit, romevi-session's `ASSET_CHUNK`).
 const PIECE: usize = 256 * 1024;
 /// The largest index the launcher reads.
@@ -88,9 +87,15 @@ fn valid_hash(hash: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// Opens the asset stream: false when the server streams no assets to launchers (an older one).
-pub(crate) fn open(source: &mut dyn Source, lease: &str) -> Result<bool, String> {
-    let answer = source.line(&format!("ASSETFILES {PROTOCOL} {lease}"))?;
+/// Opens the asset stream at session protocol `protocol` (digits): false when the server streams
+/// no assets to launchers (an older one); an error when it speaks another protocol.
+pub(crate) fn open(source: &mut dyn Source, protocol: &str, lease: &str) -> Result<bool, String> {
+    let answer = source.line(&format!("ASSETFILES {protocol} {lease}"))?;
+    if answer == "ERROR version" {
+        return Err(msg!(
+            "the server speaks another session protocol than {protocol}"
+        ));
+    }
     Ok(answer == "ASSETFILES")
 }
 
@@ -327,7 +332,8 @@ mod tests {
                     self.index.len(),
                     blake3::hash(&self.index).to_hex()
                 ),
-                _ if line.starts_with("ASSETFILES 20 ") => "ASSETFILES".into(),
+                _ if line.starts_with("ASSETFILES 25 ") => "ASSETFILES".into(),
+                _ if line.starts_with("ASSETFILES ") => "ERROR version".into(),
                 _ => "ERROR bad-frame".into(),
             })
         }
@@ -371,7 +377,9 @@ mod tests {
         let (one, two) = (b"first file".to_vec(), b"the second file".to_vec());
         let served = BTreeMap::from([(hash(&one), one.clone()), (hash(&two), two.clone())]);
         let mut server = Fake::new(&[&one, &two, &one], served);
-        assert!(open(&mut server, "lease").unwrap());
+        assert!(open(&mut server, "25", "lease").unwrap());
+        // Another protocol than the server's is refused, as romevi-server refuses it.
+        assert!(open(&mut server, "20", "lease").is_err());
         let files = index(&mut server).unwrap();
         assert_eq!(files.len(), 2, "each file once");
         let cache = Cache::new(&root);

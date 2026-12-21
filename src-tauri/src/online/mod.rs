@@ -25,10 +25,13 @@
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows.
+//! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
+//! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
 
 pub(crate) mod account;
 pub(crate) mod asset_download;
 pub(crate) mod assets;
+pub(crate) mod build_protocol;
 pub(crate) mod channels;
 mod choices;
 pub(crate) mod client;
@@ -44,6 +47,7 @@ pub(crate) mod profiles;
 pub(crate) mod punch;
 pub(crate) mod quic;
 mod sealed;
+pub(crate) mod server_info;
 pub(crate) mod servers;
 mod stun;
 pub(crate) mod tickets;
