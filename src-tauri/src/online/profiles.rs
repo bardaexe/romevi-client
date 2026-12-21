@@ -392,6 +392,26 @@ fn game_text() -> Value {
     })
 }
 
+/// How the player's answer from the game is taken ([`answer`]).
+type Answerer = Box<dyn Fn(&Answer) -> Result<(), String> + Send + Sync>;
+
+/// The profile prompts the game shows and answers (this module; tests replace them).
+pub(crate) struct Prompts {
+    /// What `profile-prompt` is answered.
+    pub prompt: Box<dyn Fn() -> Value + Send + Sync>,
+    /// The player's answer, given in the game.
+    pub answer: Answerer,
+}
+
+impl Prompts {
+    pub(super) fn launchers() -> Self {
+        Self {
+            prompt: Box::new(game_prompt),
+            answer: Box::new(answer),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

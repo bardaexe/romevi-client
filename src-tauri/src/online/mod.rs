@@ -23,6 +23,7 @@
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
+//! - [`link_progress`]: how far a game got on its pipe, for the launcher's start record.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows.
 
@@ -37,6 +38,7 @@ pub(crate) mod friends;
 pub(crate) mod join;
 mod keylog;
 pub(crate) mod lan;
+pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod local;
 pub(crate) mod messages;

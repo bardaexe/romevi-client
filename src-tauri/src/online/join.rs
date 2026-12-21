@@ -69,6 +69,7 @@ use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::profiles::Prompts;
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
 use super::sealed::Sealed;
 
@@ -518,26 +519,6 @@ type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused
 /// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
 type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
-/// How the player's answer from the game is taken ([`super::profiles::answer`]).
-type Answerer = Box<dyn Fn(&super::profiles::Answer) -> Result<(), String> + Send + Sync>;
-
-/// The profile prompts the game shows and answers ([`super::profiles`]; tests replace them).
-pub(crate) struct Prompts {
-    /// What `profile-prompt` is answered.
-    pub prompt: Box<dyn Fn() -> Value + Send + Sync>,
-    /// The player's answer, given in the game.
-    pub answer: Answerer,
-}
-
-impl Prompts {
-    fn launchers() -> Self {
-        Self {
-            prompt: Box::new(super::profiles::game_prompt),
-            answer: Box::new(super::profiles::answer),
-        }
-    }
-}
-
 /// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
 /// on, a code (`telemetry_disabled`).
 #[derive(Debug)]
@@ -600,6 +581,8 @@ struct LinkShared {
     consent: Consent,
     /// The profile prompts; tests replace them.
     prompts: Prompts,
+    /// How far the game got on its pipe, for the launcher's start record.
+    reached: Arc<super::link_progress::Reached>,
 }
 
 #[derive(Deserialize)]
@@ -709,6 +692,7 @@ impl GameLink {
             punch: Default::default(),
             consent,
             prompts,
+            reached: Arc::default(),
         });
         let thread = {
             let shared = shared.clone();
@@ -771,6 +755,11 @@ impl GameLink {
     /// Why the game left the server, when it said so before closing (its last request).
     pub(crate) fn offline_reason(&self) -> Option<String> {
         self.shared.offline.lock().ok()?.clone()
+    }
+
+    /// How far the game got on its pipe: its first ping, a join answered.
+    pub(crate) fn reached(&self) -> Arc<super::link_progress::Reached> {
+        self.shared.reached.clone()
     }
 
     /// Whether any lease the game holds was lost (the server stopped answering or banned).
@@ -863,6 +852,7 @@ fn answer_ping(shared: &LinkShared, line: &str, last: u64) -> Option<(u64, Strin
     ) {
         return None;
     }
+    shared.reached.pinged.store(true, Ordering::Release);
     Some((
         counter,
         format!(
@@ -946,6 +936,7 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
                 leases.insert(lease.token.clone(), lease);
             }
+            shared.reached.joined.store(true, Ordering::Release);
             let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
                 "lease": token, "key": joined.link.key().to_string() });
             Ok(super::punch::with_punch(
