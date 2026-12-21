@@ -18,6 +18,7 @@ use crate::online::asset_download::Prepared;
 use crate::online::join::GameLink;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
+use crate::play::online_play::{OnlinePlaying, SWITCH_IN_PLACE_ENV};
 use crate::play::plan::Launch;
 use crate::play::record::record_play_spawn;
 use crate::play::standalone::pages_strict_handles_value;
@@ -285,13 +286,7 @@ pub(crate) fn play_channel(
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
-    job.lock().unwrap().state.log.push(match &server {
-        Some(server) => format!("Joining {} ({}).", server.name, server.address),
-        None => "Starting single player: the plain game, without the framework or a server.".into(),
-    });
-    stage(job, ctx, msg_str!("Playing"));
-    job.lock().unwrap().process.stoppable = true;
-    job.lock().unwrap().state.last_log.clear();
+    playing(job, ctx, server.as_ref(), &link);
     // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
     // followed while the game runs, so its frame-rate readings and telemetry reach the session.
     // The last start's file goes first, so none of its lines count again.
@@ -325,24 +320,47 @@ pub(crate) fn play_channel(
         }
     });
     follower.finish();
-    {
-        let mut locked_job = job.lock().unwrap();
-        locked_job.process.stoppable = false;
-        locked_job.process.pid = None;
-        if link.lease_lost() {
-            let message = "The server stopped answering the launcher, or ended this session.";
-            locked_job.state.log.push(message.into());
-        }
-    }
+    let switching = after_run(job, &link);
     // The game closes itself when it is not on the server, and says why first: that is what
     // the player sees, not its exit code.
     let offline = link.offline_reason();
     drop(link);
     match offline {
+        // The launcher closed it to start it into another server: no disconnection to tell.
+        _ if switching => Ok(()),
         Some(reason) => Err(crate::online::build_protocol::explain_offline(&reason)
             .unwrap_or_else(|| msg!("Disconnected from the server: {reason}"))),
         None => result,
     }
+}
+
+/// The game is about to start: the log says where, the job plays (and can be stopped), and an
+/// online game's server and link are kept with the job for a switch.
+fn playing(job: &Arc<Mutex<Job>>, ctx: &Ctx, server: Option<&OnlineServer>, link: &GameLink) {
+    job.lock().unwrap().state.log.push(match server {
+        Some(server) => format!("Joining {} ({}).", server.name, server.address),
+        None => "Starting single player: the plain game, without the framework or a server.".into(),
+    });
+    stage(job, ctx, msg_str!("Playing"));
+    let mut locked = job.lock().unwrap();
+    locked.process.stoppable = true;
+    locked.state.last_log.clear();
+    locked.play.online = server.map(|server| OnlinePlaying::new(server.clone(), link.control()));
+}
+
+/// The game ended: the job no longer plays, and the log says when the server ended the lease.
+/// Whether the launcher closed the game to switch servers by restart.
+fn after_run(job: &Arc<Mutex<Job>>, link: &GameLink) -> bool {
+    let mut locked_job = job.lock().unwrap();
+    locked_job.process.stoppable = false;
+    locked_job.process.pid = None;
+    locked_job.play.online = None;
+    let switching = locked_job.play.join_after_exit.is_some();
+    if link.lease_lost() && !switching {
+        let message = "The server stopped answering the launcher, or ended this session.";
+        locked_job.state.log.push(message.into());
+    }
+    switching
 }
 
 /// The channel build's package folder, made ready for a start: the game must be in the game
@@ -408,6 +426,13 @@ fn write_start_options(
 /// assets' cache is there.
 const PACKAGE_HOME: [&str; 2] = ["framework", "home"];
 
+/// The game's home in `package` ([`PACKAGE_HOME`]).
+pub(crate) fn package_home(package: &Path) -> PathBuf {
+    PACKAGE_HOME
+        .iter()
+        .fold(package.to_path_buf(), |path, part| path.join(part))
+}
+
 /// The game's link to the launcher: on a server, only after the launcher's own join worked
 /// ([`crate::online::preflight`]: the portal's ticket, the protocol, the server's answer) and
 /// its streamed assets came down (what the game starts with besides); in single player, the
@@ -429,9 +454,7 @@ fn start_link(
         Some(protocol) => format!("Game client: session protocol {protocol}."),
         None => "Game client: its session protocol is not marked (an older build).".into(),
     });
-    let home = PACKAGE_HOME
-        .iter()
-        .fold(package.to_path_buf(), |path, part| path.join(part));
+    let home = package_home(package);
     let target = crate::online::preflight::Target {
         address: &server.address,
         server_id: server.portal_id(),
@@ -518,6 +541,9 @@ fn channel_command(
             PAGES_STRICT_HANDLES,
             pages_strict_handles_value(launch.online.pages_strict_handles),
         );
+        if launch.online.switch_in_place {
+            command.env(SWITCH_IN_PLACE_ENV, "1");
+        }
     }
     hide_window(&mut command);
     command

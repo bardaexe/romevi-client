@@ -156,7 +156,7 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
         <div className="order-first flex flex-col gap-6 @3xl:order-none">
           <Card className="flex flex-col gap-2 p-4">
             {running ? (
-              <JoinButton id={local ? null : server.id} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
+              <JoinButton id={local ? null : server.id} name={server.name} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
             ) : (
               <Button variant="primary" size="lg" className="w-full" disabled>
                 {t("servers.page.offline")}

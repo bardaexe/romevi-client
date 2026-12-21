@@ -11,8 +11,8 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use base64::Engine as _;
 use serde::Deserialize;
 
-use super::join::TIMEOUT;
 use super::quic::{Key, Link, Trust};
+use super::sign_in::TIMEOUT;
 
 /// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
 /// facts and the protocol, and the rest stays for the log and the tests.

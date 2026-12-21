@@ -6,36 +6,101 @@ import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
+import type { PlayState } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
 import { joinLan, joinLocal, joinServer } from "./connect-link"
 
 /** How long a copy button shows it copied, in milliseconds. */
 const COPIED_MS = 1600
+/** Set once the player chose "Don't ask again" before a switch of servers. */
+const SWITCH_ASK_OFF = "romevi.switch-ask-off"
 
 // The pieces Servers' list and a server's page share.
 
+/** Whether the game plays on this server now: by its portal id, its address on the home network,
+ * or (`id` null without `lan`) the server on this PC. */
+export function playingHere(play: PlayState | null, id: string | null, lan?: string): boolean {
+  if (!play) return false
+  if (lan) return play.address === lan
+  return id === null ? play.local : play.server_id === id
+}
+
 /** Join: starts the build the player is on into the server (api/actions/play.rs join_channel);
- * `id` null: the server on this PC (join_local), or with `lan` the one on the home network there. */
-export function JoinButton({ id, full, lan, size = "sm", className }: { id: string | null; full: boolean; lan?: string; size?: "sm" | "lg"; className?: string }) {
+ * `id` null: the server on this PC (join_local), or with `lan` the one on the home network there.
+ * While the game plays on a server it reads Playing there and Switch on every other
+ * (api/actions/switch.rs), asking once before it leaves. */
+export function JoinButton({ id, full, lan, name, size = "sm", className }: { id: string | null; full: boolean; lan?: string; name: string; size?: "sm" | "lg"; className?: string }) {
   const t = useT()
+  const play = useStore((s) => s.snap?.play ?? null)
   const [joining, setJoining] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const here = playingHere(play, id, lan)
+  const switching = !!play && !here
+  const go = async () => {
+    setJoining(true)
+    const starting = t(switching ? "servers.switching" : "servers.joining", { name })
+    await (lan ? joinLan(lan, starting) : id === null ? joinLocal(starting) : joinServer(id, starting))
+    setJoining(false)
+  }
+  const label = here ? t("servers.playing") : full ? t("servers.full") : switching ? t("servers.switch") : t("servers.join")
   return (
-    <Button
-      size={size}
-      variant="primary"
-      className={cn("relative z-10", size === "sm" && "min-w-[72px]", className)}
-      disabled={joining || full}
-      onClick={async () => {
-        setJoining(true)
-        const starting = t("servers.joining")
-        await (lan ? joinLan(lan, starting) : id === null ? joinLocal(starting) : joinServer(id, starting))
-        setJoining(false)
-      }}
+    <>
+      <Button
+        size={size}
+        variant="primary"
+        className={cn("relative z-10", size === "sm" && "min-w-[72px]", className)}
+        disabled={joining || full || here || (switching && !play.can_switch)}
+        onClick={() => (switching && !localStorage.getItem(SWITCH_ASK_OFF) ? setAsking(true) : void go())}
+      >
+        {joining ? <Spinner className="size-3.5 text-white" /> : label}
+      </Button>
+      {play && (
+        <SwitchDialog
+          open={asking}
+          from={play.name}
+          to={name}
+          close={() => setAsking(false)}
+          confirm={(dontAsk) => {
+            if (dontAsk) localStorage.setItem(SWITCH_ASK_OFF, "1")
+            setAsking(false)
+            void go()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** "Leave {old} and join {new}?", asked before the first switch (until "Don't ask again"). */
+function SwitchDialog({ open, from, to, close, confirm }: { open: boolean; from: string; to: string; close(): void; confirm(dontAsk: boolean): void }) {
+  const t = useT()
+  const [dontAsk, setDontAsk] = useState(false)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(shown) => !shown && close()}
+      title={t("servers.switchAsk.title", { from, to })}
+      description={t("servers.switchAsk.body")}
+      footer={
+        <>
+          <Button variant="primary" onClick={() => confirm(dontAsk)}>
+            {t("servers.switch")}
+          </Button>
+          <Button variant="ghost" onClick={close}>
+            {t("common.cancel")}
+          </Button>
+        </>
+      }
     >
-      {joining ? <Spinner className="size-3.5 text-white" /> : full ? t("servers.full") : t("servers.join")}
-    </Button>
+      <label className="flex cursor-pointer items-center gap-2.5 pb-2 text-body text-fg-2">
+        <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} className="size-4" />
+        {t("servers.switchAsk.dontAsk")}
+      </label>
+    </Dialog>
   )
 }
 

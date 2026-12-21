@@ -106,7 +106,7 @@ export const state = {
   agentAccess: false,
   // ?custom=1: Developer mode's own build (a package folder) is chosen.
   customBuild: params.get("custom") === "1" ? "C:\\romevi\\romevi-client-artifacts\\package" : (null as string | null),
-  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
+  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false, switch_in_place: false },
   // The agent runner: its switches, and a faked run (agentStart below).
   agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
   devInstalls: {} as Record<string, "running" | "done">,

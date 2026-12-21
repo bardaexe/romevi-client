@@ -5,33 +5,9 @@
 //!
 //! The game only ever starts into a server, and needs the launcher open while it plays. The
 //! launcher starts it with the server's address and a private pipe back to itself
-//! ([`GameLink::env`]); when the game asks to join, the launcher ([`join`]):
-//!
-//! 1. connects to the server over QUIC ([`super::quic`]) with the server's key pinned: the key
-//!    the portal lists for it (its page, read when Join was pressed). A server on this PC is
-//!    looked at with loopback trust instead, and the key it shows is recorded. If the key does
-//!    not match, the portal's page is read once more (the server may have been reinstalled a
-//!    moment ago) and the connection tried once again with that key;
-//! 2. reads the server's public facts and sign-in key (`PUBLIC 1`);
-//! 3. asks the portal for a join ticket naming that key ([`super::account::join_ticket`]), and
-//!    the server's portal id when it is a listed one (where the player plays, for profile
-//!    sharing). The answer names the key the portal vouches for now; another key than the
-//!    connection's means starting again from 1 with it, once. For a server elsewhere, no key
-//!    means it cannot be joined (not running, or too old to speak QUIC);
-//! 4. signs in (`AUTH`): the ticket goes encrypted to the server's key, and a ticket of the
-//!    server's own comes back, which the game shows when it joins;
-//! 5. opens the server's launcher lease (`LAUNCHER`) and keeps it alive while the game plays.
-//!    Opening it, the launcher says it shows profile prompts (`"features": ["profile-ask"]`); the
-//!    server then names the requests its player is asked about in its answers
-//!    (`profile_asks`, [`super::profiles`]).
-//!
-//! Steps 2, 4 and 5 are streams on the one connection, and the lease's stream stays open with
-//! it. The game hears the key with its join answer and connects with it pinned.
-//!
-//! Both server requests use a fresh X25519 key per sign-in or lease: X25519 with the server's
-//! key through HKDF-SHA256 (salt: our public key, then the server's; info `romevi-auth-1` or
-//! `romevi-launcher-presence-1`) gives one ChaCha20-Poly1305 key for both directions. This is
-//! the server's own construction (`romevi-server` `auth.rs` and `launcher.rs`).
+//! ([`GameLink::env`]); when the game asks to join, the launcher joins for it ([`join`],
+//! [`super::sign_in`]: the portal's ticket, the server's sign-in and its lease) and hands the
+//! game what it needs.
 //!
 //! The game's pipe (`romevi-client` `launcher.rs` in the server repository): every line carries
 //! HMAC-SHA256 under a secret only the launcher and the game hold, and counters only go up. Its
@@ -55,6 +31,11 @@
 //! a game that ignored the choice gets no token, and nothing it recorded can be sent.
 //!
 //! Voice ([`set_voice`]): `ROMEVI_PROXIMITY_VOICE` at start, `voice-settings` every second.
+//!
+//! Switching servers ([`super::switch`]): an online game asks `switch` about once a second and
+//! tells how far a switch got with `switch-state`. The server the link joins is its [`Target`],
+//! which a queued switch replaces ([`LinkControl::queue_switch`]). What each request is answered
+//! is in [`super::game_requests`].
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -66,445 +47,50 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
-use super::sealed::Sealed;
+use super::game_requests::{handle, GameRequest, Refusal};
+use super::profiles::Prompts;
+use super::quic::FRAME_LIMIT;
+use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
 
-/// How long each answer may take.
-pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
-/// How long a server elsewhere may take to answer the connection (its idle limit too).
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const AUTH_INFO: &[u8] = b"romevi-auth-1";
-const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
-/// How often a lease is renewed; the server lets one lapse after 8 seconds.
-const LEASE_PING: Duration = Duration::from_secs(2);
 /// Random bytes in the secret the game signs its link with.
 const LINK_SECRET_BYTES: usize = 32;
-/// Hex digits per byte.
-const HEX_DIGITS_PER_BYTE: usize = 2;
-/// How often the lease thread wakes to look for a stop.
-const LEASE_TICK: Duration = Duration::from_millis(100);
 /// How long the game link waits before it listens again after a failed accept.
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 /// The loudest music volume the game reports.
 const MUSIC_VOLUME_MAX: u8 = 100;
-/// The longest offline reason from the game that is shown, in characters.
-const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
-use super::choices::{gameplay_telemetry, voice_enabled, voice_settings};
+use super::choices::{gameplay_telemetry, voice_enabled};
 pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
 
-pub(crate) use super::server_info::{look_local, resolve, server_info, ServerInfo};
+pub(crate) use super::server_info::{look_local, resolve, ServerInfo};
 
-pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
-    use ring::rand::SecureRandom;
-    let mut bytes = [0u8; N];
-    ring::rand::SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| msg_str!("Could not join the server.").to_string())?;
-    Ok(bytes)
-}
-
-pub(super) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % HEX_DIGITS_PER_BYTE != 0 || text.len() > HEX_DIGITS_PER_BYTE * FRAME_LIMIT {
-        return None;
-    }
-    (0..text.len())
-        .step_by(HEX_DIGITS_PER_BYTE)
-        .map(|i| u8::from_str_radix(text.get(i..i + HEX_DIGITS_PER_BYTE)?, 16).ok())
-        .collect()
-}
-
-/// A sign-in at one server.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SignedIn {
-    /// The server's own ticket, which the game shows when it joins.
-    pub ticket: String,
-    /// The player's name on that server.
-    pub name: String,
-}
-
-/// The sentence for a server's `ERROR` word.
-fn refusal(word: &str) -> String {
-    match word {
-        "banned" => msg_str!("You are banned from this server.").into(),
-        "expired" => msg_str!("The sign-in took too long. Try again.").into(),
-        "replayed" => msg_str!("That sign-in was already used. Try again.").into(),
-        "audience" | "issuer" | "signature" | "portal-key" => {
-            msg_str!("This server could not check your ROME VI sign-in. Try again later.").into()
-        }
-        "accounts-off" => msg_str!("This server does not take ROME VI accounts.").into(),
-        "busy" | "server" => msg_str!("The server is busy. Try again in a moment.").into(),
-        other => msg!("The server refused the sign-in ({other})."),
-    }
-}
-
-/// Signs in at the server with a portal join ticket (`AUTH`, a stream of `link`).
-pub(crate) fn sign_in(
-    link: &Link,
-    server_key: &str,
-    join_ticket: &str,
-) -> Result<SignedIn, String> {
-    let sealed = Sealed::new(server_key, AUTH_INFO)?;
-    let (nonce, body) = sealed.seal(join_ticket.as_bytes())?;
-    let frame = format!("AUTH 1 {} {nonce} {body}", hex(&sealed.ours));
-    let answer = link.open(TIMEOUT)?.exchange(&frame)?;
-    if let Some(word) = answer.strip_prefix("ERROR ") {
-        return Err(refusal(word.trim()));
-    }
-    let mut fields = answer.split(' ');
-    let (Some("TICKET"), Some(nonce), Some(body), None) =
-        (fields.next(), fields.next(), fields.next(), fields.next())
-    else {
-        return Err(msg_str!("The server did not answer.").into());
-    };
-    let clear = sealed
-        .open(nonce, body)
-        .and_then(|c| String::from_utf8(c).ok())
-        .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
-    // Servers before ROME VI's free-roam-only release add a third field (a Story character);
-    // it means nothing now and is ignored.
-    let mut parts = clear.split('\t');
-    match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some(ticket), Some(name), _, None) if !ticket.is_empty() => Ok(SignedIn {
-            ticket: ticket.into(),
-            name: name.into(),
-        }),
-        _ => Err(msg_str!("The server did not answer.").into()),
-    }
-}
-
-/// Who hears a lease's answers (romevi-server sends `players`, `capacity` and the server's own
-/// Discord `presence` in them); none when the lease ended.
-type Heard = Box<dyn Fn(Option<&Value>) + Send>;
-
-/// The server's launcher lease, kept alive on its own thread until dropped (then closed, and the
-/// connection with it).
-pub(crate) struct Lease {
-    pub token: String,
-    stop: Arc<AtomicBool>,
-    lost: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
-}
-
-/// Who hears a lease's answers in the launcher: the player count and the server's own presence
-/// go to Discord (discord.rs), and the profile requests they name to the prompts (profiles.rs).
-pub(super) fn lease_heard() -> Heard {
-    Box::new(|reply| {
-        crate::integrations::discord::server_said(reply);
-        super::profiles::lease_said(reply);
-    })
-}
-
-impl Lease {
-    /// Opens the lease on a stream of `link`, signed in with the server's `ticket`; `heard` is
-    /// told each answer, and none when the lease ends.
-    pub(crate) fn open(
-        link: &Link,
-        server_key: &str,
-        ticket: &str,
-        heard: Heard,
-    ) -> Result<Self, String> {
-        let sealed = Sealed::new(server_key, LEASE_INFO)?;
-        let mut stream = link.open(TIMEOUT)?;
-        let link = link.clone();
-        // Every player is a `guest`: servers before the free-roam-only release still read
-        // the role. Servers before profile sharing ignore `features`.
-        let reply = lease_call(
-            &sealed,
-            &mut stream,
-            &json!({ "op": "open", "role": "guest", "ticket": ticket,
-                "features": [super::profiles::FEATURE] }),
-        )?;
-        let token = reply["lease"]
-            .as_str()
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| msg_str!("The server did not answer.").to_string())?
-            .to_owned();
-        heard(Some(&reply));
-        let stop = Arc::new(AtomicBool::new(false));
-        let lost = Arc::new(AtomicBool::new(false));
-        let thread = {
-            let (stop, lost) = (stop.clone(), lost.clone());
-            std::thread::Builder::new()
-                .name("romevi-lease".into())
-                .spawn(move || {
-                    let mut sequence = 0u64;
-                    let mut waited = Duration::ZERO;
-                    while !stop.load(Ordering::Acquire) {
-                        std::thread::sleep(LEASE_TICK);
-                        waited += LEASE_TICK;
-                        if waited < LEASE_PING {
-                            continue;
-                        }
-                        waited = Duration::ZERO;
-                        sequence += 1;
-                        let ping = json!({ "op": "ping", "sequence": sequence });
-                        match lease_call(&sealed, &mut stream, &ping) {
-                            Ok(reply) => heard(Some(&reply)),
-                            Err(_) => {
-                                lost.store(true, Ordering::Release);
-                                heard(None);
-                                return;
-                            }
-                        }
-                    }
-                    heard(None);
-                    let _ = lease_call(&sealed, &mut stream, &json!({ "op": "close" }));
-                    drop(stream);
-                    link.close();
-                })
-                .map_err(|e| e.to_string())?
-        };
-        Ok(Self {
-            token,
-            stop,
-            lost,
-            thread: Some(thread),
-        })
-    }
-
-    /// Whether the server stopped answering (or banned the account).
-    pub(crate) fn lost(&self) -> bool {
-        self.lost.load(Ordering::Acquire)
-    }
-}
-
-impl Drop for Lease {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Value, String> {
-    let (nonce, body) = sealed.seal(request.to_string().as_bytes())?;
-    let answer = stream.exchange(&format!("LAUNCHER 1 {} {nonce} {body}", hex(&sealed.ours)))?;
-    let mut fields = answer.split(' ');
-    let (Some("LEASE"), Some(nonce), Some(body), None) =
-        (fields.next(), fields.next(), fields.next(), fields.next())
-    else {
-        return Err(msg_str!("The server refused the launcher.").into());
-    };
-    let reply: Value = sealed
-        .open(nonce, body)
-        .and_then(|c| serde_json::from_slice(&c).ok())
-        .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
-    if let Some(word) = reply["error"].as_str() {
-        return Err(refusal(word));
-    }
-    Ok(reply)
-}
-
-/// A server joined: the sign-in, the lease when it wants one (holding the connection), and the
-/// connection, whose server key the game pins and which the launcher's other streams use.
-pub(crate) struct Joined {
-    pub signed: SignedIn,
-    /// The session protocol the server said it speaks (`PUBLIC 1`).
-    pub protocol: String,
-    pub lease: Option<Lease>,
-    pub link: Link,
-}
-
-/// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`.
-pub(crate) type AskTicket =
-    Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
-/// Asks the portal for the key it lists for the server with this portal id now.
-pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
-/// Connects to the server: straight, or punching through its router ([`super::punch`]).
-pub(crate) type Connect = Box<dyn Fn(SocketAddr, Trust) -> Result<Link, Failure> + Send + Sync>;
-
-/// What [`join`] asks the portal; tests replace it.
-pub(crate) struct Portal {
-    /// A join ticket for the server with sign-in key `audience` and portal id `server`
-    /// ([`super::account::join_ticket`]).
-    pub ticket: AskTicket,
-    /// The key the portal lists for the server with this portal id now (its page), if any.
-    pub key: AskKey,
-    pub connect: Connect,
-}
-
-impl Portal {
-    pub(super) fn launchers() -> Self {
-        Self {
-            ticket: Box::new(super::account::join_ticket),
-            key: Box::new(|id| super::servers::by_id(id).ok().and_then(|page| page.key)),
-            connect: Box::new(|address, trust| Link::connect(address, trust, CONNECT_TIMEOUT)),
-        }
-    }
-}
-
-/// A server elsewhere that the portal names no key for: it speaks only TCP (an older ROME VI
-/// server), and this launcher speaks only QUIC.
-fn no_key() -> String {
-    msg_str!("This server runs an older ROME VI server program that this launcher cannot join. Its owner needs to update it.").to_owned()
-}
-
-/// The portal's join answer names no key for a server elsewhere: it stopped a moment ago, or it
-/// is too old to speak QUIC.
-fn no_key_now() -> String {
-    msg_str!("The ROME VI portal cannot vouch for this server right now: it may have just stopped, or it runs an older ROME VI server program. Try again in a minute.").to_owned()
-}
-
-/// Everything step by step (the module's notes): sign in at `address` with the player's ROME VI
-/// account and open its lease when it wants one. `server_id` is its portal id, empty for a server
-/// on this PC that names none; `pinned` the key the portal lists for it (none for one on this
-/// PC); `protocol` the game client's, when known: another one than the server's is refused
-/// before the portal is asked ([`super::build_protocol::check`]). Blocks on the network.
-pub(crate) fn join(
-    address: SocketAddr,
-    server_id: &str,
-    pinned: Option<&str>,
-    protocol: Option<&str>,
-) -> Result<Joined, String> {
-    let portal = Portal::launchers();
-    join_with(address, server_id, pinned, protocol, &portal, lease_heard())
-}
-
-pub(super) fn join_with(
-    address: SocketAddr,
-    server_id: &str,
-    pinned: Option<&str>,
-    protocol: Option<&str>,
-    portal: &Portal,
-    heard: Heard,
-) -> Result<Joined, String> {
-    let listed = super::servers::server_id(server_id).is_some();
-    let mut pin = match pinned {
-        Some(text) => Some(Key::parse(text).ok_or_else(identity_mismatch)?),
-        None => None,
-    };
-    let mut heard = Some(heard);
-    // Each at most once: the portal's page read again after a key mismatch, and a fresh start
-    // with the key the portal's join answer names.
-    let (mut refetched, mut restarted) = (false, false);
-    loop {
-        let trust = match pin {
-            Some(key) => Trust::Key(key),
-            None if address.ip().is_loopback() => Trust::Loopback,
-            None => return Err(no_key()),
-        };
-        let link = match (portal.connect)(address, trust) {
-            Ok(link) => link,
-            Err(Failure::Identity) if listed && !refetched && pin.is_some() => {
-                refetched = true;
-                // The server may have been reinstalled a moment ago: the portal's key now.
-                match (portal.key)(server_id).as_deref().and_then(Key::parse) {
-                    Some(key) if Some(key) != pin => {
-                        pin = Some(key);
-                        continue;
-                    }
-                    _ => return Err(identity_mismatch()),
-                }
-            }
-            Err(failure) => return Err(failure.message(address)),
-        };
-        let info = server_info(&link)?;
-        super::build_protocol::check(protocol, &info.protocol)?;
-        if !info.sign_in {
-            return Err(msg_str!("This server does not take ROME VI accounts.").into());
-        }
-        let public_key = info
-            .public_key
-            .as_deref()
-            .ok_or_else(|| msg_str!("This server does not take ROME VI accounts.").to_string())?;
-        let ticket = (portal.ticket)(public_key, server_id)?;
-        match ticket.key.as_deref().map(Key::parse) {
-            Some(Some(key)) if key == link.key() => {}
-            Some(Some(key)) => {
-                link.close();
-                if restarted {
-                    return Err(identity_mismatch());
-                }
-                restarted = true;
-                pin = Some(key);
-                continue;
-            }
-            Some(None) => return Err(identity_mismatch()),
-            // Only a server on this PC, or one on this network (virtual ones too) at the key
-            // it announced there ([`super::lan`]), goes without the portal's word.
-            None if !(address.ip().is_loopback()
-                || (pinned.is_some() && super::lan::on_network(address.ip()))) =>
-            {
-                return Err(no_key_now())
-            }
-            None => {}
-        }
-        let signed = sign_in(&link, public_key, &ticket.ticket)?;
-        let lease = match (info.launcher, heard.take()) {
-            (true, Some(heard)) => Some(Lease::open(&link, public_key, &signed.ticket, heard)?),
-            _ => None,
-        };
-        return Ok(Joined {
-            signed,
-            protocol: info.protocol,
-            lease,
-            link,
-        });
-    }
-}
+pub(crate) use super::sign_in::*;
 
 // ---- The game's pipe -----------------------------------------------------------------------
 
 type Mac = ring::hmac::Key;
-/// How a link joins a server, with its portal id, the key pinned and the game's protocol
-/// ([`join`]; tests replace the network).
-type Joiner = Box<
-    dyn Fn(SocketAddr, &str, Option<&str>, Option<&str>) -> Result<Joined, String> + Send + Sync,
+/// How a link joins a server, with its portal id, the key pinned, the game's protocol and the
+/// STUN servers when it punches through the server's router ([`join`]; tests replace the
+/// network).
+pub(super) type Joiner = Box<
+    dyn Fn(
+            SocketAddr,
+            &str,
+            Option<&str>,
+            Option<&str>,
+            Option<&[String]>,
+        ) -> Result<Joined, String>
+        + Send
+        + Sync,
 >;
 /// How a link gets a telemetry token for a server's portal id
 /// ([`super::account::telemetry_token`]; tests replace the portal).
-type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
+pub(super) type Teller =
+    Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
 /// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
-type Consent = Box<dyn Fn() -> bool + Send + Sync>;
-
-/// How the player's answer from the game is taken ([`super::profiles::answer`]).
-type Answerer = Box<dyn Fn(&super::profiles::Answer) -> Result<(), String> + Send + Sync>;
-
-/// The profile prompts the game shows and answers ([`super::profiles`]; tests replace them).
-pub(crate) struct Prompts {
-    /// What `profile-prompt` is answered.
-    pub prompt: Box<dyn Fn() -> Value + Send + Sync>,
-    /// The player's answer, given in the game.
-    pub answer: Answerer,
-}
-
-impl Prompts {
-    fn launchers() -> Self {
-        Self {
-            prompt: Box::new(super::profiles::game_prompt),
-            answer: Box::new(super::profiles::answer),
-        }
-    }
-}
-
-/// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
-/// on, a code (`telemetry_disabled`).
-#[derive(Debug)]
-struct Refusal {
-    error: String,
-    code: Option<&'static str>,
-}
-
-impl From<String> for Refusal {
-    fn from(error: String) -> Self {
-        Self { error, code: None }
-    }
-}
-
-impl From<&str> for Refusal {
-    fn from(error: &str) -> Self {
-        error.to_owned().into()
-    }
-}
+pub(super) type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
 fn mac(key: &Mac, text: &str) -> String {
     hex(ring::hmac::sign(key, text.as_bytes()).as_ref())
@@ -524,61 +110,75 @@ pub(crate) struct GameLink {
     thread: Option<JoinHandle<()>>,
 }
 
-struct LinkShared {
+pub(super) struct LinkShared {
     key: Mac,
-    server: String,
-    /// The server's portal id (a UUID), for telemetry tokens.
-    server_id: String,
-    /// The server key the portal lists for the server (none for one on this PC), and after a
-    /// join the key that join found, for the next.
-    server_key: Mutex<Option<String>>,
+    /// The server the game may join now: the one it was started for, or the one a switch named.
+    pub target: Mutex<Target>,
+    /// A switch queued for the game, and what the game said it can do ([`super::switch`]).
+    pub switching: Mutex<Switching>,
     stop: AtomicBool,
     last_request: AtomicU64,
-    leases: Mutex<BTreeMap<String, Lease>>,
+    pub leases: Mutex<BTreeMap<String, Lease>>,
     /// Why the game left the server, when it said so before closing.
-    offline: Mutex<Option<String>>,
+    pub offline: Mutex<Option<String>>,
     /// Joins the game asks for; tests replace the network.
-    join: Joiner,
+    pub join: Joiner,
     /// Telemetry tokens the game asks for; tests replace the portal.
-    telemetry: Teller,
-    /// The STUN servers, when the game punches through the server's router to join (a server
-    /// listed behind a router, [`super::punch`]).
-    punch: std::sync::OnceLock<Vec<String>>,
+    pub telemetry: Teller,
     /// The player's choice, read at each request; tests replace the setting.
-    consent: Consent,
+    pub consent: Consent,
     /// The profile prompts; tests replace them.
-    prompts: Prompts,
+    pub prompts: Prompts,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "kebab-case")]
-enum GameRequest {
-    /// Released games also send `"role": "guest"`, which is ignored; older ones no `protocol`.
-    Join {
-        address: String,
-        protocol: Option<String>,
-    },
-    Leave {
-        lease: String,
-    },
-    /// A telemetry token for the player on this server.
-    Telemetry,
-    /// Whether the player allows gameplay telemetry now.
-    TelemetryConsent,
-    /// The player's voice settings now (Settings › Voice), asked every second.
-    VoiceSettings,
-    /// The game is not on the server and closes: why, for the launcher to show.
-    Offline {
-        reason: String,
-    },
-    /// The profile prompt the player is asked now, with its words.
-    ProfilePrompt,
-    /// The player's answer to a profile prompt, given in the game.
-    ProfileAnswer(super::profiles::Answer),
-    /// Where the game's socket is seen outside: the portal has the server knock on it.
-    Punch {
-        outside: String,
-    },
+impl LinkShared {
+    /// The server the game may join now.
+    pub(super) fn target(&self) -> Target {
+        self.target.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+}
+
+/// A running game's link, for the launcher to queue a switch on while the Play job holds the
+/// link itself.
+#[derive(Clone)]
+pub(crate) struct LinkControl {
+    shared: Arc<LinkShared>,
+}
+
+impl LinkControl {
+    /// Queues a switch to `to` (the game hears it on its next poll) and goes there from now on:
+    /// a `join` for the old server is refused. Its number.
+    pub(crate) fn queue_switch(&self, to: SwitchTo, way: Way) -> u64 {
+        if let Ok(mut target) = self.shared.target.lock() {
+            *target = to.target.clone();
+        }
+        let mut switching = self
+            .shared
+            .switching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        switching.queue(to, way)
+    }
+
+    /// The switch queued, and what the game said it can do (none from an older game).
+    pub(crate) fn switch_now(&self) -> (Option<Pending>, Option<GameSays>) {
+        let switching = self
+            .shared
+            .switching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        (switching.pending.clone(), switching.game.clone())
+    }
+
+    /// The switch is over (done, or given up for a restart).
+    pub(crate) fn end_switch(&self) {
+        let mut switching = self
+            .shared
+            .switching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        switching.pending = None;
+    }
 }
 
 impl GameLink {
@@ -591,25 +191,23 @@ impl GameLink {
         key: Option<&str>,
         punch: Option<Vec<String>>,
     ) -> Result<Self, String> {
-        let joiner: Joiner = match punch.clone() {
-            Some(stun) => Box::new(move |address, id, key, protocol| {
-                super::punch::join_punched(address, id, key, protocol, &stun)
-            }),
-            None => Box::new(join),
+        let joiner: Joiner = Box::new(|address, id, key, protocol, stun| match stun {
+            Some(stun) => super::punch::join_punched(address, id, key, protocol, stun),
+            None => join(address, id, key, protocol),
+        });
+        let target = Target {
+            server: server.to_owned(),
+            server_id: server_id.to_owned(),
+            key: key.map(str::to_owned),
+            punch,
         };
-        let link = Self::start_with(
-            server,
-            server_id,
-            key,
+        Self::start_with(
+            target,
             joiner,
             Box::new(super::account::telemetry_token),
             Box::new(gameplay_telemetry),
             Prompts::launchers(),
-        )?;
-        if let Some(stun) = punch {
-            let _ = link.shared.punch.set(stun);
-        }
-        Ok(link)
+        )
     }
 
     /// Opens the pipe for a single-player game (Developer mode's "Launch single-player"): the
@@ -618,10 +216,8 @@ impl GameLink {
     pub(crate) fn single_player() -> Result<Self, String> {
         const NONE: &str = "A single-player game joins no server.";
         Self::start_with(
-            "",
-            "",
-            None,
-            Box::new(|_, _, _, _| Err(NONE.into())),
+            Target::default(),
+            Box::new(|_, _, _, _, _| Err(NONE.into())),
             Box::new(|_| Err(super::account::TelemetryRefused::Disabled(NONE.into()))),
             Box::new(|| false),
             Prompts {
@@ -632,9 +228,7 @@ impl GameLink {
     }
 
     fn start_with(
-        server: &str,
-        server_id: &str,
-        key: Option<&str>,
+        target: Target,
         join: Joiner,
         telemetry: Teller,
         consent: Consent,
@@ -646,16 +240,14 @@ impl GameLink {
         let endpoint = listener.endpoint().to_owned();
         let shared = Arc::new(LinkShared {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret),
-            server: server.to_owned(),
-            server_id: server_id.to_owned(),
-            server_key: Mutex::new(key.map(str::to_owned)),
+            target: Mutex::new(target.clone()),
+            switching: Mutex::default(),
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
             leases: Mutex::default(),
             offline: Mutex::default(),
             join,
             telemetry,
-            punch: Default::default(),
             consent,
             prompts,
         });
@@ -683,7 +275,7 @@ impl GameLink {
         Ok(Self {
             endpoint,
             secret_hex: hex(&secret),
-            server: server.to_owned(),
+            server: target.server,
             shared,
             thread: Some(thread),
         })
@@ -720,6 +312,13 @@ impl GameLink {
     /// Why the game left the server, when it said so before closing (its last request).
     pub(crate) fn offline_reason(&self) -> Option<String> {
         self.shared.offline.lock().ok()?.clone()
+    }
+
+    /// The link's control, for queuing a switch while the game runs.
+    pub(crate) fn control(&self) -> LinkControl {
+        LinkControl {
+            shared: self.shared.clone(),
+        }
     }
 
     /// Whether any lease the game holds was lost (the server stopped answering or banned).
@@ -872,117 +471,11 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     Some(format!("RESPONSE {counter} {encoded} {proof}"))
 }
 
-/// A join the launcher could not make: the portal's reason carries a code, so the game stops
-/// trying again at once.
-fn refused(error: String) -> Refusal {
-    let down = super::preflight::is_portal_down(&error);
-    let code = down.then_some(super::preflight::PORTAL_DOWN_CODE);
-    Refusal { error, code }
-}
-
-fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
-    match request {
-        GameRequest::Join { address, protocol } => {
-            // The game joins only the server it was started for.
-            if !address.eq_ignore_ascii_case(&shared.server) {
-                return Err(msg_str!(
-                    "The game asked for another server than the one it was started for."
-                )
-                .into());
-            }
-            let pinned = shared.server_key.lock().map_err(|e| e.to_string())?.clone();
-            let (id, pinned, protocol) =
-                (&shared.server_id, pinned.as_deref(), protocol.as_deref());
-            let joined =
-                (shared.join)(resolve(&address)?, id, pinned, protocol).map_err(refused)?;
-            // A key the portal named for the next join (the game joins again after a server
-            // restart); a server on this PC is looked at with loopback trust each time.
-            if pinned.is_some() {
-                *shared.server_key.lock().map_err(|e| e.to_string())? =
-                    Some(joined.link.key().to_string());
-            }
-            let token = joined.lease.as_ref().map(|l| l.token.clone());
-            if let Some(lease) = joined.lease {
-                let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
-                leases.insert(lease.token.clone(), lease);
-            }
-            let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
-                "lease": token, "key": joined.link.key().to_string() });
-            Ok(super::punch::with_punch(
-                answer,
-                shared.punch.get().map(Vec::as_slice),
-            ))
-        }
-        GameRequest::Leave { lease } => {
-            if let Ok(mut leases) = shared.leases.lock() {
-                leases.remove(&lease);
-            }
-            Ok(Value::Null)
-        }
-        GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
-        GameRequest::VoiceSettings => voice_settings().map_err(Refusal::from),
-        GameRequest::Punch { outside } => {
-            if shared.punch.get().is_none() {
-                return Err(msg_str!("This server is joined without punching.").into());
-            }
-            let outside = outside
-                .parse()
-                .map_err(|_| msg_str!("Could not join the server."))?;
-            super::punch::punch(&shared.server_id, outside)?;
-            Ok(Value::Null)
-        }
-        GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
-        GameRequest::ProfileAnswer(answer) => {
-            (shared.prompts.answer)(&answer)?;
-            Ok(Value::Null)
-        }
-        GameRequest::Offline { reason } => {
-            // The game's own words for the player, kept short and on one line.
-            let reason: String = reason
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(OFFLINE_REASON_MAX_CHARS)
-                .collect();
-            if let Ok(mut offline) = shared.offline.lock() {
-                *offline = Some(reason.trim().to_owned());
-            }
-            Ok(Value::Null)
-        }
-        GameRequest::Telemetry => {
-            use super::account::TelemetryRefused;
-            // The player turned it off: no token, and the portal is not asked. The game stops
-            // for the session and drops what it holds, as when the portal says it is off.
-            if !(shared.consent)() {
-                return Err(Refusal {
-                    error: msg_str!("You turned gameplay telemetry off in the launcher.").into(),
-                    code: Some("telemetry_disabled"),
-                });
-            }
-            // Only the server the game was started for; the token names it.
-            if shared.server_id.is_empty() {
-                return Err(
-                    msg_str!("The launcher does not know this server's ROME VI id.").into(),
-                );
-            }
-            match (shared.telemetry)(&shared.server_id) {
-                Ok(value) => Ok(value),
-                Err(TelemetryRefused::Disabled(error)) => Err(Refusal {
-                    error,
-                    code: Some("telemetry_disabled"),
-                }),
-                Err(TelemetryRefused::SignedOut) => {
-                    Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
-                }
-                Err(TelemetryRefused::Failed(error)) => Err(error.into()),
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::quic::tests::{Answerer, Fake};
-    use super::super::sealed::{Len32, KEY_LEN};
+    use super::super::quic::{Key, Link, Trust};
+    use super::super::sealed::{Len32, Sealed, KEY_LEN};
     use super::*;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
     use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
@@ -1349,10 +842,8 @@ mod tests {
     #[test]
     fn a_join_the_portal_cannot_ticket_is_refused_with_its_code() {
         let link = GameLink::start_with(
-            "127.0.0.1:46060",
-            SERVER_ID,
-            None,
-            Box::new(|_, _, _, protocol| {
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new(|_, _, _, protocol, _| {
                 assert_eq!(protocol, Some("25"), "the game's protocol reaches the join");
                 Err(super::super::preflight::portal_down("connection refused"))
             }),
@@ -1494,6 +985,16 @@ mod tests {
         assert!(fake.tickets.lock().unwrap().is_empty());
     }
 
+    /// Where a test's link joins.
+    fn target(server: &str, server_id: &str, key: Option<&str>) -> Target {
+        Target {
+            server: server.into(),
+            server_id: server_id.into(),
+            key: key.map(str::to_owned),
+            punch: None,
+        }
+    }
+
     /// The game's side of the pipe, as romevi-client's launcher.rs speaks it.
     fn game_line(endpoint: &str, line: &str) -> String {
         let mut stream = crate::platform::LocalListener::connect(endpoint).unwrap();
@@ -1521,10 +1022,8 @@ mod tests {
             let (open, answers) = (open.clone(), answers.clone());
             let open_too = open.clone();
             GameLink::start_with(
-                "127.0.0.1:46060",
-                SERVER_ID,
-                None,
-                Box::new(|_, _, _, _| panic!("no join asked for")),
+                target("127.0.0.1:46060", SERVER_ID, None),
+                Box::new(|_, _, _, _, _| panic!("no join asked for")),
                 Box::new(|_| panic!("no token asked for")),
                 Box::new(|| true),
                 Prompts {
@@ -1571,10 +1070,8 @@ mod tests {
         // An answer the portal did not take is the game's to hear.
         drop(link);
         let link = GameLink::start_with(
-            "127.0.0.1:46060",
-            SERVER_ID,
-            None,
-            Box::new(|_, _, _, _| panic!("no join asked for")),
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
             Prompts {
@@ -1615,6 +1112,84 @@ mod tests {
             fields[3]
         ));
         serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_switch_is_heard_on_the_pipe_and_moves_the_link_to_the_new_server() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let link = GameLink::start_with(
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new({
+                let asked = asked.clone();
+                move |address, id, _, _, _| {
+                    asked
+                        .lock()
+                        .unwrap()
+                        .push((address.to_string(), id.to_owned()));
+                    Err("not joined in this test".into())
+                }
+            }),
+            Box::new(|_| panic!("no token asked for")),
+            Box::new(|| true),
+            no_prompts(),
+        )
+        .unwrap();
+        let poll = json!({ "op": "switch", "protocol": "25", "in_place": false,
+            "why": "streamed", "in_world": true });
+        let got = game_request(&link, 1, poll.clone());
+        assert_eq!(got, json!({ "ok": true, "value": { "switch": null } }));
+        let control = link.control();
+        let (pending, says) = control.switch_now();
+        assert!(pending.is_none());
+        let says = says.unwrap();
+        assert!(says.in_world && !says.in_place);
+        assert_eq!(says.why.as_deref(), Some("streamed"));
+        let to = SwitchTo {
+            target: target(
+                "127.0.0.1:46061",
+                "0193b3f2-7c1a-7d2e-9f00-0000000000bb",
+                None,
+            ),
+            world: "cd".repeat(16),
+            name: "B".into(),
+        };
+        let id = control.queue_switch(to, Way::Restart);
+        let got = game_request(&link, 2, poll);
+        assert_eq!(got["value"]["switch"]["id"], id);
+        assert_eq!(got["value"]["switch"]["address"], "127.0.0.1:46061");
+        assert_eq!(got["value"]["switch"]["way"], "restart");
+        let state = json!({ "op": "switch-state", "id": id, "stage": "covered", "reason": null });
+        assert_eq!(
+            game_request(&link, 3, state),
+            json!({ "ok": true, "value": {} })
+        );
+        let (pending, _) = control.switch_now();
+        assert_eq!(
+            pending.unwrap().stage,
+            Some(super::super::switch::Stage::Covered)
+        );
+        // A late join for the old server is refused; the new one is joined (its portal id).
+        let old = game_request(
+            &link,
+            4,
+            json!({ "op": "join", "address": "127.0.0.1:46060" }),
+        );
+        assert_eq!(old["ok"], false, "{old}");
+        let new = game_request(
+            &link,
+            5,
+            json!({ "op": "join", "address": "127.0.0.1:46061" }),
+        );
+        assert_eq!(new["error"], "not joined in this test", "{new}");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [(
+                "127.0.0.1:46061".to_owned(),
+                "0193b3f2-7c1a-7d2e-9f00-0000000000bb".to_owned()
+            )]
+        );
+        control.end_switch();
+        assert!(control.switch_now().0.is_none());
     }
 
     #[test]
@@ -1664,10 +1239,8 @@ mod tests {
         let link = {
             let (asked, answers) = (asked.clone(), answers.clone());
             GameLink::start_with(
-                "127.0.0.1:46060",
-                SERVER_ID,
-                None,
-                Box::new(|_, _, _, _| panic!("no join asked for")),
+                target("127.0.0.1:46060", SERVER_ID, None),
+                Box::new(|_, _, _, _, _| panic!("no join asked for")),
                 Box::new(move |server| {
                     asked.lock().unwrap().push(server.to_owned());
                     answers.lock().unwrap().remove(0)
@@ -1708,10 +1281,8 @@ mod tests {
 
         // A game started without the server's id gets no token, and the portal is not asked.
         let link = GameLink::start_with(
-            "127.0.0.1:46060",
-            "",
-            None,
-            Box::new(|_, _, _, _| panic!("no join asked for")),
+            target("127.0.0.1:46060", "", None),
+            Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("the portal must not be asked")),
             Box::new(|| true),
             no_prompts(),
@@ -1725,10 +1296,8 @@ mod tests {
     #[test]
     fn the_game_says_why_it_left_the_server() {
         let link = GameLink::start_with(
-            "127.0.0.1:46060",
-            SERVER_ID,
-            None,
-            Box::new(|_, _, _, _| panic!("no join asked for")),
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
             no_prompts(),
@@ -1756,10 +1325,8 @@ mod tests {
         let link = {
             let (allowed, asked) = (allowed.clone(), asked.clone());
             GameLink::start_with(
-                "127.0.0.1:46060",
-                SERVER_ID,
-                None,
-                Box::new(|_, _, _, _| panic!("no join asked for")),
+                target("127.0.0.1:46060", SERVER_ID, None),
+                Box::new(|_, _, _, _, _| panic!("no join asked for")),
                 Box::new(move |_| {
                     asked.fetch_add(1, Ordering::AcqRel);
                     Ok(json!({ "token": "tt.1", "expires_in": 3600,
@@ -1835,12 +1402,10 @@ mod tests {
         let server_key = server.key();
         let pinned = Arc::new(Mutex::new(Vec::new()));
         let link = GameLink::start_with(
-            &address,
-            SERVER_ID,
-            Some(&server_key),
+            target(&address, SERVER_ID, Some(&server_key)),
             Box::new({
                 let (server_key, pinned) = (server_key.clone(), pinned.clone());
-                move |addr, server_id, key, protocol| {
+                move |addr, server_id, key, protocol, _| {
                     assert_eq!(server_id, SERVER_ID, "the portal hears which listed server");
                     pinned.lock().unwrap().push(key.map(str::to_owned));
                     // The real join with a fake portal; the shared Discord state stays out of

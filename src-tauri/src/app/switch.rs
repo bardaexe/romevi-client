@@ -1,0 +1,336 @@
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Switching servers while the game plays online: the Play job's side.
+//!
+//! The launcher checks the new server first, as before any start ([`preflight`]: the portal's
+//! ticket, the protocol, the server's answer, its streamed assets); a refusal leaves the game
+//! where it is and says why. Then the game is told ([`crate::online::switch`]) and the switch
+//! goes one of two ways:
+//!
+//! - **in place**, when the developer setting "Switch servers in place" is on and the game says
+//!   it can: the game leaves, cleans up and joins the new server itself, and the job's stage
+//!   follows what it tells. On `done` the job plays on the new server; on `failed`, or with no
+//!   `done` within [`SWITCH_LIMIT`], the switch goes on by restart;
+//! - **by restart**, otherwise: the game covers the screen, the launcher closes it the way Stop
+//!   does, and once the Play has ended starts it into the new server
+//!   ([`crate::play::PlaySession::join_after_exit`], taken by the launcher's next look).
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::app::job::Job;
+use crate::app::run::stage;
+use crate::core::notify::Ctx;
+use crate::online::preflight::{self, Assets};
+use crate::online::switch::{GameSays, Stage, SwitchTo, Target, Way};
+use crate::play::OnlineServer;
+
+/// The longest a switch in place may take from the game's word to its `done`; then it goes on
+/// by restart.
+pub(crate) const SWITCH_LIMIT: Duration = Duration::from_secs(120);
+
+/// The longest the launcher waits for the game to cover the screen before it closes it for a
+/// switch by restart (the game asks about once a second).
+const COVER_WAIT: Duration = Duration::from_secs(5);
+
+/// How often a switch's progress is looked at.
+const FOLLOW_TICK: Duration = Duration::from_millis(250);
+
+/// What a switch needs of the build that plays: its package (protocol and home) and what the
+/// player allows of streamed assets, and whether it may switch in place.
+pub(crate) struct Plan {
+    pub(crate) package: PathBuf,
+    pub(crate) assets: Assets,
+    pub(crate) in_place: bool,
+}
+
+/// Starts a switch of the playing game to `to`: the job reads "Switching to …" at once, and the
+/// rest happens on a thread of its own.
+pub(crate) fn begin(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: OnlineServer, plan: Plan) {
+    if let Some(online) = job.lock().unwrap().play.online.as_mut() {
+        online.switching_to = Some(to.clone());
+    }
+    stage(job, ctx, &msg!("Switching to {name}", name = to.name));
+    let (job, ctx) = (job.clone(), ctx.clone());
+    let spawned = std::thread::Builder::new()
+        .name("romevi-switch".into())
+        .spawn({
+            let (job, ctx, to) = (job.clone(), ctx.clone(), to.clone());
+            move || run(&job, &ctx, &to, &plan)
+        });
+    if spawned.is_err() {
+        refused(
+            &job,
+            &ctx,
+            &to,
+            msg_str!("Could not switch servers.").into(),
+        );
+    }
+}
+
+fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
+    if let Err(error) = check(job, ctx, to, plan) {
+        return refused(job, ctx, to, error);
+    }
+    let Some(control) = job
+        .lock()
+        .unwrap()
+        .play
+        .online
+        .as_ref()
+        .map(|online| online.control.clone())
+    else {
+        // The game closed meanwhile.
+        return;
+    };
+    let (_, game) = control.switch_now();
+    let (way, why) = way_of(plan.in_place, game.as_ref());
+    job.lock().unwrap().state.log.push(match (way, why) {
+        (Way::InPlace, _) => format!("Switching to {} in place.", to.name),
+        (Way::Restart, why) => format!("Switching to {} by restarting the game ({why}).", to.name),
+    });
+    let target = SwitchTo {
+        target: target_of(to),
+        world: to.world.clone(),
+        name: to.name.clone(),
+    };
+    let id = control.queue_switch(target, way);
+    match way {
+        Way::InPlace => follow(job, ctx, to, id),
+        Way::Restart => restart(job, ctx, to),
+    }
+}
+
+/// The new server checked as before a start, its streamed assets downloaded.
+fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Result<(), String> {
+    use crate::job::progress::Phase;
+    let protocol = crate::online::build_protocol::of_package(&plan.package);
+    let target = preflight::Target {
+        address: &to.address,
+        server_id: to.portal_id(),
+        key: to.key.as_deref(),
+        punch: to.punch.as_deref(),
+        protocol: protocol.as_deref(),
+    };
+    let home = crate::play::channel::package_home(&plan.package);
+    let mut progress = |done: u64, total: u64| {
+        let counted = job
+            .lock()
+            .unwrap()
+            .state
+            .progress
+            .count(Phase::Receiving, done, total);
+        if counted {
+            ctx.request_repaint();
+        }
+    };
+    let prepared = preflight::before_switch(&target, &home, plan.assets, &mut progress)?;
+    job.lock().unwrap().state.log.extend(prepared.log);
+    Ok(())
+}
+
+/// The switch was refused before the game heard of it: the game stays where it is.
+fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
+    {
+        let mut locked = job.lock().unwrap();
+        let line = format!("Could not switch to {}: {error}", to.name);
+        locked.state.log.push(line);
+        match locked.play.online.as_mut() {
+            Some(online) => online.refused(error),
+            None => return,
+        }
+    }
+    stage(job, ctx, msg_str!("Playing"));
+}
+
+/// How the switch goes, and why not in place: in place only with the developer setting on and
+/// the game's word that it can now.
+pub(crate) fn way_of(in_place: bool, game: Option<&GameSays>) -> (Way, String) {
+    match game {
+        _ if !in_place => (Way::Restart, "switching in place is off".into()),
+        None => (
+            Way::Restart,
+            "this game client does not switch in place".into(),
+        ),
+        Some(says) if says.in_place => (Way::InPlace, String::new()),
+        Some(says) => (
+            Way::Restart,
+            says.why
+                .clone()
+                .unwrap_or_else(|| "the game cannot now".into()),
+        ),
+    }
+}
+
+/// Where the game's link joins for `server`.
+fn target_of(server: &OnlineServer) -> Target {
+    Target {
+        server: server.address.clone(),
+        server_id: server.portal_id().to_owned(),
+        key: server.key.clone(),
+        punch: server.punch.clone(),
+    }
+}
+
+/// The job's stage for how far a switch in place got.
+pub(crate) fn stage_of(stage: Option<Stage>, from: &str, to: &str) -> String {
+    match stage {
+        None => msg!("Switching to {to}"),
+        Some(Stage::Covered) => msg!("Leaving {from}"),
+        Some(Stage::Left) => msg_str!("Cleaning up").into(),
+        Some(Stage::Cleared | Stage::Joining | Stage::Done | Stage::Failed) => {
+            msg!("Joining {to}")
+        }
+    }
+}
+
+/// Follows a switch in place until the game says it is done; a failure, or no `done` in
+/// [`SWITCH_LIMIT`], goes on by restart.
+fn follow(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, id: u64) {
+    let began = Instant::now();
+    let Some((from, control)) = job.lock().unwrap().play.online.as_ref().map(|online| {
+        let from = online.server.name.clone();
+        (from, online.control.clone())
+    }) else {
+        return;
+    };
+    let mut shown = String::new();
+    loop {
+        std::thread::sleep(FOLLOW_TICK);
+        if job.lock().unwrap().play.online.is_none() {
+            // The game closed meanwhile; the Play ended with it.
+            return;
+        }
+        let (pending, _) = control.switch_now();
+        let Some(pending) = pending.filter(|pending| pending.id == id) else {
+            return;
+        };
+        match pending.stage {
+            Some(Stage::Done) => return switched(job, ctx, to),
+            Some(Stage::Failed) => {
+                let reason = pending.reason.unwrap_or_default();
+                let line = format!("The switch in place failed ({reason}); restarting the game.");
+                job.lock().unwrap().state.log.push(line);
+                return restart(job, ctx, to);
+            }
+            _ if began.elapsed() > SWITCH_LIMIT => {
+                let line = "The switch in place did not finish in time; restarting the game.";
+                job.lock().unwrap().state.log.push(line.into());
+                return restart(job, ctx, to);
+            }
+            stage_now => {
+                let text = stage_of(stage_now, &from, &to.name);
+                if text != shown {
+                    stage(job, ctx, &text);
+                    shown = text;
+                }
+            }
+        }
+    }
+}
+
+/// The game is on the new server: the job plays there, and Discord shows it.
+fn switched(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
+    {
+        let mut locked = job.lock().unwrap();
+        let Some(online) = locked.play.online.as_mut() else {
+            return;
+        };
+        online.server = to.clone();
+        online.switching_to = None;
+        online.control.end_switch();
+        let line = format!("Switched to {} ({}).", to.name, to.address);
+        locked.state.log.push(line);
+    }
+    stage(job, ctx, msg_str!("Playing"));
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since_epoch| since_epoch.as_secs());
+    crate::integrations::discord::on_server(
+        to.portal_id(),
+        &to.name,
+        to.players,
+        to.max_players,
+        since,
+    );
+}
+
+/// A switch by restart: the game covers the screen (when it asks the launcher at all), then the
+/// launcher closes it, and the Play that follows joins `to`.
+fn restart(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
+    let control = job
+        .lock()
+        .unwrap()
+        .play
+        .online
+        .as_ref()
+        .map(|online| online.control.clone());
+    if let Some(control) = control {
+        let began = Instant::now();
+        while began.elapsed() < COVER_WAIT {
+            let (pending, game) = control.switch_now();
+            let covered = pending.is_some_and(|pending| pending.stage.is_some());
+            if game.is_none() || covered {
+                break;
+            }
+            std::thread::sleep(FOLLOW_TICK);
+        }
+    }
+    let pid = {
+        let mut locked = job.lock().unwrap();
+        locked.play.join_after_exit = Some(to.clone());
+        locked.process.ended_by_launcher = true;
+        locked.process.pid
+    };
+    stage(job, ctx, &msg!("Switching to {name}", name = to.name));
+    if let Some(pid) = pid {
+        crate::platform::stop_program(pid);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn says(in_place: bool, why: Option<&str>) -> GameSays {
+        GameSays {
+            protocol: Some("25".into()),
+            in_place,
+            why: why.map(str::to_owned),
+            in_world: true,
+        }
+    }
+
+    #[test]
+    fn a_switch_goes_in_place_only_when_both_the_setting_and_the_game_allow_it() {
+        let can = says(true, None);
+        assert_eq!(way_of(true, Some(&can)).0, Way::InPlace);
+        assert_eq!(
+            way_of(false, Some(&can)).0,
+            Way::Restart,
+            "the setting is off"
+        );
+        assert_eq!(
+            way_of(true, None).0,
+            Way::Restart,
+            "an older game never asks"
+        );
+        let streamed = says(false, Some("streamed"));
+        assert_eq!(
+            way_of(true, Some(&streamed)),
+            (Way::Restart, "streamed".into())
+        );
+    }
+
+    #[test]
+    fn the_stage_follows_what_the_game_tells() {
+        let shown = |stage| stage_of(stage, "A", "B");
+        assert_eq!(shown(None), "Switching to B");
+        assert_eq!(shown(Some(Stage::Covered)), "Leaving A");
+        assert_eq!(shown(Some(Stage::Left)), "Cleaning up");
+        assert_eq!(shown(Some(Stage::Cleared)), "Joining B");
+        assert_eq!(shown(Some(Stage::Joining)), "Joining B");
+    }
+}

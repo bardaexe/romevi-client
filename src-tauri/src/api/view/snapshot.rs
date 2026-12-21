@@ -7,6 +7,7 @@ use crate::api::view::tools_view;
 use crate::api::view::BulkView;
 use crate::api::view::FilesView;
 use crate::api::view::JobView;
+use crate::api::view::PlayView;
 use crate::api::view::ProjectView;
 use crate::api::view::SettingsView;
 use crate::api::view::ToolsView;
@@ -40,6 +41,8 @@ pub(crate) struct Snapshot {
     offline: Vec<OfflineFolder>,
     tools: Option<ToolsView>,
     job: JobView,
+    /// The game playing on a server, while one does: Join of another server switches there.
+    play: Option<PlayView>,
     active_builds: usize,
     bulk: Option<BulkView>,
     updater: UpdaterView,
@@ -100,6 +103,7 @@ impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
+        self.join_after_switch();
         let projects = self.library.projects.lock().unwrap().clone();
         if let Some(Ok(list)) = &projects {
             if !self.library.kept_synced {
@@ -130,7 +134,10 @@ impl App {
             .iter()
             .map(|p| self.project_view(p))
             .collect();
-        let job = JobView::from(&*self.jobs.job.lock().unwrap());
+        let (job, play) = {
+            let job = self.jobs.job.lock().unwrap();
+            (JobView::from(&*job), PlayView::of(&job))
+        };
         if self.jobs.autoplay == crate::app::autoplay::Autoplay::Armed && status != "loading" {
             self.settle_autoplay(&custom, &items, self.job_running().0);
         }
@@ -153,6 +160,7 @@ impl App {
             files: self.files_view(),
             tools: tools_view(),
             job,
+            play,
             active_builds: self.jobs.builds.running(),
             bulk: self.jobs.bulk.as_ref().map(BulkView::from),
             updater: self.updater_view(),

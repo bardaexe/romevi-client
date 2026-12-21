@@ -1,8 +1,9 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! Before the game starts into a server: the launcher joins it itself first, so a join that
-//! cannot work is told at once, before a game process exists.
+//! Before the game starts into a server, or switches to one: the launcher joins it itself
+//! first, so a join that cannot work is told at once, before a game process exists (or while
+//! the game stays where it is).
 //!
 //! The steps are the join's own ([`super::join`]): connect with the server's key pinned,
 //! `PUBLIC 1` and the protocol check against the game client build's mark
@@ -74,6 +75,17 @@ pub(crate) fn before_start<T>(
 ) -> Result<T, String> {
     let prepared = check(target, &launchers_join(target), home, assets, progress)?;
     start(prepared)
+}
+
+/// The preflight of a switch while the game plays elsewhere ([`super::switch`]): the same
+/// checks, the game told nothing until they passed.
+pub(crate) fn before_switch(
+    target: &Target,
+    home: &Path,
+    assets: Assets,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<Prepared, String> {
+    check(target, &launchers_join(target), home, assets, progress)
 }
 
 /// The join made and given back, the assets downloaded on its connection: what the game
@@ -160,10 +172,7 @@ mod tests {
             assets(),
             &mut |_, _| {},
         )
-        .and_then(|prepared| {
-            started.set(started.get() + 1);
-            Ok(prepared)
-        });
+        .inspect(|_| started.set(started.get() + 1));
         let error = result.err().unwrap();
         assert!(error.starts_with(PORTAL_DOWN_START), "{error}");
         assert!(is_portal_down(&error));

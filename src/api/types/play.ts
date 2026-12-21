@@ -33,7 +33,7 @@ export interface PlayChoice {
   recommended: number | null
 }
 
-export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "vicemods_signin" }
+export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "switching" } | { next: "vicemods_signin" }
 
 /** What the window can ask the launcher to do about starting a build and joining a server (the `act` command). */
 export type PlayAction =

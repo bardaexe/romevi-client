@@ -220,6 +220,7 @@
   "keep_log_history": true,
   "verbose_builds": true,
   "diagnostics_builds": true,
+  "switch_in_place": true,
   "agent_runner_on": true,
   "agent_runner_agent": "claude",
   "agent_runner_auto_approve": true,

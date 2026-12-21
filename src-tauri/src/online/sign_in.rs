@@ -1,0 +1,410 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+//! Joining a ROME VI server: what the launcher does before the game (or the launcher's own
+//! preflight, [`super::preflight`]) may play there ([`join`]):
+//!
+//! 1. connects to the server over QUIC ([`super::quic`]) with the server's key pinned: the key
+//!    the portal lists for it (its page, read when Join was pressed). A server on this PC is
+//!    looked at with loopback trust instead, and the key it shows is recorded. If the key does
+//!    not match, the portal's page is read once more (the server may have been reinstalled a
+//!    moment ago) and the connection tried once again with that key;
+//! 2. reads the server's public facts and sign-in key (`PUBLIC 1`);
+//! 3. asks the portal for a join ticket naming that key ([`super::account::join_ticket`]), and
+//!    the server's portal id when it is a listed one (where the player plays, for profile
+//!    sharing). The answer names the key the portal vouches for now; another key than the
+//!    connection's means starting again from 1 with it, once. For a server elsewhere, no key
+//!    means it cannot be joined (not running, or too old to speak QUIC);
+//! 4. signs in (`AUTH`): the ticket goes encrypted to the server's key, and a ticket of the
+//!    server's own comes back, which the game shows when it joins;
+//! 5. opens the server's launcher lease (`LAUNCHER`) and keeps it alive while the game plays.
+//!    Opening it, the launcher says it shows profile prompts (`"features": ["profile-ask"]`); the
+//!    server then names the requests its player is asked about in its answers
+//!    (`profile_asks`, [`super::profiles`]).
+//!
+//! Steps 2, 4 and 5 are streams on the one connection, and the lease's stream stays open with
+//! it. The game hears the key with its join answer and connects with it pinned.
+//!
+//! Both server requests use a fresh X25519 key per sign-in or lease: X25519 with the server's
+//! key through HKDF-SHA256 (salt: our public key, then the server's; info `romevi-auth-1` or
+//! `romevi-launcher-presence-1`) gives one ChaCha20-Poly1305 key for both directions. This is
+//! the server's own construction (`romevi-server` `auth.rs` and `launcher.rs`).
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
+use super::sealed::Sealed;
+use super::server_info::server_info;
+
+/// How long each answer may take.
+pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a server elsewhere may take to answer the connection (its idle limit too).
+pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const AUTH_INFO: &[u8] = b"romevi-auth-1";
+pub(super) const LEASE_INFO: &[u8] = b"romevi-launcher-presence-1";
+/// How often a lease is renewed; the server lets one lapse after 8 seconds.
+pub(super) const LEASE_PING: Duration = Duration::from_secs(2);
+/// Hex digits per byte.
+pub(super) const HEX_DIGITS_PER_BYTE: usize = 2;
+/// How often the lease thread wakes to look for a stop.
+pub(super) const LEASE_TICK: Duration = Duration::from_millis(100);
+
+pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; N];
+    ring::rand::SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| msg_str!("Could not join the server.").to_string())?;
+    Ok(bytes)
+}
+
+pub(super) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % HEX_DIGITS_PER_BYTE != 0 || text.len() > HEX_DIGITS_PER_BYTE * FRAME_LIMIT {
+        return None;
+    }
+    (0..text.len())
+        .step_by(HEX_DIGITS_PER_BYTE)
+        .map(|i| u8::from_str_radix(text.get(i..i + HEX_DIGITS_PER_BYTE)?, 16).ok())
+        .collect()
+}
+
+/// A sign-in at one server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SignedIn {
+    /// The server's own ticket, which the game shows when it joins.
+    pub ticket: String,
+    /// The player's name on that server.
+    pub name: String,
+}
+
+/// The sentence for a server's `ERROR` word.
+fn refusal(word: &str) -> String {
+    match word {
+        "banned" => msg_str!("You are banned from this server.").into(),
+        "expired" => msg_str!("The sign-in took too long. Try again.").into(),
+        "replayed" => msg_str!("That sign-in was already used. Try again.").into(),
+        "audience" | "issuer" | "signature" | "portal-key" => {
+            msg_str!("This server could not check your ROME VI sign-in. Try again later.").into()
+        }
+        "accounts-off" => msg_str!("This server does not take ROME VI accounts.").into(),
+        "busy" | "server" => msg_str!("The server is busy. Try again in a moment.").into(),
+        other => msg!("The server refused the sign-in ({other})."),
+    }
+}
+
+/// Signs in at the server with a portal join ticket (`AUTH`, a stream of `link`).
+pub(crate) fn sign_in(
+    link: &Link,
+    server_key: &str,
+    join_ticket: &str,
+) -> Result<SignedIn, String> {
+    let sealed = Sealed::new(server_key, AUTH_INFO)?;
+    let (nonce, body) = sealed.seal(join_ticket.as_bytes())?;
+    let frame = format!("AUTH 1 {} {nonce} {body}", hex(&sealed.ours));
+    let answer = link.open(TIMEOUT)?.exchange(&frame)?;
+    if let Some(word) = answer.strip_prefix("ERROR ") {
+        return Err(refusal(word.trim()));
+    }
+    let mut fields = answer.split(' ');
+    let (Some("TICKET"), Some(nonce), Some(body), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(msg_str!("The server did not answer.").into());
+    };
+    let clear = sealed
+        .open(nonce, body)
+        .and_then(|c| String::from_utf8(c).ok())
+        .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
+    // Servers before ROME VI's free-roam-only release add a third field (a Story character);
+    // it means nothing now and is ignored.
+    let mut parts = clear.split('\t');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(ticket), Some(name), _, None) if !ticket.is_empty() => Ok(SignedIn {
+            ticket: ticket.into(),
+            name: name.into(),
+        }),
+        _ => Err(msg_str!("The server did not answer.").into()),
+    }
+}
+
+/// Who hears a lease's answers (romevi-server sends `players`, `capacity` and the server's own
+/// Discord `presence` in them); none when the lease ended.
+pub(super) type Heard = Box<dyn Fn(Option<&Value>) + Send>;
+
+/// The server's launcher lease, kept alive on its own thread until dropped (then closed, and the
+/// connection with it).
+pub(crate) struct Lease {
+    pub token: String,
+    stop: Arc<AtomicBool>,
+    lost: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// Who hears a lease's answers in the launcher: the player count and the server's own presence
+/// go to Discord (discord.rs), and the profile requests they name to the prompts (profiles.rs).
+pub(super) fn lease_heard() -> Heard {
+    Box::new(|reply| {
+        crate::integrations::discord::server_said(reply);
+        super::profiles::lease_said(reply);
+    })
+}
+
+impl Lease {
+    /// Opens the lease on a stream of `link`, signed in with the server's `ticket`; `heard` is
+    /// told each answer, and none when the lease ends.
+    pub(crate) fn open(
+        link: &Link,
+        server_key: &str,
+        ticket: &str,
+        heard: Heard,
+    ) -> Result<Self, String> {
+        let sealed = Sealed::new(server_key, LEASE_INFO)?;
+        let mut stream = link.open(TIMEOUT)?;
+        let link = link.clone();
+        // Every player is a `guest`: servers before the free-roam-only release still read
+        // the role. Servers before profile sharing ignore `features`.
+        let reply = lease_call(
+            &sealed,
+            &mut stream,
+            &json!({ "op": "open", "role": "guest", "ticket": ticket,
+                "features": [super::profiles::FEATURE] }),
+        )?;
+        let token = reply["lease"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| msg_str!("The server did not answer.").to_string())?
+            .to_owned();
+        heard(Some(&reply));
+        let stop = Arc::new(AtomicBool::new(false));
+        let lost = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (stop, lost) = (stop.clone(), lost.clone());
+            std::thread::Builder::new()
+                .name("romevi-lease".into())
+                .spawn(move || {
+                    let mut sequence = 0u64;
+                    let mut waited = Duration::ZERO;
+                    while !stop.load(Ordering::Acquire) {
+                        std::thread::sleep(LEASE_TICK);
+                        waited += LEASE_TICK;
+                        if waited < LEASE_PING {
+                            continue;
+                        }
+                        waited = Duration::ZERO;
+                        sequence += 1;
+                        let ping = json!({ "op": "ping", "sequence": sequence });
+                        match lease_call(&sealed, &mut stream, &ping) {
+                            Ok(reply) => heard(Some(&reply)),
+                            Err(_) => {
+                                lost.store(true, Ordering::Release);
+                                heard(None);
+                                return;
+                            }
+                        }
+                    }
+                    heard(None);
+                    let _ = lease_call(&sealed, &mut stream, &json!({ "op": "close" }));
+                    drop(stream);
+                    link.close();
+                })
+                .map_err(|e| e.to_string())?
+        };
+        Ok(Self {
+            token,
+            stop,
+            lost,
+            thread: Some(thread),
+        })
+    }
+
+    /// Whether the server stopped answering (or banned the account).
+    pub(crate) fn lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Value, String> {
+    let (nonce, body) = sealed.seal(request.to_string().as_bytes())?;
+    let answer = stream.exchange(&format!("LAUNCHER 1 {} {nonce} {body}", hex(&sealed.ours)))?;
+    let mut fields = answer.split(' ');
+    let (Some("LEASE"), Some(nonce), Some(body), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(msg_str!("The server refused the launcher.").into());
+    };
+    let reply: Value = sealed
+        .open(nonce, body)
+        .and_then(|c| serde_json::from_slice(&c).ok())
+        .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
+    if let Some(word) = reply["error"].as_str() {
+        return Err(refusal(word));
+    }
+    Ok(reply)
+}
+
+/// A server joined: the sign-in, the lease when it wants one (holding the connection), and the
+/// connection, whose server key the game pins and which the launcher's other streams use.
+pub(crate) struct Joined {
+    pub signed: SignedIn,
+    /// The session protocol the server said it speaks (`PUBLIC 1`).
+    pub protocol: String,
+    pub lease: Option<Lease>,
+    pub link: Link,
+}
+
+/// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`.
+pub(crate) type AskTicket =
+    Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
+/// Asks the portal for the key it lists for the server with this portal id now.
+pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+/// Connects to the server: straight, or punching through its router ([`super::punch`]).
+pub(crate) type Connect = Box<dyn Fn(SocketAddr, Trust) -> Result<Link, Failure> + Send + Sync>;
+
+/// What [`join`] asks the portal; tests replace it.
+pub(crate) struct Portal {
+    /// A join ticket for the server with sign-in key `audience` and portal id `server`
+    /// ([`super::account::join_ticket`]).
+    pub ticket: AskTicket,
+    /// The key the portal lists for the server with this portal id now (its page), if any.
+    pub key: AskKey,
+    pub connect: Connect,
+}
+
+impl Portal {
+    pub(super) fn launchers() -> Self {
+        Self {
+            ticket: Box::new(super::account::join_ticket),
+            key: Box::new(|id| super::servers::by_id(id).ok().and_then(|page| page.key)),
+            connect: Box::new(|address, trust| Link::connect(address, trust, CONNECT_TIMEOUT)),
+        }
+    }
+}
+
+/// A server elsewhere that the portal names no key for: it speaks only TCP (an older ROME VI
+/// server), and this launcher speaks only QUIC.
+fn no_key() -> String {
+    msg_str!("This server runs an older ROME VI server program that this launcher cannot join. Its owner needs to update it.").to_owned()
+}
+
+/// The portal's join answer names no key for a server elsewhere: it stopped a moment ago, or it
+/// is too old to speak QUIC.
+fn no_key_now() -> String {
+    msg_str!("The ROME VI portal cannot vouch for this server right now: it may have just stopped, or it runs an older ROME VI server program. Try again in a minute.").to_owned()
+}
+
+/// Everything step by step (the module's notes): sign in at `address` with the player's ROME VI
+/// account and open its lease when it wants one. `server_id` is its portal id, empty for a server
+/// on this PC that names none; `pinned` the key the portal lists for it (none for one on this
+/// PC); `protocol` the game client's, when known: another one than the server's is refused
+/// before the portal is asked ([`super::build_protocol::check`]). Blocks on the network.
+pub(crate) fn join(
+    address: SocketAddr,
+    server_id: &str,
+    pinned: Option<&str>,
+    protocol: Option<&str>,
+) -> Result<Joined, String> {
+    let portal = Portal::launchers();
+    join_with(address, server_id, pinned, protocol, &portal, lease_heard())
+}
+
+pub(super) fn join_with(
+    address: SocketAddr,
+    server_id: &str,
+    pinned: Option<&str>,
+    protocol: Option<&str>,
+    portal: &Portal,
+    heard: Heard,
+) -> Result<Joined, String> {
+    let listed = super::servers::server_id(server_id).is_some();
+    let mut pin = match pinned {
+        Some(text) => Some(Key::parse(text).ok_or_else(identity_mismatch)?),
+        None => None,
+    };
+    let mut heard = Some(heard);
+    // Each at most once: the portal's page read again after a key mismatch, and a fresh start
+    // with the key the portal's join answer names.
+    let (mut refetched, mut restarted) = (false, false);
+    loop {
+        let trust = match pin {
+            Some(key) => Trust::Key(key),
+            None if address.ip().is_loopback() => Trust::Loopback,
+            None => return Err(no_key()),
+        };
+        let link = match (portal.connect)(address, trust) {
+            Ok(link) => link,
+            Err(Failure::Identity) if listed && !refetched && pin.is_some() => {
+                refetched = true;
+                // The server may have been reinstalled a moment ago: the portal's key now.
+                match (portal.key)(server_id).as_deref().and_then(Key::parse) {
+                    Some(key) if Some(key) != pin => {
+                        pin = Some(key);
+                        continue;
+                    }
+                    _ => return Err(identity_mismatch()),
+                }
+            }
+            Err(failure) => return Err(failure.message(address)),
+        };
+        let info = server_info(&link)?;
+        super::build_protocol::check(protocol, &info.protocol)?;
+        if !info.sign_in {
+            return Err(msg_str!("This server does not take ROME VI accounts.").into());
+        }
+        let public_key = info
+            .public_key
+            .as_deref()
+            .ok_or_else(|| msg_str!("This server does not take ROME VI accounts.").to_string())?;
+        let ticket = (portal.ticket)(public_key, server_id)?;
+        match ticket.key.as_deref().map(Key::parse) {
+            Some(Some(key)) if key == link.key() => {}
+            Some(Some(key)) => {
+                link.close();
+                if restarted {
+                    return Err(identity_mismatch());
+                }
+                restarted = true;
+                pin = Some(key);
+                continue;
+            }
+            Some(None) => return Err(identity_mismatch()),
+            // Only a server on this PC, or one on this network (virtual ones too) at the key
+            // it announced there ([`super::lan`]), goes without the portal's word.
+            None if !(address.ip().is_loopback()
+                || (pinned.is_some() && super::lan::on_network(address.ip()))) =>
+            {
+                return Err(no_key_now())
+            }
+            None => {}
+        }
+        let signed = sign_in(&link, public_key, &ticket.ticket)?;
+        let lease = match (info.launcher, heard.take()) {
+            (true, Some(heard)) => Some(Lease::open(&link, public_key, &signed.ticket, heard)?),
+            _ => None,
+        };
+        return Ok(Joined {
+            signed,
+            protocol: info.protocol,
+            lease,
+            link,
+        });
+    }
+}

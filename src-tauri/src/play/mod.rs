@@ -16,6 +16,7 @@
 //! - [`vicemods`]: Play through Vice Mods VI.
 //! - [`own`]: a project's own launcher.
 //! - [`server`]: the server a channel build starts into.
+//! - [`online_play`]: the server a running game plays on, and its switch.
 //! - [`session`]: what a Play keeps with the job while the game runs.
 //! - [`presets`]: the launch presets of a project.
 //! - [`linux_runner`]: a Windows build on Linux through Proton or Wine.
@@ -42,6 +43,7 @@ pub(crate) mod follow;
 pub(crate) mod fullscreen;
 pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;
+pub(crate) mod online_play;
 pub(crate) mod options;
 pub(crate) mod own;
 pub(crate) mod own_launcher;

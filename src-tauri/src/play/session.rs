@@ -18,6 +18,10 @@ pub(crate) struct PlaySession {
     pub(crate) launch_args: Vec<String>,
     /// A build started through its own `play`: the F1 menu's file when the game closed.
     pub(crate) native_menu: Option<String>,
+    /// The server the game plays on, while it runs online ([`crate::play::online_play`]).
+    pub(crate) online: Option<crate::play::online_play::OnlinePlaying>,
+    /// A switch by restart: the server the next Play joins once this game has closed.
+    pub(crate) join_after_exit: Option<crate::play::OnlineServer>,
 }
 
 impl PlaySession {
