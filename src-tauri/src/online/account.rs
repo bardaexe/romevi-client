@@ -545,7 +545,7 @@ pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, St
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
         }
         Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
-        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
+        Err(error) => Err(super::preflight::portal_down(error)),
     }
 }
 

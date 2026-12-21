@@ -175,7 +175,7 @@
     "file: mods/vicemods_bridge.rs": 934,
     "file: net/download.rs": 1777,
     "file: online/account.rs": 711,
-    "file: online/join.rs": 1022,
+    "file: online/join.rs": 982,
     "file: saves/transfer.rs": 860,
     "file: selfupdate/mod.rs": 710,
     "fn: api/actions/developer.rs act_developer": 237,

@@ -27,6 +27,7 @@
 //!   before the game starts, as the player allows.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
+//! - [`preflight`]: every join made by the launcher first, before the game starts into it.
 
 pub(crate) mod account;
 pub(crate) mod asset_download;
@@ -43,6 +44,7 @@ pub(crate) mod lan;
 pub(crate) mod links;
 pub(crate) mod local;
 pub(crate) mod messages;
+pub(crate) mod preflight;
 pub(crate) mod profiles;
 pub(crate) mod punch;
 pub(crate) mod quic;
