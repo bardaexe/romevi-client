@@ -9,9 +9,11 @@ use crate::fix::diagnose::cached_image_refused;
 use crate::fix::diagnose::exception_code;
 use crate::fix::diagnose::exception_meaning;
 use crate::fix::diagnose::fix_agility;
+use crate::fix::diagnose::is_stall_line;
 use crate::fix::diagnose::larp_crash;
 use crate::fix::diagnose::larp_crash_offset;
 use crate::fix::diagnose::missing_title_dlls;
+use crate::fix::diagnose::stall_before_watchdog;
 use crate::fix::diagnose::title_window_refused;
 use crate::fix::diagnose::CommitFix;
 use crate::fix::diagnose::Finding;
@@ -35,6 +37,7 @@ use crate::fix::diagnose::LOG_DEVICE_REMOVED;
 use crate::fix::diagnose::LOG_GAME_PROGRAM_NOT_FOUND;
 use crate::fix::diagnose::LOG_IMAGE_LOAD;
 use crate::fix::diagnose::LOG_LARP_CRASH;
+use crate::fix::diagnose::LOG_LARP_STALL;
 use crate::fix::diagnose::LOG_LARP_WATER_TARGET;
 use crate::fix::diagnose::LOG_MACOS_BLOCKED;
 use crate::fix::diagnose::LOG_MALFORMED_IMAGE;
@@ -47,6 +50,7 @@ use crate::fix::diagnose::LOG_TITLE_DLLS;
 use crate::fix::diagnose::LOG_UNHANDLED_EXCEPTION;
 use crate::fix::diagnose::LOG_XMEM_RESERVE;
 use crate::fix::diagnose::UNHANDLED_EXCEPTION_TOKENS;
+use crate::fix::diagnose::WATCHDOG_OFFSET;
 use std::path::Path;
 /// Problems the game's own output shows, read after it stopped.
 #[cfg(test)]
@@ -227,23 +231,9 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
     // from that, and clearing the switches does not help (#329).
     // larp's crash reporter names where in the title's image it stopped, and its makers
     // documented what the common places mean: that advice is better than the switches'.
-    let larp_crash = lines
-        .iter()
-        .filter_map(|line| larp_crash_offset(line.as_ref()))
-        .find_map(|offset| larp_crash(&offset));
-    if let Some((title, detail)) = larp_crash {
-        found.push((
-            LOG_LARP_CRASH,
-            Finding {
-                title: title.to_string(),
-                detail: detail.to_string(),
-                fix: None,
-                heavy: false,
-                data: None,
-                advice: None,
-            },
-        ));
-    }
+    let larp_crash = larp_crash_found(lines);
+    let larp_crashed = larp_crash.is_some();
+    found.extend(larp_crash);
     // larp stops on purpose (0xC0000409) when it cannot keep a host copy of the water's
     // render target: the wrong graphics chip, or a card whose memory is full.
     if has(&["WaterTarget: no host copy"]) {
@@ -256,7 +246,7 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
             advice: None,
         }));
     }
-    if !xmem && larp_crash.is_none() && has(UNHANDLED_EXCEPTION_TOKENS) {
+    if !xmem && !larp_crashed && has(UNHANDLED_EXCEPTION_TOKENS) {
         // #364, #366: the code is the one the reporter printed (0xe06d7363 there), not an
         // example of another.
         let code = lines.iter().find_map(|line| exception_code(line.as_ref()));
@@ -490,6 +480,34 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
         }));
     }
     found
+}
+
+/// What larp's crash reporter's first known stop in `lines` means ([`larp_crash`]). A stall
+/// sample's lines name frames, not where it stopped, so they are left out; a watchdog stop with
+/// a stall sample before it says where the game stood instead (stall.rs).
+fn larp_crash_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Finding)> {
+    let (offset, (title, detail)) = lines
+        .iter()
+        .filter(|line| !is_stall_line(line.as_ref()))
+        .filter_map(|line| larp_crash_offset(line.as_ref()))
+        .find_map(|offset| larp_crash(&offset).map(|said| (offset, said)))?;
+    let stall = (offset == WATCHDOG_OFFSET)
+        .then(|| stall_before_watchdog(lines))
+        .flatten();
+    Some(match stall {
+        Some(stall) => (LOG_LARP_STALL, stall.finding()),
+        None => (
+            LOG_LARP_CRASH,
+            Finding {
+                title: title.to_string(),
+                detail: detail.to_string(),
+                fix: None,
+                heavy: false,
+                data: None,
+                advice: None,
+            },
+        ),
+    })
 }
 
 /// Applies the fix `id` to the game at `exe`, then checks it. Returns what was done.

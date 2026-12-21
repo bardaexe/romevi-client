@@ -199,7 +199,7 @@
     "fn: dev/agent_runner/mod.rs start": 145,
     "fn: dev/agent_runner/plan.rs plan": 101,
     "fn: fix/diagnose/agility_package.rs resolve_package": 126,
-    "fn: fix/diagnose/from_log.rs from_log_ids_in": 423,
+    "fn: fix/diagnose/from_log.rs from_log_ids_in": 409,
     "fn: fix/diagnose/preflight.rs preflight_with_permissions": 288,
     "fn: fix/fixers/tools.rs install_missing_tools": 111,
     "fn: net/download.rs probe": 208,
