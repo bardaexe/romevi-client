@@ -23,7 +23,8 @@
 //!
 //! **Runtime.** quinn runs on a tokio runtime of the launcher's own with one worker thread
 //! (`romevi-quic`); the functions here block the calling thread, as the TCP code before did. One
-//! client endpoint (one UDP socket) per address family is made on first use and shared; a join
+//! client endpoint (one UDP socket) per address family is made on first use and shared, on the
+//! loopback for servers on this PC (the firewall never asks about it); a join
 //! that punches through the server's router brings its own socket ([`Link::connect_from`]).
 //!
 //! **Key log.** With `ROMEVI_KEYLOGFILE=<path>` in the launcher's environment, the TLS secrets
@@ -240,14 +241,19 @@ where
     }
 }
 
-/// The client endpoint for `remote`'s address family, made on first use.
+/// The client endpoint for `remote`, made on first use: one per address family, and one more
+/// per family on the loopback for servers on this PC.
 fn endpoint(remote: SocketAddr) -> std::io::Result<quinn::Endpoint> {
     static V4: Mutex<Option<quinn::Endpoint>> = Mutex::new(None);
     static V6: Mutex<Option<quinn::Endpoint>> = Mutex::new(None);
-    let (slot, local) = if remote.is_ipv4() {
-        (&V4, SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
-    } else {
-        (&V6, SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)))
+    static V4_LOOPBACK: Mutex<Option<quinn::Endpoint>> = Mutex::new(None);
+    static V6_LOOPBACK: Mutex<Option<quinn::Endpoint>> = Mutex::new(None);
+    let local = local_toward(remote);
+    let slot = match (local.is_ipv4(), local.ip().is_loopback()) {
+        (true, false) => &V4,
+        (false, false) => &V6,
+        (true, true) => &V4_LOOPBACK,
+        (false, true) => &V6_LOOPBACK,
     };
     let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(endpoint) = slot.as_ref() {
@@ -257,6 +263,19 @@ fn endpoint(remote: SocketAddr) -> std::io::Result<quinn::Endpoint> {
     let endpoint = quinn::Endpoint::client(local)?;
     *slot = Some(endpoint.clone());
     Ok(endpoint)
+}
+
+/// The local address a client toward `remote` binds (any free port): the loopback of its family
+/// for a server on this PC (a socket there is never offered to the firewall), every address of
+/// its family otherwise.
+fn local_toward(remote: SocketAddr) -> SocketAddr {
+    let ip: std::net::IpAddr = match remote.ip() {
+        std::net::IpAddr::V4(v4) if v4.is_loopback() => Ipv4Addr::LOCALHOST.into(),
+        std::net::IpAddr::V6(v6) if v6.is_loopback() => Ipv6Addr::LOCALHOST.into(),
+        std::net::IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        std::net::IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    SocketAddr::new(ip, 0)
 }
 
 /// *ring*, as the rest of the launcher's TLS.
@@ -879,5 +898,18 @@ pub(crate) mod tests {
                 .key()
         });
         assert_eq!(key, fake.key);
+    }
+
+    #[test]
+    fn a_server_on_this_pc_is_asked_from_the_loopback() {
+        let local = |server: &str| local_toward(server.parse().unwrap()).to_string();
+        assert_eq!(local("127.0.0.1:46060"), "127.0.0.1:0");
+        assert_eq!(local("[::1]:46060"), "[::1]:0");
+        for elsewhere in ["203.0.113.7:46060", "[2001:db8::1]:46060"] {
+            let server: SocketAddr = elsewhere.parse().unwrap();
+            let bound = local_toward(server);
+            assert!(bound.ip().is_unspecified(), "{elsewhere}");
+            assert_eq!((bound.is_ipv4(), bound.port()), (server.is_ipv4(), 0));
+        }
     }
 }
