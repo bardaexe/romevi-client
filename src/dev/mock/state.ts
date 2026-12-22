@@ -116,6 +116,10 @@ export const state = {
   shareSessions: true,
   discordPresence: true,
   gameplayTelemetry: true,
+  // The player's answers about servers' pages reaching sites on the web (romevi/sites.rs).
+  siteConsent: [
+    { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["https://cdn.example.com"], refused: ["https://tracker.example.net"] },
+  ] as { server: string; name: string; allowed: string[]; refused: string[] }[],
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,

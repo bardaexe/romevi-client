@@ -53,6 +53,7 @@ pub(crate) mod quic;
 mod sealed;
 pub(crate) mod server_info;
 pub(crate) mod servers;
+pub(crate) mod sites;
 mod stun;
 pub(crate) mod tickets;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.

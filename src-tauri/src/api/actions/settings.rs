@@ -41,6 +41,12 @@ pub(crate) enum SettingsAction {
     SetGameplayTelemetry {
         value: bool,
     },
+    /// Settings › Privacy: forget the answer about `site` for a server's pages (every answer for
+    /// that server with none); the game asks the player again (romevi/sites.rs).
+    ForgetSite {
+        server: String,
+        site: Option<String>,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -272,6 +278,10 @@ impl App {
                 // A game playing now hears it within seconds, on its pipe.
                 crate::online::join::set_gameplay_telemetry(value);
             }
+            SettingsAction::ForgetSite { server, site } => {
+                // A game playing now hears it at its next ask, within seconds.
+                crate::online::sites::forget(&server, site.as_deref());
+            }
             // Only the privacy actions come here.
             _ => {}
         }
@@ -358,7 +368,9 @@ impl SettingsAction {
     fn is_privacy(&self) -> bool {
         matches!(
             self,
-            SettingsAction::SetDiscordPresence { .. } | SettingsAction::SetGameplayTelemetry { .. }
+            SettingsAction::SetDiscordPresence { .. }
+                | SettingsAction::SetGameplayTelemetry { .. }
+                | SettingsAction::ForgetSite { .. }
         )
     }
 }

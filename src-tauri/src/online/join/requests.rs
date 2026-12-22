@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! What a game asks the launcher on its pipe, one request a line, and the answers (join.rs).
+//!
+//! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
+//! sites on the web: the game asks what is decided every few seconds and sends each answer given
+//! on its prompt, one site at a time ([`crate::online::sites`]).
 
 use super::{resolve, voice_settings, LinkShared, Refusal};
+use crate::online::sites;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -34,6 +39,13 @@ pub(super) enum GameRequest {
     ProfilePrompt,
     /// The player's answer to a profile prompt, given in the game.
     ProfileAnswer(crate::online::profiles::Answer),
+    /// What the player decided about this server's pages reaching sites on the web (sites.rs).
+    SiteConsent,
+    /// The player's answer about one site, given in the game.
+    SiteAnswer {
+        site: String,
+        allow: bool,
+    },
     /// Where the game's socket is seen outside: the portal has the server knock on it.
     Punch {
         outside: String,
@@ -72,6 +84,10 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             crate::online::punch::punch(&shared.server_id, outside)?;
             Ok(Value::Null)
         }
+        GameRequest::SiteConsent => Ok(sites::answers(site_key(shared))),
+        GameRequest::SiteAnswer { site, allow } => sites::answer(site_key(shared), &site, allow)
+            .map(|()| Value::Null)
+            .map_err(Refusal::from),
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;
@@ -91,6 +107,11 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         }
         GameRequest::Telemetry => telemetry_request(shared),
     }
+}
+
+/// The key the player's answers about sites are kept under for this game's server.
+fn site_key(shared: &LinkShared) -> &str {
+    sites::key(&shared.server_id, &shared.server)
 }
 
 /// The game's join.
