@@ -94,12 +94,13 @@ pub(crate) fn join_punched(
     address: SocketAddr,
     server_id: &str,
     pinned: Option<&str>,
+    protocol: Option<&str>,
     stun: &[String],
 ) -> Result<Joined, String> {
     let mut portal = Portal::launchers();
     let (id, stun) = (server_id.to_owned(), stun.to_vec());
     portal.connect = Box::new(move |address, trust| connect_punched(address, trust, &id, &stun));
-    join_with(address, server_id, pinned, &portal, lease_heard())
+    join_with(address, server_id, pinned, protocol, &portal, lease_heard())
 }
 
 /// A connection from a socket of its own, punched through the server's router first.

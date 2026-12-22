@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Before the game starts into a server: its streamed assets into the game's cache, as the
-//! player allows ([`super::assets`]). Nothing here stops Play: a server that streams none, an
-//! older server, or a download that fails leaves the rest to the game, which downloads what it
-//! still lacks itself (unless the player said never).
+//! player allows ([`super::assets`]), on the connection of the launcher's own join
+//! ([`super::preflight`]). Nothing here stops Play: a server that streams none, an older
+//! server, or a download that fails leaves the rest to the game, which downloads what it still
+//! lacks itself (unless the player said never).
 
 use super::assets::{self, Cache, Choice, CONSENT_ENV, MIB, NEVER};
+use super::join::Joined;
+use super::preflight::Assets;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -23,30 +26,23 @@ pub(crate) struct Prepared {
     pub log: Vec<String>,
 }
 
-/// The server the assets come from: where it is, the id the portal knows it by, its key, and
-/// the STUN servers when the launcher punches through its router to reach it ([`super::punch`]).
-pub(crate) struct Source<'a> {
-    pub address: &'a str,
-    pub server_id: &'a str,
-    pub key: Option<&'a str>,
-    pub punch: Option<&'a [String]>,
-}
-
-/// The server's assets into the cache under `home`: `choice` is the player's, `cache_gb` the
-/// most the cache may keep. `progress` hears the bytes fetched and the total.
-pub(crate) fn before_play(
-    source: &Source,
+/// The server's assets into the cache under `home`, on the connection of the preflight's join
+/// (`joined`, [`super::preflight`]), asked at session protocol `protocol`: `allowed` is what the
+/// player allows and the most the cache may keep. `progress` hears the bytes fetched and the
+/// total.
+pub(crate) fn over(
+    joined: &Joined,
+    protocol: &str,
     home: &Path,
-    choice: Choice,
-    cache_gb: u64,
+    allowed: Assets,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Prepared {
     let mut prepared = Prepared::default();
-    if choice == Choice::Never {
+    if allowed.choice == Choice::Never {
         prepared.env.push((CONSENT_ENV, NEVER.into()));
         return prepared;
     }
-    match fetch(source, home, choice, cache_gb, progress) {
+    match fetch(joined, protocol, home, allowed, progress) {
         Ok(Some(line)) => prepared.log.push(line),
         Ok(None) => {}
         Err(Refused(line)) => {
@@ -60,30 +56,32 @@ pub(crate) fn before_play(
 /// The player's choice refused the download: what they are told.
 struct Refused(String);
 
+/// The asset stream on `joined`'s connection, with the index it lists; none when the server
+/// streams none to launchers.
+fn index(
+    joined: &Joined,
+    protocol: &str,
+) -> Result<Option<(Vec<assets::Listed>, super::quic::Line)>, String> {
+    let Some(lease) = joined.lease.as_ref() else {
+        return Ok(None);
+    };
+    let mut line = joined.link.open(ANSWER)?;
+    if !assets::open(&mut line, protocol, &lease.token)? {
+        return Ok(None);
+    }
+    let files = assets::index(&mut line)?;
+    Ok(Some((files, line)))
+}
+
 fn fetch(
-    source: &Source,
+    joined: &Joined,
+    protocol: &str,
     home: &Path,
-    choice: Choice,
-    cache_gb: u64,
+    allowed: Assets,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Option<String>, Refused> {
-    let attempt = || -> Result<Option<(super::join::Joined, Vec<assets::Listed>, super::quic::Line)>, String> {
-        let address = super::join::resolve(source.address)?;
-        let joined = match source.punch {
-            Some(stun) => super::punch::join_punched(address, source.server_id, source.key, stun)?,
-            None => super::join::join(address, source.server_id, source.key)?,
-        };
-        let Some(lease) = joined.lease.as_ref() else {
-            return Ok(None);
-        };
-        let mut line = joined.link.open(ANSWER)?;
-        if !assets::open(&mut line, &lease.token)? {
-            return Ok(None);
-        }
-        let files = assets::index(&mut line)?;
-        Ok(Some((joined, files, line)))
-    };
-    let (joined, files, mut line) = match attempt() {
+    let (choice, cache_gb) = (allowed.choice, allowed.cache_gb);
+    let (files, mut line) = match index(joined, protocol) {
         Ok(Some(found)) => found,
         Ok(None) => return Ok(None),
         Err(error) => {
@@ -114,11 +112,9 @@ fn fetch(
             progress(done, total);
         });
         if let Err(error) = result {
-            drop(joined);
             return Ok(Some(format!("Streamed assets: {error}")));
         }
     }
-    drop(joined);
     let keep: BTreeSet<String> = files.iter().map(|file| file.hash.clone()).collect();
     let freed = cache.evict(cache_gb.saturating_mul(GIB), &keep);
     let mut said = format!(

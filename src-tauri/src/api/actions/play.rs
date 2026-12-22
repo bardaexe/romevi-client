@@ -106,9 +106,7 @@ impl App {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 let project = self.project(&repo)?;
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
+                self.may_start_game()?;
                 if !self.single_player_offered(&project.repo) {
                     return Err(msg_str!(
                         "This build cannot start single player: update it to a newer version."
@@ -124,9 +122,7 @@ impl App {
             }
             PlayAction::Play { repo } => {
                 let project = self.project(&repo)?;
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
+                self.may_start_game()?;
                 // A Vice Mods VI preset while signed out: the sign-in step, not a failed start.
                 if self.vicemods_needs_sign_in(&project) {
                     return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
@@ -147,9 +143,7 @@ impl App {
             }
             PlayAction::ConfirmPreset { repo, index } => {
                 let project = self.project(&repo)?;
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
+                self.may_start_game()?;
                 let launch = self
                     .settings
                     .saved
@@ -182,9 +176,7 @@ impl App {
             }
             PlayAction::StartWithSave { repo, choice } => {
                 let project = self.project(&repo)?;
-                if self.job_running().0 {
-                    return Err(msg_str!("Wait for the current job to finish.").into());
-                }
+                self.may_start_game()?;
                 // Looked at right now: the drive may have been unplugged since the last check.
                 self.gamefiles.files_checked = None;
                 self.check_files();
@@ -288,14 +280,15 @@ impl App {
         &mut self,
         project: Project,
         server: crate::play::server::OnlineServer,
-    ) -> Value {
+    ) -> Result<Value, String> {
+        self.may_start_game()?;
         self.jobs.join = Some(server);
         self.settings.saved.selected = Some(project.repo.clone());
         let ctx = self.ctx.clone();
         self.start(&ctx, project, Kind::Play(saves::LaunchSave::Continue));
         // A start refused (another job began meanwhile) leaves nothing behind.
         self.jobs.join = None;
-        json!({ "next": "started" })
+        Ok(json!({ "next": "started" }))
     }
 
     /// Join for the server on this PC: the first of `ports` that answers now, asked again here
@@ -312,7 +305,7 @@ impl App {
             "No ROME VI server is running on this PC right now. Start it, then press Join again."
         ))?;
         let project = self.join_build(repo)?;
-        Ok(self.start_join(project, local_online(server)))
+        self.start_join(project, local_online(server))
     }
 
     /// The channel build Join starts: the one asked for, else the one the player is on (see
