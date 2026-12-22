@@ -58,7 +58,7 @@
 {"area":"developer","type":"agent_start","repo":"x","prompt":"x"}
 {"area":"developer","type":"agent_stop"}
 {"area":"developer","type":"agent_approve","id":"x","approved":false}
-{"area":"developer","type":"set_developer","developer_mode":null,"keep_log_history":null,"verbose_builds":null,"diagnostics_builds":null}
+{"area":"developer","type":"set_developer","developer_mode":null,"keep_log_history":null,"verbose_builds":null,"diagnostics_builds":null,"switch_in_place":null}
 {"area":"bench","type":"bench_share","repo":"x","at":0}
 {"area":"bench","type":"bench_community","repo":"x"}
 {"area":"settings","type":"set_discord_presence","value":false}

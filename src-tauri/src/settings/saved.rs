@@ -117,6 +117,10 @@ pub(crate) struct Saved {
     /// and its forks) is built with them: `--profile diag --features diagnostics`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) diagnostics_builds: bool,
+    /// Developer mode: "Switch servers in place": a switch to another server keeps the game
+    /// running when the game says it can, instead of restarting it. Off by default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) switch_in_place: bool,
     /// Developer mode: the agent runner in Settings › Developer (agent_runner.rs). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) agent_runner_on: bool,
@@ -268,6 +272,11 @@ impl Saved {
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
         crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)
+    }
+
+    /// Whether a switch may keep the game running: the developer setting, in Developer mode.
+    pub(crate) fn switch_in_place(&self) -> bool {
+        self.developer() && self.switch_in_place
     }
 
     /// After agent access or Developer mode changed: auto-approve stays on only while both are

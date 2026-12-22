@@ -13,14 +13,18 @@ pub(crate) struct Reached {
     pub pinged: AtomicBool,
     /// A join the game asked for was answered.
     pub joined: AtomicBool,
+    /// The game said it is in a server's world (its `switch` poll).
+    pub in_world: AtomicBool,
 }
 
 impl Reached {
-    /// Whether the framework pinged, and whether a join was answered.
-    pub(crate) fn now(&self) -> (bool, bool) {
+    /// Whether the framework pinged, whether a join was answered, and whether the game got into
+    /// a server's world.
+    pub(crate) fn now(&self) -> (bool, bool, bool) {
         (
             self.pinged.load(Ordering::Acquire),
             self.joined.load(Ordering::Acquire),
+            self.in_world.load(Ordering::Acquire),
         )
     }
 }

@@ -138,6 +138,8 @@ export interface Snapshot {
     log_lines: number
     import_error: string | null
   }
+  /** The game playing on a server, while one does (src-tauri/src/api/view/job.rs `PlayView`): a Join of another server switches there; null otherwise. */
+  play: PlayState | null
   active_builds: number
   /** The same job for several projects, one after another (src-tauri/src/app/bulk.rs). */
   bulk: {
@@ -185,6 +187,23 @@ export interface ServerSites {
   name: string
   allowed: string[]
   refused: string[]
+}
+
+/** The game playing on a server, and a switch to another (src-tauri/src/api/actions/switch.rs). */
+export type PlayState = {
+  /** The portal's id, or `local-<world>` for a server on this PC that names none. */
+  server_id: string
+  /** `host:port`. */
+  address: string
+  name: string
+  /** The server runs on this PC. */
+  local: boolean
+  /** The server a switch goes to, while one is under way. */
+  switching_to: string | null
+  /** A Join of another server switches the game there now. */
+  can_switch: boolean
+  /** Why the last switch was refused; `id` changes with each, so it is said once. The game stayed where it is. */
+  switch_error: { id: number; text: string } | null
 }
 
 /** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */

@@ -74,6 +74,7 @@ export function DeveloperGroups() {
     dev.keep_log_history && t("settings.developer.logs.history"),
     dev.verbose_builds && t("settings.developer.logs.verbose"),
     dev.diagnostics_builds && t("settings.developer.logs.diagnostics"),
+    dev.switch_in_place && t("settings.developer.logs.switchInPlace"),
   ].filter((x): x is string => !!x)
   return (
     <>

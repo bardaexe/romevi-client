@@ -5,8 +5,9 @@
 //! to start (`start.json` in the build's state folder).
 //!
 //! A start passes marks in order: the process, its window, the framework (its first ping on the
-//! launcher's pipe), the join answered, and the world (online: joined and still up
-//! [`STABLE_AFTER`] later; single player: the game up that long). A start that ended before the
+//! launcher's pipe), the join answered, and the world (online: the game says it is in a server's
+//! world in its `switch` poll, or, for one that does not say, joined and still up [`STABLE_AFTER`]
+//! later; single player: the game up that long). A start that ended before the
 //! world is a failed start unless the player pressed Stop, the game gave its reason (a refusal
 //! is not a failure) or the launcher closed it itself. A record still "running" when the next
 //! start begins counts as failed too: the launcher or the PC went down with it (a start waits
@@ -18,6 +19,7 @@
 //! it, and the start is then an ordinary one. A safe start that reaches the world leaves one
 //! failure counted (one more makes the next safe again); a normal start that does, none.
 
+use crate::job::JobParts;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -180,6 +182,20 @@ pub(crate) fn begin(
     record
 }
 
+/// The start record's last word on `job`'s run: how it ended (the player's Stop, the launcher's
+/// own close, or the game's reason `gave_reason`). A run without a watch never started.
+pub(crate) fn finish<J: JobParts>(watch: Option<Watch>, job: &Arc<Mutex<J>>, gave_reason: bool) {
+    let Some(watch) = watch else {
+        return;
+    };
+    let (stopped, by_launcher) = {
+        let mut locked = job.lock().unwrap();
+        let process = locked.process();
+        (process.stopped, process.ended_by_launcher)
+    };
+    watch.finish(exit_of(stopped, by_launcher, gave_reason));
+}
+
 /// How a run ended: the player's Stop, the launcher's own close, the game's reason, or none.
 pub(crate) fn exit_of(stopped: bool, by_launcher: bool, gave_reason: bool) -> Exit {
     if stopped {
@@ -198,6 +214,8 @@ pub(crate) fn exit_of(stopped: bool, by_launcher: bool, gave_reason: bool) -> Ex
 pub(crate) struct Facts {
     pub window: bool,
     pub pinged: bool,
+    /// The game said it is in a server's world (its `switch` poll; older games never say).
+    pub in_world: bool,
     /// How long ago the game's join was answered, if it was.
     pub joined_for: Option<Duration>,
     /// How long the game has been up.
@@ -211,7 +229,7 @@ pub(crate) fn mark_of(facts: Facts) -> Mark {
         Some(joined_for) => joined_for >= STABLE_AFTER,
         None => facts.single_player && facts.up_for >= STABLE_AFTER,
     };
-    if stable {
+    if facts.in_world || stable {
         Mark::World
     } else if facts.joined_for.is_some() {
         Mark::Joined
@@ -234,12 +252,13 @@ pub(crate) struct Watch {
 }
 
 impl Watch {
-    /// Starts watching: `look` tells the window, the framework's ping and the join answered.
+    /// Starts watching: `look` tells the window, the framework's ping, the join
+    /// answered and the game in the world.
     pub(crate) fn start(
         record: StartRecord,
         dir: &Path,
         single_player: bool,
-        look: impl Fn() -> (bool, bool, bool) + Send + 'static,
+        look: impl Fn() -> (bool, bool, bool, bool) + Send + 'static,
     ) -> Self {
         record.write(dir);
         let record = Arc::new(Mutex::new(record));
@@ -252,13 +271,14 @@ impl Watch {
                     let began = Instant::now();
                     let mut joined_at: Option<Instant> = None;
                     while !stop.load(Ordering::Acquire) {
-                        let (window, pinged, joined) = look();
+                        let (window, pinged, joined, in_world) = look();
                         if joined {
                             joined_at.get_or_insert_with(Instant::now);
                         }
                         let facts = Facts {
                             window,
                             pinged,
+                            in_world,
                             joined_for: joined_at.map(|at| at.elapsed()),
                             up_for: began.elapsed(),
                             single_player,
@@ -292,9 +312,9 @@ impl Watch {
     ) -> Self {
         let reached = reached.clone();
         Self::start(record, dir, single_player, move || {
-            let (pinged, joined) = reached.now();
+            let (pinged, joined, in_world) = reached.now();
             let window = crate::play::fullscreen::game_window(pid).is_some();
-            (window, pinged, joined)
+            (window, pinged, joined, in_world)
         })
     }
 
@@ -380,6 +400,12 @@ mod tests {
         assert_eq!(mark_of(facts), Mark::Framework);
         facts.joined_for = Some(Duration::ZERO);
         assert_eq!(mark_of(facts), Mark::Joined);
+        // The game says it is in the world: no waiting.
+        let told = Facts {
+            in_world: true,
+            ..facts
+        };
+        assert_eq!(mark_of(told), Mark::World);
         facts.joined_for = Some(STABLE_AFTER);
         assert_eq!(mark_of(facts), Mark::World);
         // Single player: up long enough is the world.

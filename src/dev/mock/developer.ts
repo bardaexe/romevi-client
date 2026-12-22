@@ -92,6 +92,7 @@ export async function actDeveloper(action: Action): Promise<unknown> {
       if (action.keep_log_history !== undefined) state.developer.keep_log_history = action.keep_log_history
       if (action.verbose_builds !== undefined) state.developer.verbose_builds = action.verbose_builds
       if (action.diagnostics_builds !== undefined) state.developer.diagnostics_builds = action.diagnostics_builds
+      if (action.switch_in_place !== undefined) state.developer.switch_in_place = action.switch_in_place
       break
     case "install_dev_tool": {
       const id = action.id

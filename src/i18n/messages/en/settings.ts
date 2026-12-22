@@ -313,6 +313,8 @@ export default {
       verboseHint: "Cargo prints every command it runs, and a crash prints its whole Rust backtrace. Logs get much longer.",
       diagnostics: "Diagnostics builds",
       diagnosticsHint: "Projects that have one (VIctory-NVIDIA forks such as blackbebecomp) get their debug build at the next Install or Update. Slower to build and to play.",
+      switchInPlace: "Switch servers in place",
+      switchInPlaceHint: "Switch keeps the game running when it can, instead of restarting it. Still being tested; applies from the next Play.",
       folder: "Logs folder",
     },
     agents: {

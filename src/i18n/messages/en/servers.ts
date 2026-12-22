@@ -28,6 +28,16 @@ export default {
   join: "Join",
   full: "Full",
   joining: "Starting ROME VI…",
+  /** Join of another server while the game plays on one. */
+  switch: "Switch",
+  /** Join of the server the game plays on now. */
+  playing: "Playing",
+  switching: "Switching to {name}…",
+  switchAsk: {
+    title: "Leave {from} and join {to}?",
+    body: "You leave this server and join the other one. Some switches restart the game.",
+    dontAsk: "Don't ask again",
+  },
   local: {
     title: "On this PC",
     line: "Running on this PC",

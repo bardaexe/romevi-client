@@ -32,11 +32,28 @@ export async function joinLan(address: string, starting: string): Promise<boolea
 
 async function startJoin(join: Promise<PlayNext>, starting: string): Promise<boolean> {
   const next = await run(join)
+  // A switch of the game playing now: it stays on its server until the launcher's checks pass.
+  if (next?.next === "switching") {
+    toast(starting)
+    return true
+  }
   if (next?.next !== "started") return false
   toast(starting)
   // The job shows on the build's page.
   useStore.getState().setView("library")
   return true
+}
+
+/** Why a switch of servers was refused, said once each (the game stayed on its server). */
+export function SwitchNotice() {
+  const error = useStore((s) => s.snap?.play?.switch_error ?? null)
+  const [said, setSaid] = useState<number | null>(null)
+  useEffect(() => {
+    if (!error || error.id === said) return
+    setSaid(error.id)
+    toast.error(error.text)
+  }, [error, said])
+  return null
 }
 
 type Shown = { id: string; server: ServerJoinable | null; error: string | null }

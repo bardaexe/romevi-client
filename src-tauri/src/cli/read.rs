@@ -356,6 +356,7 @@ pub(super) fn set(app: &mut App, key: DevKey, value: bool, json: bool, private: 
         keep_log_history: keep,
         verbose_builds: verbose,
         diagnostics_builds: diag,
+        switch_in_place: None,
     })) {
         return fail(FAILURE, &error, json);
     }

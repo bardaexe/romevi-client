@@ -113,6 +113,7 @@ mode on.
 | Keep every job's log | `keep_log_history` | Each Install, Update, Play and Fix keeps its own log in `logs/history/<slug>/`, the newest 30 per project, besides the last one in `logs/<slug>.log`. |
 | Verbose builds and backtraces | `verbose_builds` | Cargo prints every command it runs (`-v`), and a crash prints its whole Rust backtrace (`RUST_BACKTRACE=full`). Logs get much longer. |
 | Diagnostics builds | `diagnostics_builds` | Projects that have a diagnostics build (VIctory-NVIDIA and its forks, such as blackbebecomp) are built with `--profile diag --features diagnostics` at the next Install or Update: debug logs, stack dumps and the D3D12 debug layer. Slower to build and to play. Other projects build as before. |
+| Switch servers in place | `switch_in_place` | While the game plays on a server, Switch on another one keeps the game running when the game says it can (no streamed files from the server it leaves, no switch under way), instead of closing it and starting it into the new server. The game starts with `ROMEVI_SWITCH_IN_PLACE=1`, so it applies from the next Play. Off by default until the in-game tests of switching pass; a switch in place that fails or takes too long goes on by restart. |
 | Logs folder | | Opens `<workspace>/logs`. |
 
 ### AI agents

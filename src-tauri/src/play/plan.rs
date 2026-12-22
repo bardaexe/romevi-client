@@ -83,6 +83,9 @@ pub(crate) struct OnlinePlay {
     /// GB (online/assets.rs).
     pub(crate) server_assets: crate::online::assets::Choice,
     pub(crate) asset_cache_gb: u64,
+    /// The developer setting "Switch servers in place": the game may switch without a restart
+    /// ([`crate::play::online_play::SWITCH_IN_PLACE_ENV`]).
+    pub(crate) switch_in_place: bool,
 }
 
 #[cfg(test)]
@@ -109,6 +112,7 @@ pub(crate) fn test_launch(dir: PathBuf) -> Launch {
             pages_strict_handles: true,
             server_assets: crate::online::assets::Choice::Never,
             asset_cache_gb: crate::settings::saved::ASSET_CACHE_GB,
+            switch_in_place: false,
         },
         vicemods_preset: None,
         args: Vec::new(),
