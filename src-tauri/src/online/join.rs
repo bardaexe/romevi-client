@@ -66,12 +66,12 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::profiles::Prompts;
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
 use super::sealed::Sealed;
+use requests::{handle, GameRequest};
 
 /// How long each answer may take.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
@@ -91,8 +91,6 @@ const LEASE_TICK: Duration = Duration::from_millis(100);
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 /// The loudest music volume the game reports.
 const MUSIC_VOLUME_MAX: u8 = 100;
-/// The longest offline reason from the game that is shown, in characters.
-const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
 use super::choices::{gameplay_telemetry, voice_enabled, voice_settings};
 pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
@@ -533,36 +531,7 @@ struct LinkShared {
     reached: Arc<super::link_progress::Reached>,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "kebab-case")]
-enum GameRequest {
-    /// Released games also send `"role": "guest"`, which is ignored; older ones no `protocol`.
-    Join {
-        address: String,
-        protocol: Option<String>,
-    },
-    Leave {
-        lease: String,
-    },
-    /// A telemetry token for the player on this server.
-    Telemetry,
-    /// Whether the player allows gameplay telemetry now.
-    TelemetryConsent,
-    /// The player's voice settings now (Settings › Voice), asked every second.
-    VoiceSettings,
-    /// The game is not on the server and closes: why, for the launcher to show.
-    Offline {
-        reason: String,
-    },
-    /// The profile prompt the player is asked now, with its words.
-    ProfilePrompt,
-    /// The player's answer to a profile prompt, given in the game.
-    ProfileAnswer(super::profiles::Answer),
-    /// Where the game's socket is seen outside: the portal has the server knock on it.
-    Punch {
-        outside: String,
-    },
-}
+mod requests;
 
 impl GameLink {
     /// Opens the pipe for a game that will play on `server` (`host:port`), whose portal id is
@@ -860,114 +829,6 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
         &format!("response:{counter}:{nonce}:{encoded}"),
     );
     Some(format!("RESPONSE {counter} {encoded} {proof}"))
-}
-
-/// A join the launcher could not make: the portal's reason carries a code, so the game stops
-/// trying again at once.
-fn refused(error: String) -> Refusal {
-    let down = super::preflight::is_portal_down(&error);
-    let code = down.then_some(super::preflight::PORTAL_DOWN_CODE);
-    Refusal { error, code }
-}
-
-fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
-    match request {
-        GameRequest::Join { address, protocol } => {
-            // The game joins only the server it was started for.
-            if !address.eq_ignore_ascii_case(&shared.server) {
-                return Err(msg_str!(
-                    "The game asked for another server than the one it was started for."
-                )
-                .into());
-            }
-            let pinned = shared.server_key.lock().map_err(|e| e.to_string())?.clone();
-            let (id, pinned, protocol) =
-                (&shared.server_id, pinned.as_deref(), protocol.as_deref());
-            let joined =
-                (shared.join)(resolve(&address)?, id, pinned, protocol).map_err(refused)?;
-            // A key the portal named for the next join (the game joins again after a server
-            // restart); a server on this PC is looked at with loopback trust each time.
-            if pinned.is_some() {
-                *shared.server_key.lock().map_err(|e| e.to_string())? =
-                    Some(joined.link.key().to_string());
-            }
-            let token = joined.lease.as_ref().map(|l| l.token.clone());
-            if let Some(lease) = joined.lease {
-                let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
-                leases.insert(lease.token.clone(), lease);
-            }
-            shared.reached.joined.store(true, Ordering::Release);
-            let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
-                "lease": token, "key": joined.link.key().to_string() });
-            Ok(super::punch::with_punch(
-                answer,
-                shared.punch.get().map(Vec::as_slice),
-            ))
-        }
-        GameRequest::Leave { lease } => {
-            if let Ok(mut leases) = shared.leases.lock() {
-                leases.remove(&lease);
-            }
-            Ok(Value::Null)
-        }
-        GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
-        GameRequest::VoiceSettings => voice_settings().map_err(Refusal::from),
-        GameRequest::Punch { outside } => {
-            if shared.punch.get().is_none() {
-                return Err(msg_str!("This server is joined without punching.").into());
-            }
-            let outside = outside
-                .parse()
-                .map_err(|_| msg_str!("Could not join the server."))?;
-            super::punch::punch(&shared.server_id, outside)?;
-            Ok(Value::Null)
-        }
-        GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
-        GameRequest::ProfileAnswer(answer) => {
-            (shared.prompts.answer)(&answer)?;
-            Ok(Value::Null)
-        }
-        GameRequest::Offline { reason } => {
-            // The game's own words for the player, kept short and on one line.
-            let reason: String = reason
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(OFFLINE_REASON_MAX_CHARS)
-                .collect();
-            if let Ok(mut offline) = shared.offline.lock() {
-                *offline = Some(reason.trim().to_owned());
-            }
-            Ok(Value::Null)
-        }
-        GameRequest::Telemetry => {
-            use super::account::TelemetryRefused;
-            // The player turned it off: no token, and the portal is not asked. The game stops
-            // for the session and drops what it holds, as when the portal says it is off.
-            if !(shared.consent)() {
-                return Err(Refusal {
-                    error: msg_str!("You turned gameplay telemetry off in the launcher.").into(),
-                    code: Some("telemetry_disabled"),
-                });
-            }
-            // Only the server the game was started for; the token names it.
-            if shared.server_id.is_empty() {
-                return Err(
-                    msg_str!("The launcher does not know this server's ROME VI id.").into(),
-                );
-            }
-            match (shared.telemetry)(&shared.server_id) {
-                Ok(value) => Ok(value),
-                Err(TelemetryRefused::Disabled(error)) => Err(Refusal {
-                    error,
-                    code: Some("telemetry_disabled"),
-                }),
-                Err(TelemetryRefused::SignedOut) => {
-                    Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
-                }
-                Err(TelemetryRefused::Failed(error)) => Err(error.into()),
-            }
-        }
-    }
 }
 
 #[cfg(test)]
