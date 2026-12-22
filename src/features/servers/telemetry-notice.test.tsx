@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, expect, it, vi } from "vitest"
 import { t } from "@/i18n"
 import { joinLan, joinLocal, joinServer } from "./connect-link"
-import { accept, askTelemetryNotice, TelemetryNotice, useTelemetryNotice } from "@/features/shared/telemetry-notice"
+import { accept, askTelemetryNotice, NoticeDialog, TelemetryNotice, useTelemetryNotice } from "@/features/shared/telemetry-notice"
 
 const state = vi.hoisted(() => ({
   snap: { brand: { portal: "https://portal.example" }, settings: { developer: { on: false } } },
@@ -94,8 +94,7 @@ it("a newer join takes the notice over from one still waiting", async () => {
 
 it("says what, what for, how long and who, and offers both answers before a join", () => {
   expect(renderToStaticMarkup(<TelemetryNotice />)).toBe("")
-  void askTelemetryNotice()
-  const markup = renderToStaticMarkup(<TelemetryNotice />)
+  const markup = renderToStaticMarkup(<NoticeDialog asking />)
   for (const words of ["What is recorded.", "What it is for.", "90 days", "The ROME VI team.", "If you do not accept."]) expect(markup).toContain(words)
   expect(markup).toContain(t("servers.records.accept"))
   expect(markup).toContain(t("servers.records.notNow"))
@@ -104,8 +103,7 @@ it("says what, what for, how long and who, and offers both answers before a join
 
 it("only reads from Settings, and says when Developer mode records nothing", () => {
   state.snap.settings.developer.on = true
-  useTelemetryNotice.setState({ reading: true })
-  const markup = renderToStaticMarkup(<TelemetryNotice />)
+  const markup = renderToStaticMarkup(<NoticeDialog asking={false} />)
   expect(markup).toContain(t("common.close"))
   expect(markup).not.toContain(t("servers.records.accept"))
   expect(markup).toContain(t("servers.records.developer"))

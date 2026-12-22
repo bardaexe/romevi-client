@@ -50,11 +50,15 @@ export async function accept() {
  * again when it changed: they accept it, or do not play on servers.
  */
 export function TelemetryNotice() {
-  const t = useT()
   const { answer, reading } = useTelemetryNotice()
+  return answer || reading ? <NoticeDialog asking={!!answer} /> : null
+}
+
+/** The notice's dialog: `asking` for the player's answer, else only to read. */
+export function NoticeDialog({ asking }: { asking: boolean }) {
+  const t = useT()
   const portal = useStore((s) => s.snap?.brand.portal ?? "")
   const developer = useStore((s) => !!s.snap?.settings.developer.on)
-  if (!answer && !reading) return null
   return (
     <Dialog
       open
@@ -64,7 +68,7 @@ export function TelemetryNotice() {
       className="w-[min(600px,calc(100vw-48px))] [&_footer]:flex-wrap"
       footer={
         <>
-          {answer ? (
+          {asking ? (
             <>
               <Button variant="primary" onClick={() => void accept()}>{t("servers.records.accept")}</Button>
               <Button variant="ghost" onClick={() => close(false)}>{t("servers.records.notNow")}</Button>
