@@ -51,7 +51,7 @@ function reshadeView(repo: string): ReshadeView | null {
 
 /** Developer mode's own build, as the launcher lists it (src-tauri/src/projects/list.rs custom_build_project). */
 function customBuild(folder: string): Project {
-  const custom = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, played from ${folder}.` }, SAMPLE.length)
+  const custom = project({ name: "Custom build", repo: "romevi://custom", gpu: [], fps: null, render: null, verified: false, summary: `Your own build, not an official one, played from ${folder}.` }, SAMPLE.length)
   return { ...custom, kind: "local", installed: true, update: null, listing: { ...custom.listing, activity: null, nuked: null } }
 }
 

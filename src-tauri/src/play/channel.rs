@@ -71,6 +71,8 @@ pub(crate) fn prepare_channel_shaders(
         )
         .into());
     }
+    let told = crate::play::release_check::told(project, &package);
+    job.lock().unwrap().state.log.push(told);
     // The package's scripts take the game's folder from here, as at a start.
     std::fs::write(
         package.join("game-dir.txt"),
@@ -266,6 +268,8 @@ pub(crate) fn play_channel(
     // A build installed before its runtimes came with it, or one whose files changed, gets
     // them now.
     lay_package_runtimes(job, ctx, &package)?;
+    let told = crate::play::release_check::told(project, &package);
+    job.lock().unwrap().state.log.push(told);
     let features = write_start_options(job, project, &package);
     // The channel's shader cache, shared by its builds, where the package takes it.
     let cache = channel_cache(job, project, launch, &package, features.as_ref());

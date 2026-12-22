@@ -36,6 +36,7 @@
 //! - [`runner`]: Windows builds on a Mac or on Linux.
 //! - [`shader_cache`]: the shader cache a project keeps.
 //! - [`second_start`]: no second game while one runs.
+//! - [`release_check`]: whether the channel build about to start is an official one.
 //! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
 pub(crate) mod channel;
@@ -57,6 +58,7 @@ pub(crate) mod profile;
 pub(crate) mod proton;
 pub(crate) mod quit_hotkey;
 pub(crate) mod record;
+pub(crate) mod release_check;
 pub(crate) mod reshade;
 pub(crate) mod run;
 pub(crate) mod runner;

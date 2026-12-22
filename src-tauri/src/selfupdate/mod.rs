@@ -1,6 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod confirm;
 use crate::core::notify::Ctx;
 use serde::Deserialize;
 use std::fs;
@@ -323,7 +324,6 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
     if !size_accepted(release.size) {
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
-    let digest = release.sha256.as_str();
     let portal = crate::core::brand::portal_url();
     // A short-lived link to the file in storage (or, on a development portal, a path on it).
     let link = match get(&format!("{portal}/api/v1/downloads/{}", release.id))? {
@@ -346,12 +346,11 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
         }
         Err(error) => return Err(error.to_string()),
     };
-    let asset = release;
-    progress.total.store(asset.size, Ordering::Relaxed);
-    let reader = response.into_reader().take(asset.size + 1);
+    progress.total.store(release.size, Ordering::Relaxed);
+    let reader = response.into_reader().take(release.size + 1);
     let mut told = 0u64;
-    let step = (asset.size / PROGRESS_STEPS).max(1);
-    let bytes = read_counting(reader, asset.size, |got| {
+    let step = (release.size / PROGRESS_STEPS).max(1);
+    let bytes = read_counting(reader, release.size, |got| {
         progress.got.store(got, Ordering::Relaxed);
         // The window hears of it about every 1%, not for every chunk.
         if got - told >= step {
@@ -360,11 +359,12 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
         }
     })
     .map_err(|error| error.to_string())?;
-    if !matches_asset(&bytes, asset.size, digest) {
+    if !matches_asset(&bytes, release.size, &release.sha256) {
         return Err(
             msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
+    confirm::confirm(release)?;
     let folder = crate::core::dirs::default_workspace()
         .join("updates")
         .join(&release.tag_name);
@@ -378,8 +378,8 @@ fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result
     }
     Ok(State::Downloaded(DownloadedUpdate {
         path: executable,
-        size: asset.size,
-        digest: digest.to_owned(),
+        size: release.size,
+        digest: release.sha256.clone(),
     }))
 }
 
