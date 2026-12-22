@@ -46,10 +46,24 @@ const PERCENT: u64 = 100;
 /// Bytes in a megabyte (MiB).
 const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 
-/// A channel's newest client build on the portal.
+/// What is looked for in the portal's Downloads: a product, and its package's file name.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Offer {
+    pub product: &'static str,
+    pub file: &'static str,
+}
+
+const CLIENT: Offer = Offer {
+    product: "client",
+    file: FILE,
+};
+
+/// A channel's newest build of a product on the portal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Build {
     pub id: String,
+    /// The package's file name.
+    pub file: &'static str,
     pub version: String,
     pub size: u64,
     /// 64 hex digits.
@@ -124,20 +138,25 @@ fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
 /// The newest client build on `channel`, or None when none is published (or, for Dev, when
 /// this account may not have it).
 pub(crate) fn latest(channel: Channel) -> Result<Option<Build>, String> {
-    let bytes = read_answer(portal_get("/api/v1/downloads")?)?;
-    pick(&bytes, channel)
+    newest(&CLIENT, channel)
 }
 
-fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
+/// The newest build of `offer` on `channel`, or None when none is published.
+pub(super) fn newest(offer: &Offer, channel: Channel) -> Result<Option<Build>, String> {
+    let bytes = read_answer(portal_get("/api/v1/downloads")?)?;
+    pick(&bytes, offer, channel)
+}
+
+fn pick(bytes: &[u8], offer: &Offer, channel: Channel) -> Result<Option<Build>, String> {
     let listed: Vec<Listed> = serde_json::from_slice(bytes)
         .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
     Ok(listed
         .into_iter()
         .find(|runtime| {
-            runtime.product == "client"
+            runtime.product == offer.product
                 && runtime.channel == channel.id()
                 && runtime.platform == "windows"
-                && runtime.file_name == FILE
+                && runtime.file_name == offer.file
                 && runtime.size > 0
                 && runtime.size <= MAX_BYTES
                 && runtime.sha256.len() == SHA256_HEX_LEN
@@ -146,6 +165,7 @@ fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
         })
         .map(|runtime| Build {
             id: runtime.id,
+            file: offer.file,
             version: runtime.version,
             size: runtime.size,
             sha256: runtime.sha256.to_ascii_lowercase(),
@@ -253,7 +273,10 @@ fn save(
             msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
-    say(format!("Checked {} against the portal's SHA-256.", FILE));
+    say(format!(
+        "Checked {} against the portal's SHA-256.",
+        build.file
+    ));
     Ok(())
 }
 
@@ -283,11 +306,11 @@ mod tests {
         ]);
         let bytes = serde_json::to_vec(&list).unwrap();
         assert_eq!(
-            pick(&bytes, Channel::Release).unwrap().unwrap().id,
+            pick(&bytes, &CLIENT, Channel::Release).unwrap().unwrap().id,
             "release-client"
         );
         assert_eq!(
-            pick(&bytes, Channel::Dev).unwrap().unwrap().id,
+            pick(&bytes, &CLIENT, Channel::Dev).unwrap().unwrap().id,
             "dev-client"
         );
         // Another file name, or a broken checksum, is not this package.
@@ -296,9 +319,9 @@ mod tests {
             entry("dev", "client", FILE, "nothex"),
         ]))
         .unwrap();
-        assert_eq!(pick(&other, Channel::Release).unwrap(), None);
-        assert_eq!(pick(&other, Channel::Dev).unwrap(), None);
-        assert!(pick(b"<html>", Channel::Release).is_err());
+        assert_eq!(pick(&other, &CLIENT, Channel::Release).unwrap(), None);
+        assert_eq!(pick(&other, &CLIENT, Channel::Dev).unwrap(), None);
+        assert!(pick(b"<html>", &CLIENT, Channel::Release).is_err());
     }
 
     #[test]

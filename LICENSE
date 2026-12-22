@@ -46,7 +46,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        scripts/release-notes.py
      src-tauri/src/core/i18n/scan.rs, core/i18n/pack.rs,
        src-tauri/src/play/options.rs, play/second_start.rs, play/channel_crashes.rs,
-       play/release_check.rs, src-tauri/src/app/channel_crashes.rs,
+       play/release_check.rs, play/guard.rs, src-tauri/src/app/channel_crashes.rs,
        src-tauri/src/fix/diagnose/stall.rs, src-tauri/src/net/release_manifest.rs,
        src-tauri/src/selfupdate/confirm.rs,
        src-tauri/src/game_settings/bindings.rs, game_settings/package_features.rs,
@@ -70,6 +70,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      src/features/servers/ (connect-link.tsx, local-server.ts, local-server.test.tsx,
        open-server.ts, parts.tsx, profile-prompt.tsx, profile-prompt.test.tsx,
        server-page.tsx, servers-view.tsx)
+     src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
        src/features/settings/site-consent.tsx, site-consent.test.tsx
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,

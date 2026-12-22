@@ -114,7 +114,7 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         punch: to.punch.as_deref(),
         protocol: protocol.as_deref(),
     };
-    let home = crate::play::channel::package_home(&plan.package);
+    let home = crate::play::online_play::package_home(&plan.package);
     let mut progress = |done: u64, total: u64| {
         let counted = job
             .lock()

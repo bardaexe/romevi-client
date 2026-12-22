@@ -3,7 +3,7 @@
 
 // The snapshot the mock launcher sends, built from its state (src-tauri/src/api/view/).
 
-import type { MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
+import type { AntiCheatState, MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
 import { BUILD_NOW, mockSessions } from "./bench"
 import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { MOCK_DEV_TOOLS } from "./data/developer"
@@ -150,7 +150,8 @@ export function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    brand: { name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
+    // `?antiCheat=watching` previews a state of the anti-cheat (src-tauri/src/online/guard.rs).
+    brand: { anti_cheat: state.developer.on ? "off" : ((params.get("antiCheat") as AntiCheatState | null) ?? "none"), name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
     list: {
       status: "ready",
       error: null,

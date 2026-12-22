@@ -65,6 +65,11 @@ pub fn feed_source() -> (String, String) {
 /// key joins the list, and that launcher is published, before the portal signs with it.
 pub const RELEASE_KEYS: &[&str] = &[];
 
+/// The Ed25519 keys the anti-cheat's manifest may be signed with (online/guard.rs), public halves
+/// only, as in [`RELEASE_KEYS`]. The anti-cheat is a separate program with keys of its own. While
+/// this is empty the launcher has none, and says so.
+pub const GUARD_KEYS: &[&str] = &[];
+
 /// The ROME VI portal: accounts, the server list, licenses. `ROMEVI_PORTAL_URL` overrides it
 /// when the launcher runs (a local portal while developing).
 pub const PORTAL_URL: &str = "https://portal.romevi.net";

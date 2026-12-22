@@ -32,6 +32,19 @@ pub(crate) fn create_dir_link(target: &Path, link: &Path) -> Result<(), String> 
     }
 }
 
+/// Opens a program to read it. While the file is held nobody can write to it or replace it on
+/// Windows, so what was checked is what then runs; elsewhere it is only opened.
+pub(crate) fn open_unchanging(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
+    }
+    options.open(path)
+}
+
 /// Whether `path` itself is a folder link (a symlink, or a junction on Windows), whatever it
 /// points to: the folder behind it is the player's, never the launcher's to delete.
 pub(crate) fn is_dir_link(path: &Path) -> bool {
