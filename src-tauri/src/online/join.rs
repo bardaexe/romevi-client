@@ -318,6 +318,11 @@ impl GameLink {
         self.shared.offline.lock().ok()?.clone()
     }
 
+    /// How far the game got on its pipe: its first ping, a join answered, a server's world.
+    pub(crate) fn reached(&self) -> Arc<super::link_progress::Reached> {
+        self.shared.reached.clone()
+    }
+
     /// The link's control, for queuing a switch while the game runs.
     pub(crate) fn control(&self) -> LinkControl {
         LinkControl {
