@@ -227,7 +227,7 @@
   "harness_on": true,
   "discord_off": true,
   "discord_server_off": true,
-  "telemetry_notice_accepted": 1,
+  "telemetry_notice_accepted": 2,
   "voice": {
     "enabled": false,
     "open_microphone": true,

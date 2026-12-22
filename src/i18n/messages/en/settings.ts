@@ -138,7 +138,7 @@ export default {
     discordHint: "Your Discord profile shows that the launcher is open, or what you play and for how long. Only the Discord app on this PC is told.",
     discordServer: "Show the server on Discord and let friends join",
     discordServerHint: "On a server from the server list, Discord also shows its name, logo and how many play there, with a Join button for your friends and invites you send. A server may add its own text and pictures. Off, it shows only that you play online.",
-    records: "What ROME VI records on servers",
+    records: "What ROME VI records and checks",
     recordsHint: "While you play on a ROME VI server, the game records what happens in it and sends it to ROME VI to detect and prevent cheating. It is part of playing on servers. Read what is recorded, for how long it is kept and who sees it.",
     recordsDeveloper: "Nothing is recorded while Developer mode is on. When you turn it off, recording starts again at once, even while you play.",
     recordsRead: "Read",
