@@ -339,7 +339,8 @@ pub(crate) fn play_channel(
     let offline = link.offline_reason();
     drop(link);
     match offline {
-        Some(reason) => Err(msg!("Disconnected from the server: {reason}")),
+        Some(reason) => Err(crate::online::build_protocol::explain_offline(&reason)
+            .unwrap_or_else(|| msg!("Disconnected from the server: {reason}"))),
         None => result,
     }
 }
@@ -407,8 +408,10 @@ fn write_start_options(
 /// assets' cache is there.
 const PACKAGE_HOME: [&str; 2] = ["framework", "home"];
 
-/// The game's link to the launcher: on a server, after its streamed assets (what the game starts
-/// with besides); in single player, the launcher's session alone.
+/// The game's link to the launcher: on a server, only after the launcher's own join worked
+/// ([`crate::online::preflight`]: the portal's ticket, the protocol, the server's answer) and
+/// its streamed assets came down (what the game starts with besides); in single player, the
+/// launcher's session alone. A join that cannot work is the start's error: no game starts.
 fn start_link(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
@@ -416,59 +419,54 @@ fn start_link(
     server: Option<&OnlineServer>,
     launch: &Launch,
 ) -> Result<(GameLink, Prepared), String> {
+    use crate::job::progress::Phase;
     let Some(server) = server else {
         return Ok((GameLink::single_player()?, Prepared::default()));
     };
-    let assets = server_assets(job, ctx, package, server, launch);
-    let link = server.game_link()?;
-    Ok((link, assets))
-}
-
-/// The server's streamed assets into the game's cache before it starts, with the bar's count;
-/// what the game starts with (the player's "never", or a download over their limit).
-fn server_assets(
-    job: &Arc<Mutex<Job>>,
-    ctx: &Ctx,
-    package: &Path,
-    server: &OnlineServer,
-    launch: &Launch,
-) -> Prepared {
-    use crate::job::progress::Phase;
-    if launch.online.server_assets != crate::online::assets::Choice::Never {
-        stage(job, ctx, msg_str!("Downloading the server's assets"));
-    }
+    stage(job, ctx, msg_str!("Checking the server"));
+    let protocol = crate::online::build_protocol::of_package(package);
+    job.lock().unwrap().state.log.push(match &protocol {
+        Some(protocol) => format!("Game client: session protocol {protocol}."),
+        None => "Game client: its session protocol is not marked (an older build).".into(),
+    });
     let home = PACKAGE_HOME
         .iter()
         .fold(package.to_path_buf(), |path, part| path.join(part));
-    let source = crate::online::asset_download::Source {
+    let target = crate::online::preflight::Target {
         address: &server.address,
         server_id: server.portal_id(),
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
+        protocol: protocol.as_deref(),
     };
-    let prepared = crate::online::asset_download::before_play(
-        &source,
-        &home,
-        launch.online.server_assets,
-        launch.online.asset_cache_gb,
-        &mut |done, total| {
-            if job
-                .lock()
-                .unwrap()
-                .state
-                .progress
-                .count(Phase::Receiving, done, total)
-            {
-                ctx.request_repaint();
-            }
-        },
-    );
-    job.lock()
-        .unwrap()
-        .state
-        .log
-        .extend(prepared.log.iter().cloned());
-    prepared
+    let allowed = crate::online::preflight::Assets {
+        choice: launch.online.server_assets,
+        cache_gb: launch.online.asset_cache_gb,
+    };
+    let mut downloading = false;
+    let mut progress = |done: u64, total: u64| {
+        if !downloading {
+            downloading = true;
+            stage(job, ctx, msg_str!("Downloading the server's assets"));
+        }
+        if job
+            .lock()
+            .unwrap()
+            .state
+            .progress
+            .count(Phase::Receiving, done, total)
+        {
+            ctx.request_repaint();
+        }
+    };
+    crate::online::preflight::before_start(&target, &home, allowed, &mut progress, |assets| {
+        job.lock()
+            .unwrap()
+            .state
+            .log
+            .extend(assets.log.iter().cloned());
+        Ok((server.game_link()?, assets))
+    })
 }
 
 fn channel_command(

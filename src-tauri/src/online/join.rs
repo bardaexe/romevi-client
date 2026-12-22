@@ -58,13 +58,13 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -73,7 +73,7 @@ use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMI
 use super::sealed::Sealed;
 
 /// How long each answer may take.
-const TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a server elsewhere may take to answer the connection (its idle limit too).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTH_INFO: &[u8] = b"romevi-auth-1";
@@ -96,63 +96,7 @@ const OFFLINE_REASON_MAX_CHARS: usize = 300;
 use super::choices::{gameplay_telemetry, voice_enabled, voice_settings};
 pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
 
-/// What a server says about itself to anyone (`PUBLIC 1`). Read whole: joining uses the sign-in
-/// facts, and the rest stays for the log and the tests.
-#[derive(Clone, Debug, Deserialize)]
-#[allow(dead_code)]
-pub(crate) struct ServerInfo {
-    pub name: String,
-    pub mode: String,
-    pub players: usize,
-    pub capacity: usize,
-    /// Players sign in with their ROME VI account.
-    pub sign_in: bool,
-    /// Players need the launcher open (a lease).
-    pub launcher: bool,
-    /// The server's sign-in key (64 hex).
-    pub public_key: Option<String>,
-    /// Its portal id, once it holds its license lease (newer servers); only read for a server on
-    /// this PC (romevi/local.rs).
-    #[serde(default)]
-    pub id: Option<String>,
-}
-
-/// The address of `host:port`.
-pub(crate) fn resolve(address: &str) -> Result<SocketAddr, String> {
-    address
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut all| all.next())
-        .ok_or_else(|| msg!("The server address {address} could not be found."))
-}
-
-/// The server's public facts and sign-in key (`PUBLIC 1` on a stream of `link`).
-pub(crate) fn server_info(link: &Link) -> Result<ServerInfo, String> {
-    public(&link.open(TIMEOUT)?.exchange("PUBLIC 1")?)
-}
-
-/// `SERVER 1 <base64 JSON>`.
-fn public(answer: &str) -> Result<ServerInfo, String> {
-    let encoded = answer
-        .strip_prefix("SERVER 1 ")
-        .ok_or_else(|| msg_str!("The server did not answer.").to_string())?;
-    let bytes = STANDARD_NO_PAD
-        .decode(encoded.trim_end_matches('='))
-        .map_err(|_| msg_str!("The server did not answer.").to_string())?;
-    serde_json::from_slice(&bytes).map_err(|_| msg_str!("The server did not answer.").into())
-}
-
-/// A quick look at a server on this PC ([`super::local`]): its public facts and the key it
-/// showed, trusting any key on loopback, giving up after `timeout` at each step.
-pub(crate) fn look_local(
-    address: SocketAddr,
-    timeout: Duration,
-) -> Result<(ServerInfo, Key), String> {
-    let link = Link::connect(address, Trust::Loopback, timeout)
-        .map_err(|failure| failure.message(address))?;
-    let info = public(&link.open(timeout)?.exchange("PUBLIC 1")?)?;
-    Ok((info, link.key()))
-}
+pub(crate) use super::server_info::{look_local, resolve, server_info, ServerInfo};
 
 pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
     use ring::rand::SecureRandom;
@@ -364,6 +308,8 @@ fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Val
 /// connection, whose server key the game pins and which the launcher's other streams use.
 pub(crate) struct Joined {
     pub signed: SignedIn,
+    /// The session protocol the server said it speaks (`PUBLIC 1`).
+    pub protocol: String,
     pub lease: Option<Lease>,
     pub link: Link,
 }
@@ -411,25 +357,23 @@ fn no_key_now() -> String {
 /// Everything step by step (the module's notes): sign in at `address` with the player's ROME VI
 /// account and open its lease when it wants one. `server_id` is its portal id, empty for a server
 /// on this PC that names none; `pinned` the key the portal lists for it (none for one on this
-/// PC). Blocks on the network (the portal and the server).
+/// PC); `protocol` the game client's, when known: another one than the server's is refused
+/// before the portal is asked ([`super::build_protocol::check`]). Blocks on the network.
 pub(crate) fn join(
     address: SocketAddr,
     server_id: &str,
     pinned: Option<&str>,
+    protocol: Option<&str>,
 ) -> Result<Joined, String> {
-    join_with(
-        address,
-        server_id,
-        pinned,
-        &Portal::launchers(),
-        lease_heard(),
-    )
+    let portal = Portal::launchers();
+    join_with(address, server_id, pinned, protocol, &portal, lease_heard())
 }
 
 pub(super) fn join_with(
     address: SocketAddr,
     server_id: &str,
     pinned: Option<&str>,
+    protocol: Option<&str>,
     portal: &Portal,
     heard: Heard,
 ) -> Result<Joined, String> {
@@ -464,6 +408,7 @@ pub(super) fn join_with(
             Err(failure) => return Err(failure.message(address)),
         };
         let info = server_info(&link)?;
+        super::build_protocol::check(protocol, &info.protocol)?;
         if !info.sign_in {
             return Err(msg_str!("This server does not take ROME VI accounts.").into());
         }
@@ -500,6 +445,7 @@ pub(super) fn join_with(
         };
         return Ok(Joined {
             signed,
+            protocol: info.protocol,
             lease,
             link,
         });
@@ -509,9 +455,11 @@ pub(super) fn join_with(
 // ---- The game's pipe -----------------------------------------------------------------------
 
 type Mac = ring::hmac::Key;
-/// How a link joins a server, with its portal id and the key pinned ([`join`]; tests replace
-/// the network).
-type Joiner = Box<dyn Fn(SocketAddr, &str, Option<&str>) -> Result<Joined, String> + Send + Sync>;
+/// How a link joins a server, with its portal id, the key pinned and the game's protocol
+/// ([`join`]; tests replace the network).
+type Joiner = Box<
+    dyn Fn(SocketAddr, &str, Option<&str>, Option<&str>) -> Result<Joined, String> + Send + Sync,
+>;
 /// How a link gets a telemetry token for a server's portal id
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 type Teller = Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
@@ -605,9 +553,10 @@ struct LinkShared {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 enum GameRequest {
-    /// Released games also send `"role": "guest"`, which is ignored.
+    /// Released games also send `"role": "guest"`, which is ignored; older ones no `protocol`.
     Join {
         address: String,
+        protocol: Option<String>,
     },
     Leave {
         lease: String,
@@ -643,8 +592,8 @@ impl GameLink {
         punch: Option<Vec<String>>,
     ) -> Result<Self, String> {
         let joiner: Joiner = match punch.clone() {
-            Some(stun) => Box::new(move |address, id, key| {
-                super::punch::join_punched(address, id, key, &stun)
+            Some(stun) => Box::new(move |address, id, key, protocol| {
+                super::punch::join_punched(address, id, key, protocol, &stun)
             }),
             None => Box::new(join),
         };
@@ -672,7 +621,7 @@ impl GameLink {
             "",
             "",
             None,
-            Box::new(|_, _, _| Err(NONE.into())),
+            Box::new(|_, _, _, _| Err(NONE.into())),
             Box::new(|_| Err(super::account::TelemetryRefused::Disabled(NONE.into()))),
             Box::new(|| false),
             Prompts {
@@ -923,9 +872,17 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     Some(format!("RESPONSE {counter} {encoded} {proof}"))
 }
 
+/// A join the launcher could not make: the portal's reason carries a code, so the game stops
+/// trying again at once.
+fn refused(error: String) -> Refusal {
+    let down = super::preflight::is_portal_down(&error);
+    let code = down.then_some(super::preflight::PORTAL_DOWN_CODE);
+    Refusal { error, code }
+}
+
 fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
     match request {
-        GameRequest::Join { address } => {
+        GameRequest::Join { address, protocol } => {
             // The game joins only the server it was started for.
             if !address.eq_ignore_ascii_case(&shared.server) {
                 return Err(msg_str!(
@@ -934,7 +891,10 @@ fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
                 .into());
             }
             let pinned = shared.server_key.lock().map_err(|e| e.to_string())?.clone();
-            let joined = (shared.join)(resolve(&address)?, &shared.server_id, pinned.as_deref())?;
+            let (id, pinned, protocol) =
+                (&shared.server_id, pinned.as_deref(), protocol.as_deref());
+            let joined =
+                (shared.join)(resolve(&address)?, id, pinned, protocol).map_err(refused)?;
             // A key the portal named for the next join (the game joins again after a server
             // restart); a server on this PC is looked at with loopback trust each time.
             if pinned.is_some() {
@@ -1024,6 +984,7 @@ mod tests {
     use super::super::quic::tests::{Answerer, Fake};
     use super::super::sealed::{Len32, KEY_LEN};
     use super::*;
+    use base64::engine::general_purpose::STANDARD_NO_PAD;
     use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
     use x25519_dalek::{PublicKey, StaticSecret};
 
@@ -1248,6 +1209,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&server.key()),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1332,6 +1294,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&server.key()),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1350,6 +1313,65 @@ mod tests {
     }
 
     #[test]
+    fn another_protocol_is_refused_before_the_portal_is_asked() {
+        // The fake server speaks protocol 17.
+        let server = FakeServer::start(true);
+        let fake = portal(vec![Some(server.key())], None);
+        let key = server.key();
+        let error = join_with(
+            server.address,
+            SERVER_ID,
+            Some(&key),
+            Some("25"),
+            &fake.portal,
+            quiet(),
+        )
+        .err()
+        .unwrap();
+        assert!(
+            error.starts_with("This server runs an older version"),
+            "{error}"
+        );
+        assert!(fake.tickets.lock().unwrap().is_empty(), "no ticket asked");
+        assert_eq!(server.asked(), ["PUBLIC"]);
+        let joined = join_with(
+            server.address,
+            SERVER_ID,
+            Some(&key),
+            Some("17"),
+            &fake.portal,
+            quiet(),
+        )
+        .unwrap();
+        assert_eq!(joined.protocol, "17");
+    }
+
+    #[test]
+    fn a_join_the_portal_cannot_ticket_is_refused_with_its_code() {
+        let link = GameLink::start_with(
+            "127.0.0.1:46060",
+            SERVER_ID,
+            None,
+            Box::new(|_, _, _, protocol| {
+                assert_eq!(protocol, Some("25"), "the game's protocol reaches the join");
+                Err(super::super::preflight::portal_down("connection refused"))
+            }),
+            Box::new(|_| panic!("no telemetry asked for")),
+            Box::new(|| true),
+            no_prompts(),
+        )
+        .unwrap();
+        let join = json!({ "op": "join", "address": "127.0.0.1:46060", "protocol": "25" });
+        let got = game_request(&link, 1, join);
+        assert_eq!(got["ok"], false, "{got}");
+        assert_eq!(got["code"], "portal_unreachable", "{got}");
+        assert!(got["error"]
+            .as_str()
+            .unwrap()
+            .contains("no server can be joined"));
+    }
+
+    #[test]
     fn a_wrong_key_is_refused_before_public_and_the_page_is_read_once_more() {
         let server = FakeServer::start(false);
         let stale = other_than(&server.key());
@@ -1359,6 +1381,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&stale),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1377,6 +1400,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&stale),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1404,6 +1428,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&server.key()),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1422,6 +1447,7 @@ mod tests {
             server.address,
             SERVER_ID,
             Some(&server.key()),
+            None,
             &fake.portal,
             quiet(),
         )
@@ -1434,7 +1460,7 @@ mod tests {
         let server = FakeServer::start(true);
         // No portal id: the portal names no key, and loopback trust is enough.
         let fake = portal(vec![None], None);
-        let joined = join_with(server.address, "", None, &fake.portal, quiet()).unwrap();
+        let joined = join_with(server.address, "", None, None, &fake.portal, quiet()).unwrap();
         assert_eq!(joined.link.key().to_string(), server.key());
         assert_eq!(
             *fake.tickets.lock().unwrap(),
@@ -1442,7 +1468,7 @@ mod tests {
         );
         // One that names a portal id the portal knows by another key is not that server.
         let fake = portal(vec![Some(other_than(&server.key()))], None);
-        let error = join_with(server.address, SERVER_ID, None, &fake.portal, quiet())
+        let error = join_with(server.address, SERVER_ID, None, None, &fake.portal, quiet())
             .err()
             .unwrap();
         assert!(error.contains("identity does not match"), "{error}");
@@ -1453,7 +1479,7 @@ mod tests {
         let fake = portal(vec![None], None);
         let address = SocketAddr::from(([203, 0, 113, 9], 46060));
         let started = std::time::Instant::now();
-        let error = join_with(address, SERVER_ID, None, &fake.portal, quiet())
+        let error = join_with(address, SERVER_ID, None, None, &fake.portal, quiet())
             .err()
             .unwrap();
         assert!(error.contains("older ROME VI server program"), "{error}");
@@ -1461,7 +1487,7 @@ mod tests {
         const QUICK: Duration = Duration::from_secs(1);
         assert!(started.elapsed() < QUICK);
         // A key the portal sent that is not one.
-        let error = join_with(address, SERVER_ID, Some("abc"), &fake.portal, quiet())
+        let error = join_with(address, SERVER_ID, Some("abc"), None, &fake.portal, quiet())
             .err()
             .unwrap();
         assert!(error.contains("identity does not match"), "{error}");
@@ -1498,7 +1524,7 @@ mod tests {
                 "127.0.0.1:46060",
                 SERVER_ID,
                 None,
-                Box::new(|_, _, _| panic!("no join asked for")),
+                Box::new(|_, _, _, _| panic!("no join asked for")),
                 Box::new(|_| panic!("no token asked for")),
                 Box::new(|| true),
                 Prompts {
@@ -1548,7 +1574,7 @@ mod tests {
             "127.0.0.1:46060",
             SERVER_ID,
             None,
-            Box::new(|_, _, _| panic!("no join asked for")),
+            Box::new(|_, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
             Prompts {
@@ -1641,7 +1667,7 @@ mod tests {
                 "127.0.0.1:46060",
                 SERVER_ID,
                 None,
-                Box::new(|_, _, _| panic!("no join asked for")),
+                Box::new(|_, _, _, _| panic!("no join asked for")),
                 Box::new(move |server| {
                     asked.lock().unwrap().push(server.to_owned());
                     answers.lock().unwrap().remove(0)
@@ -1685,7 +1711,7 @@ mod tests {
             "127.0.0.1:46060",
             "",
             None,
-            Box::new(|_, _, _| panic!("no join asked for")),
+            Box::new(|_, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("the portal must not be asked")),
             Box::new(|| true),
             no_prompts(),
@@ -1702,7 +1728,7 @@ mod tests {
             "127.0.0.1:46060",
             SERVER_ID,
             None,
-            Box::new(|_, _, _| panic!("no join asked for")),
+            Box::new(|_, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
             no_prompts(),
@@ -1733,7 +1759,7 @@ mod tests {
                 "127.0.0.1:46060",
                 SERVER_ID,
                 None,
-                Box::new(|_, _, _| panic!("no join asked for")),
+                Box::new(|_, _, _, _| panic!("no join asked for")),
                 Box::new(move |_| {
                     asked.fetch_add(1, Ordering::AcqRel);
                     Ok(json!({ "token": "tt.1", "expires_in": 3600,
@@ -1814,13 +1840,13 @@ mod tests {
             Some(&server_key),
             Box::new({
                 let (server_key, pinned) = (server_key.clone(), pinned.clone());
-                move |addr, server_id, key| {
+                move |addr, server_id, key, protocol| {
                     assert_eq!(server_id, SERVER_ID, "the portal hears which listed server");
                     pinned.lock().unwrap().push(key.map(str::to_owned));
                     // The real join with a fake portal; the shared Discord state stays out of
                     // this test.
                     let fake = portal(vec![Some(server_key.clone())], None);
-                    join_with(addr, server_id, key, &fake.portal, quiet())
+                    join_with(addr, server_id, key, protocol, &fake.portal, quiet())
                 }
             }),
             Box::new(|_| panic!("no telemetry asked for")),
