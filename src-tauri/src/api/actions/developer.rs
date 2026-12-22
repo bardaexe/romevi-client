@@ -415,6 +415,8 @@ mod tests {
     fn developer_mode_turns_telemetry_off_and_back_on_while_a_game_runs() {
         let ctx = Ctx::new(|| {});
         let mut app = App::without_background(ctx.clone(), Saved::default());
+        // The notice on what ROME VI records is accepted: recorded, except in Developer mode.
+        crate::online::join::set_telemetry_notice(true);
         let link = crate::online::join::GameLink::start("127.0.0.1:46060", "", None, None).unwrap();
         assert_eq!(telemetry_now(&link), "1");
         // Agent access turns Developer mode on, and leaves it on when it goes.

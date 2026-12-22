@@ -1589,8 +1589,6 @@
         "screenshotHint": "Affiche des noms d’exemple et masque les chemins, notes et journaux, pour partager des images du lanceur.",
         "discord": "Afficher sur Discord ce à quoi je joue",
         "discordHint": "Ton profil Discord indique que le launcher est ouvert, ou la version à laquelle tu joues et depuis combien de temps. Une version ajoutée par toi apparaît comme version personnalisée. Seule l’application Discord de ce PC est informée.",
-        "telemetry": "Envoyer la télémétrie de jeu",
-        "telemetryHint": "Pendant que tu joues sur un serveur ROME VI, le jeu enregistre ce que fait ton personnage (position, actions, tirs, impacts, dégâts, morts) et l’envoie à ROME VI pour détecter la triche. Elle est activée sauf si tu la désactives ici ou si le propriétaire du serveur la désactive. Désactivée : rien n’est enregistré ni envoyé, sur aucun serveur, et tu peux toujours rejoindre tous les serveurs. Un changement s’applique tout de suite, même en cours de partie.",
         "othersHidden": "Les autres paramètres sont masqués en mode capture d’écran."
       },
       "gameFiles": {

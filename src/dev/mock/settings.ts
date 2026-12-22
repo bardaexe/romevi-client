@@ -13,8 +13,8 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "set_discord_presence":
       state.discordPresence = action.value
       break
-    case "set_gameplay_telemetry":
-      state.gameplayTelemetry = action.value
+    case "accept_telemetry_notice":
+      state.telemetryNotice = true
       break
     case "forget_site":
       state.siteConsent = state.siteConsent

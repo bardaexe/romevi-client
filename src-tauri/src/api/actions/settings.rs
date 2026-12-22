@@ -13,6 +13,7 @@ use crate::core::dirs::set_cache_dir;
 use crate::core::dirs::set_saves_dir;
 use crate::core::notify::Ctx;
 use crate::settings::saved::NOTICE_VERSION;
+use crate::settings::saved::TELEMETRY_NOTICE_VERSION;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -37,10 +38,8 @@ pub(crate) enum SettingsAction {
     SetDiscordPresence {
         value: bool,
     },
-    /// Settings › Privacy: whether the game may record gameplay telemetry (romevi/online.rs).
-    SetGameplayTelemetry {
-        value: bool,
-    },
+    /// The player accepted the notice on what ROME VI records on servers.
+    AcceptTelemetryNotice,
     /// Settings › Privacy: forget the answer about `site` for a server's pages (every answer for
     /// that server with none); the game asks the player again (romevi/sites.rs).
     ForgetSite {
@@ -273,10 +272,9 @@ impl App {
                 self.settings.saved.discord_off = !value;
                 crate::integrations::discord::configure(value);
             }
-            SettingsAction::SetGameplayTelemetry { value } => {
-                self.settings.saved.gameplay_telemetry_off = !value;
-                // A game playing now hears it within seconds, on its pipe.
-                crate::online::join::set_gameplay_telemetry(value);
+            SettingsAction::AcceptTelemetryNotice => {
+                self.settings.saved.telemetry_notice_accepted = TELEMETRY_NOTICE_VERSION;
+                crate::online::join::set_telemetry_notice(true);
             }
             SettingsAction::ForgetSite { server, site } => {
                 // A game playing now hears it at its next ask, within seconds.
@@ -369,7 +367,7 @@ impl SettingsAction {
         matches!(
             self,
             SettingsAction::SetDiscordPresence { .. }
-                | SettingsAction::SetGameplayTelemetry { .. }
+                | SettingsAction::AcceptTelemetryNotice
                 | SettingsAction::ForgetSite { .. }
         )
     }

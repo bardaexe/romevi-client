@@ -102,6 +102,8 @@ match = [
     "src/features/settings/site-consent.test.tsx",
     "src-tauri/src/api/actions/joins.rs",
     "src/features/servers/network.tsx",
+    "src/features/shared/telemetry-notice.tsx",
+    "src/features/servers/telemetry-notice.test.tsx",
     "src/features/servers/network.test.tsx",
     "src/app/shell/backdrop.tsx",
     "src/components/ui/picture.tsx",

@@ -13,25 +13,31 @@ import { useT } from "@/i18n"
 import type { PlayNext, ServerJoinable } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
+import { askTelemetryNotice } from "@/features/shared/telemetry-notice"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
  * the one played last; join_channel in api/actions/play.rs); says so in a toast. */
 export async function joinServer(id: string, starting: string): Promise<boolean> {
-  return startJoin(sendJoinServer(id), starting)
+  return startJoin(() => sendJoinServer(id), starting)
 }
 
 /** The same for the server running on this PC (join_local in api/actions/play.rs). */
 export async function joinLocal(starting: string): Promise<boolean> {
-  return startJoin(sendJoinLocal(), starting)
+  return startJoin(() => sendJoinLocal(), starting)
 }
 
 /** The same for a server on the home network (join_lan in api/actions/joins.rs). */
 export async function joinLan(address: string, starting: string): Promise<boolean> {
-  return startJoin(sendJoinLan(address), starting)
+  return startJoin(() => sendJoinLan(address), starting)
 }
 
-async function startJoin(join: Promise<PlayNext>, starting: string): Promise<boolean> {
-  const next = await run(join)
+async function startJoin(join: () => Promise<PlayNext>, starting: string): Promise<boolean> {
+  let next = await run(join())
+  // What ROME VI records on servers comes first; accepted, the same join is asked for again.
+  if (next?.next === "telemetry_notice") {
+    if (!(await askTelemetryNotice())) return false
+    next = await run(join())
+  }
   // A switch of the game playing now: it stays on its server until the launcher's checks pass.
   if (next?.next === "switching") {
     toast(starting)

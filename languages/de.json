@@ -1589,8 +1589,6 @@
         "screenshotHint": "Zeigt Beispielnamen und blendet Pfade, Notizen und Logs aus, damit du Bilder des Launchers teilen kannst.",
         "discord": "Auf Discord zeigen, was ich spiele",
         "discordHint": "Dein Discord-Profil zeigt, dass der Launcher offen ist, oder welchen Build du spielst und wie lange schon. Ein Build, den du selbst hinzugefügt hast, erscheint als eigener Build. Nur die Discord-App auf diesem PC erfährt davon.",
-        "telemetry": "Gameplay-Telemetrie senden",
-        "telemetryHint": "Während du auf einem ROME-VI-Server spielst, zeichnet das Spiel auf, was deine Spielfigur tut (Position, Aktionen, Schüsse, Treffer, Schaden, Tode), und sendet es an ROME VI, um Cheating zu erkennen. Sie ist an, solange du sie nicht hier ausschaltest oder der Betreiber des Servers sie ausschaltet. Aus: Auf keinem Server wird etwas aufgezeichnet oder gesendet, und du kannst trotzdem jedem Server beitreten. Eine Änderung gilt sofort, auch während du spielst.",
         "othersHidden": "Die übrigen Einstellungen sind im Screenshot-Modus ausgeblendet."
       },
       "gameFiles": {

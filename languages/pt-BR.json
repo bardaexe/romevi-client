@@ -1597,8 +1597,6 @@
         "screenshotHint": "Mostra nomes de exemplo e oculta caminhos, anotações e logs, para compartilhar imagens do launcher.",
         "discord": "Mostrar no Discord o que estou jogando",
         "discordHint": "Seu perfil do Discord mostra que o launcher está aberto, ou a build que você está jogando e há quanto tempo. Uma build que você adicionou aparece como build personalizada. Só o app do Discord deste PC é avisado.",
-        "telemetry": "Enviar telemetria de jogo",
-        "telemetryHint": "Enquanto você joga em um servidor ROME VI, o jogo registra o que seu personagem faz (posição, ações, tiros, acertos, dano, mortes) e envia ao ROME VI para detectar trapaças. Fica ativada a menos que você a desative aqui ou que o dono do servidor a desative. Desativada: nada é registrado nem enviado, em nenhum servidor, e você continua podendo entrar em qualquer servidor. A mudança vale na hora, mesmo durante o jogo.",
         "othersHidden": "As outras configurações ficam ocultas no Modo captura de tela."
       },
       "gameFiles": {

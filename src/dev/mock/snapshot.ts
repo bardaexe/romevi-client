@@ -239,7 +239,6 @@ export function snapshot(): Snapshot {
       },
       never_ask_share: state.neverAskShare,
       discord_presence: state.discordPresence,
-      gameplay_telemetry: state.gameplayTelemetry,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),

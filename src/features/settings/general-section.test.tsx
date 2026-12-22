@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
     job: { running: false },
     active_builds: 0,
     updater: { state: "idle" },
-    settings: { gameplay_telemetry: true, discord_presence: true, developer: { on: false } },
+    settings: { discord_presence: true, developer: { on: false } },
   },
   screenshot: false,
   setScreenshot: () => {},
@@ -26,28 +26,22 @@ vi.mock("@/features/bench/never-ask-row", () => ({ NeverAskShareRow: () => null 
 /** Text as React writes it into markup. */
 const html = (text: string) => text.replaceAll("'", "&#x27;")
 
-/** The telemetry switch's own tag. */
-function telemetrySwitch(markup: string): string {
-  const label = `aria-label="${t("settings.privacy.telemetry")}"`
-  return markup.match(/<[^>]+>/g)!.find((tag) => tag.includes(label))!
-}
-
 beforeEach(() => {
   state.snap.settings.developer.on = false
 })
 
-it("shows the player's own telemetry choice", () => {
+it("has what ROME VI records to read, and no switch for it", () => {
   const markup = renderToStaticMarkup(<GeneralSection />)
-  expect(markup).toContain(html(t("settings.privacy.telemetryHint")))
-  expect(telemetrySwitch(markup)).toContain('aria-checked="true"')
-  expect(telemetrySwitch(markup)).not.toContain("disabled=")
+  expect(markup).toContain(html(t("settings.privacy.recordsHint")))
+  expect(markup).toContain(t("settings.privacy.recordsRead"))
+  const switches = markup.match(/<button[^>]*role="switch"[^>]*>/g) ?? []
+  expect(switches.length).toBeGreaterThan(0)
+  expect(switches.some((tag) => tag.includes(t("settings.privacy.records")))).toBe(false)
 })
 
-it("says in Developer mode that no telemetry is sent, whatever was chosen", () => {
+it("says in Developer mode that nothing is recorded", () => {
   state.snap.settings.developer.on = true
   const markup = renderToStaticMarkup(<GeneralSection />)
-  expect(markup).toContain(html(t("settings.privacy.telemetryDeveloper")))
-  expect(markup).not.toContain(html(t("settings.privacy.telemetryHint")))
-  expect(telemetrySwitch(markup)).toContain('aria-checked="false"')
-  expect(telemetrySwitch(markup)).toContain("disabled=")
+  expect(markup).toContain(html(t("settings.privacy.recordsDeveloper")))
+  expect(markup).not.toContain(html(t("settings.privacy.recordsHint")))
 })

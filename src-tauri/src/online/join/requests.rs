@@ -231,7 +231,7 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
 /// A telemetry token for the player on the server the game plays on.
 fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
     use crate::online::account::TelemetryRefused;
-    // The player turned it off, or Developer mode is on: no token, and the portal is not asked.
+    // No accepted notice, or Developer mode is on: no token, and the portal is not asked.
     // The game stops for the session and drops what it holds, as when the portal says it is off.
     if !(shared.consent)() {
         return Err(Refusal {

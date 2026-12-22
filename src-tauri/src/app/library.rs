@@ -211,7 +211,7 @@ impl App {
     }
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
-        crate::online::join::set_gameplay_telemetry(!saved.gameplay_telemetry_off);
+        crate::online::join::set_telemetry_notice(saved.telemetry_notice_current());
         crate::online::join::set_developer_mode(saved.developer_chosen());
         crate::online::join::set_voice(saved.voice.answer(), saved.voice.enabled);
         crate::game_settings::controller_keys::configure(

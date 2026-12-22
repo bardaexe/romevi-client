@@ -97,8 +97,9 @@ export function setDiscordPresence(value: boolean): Promise<null> {
   return act({ area: "settings", type: "set_discord_presence", value })
 }
 
-export function setGameplayTelemetry(value: boolean): Promise<null> {
-  return act({ area: "settings", type: "set_gameplay_telemetry", value })
+/** The player accepted what ROME VI records on servers (src/features/shared/telemetry-notice.tsx). */
+export function acceptTelemetryNotice(): Promise<null> {
+  return act({ area: "settings", type: "accept_telemetry_notice" })
 }
 
 /** Forgets the player's answer about a site for a server's pages (every answer for that server with none). */

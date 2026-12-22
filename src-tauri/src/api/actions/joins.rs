@@ -5,7 +5,7 @@
 //! on the home network: each makes the [`OnlineServer`] the build starts into, or switches the
 //! game there while it plays online.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::app::App;
 use crate::play::server::OnlineServer;
@@ -52,12 +52,18 @@ impl App {
     }
 
     /// Starts the game into `server` with the build Join picks; while the game plays online
-    /// already, switches it there instead ([`Self::switch_to`]).
+    /// already, switches it there instead ([`Self::switch_to`]). Every way into a server comes
+    /// here, so none goes round the notice on what ROME VI records there
+    /// (`{"next": "telemetry_notice"}` until the player accepted it).
     pub(crate) fn join_or_switch(
         &mut self,
         repo: Option<&str>,
         server: OnlineServer,
     ) -> Result<Value, String> {
+        // The window shows the notice and asks again once it is accepted.
+        if !self.settings.saved.telemetry_notice_current() {
+            return Ok(json!({ "next": "telemetry_notice" }));
+        }
         if self.playing_online() {
             return self.switch_to(server);
         }
@@ -97,6 +103,61 @@ pub(crate) fn game_start_allowed(job_running: bool, playing: bool) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn server() -> OnlineServer {
+        OnlineServer {
+            address: "127.0.0.1:46060".into(),
+            id: String::new(),
+            world: String::new(),
+            name: "A".into(),
+            players: 0,
+            max_players: 0,
+            key: None,
+            punch: None,
+        }
+    }
+
+    fn app(saved: crate::settings::Saved) -> App {
+        App::without_background(crate::core::notify::Ctx::new(|| {}), saved)
+    }
+
+    #[test]
+    fn no_way_into_a_server_goes_round_the_telemetry_notice() {
+        use crate::settings::saved::TELEMETRY_NOTICE_VERSION;
+        // Never asked, or an older text accepted: the window is told to ask.
+        for accepted in [
+            0,
+            TELEMETRY_NOTICE_VERSION - 1,
+            TELEMETRY_NOTICE_VERSION + 1,
+        ] {
+            let mut app = app(crate::settings::Saved {
+                telemetry_notice_accepted: accepted,
+                ..Default::default()
+            });
+            let next = app.join_or_switch(None, server()).unwrap();
+            assert_eq!(next, json!({ "next": "telemetry_notice" }), "{accepted}");
+            // A caller that does not ask first gets nowhere either.
+            assert!(app.switch_to(server()).is_err());
+            assert!(!app.job_running().0 && app.jobs.join.is_none());
+        }
+        // Accepted: the join goes on (to a build that is not there in this test).
+        let mut app = app(crate::settings::Saved {
+            telemetry_notice_accepted: TELEMETRY_NOTICE_VERSION,
+            ..Default::default()
+        });
+        let error = app
+            .join_or_switch(Some("romevi://none"), server())
+            .unwrap_err();
+        assert!(!error.contains("records"), "{error}");
+    }
+
+    #[test]
+    fn settings_with_the_old_switch_see_the_notice_like_everyone_else() {
+        for old in [r#"{"gameplay_telemetry_off":true}"#, "{}"] {
+            let saved: crate::settings::Saved = serde_json::from_str(old).unwrap();
+            assert!(!saved.telemetry_notice_current(), "{old}");
+        }
+    }
 
     #[test]
     fn a_game_playing_or_another_job_refuses_a_start() {

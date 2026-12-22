@@ -1589,8 +1589,6 @@
         "screenshotHint": "Mintaneveket jelenít meg, az elérési utakat, jegyzeteket és naplókat pedig elrejti, így megoszthatod a launcherről készült képeket.",
         "discord": "Mutassa a Discordon, mivel játszom",
         "discordHint": "A Discord-profilod mutatja, hogy a launcher nyitva van, vagy hogy melyik buildet játszod és mióta. Az általad hozzáadott build egyéni buildként jelenik meg. Csak az ezen a gépen futó Discord-alkalmazás kapja meg.",
-        "telemetry": "Játékmeneti telemetria küldése",
-        "telemetryHint": "Amíg egy ROME VI szerveren játszol, a játék rögzíti, mit csinál a karaktered (pozíció, műveletek, lövések, találatok, sebzés, halálok), és elküldi a ROME VI-nak a csalások felderítéséhez. Be van kapcsolva, hacsak itt ki nem kapcsolod, vagy a szerver tulajdonosa ki nem kapcsolja. Kikapcsolva semmit nem rögzít és nem küld el, egyik szerveren sem, és továbbra is bármelyik szerverhez csatlakozhatsz. A változás azonnal érvényes, játék közben is.",
         "othersHidden": "Képernyőkép módban a többi beállítás rejtve van."
       },
       "gameFiles": {

@@ -209,7 +209,7 @@
     "fn: saves/zip.rs import": 114,
     "fn: selfupdate/mod.rs restart_with#2": 126,
     "struct: api/view/project.rs ProjectView": 41,
-    "struct: api/view/settings.rs SettingsView": 43,
+    "struct: api/view/settings.rs SettingsView": 42,
     "struct: play/plan.rs Launch": 33
   }
 }

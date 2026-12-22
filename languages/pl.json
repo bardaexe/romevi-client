@@ -1633,8 +1633,6 @@
         "screenshotHint": "Pokazuje przykładowe nazwy i ukrywa ścieżki, notatki i dzienniki, żeby można było udostępniać zrzuty launchera.",
         "discord": "Pokazuj na Discordzie, w co gram",
         "discordHint": "Twój profil na Discordzie pokazuje, że launcher jest otwarty, albo w którą wersję grasz i od jak dawna. Wersja dodana przez Ciebie pojawia się jako wersja własna. Informację dostaje tylko aplikacja Discord na tym komputerze.",
-        "telemetry": "Wysyłaj telemetrię rozgrywki",
-        "telemetryHint": "Gdy grasz na serwerze ROME VI, gra zapisuje, co robi Twoja postać (pozycja, akcje, strzały, trafienia, obrażenia, śmierci), i wysyła to do ROME VI, aby wykrywać oszustwa. Jest włączona, chyba że wyłączysz ją tutaj albo wyłączy ją właściciel serwera. Wyłączona: nic nie jest zapisywane ani wysyłane, na żadnym serwerze, a Ty nadal możesz dołączyć do każdego serwera. Zmiana działa od razu, nawet w trakcie gry.",
         "othersHidden": "Pozostałe ustawienia są ukryte w trybie zrzutów ekranu."
       },
       "gameFiles": {

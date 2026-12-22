@@ -67,5 +67,5 @@ export type SettingsAction =
   | { type: "language_window"; tag: string }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_discord_presence"; value: boolean }
-  | { type: "set_gameplay_telemetry"; value: boolean }
+  | { type: "accept_telemetry_notice" }
   | { type: "forget_site"; server: string; site: string | null }
