@@ -11,7 +11,10 @@ on:
       - README.md
       - CLAUDE.md
   pull_request:
-  # A release is run by hand (Run workflow, or `gh workflow run build.yml --ref main`).
+  # A release is run by hand (Run workflow, or `gh workflow run build.yml --ref main`), on main or
+  # on the branch release-candidate: a commit that was tested, released while main moves on. A
+  # push to that branch starts nothing. GitHub runs the workflow as the chosen branch has it, so
+  # the branch needs this file too.
   workflow_dispatch:
     inputs:
       platforms:
@@ -23,10 +26,10 @@ on:
 permissions:
   contents: read
 
-# Releases one at a time per branch, so two never take the same version. Checks of an older
+# Releases one at a time, whichever branch, so two never take the same version. Checks of an older
 # push are cancelled by a newer one; a release is never cancelled by a push.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'checks' }}-${{ github.ref }}
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || format('checks-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
@@ -135,7 +138,8 @@ jobs:
         working-directory: pad-bridge
         run: cargo test --locked
 
-  # A run by hand is a release (on main; elsewhere it builds without publishing): the next
+  # A run by hand is a release (on main or release-candidate; elsewhere it builds without
+  # publishing): the next
   # version (scripts/next-version.sh: major.minor from tauri.conf.json, the patch counts up from
   # the last v* tag). Each platform publishes its file on the portal's Downloads page on its own,
   # where the launcher's updater finds it: a version can have only the platforms that built.
@@ -158,7 +162,7 @@ jobs:
           version=$(PORTAL_PRODUCT=launcher bash scripts/next-version.sh "$current" v)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "previous=$(bash scripts/last-tag.sh v)" >> "$GITHUB_OUTPUT"
-          echo "publish=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
+          echo "publish=${{ github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release-candidate') }}" >> "$GITHUB_OUTPUT"
           echo "Launcher $version"
       - uses: actions/setup-python@v7
         with:

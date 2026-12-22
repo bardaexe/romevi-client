@@ -22,13 +22,14 @@
 //! launcher's own prompt ([`super::profiles`]). An older game asks neither; an older launcher
 //! refuses both as requests it does not understand, and the game stops asking.
 //!
-//! Gameplay telemetry needs both the server's owner (`telemetry` in server.cfg, which the server
-//! tells the game) and the player (Settings › Privacy, [`set_gameplay_telemetry`]). The player's
-//! choice reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it starts, and live
-//! through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every few seconds and
-//! before each batch, so a change while playing applies at once. While it is off the launcher
-//! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
-//! a game that ignored the choice gets no token, and nothing it recorded can be sent.
+//! Gameplay telemetry is part of playing on servers: the player accepts the notice on it before
+//! the first join ([`set_telemetry_notice`]), and the server tells the game when its own is off.
+//! What the launcher says reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it
+//! starts, and live through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every
+//! few seconds and before each batch. It is no without an accepted notice and in Developer mode
+//! ([`set_developer_mode`]), which applies at once while playing. The launcher then also refuses
+//! every `telemetry` request with `telemetry_disabled`, without asking the portal: the game gets
+//! no token, and nothing it recorded can be sent.
 //!
 //! Voice ([`set_voice`]): `ROMEVI_PROXIMITY_VOICE` at start, `voice-settings` every second.
 //!
@@ -52,7 +53,7 @@ use serde_json::{json, Value};
 use super::profiles::Prompts;
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
-use requests::{handle, GameRequest, Refusal};
+use requests::{handle, GameRequest};
 
 /// Random bytes in the secret the game signs its link with.
 const LINK_SECRET_BYTES: usize = 32;
@@ -62,7 +63,7 @@ const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 const MUSIC_VOLUME_MAX: u8 = 100;
 
 use super::choices::{gameplay_telemetry, voice_enabled};
-pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
+pub(crate) use super::choices::{set_developer_mode, set_telemetry_notice, set_voice};
 
 pub(crate) use super::server_info::{look_local, resolve, ServerInfo};
 
@@ -89,7 +90,7 @@ pub(super) type Joiner = Box<
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 pub(super) type Teller =
     Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
-/// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
+/// Whether the game may record gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
 pub(super) type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
 fn mac(key: &Mac, text: &str) -> String {
@@ -481,11 +482,7 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     {
         Some(request) => match handle(shared, request) {
             Ok(value) => json!({ "ok": true, "value": value }),
-            Err(Refusal { error, code: None }) => json!({ "ok": false, "error": error }),
-            Err(Refusal {
-                error,
-                code: Some(code),
-            }) => json!({ "ok": false, "error": error, "code": code }),
+            Err(refusal) => refusal.answer(),
         },
         None => {
             json!({ "ok": false, "error": msg_str!("The launcher did not understand the game.") })
@@ -1144,6 +1141,41 @@ mod tests {
     }
 
     #[test]
+    fn a_portal_out_of_reach_says_when_it_is_the_players_own_internet() {
+        let down = || super::super::preflight::portal_down("connection refused");
+        let own = requests::refused_as(down(), || true).answer();
+        assert_eq!(own["code"], "portal_unreachable");
+        assert_eq!(own["offline"], true);
+        // The portal, or nobody knows: the field is left out.
+        let portal = requests::refused_as(down(), || false).answer();
+        assert_eq!(portal["code"], "portal_unreachable");
+        assert!(portal.get("offline").is_none(), "{portal}");
+        // Any other refusal does not ask.
+        let full = requests::refused_as("full".into(), || panic!("not asked")).answer();
+        assert_eq!(full, json!({ "ok": false, "error": "full" }));
+    }
+
+    #[test]
+    fn a_seat_is_not_taken_back_while_the_portal_is_down() {
+        let listed = target("203.0.113.4:46060", SERVER_ID, None);
+        let down = || Err(super::super::preflight::portal_down("connection refused"));
+        let refusal = requests::portal(&listed, down).unwrap_err();
+        assert_eq!(refusal.code, Some("portal_unreachable"));
+        assert!(refusal
+            .error
+            .starts_with("The ROME VI portal cannot be reached"));
+        assert!(requests::portal(&listed, || Ok(())).is_ok());
+        // A server on this PC without a portal id: the portal is not asked, on the pipe too.
+        let local = target("127.0.0.1:46060", "", None);
+        assert!(requests::portal(&local, || panic!("the portal must not be asked")).is_ok());
+        let link = GameLink::start("127.0.0.1:46060", "", None, None).unwrap();
+        assert_eq!(
+            game_request(&link, 1, json!({ "op": "portal" })),
+            json!({ "ok": true, "value": null })
+        );
+    }
+
+    #[test]
     fn requests_that_name_no_server_are_the_old_ones_until_the_game_left_it() {
         const NEXT_ID: &str = "0193b3f2-7c1a-7d2e-9f00-0000000000bb";
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -1444,7 +1476,7 @@ mod tests {
         assert!(got["error"]
             .as_str()
             .unwrap()
-            .contains("turned gameplay telemetry off"));
+            .contains("telemetry is off in the launcher"));
         assert_eq!(
             asked.load(Ordering::Acquire),
             1,
@@ -1554,6 +1586,15 @@ mod tests {
         // Joining the server it is on again keeps its lease; joining another one ends it.
         requests::end_old_leases(&link.shared, &target(&address, SERVER_ID, None));
         assert_eq!(link.shared.leases.lock().unwrap().len(), 1);
+        // A join asked again (its answer came too late for the game) leaves no lease behind.
+        let mut leases = link.shared.leases.lock().unwrap();
+        let unheard = leases.remove("l1.lease").unwrap();
+        leases.insert("l0.unheard".into(), unheard);
+        drop(leases);
+        let again = request(2, json!({ "op": "join", "address": address }));
+        assert_eq!(again["ok"], true, "{again}");
+        let held: Vec<String> = link.shared.leases.lock().unwrap().keys().cloned().collect();
+        assert_eq!(held, ["l1.lease"]);
         requests::end_old_leases(&link.shared, &target("203.0.113.9:46060", "", None));
         assert!(link.shared.leases.lock().unwrap().is_empty());
         // The game hears the server's key, and connects with it pinned.
@@ -1562,20 +1603,22 @@ mod tests {
             json!({ "name": "Autumn_Leaf", "ticket": "t1.ab.cd.ef", "lease": "l1.lease",
                 "key": server_key })
         );
-        assert_eq!(*pinned.lock().unwrap(), [Some(server_key.clone())]);
+        // Both joins had the key pinned.
+        let key_pinned = Some(server_key.clone());
+        assert_eq!(*pinned.lock().unwrap(), [key_pinned.clone(), key_pinned]);
         let other = request(
-            2,
+            3,
             json!({ "op": "join", "address": "203.0.113.9:46060", "role": "guest" }),
         );
         assert_eq!(other["ok"], false);
-        let left = request(3, json!({ "op": "leave", "lease": "l1.lease" }));
+        let left = request(4, json!({ "op": "leave", "lease": "l1.lease" }));
         assert_eq!(left["ok"], true);
         assert!(link.shared.leases.lock().unwrap().is_empty());
         // A replayed request is not answered.
         let payload = URL_SAFE_NO_PAD.encode(json!({ "op": "leave", "lease": "x" }).to_string());
-        let proof = mac(&key, &format!("request:3:bb:{payload}"));
+        let proof = mac(&key, &format!("request:4:bb:{payload}"));
         assert_eq!(
-            game_line(&endpoint, &format!("REQUEST 3 bb {proof} {payload}")),
+            game_line(&endpoint, &format!("REQUEST 4 bb {proof} {payload}")),
             ""
         );
         drop(link);

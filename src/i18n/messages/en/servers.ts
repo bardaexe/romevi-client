@@ -117,4 +117,27 @@ export default {
     loading: "Looking up the server…",
     cancel: "Not now",
   },
+  /**
+   * What ROME VI records on servers, accepted before the first join (telemetry-notice.tsx). Only
+   * what is true today: a change of meaning raises TELEMETRY_NOTICE_VERSION
+   * (src-tauri/src/settings/saved.rs), and a point whose meaning changes gets a new key, so an
+   * older translation falls back to English.
+   */
+  records: {
+    title: "What ROME VI records on servers",
+    summary: "While you play on a ROME VI server, the game records what happens in it. This is part of the terms of playing on servers, and there is no setting that turns it off. Please read it before you play.",
+    points: {
+      what: "<b>What is recorded.</b> Where your player is and which way it faces, ten times a second. What you do: shooting, aiming, melee, reloading, changing weapons, jumping, climbing, falling, getting in and out of vehicles, picking things up, using doors, and explosions and fires you cause. Where each of your shots starts and its direction. What you hit, with which weapon, where on the body and from how far. The damage you give and take, and your deaths. What the server decided about these. Each record is kept with the time, the server and your game's version, and names the ROME VI accounts of other players it involves.",
+      notPart: "<b>What is not.</b> Your chat, what you type and your voice are not part of it, and neither is anything from when you are not on a server.",
+      why: "<b>What it is for.</b> To detect and prevent cheating, including building ROME VI's anti-cheat, which needs to know what real play looks like.",
+      how: "<b>How it travels.</b> The game sends it straight to ROME VI about once a minute, linked to your ROME VI account. It does not pass through the server you play on.",
+      kept: "<b>How long it is kept.</b> 90 days, then it is deleted automatically. Deleting your ROME VI account deletes it too.",
+      who: "<b>Who sees it.</b> The ROME VI team. It is stored for us by Cloudflare. A server's owner cannot read it, and it is never sold.",
+      decline: "<b>If you do not accept.</b> With Not now you cannot play on servers, and nothing is recorded. You can accept later, the next time you join. The rest of the launcher works as before. If this text changes, you are asked again before your next join.",
+    },
+    developer: "Developer mode is on: while it is, nothing of this is recorded.",
+    accept: "Accept and continue",
+    notNow: "Not now",
+    privacyPage: "Privacy page",
+  },
 } as const

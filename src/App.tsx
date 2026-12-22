@@ -6,6 +6,7 @@ import { onLauncherChange } from "@/api/snapshot"
 import { platformName } from "@/api/window"
 import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink, SwitchNotice } from "@/features/servers/connect-link"
+import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { useLocalServer } from "@/features/servers/local-server"
 import { FriendsButton, FriendsRail } from "@/features/friends/friends-rail"
 import { useFriendsPolling } from "@/features/friends/friends-store"
@@ -112,6 +113,7 @@ export function App() {
         {ready && <ProfilePromptDialog />}
         {ready && <ConnectLink />}
         {ready && <SwitchNotice />}
+        {ready && <TelemetryNotice />}
         <Toaster
           position="bottom-right"
           theme="dark"

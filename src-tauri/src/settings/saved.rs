@@ -145,11 +145,11 @@ pub(crate) struct Saved {
     /// friends cannot join it (Settings › Privacy). On by default, so the saved value is the "off".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) discord_server_off: bool,
-    /// The player turned gameplay telemetry off (Settings › Privacy): the game records and sends
-    /// none (romevi/online.rs `set_gameplay_telemetry`). On by default, so the saved value is the
-    /// "off". The server's owner can turn it off too; it needs both.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) gameplay_telemetry_off: bool,
+    /// The version of the notice on what ROME VI records while playing on servers the player
+    /// accepted (0: not yet, so no server is joined and the game records nothing). Settings of
+    /// launchers that had a switch for it start at 0 too, whatever the switch said.
+    #[serde(skip_serializing_if = "never_accepted")]
+    pub(crate) telemetry_notice_accepted: u32,
     /// Settings › Voice: how the player talks and hears on servers with voice (voice.rs).
     pub(crate) voice: crate::settings::voice::VoiceSettings,
     /// The player turned strict handle checks off for the sandbox that draws server pages
@@ -275,7 +275,23 @@ impl Saved {
 
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
-        crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)
+        crate::online::channels::developer_role() && self.developer_chosen()
+    }
+
+    /// Developer mode is chosen, whether or not the account still has the role for it.
+    pub(crate) fn developer_chosen(&self) -> bool {
+        self.developer_mode || self.agent_access
+    }
+
+    /// Whether the player accepted the current notice on what ROME VI records on servers.
+    pub(crate) fn telemetry_notice_current(&self) -> bool {
+        self.telemetry_notice_accepted == TELEMETRY_NOTICE_VERSION
+    }
+
+    /// Whether that notice comes before a join: until it is accepted, except in Developer mode,
+    /// where nothing is recorded.
+    pub(crate) fn needs_telemetry_notice(&self) -> bool {
+        !self.telemetry_notice_current() && !self.developer()
     }
 
     /// Whether a switch may keep the game running: the developer setting, in Developer mode.
@@ -314,7 +330,17 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 5;
+pub(crate) const NOTICE_VERSION: u32 = 6;
+
+/// The version of the notice on what ROME VI records on servers (telemetry-notice.tsx, the
+/// `servers.records` messages): raised whenever what is recorded, what for, for how long or who
+/// sees it changes, so every player reads and accepts it again before the next join.
+pub(crate) const TELEMETRY_NOTICE_VERSION: u32 = 1;
+
+/// A notice never accepted is not written to the settings.
+fn never_accepted(version: &u32) -> bool {
+    *version == 0
+}
 
 impl Saved {
     /// Whether sessions are shared with the portal when they end (Settings › Privacy).

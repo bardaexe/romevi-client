@@ -157,8 +157,8 @@ pub(crate) struct SettingsView {
     never_ask_share: bool,
     #[serde(flatten)]
     discord: DiscordView,
-    /// The game may record gameplay telemetry (Settings › Privacy; the server's owner decides too).
-    gameplay_telemetry: bool,
+    /// Whether the player accepted the current notice on what ROME VI records on servers.
+    telemetry_notice_accepted: bool,
     controller_keys: ControllerKeysView,
     mods: Option<ModsView>,
     ps_pads: PsPadsView,
@@ -332,7 +332,7 @@ impl App {
                 discord_presence: !self.settings.saved.discord_off,
                 discord_server: !self.settings.saved.discord_server_off,
             },
-            gameplay_telemetry: !self.settings.saved.gameplay_telemetry_off,
+            telemetry_notice_accepted: self.settings.saved.telemetry_notice_current(),
             controller_keys: controller_keys_view(&self.settings.saved),
             mods: mods_view(),
             ps_pads: PsPadsView {

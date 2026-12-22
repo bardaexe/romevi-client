@@ -8,6 +8,11 @@ import { mockLocal, mockServerPage } from "./online"
 import { CHANGED, changed, mockProgress, params, platform, SKIP, state } from "./state"
 import { mockViceModsBuild } from "./vicemods"
 
+/** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
+function joined() {
+  return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
+}
+
 /** The play actions, as the launcher answers them; SKIP for another area's action. */
 export async function actPlay(action: Action): Promise<unknown> {
   switch (action.type) {
@@ -51,12 +56,12 @@ export async function actPlay(action: Action): Promise<unknown> {
     case "server_info":
       return mockServerPage(action.id)
     case "join_server":
-      return { next: "started" }
+      return joined()
     case "join_local":
       if (!mockLocal()) throw "No ROME VI server is running on this PC right now. Start it, then press Join again."
-      return { next: "started" }
+      return joined()
     case "join_lan":
-      return { next: "started" }
+      return joined()
     case "play_single_player":
       if (!(state.developer.on || state.agentAccess)) throw new Error("Turn on Developer mode first.")
       return { next: "started" }

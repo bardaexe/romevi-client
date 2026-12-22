@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { openLink } from "@/api/links"
-import { setDiscordPresence, setDiscordServer, setGameplayTelemetry, setUpdateWarning } from "@/api/settings"
+import { setDiscordPresence, setDiscordServer, setUpdateWarning } from "@/api/settings"
 import { checkUpdate, updateNow } from "@/api/updater"
 import { NeverAskShareRow } from "@/features/bench/never-ask-row"
+import { TelemetryRow } from "@/features/shared/telemetry-notice"
 import { updateError } from "@/features/shared/launcher-update"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
@@ -36,13 +37,7 @@ export function GeneralSection() {
           <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
         </Row>
         <NeverAskShareRow />
-        <Row label={t("settings.privacy.telemetry")} hint={t("settings.privacy.telemetryHint")}>
-          <Switch
-            checked={settings.gameplay_telemetry ?? true}
-            onCheckedChange={(value) => void run(setGameplayTelemetry(value))}
-            aria-label={t("settings.privacy.telemetry")}
-          />
-        </Row>
+        <TelemetryRow />
         <SiteConsentRow />
         <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
           <Switch
