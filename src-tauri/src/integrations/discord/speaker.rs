@@ -49,7 +49,7 @@ pub(super) fn due(
 }
 
 /// What goes in the log when ROME VI's presence has no application to speak as.
-const NO_APPLICATION: &str =
+pub(super) const NO_APPLICATION: &str =
     "this launcher has no Discord application ID (brand::DISCORD_APP_ID), \
      so only servers with an application of their own show on Discord";
 /// The most problems written to the log, each once, before the rest go unsaid.
@@ -66,7 +66,7 @@ pub(super) struct Speaker {
     /// A connection as ROME VI's own application only to hear a join, while `link` is none or
     /// another application's.
     pub(super) ear: Option<Link>,
-    shown: Option<Shown>,
+    pub(super) shown: Option<Shown>,
     /// What is shown lets friends join.
     pub(super) joinable: bool,
     /// The problems already written to the log.

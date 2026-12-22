@@ -464,7 +464,7 @@ fn cut(text: &str) -> String {
 mod tests {
     use super::*;
     use link::fake;
-    use speaker::{due, Shown, MIN_GAP, RESEND, RETRY};
+    use speaker::{due, Shown, MIN_GAP, NO_APPLICATION, RESEND, RETRY};
 
     #[test]
     fn the_activity_names_only_listed_projects_and_times_the_game() {
