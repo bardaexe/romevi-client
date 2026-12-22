@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -31,6 +32,9 @@ const INTERFACE: u32 = 1;
 const RESTARTS_MAX: usize = 2;
 /// How long a join waits for its session. Without one the join goes on.
 const SESSION_WAIT: Duration = Duration::from_secs(12);
+/// How many lines may wait for a program that does not read them. Past it the launcher gives up
+/// speaking to it: a few are normal, this many means that it hangs.
+const LINES_WAITING_MAX: usize = 32;
 /// The longest line read from it, in bytes.
 const LINE_MAX: u64 = 1024 * 1024;
 
@@ -106,8 +110,8 @@ struct Shared {
 
 #[derive(Default)]
 struct Now {
-    /// The running program's input.
-    input: Option<Box<dyn Write + Send>>,
+    /// The lines on their way to the running program ([`writer`]).
+    input: Option<SyncSender<String>>,
     /// The process the launcher started: the game, or its parent.
     game: Option<u32>,
     /// The Play is over.
@@ -118,17 +122,35 @@ struct Now {
 }
 
 impl Now {
-    /// Writes one line; a program that is gone hears nothing.
+    /// Hands one line over, without ever waiting for the program. One that is gone, or that reads
+    /// nothing any more, is told no more, and its input closes.
     fn tell(&mut self, line: &Value) {
-        if let Some(input) = &mut self.input {
-            let sent = input
-                .write_all(format!("{line}\n").as_bytes())
-                .and_then(|()| input.flush());
-            if sent.is_err() {
+        if let Some(input) = &self.input {
+            if input.try_send(format!("{line}\n")).is_err() {
                 self.input = None;
             }
         }
     }
+}
+
+/// Writes the lines it is sent to the program on a thread of its own, so a program that does not
+/// read holds up only that thread. The input closes when the sender goes.
+fn writer(mut input: Box<dyn Write + Send>) -> Option<SyncSender<String>> {
+    let (sender, lines) = sync_channel::<String>(LINES_WAITING_MAX);
+    std::thread::Builder::new()
+        .name("romevi-anti-cheat-lines".into())
+        .spawn(move || {
+            for line in lines {
+                let sent = input
+                    .write_all(line.as_bytes())
+                    .and_then(|()| input.flush());
+                if sent.is_err() {
+                    return;
+                }
+            }
+        })
+        .ok()?;
+    Some(sender)
 }
 
 impl Shared {
@@ -253,7 +275,7 @@ fn serve(shared: &Shared, outside: &Outside, start: Start, package: &Path, manif
         };
         {
             let mut now = shared.now();
-            now.input = Some(input);
+            now.input = writer(input);
             let session = now.session.clone();
             now.tell(&json!({
                 "say": "start", "interface": INTERFACE, "package": package, "manifest": manifest,
@@ -472,6 +494,54 @@ mod tests {
         assert!(starts.recv().is_err());
         assert_eq!(shown(), State::Installed);
         drop(guard);
+    }
+
+    /// An input nobody reads: a write to it never ends while the test holds the other end.
+    struct Stuck(Receiver<()>);
+
+    impl Write for Stuck {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.recv();
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_program_that_never_reads_holds_up_nothing() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (held, stuck) = channel();
+        let (mut says, output) = pipe();
+        let running = Mutex::new(Some(Running {
+            input: Box::new(Stuck(stuck)),
+            output: Box::new(output),
+            wait: Box::new(|| {}),
+        }));
+        let outside = Outside {
+            run: Box::new(move || {
+                let running = running.lock().unwrap().take();
+                running.ok_or_else(|| std::io::Error::other("no more starts"))
+            }),
+            carry: Box::new(|_, _| (200, vec![0; 512 * 1024])),
+            alive: Box::new(|_| true),
+        };
+        let guard = Guard::with(outside, "C:/build".into(), None).unwrap();
+        // More questions than lines may wait, each with a large answer; then it says how it is.
+        for id in 0..2 * LINES_WAITING_MAX {
+            let ask = json!({ "say": "ask", "id": id, "about": "report", "body": "" });
+            says.write_all(format!("{ask}\n").as_bytes()).unwrap();
+        }
+        let state = json!({ "say": "state", "state": "offline" });
+        says.write_all(format!("{state}\n").as_bytes()).unwrap();
+        // Each of these would hang, were the launcher to wait for the program.
+        guard.wait_for_session();
+        assert!(guard.0.now().input.is_none(), "it is given up");
+        guard.game_started(42);
+        drop(guard);
+        drop(held);
     }
 
     #[test]

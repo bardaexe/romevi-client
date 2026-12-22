@@ -68,6 +68,21 @@ pub(crate) enum State {
     Stopped,
 }
 
+impl State {
+    /// What the window shows: in Developer mode that it is off, unless one still runs beside a game
+    /// started before Developer mode was turned on.
+    pub(crate) fn shown(self, developer: bool) -> Self {
+        let runs = matches!(
+            self,
+            State::Opening | State::Ready | State::Watching | State::Offline
+        );
+        match developer && !runs {
+            true => State::Off,
+            false => self,
+        }
+    }
+}
+
 /// The state and session of the newest start; an earlier one's late words change nothing.
 struct Now {
     start: u64,
@@ -459,6 +474,21 @@ pub(crate) mod tests {
         assert!(found.is_none());
         assert_eq!(*said.borrow(), [NO_ANTI_CHEAT]);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn developer_mode_shows_it_off_unless_one_still_runs() {
+        for idle in [
+            State::None,
+            State::Installed,
+            State::Refused,
+            State::Stopped,
+        ] {
+            assert_eq!((idle.shown(true), idle.shown(false)), (State::Off, idle));
+        }
+        for runs in [State::Opening, State::Watching, State::Offline] {
+            assert_eq!(runs.shown(true), runs);
+        }
     }
 
     #[test]
