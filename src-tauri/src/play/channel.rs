@@ -22,6 +22,7 @@ use crate::play::plan::Launch;
 use crate::play::record::record_play_spawn;
 use crate::play::standalone::pages_strict_handles_value;
 use crate::play::standalone::PAGES_STRICT_HANDLES;
+use crate::play::start_record::{self, Watch};
 use crate::play::warm::shader_prep_took;
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
@@ -285,13 +286,11 @@ pub(crate) fn play_channel(
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
-    job.lock().unwrap().state.log.push(match &server {
-        Some(server) => format!("Joining {} ({}).", server.name, server.address),
-        None => "Starting single player: the plain game, without the framework or a server.".into(),
-    });
-    stage(job, ctx, msg_str!("Playing"));
-    job.lock().unwrap().process.stoppable = true;
-    job.lock().unwrap().state.last_log.clear();
+    let state = project_state(&project.repo);
+    let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
+    let record = start_record::begin(&state, &mut command, say);
+    let (reached, mut watch) = (link.reached(), None);
+    playing(job, ctx, server.as_ref());
     // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
     // followed while the game runs, so its frame-rate readings and telemetry reach the session.
     // The last start's file goes first, so none of its lines count again.
@@ -300,6 +299,13 @@ pub(crate) fn play_channel(
     let follower = PlayLogFollower::start(job, ctx, play_log);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, project, pid);
+        watch = Some(Watch::of_game(
+            record,
+            &state,
+            server.is_none(),
+            &reached,
+            pid,
+        ));
         // Discord: the server rather than the build (the lease's answers keep it current); in
         // single player, the build, as record_play_spawn put it.
         if let Some(server) = &server {
@@ -325,24 +331,51 @@ pub(crate) fn play_channel(
         }
     });
     follower.finish();
-    {
-        let mut locked_job = job.lock().unwrap();
-        locked_job.process.stoppable = false;
-        locked_job.process.pid = None;
-        if link.lease_lost() {
-            let message = "The server stopped answering the launcher, or ended this session.";
-            locked_job.state.log.push(message.into());
-        }
-    }
+    after_run(job, &link);
     // The game closes itself when it is not on the server, and says why first: that is what
     // the player sees, not its exit code.
     let offline = link.offline_reason();
     drop(link);
+    finish_watch(watch, job, offline.is_some());
     match offline {
         Some(reason) => Err(crate::online::build_protocol::explain_offline(&reason)
             .unwrap_or_else(|| msg!("Disconnected from the server: {reason}"))),
         None => result,
     }
+}
+
+/// The game is about to start: where it goes, and the job can stop it from now on.
+fn playing(job: &Arc<Mutex<Job>>, ctx: &Ctx, server: Option<&OnlineServer>) {
+    job.lock().unwrap().state.log.push(match server {
+        Some(server) => format!("Joining {} ({}).", server.name, server.address),
+        None => "Starting single player: the plain game, without the framework or a server.".into(),
+    });
+    stage(job, ctx, msg_str!("Playing"));
+    job.lock().unwrap().process.stoppable = true;
+    job.lock().unwrap().state.last_log.clear();
+}
+
+/// The game ended: the job can no longer stop it, and a lost lease is said.
+fn after_run(job: &Arc<Mutex<Job>>, link: &GameLink) {
+    let mut locked_job = job.lock().unwrap();
+    locked_job.process.stoppable = false;
+    locked_job.process.pid = None;
+    if link.lease_lost() {
+        let message = "The server stopped answering the launcher, or ended this session.";
+        locked_job.state.log.push(message.into());
+    }
+}
+
+/// The start record's last word on this run: how it ended (the player's Stop, the launcher's own
+/// close, or the game's reason `gave_reason`).
+fn finish_watch(watch: Option<Watch>, job: &Arc<Mutex<Job>>, gave_reason: bool) {
+    let Some(watch) = watch else {
+        return;
+    };
+    let locked = job.lock().unwrap();
+    let (stopped, by_launcher) = (locked.process.stopped, locked.process.ended_by_launcher);
+    drop(locked);
+    watch.finish(start_record::exit_of(stopped, by_launcher, gave_reason));
 }
 
 /// The channel build's package folder, made ready for a start: the game must be in the game

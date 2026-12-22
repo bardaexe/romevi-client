@@ -93,6 +93,7 @@ match = [
     "src-tauri/src/online/server_info.rs",
     "src-tauri/src/online/build_protocol.rs",
     "src-tauri/src/online/preflight.rs",
+    "src-tauri/src/online/link_progress.rs",
     "src-tauri/src/api/actions/joins.rs",
     "src/features/servers/network.tsx",
     "src/features/servers/network.test.tsx",
