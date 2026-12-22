@@ -298,14 +298,13 @@ impl App {
         ports: &[u16],
         repo: Option<&str>,
     ) -> Result<Value, String> {
-        if self.job_running().0 {
+        if self.job_running().0 && !self.playing_online() {
             return Err(msg_str!("Wait for the current job to finish.").into());
         }
         let server = crate::online::local::find(ports).ok_or(msg_str!(
             "No ROME VI server is running on this PC right now. Start it, then press Join again."
         ))?;
-        let project = self.join_build(repo)?;
-        self.start_join(project, local_online(server))
+        self.join_or_switch(repo, local_online(server))
     }
 
     /// The channel build Join starts: the one asked for, else the one the player is on (see

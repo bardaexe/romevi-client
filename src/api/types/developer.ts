@@ -71,6 +71,8 @@ export interface DeveloperView {
   keep_log_history: boolean
   verbose_builds: boolean
   diagnostics_builds: boolean
+  /** "Switch servers in place": a switch keeps the game running when the game says it can (off: every switch restarts it). */
+  switch_in_place: boolean
   logs_dir: string
   /** The agent kit's folder (agent tool, MCP server, guide), written while Developer mode is on. */
   kit_dir: string | null
@@ -120,7 +122,7 @@ export interface HarnessScenarios {
 /** What the window can ask the launcher to do about developer mode: tools, the test harness, the agent runner (the `act` command). */
 export type DeveloperAction =
   | { type: "set_agent_access"; enabled: boolean }
-  | { type: "set_developer"; developer_mode?: boolean; keep_log_history?: boolean; verbose_builds?: boolean; diagnostics_builds?: boolean }
+  | { type: "set_developer"; developer_mode?: boolean; keep_log_history?: boolean; verbose_builds?: boolean; diagnostics_builds?: boolean; switch_in_place?: boolean }
   | { type: "install_dev_tool"; id: string }
   | { type: "dev_run"; repo: string }
   | { type: "harness_run"; repo: string; scenario: string; minutes?: number }

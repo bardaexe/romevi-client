@@ -11,7 +11,7 @@ export function setAgentAccess(enabled: boolean): Promise<null> {
   return act({ area: "developer", type: "set_agent_access", enabled })
 }
 
-export function setDeveloper(options: { developer_mode?: boolean; keep_log_history?: boolean; verbose_builds?: boolean; diagnostics_builds?: boolean }): Promise<null> {
+export function setDeveloper(options: { developer_mode?: boolean; keep_log_history?: boolean; verbose_builds?: boolean; diagnostics_builds?: boolean; switch_in_place?: boolean }): Promise<null> {
   return act({ area: "developer", type: "set_developer", ...options })
 }
 

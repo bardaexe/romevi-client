@@ -272,6 +272,8 @@ export function snapshot(): Snapshot {
       ready: state.toolsReady,
       missing: state.toolsReady ? [] : [platform === "macos" ? "Xcode Command Line Tools" : "C++ build tools"],
     },
+    // The mock's game never joins a server: no switch to offer.
+    play: null,
     active_builds: 0,
     bulk: state.bulk,
     job: {
@@ -310,6 +312,7 @@ export function snapshot(): Snapshot {
     profile_prompt: state.profilePrompt && state.profilePrompt.until > Date.now()
       ? { id: state.profilePrompt.id, server: state.profilePrompt.server, fields: state.profilePrompt.fields, email_verified: state.profilePrompt.email_verified, expires_in: Math.ceil((state.profilePrompt.until - Date.now()) / 1000) }
       : null,
+    site_consent: state.siteConsent,
   }
 }
 

@@ -106,7 +106,7 @@ export const state = {
   agentAccess: false,
   // ?custom=1: Developer mode's own build (a package folder) is chosen.
   customBuild: params.get("custom") === "1" ? "C:\\romevi\\romevi-client-artifacts\\package" : (null as string | null),
-  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
+  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false, switch_in_place: false },
   // The agent runner: its switches, and a faked run (agentStart below).
   agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
   devInstalls: {} as Record<string, "running" | "done">,
@@ -116,6 +116,10 @@ export const state = {
   shareSessions: true,
   discordPresence: true,
   gameplayTelemetry: true,
+  // The player's answers about servers' pages reaching sites on the web (romevi/sites.rs).
+  siteConsent: [
+    { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["https://cdn.example.com"], refused: ["https://tracker.example.net"] },
+  ] as { server: string; name: string; allowed: string[]; refused: string[] }[],
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,

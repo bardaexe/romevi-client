@@ -41,6 +41,7 @@ pub(crate) mod mods;
 pub(crate) mod play;
 pub(crate) mod saves;
 pub(crate) mod settings;
+mod switch;
 pub(crate) mod system;
 pub(crate) mod updater;
 

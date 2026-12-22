@@ -37,6 +37,7 @@ pub(crate) mod reshade_actions;
 pub(crate) mod run;
 pub(crate) mod start;
 pub(crate) mod state;
+pub(crate) mod switch;
 pub(crate) mod tick;
 pub(crate) mod version_pick;
 pub(crate) mod vicemods_actions;

@@ -33,6 +33,8 @@ pub(crate) struct OnlineServer {
 impl OnlineServer {
     /// The game's pipe to the launcher for joining this server.
     pub(crate) fn game_link(&self) -> Result<crate::online::join::GameLink, String> {
+        let sites = crate::online::sites::key(self.portal_id(), &self.address);
+        crate::online::sites::named(sites, &self.name);
         crate::online::join::GameLink::start(
             &self.address,
             self.portal_id(),

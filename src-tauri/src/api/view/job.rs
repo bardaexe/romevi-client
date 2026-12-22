@@ -76,6 +76,9 @@ impl From<&Job> for JobView {
             stage: localize(&job.state.stage),
             stage_kind: if job.state.failed && !job.state.stage.starts_with("Update failed:") {
                 "failed"
+            } else if job.state.running && job.play.online.is_some() {
+                // A switch's stages are the game's play too.
+                "playing"
             } else {
                 stage_kind(&job.state.stage)
             },
@@ -89,6 +92,63 @@ impl From<&Job> for JobView {
             log_lines: job.state.omitted_log_lines + job.state.log.len(),
             import_error: localize_opt(job.import_error().map(String::as_str)),
         }
+    }
+}
+
+/// The game playing on a server: which one, and a switch to another
+/// (`api/actions/switch.rs`).
+#[derive(Serialize)]
+pub(crate) struct PlayView {
+    /// The server's id (the portal's, or `local-<world>` for one on this PC that names none).
+    server_id: String,
+    /// Its address (`host:port`).
+    address: String,
+    name: String,
+    /// The server runs on this PC.
+    local: bool,
+    /// The name of the server a switch goes to, while one is under way.
+    switching_to: Option<String>,
+    /// A Join of another server switches the game there now.
+    can_switch: bool,
+    /// Why the last switch was refused (translated), with its number so the window says each
+    /// once; the game stayed where it is.
+    switch_error: Option<SwitchErrorView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SwitchErrorView {
+    id: u64,
+    text: String,
+}
+
+impl PlayView {
+    /// The view of the job's online game, while one plays.
+    pub(crate) fn of(job: &Job) -> Option<Self> {
+        let online = job.play.online.as_ref().filter(|_| job.state.running)?;
+        let host = online
+            .server
+            .address
+            .rsplit_once(':')
+            .map_or("", |(host, _)| host);
+        let local = host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+        Some(Self {
+            server_id: online.server.id.clone(),
+            address: online.server.address.clone(),
+            name: online.server.name.clone(),
+            local,
+            switching_to: online.switching_to.as_ref().map(|to| to.name.clone()),
+            can_switch: online.switching_to.is_none(),
+            switch_error: online
+                .switch_error
+                .as_ref()
+                .map(|(id, text)| SwitchErrorView {
+                    id: *id,
+                    text: localize(text),
+                }),
+        })
     }
 }
 

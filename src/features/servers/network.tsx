@@ -94,7 +94,7 @@ function NetworkRow({ server }: { server: LocalServer }) {
         <span className="text-fg-4">/ {server.capacity}</span>
       </div>
       <code className="hidden shrink-0 font-mono text-caption text-fg-3 tabular-nums @3xl:block">{server.address}</code>
-      <JoinButton id={null} lan={server.address} full={crowded} />
+      <JoinButton id={null} lan={server.address} name={server.name} full={crowded} />
     </div>
   )
 }

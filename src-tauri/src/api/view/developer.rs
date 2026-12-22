@@ -17,6 +17,8 @@ pub(crate) struct DeveloperView {
     keep_log_history: bool,
     verbose_builds: bool,
     diagnostics_builds: bool,
+    /// "Switch servers in place".
+    switch_in_place: bool,
     /// Where the job logs are (`<workspace>/logs`).
     logs_dir: String,
     /// The agent kit's folder once it is written (Developer mode on), else None.
@@ -41,6 +43,7 @@ impl App {
             keep_log_history: self.settings.saved.keep_log_history,
             verbose_builds: self.settings.saved.verbose_builds,
             diagnostics_builds: self.settings.saved.diagnostics_builds,
+            switch_in_place: self.settings.saved.switch_in_place,
             logs_dir: workspace.join("logs").display().to_string(),
             kit_dir: on
                 .then(|| crate::dev::kit::ensure(&workspace))

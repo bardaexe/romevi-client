@@ -112,6 +112,9 @@ pub(crate) enum DeveloperAction {
         verbose_builds: Option<bool>,
         #[serde(default)]
         diagnostics_builds: Option<bool>,
+        /// "Switch servers in place" (off by default).
+        #[serde(default)]
+        switch_in_place: Option<bool>,
     },
 }
 
@@ -321,22 +324,10 @@ impl App {
                 keep_log_history,
                 verbose_builds,
                 diagnostics_builds,
+                switch_in_place,
             } => {
                 if let Some(on) = developer_mode {
-                    if on && !crate::online::channels::developer_role() {
-                        return Err(crate::online::channels::NEEDS_ROLE.into());
-                    }
-                    // The Dev channel comes and goes with it.
-                    let listed = self.settings.saved.developer();
-                    self.settings.saved.developer_mode = on;
-                    if self.settings.saved.developer() != listed {
-                        self.refresh_projects(&ctx);
-                    }
-                    if !on {
-                        self.settings.saved.agent_access = false;
-                        self.settings.saved.agent_gates_changed();
-                        crate::dev::agent_runner::stop()?;
-                    }
+                    self.set_developer_mode(&ctx, on)?;
                 }
                 if let Some(value) = keep_log_history {
                     self.settings.saved.keep_log_history = value;
@@ -347,11 +338,34 @@ impl App {
                 if let Some(value) = diagnostics_builds {
                     self.settings.saved.diagnostics_builds = value;
                 }
+                if let Some(value) = switch_in_place {
+                    self.settings.saved.switch_in_place = value;
+                }
                 Value::Null
             }
         };
         ctx.request_repaint();
         Ok(Outcome::Value(value))
+    }
+
+    /// Developer mode on or off: on only with the developer role; off turns agent access and
+    /// the agent runner off too.
+    fn set_developer_mode(&mut self, ctx: &Ctx, on: bool) -> Result<(), String> {
+        if on && !crate::online::channels::developer_role() {
+            return Err(crate::online::channels::NEEDS_ROLE.into());
+        }
+        // The Dev channel comes and goes with it.
+        let listed = self.settings.saved.developer();
+        self.settings.saved.developer_mode = on;
+        if self.settings.saved.developer() != listed {
+            self.refresh_projects(ctx);
+        }
+        if !on {
+            self.settings.saved.agent_access = false;
+            self.settings.saved.agent_gates_changed();
+            crate::dev::agent_runner::stop()?;
+        }
+        Ok(())
     }
 
     /// The project with this repo, listed or added.

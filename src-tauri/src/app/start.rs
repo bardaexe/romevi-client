@@ -186,6 +186,7 @@ impl App {
                 pages_strict_handles: !self.settings.saved.pages_strict_handles_off,
                 server_assets: self.settings.saved.asset_choice(),
                 asset_cache_gb: self.settings.saved.asset_cache_gb(),
+                switch_in_place: self.settings.saved.switch_in_place(),
             },
             vicemods_preset: matches!(kind, Kind::Play(_))
                 .then(|| self.vicemods_play_preset(project))

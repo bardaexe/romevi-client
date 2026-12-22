@@ -206,7 +206,7 @@ function Row({ server }: { server: ServerListing }) {
       </div>
       <Players players={server.players} max={server.max_players} />
       <Address value={`${server.address}:${server.port}`} />
-      <JoinButton id={server.id} full={crowded} />
+      <JoinButton id={server.id} name={server.name} full={crowded} />
     </div>
   )
 }
@@ -249,7 +249,7 @@ function LocalEntry({ server }: { server: LocalServer }) {
           </div>
           <Players players={server.players} max={server.capacity} />
           <Address value={server.address} />
-          <JoinButton id={null} full={crowded} />
+          <JoinButton id={null} name={server.name} full={crowded} />
         </div>
       </div>
     </section>
