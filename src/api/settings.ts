@@ -97,6 +97,11 @@ export function setDiscordPresence(value: boolean): Promise<null> {
   return act({ area: "settings", type: "set_discord_presence", value })
 }
 
+/** Discord also shows the server played on, and friends may join it. */
+export function setDiscordServer(value: boolean): Promise<null> {
+  return act({ area: "settings", type: "set_discord_server", value })
+}
+
 export function setGameplayTelemetry(value: boolean): Promise<null> {
   return act({ area: "settings", type: "set_gameplay_telemetry", value })
 }

@@ -46,6 +46,10 @@ export default {
   switch: "Switch",
   /** Join of the server the game plays on now. */
   playing: "Playing",
+  /** Join pressed in Discord for the server the game plays on now. */
+  alreadyHere: "You are already playing on {name}.",
+  /** Join pressed in Discord for a server with no free slot. */
+  fullNow: "{name} is full right now. Try again in a moment.",
   switching: "Switching to {name}…",
   switchAsk: {
     title: "Leave {from} and join {to}?",

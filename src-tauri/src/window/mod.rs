@@ -90,6 +90,18 @@ pub(crate) fn run() {
         });
 }
 
+/// The links the system started the launcher with, or handed to it: Discord's launch command for
+/// a join (discord.rs), or `romevi://` links.
+fn opened(app: &tauri::AppHandle, links: Vec<String>) {
+    if links
+        .iter()
+        .any(|link| crate::integrations::discord::is_launch(link))
+    {
+        crate::integrations::discord::asked_to_join();
+    }
+    crate::online::links::open(app, links);
+}
+
 /// Everything the launcher starts with its window: links, the in-game bar, the launcher itself
 /// and its background loops.
 fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -106,11 +118,22 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
         let handle = tauri_app.handle().clone();
         tauri_app.deep_link().on_open_url(move |event| {
-            crate::online::links::open(&handle, event.urls().iter().map(|u| u.to_string()));
+            opened(
+                &handle,
+                event.urls().iter().map(|u| u.to_string()).collect(),
+            );
         });
         if let Ok(Some(started)) = tauri_app.deep_link().get_current() {
-            crate::online::links::open(tauri_app.handle(), started.iter().map(|u| u.to_string()));
+            opened(
+                tauri_app.handle(),
+                started.iter().map(|u| u.to_string()).collect(),
+            );
         }
+        // Join pressed in Discord (discord.rs).
+        let handle = tauri_app.handle().clone();
+        crate::integrations::discord::on_join(Box::new(move |secret| {
+            crate::online::links::join(&handle, secret);
+        }));
     }
     ingame_bar::init(tauri_app.handle().clone());
     // A server's profile prompts bring the window to the front (romevi/profiles.rs).
@@ -125,7 +148,10 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     let mut app = App::new(ctx, crate::settings::store::load());
     crate::core::startup_trace::mark("launcher state");
-    crate::integrations::discord::configure(!app.settings.saved.discord_off);
+    crate::integrations::discord::configure(
+        !app.settings.saved.discord_off,
+        !app.settings.saved.discord_server_off,
+    );
     // Play on open (#313), only when nothing else (the updater's restart) started it.
     app.arm_autoplay(crate::app::plain_start(std::env::args()));
     tauri_app.manage(Shared {

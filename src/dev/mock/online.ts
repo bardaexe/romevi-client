@@ -3,7 +3,7 @@
 
 // The portal in the mock: the server list, the server on this PC, friends and the account.
 
-import type { Account, Friends, LocalServer, ProfileAnswer, ServerJoinable, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, Friends, LocalServer, ProfileAnswer, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
 import { changed, state } from "./state"
 
 /** How long the mock portal takes to sign in, and to take a profile answer, in milliseconds. */
@@ -114,12 +114,14 @@ export const online = {
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
   localServer: async (): Promise<LocalServer | null> => mockLocal(),
   lanServers: async (): Promise<LocalServer[]> => mockLan(),
-  // ?link=<id> previews a romevi://connect link that started the launcher.
-  takeLink: async (): Promise<string | null> => {
-    const id = new URLSearchParams(location.search).get("link")
+  // ?link=<id> previews a romevi://connect link that started the launcher; ?join=<id> a Join in Discord.
+  takeLink: async (): Promise<ServerLink | null> => {
+    const query = new URLSearchParams(location.search)
+    const joined = query.get("join")
+    const id = joined ?? query.get("link")
     if (!id || mockLinkTaken) return null
     mockLinkTaken = true
-    return id
+    return { id, join: joined !== null }
   },
   friendsList: async (): Promise<Friends | null> => mockFriends(),
   friendsRequest: async (username: string): Promise<"requested" | "friends"> => {

@@ -5,7 +5,7 @@
 // (src/dev/mock.ts) outside it. Which one is chosen once; every function in src/api goes through
 // `backend()` or `act`.
 
-import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, ChatThread, Friends, Inbox, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerPage, Snapshot, TicketDetail, UpdateNotes } from "@/lib/types"
+import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, ChatThread, Friends, Inbox, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, TicketDetail, UpdateNotes } from "@/lib/types"
 import type { BarInfo } from "./types/ingame-bar"
 
 /** True inside the Tauri window; false in a plain browser (development, with a mock launcher). */
@@ -20,7 +20,7 @@ export interface Backend {
   onChange(listener: () => void): Promise<() => void>
   /** Calls `listener` when a romevi:// link arrives; returns the way to stop. */
   onLink(listener: () => void): Promise<() => void>
-  takeLink(): Promise<string | null>
+  takeLink(): Promise<ServerLink | null>
   probeLink(link: string): Promise<LinkProbe>
   agentEvents(from: number): Promise<AgentEventsView>
   publicServers(query: string, offset: number): Promise<ServerPage>

@@ -226,6 +226,7 @@
   "agent_runner_auto_approve": true,
   "harness_on": true,
   "discord_off": true,
+  "discord_server_off": true,
   "gameplay_telemetry_off": true,
   "voice": {
     "enabled": false,

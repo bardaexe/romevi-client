@@ -57,20 +57,6 @@ pub(crate) fn package_home(package: &Path) -> PathBuf {
         .fold(package.to_path_buf(), |path, part| path.join(part))
 }
 
-/// Discord shows the server rather than the build; the lease's answers keep it current.
-pub(crate) fn show_on_discord(server: &OnlineServer) {
-    let since = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since_epoch| since_epoch.as_secs());
-    crate::integrations::discord::on_server(
-        server.portal_id(),
-        &server.name,
-        server.players,
-        server.max_players,
-        since,
-    );
-}
-
 /// Whether two servers are the same one: the same portal id, or the same address.
 pub(crate) fn same_server(one: &OnlineServer, other: &OnlineServer) -> bool {
     let named = !one.portal_id().is_empty() && one.portal_id() == other.portal_id();
@@ -91,6 +77,7 @@ mod tests {
             max_players: 0,
             key: None,
             punch: None,
+            listed: None,
         }
     }
 

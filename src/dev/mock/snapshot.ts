@@ -240,6 +240,7 @@ export function snapshot(): Snapshot {
       },
       never_ask_share: state.neverAskShare,
       discord_presence: state.discordPresence,
+      discord_server: state.discordServer,
       gameplay_telemetry: state.gameplayTelemetry,
       controller_keys: {
         on: state.controllerKeysOn,
