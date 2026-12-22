@@ -100,3 +100,8 @@ export function setDiscordPresence(value: boolean): Promise<null> {
 export function setGameplayTelemetry(value: boolean): Promise<null> {
   return act({ area: "settings", type: "set_gameplay_telemetry", value })
 }
+
+/** Forgets the player's answer about a site for a server's pages (every answer for that server with none). */
+export function forgetSite(server: string, site: string | null): Promise<null> {
+  return act({ area: "settings", type: "forget_site", server, site })
+}

@@ -36,7 +36,7 @@
 //! Switching servers ([`super::switch`]): an online game asks `switch` about once a second and
 //! tells how far a switch got with `switch-state`. The server the link joins is its [`Target`],
 //! which a queued switch replaces ([`LinkControl::queue_switch`]). What each request is answered
-//! is in [`super::game_requests`].
+//! is in [`requests`].
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -50,10 +50,10 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use serde_json::{json, Value};
 
-use super::game_requests::{handle, GameRequest, Refusal};
 use super::profiles::Prompts;
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
+use requests::{handle, GameRequest, Refusal};
 
 /// Random bytes in the secret the game signs its link with.
 const LINK_SECRET_BYTES: usize = 32;
@@ -115,6 +115,8 @@ pub(super) struct LinkShared {
     key: Mac,
     /// The server the game may join now: the one it was started for, or the one a switch named.
     pub target: Mutex<Target>,
+    /// The server the game plays on: a switch moves it only once the game left the old one.
+    on: Mutex<Target>,
     /// A switch queued for the game, and what the game said it can do ([`super::switch`]).
     pub switching: Mutex<Switching>,
     stop: AtomicBool,
@@ -139,6 +141,18 @@ impl LinkShared {
     pub(super) fn target(&self) -> Target {
         self.target.lock().map(|t| t.clone()).unwrap_or_default()
     }
+
+    /// The server the game plays on, which its requests that name none are about.
+    fn playing(&self) -> Target {
+        self.on.lock().map(|on| on.clone()).unwrap_or_default()
+    }
+
+    /// The game is on `target` from now on.
+    fn now_on(&self, target: &Target) {
+        if let Ok(mut on) = self.on.lock() {
+            *on = target.clone();
+        }
+    }
 }
 
 /// A running game's link, for the launcher to queue a switch on while the Play job holds the
@@ -152,6 +166,8 @@ impl LinkControl {
     /// Queues a switch to `to` (the game hears it on its next poll) and goes there from now on:
     /// a `join` for the old server is refused. Its number.
     pub(crate) fn queue_switch(&self, to: SwitchTo, way: Way) -> u64 {
+        let sites = super::sites::key(&to.target.server_id, &to.target.server);
+        super::sites::named(sites, &to.name);
         if let Ok(mut target) = self.shared.target.lock() {
             *target = to.target.clone();
         }
@@ -183,6 +199,8 @@ impl LinkControl {
         switching.pending = None;
     }
 }
+
+mod requests;
 
 impl GameLink {
     /// Opens the pipe for a game that will play on `server` (`host:port`), whose portal id is
@@ -244,6 +262,7 @@ impl GameLink {
         let shared = Arc::new(LinkShared {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret),
             target: Mutex::new(target.clone()),
+            on: Mutex::new(target.clone()),
             switching: Mutex::default(),
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
@@ -1126,6 +1145,58 @@ mod tests {
     }
 
     #[test]
+    fn requests_that_name_no_server_are_the_old_ones_until_the_game_left_it() {
+        const NEXT_ID: &str = "0193b3f2-7c1a-7d2e-9f00-0000000000bb";
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let link = GameLink::start_with(
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new(|_, _, _, _, _| Err("not joined in this test".into())),
+            Box::new({
+                let asked = asked.clone();
+                move |server| {
+                    asked.lock().unwrap().push(server.to_owned());
+                    Ok(json!({ "token": "tt.1" }))
+                }
+            }),
+            Box::new(|| true),
+            no_prompts(),
+        )
+        .unwrap();
+        let to = SwitchTo {
+            target: target("127.0.0.1:46061", NEXT_ID, None),
+            world: "cd".repeat(16),
+            name: "B".into(),
+        };
+        let id = link.control().queue_switch(to, Way::InPlace);
+        // Queued: joins go to the new server, the old session's requests stay the old one's.
+        assert_eq!(link.shared.target().server_id, NEXT_ID);
+        // (the stage told, the server a request after it is about)
+        let stages = [
+            ("covered", SERVER_ID),
+            ("left", NEXT_ID),
+            ("cleared", NEXT_ID),
+            ("joining", NEXT_ID),
+            ("done", NEXT_ID),
+        ];
+        let mut number = 0;
+        let mut ask = |request| {
+            number += 1;
+            game_request(&link, number, request)
+        };
+        ask(json!({ "op": "telemetry" }));
+        let mut expected = vec![SERVER_ID];
+        for (stage, server) in stages {
+            let state = json!({ "op": "switch-state", "id": id, "stage": stage });
+            assert_eq!(ask(state)["ok"], true, "{stage}");
+            ask(json!({ "op": "telemetry" }));
+            expected.push(server);
+            // The answers about sites are kept under the same server.
+            assert_eq!(link.shared.playing().server_id, server, "{stage}");
+        }
+        assert_eq!(*asked.lock().unwrap(), expected);
+    }
+
+    #[test]
     fn a_switch_is_heard_on_the_pipe_and_moves_the_link_to_the_new_server() {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let link = GameLink::start_with(
@@ -1196,6 +1267,8 @@ mod tests {
             json!({ "op": "join", "address": "127.0.0.1:46061" }),
         );
         assert_eq!(new["error"], "not joined in this test", "{new}");
+        let on = link.shared.playing().server;
+        assert_eq!(on, "127.0.0.1:46060", "not joined: still the old server");
         assert_eq!(
             *asked.lock().unwrap(),
             [(
@@ -1471,11 +1544,14 @@ mod tests {
             ));
             serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
         };
+        // The game was on another server and told no stage of its switch: the join says it.
+        link.shared.now_on(&target("203.0.113.9:46060", "", None));
         let joined = request(
             1,
             json!({ "op": "join", "address": address, "role": "guest" }),
         );
         assert_eq!(joined["ok"], true, "{joined}");
+        assert_eq!(link.shared.playing().server, address);
         // The game hears the server's key, and connects with it pinned.
         assert_eq!(
             joined["value"],

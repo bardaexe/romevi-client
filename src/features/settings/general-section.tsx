@@ -15,6 +15,7 @@ import { useDeveloper, useSettings, useUpdater } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useT } from "@/i18n"
 import { LanguageRow } from "./language-row"
+import { SiteConsentRow } from "./site-consent"
 
 /** Settings › General: language, privacy and the launcher's updates. */
 export function GeneralSection() {
@@ -45,6 +46,7 @@ export function GeneralSection() {
             aria-label={t("settings.privacy.telemetry")}
           />
         </Row>
+        <SiteConsentRow />
         <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
           <Switch
             checked={settings.discord_presence ?? true}

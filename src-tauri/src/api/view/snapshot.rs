@@ -56,6 +56,9 @@ pub(crate) struct Snapshot {
     /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
     /// window shows, above everything, until it is answered or closed.
     profile_prompt: Option<crate::online::profiles::PromptView>,
+    /// The player's answers about servers' pages reaching sites on the web (romevi/sites.rs),
+    /// for Settings › Privacy.
+    site_consent: Vec<crate::online::sites::ServerSitesView>,
 }
 
 #[derive(Serialize)]
@@ -180,6 +183,7 @@ impl App {
                 _ => None,
             },
             profile_prompt: crate::online::profiles::current(),
+            site_consent: crate::online::sites::list(),
         }
     }
 

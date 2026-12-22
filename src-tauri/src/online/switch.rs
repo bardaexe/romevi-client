@@ -13,9 +13,12 @@
 //! answered `{}`.
 //!
 //! Queuing a switch replaces the link's target at once: from then on a `join` for the old
-//! address is refused (a late reconnect) and one for the new address is served. An older
-//! launcher refuses both requests and the game stops asking; an older game never asks, so the
-//! launcher has no word of it and switches by restart.
+//! address is refused (a late reconnect) and one for the new address is served.
+//! Requests that name no server (telemetry tokens, the answers about sites) stay the old server's
+//! until the game says it `left` ([`Switching::left_for`]) or has joined the new one.
+//!
+//! An older launcher refuses both requests and the game stops asking; an older game never asks,
+//! so the launcher has no word of it and switches by restart.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -150,6 +153,17 @@ impl Switching {
         pending.stage = Some(stage);
         pending.reason = reason;
         Ok(json!({}))
+    }
+
+    /// The new server, once the game told it left the old one for it. The game tells `left` when
+    /// the old server is behind it, and asks nothing of the new one before `cleared`.
+    pub(crate) fn left_for(&self) -> Option<&Target> {
+        let pending = self.pending.as_ref()?;
+        let left = matches!(
+            pending.stage?,
+            Stage::Left | Stage::Cleared | Stage::Joining | Stage::Done
+        );
+        left.then_some(&pending.to.target)
     }
 }
 

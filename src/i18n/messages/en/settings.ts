@@ -139,6 +139,13 @@ export default {
     telemetry: "Send gameplay telemetry",
     telemetryHint: "While you play on a ROME VI server, the game records what your player does (position, actions, shots, hits, damage, deaths) and sends it to ROME VI to detect cheating. It is on unless you turn it off here or the server's owner turns it off. Off: nothing is recorded or sent, on any server, and you can still join every server. A change applies at once, even while you play.",
     telemetryDeveloper: "Off while Developer mode is on: games you play record and send no gameplay telemetry, whatever you chose here. When you turn Developer mode off, your choice applies again at once, even while you play.",
+    sites: "Sites servers' pages may reach",
+    sitesHint: "The first time a server's pages want to load from a site on the web, the game asks you. Those sites see your IP address and what the pages send them. Your answers stay on this PC, and no server is told them. Forget takes one back: the server's pages lose the site at once, and the game asks again next time.",
+    sitesNone: "None yet",
+    sitesAllowed: "Allowed",
+    sitesRefused: "Not allowed",
+    sitesForget: "Forget",
+    sitesForgetAll: "Forget all",
     othersHidden: "The other settings are hidden in Screenshot mode.",
   },
   serverAssets: {
