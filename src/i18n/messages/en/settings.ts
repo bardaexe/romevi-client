@@ -138,6 +138,13 @@ export default {
     discordHint: "Your Discord profile shows that the launcher is open, or the server you play on, how many play there and for how long. A server may add its own text, pictures and links. Only the Discord app on this PC is told.",
     telemetry: "Send gameplay telemetry",
     telemetryHint: "While you play on a ROME VI server, the game records what your player does (position, actions, shots, hits, damage, deaths) and sends it to ROME VI to detect cheating. It is on unless you turn it off here or the server's owner turns it off. Off: nothing is recorded or sent, on any server, and you can still join every server. A change applies at once, even while you play.",
+    sites: "Sites servers' pages may reach",
+    sitesHint: "The first time a server's pages want to load from a site on the web, the game asks you. Those sites see your IP address and what the pages send them. Your answers stay on this PC, and no server is told them. Forget takes one back: the server's pages lose the site at once, and the game asks again next time.",
+    sitesNone: "None yet",
+    sitesAllowed: "Allowed",
+    sitesRefused: "Not allowed",
+    sitesForget: "Forget",
+    sitesForgetAll: "Forget all",
     othersHidden: "The other settings are hidden in Screenshot mode.",
   },
   serverAssets: {
