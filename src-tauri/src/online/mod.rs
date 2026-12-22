@@ -10,6 +10,7 @@
 //! - [`client_runtimes`]: the third-party runtimes a game client package lists, checked and
 //!   laid from their publishers with the build.
 //! - [`guard`]: the anti-cheat's download, its messages to the portal and its session.
+//! - [`pc_check`]: what the anti-cheat's check of the PC came to, and the mark it asks to keep.
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
@@ -49,6 +50,7 @@ pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod local;
 pub(crate) mod messages;
+pub(crate) mod pc_check;
 pub(crate) mod portal_reach;
 pub(crate) mod preflight;
 pub(crate) mod profiles;

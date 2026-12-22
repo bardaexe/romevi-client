@@ -79,6 +79,8 @@ pub(crate) struct BrandView {
     portal: String,
     /// The anti-cheat: whether there is one, and how it is while the game plays.
     anti_cheat: crate::online::guard::State,
+    /// How the check of this PC ended; null until there was one.
+    pc_check: Option<crate::online::pc_check::PcCheck>,
 }
 
 #[derive(Serialize)]
@@ -102,6 +104,7 @@ pub(crate) fn brand_view(developer: bool) -> BrandView {
         platform: std::env::consts::OS,
         portal: brand::portal_url(),
         anti_cheat: crate::online::guard::state(&crate::play::guard::folder()).shown(developer),
+        pc_check: crate::online::pc_check::newest(),
     }
 }
 

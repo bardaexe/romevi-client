@@ -14,6 +14,7 @@ import { countryName } from "@/lib/regions"
 import type { LocalServer, ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AntiCheatNotice } from "@/features/shared/anti-cheat"
+import { PcCheckNotice } from "@/features/shared/pc-check"
 import { CopyButton, Empty, JoinButton } from "./parts"
 import { useLocalServer, useLocalServerPolling } from "./local-server"
 import { NetworkEntries } from "./network"
@@ -123,6 +124,7 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
         <AntiCheatNotice />
+        <PcCheckNotice />
         {local && <LocalEntry server={local} />}
         <NetworkEntries localId={local?.id ?? null} />
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">

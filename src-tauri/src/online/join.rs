@@ -773,6 +773,7 @@ mod tests {
                     Ok(super::super::account::JoinTicket {
                         ticket: "portal-ticket".into(),
                         key,
+                        ..Default::default()
                     })
                 }
             }),
