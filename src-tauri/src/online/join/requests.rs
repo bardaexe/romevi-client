@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use super::{resolve, LinkShared};
 use crate::online::choices::{voice_enabled, voice_settings};
 use crate::online::sites;
-use crate::online::switch::GameSays;
+use crate::online::switch::{GameSays, Target};
 
 /// The longest offline reason from the game that is shown, in characters.
 const OFFLINE_REASON_MAX_CHARS: usize = 300;
@@ -176,6 +176,21 @@ fn site_key(shared: &LinkShared) -> String {
     sites::key(&on.server_id, &on.server).to_owned()
 }
 
+/// Ends the leases still held on the server the game was on, when it joins another one
+/// (`target`): the game gives them back itself, but goes on when that fails. Before the join, so
+/// that their end does not take the new lease's profile prompts and player count with it.
+pub(super) fn end_old_leases(shared: &LinkShared, target: &Target) {
+    if shared.playing().server.eq_ignore_ascii_case(&target.server) {
+        return;
+    }
+    let old = shared
+        .leases
+        .lock()
+        .map(|mut leases| std::mem::take(&mut *leases));
+    // Each closes as it is dropped, with the list free again.
+    drop(old);
+}
+
 /// The game joins the server its link goes to now (the one it was started for, or the one a
 /// switch named): the launcher joins for it, with the game's protocol checked.
 fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Value, Refusal> {
@@ -185,6 +200,7 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
             msg_str!("The game asked for another server than the one it was started for.").into(),
         );
     }
+    end_old_leases(shared, &target);
     let (id, pinned, stun) = (
         &target.server_id,
         target.key.as_deref(),

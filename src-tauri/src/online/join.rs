@@ -1552,6 +1552,11 @@ mod tests {
         );
         assert_eq!(joined["ok"], true, "{joined}");
         assert_eq!(link.shared.playing().server, address);
+        // Joining the server it is on again keeps its lease; joining another one ends it.
+        requests::end_old_leases(&link.shared, &target(&address, SERVER_ID, None));
+        assert_eq!(link.shared.leases.lock().unwrap().len(), 1);
+        requests::end_old_leases(&link.shared, &target("203.0.113.9:46060", "", None));
+        assert!(link.shared.leases.lock().unwrap().is_empty());
         // The game hears the server's key, and connects with it pinned.
         assert_eq!(
             joined["value"],
