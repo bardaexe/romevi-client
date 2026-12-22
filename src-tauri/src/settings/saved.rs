@@ -335,7 +335,7 @@ pub(crate) const NOTICE_VERSION: u32 = 6;
 /// The version of the notice on what ROME VI records on servers (telemetry-notice.tsx, the
 /// `servers.records` messages): raised whenever what is recorded, what for, for how long or who
 /// sees it changes, so every player reads and accepts it again before the next join.
-pub(crate) const TELEMETRY_NOTICE_VERSION: u32 = 1;
+pub(crate) const TELEMETRY_NOTICE_VERSION: u32 = 2;
 
 /// A notice never accepted is not written to the settings.
 fn never_accepted(version: &u32) -> bool {

@@ -16,7 +16,7 @@ import { useStore } from "@/state/store"
  * what for, for how long or who sees it raises TELEMETRY_NOTICE_VERSION
  * (src-tauri/src/settings/saved.rs), so that every player reads it again.
  */
-const POINTS = ["what", "notPart", "why", "how", "kept", "who", "decline"] as const
+const POINTS = ["what", "notPart", "pcCheck", "pcRecognised", "why", "how", "kept", "who", "decline"] as const
 
 type Shown = {
   /** A join waits for the player's answer: told whether they accepted. */
