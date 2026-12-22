@@ -1148,7 +1148,10 @@ mod tests {
         assert!(pending.is_none());
         let says = says.unwrap();
         assert!(says.in_world && !says.in_place);
-        assert!(link.reached().now().2, "the start record hears of the world");
+        assert!(
+            link.reached().now().2,
+            "the start record hears of the world"
+        );
         assert_eq!(says.why.as_deref(), Some("streamed"));
         let to = SwitchTo {
             target: target(
