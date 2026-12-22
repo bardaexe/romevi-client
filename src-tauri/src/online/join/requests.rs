@@ -3,7 +3,7 @@
 
 //! The game's one-shot requests on its pipe ([`super::GameLink`]), and what the launcher
 //! answers each: `join`, `leave`, `telemetry`, `telemetry-consent`, `voice-settings`, `offline`,
-//! `profile-prompt`, `profile-answer`, `punch`, and the switch's `switch` and `switch-state`
+//! `profile-prompt`, `profile-answer`, `punch`, `portal`, and the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
 //! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
@@ -15,12 +15,13 @@
 //! sites are of the server the game plays on, which changes only once the game says it `left`
 //! the old one ([`LinkShared::playing`]): its last requests until then are still the old server's.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::{resolve, LinkShared};
+use super::{resolve, Lease, LinkShared};
 use crate::online::choices::{voice_enabled, voice_settings};
 use crate::online::sites;
 use crate::online::switch::{GameSays, Target};
@@ -34,11 +35,32 @@ const OFFLINE_REASON_MAX_CHARS: usize = 300;
 pub(super) struct Refusal {
     pub error: String,
     pub code: Option<&'static str>,
+    /// The player's own internet is down, as far as the system knows: told beside
+    /// `portal_unreachable`, so the game can say which of the two it is.
+    pub offline: bool,
+}
+
+impl Refusal {
+    /// The game's answer: `code` and `offline` only when there is one to tell.
+    pub(super) fn answer(&self) -> Value {
+        let mut answer = json!({ "ok": false, "error": self.error });
+        if let Some(code) = self.code {
+            answer["code"] = code.into();
+        }
+        if self.offline {
+            answer["offline"] = true.into();
+        }
+        answer
+    }
 }
 
 impl From<String> for Refusal {
     fn from(error: String) -> Self {
-        Self { error, code: None }
+        Self {
+            error,
+            code: None,
+            offline: false,
+        }
     }
 }
 
@@ -84,6 +106,9 @@ pub(super) enum GameRequest {
     Punch {
         outside: String,
     },
+    /// Whether the portal can be reached: asked before the game takes its seat back after a lost
+    /// connection, since nobody joins a server while the portal is down.
+    Portal,
     /// Whether the player chose another server, and what the game can do now.
     Switch(GameSays),
     /// How far a switch got.
@@ -98,9 +123,19 @@ pub(super) enum GameRequest {
 /// A join the launcher could not make: the portal's reason carries a code, so the game stops
 /// trying again at once.
 fn refused(error: String) -> Refusal {
+    refused_as(error, crate::platform::offline)
+}
+
+/// [`refused`], with the system's word on the player's own internet (`offline`) asked only for
+/// a portal that is down.
+pub(super) fn refused_as(error: String, offline: impl FnOnce() -> bool) -> Refusal {
     let down = crate::online::preflight::is_portal_down(&error);
     let code = down.then_some(crate::online::preflight::PORTAL_DOWN_CODE);
-    Refusal { error, code }
+    Refusal {
+        error,
+        code,
+        offline: down && offline(),
+    }
 }
 
 pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value, Refusal> {
@@ -145,6 +180,9 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
                 *offline = Some(reason.trim().to_owned());
             }
             Ok(Value::Null)
+        }
+        GameRequest::Portal => {
+            portal(&shared.playing(), crate::online::portal_reach::check).map(|()| Value::Null)
         }
         GameRequest::Telemetry => telemetry(shared),
         GameRequest::Switch(says) => {
@@ -191,6 +229,22 @@ pub(super) fn end_old_leases(shared: &LinkShared, target: &Target) {
     drop(old);
 }
 
+/// Keeps `lease`, the one the game joins with now. A game holds one at a time: any other is of a
+/// join whose answer it no longer waited for, or one it could not give back. Those end on a
+/// thread of their own, as a server that is gone would hold up the answer.
+fn keep_only(shared: &LinkShared, lease: Lease) -> Result<(), Refusal> {
+    let kept = BTreeMap::from([(lease.token.clone(), lease)]);
+    let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
+    let old = std::mem::replace(&mut *leases, kept);
+    drop(leases);
+    if !old.is_empty() {
+        let _ = std::thread::Builder::new()
+            .name("romevi-old-lease".into())
+            .spawn(move || drop(old));
+    }
+    Ok(())
+}
+
 /// The game joins the server its link goes to now (the one it was started for, or the one a
 /// switch named): the launcher joins for it, with the game's protocol checked.
 fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Value, Refusal> {
@@ -219,13 +273,24 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
     }
     let token = joined.lease.as_ref().map(|l| l.token.clone());
     if let Some(lease) = joined.lease {
-        let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
-        leases.insert(lease.token.clone(), lease);
+        keep_only(shared, lease)?;
     }
     shared.reached.joined.store(true, Ordering::Release);
     let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
         "lease": token, "key": joined.link.key().to_string() });
     Ok(crate::online::punch::with_punch(answer, stun))
+}
+
+/// Whether the game may try its seat on `on` again: refused as a join is while the portal is down
+/// (`check`). A server without a portal id (one on this PC) needs no portal for it.
+pub(super) fn portal(
+    on: &Target,
+    check: impl FnOnce() -> Result<(), String>,
+) -> Result<(), Refusal> {
+    if on.server_id.is_empty() {
+        return Ok(());
+    }
+    check().map_err(refused)
 }
 
 /// A telemetry token for the player on the server the game plays on.
@@ -237,6 +302,7 @@ fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
         return Err(Refusal {
             error: msg_str!("You turned gameplay telemetry off in the launcher.").into(),
             code: Some("telemetry_disabled"),
+            offline: false,
         });
     }
     // Only the server the game plays on; the token names it.
@@ -249,6 +315,7 @@ fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
         Err(TelemetryRefused::Disabled(error)) => Err(Refusal {
             error,
             code: Some("telemetry_disabled"),
+            offline: false,
         }),
         Err(TelemetryRefused::SignedOut) => {
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())

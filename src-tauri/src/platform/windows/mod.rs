@@ -6,6 +6,7 @@
 //! - [`build_tools`]: Visual Studio's build tools and the Windows SDK.
 //! - [`files`]: files, junctions and drives.
 //! - [`gpu`]: the per-program GPU choice in the registry.
+//! - [`network`]: this PC's own connection.
 //! - [`pipes`]: Discord's pipe and the game's private pipe.
 //! - [`process`]: consoles, elevation, `taskkill`/`tasklist`, process trees.
 //! - [`shell`]: links, the screen, the console, the registry.
@@ -13,6 +14,7 @@
 pub(crate) mod build_tools;
 pub(crate) mod files;
 pub(crate) mod gpu;
+pub(crate) mod network;
 pub(crate) mod pipes;
 pub(crate) mod process;
 pub(crate) mod shell;
@@ -20,6 +22,7 @@ pub(crate) mod shell;
 pub(crate) use build_tools::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;
+pub(crate) use network::*;
 pub(crate) use pipes::*;
 pub(crate) use process::*;
 pub(crate) use shell::*;

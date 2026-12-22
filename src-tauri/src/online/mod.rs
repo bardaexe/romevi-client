@@ -47,6 +47,7 @@ pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod local;
 pub(crate) mod messages;
+pub(crate) mod portal_reach;
 pub(crate) mod preflight;
 pub(crate) mod profiles;
 pub(crate) mod punch;

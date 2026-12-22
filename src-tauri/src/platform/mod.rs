@@ -15,6 +15,7 @@
 //! - [`files`]: links, free space, where games are found, program kinds.
 //! - [`gpu`]: the graphics card and the per-program GPU choice.
 //! - [`ipc`]: the game's private pipe and Discord's IPC.
+//! - [`network`]: this PC's own connection.
 //! - [`process`]: starting, watching and stopping programs; the tools' `PATH`.
 //! - [`shell`]: opening links and folders, the registry, local time.
 //! - [`window`]: the in-game bar's window helpers, the primary screen.
@@ -24,6 +25,7 @@ pub(crate) mod build_tools;
 pub(crate) mod files;
 pub(crate) mod gpu;
 pub(crate) mod ipc;
+pub(crate) mod network;
 pub(crate) mod process;
 pub(crate) mod shell;
 pub(crate) mod window;
@@ -33,6 +35,7 @@ pub(crate) use build_tools::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;
 pub(crate) use ipc::*;
+pub(crate) use network::*;
 pub(crate) use process::*;
 pub(crate) use shell::*;
 pub(crate) use window::*;
