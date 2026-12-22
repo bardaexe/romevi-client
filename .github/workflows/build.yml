@@ -262,7 +262,7 @@ jobs:
           $secure = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
           $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
           Remove-Item $pfx
-          "VILAUNCHER_SIGN_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          "ROMEVI_SIGN_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
 
       # The version the release gets, in the files the build reads (not committed: the tag
       # records it).
