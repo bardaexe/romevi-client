@@ -28,7 +28,8 @@
 //! through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every few seconds and
 //! before each batch, so a change while playing applies at once. While it is off the launcher
 //! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
-//! a game that ignored the choice gets no token, and nothing it recorded can be sent.
+//! a game that ignored the choice gets no token, and nothing it recorded can be sent. Developer
+//! mode ([`set_developer_mode`]) counts as off in all three, whatever the player chose.
 //!
 //! Voice ([`set_voice`]): `ROMEVI_PROXIMITY_VOICE` at start, `voice-settings` every second.
 //!
@@ -62,7 +63,7 @@ const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 const MUSIC_VOLUME_MAX: u8 = 100;
 
 use super::choices::{gameplay_telemetry, voice_enabled};
-pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
+pub(crate) use super::choices::{set_developer_mode, set_gameplay_telemetry, set_voice};
 
 pub(crate) use super::server_info::{look_local, resolve, ServerInfo};
 
@@ -89,7 +90,7 @@ pub(super) type Joiner = Box<
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 pub(super) type Teller =
     Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
-/// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
+/// Whether the game may record gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
 pub(super) type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
 fn mac(key: &Mac, text: &str) -> String {
@@ -1148,7 +1149,10 @@ mod tests {
         assert!(pending.is_none());
         let says = says.unwrap();
         assert!(says.in_world && !says.in_place);
-        assert!(link.reached().now().2, "the start record hears of the world");
+        assert!(
+            link.reached().now().2,
+            "the start record hears of the world"
+        );
         assert_eq!(says.why.as_deref(), Some("streamed"));
         let to = SwitchTo {
             target: target(
@@ -1363,7 +1367,7 @@ mod tests {
         assert!(got["error"]
             .as_str()
             .unwrap()
-            .contains("turned gameplay telemetry off"));
+            .contains("telemetry is off in the launcher"));
         assert_eq!(
             asked.load(Ordering::Acquire),
             1,

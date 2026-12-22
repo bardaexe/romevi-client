@@ -177,7 +177,7 @@
     "file: online/account.rs": 711,
     "file: saves/transfer.rs": 860,
     "file: selfupdate/mod.rs": 710,
-    "fn: api/actions/developer.rs act_developer": 228,
+    "fn: api/actions/developer.rs act_developer": 217,
     "fn: api/actions/fix.rs act_fix": 115,
     "fn: api/actions/install.rs act_install": 111,
     "fn: api/actions/launch.rs act_launch": 216,

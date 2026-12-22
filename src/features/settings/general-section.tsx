@@ -11,7 +11,7 @@ import { Group, Row } from "@/components/ui/group"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { run } from "@/state/refresh"
-import { useSettings, useUpdater } from "@/state/snapshot"
+import { useDeveloper, useSettings, useUpdater } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useT } from "@/i18n"
 import { LanguageRow } from "./language-row"
@@ -20,6 +20,8 @@ import { LanguageRow } from "./language-row"
 export function GeneralSection() {
   const t = useT()
   const settings = useSettings()
+  // Developer mode sends no gameplay telemetry, whatever the switch says (online/choices.rs).
+  const developer = useDeveloper().on
   const updater = useUpdater()
   const version = useStore((x) => x.snap!.version)
   const busy = useStore((x) => x.snap!.job.running || x.snap!.active_builds > 0)
@@ -35,9 +37,10 @@ export function GeneralSection() {
           <Switch checked={screenshot} onCheckedChange={setScreenshot} aria-label={t("settings.privacy.screenshot")} />
         </Row>
         <NeverAskShareRow />
-        <Row label={t("settings.privacy.telemetry")} hint={t("settings.privacy.telemetryHint")}>
+        <Row label={t("settings.privacy.telemetry")} hint={t(developer ? "settings.privacy.telemetryDeveloper" : "settings.privacy.telemetryHint")}>
           <Switch
-            checked={settings.gameplay_telemetry ?? true}
+            checked={!developer && (settings.gameplay_telemetry ?? true)}
+            disabled={developer}
             onCheckedChange={(value) => void run(setGameplayTelemetry(value))}
             aria-label={t("settings.privacy.telemetry")}
           />

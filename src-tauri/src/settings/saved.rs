@@ -271,7 +271,12 @@ impl Saved {
 
     /// Developer mode is on. Agent access from before Developer mode existed counts as on.
     pub(crate) fn developer(&self) -> bool {
-        crate::online::channels::developer_role() && (self.developer_mode || self.agent_access)
+        crate::online::channels::developer_role() && self.developer_chosen()
+    }
+
+    /// Developer mode is chosen, whether or not the account still has the role for it.
+    pub(crate) fn developer_chosen(&self) -> bool {
+        self.developer_mode || self.agent_access
     }
 
     /// Whether a switch may keep the game running: the developer setting, in Developer mode.

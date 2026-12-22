@@ -138,6 +138,7 @@ export default {
     discordHint: "Your Discord profile shows that the launcher is open, or the server you play on, how many play there and for how long. A server may add its own text, pictures and links. Only the Discord app on this PC is told.",
     telemetry: "Send gameplay telemetry",
     telemetryHint: "While you play on a ROME VI server, the game records what your player does (position, actions, shots, hits, damage, deaths) and sends it to ROME VI to detect cheating. It is on unless you turn it off here or the server's owner turns it off. Off: nothing is recorded or sent, on any server, and you can still join every server. A change applies at once, even while you play.",
+    telemetryDeveloper: "Off while Developer mode is on: games you play record and send no gameplay telemetry, whatever you chose here. When you turn Developer mode off, your choice applies again at once, even while you play.",
     othersHidden: "The other settings are hidden in Screenshot mode.",
   },
   serverAssets: {

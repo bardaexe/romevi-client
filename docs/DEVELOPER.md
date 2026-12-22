@@ -75,6 +75,11 @@ With Developer mode on, the launcher writes the agent kit, shows the settings be
 **Run in console** to each installed project's menu, and **Launch single-player** to an
 installed ROME VI build's menu where its package offers it.
 
+While it is on, games send no **gameplay telemetry**, whatever Settings › General › Privacy says:
+they start with `ROMEVI_TELEMETRY=0`, and a game playing already hears a change within seconds.
+Signing out or losing the developer role ends Developer mode, and your privacy choice applies
+again.
+
 ### Launch single-player
 
 The selected build's **⋯** menu › **Launch single-player** (Developer mode, installed ROME VI
