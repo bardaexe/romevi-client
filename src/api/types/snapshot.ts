@@ -175,6 +175,16 @@ export interface Snapshot {
   autoplay: string | null
   /** A server asks for some of the player's ROME VI profile (src-tauri/src/online/profiles.rs); null when nothing is asked. */
   profile_prompt: ProfilePrompt | null
+  /** The player's answers about servers' pages reaching sites on the web (src-tauri/src/online/sites.rs), for Settings › Privacy. */
+  site_consent: ServerSites[]
+}
+
+/** One server's answers about its pages reaching sites on the web: `server` is the key forget_site takes. */
+export interface ServerSites {
+  server: string
+  name: string
+  allowed: string[]
+  refused: string[]
 }
 
 /** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */

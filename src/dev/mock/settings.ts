@@ -16,6 +16,13 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "set_gameplay_telemetry":
       state.gameplayTelemetry = action.value
       break
+    case "forget_site":
+      state.siteConsent = state.siteConsent
+        .map((entry) => entry.server !== action.server || action.site === null
+          ? entry
+          : { ...entry, allowed: entry.allowed.filter((s) => s !== action.site), refused: entry.refused.filter((s) => s !== action.site) })
+        .filter((entry) => !(entry.server === action.server && (action.site === null || entry.allowed.length + entry.refused.length === 0)))
+      break
     case "set_settings":
       if (action.patch.warm_before_play != null) state.warm = action.patch.warm_before_play
       if (action.patch.play_on_open != null) state.playOnOpen = action.patch.play_on_open
