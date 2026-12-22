@@ -312,16 +312,7 @@ pub(crate) fn play_channel(
         // Discord: the server rather than the build (the lease's answers keep it current); in
         // single player, the build, as record_play_spawn put it.
         if let Some(server) = &server {
-            let since = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since_epoch| since_epoch.as_secs());
-            crate::integrations::discord::on_server(
-                server.portal_id(),
-                &server.name,
-                server.players,
-                server.max_players,
-                since,
-            );
+            server.show_on_discord();
         }
         if let Err(error) =
             crate::projects::build_activity::BuildActivity::record_run(&target_dir(&project.repo))

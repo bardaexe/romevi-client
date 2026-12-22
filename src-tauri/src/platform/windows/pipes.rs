@@ -25,28 +25,44 @@ const READ_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(15)
 /// The size of the game pipe's output and input buffers, in bytes.
 const GAME_PIPE_BUFFER: u32 = 8192;
 
-impl std::io::Read for DiscordPipe {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+impl DiscordPipe {
+    /// How many bytes Discord has sent that are not read yet.
+    fn ready(&self) -> std::io::Result<u32> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+        let mut ready = 0u32;
+        // SAFETY: the handle is the open pipe's; no buffer is read into, only the count.
+        let ok = unsafe {
+            PeekNamedPipe(
+                self.file.as_raw_handle(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut ready,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(ready)
+    }
+}
+
+impl crate::platform::DiscordStream for DiscordPipe {
+    fn read_ready(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.ready()? == 0 {
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+        std::io::Read::read(&mut self.file, buf)
+    }
+}
+
+impl std::io::Read for DiscordPipe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let until = std::time::Instant::now() + self.wait;
         loop {
-            let mut ready = 0u32;
-            // SAFETY: the handle is the open pipe's; no buffer is read into, only the count.
-            let ok = unsafe {
-                PeekNamedPipe(
-                    self.file.as_raw_handle(),
-                    std::ptr::null_mut(),
-                    0,
-                    std::ptr::null_mut(),
-                    &mut ready,
-                    std::ptr::null_mut(),
-                )
-            };
-            if ok == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            if ready > 0 {
+            if self.ready()? > 0 {
                 return std::io::Read::read(&mut self.file, buf);
             }
             if std::time::Instant::now() >= until {

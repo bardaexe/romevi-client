@@ -37,6 +37,10 @@ pub(crate) enum SettingsAction {
     SetDiscordPresence {
         value: bool,
     },
+    /// Discord also shows the server played on, and friends may join it.
+    SetDiscordServer {
+        value: bool,
+    },
     /// Settings › Privacy: whether the game may record gameplay telemetry (romevi/online.rs).
     SetGameplayTelemetry {
         value: bool,
@@ -271,7 +275,11 @@ impl App {
         match action {
             SettingsAction::SetDiscordPresence { value } => {
                 self.settings.saved.discord_off = !value;
-                crate::integrations::discord::configure(value);
+                self.configure_discord();
+            }
+            SettingsAction::SetDiscordServer { value } => {
+                self.settings.saved.discord_server_off = !value;
+                self.configure_discord();
             }
             SettingsAction::SetGameplayTelemetry { value } => {
                 self.settings.saved.gameplay_telemetry_off = !value;
@@ -286,6 +294,11 @@ impl App {
             _ => {}
         }
         Value::Null
+    }
+
+    fn configure_discord(&self) {
+        let saved = &self.settings.saved;
+        crate::integrations::discord::configure(!saved.discord_off, !saved.discord_server_off);
     }
 
     /// The window's language: the player's choice, the packs and the system's languages.
@@ -369,6 +382,7 @@ impl SettingsAction {
         matches!(
             self,
             SettingsAction::SetDiscordPresence { .. }
+                | SettingsAction::SetDiscordServer { .. }
                 | SettingsAction::SetGameplayTelemetry { .. }
                 | SettingsAction::ForgetSite { .. }
         )

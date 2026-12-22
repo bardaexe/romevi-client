@@ -65,6 +65,7 @@ mod tests {
             max_players: 0,
             key: None,
             punch: None,
+            listed: None,
         }
     }
 

@@ -585,7 +585,9 @@ default: each session of a channel build goes to the portal's benchmark when it 
 by default; off, the game records and sends no telemetry on any server and joining is never
 blocked; it needs the server's owner too; applies at once, even in play,
 `src-tauri/src/online/join.rs`), and ends with "Show what I'm playing on Discord" (on by
-default, `src-tauri/src/integrations/discord.rs`). Shaders and launch, on Windows, has "Strict handle checks
+default, `src-tauri/src/integrations/discord.rs`) and "Show the server on Discord and let friends
+join" (on by default, greyed out while the first is off: the server's name, logo and party size,
+and the Join button). Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
 fail instead of ending, for graphics drivers that crash it; `play/channel.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is

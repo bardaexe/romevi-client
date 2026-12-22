@@ -5,10 +5,26 @@
 
 use std::path::PathBuf;
 
-/// A two-way connection to the Discord app on this PC (discord.rs).
+/// A two-way connection on this PC: the game's pipe, or the Discord app's (discord.rs).
 pub(crate) trait IpcStream: std::io::Read + std::io::Write + Send {}
 
 impl<T: std::io::Read + std::io::Write + Send> IpcStream for T {}
+
+/// The connection to the Discord app, which speaks up on its own too (a join, a ping).
+pub(crate) trait DiscordStream: IpcStream {
+    /// Reads what has already come, without waiting: `WouldBlock` when nothing has.
+    fn read_ready(&mut self, buf: &mut [u8]) -> std::io::Result<usize>;
+}
+
+#[cfg(unix)]
+impl DiscordStream for std::os::unix::net::UnixStream {
+    fn read_ready(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.set_nonblocking(true)?;
+        let read = std::io::Read::read(self, buf);
+        self.set_nonblocking(false)?;
+        read
+    }
+}
 
 /// The random bytes in a game pipe's or socket's name, so another program cannot guess it.
 const NAME_RANDOM_BYTES: usize = 8;
@@ -108,10 +124,11 @@ impl Drop for LocalListener {
 /// on Windows, the socket of that name in the runtime or temporary folder elsewhere (also
 /// Flatpak's and Snap's Discord). Reads and writes give up after `wait`. None: no Discord
 /// listens there.
-pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dyn IpcStream>> {
+pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dyn DiscordStream>> {
     #[cfg(windows)]
     {
-        super::windows::discord_pipe(index, wait).map(|pipe| Box::new(pipe) as Box<dyn IpcStream>)
+        super::windows::discord_pipe(index, wait)
+            .map(|pipe| Box::new(pipe) as Box<dyn DiscordStream>)
     }
     #[cfg(unix)]
     {
@@ -123,7 +140,7 @@ pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dy
                 let stream = UnixStream::connect(dir.join(&name)).ok()?;
                 stream.set_read_timeout(Some(wait)).ok()?;
                 stream.set_write_timeout(Some(wait)).ok()?;
-                Some(Box::new(stream) as Box<dyn IpcStream>)
+                Some(Box::new(stream) as Box<dyn DiscordStream>)
             })
     }
     #[cfg(not(any(windows, unix)))]

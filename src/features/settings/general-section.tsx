@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { openLink } from "@/api/links"
-import { setDiscordPresence, setGameplayTelemetry, setUpdateWarning } from "@/api/settings"
+import { setDiscordPresence, setDiscordServer, setGameplayTelemetry, setUpdateWarning } from "@/api/settings"
 import { checkUpdate, updateNow } from "@/api/updater"
 import { NeverAskShareRow } from "@/features/bench/never-ask-row"
 import { updateError } from "@/features/shared/launcher-update"
@@ -49,6 +49,14 @@ export function GeneralSection() {
             checked={settings.discord_presence ?? true}
             onCheckedChange={(value) => void run(setDiscordPresence(value))}
             aria-label={t("settings.privacy.discord")}
+          />
+        </Row>
+        <Row label={t("settings.privacy.discordServer")} hint={t("settings.privacy.discordServerHint")}>
+          <Switch
+            checked={(settings.discord_presence ?? true) && (settings.discord_server ?? true)}
+            disabled={!(settings.discord_presence ?? true)}
+            onCheckedChange={(value) => void run(setDiscordServer(value))}
+            aria-label={t("settings.privacy.discordServer")}
           />
         </Row>
       </Group>

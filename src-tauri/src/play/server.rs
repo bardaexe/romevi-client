@@ -28,9 +28,33 @@ pub(crate) struct OnlineServer {
     /// The STUN servers, when the launcher and the game punch through the server's router to
     /// join (a listed server behind a router, romevi/punch.rs).
     pub punch: Option<Vec<String>>,
+    /// Joined from the portal's public server list: Discord may name it and let friends join.
+    /// None for a server on this PC or the home network, whatever id it names.
+    pub listed: Option<PublicPage>,
+}
+
+/// What the portal's public server list shows of a server, beside its name.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PublicPage {
+    /// Its logo's address.
+    pub icon_url: Option<String>,
 }
 
 impl OnlineServer {
+    /// Discord shows that the game plays on this server from now on.
+    pub(crate) fn show_on_discord(&self) {
+        use crate::integrations::discord;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since_epoch| since_epoch.as_secs());
+        let listed = self.listed.as_ref().map(|page| discord::Listed {
+            id: self.portal_id().to_owned(),
+            name: self.name.clone(),
+            logo: page.icon_url.clone(),
+        });
+        discord::on_server(&self.id, listed, self.players, self.max_players, now);
+    }
+
     /// The game's pipe to the launcher for joining this server.
     pub(crate) fn game_link(&self) -> Result<crate::online::join::GameLink, String> {
         let sites = crate::online::sites::key(self.portal_id(), &self.address);
@@ -44,7 +68,7 @@ impl OnlineServer {
     }
 
     /// The id the portal knows the server by, or empty for a server on this PC that names none:
-    /// then the game gets no telemetry token and Discord no party or page link.
+    /// then the game gets no telemetry token.
     pub(crate) fn portal_id(&self) -> &str {
         if crate::online::servers::server_id(&self.id).as_deref() == Some(self.id.as_str()) {
             &self.id

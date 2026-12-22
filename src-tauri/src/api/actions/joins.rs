@@ -32,6 +32,9 @@ impl App {
                 max_players: server.max_players,
                 key: server.key.clone(),
                 punch: server.punch.then(crate::online::punch::stun_servers),
+                listed: Some(crate::play::server::PublicPage {
+                    icon_url: server.icon_url.clone(),
+                }),
             },
         )
     }

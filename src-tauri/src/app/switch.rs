@@ -255,16 +255,7 @@ fn switched(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
         locked.state.log.push(line);
     }
     stage(job, ctx, msg_str!("Playing"));
-    let since = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since_epoch| since_epoch.as_secs());
-    crate::integrations::discord::on_server(
-        to.portal_id(),
-        &to.name,
-        to.players,
-        to.max_players,
-        since,
-    );
+    to.show_on_discord();
 }
 
 /// A switch by restart: the game covers the screen (when it asks the launcher at all), then the

@@ -13,6 +13,9 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "set_discord_presence":
       state.discordPresence = action.value
       break
+    case "set_discord_server":
+      state.discordServer = action.value
+      break
     case "set_gameplay_telemetry":
       state.gameplayTelemetry = action.value
       break
