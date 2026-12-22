@@ -141,6 +141,10 @@ pub(crate) struct Saved {
     /// shown before ROME VI had an application, and is no longer read).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) discord_off: bool,
+    /// While Discord shows what the player is doing, it leaves out the server played on, and
+    /// friends cannot join it (Settings › Privacy). On by default, so the saved value is the "off".
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) discord_server_off: bool,
     /// The player turned gameplay telemetry off (Settings › Privacy): the game records and sends
     /// none (romevi/online.rs `set_gameplay_telemetry`). On by default, so the saved value is the
     /// "off". The server's owner can turn it off too; it needs both.

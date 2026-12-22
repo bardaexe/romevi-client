@@ -363,6 +363,7 @@ pub(crate) fn local_online(
         max_players: server.capacity,
         key: server.key,
         punch: None,
+        listed: None,
     }
 }
 
@@ -428,8 +429,9 @@ mod join_local_tests {
         assert_eq!(server.address, "127.0.0.1:46060");
         assert_eq!(server.world, world);
         assert_eq!(server.max_players, 8);
-        // No telemetry token, Discord party or page link for it.
+        // No telemetry token for it, and Discord neither names it nor lets friends join.
         assert_eq!(server.portal_id(), "");
+        assert!(server.listed.is_none());
         // A listed server keeps its portal id.
         let listed = crate::play::server::OnlineServer {
             id: "0193b3f2-7c1a-7d2e-9f00-1234567890ab".into(),
@@ -459,8 +461,9 @@ mod join_local_tests {
             },
             None,
         ));
-        // Its saves, telemetry token and Discord party are the listed server's; the game still
-        // goes to this PC.
+        // Its saves and telemetry token are the listed server's; the game still goes to this
+        // PC, and Discord does not name it.
+        assert!(server.listed.is_none());
         assert_eq!(server.portal_id(), id);
         assert_eq!(server.world, crate::online::servers::world_of(id));
         assert_eq!(server.address, "127.0.0.1:46060");

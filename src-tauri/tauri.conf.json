@@ -67,7 +67,8 @@
     "deep-link": {
       "desktop": {
         "schemes": [
-          "romevi"
+          "romevi",
+          "discord-1584889442659729500"
         ]
       }
     }

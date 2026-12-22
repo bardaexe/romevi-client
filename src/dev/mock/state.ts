@@ -115,6 +115,7 @@ export const state = {
   neverAskShare: false,
   shareSessions: true,
   discordPresence: true,
+  discordServer: true,
   gameplayTelemetry: true,
   // The player's answers about servers' pages reaching sites on the web (romevi/sites.rs).
   siteConsent: [

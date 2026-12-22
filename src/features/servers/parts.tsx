@@ -6,13 +6,13 @@ import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
-import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import type { PlayState } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
 import { joinLan, joinLocal, joinServer } from "./connect-link"
+import { SwitchDialog } from "./switch-dialog"
 
 /** How long a copy button shows it copied, in milliseconds. */
 const COPIED_MS = 1600
@@ -72,35 +72,6 @@ export function JoinButton({ id, full, lan, name, size = "sm", className }: { id
         />
       )}
     </>
-  )
-}
-
-/** "Leave {old} and join {new}?", asked before the first switch (until "Don't ask again"). */
-function SwitchDialog({ open, from, to, close, confirm }: { open: boolean; from: string; to: string; close(): void; confirm(dontAsk: boolean): void }) {
-  const t = useT()
-  const [dontAsk, setDontAsk] = useState(false)
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(shown) => !shown && close()}
-      title={t("servers.switchAsk.title", { from, to })}
-      description={t("servers.switchAsk.body")}
-      footer={
-        <>
-          <Button variant="primary" onClick={() => confirm(dontAsk)}>
-            {t("servers.switch")}
-          </Button>
-          <Button variant="ghost" onClick={close}>
-            {t("common.cancel")}
-          </Button>
-        </>
-      }
-    >
-      <label className="flex cursor-pointer items-center gap-2.5 pb-2 text-body text-fg-2">
-        <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} className="size-4" />
-        {t("servers.switchAsk.dontAsk")}
-      </label>
-    </Dialog>
   )
 }
 

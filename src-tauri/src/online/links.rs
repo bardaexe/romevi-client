@@ -5,6 +5,10 @@
 //! brings the launcher forward on the Servers page, where the player sees the server and presses
 //! Join. A link never starts anything by itself: a page anyone can make opens it.
 //!
+//! The Join button of a friend's Discord presence, or an invite in a chat, names a server the
+//! same way in its join secret ([`join_secret`], [`join`]). The player pressed that one in
+//! Discord, so the window joins at once, with the checks of its own Join button.
+//!
 //! The scheme is registered for this program when it starts (tauri-plugin-deep-link; on Windows
 //! under HKCU, pointing at wherever romevi.exe is now). A second start with a link hands it to the
 //! running launcher (tauri-plugin-single-instance) and ends. The link is kept until the window
@@ -12,6 +16,7 @@
 
 use std::sync::Mutex;
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// The longest link the launcher opens, in bytes.
@@ -20,8 +25,33 @@ const LINK_MAX_LEN: usize = 128;
 /// Told to the window when a link arrives: it then asks for it with [`take_link`].
 pub const EVENT: &str = "launcher://link";
 
-/// The server id the last link named, until the window takes it.
-static PENDING: Mutex<Option<String>> = Mutex::new(None);
+/// What a join secret starts with, before the server's public id.
+const JOIN_SECRET_START: &str = "romevi-join:";
+
+/// A server the player was sent to from outside the launcher.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Link {
+    /// The server's public id on the portal.
+    pub id: String,
+    /// The player pressed Join in Discord: join at once, rather than show the server first.
+    pub join: bool,
+}
+
+/// What the last link named, until the window takes it.
+static PENDING: Mutex<Option<Link>> = Mutex::new(None);
+
+/// What Discord hands a friend who joins the player on the server `id`: its public id, and
+/// nothing that is not public. It differs from the party's id, as Discord wants.
+pub fn join_secret(id: &str) -> String {
+    format!("{JOIN_SECRET_START}{id}")
+}
+
+/// The server a join secret names. Anyone may have written it, so only the exact form of
+/// [`join_secret`] passes.
+fn server_of_secret(secret: &str) -> Option<String> {
+    let id = secret.strip_prefix(JOIN_SECRET_START)?;
+    crate::online::servers::server_id(id).filter(|clean| clean == id)
+}
 
 /// The server a link names, if it is a link the launcher opens: `romevi://connect/<uuid>`,
 /// with nothing after the id but an optional `/`.
@@ -48,7 +78,20 @@ pub fn open(app: &AppHandle, links: impl IntoIterator<Item = String>) {
     let Some(id) = links.into_iter().filter_map(|l| server_of(&l)).last() else {
         return;
     };
-    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
+    hand_over(app, Link { id, join: false });
+}
+
+/// Takes the join secret of a Join the player pressed in Discord; one that names no server is
+/// dropped.
+pub fn join(app: &AppHandle, secret: &str) {
+    if let Some(id) = server_of_secret(secret) {
+        hand_over(app, Link { id, join: true });
+    }
+}
+
+/// Keeps `link` for the window, which is brought forward and told.
+fn hand_over(app: &AppHandle, link: Link) {
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(link);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -57,15 +100,16 @@ pub fn open(app: &AppHandle, links: impl IntoIterator<Item = String>) {
     let _ = app.emit_to("main", EVENT, ());
 }
 
-/// The server the last link named, once: the window shows it for the player to confirm.
+/// The server the last link named, once: the window shows it for the player to confirm, or joins
+/// it when the player pressed Join in Discord.
 #[tauri::command]
-pub fn take_link() -> Option<String> {
+pub fn take_link() -> Option<Link> {
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::server_of;
+    use super::{join_secret, server_of, server_of_secret};
 
     #[test]
     fn only_connect_links_to_a_server_open() {
@@ -83,5 +127,27 @@ mod tests {
         assert_eq!(server_of(&format!("https://connect/{id}")), None);
         assert_eq!(server_of("romevi://release"), None);
         assert_eq!(server_of("romevi://connect/../../x"), None);
+    }
+
+    #[test]
+    fn a_join_secret_is_the_public_id_and_nothing_else_passes() {
+        let id = "0193b3f2-7c1a-7d2e-9f00-1234567890ab";
+        let secret = join_secret(id);
+        assert_eq!(secret, format!("romevi-join:{id}"));
+        assert_eq!(server_of_secret(&secret).as_deref(), Some(id));
+        for bad in [
+            String::new(),
+            id.to_owned(),
+            secret.to_uppercase(),
+            format!(" {secret}"),
+            format!("{secret} "),
+            format!("{secret}/x"),
+            format!("romevi-join: {id}"),
+            "romevi-join:203.0.113.4:46060".to_owned(),
+            format!("romevi://connect/{id}"),
+            "romevi-join:".repeat(10_000),
+        ] {
+            assert_eq!(server_of_secret(&bad), None, "{bad:.60}");
+        }
     }
 }

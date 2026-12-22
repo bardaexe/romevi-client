@@ -112,3 +112,10 @@ export interface ServerPage {
   total: number
   servers: ServerListing[]
 }
+
+/** A server the player was sent to from outside the launcher (online/links.rs `Link`). */
+export type ServerLink = {
+  id: string
+  /** The player pressed Join in Discord: joined at once. False: a web link, which only shows the server. */
+  join: boolean
+}

@@ -7,10 +7,20 @@
 //! - In the launcher: "In the launcher".
 //! - A build of the list being played (a custom build is "a custom build", so a private
 //!   repository never shows), and for how long.
-//! - On a ROME VI server: the server's name, how many play there of how many it takes, for how
-//!   long, and a "View server" button to its page on the portal. The server's scripts may set
-//!   their own lines, pictures, buttons and even Discord application ([`Custom`], romevi-server's
-//!   `SetRichPresence` family); what they leave unset stays ROME VI's.
+//! - On a server of the portal's server list: its name, how many play there of how many it takes,
+//!   for how long, its logo in the corner of ROME VI's, and Join. Of any other server (on this PC,
+//!   the home network, not listed) nothing shows but "Playing online". The server's scripts may
+//!   set their own lines, pictures, buttons and even Discord application ([`Custom`],
+//!   romevi-server's `SetRichPresence` family); what they leave unset stays ROME VI's.
+//! - With "Show the server and let friends join" off, only "Playing online".
+//!
+//! **Joining.** The party is the server and the join secret names it by its public id
+//! (`online::links::join_secret`): nothing in it is secret. A friend who presses Join, or an
+//! invite the player sent into a chat, gets it from Discord over their own launcher's connection
+//! (`link::Heard`). A launcher that is not connected is started by Discord first, with the launch
+//! command `discord-<application id>://` (tauri.conf.json registers it), and hears the join once
+//! it connects ([`asked_to_join`]). The secret then goes to [`on_join`]'s taker, which checks it
+//! as the untrusted text it is.
 //!
 //! The launcher, not the game, speaks to Discord: it stays open while the game plays, holds the
 //! player's setting, and already hears from the server every two seconds through the lease
@@ -23,34 +33,32 @@
 //! nothing is logged.
 //!
 //! One thread does the talking and waits on nothing the window or a job waits on ([`Speaker`]).
-//! It connects when Discord is there, tries again every [`RETRY`] while it is not, and sends the
-//! activity again every [`RESEND`] so a Discord started or restarted later shows it too. A change
-//! of the same kind (a server's text, its player count) waits until [`MIN_GAP`] has passed since
+//! It connects when Discord is there, tries again every `RETRY` while it is not, and sends the
+//! activity again every `RESEND` so a Discord started or restarted later shows it too. A change
+//! of the same kind (a server's text, its player count) waits until `MIN_GAP` has passed since
 //! the last one, so a busy server cannot flood Discord.
 //!
 //! ROME VI's own presence needs [`brand::DISCORD_APP_ID`]; without it only a server with its own
 //! application shows anything. That, and Discord refusing an application or an activity, goes to
 //! the launcher's log (stderr) once each.
 
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::core::brand;
 
+mod custom;
 mod link;
+mod speaker;
 
+use custom::{rules, Custom};
 use link::{Link, Missed};
+use speaker::Speaker;
 
-/// The most buttons Discord shows under an activity.
-const MAX_BUTTONS: usize = 2;
-/// How often a missing Discord is looked for again.
-const RETRY: Duration = Duration::from_secs(20);
-/// How often an unchanged activity is sent again (Discord allows 5 in 20 seconds).
-const RESEND: Duration = Duration::from_secs(60);
-/// The least time between two changes of the same kind (Discord asks for one per 15 seconds).
-const MIN_GAP: Duration = Duration::from_secs(15);
+/// Discord's mark of a party anyone may join: the button reads Join, not Ask to Join.
+const PUBLIC_PARTY: u8 = 1;
 /// Discord shows at most 128 characters of a line.
 const LINE_MAX: usize = 120;
 
@@ -66,15 +74,30 @@ enum Doing {
     },
     /// On a ROME VI server.
     Server(Box<OnServer>),
+    /// On a ROME VI server the player keeps to themselves (the setting is off): since when.
+    Hidden {
+        since: u64,
+    },
 }
 
 impl Doing {
-    /// Changes between kinds go to Discord at once; changes within one wait [`MIN_GAP`].
+    /// Changes between kinds go to Discord at once; changes within one wait `MIN_GAP`.
     fn kind(&self) -> u8 {
         match self {
             Doing::Launcher => 0,
             Doing::Playing { .. } => 1,
             Doing::Server(_) => 2,
+            Doing::Hidden { .. } => 3,
+        }
+    }
+
+    /// What may be shown when the player does not show the server.
+    fn hide_server(self) -> Doing {
+        match self {
+            Doing::Server(server) => Doing::Hidden {
+                since: server.since,
+            },
+            other => other,
         }
     }
 }
@@ -82,157 +105,103 @@ impl Doing {
 /// The server the game plays on.
 #[derive(Clone, Debug, PartialEq)]
 struct OnServer {
-    /// The portal's id for it (a UUID), for the "View server" button; empty: no button.
-    id: String,
-    name: String,
+    /// Tells it from another server on this PC; never shown.
+    key: String,
+    /// Its place in the portal's server list; none for a server that is not listed, of which
+    /// nothing shows but what its own scripts set.
+    listed: Option<Listed>,
     players: u32,
     capacity: u32,
+    /// When this visit began (Unix seconds).
     since: u64,
     /// What its scripts set, checked.
     custom: Option<Custom>,
 }
 
-/// A server's own presence, as romevi-server sends it in its lease answers (`"presence"`). Every
-/// field is optional; a field that breaks a rule is left out, the others stay.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Custom {
-    app_id: Option<String>,
-    details: Option<String>,
-    state: Option<String>,
-    large_image: Option<String>,
-    large_text: Option<String>,
-    small_image: Option<String>,
-    small_text: Option<String>,
-    buttons: Vec<(String, String)>,
+/// A server as the portal's public server list names it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Listed {
+    /// The portal's id for it (a UUID): the party, the join secret and the "View server" button.
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// Its logo's https address.
+    pub(crate) logo: Option<String>,
 }
 
-/// The rules, the same as romevi-server's `presence.rs`: Discord's own limits, and a size that
-/// fits the lease's answer.
-mod rules {
-    /// A Discord application ID (a snowflake) has 17 to 20 digits.
-    const APP_ID_DIGITS: std::ops::RangeInclusive<usize> = 17..=20;
-    /// A line's length in characters.
-    const TEXT_CHARS: std::ops::RangeInclusive<usize> = 2..=128;
-    /// The most bytes of a line or an image's key or address.
-    const TEXT_MAX_BYTES: usize = 256;
-    /// The most characters of a button's label.
-    pub const LABEL_MAX_CHARS: usize = 32;
-    /// The most bytes of a button's label.
-    const LABEL_MAX_BYTES: usize = 96;
-    /// The most characters of a button's address.
-    const URL_MAX_LEN: usize = 512;
-    /// The shortest host an https address may have after `https://`, in bytes.
-    const HOST_MIN_LEN: usize = 3;
-
-    /// A Discord application ID: a snowflake, 17 to 20 digits.
-    pub fn app_id(text: &str) -> bool {
-        APP_ID_DIGITS.contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
-    }
-
-    /// A line (details, state, an image's text): 2 to 128 characters, at most 256 bytes, no
-    /// control characters.
-    pub fn text(text: &str) -> bool {
-        let chars = text.chars().count();
-        TEXT_CHARS.contains(&chars)
-            && text.len() <= TEXT_MAX_BYTES
-            && !text.chars().any(char::is_control)
-    }
-
-    /// An image: one of the application's asset keys, or an https address.
-    pub fn image(text: &str) -> bool {
-        text.len() <= TEXT_MAX_BYTES
-            && (https(text)
-                || (!text.is_empty()
-                    && text
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))))
-    }
-
-    /// A button's label: 1 to 32 characters, at most 96 bytes, no control characters.
-    pub fn label(text: &str) -> bool {
-        let chars = text.chars().count();
-        (1..=LABEL_MAX_CHARS).contains(&chars)
-            && text.len() <= LABEL_MAX_BYTES
-            && !text.chars().any(char::is_control)
-    }
-
-    /// A button's address: https, at most 512 characters, printable ASCII without quotes,
-    /// backslashes or spaces.
-    pub fn url(text: &str) -> bool {
-        text.len() <= URL_MAX_LEN && https(text)
-    }
-
-    fn https(text: &str) -> bool {
-        text.strip_prefix("https://")
-            .is_some_and(|rest| rest.len() >= HOST_MIN_LEN && !rest.starts_with('/'))
-            && text
-                .bytes()
-                .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\\'))
-    }
-}
-
-impl Custom {
-    /// The server's presence from its lease answer; none when nothing in it passes.
-    pub(crate) fn parse(value: &Value) -> Option<Custom> {
-        let text = |key: &str, rule: fn(&str) -> bool| {
-            value[key]
-                .as_str()
-                .map(str::trim)
-                .filter(|t| rule(t))
-                .map(str::to_owned)
-        };
-        let buttons = value["buttons"]
-            .as_array()
-            .map(|all| {
-                all.iter()
-                    .filter_map(|button| {
-                        let label = button["label"].as_str()?.trim();
-                        let url = button["url"].as_str()?.trim();
-                        (rules::label(label) && rules::url(url))
-                            .then(|| (label.to_owned(), url.to_owned()))
-                    })
-                    .take(MAX_BUTTONS)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let custom = Custom {
-            app_id: text("app_id", rules::app_id),
-            details: text("details", rules::text),
-            state: text("state", rules::text),
-            large_image: text("large_image", rules::image),
-            large_text: text("large_text", rules::text),
-            small_image: text("small_image", rules::image),
-            small_text: text("small_text", rules::text),
-            buttons,
-        };
-        (custom != Custom::default()).then_some(custom)
-    }
+/// What the talking thread goes by.
+#[derive(Clone, Debug, PartialEq)]
+struct Wish {
+    /// The player shows what they play.
+    on: bool,
+    /// The player shows the server too, and lets friends join it.
+    show_server: bool,
+    doing: Doing,
+    /// When Discord started the launcher for a join, which it hands over once the launcher
+    /// connects ([`asked_to_join`]).
+    asked: Option<Instant>,
 }
 
 struct State {
-    on: bool,
-    doing: Doing,
+    wish: Wish,
     started: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    on: false,
-    doing: Doing::Launcher,
+    wish: Wish {
+        on: false,
+        show_server: true,
+        doing: Doing::Launcher,
+        asked: None,
+    },
     started: false,
 });
 static WAKE: Condvar = Condvar::new();
+
+/// Who takes the join secret of a Join the player pressed in Discord.
+type JoinTaker = Box<dyn Fn(&str) + Send + Sync>;
+static JOIN_TAKER: OnceLock<JoinTaker> = OnceLock::new();
 
 /// ROME VI's own application, when this build has one.
 fn platform_app() -> Option<&'static str> {
     Some(brand::DISCORD_APP_ID.trim()).filter(|id| rules::app_id(id))
 }
 
-/// The player's setting: on shows the presence, off clears it and closes the connection. The
-/// thread starts the first time it is turned on.
-pub(crate) fn configure(on: bool) {
+/// The player's settings: `on` shows the presence, off clears it and closes the connection;
+/// `show_server` shows the server played on and lets friends join it.
+pub(crate) fn configure(on: bool, show_server: bool) {
     let mut state = STATE.lock().unwrap();
-    state.on = on;
-    if on && !state.started {
+    state.wish.on = on;
+    state.wish.show_server = show_server;
+    wake(&mut state, on);
+}
+
+/// `taker` hears the secret of every Join the player presses in Discord, untrusted.
+pub(crate) fn on_join(taker: JoinTaker) {
+    let _ = JOIN_TAKER.set(taker);
+}
+
+/// Whether `link` is the launch command Discord starts this program with for a join:
+/// `discord-<application id>://`. It names no server: Discord says which over its connection.
+pub(crate) fn is_launch(link: &str) -> bool {
+    launches(platform_app(), link)
+}
+
+fn launches(app: Option<&str>, link: &str) -> bool {
+    let scheme = link.split_once(':').map(|(scheme, _)| scheme);
+    app.is_some() && scheme.and_then(|scheme| scheme.strip_prefix("discord-")) == app
+}
+
+/// Discord started the launcher for a join: connects for [`JOIN_HELD`] to hear it, also while
+/// the presence is off or speaks as a server's own application.
+pub(crate) fn asked_to_join() {
+    let mut state = STATE.lock().unwrap();
+    state.wish.asked = Some(Instant::now());
+    wake(&mut state, true);
+}
+
+/// Wakes the talking thread, which starts the first time it is `needed`.
+fn wake(state: &mut State, needed: bool) {
+    if needed && !state.started {
         state.started = true;
         std::thread::Builder::new()
             .name("discord".into())
@@ -250,12 +219,18 @@ pub(crate) fn playing(listed_name: Option<&str>, since: u64) {
     });
 }
 
-/// The game started into a ROME VI server: `id` is the portal's id for it, `players` and
-/// `capacity` what the server list said (the lease's answers keep them current).
-pub(crate) fn on_server(id: &str, name: &str, players: u32, capacity: u32, since: u64) {
+/// The game started into a ROME VI server, or switched to it: `key` tells it from another,
+/// `listed` is its place in the server list (none: not listed), `players` and `capacity` what the
+/// list said (the lease's answers keep them current). The time shown is the visit's: the game
+/// started again on the same server goes on counting, another server counts from `now`.
+pub(crate) fn on_server(key: &str, listed: Option<Listed>, players: u32, capacity: u32, now: u64) {
+    let since = match &STATE.lock().unwrap().wish.doing {
+        Doing::Server(server) if server.key == key => server.since,
+        _ => now,
+    };
     set(Doing::Server(Box::new(OnServer {
-        id: crate::online::servers::server_id(id).unwrap_or_default(),
-        name: name.to_owned(),
+        key: key.to_owned(),
+        listed: listed.filter(|listed| crate::online::servers::server_id(&listed.id).is_some()),
         players,
         capacity,
         since,
@@ -267,7 +242,7 @@ pub(crate) fn on_server(id: &str, name: &str, players: u32, capacity: u32, since
 /// lease ended: the server's own presence goes, ROME VI's stays until the game ends.
 pub(crate) fn server_said(reply: Option<&Value>) {
     let mut state = STATE.lock().unwrap();
-    let Doing::Server(server) = &state.doing else {
+    let Doing::Server(server) = &state.wish.doing else {
         return;
     };
     let mut next = (**server).clone();
@@ -282,7 +257,7 @@ pub(crate) fn server_said(reply: Option<&Value>) {
         None => next.custom = None,
     }
     if **server != next {
-        state.doing = Doing::Server(Box::new(next));
+        state.wish.doing = Doing::Server(Box::new(next));
         WAKE.notify_all();
     }
 }
@@ -294,148 +269,53 @@ pub(crate) fn stopped_playing() {
 
 fn set(doing: Doing) {
     let mut state = STATE.lock().unwrap();
-    if state.doing != doing {
-        state.doing = doing;
+    if state.wish.doing != doing {
+        state.wish.doing = doing;
         WAKE.notify_all();
     }
 }
 
-/// The activity last sent: to which application, what, of which kind, and when.
-struct Shown {
-    app: String,
-    text: String,
-    kind: u8,
-    at: Instant,
+/// Connects as `app`; as ROME VI's own application, also to hear of joins.
+fn connect(app: &str) -> Result<Link, Missed> {
+    let mut link = Link::connect(app)?;
+    if platform_app() == Some(app) {
+        link.subscribe().map_err(|_| Missed::NoDiscord)?;
+    }
+    Ok(link)
 }
 
-/// When the activity `text` may go to Discord after `shown`: now, or after the time given.
-fn due(shown: Option<&Shown>, app: &str, text: &str, kind: u8, now: Instant) -> Duration {
-    let Some(shown) = shown else {
-        return Duration::ZERO;
-    };
-    let gap = if shown.app != app || shown.kind != kind {
-        Duration::ZERO
-    } else if shown.text != text {
-        MIN_GAP
-    } else {
-        RESEND
-    };
-    gap.saturating_sub(now.saturating_duration_since(shown.at))
-}
-
-/// What goes in the log when ROME VI's presence has no application to speak as.
-const NO_APPLICATION: &str =
-    "this launcher has no Discord application ID (brand::DISCORD_APP_ID), \
-     so only servers with an application of their own show on Discord";
-/// The most problems written to the log, each once, before the rest go unsaid.
-const MAX_REPORTED: usize = 32;
-
-/// Connects to Discord as an application (`Link::connect`; another in the tests).
-type Connect<'a> = &'a mut dyn FnMut(&str) -> Result<Link, Missed>;
-
-/// The talking thread's side: the connection, what Discord last showed, and what was logged.
-struct Speaker {
-    /// ROME VI's own application, if this build has one.
-    platform: Option<String>,
-    link: Option<Link>,
-    shown: Option<Shown>,
-    /// The problems already written to the log.
-    reported: Vec<String>,
-}
-
-impl Speaker {
-    fn new(platform: Option<&str>) -> Self {
-        Speaker {
-            platform: platform.map(str::to_owned),
-            link: None,
-            shown: None,
-            reported: Vec::new(),
-        }
-    }
-
-    /// Brings Discord in line with the setting (`on`) and `doing` at `now`, connecting through
-    /// `connect` when there is no connection (Discord not found yet, or lost). Gives how long
-    /// until the next turn, unless the state changes first.
-    fn step(&mut self, on: bool, doing: &Doing, now: Instant, connect: Connect) -> Duration {
-        let Some((app, activity)) = on
-            .then(|| wanted(doing, self.platform.as_deref()))
-            .flatten()
-        else {
-            // Off, or nothing to show: cleared at once (closing alone would clear it too, a
-            // little later).
-            self.clear();
-            if on {
-                self.report(NO_APPLICATION.to_owned());
-            }
-            return RETRY;
-        };
-        let text = activity.to_string();
-        let after = due(self.shown.as_ref(), &app, &text, doing.kind(), now);
-        if !after.is_zero() {
-            return after;
-        }
-        // Another application: the old one's activity goes with its connection.
-        if self.link.as_ref().is_some_and(|link| link.app != app) {
-            self.clear();
-        }
-        self.shown = None;
-        let link = match self.link.take().map_or_else(|| connect(&app), Ok) {
-            Ok(link) => self.link.insert(link),
-            Err(Missed::NoDiscord) => return RETRY,
-            Err(Missed::Refused(why)) => {
-                self.report(format!("Discord refused the application {app}: {why}"));
-                return RETRY;
-            }
-        };
-        match link.set_activity(Some(&activity)) {
-            Ok(refused) => {
-                if let Some(why) = refused {
-                    self.report(format!("Discord refused the activity: {why}"));
-                }
-                self.shown = Some(Shown {
-                    app,
-                    text,
-                    kind: doing.kind(),
-                    at: now,
-                });
-                RESEND
-            }
-            // Discord closed or stopped answering: connect again next turn.
-            Err(_) => {
-                self.link = None;
-                RETRY
-            }
-        }
-    }
-
-    /// Clears the activity and closes the connection.
-    fn clear(&mut self) {
-        if let Some(mut open) = self.link.take() {
-            let _ = open.set_activity(None);
-        }
-        self.shown = None;
-    }
-
-    /// Writes `problem` to the log the first time it happens.
-    fn report(&mut self, problem: String) {
-        if self.reported.len() < MAX_REPORTED && !self.reported.contains(&problem) {
-            eprintln!("Discord Rich Presence: {problem}");
-            self.reported.push(problem);
-        }
-    }
-}
+/// How often a connected Discord is looked at for a join, and noticed gone.
+const LISTEN_EVERY: Duration = Duration::from_secs(1);
+/// How long Discord holds a join for a launcher it started.
+const JOIN_HELD: Duration = Duration::from_secs(180);
 
 fn worker() {
     let mut speaker = Speaker::new(platform_app());
     loop {
-        let (on, doing) = {
-            let state = STATE.lock().unwrap();
-            (state.on, state.doing.clone())
+        if let Some(secret) = speaker.listen() {
+            STATE.lock().unwrap().wish.asked = None;
+            if let Some(taker) = JOIN_TAKER.get() {
+                taker(&secret);
+            }
+        }
+        let wish = STATE.lock().unwrap().wish.clone();
+        let doing = if wish.show_server {
+            wish.doing.clone()
+        } else {
+            wish.doing.clone().hide_server()
         };
-        let wait = speaker.step(on, &doing, Instant::now(), &mut Link::connect);
+        let now = Instant::now();
+        let asked = wish
+            .asked
+            .is_some_and(|at| now.saturating_duration_since(at) < JOIN_HELD);
+        let mut wait = speaker.step(wish.on, &doing, now, &mut connect);
+        speaker.lend_ear(asked, &mut connect);
+        if asked || speaker.link.is_some() {
+            wait = wait.min(LISTEN_EVERY);
+        }
         let state = STATE.lock().unwrap();
         let _ = WAKE
-            .wait_timeout_while(state, wait, |s| s.on == on && s.doing == doing)
+            .wait_timeout_while(state, wait, |state| state.wish == wish)
             .unwrap();
     }
 }
@@ -468,6 +348,10 @@ fn activity(doing: &Doing, platform: bool) -> Value {
             })
         }
         Doing::Server(server) => return server_activity(server, platform),
+        Doing::Hidden { since } => json!({
+            "details": cut(&localize(msg_str!("Playing online"))),
+            "timestamps": { "start": since },
+        }),
     };
     if platform {
         activity["assets"] =
@@ -476,69 +360,100 @@ fn activity(doing: &Doing, platform: bool) -> Value {
     activity
 }
 
-/// On a server: its own presence where it set one, ROME VI's for the rest.
+/// On a server: its own presence where it set one, ROME VI's for the rest. A listed server also
+/// shows its name, logo and how full it is, and friends may join it; Discord takes no buttons
+/// beside that, so they show only where there is no joining.
 fn server_activity(server: &OnServer, platform: bool) -> Value {
     use crate::core::i18n::localize;
     let custom = server.custom.clone().unwrap_or_default();
-    let details = custom.details.unwrap_or_else(|| server.name.clone());
-    let state = custom
-        .state
-        .unwrap_or_else(|| localize(msg_str!("Playing online")));
+    let online = localize(msg_str!("Playing online"));
+    let listed = server.listed.as_ref();
+    let (details, state) = match listed {
+        Some(listed) => (listed.name.clone(), Some(online)),
+        None => (online, None),
+    };
     let mut activity = json!({
-        "details": cut(&details),
-        "state": cut(&state),
+        "details": cut(custom.details.as_ref().unwrap_or(&details)),
         "timestamps": { "start": server.since },
     });
-    // "(3 of 32)" after the state. The party is the server: its public id, no secrets, so no one
-    // can join through Discord.
-    if server.capacity > 0 && !server.id.is_empty() {
+    if let Some(state) = custom.state.as_ref().or(state.as_ref()) {
+        activity["state"] = cut(state).into();
+    }
+    if let Some(listed) = listed.filter(|_| server.capacity > 0) {
+        // "(3 of 32)" after the state.
         activity["party"] = json!({
-            "id": server.id,
+            "id": listed.id,
             "size": [server.players.clamp(1, server.capacity), server.capacity],
         });
-    }
-    let mut assets = serde_json::Map::new();
-    let large = custom
-        .large_image
-        .or_else(|| platform.then(|| brand::DISCORD_LOGO.to_owned()));
-    if let Some(large) = large {
-        let text = custom.large_text.unwrap_or_else(|| brand::NAME.to_owned());
-        assets.insert("large_image".into(), large.into());
-        assets.insert("large_text".into(), cut(&text).into());
-    }
-    if let Some(small) = custom.small_image {
-        assets.insert("small_image".into(), small.into());
-        if let Some(text) = custom.small_text {
-            assets.insert("small_text".into(), cut(&text).into());
+        // A join comes back through the application it was shown with: only ROME VI's own reaches
+        // a friend's launcher. A full server takes no one.
+        if platform && server.players < server.capacity {
+            activity["party"]["privacy"] = PUBLIC_PARTY.into();
+            activity["secrets"] = json!({ "join": crate::online::links::join_secret(&listed.id) });
         }
     }
+    let assets = server_assets(&custom, listed, platform);
     if !assets.is_empty() {
         activity["assets"] = assets.into();
     }
-    // Discord shows buttons to others, never to the player.
-    let buttons: Vec<Value> = if custom.buttons.is_empty() {
-        let page = format!("{}/browse/{}", brand::portal_url(), server.id);
-        (!server.id.is_empty() && rules::url(&page))
-            .then(|| {
-                let label: String = localize(msg_str!("View server"))
-                    .chars()
-                    .take(rules::LABEL_MAX_CHARS)
-                    .collect();
-                json!({ "label": label, "url": page })
-            })
-            .into_iter()
-            .collect()
-    } else {
-        custom
+    if activity.get("secrets").is_none() {
+        let buttons = server_buttons(&custom, listed);
+        if !buttons.is_empty() {
+            activity["buttons"] = buttons.into();
+        }
+    }
+    activity
+}
+
+/// The pictures on a server: its own, else ROME VI's logo with the server's in its corner.
+fn server_assets(
+    custom: &Custom,
+    listed: Option<&Listed>,
+    platform: bool,
+) -> serde_json::Map<String, Value> {
+    let mut assets = serde_json::Map::new();
+    let ours = platform.then_some(brand::DISCORD_LOGO);
+    if let Some(large) = custom.large_image.as_deref().or(ours) {
+        let text = custom.large_text.as_deref().unwrap_or(brand::NAME);
+        assets.insert("large_image".into(), large.into());
+        assets.insert("large_text".into(), cut(text).into());
+    }
+    let logo = listed.and_then(|listed| {
+        let logo = listed.logo.as_deref().filter(|logo| rules::image(logo))?;
+        Some((logo, Some(listed.name.as_str())))
+    });
+    let own = custom.small_image.as_deref().map(|image| (image, None));
+    if let Some((small, name)) = own.or(logo) {
+        assets.insert("small_image".into(), small.into());
+        if let Some(text) = custom.small_text.as_deref().or(name) {
+            assets.insert("small_text".into(), cut(text).into());
+        }
+    }
+    assets
+}
+
+/// The buttons on a server: its own, else "View server" for a listed one. Discord shows them to
+/// others, never to the player.
+fn server_buttons(custom: &Custom, listed: Option<&Listed>) -> Vec<Value> {
+    use crate::core::i18n::localize;
+    if !custom.buttons.is_empty() {
+        return custom
             .buttons
             .iter()
             .map(|(label, url)| json!({ "label": label, "url": url }))
-            .collect()
-    };
-    if !buttons.is_empty() {
-        activity["buttons"] = buttons.into();
+            .collect();
     }
-    activity
+    let page = listed.map(|listed| format!("{}/browse/{}", brand::portal_url(), listed.id));
+    page.filter(|page| rules::url(page))
+        .map(|page| {
+            let label: String = localize(msg_str!("View server"))
+                .chars()
+                .take(rules::LABEL_MAX_CHARS)
+                .collect();
+            json!({ "label": label, "url": page })
+        })
+        .into_iter()
+        .collect()
 }
 
 fn cut(text: &str) -> String {
@@ -549,6 +464,7 @@ fn cut(text: &str) -> String {
 mod tests {
     use super::*;
     use link::fake;
+    use speaker::{due, Shown, MIN_GAP, RESEND, RETRY};
 
     #[test]
     fn the_activity_names_only_listed_projects_and_times_the_game() {
@@ -592,10 +508,29 @@ mod tests {
 
     const SERVER_ID: &str = "0193b3f2-7c1a-7d2e-9f00-1234567890ab";
 
-    fn on_server(custom: Option<Custom>) -> Doing {
-        Doing::Server(Box::new(OnServer {
+    const LOGO: &str = "https://portal.example/api/v1/public/servers/s/pictures/icon/t";
+
+    fn listed() -> Listed {
+        Listed {
             id: SERVER_ID.into(),
             name: "Vice Nights".into(),
+            logo: Some(LOGO.into()),
+        }
+    }
+
+    /// `doing` with its server changed by `change`.
+    fn changed(doing: Doing, change: impl FnOnce(&mut OnServer)) -> Doing {
+        let Doing::Server(mut server) = doing else {
+            panic!("not on a server")
+        };
+        change(&mut server);
+        Doing::Server(server)
+    }
+
+    fn on_server(custom: Option<Custom>) -> Doing {
+        Doing::Server(Box::new(OnServer {
+            key: SERVER_ID.into(),
+            listed: Some(listed()),
             players: 3,
             capacity: 32,
             since: 1_800_000_000,
@@ -604,31 +539,66 @@ mod tests {
     }
 
     #[test]
-    fn a_server_shows_its_name_players_time_and_page() {
+    fn a_listed_server_shows_its_name_logo_players_and_time_and_lets_friends_join() {
         let shown = activity(&on_server(None), true);
-        assert_eq!(shown["details"], "Vice Nights");
-        assert_eq!(shown["state"], "Playing online");
-        assert_eq!(shown["party"]["id"], SERVER_ID);
-        assert_eq!(shown["party"]["size"], json!([3, 32]));
-        assert_eq!(shown["timestamps"]["start"], 1_800_000_000u64);
-        assert_eq!(shown["assets"]["large_image"], brand::DISCORD_LOGO);
         assert_eq!(
-            shown["buttons"],
-            json!([{ "label": "View server", "url": format!("{}/browse/{SERVER_ID}", brand::portal_url()) }])
+            shown,
+            json!({
+                "details": "Vice Nights",
+                "state": "Playing online",
+                "timestamps": { "start": 1_800_000_000u64 },
+                "party": { "id": SERVER_ID, "size": [3, 32], "privacy": 1 },
+                "secrets": { "join": format!("romevi-join:{SERVER_ID}") },
+                "assets": {
+                    "large_image": brand::DISCORD_LOGO,
+                    "large_text": "ROME VI",
+                    "small_image": LOGO,
+                    "small_text": "Vice Nights",
+                },
+            })
         );
-        // No portal id: no party and no button; nobody playing yet still counts the player.
-        let Doing::Server(mut bare) = on_server(None) else {
-            unreachable!()
-        };
-        bare.id.clear();
-        let shown = activity(&Doing::Server(bare.clone()), true);
-        assert!(shown.get("party").is_none() && shown.get("buttons").is_none());
-        bare.id = SERVER_ID.into();
-        bare.players = 0;
+        // Nobody counted yet still counts the player; no logo, no small picture.
+        let bare = changed(on_server(None), |server| {
+            server.players = 0;
+            server.listed.as_mut().unwrap().logo = None;
+        });
+        let shown = activity(&bare, true);
+        assert_eq!(shown["party"]["size"], json!([1, 32]));
+        assert!(shown["assets"].get("small_image").is_none());
+    }
+
+    #[test]
+    fn a_full_server_or_another_application_offers_its_page_instead_of_join() {
+        let button = json!([{ "label": "View server", "url": format!("{}/browse/{SERVER_ID}", brand::portal_url()) }]);
+        let full = changed(on_server(None), |server| server.players = 32);
+        for shown in [activity(&full, true), activity(&on_server(None), false)] {
+            assert!(shown.get("secrets").is_none());
+            assert!(shown["party"].get("privacy").is_none());
+            assert_eq!(shown["party"]["size"][1], 32);
+            assert_eq!(shown["buttons"], button);
+        }
+    }
+
+    #[test]
+    fn a_server_that_is_not_listed_shows_nothing_of_itself() {
+        let local = changed(on_server(None), |server| server.listed = None);
+        let playing_online = json!({
+            "details": "Playing online",
+            "timestamps": { "start": 1_800_000_000u64 },
+            "assets": { "large_image": brand::DISCORD_LOGO, "large_text": "ROME VI" },
+        });
+        assert_eq!(activity(&local, true), playing_online);
+        // What its own scripts set still shows, for whoever writes them.
+        let custom = Custom::parse(&json!({ "state": "Testing" }));
+        let scripted = changed(local, |server| server.custom = custom);
+        assert_eq!(activity(&scripted, true)["state"], "Testing");
+        // The setting off: the same of any server, its scripts' part included.
+        assert_eq!(activity(&scripted.hide_server(), true), playing_online);
         assert_eq!(
-            activity(&Doing::Server(bare), true)["party"]["size"],
-            json!([1, 32])
+            activity(&on_server(None).hide_server(), true),
+            playing_online
         );
+        assert_eq!(Doing::Launcher.hide_server(), Doing::Launcher);
     }
 
     #[test]
@@ -646,14 +616,22 @@ mod tests {
         assert_eq!(shown["assets"]["large_image"], brand::DISCORD_LOGO);
         assert_eq!(shown["assets"]["small_image"], "cop");
         assert_eq!(shown["assets"]["small_text"], "On duty");
+        // Discord takes no buttons beside Join.
+        assert!(shown.get("buttons").is_none() && shown.get("secrets").is_some());
+        // Its own application: no Join, so its buttons; ROME VI's picture is not one of its
+        // assets, the server's logo is an address.
+        let custom = Custom::parse(&json!({
+            "app_id": "123456789012345678",
+            "details": "Vice",
+            "buttons": [{ "label": "Discord", "url": "https://discord.gg/vice" }],
+        }));
+        let shown = activity(&on_server(custom), false);
         assert_eq!(
             shown["buttons"],
             json!([{ "label": "Discord", "url": "https://discord.gg/vice" }])
         );
-        // Its own application: ROME VI's picture is not one of its assets.
-        let custom = Custom::parse(&json!({ "app_id": "123456789012345678", "details": "Vice" }));
-        let doing = on_server(custom);
-        assert!(activity(&doing, false).get("assets").is_none());
+        assert!(shown["assets"].get("large_image").is_none());
+        assert_eq!(shown["assets"]["small_image"], LOGO);
     }
 
     #[test]
@@ -738,24 +716,33 @@ mod tests {
         server_said(Some(
             &json!({ "players": 7, "capacity": 64, "presence": { "state": "Downtown" } }),
         ));
-        let Doing::Server(server) = STATE.lock().unwrap().doing.clone() else {
+        let Doing::Server(server) = STATE.lock().unwrap().wish.doing.clone() else {
             panic!("not on a server")
         };
         assert_eq!((server.players, server.capacity), (7, 64));
         assert_eq!(server.custom.unwrap().state.as_deref(), Some("Downtown"));
         server_said(None);
-        let Doing::Server(server) = STATE.lock().unwrap().doing.clone() else {
+        let Doing::Server(server) = STATE.lock().unwrap().wish.doing.clone() else {
             panic!("not on a server")
         };
         assert_eq!(server.custom, None);
         assert_eq!(server.players, 7);
+        // The game started again on the same server goes on counting; another one starts anew.
+        super::on_server(SERVER_ID, Some(listed()), 3, 32, 90);
+        let since = || match &STATE.lock().unwrap().wish.doing {
+            Doing::Server(server) => server.since,
+            _ => panic!("not on a server"),
+        };
+        assert_eq!(since(), 5);
+        super::on_server("local-0f3c", None, 0, 8, 90);
+        assert_eq!(since(), 90);
         stopped_playing();
         server_said(Some(&json!({ "players": 1, "capacity": 2 })));
-        assert_eq!(STATE.lock().unwrap().doing, Doing::Launcher);
+        assert_eq!(STATE.lock().unwrap().wish.doing, Doing::Launcher);
     }
 
     fn on_server_for_test() {
-        super::on_server(SERVER_ID, "Vice Nights", 3, 32, 5);
+        super::on_server(SERVER_ID, Some(listed()), 3, 32, 5);
     }
 
     /// An application ID for the tests of the talking thread.
@@ -874,6 +861,112 @@ mod tests {
             RESEND
         );
         assert_eq!(activities(&written).len(), 1);
+    }
+
+    const JOINED: (u32, &str) = (
+        link::FRAME,
+        r#"{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":"romevi-join:x"}}"#,
+    );
+    const ASKS: (u32, &str) = (
+        link::FRAME,
+        r#"{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN_REQUEST","data":{"user":{"id":"100000000000000042"}}}"#,
+    );
+
+    fn let_in(written: &fake::Written) -> usize {
+        let frames = fake::frames(&written.lock().unwrap());
+        let invites = frames
+            .iter()
+            .filter(|(_, body)| body["cmd"] == "SEND_ACTIVITY_JOIN_INVITE");
+        invites.count()
+    }
+
+    #[test]
+    fn a_join_is_heard_and_a_friend_who_asks_is_let_in_only_while_joinable() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let (link, written) = fake::link(ROME_VI, &[TAKEN, ASKS, TAKEN, JOINED]);
+        let mut discord = vec![Ok(link)];
+        speaker.step(true, &on_server(None), at, &mut |_| discord.pop().unwrap());
+        assert_eq!(speaker.listen().as_deref(), Some("romevi-join:x"));
+        assert_eq!(speaker.listen(), None, "once");
+        assert_eq!(let_in(&written), 1);
+
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let (link, written) = fake::link(ROME_VI, &[TAKEN, ASKS]);
+        let mut discord = vec![Ok(link)];
+        speaker.step(true, &Doing::Launcher, at, &mut |_| discord.pop().unwrap());
+        assert_eq!(speaker.listen(), None);
+        assert_eq!(let_in(&written), 0);
+    }
+
+    #[test]
+    fn a_launch_for_a_join_is_heard_without_showing_anything_while_the_presence_is_off() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let (link, written) = fake::link(ROME_VI, &[JOINED]);
+        let mut discord = vec![Ok(link)];
+        speaker.lend_ear(false, &mut |_| panic!("not asked"));
+        speaker.step(false, &Doing::Launcher, at, &mut |_| panic!("off"));
+        speaker.lend_ear(true, &mut |app| {
+            assert_eq!(app, ROME_VI);
+            discord.pop().unwrap()
+        });
+        assert_eq!(speaker.listen().as_deref(), Some("romevi-join:x"));
+        assert!(activities(&written).is_empty());
+        speaker.lend_ear(false, &mut |_| panic!("connected"));
+        assert!(speaker.ear.is_none());
+        // Shown as ROME VI already: that connection hears it.
+        let (link, _) = fake::link(ROME_VI, &[]);
+        speaker.link = Some(link);
+        speaker.lend_ear(true, &mut |_| panic!("connected twice"));
+        // Shown as a server's own application: a second one listens.
+        let (link, _) = fake::link("123456789012345678", &[]);
+        speaker.link = Some(link);
+        let (ear, _) = fake::link(ROME_VI, &[]);
+        let mut discord = vec![Ok(ear)];
+        speaker.lend_ear(true, &mut |_| discord.pop().unwrap());
+        assert!(speaker.ear.is_some());
+    }
+
+    #[test]
+    fn a_discord_that_refuses_the_join_still_shows_the_server() {
+        let refusal =
+            r#"{"cmd":"SET_ACTIVITY","evt":"ERROR","data":{"code":4000,"message":"secrets"}}"#;
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let (link, written) = fake::link(ROME_VI, &[(link::FRAME, refusal), TAKEN]);
+        let mut discord = vec![Ok(link)];
+        let at = Instant::now();
+        let wait = speaker.step(true, &on_server(None), at, &mut |_| discord.pop().unwrap());
+        assert_eq!(wait, RESEND);
+        assert!(!speaker.joinable);
+        let sent = activities(&written);
+        assert_eq!(sent.len(), 2);
+        assert!(sent[0].get("secrets").is_some());
+        assert!(sent[1].get("secrets").is_none());
+        assert_eq!(
+            sent[1]["party"],
+            json!({ "id": SERVER_ID, "size": [3, 32] })
+        );
+    }
+
+    #[test]
+    fn only_the_launch_command_of_rome_vis_application_asks_for_a_join() {
+        let own = Some(ROME_VI);
+        assert!(launches(own, "discord-100000000000000001://"));
+        assert!(launches(own, "discord-100000000000000001:///x"));
+        assert!(!launches(own, "discord-100000000000000002://"));
+        assert!(!launches(own, "romevi://connect/x"));
+        assert!(!launches(own, "discord-100000000000000001"));
+        assert!(!launches(None, "discord-://"));
+        assert!(!launches(None, "romevi://"));
+    }
+
+    #[test]
+    fn the_launch_command_registered_is_the_applications() {
+        let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let schemes = config["plugins"]["deep-link"]["desktop"]["schemes"].clone();
+        let own = platform_app().expect("ROME VI has a Discord application");
+        assert_eq!(schemes, json!(["romevi", format!("discord-{own}")]));
     }
 
     #[test]

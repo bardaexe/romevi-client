@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import type { PlayNext, ServerJoinable } from "@/lib/types"
+import type { PlayNext, ServerJoinable, ServerLink } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
+import { joinFromDiscord, type SwitchQuestion } from "./discord-join"
+import { SwitchDialog } from "./switch-dialog"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
  * the one played last; join_channel in api/actions/play.rs); says so in a toast. */
@@ -60,8 +62,8 @@ type Shown = { id: string; server: ServerJoinable | null; error: string | null }
 
 /** One take of the waiting link at a time, shared: a take is the link's only copy, so two
  * effects asking at once (React's development double run) both see it rather than one losing it. */
-let taking: Promise<string | null> | null = null
-function nextLink(): Promise<string | null> {
+let taking: Promise<ServerLink | null> | null = null
+function nextLink(): Promise<ServerLink | null> {
   taking ??= takeLink()
     .catch(() => null)
     .finally(() => {
@@ -73,19 +75,27 @@ function nextLink(): Promise<string | null> {
 /**
  * A `romevi://connect/<id>` link from the website (src-tauri/src/links.rs): the launcher comes
  * forward on Servers and asks before anything starts, since any page can open such a link. The
- * server is looked up on the portal again here, never taken from the link.
+ * server is looked up on the portal again here, never taken from the link. A Join pressed in
+ * Discord comes the same way but joins at once (discord-join.ts), or asks before a switch.
  */
 export function ConnectLink() {
   const t = useT()
   const [shown, setShown] = useState<Shown | null>(null)
   const [busy, setBusy] = useState(false)
+  const [question, setQuestion] = useState<SwitchQuestion | null>(null)
 
   useEffect(() => {
     let stop: (() => void) | undefined
     let live = true
     const take = async () => {
-      const id = await nextLink()
-      if (!id || !live) return
+      const link = await nextLink()
+      if (!link || !live) return
+      const { id } = link
+      if (link.join) {
+        const asked = await joinFromDiscord(id)
+        if (live && asked) setQuestion(asked)
+        return
+      }
       useStore.getState().setView("servers")
       setShown({ id, server: null, error: null })
       try {
@@ -115,6 +125,22 @@ export function ConnectLink() {
     const started = await joinServer(shown.id, t("servers.joining"))
     setBusy(false)
     if (started) close()
+  }
+
+  if (question) {
+    return (
+      <SwitchDialog
+        open
+        always
+        from={question.from}
+        to={question.name}
+        close={() => setQuestion(null)}
+        confirm={() => {
+          setQuestion(null)
+          void joinServer(question.id, t("servers.switching", { name: question.name }))
+        }}
+      />
+    )
   }
 
   return (

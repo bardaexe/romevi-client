@@ -23,6 +23,15 @@ pub(crate) struct ControllerKeysView {
     controls: Vec<ControlView>,
 }
 
+/// What Discord shows, in the settings' own keys.
+#[derive(Serialize)]
+pub(crate) struct DiscordView {
+    /// Discord shows what the player is doing.
+    discord_presence: bool,
+    /// It shows the server played on too, and friends may join it.
+    discord_server: bool,
+}
+
 /// Settings for playing on a server, in the settings' own keys.
 #[derive(Serialize)]
 pub(crate) struct OnlinePlayView {
@@ -146,8 +155,8 @@ pub(crate) struct SettingsView {
     developer: DeveloperView,
     /// No question when a session ends whether to share it.
     never_ask_share: bool,
-    /// Discord shows what the player is doing.
-    discord_presence: bool,
+    #[serde(flatten)]
+    discord: DiscordView,
     /// The game may record gameplay telemetry (Settings › Privacy; the server's owner decides too).
     gameplay_telemetry: bool,
     controller_keys: ControllerKeysView,
@@ -319,7 +328,10 @@ impl App {
             agent_access: self.settings.saved.agent_access,
             developer: self.developer_view(),
             never_ask_share: self.settings.saved.never_ask_share,
-            discord_presence: !self.settings.saved.discord_off,
+            discord: DiscordView {
+                discord_presence: !self.settings.saved.discord_off,
+                discord_server: !self.settings.saved.discord_server_off,
+            },
             gameplay_telemetry: !self.settings.saved.gameplay_telemetry_off,
             controller_keys: controller_keys_view(&self.settings.saved),
             mods: mods_view(),

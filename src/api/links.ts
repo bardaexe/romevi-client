@@ -5,6 +5,7 @@
 
 import { backend, inTauri } from "./backend"
 import { openLinkInBrowser } from "./system"
+import type { ServerLink } from "./types/online"
 
 /**
  * Opens a web link in the player's browser through the launcher (src-tauri/src/api/actions/system.rs `open_link`:
@@ -27,12 +28,12 @@ export function openLink(url: string) {
   })
 }
 
-/** The server the last romevi://connect link named, once (links.rs take_link); null when none. */
-export async function takeLink(): Promise<string | null> {
+/** The server the last romevi://connect link or Discord Join named, once (links.rs take_link); null when none. */
+export async function takeLink(): Promise<ServerLink | null> {
   return (await backend()).takeLink()
 }
 
-/** Calls `listener` when a romevi:// link arrives (links.rs EVENT); returns the way to stop. */
+/** Calls `listener` when a link or a Discord Join arrives (links.rs EVENT); returns the way to stop. */
 export async function onLink(listener: () => void): Promise<() => void> {
   return (await backend()).onLink(listener)
 }

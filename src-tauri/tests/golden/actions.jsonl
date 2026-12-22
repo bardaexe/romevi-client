@@ -62,6 +62,7 @@
 {"area":"bench","type":"bench_share","repo":"x","at":0}
 {"area":"bench","type":"bench_community","repo":"x"}
 {"area":"settings","type":"set_discord_presence","value":false}
+{"area":"settings","type":"set_discord_server","value":false}
 {"area":"settings","type":"set_gameplay_telemetry","value":false}
 {"area":"settings","type":"forget_site","server":"0193b7d2-aaaa-7000-8000-000000000001","site":"https://cdn.example.com"}
 {"area":"bench","type":"set_never_ask_share","value":false}
