@@ -43,6 +43,7 @@ match = [
     "src-tauri/src/play/channel_crashes.rs",
     "src-tauri/src/app/channel_crashes.rs",
     "src-tauri/src/fix/diagnose/stall.rs",
+    "src-tauri/src/fix/diagnose/exit_code.rs",
     "src-tauri/src/online/links.rs",
     "src-tauri/src/game_settings/bindings.rs",
     "src-tauri/src/game_settings/package_features.rs",

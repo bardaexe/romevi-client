@@ -17,9 +17,11 @@
 //! - [`signs`]: what a log line shows.
 //! - [`repo_switches`]: the switches a project's docs name.
 //! - [`stall`]: the game's stall samples before its watchdog stopped it.
+//! - [`exit_code`]: how the game ended when nothing else says why.
 
 pub(crate) mod agility;
 pub(crate) mod agility_package;
+pub(crate) mod exit_code;
 pub(crate) mod from_log;
 pub(crate) mod pe_export;
 pub(crate) mod preflight;
@@ -29,6 +31,7 @@ pub(crate) mod stall;
 
 pub(crate) use agility::*;
 pub(crate) use agility_package::*;
+pub(crate) use exit_code::*;
 pub(crate) use from_log::*;
 pub(crate) use preflight::*;
 pub(crate) use repo_switches::*;
