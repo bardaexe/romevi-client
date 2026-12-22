@@ -268,8 +268,6 @@ pub(crate) fn play_channel(
     // A build installed before its runtimes came with it, or one whose files changed, gets
     // them now.
     lay_package_runtimes(job, ctx, &package)?;
-    let told = crate::play::release_check::told(project, &package);
-    job.lock().unwrap().state.log.push(told);
     let features = write_start_options(job, project, &package);
     // The channel's shader cache, shared by its builds, where the package takes it.
     let cache = channel_cache(job, project, launch, &package, features.as_ref());
@@ -409,26 +407,23 @@ fn channel_package_for_start(project: &Project, launch: &Launch) -> Result<PathB
 
 /// Writes the launch options (options.ini) for this start: the launcher's own keys, then the
 /// file as the game starts with it, so the build's Game settings can tell a change made while
-/// it runs. Returns the package's features.
+/// it runs. The log says before it whether the package is an official build. Returns the
+/// package's features.
 fn write_start_options(
     job: &Arc<Mutex<Job>>,
     project: &Project,
     package: &Path,
 ) -> Option<crate::game_settings::package_features::Features> {
-    // The launch options (options.ini, launch_options.rs): the launcher's own keys for this
-    // start, then the file as the game starts with it, so the build's Game settings can tell
-    // a change made while it runs.
+    let told = crate::play::release_check::told(project, package);
+    job.lock().unwrap().state.log.push(told);
     let features = crate::game_settings::package_features::read(package);
     let options = crate::play::options::path(package);
     let options_text = std::fs::read_to_string(&options).unwrap_or_default();
     let for_start = crate::play::options::for_start(&options_text, features.as_ref());
     if for_start != options_text {
         if let Err(error) = crate::game_settings::larp::write(&options, &for_start) {
-            job.lock()
-                .unwrap()
-                .state
-                .log
-                .push(format!("Could not write options.ini: {error}"));
+            let failed = format!("Could not write options.ini: {error}");
+            job.lock().unwrap().state.log.push(failed);
         }
     }
     let state = project_state(&project.repo);
