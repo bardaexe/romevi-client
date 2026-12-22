@@ -106,7 +106,7 @@ impl App {
                     return Err(msg_str!("Turn on Developer mode first.").into());
                 }
                 let project = self.project(&repo)?;
-                self.may_start_game(&project.repo)?;
+                self.may_start_game()?;
                 if !self.single_player_offered(&project.repo) {
                     return Err(msg_str!(
                         "This build cannot start single player: update it to a newer version."
@@ -122,7 +122,7 @@ impl App {
             }
             PlayAction::Play { repo } => {
                 let project = self.project(&repo)?;
-                self.may_start_game(&project.repo)?;
+                self.may_start_game()?;
                 // A Vice Mods VI preset while signed out: the sign-in step, not a failed start.
                 if self.vicemods_needs_sign_in(&project) {
                     return Ok(Outcome::Value(json!({ "next": "vicemods_signin" })));
@@ -143,7 +143,7 @@ impl App {
             }
             PlayAction::ConfirmPreset { repo, index } => {
                 let project = self.project(&repo)?;
-                self.may_start_game(&project.repo)?;
+                self.may_start_game()?;
                 let launch = self
                     .settings
                     .saved
@@ -176,7 +176,7 @@ impl App {
             }
             PlayAction::StartWithSave { repo, choice } => {
                 let project = self.project(&repo)?;
-                self.may_start_game(&project.repo)?;
+                self.may_start_game()?;
                 // Looked at right now: the drive may have been unplugged since the last check.
                 self.gamefiles.files_checked = None;
                 self.check_files();
@@ -281,7 +281,7 @@ impl App {
         project: Project,
         server: crate::play::server::OnlineServer,
     ) -> Result<Value, String> {
-        self.may_start_game(&project.repo)?;
+        self.may_start_game()?;
         self.jobs.join = Some(server);
         self.settings.saved.selected = Some(project.repo.clone());
         let ctx = self.ctx.clone();

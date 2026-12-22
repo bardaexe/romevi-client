@@ -9,12 +9,13 @@
 //! [`STABLE_AFTER`] later; single player: the game up that long). A start that ended before the
 //! world is a failed start unless the player pressed Stop, the game gave its reason (a refusal
 //! is not a failure) or the launcher closed it itself. A record still "running" when the next
-//! start begins counts as failed too: the launcher or the PC went down with it (no second game
-//! can be started while one runs, so none runs then).
+//! start begins counts as failed too: the launcher or the PC went down with it (a start waits
+//! until no other game runs, so none runs then).
 //!
 //! After [`FAILED_STARTS_BEFORE_SAFE`] failed starts in a row the next start is a safe start:
 //! the game starts without its in-game layer (`ROMEVI_DRAWING_LAYER=0`: nothing is drawn over the
-//! game and the pages' host does not start). A safe start that reaches the world leaves one
+//! game and the pages' host does not start). A framework that does not know the variable ignores
+//! it, and the start is then an ordinary one. A safe start that reaches the world leaves one
 //! failure counted (one more makes the next safe again); a normal start that does, none.
 
 use serde::{Deserialize, Serialize};
@@ -159,7 +160,7 @@ fn mark_words(mark: Mark) -> &'static str {
 /// What the player is told before a safe start.
 pub(crate) fn safe_start_notice(failed: u32, reached: Mark) -> String {
     msg!(
-        "The game did not start the last {failed} times (it got as far as: {mark}). This start runs without the in-game layer: pages, name plates and notices of servers will not show. If it starts now, press Fix and verify.",
+        "The game did not start the last {failed} times (it got as far as: {mark}). This start asks the game to run without its in-game layer: on builds that can, pages and notices of servers will not show. If it starts now, press Fix and verify.",
         mark = mark_words(reached)
     )
 }
