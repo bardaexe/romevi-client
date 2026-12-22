@@ -22,13 +22,14 @@
 //! launcher's own prompt ([`super::profiles`]). An older game asks neither; an older launcher
 //! refuses both as requests it does not understand, and the game stops asking.
 //!
-//! Gameplay telemetry needs both the server's owner (`telemetry` in server.cfg, which the server
-//! tells the game) and the player (Settings › Privacy, [`set_gameplay_telemetry`]). The player's
-//! choice reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it starts, and live
-//! through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every few seconds and
-//! before each batch, so a change while playing applies at once. While it is off the launcher
-//! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
-//! a game that ignored the choice gets no token, and nothing it recorded can be sent.
+//! Gameplay telemetry is part of playing on servers: the player accepts the notice on it before
+//! the first join ([`set_telemetry_notice`]), and the server tells the game when its own is off.
+//! What the launcher says reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it
+//! starts, and live through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every
+//! few seconds and before each batch. It is no without an accepted notice and in Developer mode
+//! ([`set_developer_mode`]), which applies at once while playing. The launcher then also refuses
+//! every `telemetry` request with `telemetry_disabled`, without asking the portal: the game gets
+//! no token, and nothing it recorded can be sent.
 //!
 //! Voice ([`set_voice`]): `ROMEVI_PROXIMITY_VOICE` at start, `voice-settings` every second.
 //!
@@ -62,7 +63,7 @@ const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 const MUSIC_VOLUME_MAX: u8 = 100;
 
 use super::choices::{gameplay_telemetry, voice_enabled};
-pub(crate) use super::choices::{set_gameplay_telemetry, set_voice};
+pub(crate) use super::choices::{set_developer_mode, set_telemetry_notice, set_voice};
 
 pub(crate) use super::server_info::{look_local, resolve, ServerInfo};
 
@@ -89,7 +90,7 @@ pub(super) type Joiner = Box<
 /// ([`super::account::telemetry_token`]; tests replace the portal).
 pub(super) type Teller =
     Box<dyn Fn(&str) -> Result<Value, super::account::TelemetryRefused> + Send + Sync>;
-/// Whether the player allows gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
+/// Whether the game may record gameplay telemetry now ([`gameplay_telemetry`]; tests replace it).
 pub(super) type Consent = Box<dyn Fn() -> bool + Send + Sync>;
 
 fn mac(key: &Mac, text: &str) -> String {
@@ -1475,7 +1476,7 @@ mod tests {
         assert!(got["error"]
             .as_str()
             .unwrap()
-            .contains("turned gameplay telemetry off"));
+            .contains("telemetry is off in the launcher"));
         assert_eq!(
             asked.load(Ordering::Acquire),
             1,

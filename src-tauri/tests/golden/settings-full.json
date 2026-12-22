@@ -212,7 +212,7 @@
   },
   "include_exact_60_fps": true,
   "share_sessions": true,
-  "notice_accepted": 5,
+  "notice_accepted": 6,
   "skip_update_warning": true,
   "save_protection": true,
   "agent_access": true,
@@ -227,7 +227,7 @@
   "harness_on": true,
   "discord_off": true,
   "discord_server_off": true,
-  "gameplay_telemetry_off": true,
+  "telemetry_notice_accepted": 1,
   "voice": {
     "enabled": false,
     "open_microphone": true,

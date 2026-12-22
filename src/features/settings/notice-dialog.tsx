@@ -15,7 +15,7 @@ import { useStore } from "@/state/store"
 /**
  * The notice's numbered points, in order: the notice in legal.ts, in the player's language from the `legal.notice` messages. The English one governs.
  */
-const POINTS = ["game", "buildsLicense", "devCode", "asIs", "affiliation", "licenses", "takedowns", "yourData"] as const
+const POINTS = ["game", "buildsLicense", "devCode", "asIs", "affiliation", "licenses", "takedowns", "yourDataRecorded"] as const
 
 function Point({ pointNumber, id }: { pointNumber: number; id: (typeof POINTS)[number] }) {
   // "<b>You must provide the game.</b> Rest…": the lead sentence carries the point.

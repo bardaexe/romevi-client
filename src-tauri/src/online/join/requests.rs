@@ -83,7 +83,7 @@ pub(super) enum GameRequest {
     },
     /// A telemetry token for the player on this server.
     Telemetry,
-    /// Whether the player allows gameplay telemetry now.
+    /// Whether the game may record gameplay telemetry now.
     TelemetryConsent,
     /// The player's voice settings now (Settings › Voice), asked every second.
     VoiceSettings,
@@ -296,11 +296,11 @@ pub(super) fn portal(
 /// A telemetry token for the player on the server the game plays on.
 fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
     use crate::online::account::TelemetryRefused;
-    // The player turned it off: no token, and the portal is not asked. The game stops for the
-    // session and drops what it holds, as when the portal says it is off.
+    // No accepted notice, or Developer mode is on: no token, and the portal is not asked.
+    // The game stops for the session and drops what it holds, as when the portal says it is off.
     if !(shared.consent)() {
         return Err(Refusal {
-            error: msg_str!("You turned gameplay telemetry off in the launcher.").into(),
+            error: msg_str!("Gameplay telemetry is off in the launcher.").into(),
             code: Some("telemetry_disabled"),
             offline: false,
         });

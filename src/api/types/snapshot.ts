@@ -110,8 +110,8 @@ export interface Snapshot {
     discord_presence?: boolean
     /** On by default: Discord also shows the listed server played on, and friends may join it. */
     discord_server?: boolean
-    /** On by default: the game may record gameplay telemetry; it records it only when the server's owner allows it too (src-tauri/src/online/join.rs). */
-    gameplay_telemetry?: boolean
+    /** The player accepted the current notice on what ROME VI records on servers (src/features/shared/telemetry-notice.tsx). */
+    telemetry_notice_accepted: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
   offline: OfflineFolder[]

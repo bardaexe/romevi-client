@@ -126,18 +126,7 @@ impl App {
     ) -> Result<Outcome, String> {
         let value = match action {
             DeveloperAction::SetAgentAccess { enabled } => {
-                // Agents live in Developer mode: letting them in turns it on.
-                if enabled {
-                    if !crate::online::channels::developer_role() {
-                        return Err(crate::online::channels::NEEDS_ROLE.into());
-                    }
-                    self.settings.saved.developer_mode = true;
-                }
-                self.settings.saved.agent_access = enabled;
-                self.settings.saved.agent_gates_changed();
-                if !enabled {
-                    crate::dev::agent_runner::stop()?;
-                }
+                self.set_agent_access(enabled)?;
                 Value::Null
             }
             DeveloperAction::SetAgentRunner {
@@ -348,9 +337,30 @@ impl App {
         Ok(Outcome::Value(value))
     }
 
+    /// Agents let in or not. They live in Developer mode: letting them in turns it on.
+    fn set_agent_access(&mut self, enabled: bool) -> Result<(), String> {
+        if enabled {
+            if !crate::online::channels::developer_role() {
+                return Err(crate::online::channels::NEEDS_ROLE.into());
+            }
+            self.settings.saved.developer_mode = true;
+        }
+        self.settings.saved.agent_access = enabled;
+        self.settings.saved.agent_gates_changed();
+        crate::online::join::set_developer_mode(self.settings.saved.developer_chosen());
+        if !enabled {
+            crate::dev::agent_runner::stop()?;
+        }
+        Ok(())
+    }
+
     /// Developer mode on or off: on only with the developer role; off turns agent access and
-    /// the agent runner off too.
+    /// the agent runner off too. A game playing now stops or resumes gameplay telemetry with it.
+    /// On a server that starts recording, so the notice on it is accepted first (the window asks).
     fn set_developer_mode(&mut self, ctx: &Ctx, on: bool) -> Result<(), String> {
+        if !on && self.playing_online() && !self.settings.saved.telemetry_notice_current() {
+            return Err(super::play::NEEDS_TELEMETRY_NOTICE.into());
+        }
         if on && !crate::online::channels::developer_role() {
             return Err(crate::online::channels::NEEDS_ROLE.into());
         }
@@ -363,6 +373,9 @@ impl App {
         if !on {
             self.settings.saved.agent_access = false;
             self.settings.saved.agent_gates_changed();
+        }
+        crate::online::join::set_developer_mode(self.settings.saved.developer_chosen());
+        if !on {
             crate::dev::agent_runner::stop()?;
         }
         Ok(())
@@ -383,5 +396,47 @@ impl App {
             )
             .into())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Saved;
+
+    /// `ROMEVI_TELEMETRY` as a game with `link` hears the launcher's word now: the start's
+    /// environment and the pipe's two answers read the same one.
+    fn telemetry_now(link: &crate::online::join::GameLink) -> String {
+        let env = link.env();
+        let (_, value) = env
+            .iter()
+            .find(|(name, _)| *name == "ROMEVI_TELEMETRY")
+            .unwrap();
+        value.clone()
+    }
+
+    #[test]
+    fn developer_mode_turns_telemetry_off_and_back_on_while_a_game_runs() {
+        let ctx = Ctx::new(|| {});
+        let mut app = App::without_background(ctx.clone(), Saved::default());
+        // The notice on what ROME VI records is accepted: recorded, except in Developer mode.
+        crate::online::join::set_telemetry_notice(true);
+        let link = crate::online::join::GameLink::start("127.0.0.1:46060", "", None, None).unwrap();
+        assert_eq!(telemetry_now(&link), "1");
+        // Agent access turns Developer mode on, and leaves it on when it goes.
+        app.set_agent_access(true).unwrap();
+        assert_eq!(telemetry_now(&link), "0");
+        app.set_agent_access(false).unwrap();
+        assert_eq!(telemetry_now(&link), "0");
+        // The saved values change first, so the library (the network) is not read again here.
+        app.settings.saved.developer_mode = false;
+        app.set_developer_mode(&ctx, false).unwrap();
+        assert_eq!(telemetry_now(&link), "1");
+        app.settings.saved.developer_mode = true;
+        app.set_developer_mode(&ctx, true).unwrap();
+        assert_eq!(telemetry_now(&link), "0");
+        app.settings.saved.developer_mode = false;
+        app.set_developer_mode(&ctx, false).unwrap();
+        assert_eq!(telemetry_now(&link), "1");
     }
 }

@@ -85,6 +85,11 @@ pub(crate) enum PlayAction {
     },
 }
 
+/// No server is joined before the notice on what ROME VI records there is accepted; the window
+/// asks for it first (`App::join_or_switch`).
+pub(crate) const NEEDS_TELEMETRY_NOTICE: &str =
+    msg_str!("Read and accept what ROME VI records on servers first.");
+
 impl App {
     pub(super) fn act_play(&mut self, action: PlayAction, ctx: Ctx) -> Result<Outcome, String> {
         let value = match action {
@@ -281,6 +286,9 @@ impl App {
         project: Project,
         server: crate::play::server::OnlineServer,
     ) -> Result<Value, String> {
+        if self.settings.saved.needs_telemetry_notice() {
+            return Err(NEEDS_TELEMETRY_NOTICE.into());
+        }
         self.may_start_game()?;
         self.jobs.join = Some(server);
         self.settings.saved.selected = Some(project.repo.clone());
