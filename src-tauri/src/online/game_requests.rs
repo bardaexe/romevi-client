@@ -6,6 +6,8 @@
 //! `profile-prompt`, `profile-answer`, `punch`, and the switch's `switch` and `switch-state`
 //! ([`super::switch`]).
 
+use std::sync::atomic::Ordering;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -125,6 +127,9 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         }
         GameRequest::Telemetry => telemetry(shared),
         GameRequest::Switch(says) => {
+            if says.in_world {
+                shared.reached.in_world.store(true, Ordering::Release);
+            }
             let consent = (shared.consent)();
             let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
             Ok(switching.polled(says, consent, voice_enabled()))
@@ -168,6 +173,7 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
         let mut leases = shared.leases.lock().map_err(|e| e.to_string())?;
         leases.insert(lease.token.clone(), lease);
     }
+    shared.reached.joined.store(true, Ordering::Release);
     let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
         "lease": token, "key": joined.link.key().to_string() });
     Ok(super::punch::with_punch(answer, stun))

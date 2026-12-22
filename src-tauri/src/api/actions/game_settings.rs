@@ -285,7 +285,17 @@ impl App {
         self.project_job(repo).is_some_and(|job| {
             let job = job.lock().unwrap();
             job.state.running && job.state.stage == "Playing"
-        }) || game_running_from(&slug(repo))
+        }) || self.game_process_running(repo)
+    }
+
+    /// Whether a program runs from a project's folders: its install and build folders, and the
+    /// package of Developer mode's own build, which lives outside them. Seen by program path, so
+    /// a game without a window counts too.
+    pub(crate) fn game_process_running(&self, repo: &str) -> bool {
+        game_running_from(&slug(repo))
+            || (crate::online::channels::is_custom(repo)
+                && crate::projects::installed::channel_package(repo)
+                    .is_some_and(|package| crate::platform::programs_running_under(&package)))
     }
 
     /// larp's game settings for a project, as the Graphics tab shows them.

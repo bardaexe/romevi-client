@@ -129,6 +129,8 @@ pub(super) struct LinkShared {
     pub consent: Consent,
     /// The profile prompts; tests replace them.
     pub prompts: Prompts,
+    /// How far the game got on its pipe, for the launcher's start record.
+    pub reached: Arc<super::link_progress::Reached>,
 }
 
 impl LinkShared {
@@ -250,6 +252,7 @@ impl GameLink {
             telemetry,
             consent,
             prompts,
+            reached: Arc::default(),
         });
         let thread = {
             let shared = shared.clone();
@@ -411,6 +414,7 @@ fn answer_ping(shared: &LinkShared, line: &str, last: u64) -> Option<(u64, Strin
     ) {
         return None;
     }
+    shared.reached.pinged.store(true, Ordering::Release);
     Some((
         counter,
         format!(
@@ -1144,6 +1148,7 @@ mod tests {
         assert!(pending.is_none());
         let says = says.unwrap();
         assert!(says.in_world && !says.in_place);
+        assert!(link.reached().now().2, "the start record hears of the world");
         assert_eq!(says.why.as_deref(), Some("streamed"));
         let to = SwitchTo {
             target: target(

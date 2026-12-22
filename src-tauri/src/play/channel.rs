@@ -23,6 +23,7 @@ use crate::play::plan::Launch;
 use crate::play::record::record_play_spawn;
 use crate::play::standalone::pages_strict_handles_value;
 use crate::play::standalone::PAGES_STRICT_HANDLES;
+use crate::play::start_record::{self, Watch};
 use crate::play::warm::shader_prep_took;
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
@@ -286,6 +287,10 @@ pub(crate) fn play_channel(
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
+    let state = project_state(&project.repo);
+    let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
+    let record = start_record::begin(&state, &mut command, say);
+    let (reached, mut watch) = (link.reached(), None);
     playing(job, ctx, server.as_ref(), &link);
     // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
     // followed while the game runs, so its frame-rate readings and telemetry reach the session.
@@ -295,6 +300,13 @@ pub(crate) fn play_channel(
     let follower = PlayLogFollower::start(job, ctx, play_log);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, project, pid);
+        watch = Some(Watch::of_game(
+            record,
+            &state,
+            server.is_none(),
+            &reached,
+            pid,
+        ));
         // Discord: the server rather than the build (the lease's answers keep it current); in
         // single player, the build, as record_play_spawn put it.
         if let Some(server) = &server {
@@ -325,6 +337,7 @@ pub(crate) fn play_channel(
     // the player sees, not its exit code.
     let offline = link.offline_reason();
     drop(link);
+    start_record::finish(watch, job, offline.is_some());
     match offline {
         // The launcher closed it to start it into another server: no disconnection to tell.
         _ if switching => Ok(()),

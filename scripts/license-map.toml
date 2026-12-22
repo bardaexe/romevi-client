@@ -96,6 +96,7 @@ match = [
     "src-tauri/src/online/sign_in.rs",
     "src-tauri/src/online/switch.rs",
     "src-tauri/src/online/game_requests.rs",
+    "src-tauri/src/online/link_progress.rs",
     "src-tauri/src/api/actions/joins.rs",
     "src/features/servers/network.tsx",
     "src/features/servers/network.test.tsx",

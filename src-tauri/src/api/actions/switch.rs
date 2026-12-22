@@ -66,7 +66,9 @@ impl App {
         };
         match repo.as_deref().map(|repo| self.project(repo)) {
             Some(Ok(project)) => {
-                self.start_join(project, server);
+                if let Err(error) = self.start_join(project, server) {
+                    self.jobs.job.lock().unwrap().state.log.push(error);
+                }
             }
             _ => self.jobs.job.lock().unwrap().state.log.push(format!(
                 "Could not start the game into {}: its build is not installed now.",
