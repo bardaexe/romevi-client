@@ -45,7 +45,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      scripts/last-tag.sh, scripts/next-version.sh, scripts/publish-to-portal.py,
        scripts/release-notes.py
      src-tauri/src/core/i18n/scan.rs, core/i18n/pack.rs,
-       src-tauri/src/play/options.rs,
+       src-tauri/src/play/options.rs, play/second_start.rs, play/channel_crashes.rs,
+       src-tauri/src/app/channel_crashes.rs, src-tauri/src/fix/diagnose/stall.rs,
        src-tauri/src/game_settings/bindings.rs, game_settings/package_features.rs,
        game_settings/pc.rs
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,

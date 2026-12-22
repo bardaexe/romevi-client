@@ -6,7 +6,7 @@
 import type { SaveChoice } from "./saves"
 
 /** A profile field a server may ask for, in the order they are shown. */
-export type ProfileField = "avatar" | "username" | "nickname" | "email" | "about"
+export type ProfileField = "avatar" | "username" | "nickname" | "email" | "about" | "screenshots"
 
 /** A server's profile prompt: the game shows the same one, and an answer in either settles both. */
 export interface ProfilePrompt {

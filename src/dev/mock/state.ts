@@ -98,7 +98,7 @@ export const state = {
   autoplay: (params.get("autoplay") ? SAMPLE[MAIN_SAMPLE]?.repo ?? null : null) as string | null,
   // A server's profile prompt (romevi/profiles.rs): two minutes from when the mock opened.
   profilePrompt: (params.get("profileask")
-    ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email"], email_verified: true, until: Date.now() + 120_000 }
+    ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email", "screenshots"], email_verified: true, until: Date.now() + 120_000 }
     : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,

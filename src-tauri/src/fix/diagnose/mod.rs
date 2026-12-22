@@ -16,6 +16,7 @@
 //! - [`pe_export`]: a data export read from a Windows program.
 //! - [`signs`]: what a log line shows.
 //! - [`repo_switches`]: the switches a project's docs name.
+//! - [`stall`]: the game's stall samples before its watchdog stopped it.
 
 pub(crate) mod agility;
 pub(crate) mod agility_package;
@@ -24,6 +25,7 @@ pub(crate) mod pe_export;
 pub(crate) mod preflight;
 pub(crate) mod repo_switches;
 pub(crate) mod signs;
+pub(crate) mod stall;
 
 pub(crate) use agility::*;
 pub(crate) use agility_package::*;
@@ -31,6 +33,7 @@ pub(crate) use from_log::*;
 pub(crate) use preflight::*;
 pub(crate) use repo_switches::*;
 pub(crate) use signs::*;
+pub(crate) use stall::*;
 
 use std::path::Path;
 

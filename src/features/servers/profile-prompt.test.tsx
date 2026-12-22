@@ -54,9 +54,11 @@ it("names the server, asks field by field and warns about the email address", ()
   expect(markup).toContain("<span class=\"font-semibold text-fg\">Vice Roleplay</span> asks to see:")
   for (const field of PROMPT.fields) expect(markup).toContain(t(`servers.profile.fields.${field}`))
   expect(markup).not.toContain(t("servers.profile.fields.about"))
-  expect(markup.match(/type="checkbox"/g)).toHaveLength(4)
-  // The picture and the nickname start ticked; the email address waits for the player's own tick.
-  expect(markup.match(/checked=""/g)).toHaveLength(2)
+  // The picture and the nickname are always shared: no box. The email address waits for the
+  // player's own tick; the other box is "Don't ask again".
+  expect(markup.match(/type="checkbox"/g)).toHaveLength(2)
+  expect(markup.match(/checked=""/g)).toBeNull()
+  expect(markup.match(new RegExp(t("servers.profile.always"), "g"))).toHaveLength(2)
   expect(markup).toContain(html(t("servers.profile.emailWarning")))
   expect(markup).toContain(html(t("servers.profile.neverAsk")))
   expect(markup).toContain("118 s left")
@@ -68,7 +70,8 @@ it("asks without the warning when the email address is not asked for", () => {
   state.snap.profile_prompt = { ...PROMPT, fields: ["nickname"] }
   const markup = renderToStaticMarkup(<ProfilePromptDialog />)
   expect(markup).not.toContain(html(t("servers.profile.emailWarning")))
-  expect([...initialChoice(PROMPT)]).toEqual(["avatar", "nickname"])
+  expect([...initialChoice(PROMPT)]).toEqual([])
+  expect([...initialChoice({ ...PROMPT, fields: ["about", "screenshots"] })]).toEqual(["about"])
 })
 
 it.each(["de", "fa"])("is translated in %s", (locale) => {
@@ -78,4 +81,13 @@ it.each(["de", "fa"])("is translated in %s", (locale) => {
   expect(t("servers.profile.title")).not.toBe("Share your ROME VI profile?")
   expect(markup).toContain(html(t("servers.profile.title")))
   expect(markup).toContain("Vice Roleplay")
+})
+
+it("warns about screenshots, which start unticked", () => {
+  state.snap.profile_prompt = { ...PROMPT, fields: ["username", "screenshots"] }
+  const markup = renderToStaticMarkup(<ProfilePromptDialog />)
+  expect(markup).toContain(html(t("servers.profile.fields.screenshots")))
+  expect(markup).toContain(html(t("servers.profile.screenshotsWarning")))
+  expect(markup).not.toContain(html(t("servers.profile.emailWarning")))
+  expect(markup.match(/checked=""/g)).toBeNull()
 })

@@ -30,8 +30,18 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// What a launcher that shows profile prompts says it has, opening a lease.
 pub(crate) const FEATURE: &str = "profile-ask";
-/// The fields a server may ask for, in the order they are shown.
-pub(crate) const FIELDS: [&str; 5] = ["avatar", "username", "nickname", "email", "about"];
+/// The fields a server may ask for, in the order they are shown. `screenshots` is a permission:
+/// the server may take photos of the player's game.
+pub(crate) const FIELDS: [&str; 6] = [
+    "avatar",
+    "username",
+    "nickname",
+    "email",
+    "about",
+    "screenshots",
+];
+/// The fields every server gets: shown as always shared, and shared in every answer.
+pub(crate) const ALWAYS_SHARED: [&str; 3] = ["avatar", "username", "nickname"];
 /// The longest a prompt stays: the portal's two minutes.
 const LONGEST: Duration = Duration::from_secs(120);
 /// The most requests remembered as read, so a ping that lists one again does not read it again.
@@ -272,12 +282,7 @@ pub(crate) fn answer(answer: &Answer) -> Result<(), String> {
         return Ok(());
     };
     changed();
-    let share: Vec<&str> = prompt
-        .fields
-        .iter()
-        .filter(|field| !answer.dismiss && answer.share.contains(field))
-        .map(String::as_str)
-        .collect();
+    let share = shared(&prompt.fields, answer);
     let body = json!({
         "share": share,
         "never_ask": answer.never_ask && !answer.dismiss,
@@ -290,6 +295,19 @@ pub(crate) fn answer(answer: &Answer) -> Result<(), String> {
             changed();
         }
     })
+}
+
+/// The fields an answer shares of those asked: the ones every server gets, and the ones the
+/// player ticked unless they closed the prompt.
+fn shared<'a>(fields: &'a [String], answer: &Answer) -> Vec<&'a str> {
+    fields
+        .iter()
+        .filter(|field| {
+            ALWAYS_SHARED.contains(&field.as_str())
+                || (!answer.dismiss && answer.share.contains(field))
+        })
+        .map(String::as_str)
+        .collect()
 }
 
 /// The window shows what changed, and comes to the front for a new prompt (or goes back among
@@ -357,6 +375,11 @@ fn game_text() -> Value {
         "nickname": localize(msg_str!("Your nickname")),
         "email": localize(msg_str!("Your email address")),
         "about": localize(msg_str!("About you")),
+        "screenshots": localize(msg_str!("Screenshots of your game")),
+        "always": localize(msg_str!("Always shared")),
+        "screenshots_warning": localize(msg_str!(
+            "Screenshots let the server take pictures of your game's screen while you play, without asking each time."
+        )),
         "email_warning": localize(msg_str!(
             "Your email address lets the server's owner contact you outside the game. Share it only with a server you trust."
         )),
@@ -440,6 +463,30 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_always_shares_the_names_every_server_gets() {
+        let fields: Vec<String> = ["avatar", "nickname", "email", "screenshots"]
+            .map(String::from)
+            .to_vec();
+        let answer = |share: &[&str], dismiss: bool| Answer {
+            id: ID.into(),
+            share: share.iter().map(|f| (*f).to_owned()).collect(),
+            never_ask: false,
+            dismiss,
+        };
+        // Refused: the picture and the nickname still go.
+        assert_eq!(shared(&fields, &answer(&[], false)), ["avatar", "nickname"]);
+        assert_eq!(
+            shared(&fields, &answer(&["screenshots"], false)),
+            ["avatar", "nickname", "screenshots"]
+        );
+        // Closed: nothing the player decides goes.
+        assert_eq!(
+            shared(&fields, &answer(&["email"], true)),
+            ["avatar", "nickname"]
+        );
+    }
+
+    #[test]
     fn the_first_prompt_shows_until_answered_or_expired() {
         let now = Instant::now();
         let mut book = Book::default();
@@ -470,6 +517,9 @@ mod tests {
             "nickname",
             "email",
             "about",
+            "screenshots",
+            "always",
+            "screenshots_warning",
             "email_warning",
             "never_ask",
             "share",

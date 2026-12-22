@@ -14,6 +14,7 @@
 //! - [`tick`]: what each look from the window takes in.
 //! - [`auto_check`]: the update check of installed projects.
 //! - [`autoplay`]: starting a game when the launcher opens.
+//! - [`channel_crashes`]: a channel build's crash log after a failed run.
 //! - [`find_actions`], [`reshade_actions`], [`vicemods_actions`], [`version_pick`]: App's
 //!   actions for found builds, ReShade, Vice Mods VI and a version pick.
 
@@ -22,6 +23,7 @@ pub(crate) mod autoplay;
 pub(crate) mod bulk;
 #[cfg(all(test, windows))]
 mod bulk_tests;
+pub(crate) mod channel_crashes;
 pub(crate) mod find_actions;
 #[cfg(test)]
 mod http_agents_tests;
