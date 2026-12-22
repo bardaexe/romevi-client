@@ -645,6 +645,14 @@ mod tests {
     }
 
     #[test]
+    fn this_launcher_has_rome_vis_application() {
+        assert_eq!(platform_app(), Some(brand::DISCORD_APP_ID));
+        let (app, shown) = wanted(&Doing::Launcher, platform_app()).unwrap();
+        assert_eq!(app, "1584889442659729500");
+        assert_eq!(shown["details"], "In the launcher");
+    }
+
+    #[test]
     fn a_servers_presence_keeps_only_what_passes_the_rules() {
         let custom = Custom::parse(&json!({
             "app_id": "12345",
