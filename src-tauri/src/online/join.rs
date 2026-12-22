@@ -52,7 +52,7 @@ use serde_json::{json, Value};
 use super::profiles::Prompts;
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
-use requests::{handle, GameRequest, Refusal};
+use requests::{handle, GameRequest};
 
 /// Random bytes in the secret the game signs its link with.
 const LINK_SECRET_BYTES: usize = 32;
@@ -481,11 +481,7 @@ fn answer_request(shared: &LinkShared, line: &str) -> Option<String> {
     {
         Some(request) => match handle(shared, request) {
             Ok(value) => json!({ "ok": true, "value": value }),
-            Err(Refusal { error, code: None }) => json!({ "ok": false, "error": error }),
-            Err(Refusal {
-                error,
-                code: Some(code),
-            }) => json!({ "ok": false, "error": error, "code": code }),
+            Err(refusal) => refusal.answer(),
         },
         None => {
             json!({ "ok": false, "error": msg_str!("The launcher did not understand the game.") })
@@ -1144,6 +1140,21 @@ mod tests {
     }
 
     #[test]
+    fn a_portal_out_of_reach_says_when_it_is_the_players_own_internet() {
+        let down = || super::super::preflight::portal_down("connection refused");
+        let own = requests::refused_as(down(), || true).answer();
+        assert_eq!(own["code"], "portal_unreachable");
+        assert_eq!(own["offline"], true);
+        // The portal, or nobody knows: the field is left out.
+        let portal = requests::refused_as(down(), || false).answer();
+        assert_eq!(portal["code"], "portal_unreachable");
+        assert!(portal.get("offline").is_none(), "{portal}");
+        // Any other refusal does not ask.
+        let full = requests::refused_as("full".into(), || panic!("not asked")).answer();
+        assert_eq!(full, json!({ "ok": false, "error": "full" }));
+    }
+
+    #[test]
     fn a_seat_is_not_taken_back_while_the_portal_is_down() {
         let listed = target("203.0.113.4:46060", SERVER_ID, None);
         let down = || Err(super::super::preflight::portal_down("connection refused"));
@@ -1574,6 +1585,15 @@ mod tests {
         // Joining the server it is on again keeps its lease; joining another one ends it.
         requests::end_old_leases(&link.shared, &target(&address, SERVER_ID, None));
         assert_eq!(link.shared.leases.lock().unwrap().len(), 1);
+        // A join asked again (its answer came too late for the game) leaves no lease behind.
+        let mut leases = link.shared.leases.lock().unwrap();
+        let unheard = leases.remove("l1.lease").unwrap();
+        leases.insert("l0.unheard".into(), unheard);
+        drop(leases);
+        let again = request(2, json!({ "op": "join", "address": address }));
+        assert_eq!(again["ok"], true, "{again}");
+        let held: Vec<String> = link.shared.leases.lock().unwrap().keys().cloned().collect();
+        assert_eq!(held, ["l1.lease"]);
         requests::end_old_leases(&link.shared, &target("203.0.113.9:46060", "", None));
         assert!(link.shared.leases.lock().unwrap().is_empty());
         // The game hears the server's key, and connects with it pinned.
@@ -1582,20 +1602,22 @@ mod tests {
             json!({ "name": "Autumn_Leaf", "ticket": "t1.ab.cd.ef", "lease": "l1.lease",
                 "key": server_key })
         );
-        assert_eq!(*pinned.lock().unwrap(), [Some(server_key.clone())]);
+        // Both joins had the key pinned.
+        let key_pinned = Some(server_key.clone());
+        assert_eq!(*pinned.lock().unwrap(), [key_pinned.clone(), key_pinned]);
         let other = request(
-            2,
+            3,
             json!({ "op": "join", "address": "203.0.113.9:46060", "role": "guest" }),
         );
         assert_eq!(other["ok"], false);
-        let left = request(3, json!({ "op": "leave", "lease": "l1.lease" }));
+        let left = request(4, json!({ "op": "leave", "lease": "l1.lease" }));
         assert_eq!(left["ok"], true);
         assert!(link.shared.leases.lock().unwrap().is_empty());
         // A replayed request is not answered.
         let payload = URL_SAFE_NO_PAD.encode(json!({ "op": "leave", "lease": "x" }).to_string());
-        let proof = mac(&key, &format!("request:3:bb:{payload}"));
+        let proof = mac(&key, &format!("request:4:bb:{payload}"));
         assert_eq!(
-            game_line(&endpoint, &format!("REQUEST 3 bb {proof} {payload}")),
+            game_line(&endpoint, &format!("REQUEST 4 bb {proof} {payload}")),
             ""
         );
         drop(link);

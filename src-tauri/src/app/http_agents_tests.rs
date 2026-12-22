@@ -48,7 +48,7 @@ fn every_agent_keeps_its_settings() {
             "release asset: connect 30 read 120 total - redirects - proxy-env false agent launcher",
             "reshade: connect 20 read 60 total - redirects - proxy-env false agent launcher",
             "account: connect 8 read - total 20 redirects - proxy-env true agent launcher",
-            "portal check: connect 2 read - total 4 redirects - proxy-env true agent launcher",
+            "portal check: connect 2 read - total 3 redirects - proxy-env true agent launcher",
             "portal client: connect 15 read 60 total - redirects - proxy-env false agent launcher",
             "client runtimes: connect 15 read 60 total - redirects - proxy-env false agent launcher",
             "update feed: connect - read - total 15 redirects 0 proxy-env false agent launcher",

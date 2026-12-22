@@ -3,56 +3,60 @@
 
 //! Whether the ROME VI portal can be reached now, for a game that lost its connection and wants
 //! its seat back: while the portal is down nobody joins a server, and that counts too. The game
-//! asks before every try (`portal` on its pipe, [`super::join`]), so an answer is kept for a
-//! moment ([`KEEP`]).
+//! asks about once a second until the portal answers (`portal` on its pipe, [`super::join`]), so
+//! every ask is made anew: a kept "reached" would let it back in while the portal is down.
 //!
 //! Only a portal that cannot be connected to is down. One that answers with an error, or takes
 //! too long to answer once connected, is not: a hiccup throws nobody out.
 
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::time::Duration;
 
 use crate::net::http::Http;
 
 /// How long the portal may take to be connected to, and in all, in seconds.
 const CONNECT_SECS: u64 = 2;
-const TOTAL_SECS: u64 = 4;
+const TOTAL_SECS: u64 = 3;
 pub(crate) const REACH_HTTP: Http = Http::total(TOTAL_SECS)
     .connect(CONNECT_SECS)
     .proxy_from_env();
 
-/// How long an answer is kept.
-const KEEP: Duration = Duration::from_secs(5);
+/// The longest an ask takes. Past it the portal's name is still being looked up, which the
+/// limits above do not bound: it is not reached. The game goes on without an answer after ten
+/// seconds, so this stays well below.
+const DEADLINE: Duration = Duration::from_secs(4);
 
 /// The portal's health check: small, and asked without the account.
 const PATH: &str = "/api/health";
 
-/// The last answer, and when it was given.
-struct Kept(Mutex<Option<(Instant, Result<(), String>)>>);
-
-impl Kept {
-    /// The kept answer while it is younger than [`KEEP`] at `now`, else what `ask` says. Games
-    /// asking meanwhile wait for that same answer.
-    fn answer(&self, now: Instant, ask: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, answer)) = kept.as_ref() {
-            if now.saturating_duration_since(*at) < KEEP {
-                return answer.clone();
-            }
-        }
-        let answer = ask();
-        *kept = Some((now, answer.clone()));
-        answer
-    }
-}
-
 /// Whether the portal can be reached; the player's words when it cannot
-/// ([`super::preflight::portal_down`], as a join says it). Blocks for a few seconds at most.
+/// ([`super::preflight::portal_down`], as a join says it). Blocks for [`DEADLINE`] at most.
 pub(crate) fn check() -> Result<(), String> {
-    static LAST: Kept = Kept(Mutex::new(None));
-    LAST.answer(Instant::now(), || {
+    within(DEADLINE, || {
         ask(&REACH_HTTP.agent(), &crate::core::brand::portal_url())
     })
+}
+
+/// What `ask` says, or that the portal is down when it says nothing within `limit`.
+fn within(
+    limit: Duration,
+    ask: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let (said, hears) = channel();
+    let asking = std::thread::Builder::new()
+        .name("romevi-portal-check".into())
+        .spawn(move || {
+            let _ = said.send(ask());
+        });
+    if asking.is_err() {
+        // Nothing was asked, so nothing says the portal is down.
+        return Ok(());
+    }
+    match hears.recv_timeout(limit) {
+        Ok(answer) => answer,
+        Err(RecvTimeoutError::Timeout) => Err(super::preflight::portal_down("no answer in time")),
+        Err(RecvTimeoutError::Disconnected) => Ok(()),
+    }
 }
 
 /// Asks `portal` once: an error only when no connection to it could be made.
@@ -71,7 +75,6 @@ fn ask(agent: &ureq::Agent, portal: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
 
@@ -132,22 +135,14 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_kept_for_a_moment() {
-        let kept = Kept(Mutex::new(None));
-        let asked = Cell::new(0);
-        let ask = |answer: Result<(), String>| {
-            let asked = &asked;
-            move || {
-                asked.set(asked.get() + 1);
-                answer
-            }
-        };
-        let start = Instant::now();
-        let down = Err("down".to_owned());
-        assert_eq!(kept.answer(start, ask(down.clone())), down);
-        assert_eq!(kept.answer(start + KEEP / 2, ask(Ok(()))), down);
-        assert_eq!(asked.get(), 1, "the kept answer");
-        assert_eq!(kept.answer(start + KEEP, ask(Ok(()))), Ok(()));
-        assert_eq!(asked.get(), 2, "asked again");
+    fn an_ask_that_never_ends_is_a_portal_that_is_down() {
+        let (_never, waits) = channel::<()>();
+        let error = within(SHORT, move || {
+            let _ = waits.recv();
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(super::super::preflight::is_portal_down(&error), "{error}");
+        assert_eq!(within(DEADLINE, || Ok(())), Ok(()));
     }
 }
