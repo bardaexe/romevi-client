@@ -8,6 +8,7 @@ use crate::fix::diagnose::amd_compiler_frame;
 use crate::fix::diagnose::cached_image_refused;
 use crate::fix::diagnose::exception_code;
 use crate::fix::diagnose::exception_meaning;
+use crate::fix::diagnose::exit_code_finding;
 use crate::fix::diagnose::fix_agility;
 use crate::fix::diagnose::is_stall_line;
 use crate::fix::diagnose::larp_crash;
@@ -234,18 +235,7 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
     let larp_crash = larp_crash_found(lines);
     let larp_crashed = larp_crash.is_some();
     found.extend(larp_crash);
-    // larp stops on purpose (0xC0000409) when it cannot keep a host copy of the water's
-    // render target: the wrong graphics chip, or a card whose memory is full.
-    if has(&["WaterTarget: no host copy"]) {
-        found.push((LOG_LARP_WATER_TARGET, Finding {
-            title: msg_str!("The game could not keep its water picture in memory.").to_string(),
-            detail: msg_str!("It stopped (WaterTarget: no host copy) because it ran on the wrong graphics chip or the card's memory was full. On a laptop or a PC with integrated graphics, set larp.exe to High performance in Windows Settings, System, Display, Graphics. With 6 to 8 GB of video memory, set Console profile to Series S and turn on Lower stream budget. Let Windows manage the page file size too (System, About, Advanced system settings, Performance, Virtual memory).").to_string(),
-            fix: None,
-            heavy: false,
-            data: None,
-            advice: None,
-        }));
-    }
+    found.extend(water_target_found(lines));
     if !xmem && !larp_crashed && has(UNHANDLED_EXCEPTION_TOKENS) {
         // #364, #366: the code is the one the reporter printed (0xe06d7363 there), not an
         // example of another.
@@ -479,7 +469,28 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
             advice: None,
         }));
     }
+    // Nothing above says why the game ended: its exit code, and the last exception before it,
+    // are what is left (exit_code.rs).
+    if found.is_empty() {
+        found.extend(exit_code_finding(lines));
+    }
     found
+}
+
+/// larp stops on purpose (0xC0000409) when it cannot keep a host copy of the water's
+/// render target: the wrong graphics chip, or a card whose memory is full.
+fn water_target_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Finding)> {
+    lines
+        .iter()
+        .any(|line| line.as_ref().contains("WaterTarget: no host copy"))
+        .then(|| (LOG_LARP_WATER_TARGET, Finding {
+            title: msg_str!("The game could not keep its water picture in memory.").to_string(),
+            detail: msg_str!("It stopped (WaterTarget: no host copy) because it ran on the wrong graphics chip or the card's memory was full. On a laptop or a PC with integrated graphics, set larp.exe to High performance in Windows Settings, System, Display, Graphics. With 6 to 8 GB of video memory, set Console profile to Series S and turn on Lower stream budget. Let Windows manage the page file size too (System, About, Advanced system settings, Performance, Virtual memory).").to_string(),
+            fix: None,
+            heavy: false,
+            data: None,
+            advice: None,
+        }))
 }
 
 /// What larp's crash reporter's first known stop in `lines` means ([`larp_crash`]). A stall

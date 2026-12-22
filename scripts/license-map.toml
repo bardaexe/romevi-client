@@ -46,6 +46,7 @@ match = [
     "src-tauri/src/net/release_manifest.rs",
     "src-tauri/src/selfupdate/confirm.rs",
     "src-tauri/src/fix/diagnose/stall.rs",
+    "src-tauri/src/fix/diagnose/exit_code.rs",
     "src-tauri/src/online/links.rs",
     "src-tauri/src/game_settings/bindings.rs",
     "src-tauri/src/game_settings/package_features.rs",
