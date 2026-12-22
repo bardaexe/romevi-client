@@ -13,6 +13,6 @@ import { useStore } from "@/state/store"
  */
 export async function leaveDeveloperMode() {
   const snap = useStore.getState().snap
-  if (snap?.play && !snap.telemetry_notice_accepted && !(await askTelemetryNotice())) return
+  if (snap?.play && !snap.settings.telemetry_notice_accepted && !(await askTelemetryNotice())) return
   await run(setDeveloper({ developer_mode: false }))
 }

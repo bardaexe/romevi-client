@@ -4,7 +4,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { leaveDeveloperMode } from "./leave-developer-mode"
 
-const state = vi.hoisted(() => ({ snap: { play: null as object | null, telemetry_notice_accepted: false } }))
+const state = vi.hoisted(() => ({ snap: { play: null as object | null, settings: { telemetry_notice_accepted: false } } }))
 const setDeveloper = vi.hoisted(() => vi.fn(async () => null))
 const askTelemetryNotice = vi.hoisted(() => vi.fn(async () => true))
 vi.mock("@/state/store", () => ({ useStore: { getState: () => state } }))
@@ -13,7 +13,7 @@ vi.mock("@/api/developer", () => ({ setDeveloper }))
 vi.mock("@/features/shared/telemetry-notice", () => ({ askTelemetryNotice }))
 
 beforeEach(() => {
-  state.snap = { play: null, telemetry_notice_accepted: false }
+  state.snap = { play: null, settings: { telemetry_notice_accepted: false } }
   setDeveloper.mockClear()
   askTelemetryNotice.mockReset().mockResolvedValue(true)
 })
@@ -34,7 +34,7 @@ it("leaves Developer mode on when the notice is not accepted", async () => {
 
 it("does not ask off a server, or once the notice is accepted", async () => {
   await leaveDeveloperMode()
-  state.snap = { play: {}, telemetry_notice_accepted: true }
+  state.snap = { play: {}, settings: { telemetry_notice_accepted: true } }
   await leaveDeveloperMode()
   expect(askTelemetryNotice).not.toHaveBeenCalled()
   expect(setDeveloper).toHaveBeenCalledTimes(2)

@@ -35,8 +35,6 @@ export interface Snapshot {
   /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
   languages: LanguageInfo[]
   notice_accepted: boolean
-  /** The player accepted the current notice on what ROME VI records on servers (src/features/shared/telemetry-notice.tsx). */
-  telemetry_notice_accepted: boolean
   brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
@@ -110,6 +108,8 @@ export interface Snapshot {
     never_ask_share?: boolean
     /** On by default: Discord shows that the launcher is open, the listed build being played, or the server played on with its player count, for how long, and what the server's scripts set (src-tauri/src/discord.rs). */
     discord_presence?: boolean
+    /** The player accepted the current notice on what ROME VI records on servers (src/features/shared/telemetry-notice.tsx). */
+    telemetry_notice_accepted: boolean
   }
   /** Chosen folders on a drive that is not connected now (an unplugged external SSD). */
   offline: OfflineFolder[]

@@ -15,6 +15,7 @@ import { useProjects, useSettings } from "@/state/snapshot"
 import { AgentsPage, LogsPage, RuntimePage } from "./dev-pages"
 import { HarnessPage, harnessStatus } from "./harness-page"
 import { isInstalled, ToolsPage } from "./tools-page"
+import { leaveDeveloperMode } from "./leave-developer-mode"
 
 type Page = "logs" | "agents" | "runner" | "runtime" | "harness" | "tools"
 
@@ -84,7 +85,7 @@ export function DeveloperGroups() {
             checked={dev.on}
             // Locked without the developer role; still turns off if it is somehow on.
             disabled={!dev.allowed && !dev.on}
-            onCheckedChange={(v) => (v ? ask("dev-mode") : void run(setDeveloper({ developer_mode: false })))}
+            onCheckedChange={(v) => (v ? ask("dev-mode") : void leaveDeveloperMode())}
             aria-label={t("settings.developer.mode")}
           />
         </Row>

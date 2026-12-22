@@ -31,8 +31,6 @@ pub(crate) struct Snapshot {
     languages: Vec<crate::core::i18n::pack::Info>,
     /// Whether the player agreed to the current legal notice.
     notice_accepted: bool,
-    /// Whether the player accepted the current notice on what ROME VI records on servers.
-    telemetry_notice_accepted: bool,
     brand: BrandView,
     list: ListView,
     custom: Vec<ProjectView>,
@@ -152,7 +150,6 @@ impl App {
             locale_rtl: crate::core::i18n::current().is_some_and(|pack| pack.rtl),
             languages: crate::core::i18n::pack::list(),
             notice_accepted: self.settings.saved.notice_accepted >= NOTICE_VERSION,
-            telemetry_notice_accepted: self.settings.saved.telemetry_notice_current(),
             brand: brand_view(),
             list: ListView {
                 status,

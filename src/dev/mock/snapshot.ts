@@ -150,7 +150,6 @@ export function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    telemetry_notice_accepted: state.telemetryNotice,
     brand: { name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
     list: {
       status: "ready",
@@ -240,6 +239,7 @@ export function snapshot(): Snapshot {
       },
       never_ask_share: state.neverAskShare,
       discord_presence: state.discordPresence,
+      telemetry_notice_accepted: state.telemetryNotice,
       controller_keys: {
         on: state.controllerKeysOn,
         controls: CONTROLLER_CONTROLS.map((c) => ({ ...c, key: state.controllerBindings[c.id] ?? c.default_key })),
