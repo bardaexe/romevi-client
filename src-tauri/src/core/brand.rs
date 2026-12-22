@@ -88,12 +88,12 @@ pub fn activity_key() -> Option<String> {
 
 /// ROME VI's Discord application: its name shows as "Playing ROME VI" on the player's profile
 /// while Settings > General > "Show what I'm playing on Discord" is on (discord.rs, on by
-/// default). Create the application "ROME VI" at discord.com/developers/applications and paste
-/// its Application ID (a number of 17 to 20 digits) here. While it is empty only servers that
-/// set an application of their own show on Discord.
-pub const DISCORD_APP_ID: &str = "";
+/// default). The Application ID of "ROME VI" at discord.com/developers/applications: public, no
+/// secret. Without a valid one only servers that set an application of their own show on Discord.
+pub const DISCORD_APP_ID: &str = "1584889442659729500";
 /// The large picture of ROME VI's Discord presence: the name of an asset uploaded to that
-/// application (Rich Presence › Art Assets), 512 x 512 or larger.
+/// application (Rich Presence › Art Assets), 512 x 512 or larger. The rest of the presence does
+/// not wait for it.
 pub const DISCORD_LOGO: &str = "logo";
 
 /// The folder under the system's data folder: projects, pictures and
