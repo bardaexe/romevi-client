@@ -11,6 +11,8 @@
 use crate::core::dirs::workspace;
 use crate::online::guard::{self, carry, About, Confirmed, Start, State};
 use crate::platform::hide_window;
+use crate::play::plan::Launch;
+use crate::play::reshade::depth_for_start;
 use crate::projects::installed::release_manifest_file;
 use crate::projects::Project;
 use base64::engine::general_purpose::STANDARD;
@@ -33,7 +35,7 @@ const SESSION_WAIT: Duration = Duration::from_secs(12);
 const LINE_MAX: u64 = 1024 * 1024;
 
 /// What the start's log says where it is not started.
-const OFF: &str = "Developer mode and your own builds run without the anti-cheat. Protected servers can't be joined.";
+const OFF: &str = "In Developer mode the game runs without the anti-cheat. That's normal, and only protected servers can't be joined.";
 
 /// Where the anti-cheat is kept.
 pub(crate) fn folder() -> PathBuf {
@@ -146,22 +148,28 @@ pub(crate) struct Guard(Arc<Shared>);
 
 impl Guard {
     /// The anti-cheat beside a game of `project`, whose build is in `package`: started, and with its
-    /// session when the portal gave one in time. None in Developer mode, for a developer's own
-    /// build, and when there is none. `say` writes the start's log.
+    /// session when the portal gave one in time. None in single player, in Developer mode, for a
+    /// developer's own build, and when there is none. The build's ReShade is made ready for either
+    /// way. `say` writes the start's log.
     pub(crate) fn beside(
         project: &Project,
         package: &Path,
-        developer: bool,
+        launch: &Launch,
         say: &dyn Fn(String),
     ) -> Option<Self> {
-        if developer || crate::online::channels::is_custom(&project.repo) {
+        let own = launch.online.developer || crate::online::channels::is_custom(&project.repo);
+        let guard = if launch.single_player {
+            None
+        } else if own {
             say(OFF.into());
-            return None;
-        }
-        let manifest = std::fs::read_to_string(release_manifest_file(&project.repo)).ok();
-        let guard = Self::start(package, manifest, say)?;
-        guard.wait_for_session();
-        Some(guard)
+            None
+        } else {
+            let manifest = std::fs::read_to_string(release_manifest_file(&project.repo)).ok();
+            Self::start(package, manifest, say)
+        };
+        depth_for_start(project, guard.is_some(), say);
+        guard.iter().for_each(Self::wait_for_session);
+        guard
     }
 
     /// Starts the anti-cheat for the build in `package`, when there is one.

@@ -46,24 +46,10 @@ const PERCENT: u64 = 100;
 /// Bytes in a megabyte (MiB).
 const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 
-/// What is looked for in the portal's Downloads: a product, and its package's file name.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Offer {
-    pub product: &'static str,
-    pub file: &'static str,
-}
-
-const CLIENT: Offer = Offer {
-    product: "client",
-    file: FILE,
-};
-
-/// A channel's newest build of a product on the portal.
+/// A channel's newest client build on the portal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Build {
     pub id: String,
-    /// The package's file name.
-    pub file: &'static str,
     pub version: String,
     pub size: u64,
     /// 64 hex digits.
@@ -93,7 +79,7 @@ fn agent() -> ureq::Agent {
 
 /// A GET to the portal's API, with the account's token when signed in. A token the portal no
 /// longer takes is dropped for this request, so the public channels still read.
-fn portal_get(path: &str) -> Result<ureq::Response, String> {
+pub(super) fn portal_get(path: &str) -> Result<ureq::Response, String> {
     let url = format!("{}{path}", crate::core::brand::portal_url());
     let token = super::account::token();
     let mut request = agent().get(&url);
@@ -121,7 +107,7 @@ fn answer_error(error: ureq::Error) -> String {
     }
 }
 
-fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
+pub(super) fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
     read_up_to(response, MAX_ANSWER)
 }
 
@@ -138,25 +124,20 @@ fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
 /// The newest client build on `channel`, or None when none is published (or, for Dev, when
 /// this account may not have it).
 pub(crate) fn latest(channel: Channel) -> Result<Option<Build>, String> {
-    newest(&CLIENT, channel)
-}
-
-/// The newest build of `offer` on `channel`, or None when none is published.
-pub(super) fn newest(offer: &Offer, channel: Channel) -> Result<Option<Build>, String> {
     let bytes = read_answer(portal_get("/api/v1/downloads")?)?;
-    pick(&bytes, offer, channel)
+    pick(&bytes, channel)
 }
 
-fn pick(bytes: &[u8], offer: &Offer, channel: Channel) -> Result<Option<Build>, String> {
+fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
     let listed: Vec<Listed> = serde_json::from_slice(bytes)
         .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
     Ok(listed
         .into_iter()
         .find(|runtime| {
-            runtime.product == offer.product
+            runtime.product == "client"
                 && runtime.channel == channel.id()
                 && runtime.platform == "windows"
-                && runtime.file_name == offer.file
+                && runtime.file_name == FILE
                 && runtime.size > 0
                 && runtime.size <= MAX_BYTES
                 && runtime.sha256.len() == SHA256_HEX_LEN
@@ -165,7 +146,6 @@ fn pick(bytes: &[u8], offer: &Offer, channel: Channel) -> Result<Option<Build>, 
         })
         .map(|runtime| Build {
             id: runtime.id,
-            file: offer.file,
             version: runtime.version,
             size: runtime.size,
             sha256: runtime.sha256.to_ascii_lowercase(),
@@ -173,7 +153,7 @@ fn pick(bytes: &[u8], offer: &Offer, channel: Channel) -> Result<Option<Build>, 
 }
 
 /// A version as the release CI writes it (`0.1.18`): it names folders and shows in the window.
-fn valid_version(version: &str) -> bool {
+pub(super) fn valid_version(version: &str) -> bool {
     !version.is_empty()
         && version.len() <= VERSION_MAX_LEN
         && version
@@ -188,17 +168,40 @@ pub(crate) fn download(build: &Build, to: &Path, say: &dyn Fn(String)) -> Result
     let link = serde_json::from_slice::<Link>(&link)
         .map_err(|_| msg_str!("The portal’s download link could not be read."))?
         .url;
+    let package = Package {
+        name: FILE,
+        size: build.size,
+        sha256: &build.sha256,
+    };
+    fetch(&link, &package, to, say)
+}
+
+/// A file the portal links to, and what it must be.
+pub(super) struct Package<'a> {
+    pub name: &'a str,
+    pub size: u64,
+    /// 64 lower-case hex digits.
+    pub sha256: &'a str,
+}
+
+/// Downloads `package` from the portal's `link` to `to`, checked as [`download`] says.
+pub(super) fn fetch(
+    link: &str,
+    package: &Package,
+    to: &Path,
+    say: &dyn Fn(String),
+) -> Result<(), String> {
     // A short-lived link to storage, or (a development portal) a path on the portal itself,
     // which reads with the account's token like the list did.
     let response = if link.starts_with('/') {
-        portal_get(&link)?
+        portal_get(link)?
     } else if link.starts_with("https://") {
-        agent().get(&link).call().map_err(answer_error)?
+        agent().get(link).call().map_err(answer_error)?
     } else {
         return Err(msg_str!("The portal gave a download link the launcher does not open.").into());
     };
     let temporary = to.with_extension("part");
-    let result = save(response, &temporary, build, say);
+    let result = save(response, &temporary, package, say);
     if result.is_err() {
         let _ = std::fs::remove_file(&temporary);
         return result;
@@ -232,15 +235,15 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
 fn save(
     response: ureq::Response,
     file: &Path,
-    build: &Build,
+    package: &Package,
     say: &dyn Fn(String),
 ) -> Result<(), String> {
-    let mut reader = response.into_reader().take(build.size + 1);
+    let mut reader = response.into_reader().take(package.size + 1);
     let mut out = std::fs::File::create(file).map_err(|error| error.to_string())?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     let mut chunk = vec![0u8; READ_CHUNK];
     let (mut got, mut told) = (0u64, 0u64);
-    let step = (build.size / PROGRESS_STEPS).max(1);
+    let step = (package.size / PROGRESS_STEPS).max(1);
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(0) => break,
@@ -254,10 +257,10 @@ fn save(
         got += read as u64;
         if got - told >= step {
             told = got;
-            let percent = got.saturating_mul(PERCENT) / build.size;
+            let percent = got.saturating_mul(PERCENT) / package.size;
             say(format!(
                 "Downloaded {percent}% of {}",
-                mebibytes(build.size)
+                mebibytes(package.size)
             ));
         }
     }
@@ -268,14 +271,14 @@ fn save(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if got != build.size || hex != build.sha256 {
+    if got != package.size || hex != package.sha256 {
         return Err(
             msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
     say(format!(
         "Checked {} against the portal's SHA-256.",
-        build.file
+        package.name
     ));
     Ok(())
 }
@@ -306,11 +309,11 @@ mod tests {
         ]);
         let bytes = serde_json::to_vec(&list).unwrap();
         assert_eq!(
-            pick(&bytes, &CLIENT, Channel::Release).unwrap().unwrap().id,
+            pick(&bytes, Channel::Release).unwrap().unwrap().id,
             "release-client"
         );
         assert_eq!(
-            pick(&bytes, &CLIENT, Channel::Dev).unwrap().unwrap().id,
+            pick(&bytes, Channel::Dev).unwrap().unwrap().id,
             "dev-client"
         );
         // Another file name, or a broken checksum, is not this package.
@@ -319,9 +322,9 @@ mod tests {
             entry("dev", "client", FILE, "nothex"),
         ]))
         .unwrap();
-        assert_eq!(pick(&other, &CLIENT, Channel::Release).unwrap(), None);
-        assert_eq!(pick(&other, &CLIENT, Channel::Dev).unwrap(), None);
-        assert!(pick(b"<html>", &CLIENT, Channel::Release).is_err());
+        assert_eq!(pick(&other, Channel::Release).unwrap(), None);
+        assert_eq!(pick(&other, Channel::Dev).unwrap(), None);
+        assert!(pick(b"<html>", Channel::Release).is_err());
     }
 
     #[test]

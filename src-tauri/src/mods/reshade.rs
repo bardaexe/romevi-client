@@ -67,7 +67,7 @@ const DOWNLOAD_BUFFER_BYTES: usize = 1 << 16;
 
 const DLL: &str = "dxgi.dll";
 const DLL_OFF: &str = "dxgi.dll.off";
-const INI: &str = "ReShade.ini";
+pub(super) const INI: &str = "ReShade.ini";
 const SHADERS: &str = "reshade-shaders";
 const PRESETS: &str = "reshade-presets";
 /// In the store: the record, and the copy of every file put in the program folder.
@@ -552,7 +552,7 @@ pub(crate) struct Record {
     pub looks: Vec<String>,
 }
 
-fn read_record(store: &Path) -> Option<Record> {
+pub(super) fn read_record(store: &Path) -> Option<Record> {
     serde_json::from_slice(&fs::read(store.join(RECORD)).ok()?).ok()
 }
 
@@ -590,7 +590,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Writes a file into the program folder and its copy into the store.
-fn place(dir: &Path, store: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn place(dir: &Path, store: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
     write_atomic(&under(dir, relative), bytes)?;
     write_atomic(&under(&store.join(FILES), relative), bytes)
 }

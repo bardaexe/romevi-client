@@ -13,8 +13,8 @@ export default {
   /** The anti-cheat, on the list and in Settings › About (src/features/shared/anti-cheat.tsx). */
   antiCheat: {
     title: "Anti-cheat",
-    none: "This build has no anti-cheat. Protected servers can't be joined.",
-    off: "Developer mode and your own builds run without the anti-cheat. Protected servers can't be joined.",
+    none: "This launcher comes without the anti-cheat. Everything else works as usual, only protected servers can't be joined.",
+    off: "Developer mode is on, so the game runs without the anti-cheat. That's normal, and only protected servers can't be joined.",
     installed: "The anti-cheat starts with the game and ends with it.",
     opening: "The anti-cheat is starting.",
     ready: "The anti-cheat is ready. The game is starting.",

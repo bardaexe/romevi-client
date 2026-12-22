@@ -14,6 +14,7 @@
 //! files: it never downloads a mod, and it never runs one itself.
 //!
 //! - [`reshade`]: ReShade, offered on a larp build's Graphics tab.
+//! - [`reshade_depth`]: ReShade without the depth buffer beside the anti-cheat.
 //! - [`vicemods_bridge`]: the launcher's side of the contract with Vice Mods VI.
 //! - [`vicemods_status`]: Vice Mods VI's status file.
 //! - [`vice_mods`]: Vice Mods VI, the mod manager the Mods tab offers.
@@ -21,6 +22,7 @@
 
 pub(crate) mod addons;
 pub(crate) mod reshade;
+pub(crate) mod reshade_depth;
 pub(crate) mod vice_mods;
 pub(crate) mod vicemods_bridge;
 pub(crate) mod vicemods_status;

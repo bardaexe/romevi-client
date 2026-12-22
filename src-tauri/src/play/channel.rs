@@ -287,9 +287,7 @@ pub(crate) fn play_channel(
         )
         .into());
     }
-    let guard = server
-        .as_ref()
-        .and_then(|_| start_guard(job, ctx, project, &package, launch));
+    let guard = start_guard(job, ctx, project, &package, launch);
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
@@ -354,9 +352,11 @@ fn start_guard(
     package: &Path,
     launch: &Launch,
 ) -> Option<Guard> {
-    stage(job, ctx, msg_str!("Starting the anti-cheat"));
+    if !launch.single_player {
+        stage(job, ctx, msg_str!("Starting the anti-cheat"));
+    }
     let say = |line: String| job.lock().unwrap().state.log.push(line);
-    Guard::beside(project, package, launch.online.developer, &say)
+    Guard::beside(project, package, launch, &say)
 }
 
 /// The game is about to start: the log says where, the job plays (and can be stopped), and an

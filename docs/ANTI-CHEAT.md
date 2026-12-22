@@ -23,12 +23,20 @@ No setting, argument or variable turns it off or makes the launcher claim that i
 
 ## The download
 
-It is on the portal's Downloads as product `guard`, `romevi-guard-windows.zip`, with two files: the
-program and `romevi-guard.manifest`, a release manifest (`src-tauri/src/net/release_manifest.rs`) that
+A signed-in launcher asks the portal for the newest one (`GET /launcher/guard/program`); it is not among
+the Downloads. It is a ZIP with two files: the program (`romevi-guard.exe`) and `romevi-guard.manifest`,
+a release manifest (`src-tauri/src/net/release_manifest.rs`) that
 names the program, its size and its SHA-256. It is used only when one of `GUARD_KEYS` signed that
 manifest; there is no "not confirmed" for it. Each version has a folder in `anti-cheat` in the install
 folder. The program is checked again before each start and can't be changed between the check and the
 start. A newer version is fetched before a join, never while the program runs.
+
+## ReShade
+
+ReShade may run beside the anti-cheat without access to the game's depth buffer. Before such a start the
+launcher adds `Generic Depth` to `DisabledAddons` in `[ADDON]` of its ReShade.ini
+(`src-tauri/src/mods/reshade_depth.rs`), and takes it out again before a start without the anti-cheat. A
+player who switched it off in ReShade keeps it off.
 
 ## The lines
 

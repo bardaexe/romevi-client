@@ -20,22 +20,23 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use super::client::{self, Offer};
+use super::client::{self, Package};
 use super::feed::Channel;
 use crate::core::brand::GUARD_KEYS;
 use crate::net::release_manifest::{check, open, Checked, Wanted};
 
-/// The anti-cheat among the portal's Downloads.
-const OFFER: Offer = Offer {
-    product: "guard",
-    file: "romevi-guard-windows.zip",
-};
+/// Where the portal names the newest one, for a signed-in launcher only.
+const NEWEST: &str = "/api/v1/launcher/guard/program";
+/// The product and the channel its manifest names.
+const PRODUCT: &str = "guard";
 /// The program, and its manifest beside it, in the download and on this PC.
 pub(crate) const PROGRAM: &str = "romevi-guard.exe";
 const MANIFEST: &str = "romevi-guard.manifest";
 /// The largest program and manifest taken out of the download, in bytes.
 const PROGRAM_MAX: u64 = 128 * 1024 * 1024;
 const MANIFEST_MAX: u64 = 64 * 1024;
+/// The largest download, in bytes.
+const DOWNLOAD_MAX: u64 = PROGRAM_MAX;
 /// The largest answer of the portal carried back, in bytes.
 const ANSWER_MAX: u64 = 512 * 1024;
 /// The status told for a portal that was not reached.
@@ -174,7 +175,7 @@ fn confirmed(folder: &Path, keys: &[&str]) -> Result<Confirmed, String> {
         .map(|manifest| manifest.version)
         .unwrap_or_default();
     let wanted = Wanted {
-        product: OFFER.product,
+        product: PRODUCT,
         channel: Channel::Release.id(),
         platform: "windows",
         version: &version,
@@ -224,18 +225,50 @@ fn unpack(file: &Path, folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads `build` into its folder; what is not signed as it should be is not kept.
-fn install(folder: &Path, build: &client::Build, say: &dyn Fn(String)) -> Result<(), String> {
+/// The portal's newest anti-cheat.
+#[derive(Debug, Deserialize)]
+struct Newest {
+    version: String,
+    file_name: String,
+    size: u64,
+    sha256: String,
+    url: String,
+}
+
+/// Reads the portal's answer: None while none is published. What the launcher could not keep or
+/// check is an error.
+fn read_newest(bytes: &[u8]) -> Result<Option<Newest>, String> {
+    let newest: Option<Newest> =
+        serde_json::from_slice(bytes).map_err(|_| "the portal's answer could not be read")?;
+    match newest {
+        Some(newest) if !client::valid_version(&newest.version) || newest.size > DOWNLOAD_MAX => {
+            Err("the portal's answer could not be used".into())
+        }
+        newest => Ok(newest),
+    }
+}
+
+fn newest() -> Result<Option<Newest>, String> {
+    read_newest(&client::read_answer(client::portal_get(NEWEST)?)?)
+}
+
+/// Downloads `newest` into its folder; what is not signed as it should be is not kept.
+fn install(folder: &Path, newest: &Newest, say: &dyn Fn(String)) -> Result<(), String> {
     let incoming = folder.join(format!("incoming-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&incoming);
     std::fs::create_dir_all(&incoming).map_err(|error| error.to_string())?;
-    let archive = incoming.join(OFFER.file);
-    let result = client::download(build, &archive, say)
+    let archive = incoming.join("download.zip");
+    let package = Package {
+        name: &newest.file_name,
+        size: newest.size,
+        sha256: &newest.sha256.to_ascii_lowercase(),
+    };
+    let result = client::fetch(&newest.url, &package, &archive, say)
         .and_then(|()| unpack(&archive, &incoming))
         .and_then(|()| confirmed(&incoming, GUARD_KEYS).map(drop))
         .and_then(|()| {
             let _ = std::fs::remove_file(&archive);
-            let version = folder.join(&build.version);
+            let version = folder.join(&newest.version);
             let _ = std::fs::remove_dir_all(&version);
             std::fs::rename(&incoming, version).map_err(|error| error.to_string())
         });
@@ -250,10 +283,10 @@ pub(crate) fn prepare(folder: &Path, say: &dyn Fn(String)) -> Option<Confirmed> 
         say(NO_ANTI_CHEAT.into());
         return None;
     }
-    match client::newest(&OFFER, Channel::Release) {
-        Ok(Some(build)) if confirmed(&folder.join(&build.version), GUARD_KEYS).is_err() => {
-            match install(folder, &build, say) {
-                Ok(()) => say(format!("The anti-cheat is now version {}.", build.version)),
+    match newest() {
+        Ok(Some(newest)) if confirmed(&folder.join(&newest.version), GUARD_KEYS).is_err() => {
+            match install(folder, &newest, say) {
+                Ok(()) => say(format!("The anti-cheat is now version {}.", newest.version)),
                 Err(error) => say(format!("The anti-cheat could not be updated: {error}")),
             }
         }
@@ -278,7 +311,7 @@ pub(crate) fn prepare(folder: &Path, say: &dyn Fn(String)) -> Option<Confirmed> 
 }
 
 /// What the start's log says without an anti-cheat.
-const NO_ANTI_CHEAT: &str = "This build has no anti-cheat. Protected servers can't be joined.";
+const NO_ANTI_CHEAT: &str = "This launcher comes without the anti-cheat. Everything else works as usual, only protected servers can't be joined.";
 
 /// Which of the anti-cheat's two messages it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -395,6 +428,23 @@ pub(crate) mod tests {
             assert!(unpack(&download, &folder).is_err());
         }
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_portals_answer_names_a_version_that_can_be_a_folder() {
+        let answer = |version: &str, size: u64| {
+            let newest = serde_json::json!({ "version": version, "file_name": "a.zip", "size": size,
+                "sha256": "AB", "url": "https://files.example/a.zip" });
+            read_newest(newest.to_string().as_bytes()).map(|newest| newest.map(|n| n.version))
+        };
+        assert_eq!(answer("0.2.0", 5), Ok(Some("0.2.0".into())));
+        assert!(answer("../0.2.0", 5).is_err());
+        assert!(answer("0.2.0", DOWNLOAD_MAX + 1).is_err());
+        assert_eq!(
+            read_newest(b"null").map(|newest| newest.is_none()),
+            Ok(true)
+        );
+        assert!(read_newest(b"<html>").is_err());
     }
 
     #[test]
