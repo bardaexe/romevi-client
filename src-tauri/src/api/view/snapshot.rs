@@ -101,10 +101,7 @@ pub(crate) fn brand_view(developer: bool) -> BrandView {
         source: brand::SOURCE_URL,
         platform: std::env::consts::OS,
         portal: brand::portal_url(),
-        anti_cheat: match developer {
-            true => crate::online::guard::State::Off,
-            false => crate::online::guard::state(&crate::play::guard::folder()),
-        },
+        anti_cheat: crate::online::guard::state(&crate::play::guard::folder()).shown(developer),
     }
 }
 
