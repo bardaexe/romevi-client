@@ -102,7 +102,26 @@ are kept on this PC only, never shared. Build again, press Play again. `romevi-c
 romevi-server. The build's menu has **Choose another folder…** and **Remove from the list** (the
 folder stays). It is listed only while Developer mode is on; the folder is remembered. Turning Developer mode off also turns
 agent access off. Agent access saved from before Developer mode existed counts as Developer
-mode on.
+mode on. The page and each start's log say it is not an official build; it plays all the same.
+
+### Official builds
+
+The portal signs a manifest of every release: which build it is, its download's SHA-256 and the
+SHA-256 of each file inside. The launcher checks it with the keys built into it (`RELEASE_KEYS` in
+`src-tauri/src/core/brand.rs`), in two places:
+
+- **Before an install or an update**, of a channel's build and of the launcher itself. A download
+  that its manifest does not name, or whose signature is wrong, is refused, and what is installed
+  stays. A release without a manifest, or signed with a key this launcher does not know, installs on the
+  portal's size and SHA-256, and the log says it can't be confirmed.
+- **At each start of a channel's build**, for the programs, libraries and scripts in its package.
+  This only tells: the log says that it is an official build, that it can't be confirmed, or which
+  files changed. A changed build still starts.
+
+`RELEASE_KEYS` holds public keys, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. While
+the list is empty nothing is confirmed or refused by signature. A new key is added here, and that
+launcher published, before the portal starts to sign with it. The private key is the portal's
+alone: it never comes near this repository or its CI.
 
 ## The settings
 

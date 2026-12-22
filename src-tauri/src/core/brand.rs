@@ -59,6 +59,12 @@ pub fn feed_source() -> (String, String) {
     (base, key)
 }
 
+/// The Ed25519 keys a release's manifest may be signed with (net/release_manifest.rs): the public
+/// halves only, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. While it is empty
+/// releases are checked against the portal's SHA-256 alone and are said not to be confirmed. A new
+/// key joins the list, and that launcher is published, before the portal signs with it.
+pub const RELEASE_KEYS: &[&str] = &[];
+
 /// The ROME VI portal: accounts, the server list, licenses. `ROMEVI_PORTAL_URL` overrides it
 /// when the launcher runs (a local portal while developing).
 pub const PORTAL_URL: &str = "https://portal.romevi.net";

@@ -328,6 +328,12 @@ pub(crate) fn archive_hash_file(repo: &str) -> PathBuf {
     target_dir(repo).join("archive-sha256.txt")
 }
 
+/// The signed manifest a channel's build was installed with (net/release_manifest.rs), next to the
+/// archive's hash. Missing when nothing confirmed the build.
+pub(crate) fn release_manifest_file(repo: &str) -> PathBuf {
+    target_dir(repo).join("release-manifest.jws")
+}
+
 /// The version a channel install recorded for its build (the feed's `version`), next to the
 /// archive's hash. Installing from a channel writes it.
 pub(crate) fn build_version_file(repo: &str) -> PathBuf {

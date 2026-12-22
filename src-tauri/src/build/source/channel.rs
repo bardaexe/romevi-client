@@ -8,8 +8,10 @@ use crate::app::Job;
 use crate::build::source::from_release::install_file;
 use crate::core::dirs::target_dir;
 use crate::core::notify::Ctx;
+use crate::net::release_manifest::Checked;
 use crate::projects::installed::archive_hash_file;
 use crate::projects::installed::build_version_file;
+use crate::projects::installed::release_manifest_file;
 use crate::projects::Project;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -45,6 +47,17 @@ pub(crate) fn install_channel(
         job.lock().unwrap().state.log.push(line);
         ctx.request_repaint();
     })?;
+    // A download that is not what its manifest says is not unpacked: the installed build stays.
+    let checked = client::confirm(&build, channel).inspect_err(|_| {
+        let _ = std::fs::remove_file(&file);
+    })?;
+    job.lock().unwrap().state.log.push(match &checked {
+        Checked::Official(_) => "The download is an official build: its signature checks out.".into(),
+        Checked::Unconfirmed(why) => format!(
+            "The download can't be confirmed as an official build: {}. It matches the portal's SHA-256.",
+            why.reason()
+        ),
+    });
     stage(job, ctx, msg_str!("Installing the game client"));
     let installed = install_file(
         job,
@@ -60,6 +73,7 @@ pub(crate) fn install_channel(
     // The package is unpacked: its ZIP is not kept.
     let _ = std::fs::remove_file(&file);
     installed?;
+    keep_manifest(job, project, &checked);
     // The package's SHA-256, checked against the portal's, is the build's identity
     // (session_record.rs), as an imported ZIP's is: its sessions can be shared.
     if let Err(error) = std::fs::write(archive_hash_file(&project.repo), &build.sha256) {
@@ -77,4 +91,22 @@ pub(crate) fn install_channel(
             .push(format!("Could not record the version: {error}"));
     }
     Ok(())
+}
+
+/// Keeps the signed manifest beside the build, for the check at each start
+/// ([`crate::play::release_check`]); an earlier build's goes when this one has none.
+fn keep_manifest(job: &Arc<Mutex<Job>>, project: &Project, checked: &Checked) {
+    let file = release_manifest_file(&project.repo);
+    let kept = match checked {
+        Checked::Official(manifest) => std::fs::write(&file, manifest),
+        Checked::Unconfirmed(_) if file.exists() => std::fs::remove_file(&file),
+        Checked::Unconfirmed(_) => Ok(()),
+    };
+    if let Err(error) = kept {
+        job.lock()
+            .unwrap()
+            .state
+            .log
+            .push(format!("Could not record the build's manifest: {error}"));
+    }
 }

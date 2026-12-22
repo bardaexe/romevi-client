@@ -15,6 +15,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::feed::Channel;
+use crate::core::brand::RELEASE_KEYS;
+use crate::net::release_manifest::{self, Checked, Wanted};
 
 /// The portal's API.
 pub(crate) const CLIENT_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
@@ -106,10 +108,14 @@ fn answer_error(error: ureq::Error) -> String {
 }
 
 fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
+    read_up_to(response, MAX_ANSWER)
+}
+
+fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     response
         .into_reader()
-        .take(MAX_ANSWER)
+        .take(limit)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
     Ok(bytes)
@@ -181,6 +187,26 @@ pub(crate) fn download(build: &Build, to: &Path, say: &dyn Fn(String)) -> Result
         let _ = std::fs::remove_file(&temporary);
         error.to_string()
     })
+}
+
+/// Checks a downloaded `build` against its signed manifest. An error is a build that must not be
+/// installed; a portal that gives no manifest leaves it unconfirmed.
+pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String> {
+    let ask = || {
+        let answer = portal_get(&format!("/api/v1/downloads/{}/manifest", build.id)).ok()?;
+        release_manifest::of_answer(&read_up_to(answer, release_manifest::ANSWER_MAX).ok()?)
+    };
+    let manifest = if RELEASE_KEYS.is_empty() { None } else { ask() };
+    let wanted = Wanted {
+        product: "client",
+        channel: channel.id(),
+        platform: "windows",
+        version: &build.version,
+        name: FILE,
+        size: build.size,
+        sha256: &build.sha256,
+    };
+    release_manifest::check(manifest, &wanted, RELEASE_KEYS)
 }
 
 fn save(

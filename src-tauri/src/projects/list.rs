@@ -47,7 +47,7 @@ pub(crate) fn custom_build_project(dir: &Path) -> Project {
         fps: None,
         render: None,
         verified: false,
-        summary: msg!("Your own build, played from {folder}."),
+        summary: msg!("Your own build, not an official one, played from {folder}."),
         custom: false,
         local_exe: Some(
             dir.join("bin")
