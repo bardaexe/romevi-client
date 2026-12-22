@@ -1144,6 +1144,26 @@ mod tests {
     }
 
     #[test]
+    fn a_seat_is_not_taken_back_while_the_portal_is_down() {
+        let listed = target("203.0.113.4:46060", SERVER_ID, None);
+        let down = || Err(super::super::preflight::portal_down("connection refused"));
+        let refusal = requests::portal(&listed, down).unwrap_err();
+        assert_eq!(refusal.code, Some("portal_unreachable"));
+        assert!(refusal
+            .error
+            .starts_with("The ROME VI portal cannot be reached"));
+        assert!(requests::portal(&listed, || Ok(())).is_ok());
+        // A server on this PC without a portal id: the portal is not asked, on the pipe too.
+        let local = target("127.0.0.1:46060", "", None);
+        assert!(requests::portal(&local, || panic!("the portal must not be asked")).is_ok());
+        let link = GameLink::start("127.0.0.1:46060", "", None, None).unwrap();
+        assert_eq!(
+            game_request(&link, 1, json!({ "op": "portal" })),
+            json!({ "ok": true, "value": null })
+        );
+    }
+
+    #[test]
     fn requests_that_name_no_server_are_the_old_ones_until_the_game_left_it() {
         const NEXT_ID: &str = "0193b3f2-7c1a-7d2e-9f00-0000000000bb";
         let asked = Arc::new(Mutex::new(Vec::new()));

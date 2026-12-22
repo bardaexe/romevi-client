@@ -3,7 +3,7 @@
 
 //! The game's one-shot requests on its pipe ([`super::GameLink`]), and what the launcher
 //! answers each: `join`, `leave`, `telemetry`, `telemetry-consent`, `voice-settings`, `offline`,
-//! `profile-prompt`, `profile-answer`, `punch`, and the switch's `switch` and `switch-state`
+//! `profile-prompt`, `profile-answer`, `punch`, `portal`, and the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
 //! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
@@ -84,6 +84,9 @@ pub(super) enum GameRequest {
     Punch {
         outside: String,
     },
+    /// Whether the portal can be reached: asked before the game takes its seat back after a lost
+    /// connection, since nobody joins a server while the portal is down.
+    Portal,
     /// Whether the player chose another server, and what the game can do now.
     Switch(GameSays),
     /// How far a switch got.
@@ -145,6 +148,9 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
                 *offline = Some(reason.trim().to_owned());
             }
             Ok(Value::Null)
+        }
+        GameRequest::Portal => {
+            portal(&shared.playing(), crate::online::portal_reach::check).map(|()| Value::Null)
         }
         GameRequest::Telemetry => telemetry(shared),
         GameRequest::Switch(says) => {
@@ -226,6 +232,18 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
     let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
         "lease": token, "key": joined.link.key().to_string() });
     Ok(crate::online::punch::with_punch(answer, stun))
+}
+
+/// Whether the game may try its seat on `on` again: refused as a join is while the portal is down
+/// (`check`). A server without a portal id (one on this PC) needs no portal for it.
+pub(super) fn portal(
+    on: &Target,
+    check: impl FnOnce() -> Result<(), String>,
+) -> Result<(), Refusal> {
+    if on.server_id.is_empty() {
+        return Ok(());
+    }
+    check().map_err(refused)
 }
 
 /// A telemetry token for the player on the server the game plays on.
