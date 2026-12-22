@@ -51,6 +51,9 @@
     "copyright": "GPL-3.0-or-later. Based on VILauncher by the VIPortLive team and Mandyhub by Zettrox.",
     "shortDescription": "The Runtime Online Modding Engine VI (ROME VI) launcher",
     "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       },

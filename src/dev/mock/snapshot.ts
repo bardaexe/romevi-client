@@ -3,7 +3,7 @@
 
 // The snapshot the mock launcher sends, built from its state (src-tauri/src/api/view/).
 
-import type { AntiCheatState, MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
+import type { AntiCheatState, PcCheck, PcCheckReason, MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
 import { BUILD_NOW, mockSessions } from "./bench"
 import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { MOCK_DEV_TOOLS } from "./data/developer"
@@ -12,6 +12,10 @@ import { mockLocale, PACK_INFO } from "./languages"
 import { DEVELOPER_ROLE, MAIN_SAMPLE, OTHER_SAMPLE, params, platform, SAMPLE, state } from "./state"
 import { update, UPDATE_BYTES } from "./updater"
 import { mockViceModsBuild } from "./vicemods"
+
+function pcCheck(said: string | null): PcCheck | null {
+  return said ? { reason: said === "ready" ? null : (said as PcCheckReason), memory_integrity: said !== "ready", pass_until: null } : null
+}
 
 /** As the launcher's `stage_kind` reads its (English) stages. */
 function stageKind(stage: string, failed = false): StageKind {
@@ -150,8 +154,9 @@ export function snapshot(): Snapshot {
     locale_rtl: PACK_INFO.some((p) => p.tag === locale && p.rtl),
     languages: PACK_INFO,
     notice_accepted: state.notice,
-    // `?antiCheat=watching` previews a state of the anti-cheat (src-tauri/src/online/guard.rs).
-    brand: { anti_cheat: state.developer.on ? "off" : ((params.get("antiCheat") as AntiCheatState | null) ?? "none"), name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
+    // `?antiCheat=watching` previews a state of the anti-cheat (src-tauri/src/online/guard.rs);
+    // `?pcCheck=tpm_old` a reason of the PC check, `?pcCheck=ready` a PC that passed.
+    brand: { anti_cheat: state.developer.on ? "off" : ((params.get("antiCheat") as AntiCheatState | null) ?? "none"), pc_check: pcCheck(params.get("pcCheck")), name: "ROME VI", team: "ROME VI team", site: "https://romevi.net", site_label: "Website", support: "", support_label: "", source: "https://github.com/bardaexe/vilauncher", platform, portal: "https://portal.romevi.net" },
     list: {
       status: "ready",
       error: null,

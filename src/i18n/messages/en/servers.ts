@@ -24,6 +24,58 @@ export default {
     outdated: "The anti-cheat is out of date. It updates the next time you join a server.",
     stopped: "The anti-cheat stopped. It starts again the next time you join a server.",
   },
+  /** How the check of this PC ended, and what the player can do. */
+  pcCheck: {
+    /** Over the server list; `title` is one of the titles below. */
+    notice: "{title}. Protected servers can ask for this. Settings > About says what to do.",
+    pass: "Your PC can still join protected servers until {date}.",
+    firmware: "To open the firmware settings from Windows: Settings > System > Recovery > Advanced startup > Restart now, then Troubleshoot > Advanced options > UEFI Firmware Settings.",
+    memoryIntegrity: "Recommended: switch on Memory integrity in Windows Security > Device security. It is not needed to play.",
+    ready: {
+      title: "Your PC is ready",
+      text: "Secure Boot and the TPM are on. There is nothing to do.",
+    },
+    secure_boot_off: {
+      title: "Secure Boot is switched off",
+      text: "Protected servers need it. Open your PC's firmware settings, look for \"Secure Boot\" (often under Boot or Security) and switch it on, then save and restart. If it can't be switched on, choose \"Restore factory keys\" there first. If you use BitLocker, have your recovery key at hand.",
+    },
+    legacy_boot: {
+      title: "Windows starts the old way",
+      text: "Your Windows starts in \"Legacy\" or \"CSM\" mode, which has no Secure Boot. Microsoft's tool MBR2GPT changes the disk without deleting your files; make a backup first and follow Microsoft's guide. Then switch the firmware to UEFI and Secure Boot on.",
+    },
+    tpm_missing: {
+      title: "No TPM found",
+      text: "Most PCs since 2018 have one that is only switched off. Look in your PC's firmware settings for \"TPM\", \"Security Device\", \"Intel PTT\" or \"AMD fTPM\" and switch it on, then save and restart. If you use BitLocker, have your recovery key at hand.",
+    },
+    tpm_old: {
+      title: "The TPM is too old",
+      text: "Protected servers need TPM 2.0, and this one is older. Some PCs can switch between 1.2 and 2.0 in the firmware settings or get 2.0 with an update from the PC's maker.",
+    },
+    virtual_machine: {
+      title: "This is a virtual machine",
+      text: "Protected servers need Windows on a real PC. Using virtual machines, WSL or Docker on your PC is fine.",
+    },
+    linux: {
+      title: "You play on Linux",
+      text: "You can join the servers that allow Linux.",
+    },
+    other_loader: {
+      title: "Windows was started by another boot loader",
+      text: "Your PC started Windows through another system's menu. Choose \"Windows Boot Manager\" in your PC's own boot menu, or put it first in the firmware settings. Your other system stays as it is.",
+    },
+    boot_keys: {
+      title: "Your PC uses its own Secure Boot keys",
+      text: "Something started with a key we don't know. Choose \"Restore factory keys\" for Secure Boot in the firmware settings. If you never changed them, write to support: it may be your PC's maker, and then it is for us to fix.",
+    },
+    not_confirmed: {
+      title: "We could not confirm your PC",
+      text: "Everything may be switched on, and your PC could still not prove it. Install the updates of Windows and of your PC's firmware, restart, and try again. If it stays, write to support: this can be ours to fix.",
+    },
+    restart: {
+      title: "Please restart your PC",
+      text: "The check did not finish. Choose Restart, not Shut down, and try again.",
+    },
+  },
   search: "Search servers",
   by: "by {owner}",
   players: "{players}/{max}",

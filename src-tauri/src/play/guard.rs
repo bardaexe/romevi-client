@@ -10,6 +10,7 @@
 
 use crate::core::dirs::workspace;
 use crate::online::guard::{self, carry, About, Confirmed, Start, State};
+use crate::online::pc_check::{self, Reason};
 use crate::platform::hide_window;
 use crate::play::plan::Launch;
 use crate::play::reshade::depth_for_start;
@@ -30,7 +31,7 @@ use std::time::Duration;
 const INTERFACE: u32 = 1;
 /// How often it is started again in one Play when it ended while the game ran.
 const RESTARTS_MAX: usize = 2;
-/// How long a join waits for its session. Without one the join goes on.
+/// How long a join waits for its session and for the check of the PC. Without them the join goes on.
 const SESSION_WAIT: Duration = Duration::from_secs(12);
 /// How many lines may wait for a program that does not read them. Past it the launcher gives up
 /// speaking to it: a few are normal, this many means that it hangs.
@@ -58,7 +59,20 @@ enum Said {
         state: SaidState,
         #[serde(default)]
         session: Option<String>,
+        /// The PC is still being checked: a join waits.
+        #[serde(default)]
+        checking: bool,
     },
+    /// How the check of the PC ended.
+    Pc {
+        level: String,
+        #[serde(default)]
+        reason: Option<Reason>,
+        #[serde(default)]
+        memory_integrity: Option<bool>,
+    },
+    /// Keep this mark instead of any earlier one.
+    Mark { mark: String },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -100,6 +114,8 @@ struct Outside {
     run: Box<dyn Fn() -> std::io::Result<Running> + Send>,
     carry: Carry,
     alive: Box<dyn Fn(u32) -> bool + Send>,
+    /// Where the anti-cheat's mark is kept.
+    mark: PathBuf,
 }
 
 #[derive(Default)]
@@ -202,6 +218,7 @@ impl Guard {
             run: Box::new(move || run(&found)),
             carry: Box::new(carry),
             alive: Box::new(crate::platform::process_alive),
+            mark: pc_check::mark_file(),
         };
         Self::with(outside, package.to_path_buf(), manifest)
     }
@@ -277,10 +294,14 @@ fn serve(shared: &Shared, outside: &Outside, start: Start, package: &Path, manif
             let mut now = shared.now();
             now.input = writer(input);
             let session = now.session.clone();
-            now.tell(&json!({
+            let mut first = json!({
                 "say": "start", "interface": INTERFACE, "package": package, "manifest": manifest,
                 "continues": session,
-            }));
+            });
+            if let Some(mark) = pc_check::mark(&outside.mark) {
+                first["mark"] = mark.into();
+            }
+            now.tell(&first);
             if let Some(pid) = now.game {
                 now.tell(&json!({ "say": "game", "root": pid }));
             }
@@ -328,12 +349,22 @@ fn listen(shared: &Shared, outside: &Outside, start: Start, output: Box<dyn Read
                     "say": "answer", "id": id, "status": status, "body": STANDARD.encode(answer),
                 }));
             }
-            Ok(Said::State { state, session }) => {
+            Ok(Said::Pc {
+                level,
+                reason,
+                memory_integrity,
+            }) => pc_check::ended(&level, reason, memory_integrity),
+            Ok(Said::Mark { mark }) => pc_check::keep_mark(&outside.mark, &mark),
+            Ok(Said::State {
+                state,
+                session,
+                checking,
+            }) => {
                 start.says(state.shown(), session.clone());
                 if session.is_some() {
                     shared.now().session = session;
                 }
-                if !matches!(state, SaidState::Opening) {
+                if !matches!(state, SaidState::Opening) && !checking {
                     shared.settle();
                 }
             }
@@ -404,6 +435,11 @@ mod tests {
     /// The anti-cheat of a Play whose programs the test plays, each as it is started. The portal
     /// answers every message with the message turned round.
     fn play(alive: bool) -> (Guard, Receiver<Fake>) {
+        play_with(alive, "nowhere".into())
+    }
+
+    /// The same, with the mark's file.
+    fn play_with(alive: bool, mark: PathBuf) -> (Guard, Receiver<Fake>) {
         let (started, starts) = channel();
         let outside = Outside {
             run: Box::new(move || {
@@ -423,6 +459,7 @@ mod tests {
                 (200, body.iter().rev().copied().collect())
             }),
             alive: Box::new(move |_| alive),
+            mark,
         };
         let guard = Guard::with(outside, "C:/build".into(), Some("signed".into())).unwrap();
         (guard, starts)
@@ -461,6 +498,36 @@ mod tests {
         drop(fake);
         assert!(starts.recv().is_err(), "not started again");
         assert_eq!(shown(), State::Installed);
+    }
+
+    #[test]
+    fn a_join_waits_for_the_check_of_the_pc() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let name = format!("romevi-guard-mark-{}", std::process::id());
+        let file = std::env::temp_dir().join(name);
+        std::fs::write(&file, "an-earlier-one").unwrap();
+        let (guard, starts) = play_with(true, file.clone());
+        let mut fake = starts.recv().unwrap();
+        assert_eq!(fake.hear()["mark"], "an-earlier-one");
+        let mut state = json!({ "say": "state", "state": "ready", "session": "s1" });
+        state["checking"] = true.into();
+        fake.say(state.clone());
+        // The answer to an ask is heard once the lines before it were taken in.
+        fake.say(json!({ "say": "ask", "id": 1, "about": "session", "body": "" }));
+        assert_eq!(fake.hear()["id"], 1);
+        assert_eq!(shown(), State::Ready);
+        assert!(!guard.0.now().settled, "the join still waits");
+        fake.say(json!({ "say": "mark", "mark": "a-new-one" }));
+        fake.say(json!({
+            "say": "pc", "level": "unattested", "reason": "tpm_old", "memory_integrity": true,
+        }));
+        state["checking"] = false.into();
+        fake.say(state);
+        guard.wait_for_session();
+        assert!(guard.0.now().settled);
+        assert_eq!(pc_check::mark(&file).as_deref(), Some("a-new-one"));
+        std::fs::remove_file(&file).unwrap();
+        drop(guard);
     }
 
     #[test]
@@ -527,6 +594,7 @@ mod tests {
             }),
             carry: Box::new(|_, _| (200, vec![0; 512 * 1024])),
             alive: Box::new(|_| true),
+            mark: "nowhere".into(),
         };
         let guard = Guard::with(outside, "C:/build".into(), None).unwrap();
         // More questions than lines may wait, each with a large answer; then it says how it is.

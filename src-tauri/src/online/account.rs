@@ -529,17 +529,19 @@ pub(crate) fn refresh() -> Option<Account> {
 pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, String> {
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
-    let response = agent()
-        .post(&format!(
-            "{}/api/v1/launcher/join",
-            crate::core::brand::portal_url()
-        ))
-        .set("Authorization", &format!("Bearer {token}"))
-        .send_json(join_body(audience, server));
-    match response {
-        Ok(response) => response
-            .into_json::<JoinTicket>()
-            .map_err(|e| e.to_string()),
+    let url = super::messages::url("/join");
+    let bearer = format!("Bearer {token}");
+    let response = super::pc_check::past_check(|| {
+        let request = agent().post(&url).set("Authorization", &bearer);
+        let sent = request.send_json(join_body(audience, server));
+        sent.map_err(Box::new)
+    });
+    match response.map_err(|error| *error) {
+        Ok(response) => {
+            let ticket: JoinTicket = response.into_json().map_err(|e| e.to_string())?;
+            super::pc_check::granted(ticket.guard_pass_until);
+            Ok(ticket)
+        }
         Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
             forget();
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
@@ -556,6 +558,9 @@ pub(crate) struct JoinTicket {
     /// The server's key (64 hex) when the portal vouches for one ([`join_ticket`]).
     #[serde(default)]
     pub key: Option<String>,
+    /// Until when the portal lets an unproven PC in ([`super::pc_check`]).
+    #[serde(default)]
+    pub guard_pass_until: Option<i64>,
 }
 
 /// `POST /launcher/join`'s body: the server's id only when it is one the portal lists (portals
@@ -575,10 +580,7 @@ pub(crate) fn profile_request(id: &str) -> Result<Option<serde_json::Value>, Str
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
     let response = agent()
-        .get(&format!(
-            "{}/api/v1/launcher/profile-requests/{id}",
-            crate::core::brand::portal_url()
-        ))
+        .get(&super::messages::url(&format!("/profile-requests/{id}")))
         .set("Authorization", &format!("Bearer {token}"))
         .call();
     match response {
@@ -599,10 +601,7 @@ pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Resu
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
     let response = agent()
-        .post(&format!(
-            "{}/api/v1/launcher/profile-requests/{id}",
-            crate::core::brand::portal_url()
-        ))
+        .post(&super::messages::url(&format!("/profile-requests/{id}")))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(body.clone());
     match response {

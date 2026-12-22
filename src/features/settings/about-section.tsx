@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { useStore } from "@/state/store"
 import { useAntiCheat } from "@/features/shared/anti-cheat"
+import { PcCheckRow } from "@/features/shared/pc-check"
 import { useT } from "@/i18n"
 
 /** Settings › About: support, who makes it, the licences and the legal notice. */
@@ -26,6 +27,7 @@ export function AboutSection() {
       </Row>
       <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
       <Row label={t("servers.antiCheat.title")} hint={antiCheat.text} />
+      <PcCheckRow />
       <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
         <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "licenses" })}>{t("common.read")}</Button>
       </Row>

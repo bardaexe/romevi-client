@@ -35,7 +35,7 @@ export interface Snapshot {
   /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
   languages: LanguageInfo[]
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string; /** The anti-cheat: whether there is one, and how it is while the game plays (src-tauri/src/online/guard.rs). */ anti_cheat?: AntiCheatState }
+  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string; /** The anti-cheat: whether there is one, and how it is while the game plays (src-tauri/src/online/guard.rs). */ anti_cheat?: AntiCheatState; /** How the check of this PC ended; null until there was one (src-tauri/src/online/pc_check.rs). */ pc_check?: PcCheck | null }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -210,6 +210,19 @@ export type PlayState = {
 
 /** `none`: there is none for this launcher. `off`: Developer mode runs without it. */
 export type AntiCheatState = "none" | "off" | "installed" | "opening" | "ready" | "watching" | "offline" | "refused" | "outdated" | "stopped"
+
+/** Why this PC is not ready for the servers that ask for a checked one. */
+export type PcCheckReason = "secure_boot_off" | "legacy_boot" | "tpm_missing" | "tpm_old" | "virtual_machine" | "linux" | "other_loader" | "boot_keys" | "restart" | "not_confirmed"
+
+/** How the check of this PC ended (src-tauri/src/online/pc_check.rs). */
+export interface PcCheck {
+  /** null: the PC is ready. */
+  reason: PcCheckReason | null
+  /** Windows' memory integrity, which is recommended and never needed. */
+  memory_integrity: boolean | null
+  /** Until when the portal lets this PC in all the same, in Unix seconds. */
+  pass_until: number | null
+}
 
 /** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */
 export interface JobProgress {
