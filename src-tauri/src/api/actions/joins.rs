@@ -61,7 +61,7 @@ impl App {
         server: OnlineServer,
     ) -> Result<Value, String> {
         // The window shows the notice and asks again once it is accepted.
-        if !self.settings.saved.telemetry_notice_current() {
+        if self.settings.saved.needs_telemetry_notice() {
             return Ok(json!({ "next": "telemetry_notice" }));
         }
         if self.playing_online() {
@@ -140,6 +140,18 @@ mod tests {
             assert!(app.switch_to(server()).is_err());
             assert!(!app.job_running().0 && app.jobs.join.is_none());
         }
+        // Developer mode records nothing, so it does not ask; without it the notice is back.
+        let mut developer = app(crate::settings::Saved {
+            developer_mode: true,
+            ..Default::default()
+        });
+        let error = developer
+            .join_or_switch(Some("romevi://none"), server())
+            .unwrap_err();
+        assert!(!error.contains("records"), "{error}");
+        developer.settings.saved.developer_mode = false;
+        let next = developer.join_or_switch(None, server()).unwrap();
+        assert_eq!(next, json!({ "next": "telemetry_notice" }));
         // Accepted: the join goes on (to a build that is not there in this test).
         let mut app = app(crate::settings::Saved {
             telemetry_notice_accepted: TELEMETRY_NOTICE_VERSION,

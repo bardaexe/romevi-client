@@ -8,9 +8,9 @@ import { mockLocal, mockServerPage } from "./online"
 import { CHANGED, changed, mockProgress, params, platform, SKIP, state } from "./state"
 import { mockViceModsBuild } from "./vicemods"
 
-/** A join: first the notice on what ROME VI records there, until it is accepted. */
+/** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
 function joined() {
-  return { next: state.telemetryNotice ? "started" : "telemetry_notice" }
+  return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
 }
 
 /** The play actions, as the launcher answers them; SKIP for another area's action. */

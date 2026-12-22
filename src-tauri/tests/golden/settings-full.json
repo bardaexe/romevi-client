@@ -212,7 +212,7 @@
   },
   "include_exact_60_fps": true,
   "share_sessions": true,
-  "notice_accepted": 5,
+  "notice_accepted": 6,
   "skip_update_warning": true,
   "save_protection": true,
   "agent_access": true,

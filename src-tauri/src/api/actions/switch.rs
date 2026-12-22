@@ -21,7 +21,7 @@ impl App {
     /// Switches the playing game to `server`: checked first in the background, the game told
     /// only once the checks passed. `{"next": "switching"}`, or why no switch can begin.
     pub(crate) fn switch_to(&mut self, server: OnlineServer) -> Result<Value, String> {
-        if !self.settings.saved.telemetry_notice_current() {
+        if self.settings.saved.needs_telemetry_notice() {
             return Err(super::play::NEEDS_TELEMETRY_NOTICE.into());
         }
         let job = self.jobs.job.clone();

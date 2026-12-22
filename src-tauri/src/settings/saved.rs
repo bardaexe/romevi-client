@@ -284,6 +284,12 @@ impl Saved {
         self.telemetry_notice_accepted == TELEMETRY_NOTICE_VERSION
     }
 
+    /// Whether that notice comes before a join: until it is accepted, except in Developer mode,
+    /// where nothing is recorded.
+    pub(crate) fn needs_telemetry_notice(&self) -> bool {
+        !self.telemetry_notice_current() && !self.developer()
+    }
+
     /// Whether a switch may keep the game running: the developer setting, in Developer mode.
     pub(crate) fn switch_in_place(&self) -> bool {
         self.developer() && self.switch_in_place
@@ -320,7 +326,7 @@ impl Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 5;
+pub(crate) const NOTICE_VERSION: u32 = 6;
 
 /// The version of the notice on what ROME VI records on servers (telemetry-notice.tsx, the
 /// `servers.records` messages): raised whenever what is recorded, what for, for how long or who

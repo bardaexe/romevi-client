@@ -356,7 +356,11 @@ impl App {
 
     /// Developer mode on or off: on only with the developer role; off turns agent access and
     /// the agent runner off too. A game playing now stops or resumes gameplay telemetry with it.
+    /// On a server that starts recording, so the notice on it is accepted first (the window asks).
     fn set_developer_mode(&mut self, ctx: &Ctx, on: bool) -> Result<(), String> {
+        if !on && self.playing_online() && !self.settings.saved.telemetry_notice_current() {
+            return Err(super::play::NEEDS_TELEMETRY_NOTICE.into());
+        }
         if on && !crate::online::channels::developer_role() {
             return Err(crate::online::channels::NEEDS_ROLE.into());
         }
