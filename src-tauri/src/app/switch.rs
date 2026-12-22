@@ -10,8 +10,8 @@
 //!
 //! - **in place**, when the developer setting "Switch servers in place" is on and the game says
 //!   it can: the game leaves, cleans up and joins the new server itself, and the job's stage
-//!   follows what it tells. On `done` the job plays on the new server; on `failed`, or with no
-//!   `done` within [`SWITCH_LIMIT`], the switch goes on by restart;
+//!   follows what it tells. On `done` the job plays on the new server; on `failed`, or
+//!   when the game is stuck at a stage ([`overdue`]), the switch goes on by restart;
 //! - **by restart**, otherwise: the game covers the screen, the launcher closes it the way Stop
 //!   does, and once the Play has ended starts it into the new server
 //!   ([`crate::play::PlaySession::join_after_exit`], taken by the launcher's next look).
@@ -27,8 +27,8 @@ use crate::online::preflight::{self, Assets};
 use crate::online::switch::{GameSays, Stage, SwitchTo, Target, Way};
 use crate::play::OnlineServer;
 
-/// The longest a switch in place may take from the game's word to its `done`; then it goes on
-/// by restart.
+/// The longest a game may stay at one stage of a switch in place; then it goes on by restart
+/// ([`overdue`]).
 pub(crate) const SWITCH_LIMIT: Duration = Duration::from_secs(120);
 
 /// The longest the launcher waits for the game to cover the screen before it closes it for a
@@ -186,10 +186,17 @@ pub(crate) fn stage_of(stage: Option<Stage>, from: &str, to: &str) -> String {
     }
 }
 
-/// Follows a switch in place until the game says it is done; a failure, or no `done` in
-/// [`SWITCH_LIMIT`], goes on by restart.
+/// Whether a switch in place is stuck: `at_stage` long at `stage`. The game tells each stage as
+/// it ends, so after `cleared` it waits for the new server to let the player in, which a server
+/// with a queue may hold for as long as it likes: that wait has no limit.
+fn overdue(stage: Option<Stage>, at_stage: Duration) -> bool {
+    stage != Some(Stage::Cleared) && at_stage > SWITCH_LIMIT
+}
+
+/// Follows a switch in place until the game says it is done; a failure, or a stage it is stuck
+/// at ([`overdue`]), goes on by restart.
 fn follow(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, id: u64) {
-    let began = Instant::now();
+    let (mut at, mut since) = (None, Instant::now());
     let Some((from, control)) = job.lock().unwrap().play.online.as_ref().map(|online| {
         let from = online.server.name.clone();
         (from, online.control.clone())
@@ -207,6 +214,9 @@ fn follow(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, id: u64) {
         let Some(pending) = pending.filter(|pending| pending.id == id) else {
             return;
         };
+        if pending.stage != at {
+            (at, since) = (pending.stage, Instant::now());
+        }
         match pending.stage {
             Some(Stage::Done) => return switched(job, ctx, to),
             Some(Stage::Failed) => {
@@ -215,7 +225,7 @@ fn follow(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, id: u64) {
                 job.lock().unwrap().state.log.push(line);
                 return restart(job, ctx, to);
             }
-            _ if began.elapsed() > SWITCH_LIMIT => {
+            stage_now if overdue(stage_now, since.elapsed()) => {
                 let line = "The switch in place did not finish in time; restarting the game.";
                 job.lock().unwrap().state.log.push(line.into());
                 return restart(job, ctx, to);
@@ -322,6 +332,22 @@ mod tests {
             way_of(true, Some(&streamed)),
             (Way::Restart, "streamed".into())
         );
+    }
+
+    #[test]
+    fn a_stuck_stage_is_given_up_but_a_queue_on_the_new_server_is_waited_for() {
+        let long = SWITCH_LIMIT + Duration::from_secs(1);
+        let stages = [
+            None,
+            Some(Stage::Covered),
+            Some(Stage::Left),
+            Some(Stage::Joining),
+        ];
+        for stage in stages {
+            assert!(!overdue(stage, SWITCH_LIMIT), "{stage:?}");
+            assert!(overdue(stage, long), "{stage:?}");
+        }
+        assert!(!overdue(Some(Stage::Cleared), long * 100));
     }
 
     #[test]
