@@ -291,6 +291,7 @@ pub(crate) fn play_channel(
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
+    command.envs(guard.iter().flat_map(Guard::env));
     let state = project_state(&project.repo);
     let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
     let record = start_record::begin(&state, &mut command, say);

@@ -11,6 +11,7 @@
 use crate::core::dirs::workspace;
 use crate::online::guard::{self, carry, About, Confirmed, Start, State};
 use crate::online::pc_check::{self, Reason};
+use crate::online::sign_in;
 use crate::platform::hide_window;
 use crate::play::plan::Launch;
 use crate::play::reshade::depth_for_start;
@@ -38,6 +39,13 @@ const SESSION_WAIT: Duration = Duration::from_secs(12);
 const LINES_WAITING_MAX: usize = 32;
 /// The longest line read from it, in bytes.
 const LINE_MAX: u64 = 1024 * 1024;
+
+/// Where the game reads the pipe's name.
+const PIPE_VARIABLE: &str = "ROMEVI_GUARD_PIPE";
+/// How the pipe between the game and the anti-cheat is named; random digits follow.
+const PIPE_PREFIX: &str = r"\\.\pipe\romevi-guard-";
+/// Random bytes in that name.
+const PIPE_NAME_BYTES: usize = 16;
 
 /// What the start's log says where it is not started.
 const OFF: &str = "In Developer mode the game runs without the anti-cheat. That's normal, and only protected servers can't be joined.";
@@ -116,6 +124,8 @@ struct Outside {
     alive: Box<dyn Fn(u32) -> bool + Send>,
     /// Where the anti-cheat's mark is kept.
     mark: PathBuf,
+    /// The name of the pipe on which the game answers it.
+    pipe: Option<String>,
 }
 
 #[derive(Default)]
@@ -180,9 +190,20 @@ impl Shared {
     }
 }
 
+/// A new name for the pipe between the game and the anti-cheat, which nobody can guess.
+fn pipe_name() -> Option<String> {
+    let random = sign_in::random::<PIPE_NAME_BYTES>().ok()?;
+    Some(format!("{PIPE_PREFIX}{}", sign_in::hex(&random)))
+}
+
 /// The anti-cheat of one Play. Dropped, it is told that the Play is over; it sends its last message
 /// and ends by itself.
-pub(crate) struct Guard(Arc<Shared>);
+pub(crate) struct Guard {
+    shared: Arc<Shared>,
+    /// The name of the pipe on which the game answers it. It stays the same when the program is
+    /// started again, so the game finds the new one.
+    pipe: Option<String>,
+}
 
 impl Guard {
     /// The anti-cheat beside a game of `project`, whose build is in `package`: started, and with its
@@ -219,6 +240,7 @@ impl Guard {
             carry: Box::new(carry),
             alive: Box::new(crate::platform::process_alive),
             mark: pc_check::mark_file(),
+            pipe: pipe_name(),
         };
         Self::with(outside, package.to_path_buf(), manifest)
     }
@@ -227,18 +249,24 @@ impl Guard {
         let shared = Arc::<Shared>::default();
         let start = Start::new();
         let served = shared.clone();
+        let pipe = outside.pipe.clone();
         std::thread::Builder::new()
             .name("romevi-anti-cheat".into())
             .spawn(move || serve(&served, &outside, start, &package, manifest.as_deref()))
             .ok()?;
-        Some(Self(shared))
+        Some(Self { shared, pipe })
+    }
+
+    /// What the game is started with to find the anti-cheat.
+    pub(crate) fn env(&self) -> Option<(&'static str, &str)> {
+        Some((PIPE_VARIABLE, self.pipe.as_deref()?))
     }
 
     /// Waits until there is a session for the join, or none to wait for.
     fn wait_for_session(&self) {
-        let now = self.0.now();
+        let now = self.shared.now();
         let waited = self
-            .0
+            .shared
             .changed
             .wait_timeout_while(now, SESSION_WAIT, |now| !now.settled);
         drop(waited);
@@ -246,7 +274,7 @@ impl Guard {
 
     /// The game was started as process `pid`.
     pub(crate) fn game_started(&self, pid: u32) {
-        let mut now = self.0.now();
+        let mut now = self.shared.now();
         now.game = Some(pid);
         now.tell(&json!({ "say": "game", "root": pid }));
     }
@@ -254,7 +282,7 @@ impl Guard {
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        let mut now = self.0.now();
+        let mut now = self.shared.now();
         now.over = true;
         now.tell(&json!({ "say": "end" }));
     }
@@ -300,6 +328,9 @@ fn serve(shared: &Shared, outside: &Outside, start: Start, package: &Path, manif
             });
             if let Some(mark) = pc_check::mark(&outside.mark) {
                 first["mark"] = mark.into();
+            }
+            if let Some(pipe) = &outside.pipe {
+                first["pipe"] = pipe.as_str().into();
             }
             now.tell(&first);
             if let Some(pid) = now.game {
@@ -460,6 +491,7 @@ mod tests {
             }),
             alive: Box::new(move |_| alive),
             mark,
+            pipe: Some("a pipe".into()),
         };
         let guard = Guard::with(outside, "C:/build".into(), Some("signed".into())).unwrap();
         (guard, starts)
@@ -477,7 +509,7 @@ mod tests {
         let start = fake.hear();
         assert_eq!(
             start,
-            json!({ "say": "start", "interface": 1, "package": "C:/build", "manifest": "signed", "continues": null })
+            json!({ "say": "start", "interface": 1, "package": "C:/build", "manifest": "signed", "continues": null, "pipe": "a pipe" })
         );
         fake.say(json!({ "say": "ready", "interface": 1, "version": "0.1.0" }));
         fake.say(json!({ "say": "something new" }));
@@ -516,7 +548,7 @@ mod tests {
         fake.say(json!({ "say": "ask", "id": 1, "about": "session", "body": "" }));
         assert_eq!(fake.hear()["id"], 1);
         assert_eq!(shown(), State::Ready);
-        assert!(!guard.0.now().settled, "the join still waits");
+        assert!(!guard.shared.now().settled, "the join still waits");
         fake.say(json!({ "say": "mark", "mark": "a-new-one" }));
         fake.say(json!({
             "say": "pc", "level": "unattested", "reason": "tpm_old", "memory_integrity": true,
@@ -524,10 +556,23 @@ mod tests {
         state["checking"] = false.into();
         fake.say(state);
         guard.wait_for_session();
-        assert!(guard.0.now().settled);
+        assert!(guard.shared.now().settled);
         assert_eq!(pc_check::mark(&file).as_deref(), Some("a-new-one"));
         std::fs::remove_file(&file).unwrap();
         drop(guard);
+    }
+
+    #[test]
+    fn the_game_is_told_where_the_anti_cheat_listens() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (guard, starts) = play(true);
+        assert_eq!(guard.env(), Some((PIPE_VARIABLE, "a pipe")));
+        assert_eq!(starts.recv().unwrap().hear()["pipe"], "a pipe");
+        let (one, other) = (pipe_name().unwrap(), pipe_name().unwrap());
+        assert!(one.starts_with(PIPE_PREFIX) && one != other);
+        let random = &one[PIPE_PREFIX.len()..];
+        assert_eq!(random.len(), 2 * PIPE_NAME_BYTES);
+        assert!(random.bytes().all(|byte| byte.is_ascii_alphanumeric()));
     }
 
     #[test]
@@ -595,6 +640,7 @@ mod tests {
             carry: Box::new(|_, _| (200, vec![0; 512 * 1024])),
             alive: Box::new(|_| true),
             mark: "nowhere".into(),
+            pipe: None,
         };
         let guard = Guard::with(outside, "C:/build".into(), None).unwrap();
         // More questions than lines may wait, each with a large answer; then it says how it is.
@@ -606,7 +652,7 @@ mod tests {
         says.write_all(format!("{state}\n").as_bytes()).unwrap();
         // Each of these would hang, were the launcher to wait for the program.
         guard.wait_for_session();
-        assert!(guard.0.now().input.is_none(), "it is given up");
+        assert!(guard.shared.now().input.is_none(), "it is given up");
         guard.game_started(42);
         drop(guard);
         drop(held);
