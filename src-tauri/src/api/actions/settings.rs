@@ -121,17 +121,6 @@ impl App {
                 self.settings.saved.save_protection = enabled;
                 Value::Null
             }
-            SettingsAction::SetDiscordPresence { value } => {
-                self.settings.saved.discord_off = !value;
-                crate::integrations::discord::configure(value);
-                Value::Null
-            }
-            SettingsAction::SetGameplayTelemetry { value } => {
-                self.settings.saved.gameplay_telemetry_off = !value;
-                // A game playing now hears it within seconds, on its pipe.
-                crate::online::join::set_gameplay_telemetry(value);
-                Value::Null
-            }
             SettingsAction::Acknowledge { id } => {
                 let id = known_responsibility(&id).ok_or_else(|| msg!("Unknown warning: {id}"))?;
                 if !self.settings.saved.acknowledged.iter().any(|a| a == id) {
@@ -255,6 +244,43 @@ impl App {
                 self.settings.saved.notice_accepted = NOTICE_VERSION;
                 Value::Null
             }
+            // Privacy and the window's language, each in a function of its own.
+            action => self.act_by_subject(action)?,
+        };
+        ctx.request_repaint();
+        Ok(Outcome::Value(value))
+    }
+
+    /// The settings actions handled by subject: Settings › Privacy's, else the language's.
+    fn act_by_subject(&mut self, action: SettingsAction) -> Result<Value, String> {
+        if action.is_privacy() {
+            Ok(self.act_privacy(action))
+        } else {
+            self.act_language(action)
+        }
+    }
+
+    /// Settings › Privacy: what the player shares and with whom.
+    fn act_privacy(&mut self, action: SettingsAction) -> Value {
+        match action {
+            SettingsAction::SetDiscordPresence { value } => {
+                self.settings.saved.discord_off = !value;
+                crate::integrations::discord::configure(value);
+            }
+            SettingsAction::SetGameplayTelemetry { value } => {
+                self.settings.saved.gameplay_telemetry_off = !value;
+                // A game playing now hears it within seconds, on its pipe.
+                crate::online::join::set_gameplay_telemetry(value);
+            }
+            // Only the privacy actions come here.
+            _ => {}
+        }
+        Value::Null
+    }
+
+    /// The window's language: the player's choice, the packs and the system's languages.
+    fn act_language(&mut self, action: SettingsAction) -> Result<Value, String> {
+        Ok(match action {
             SettingsAction::SetLanguage { language } => {
                 if let Some(tag) = &language {
                     let tag = if tag.trim().eq_ignore_ascii_case(crate::core::i18n::ENGLISH) {
@@ -313,9 +339,9 @@ impl App {
                 self.apply_language();
                 Value::Null
             }
-        };
-        ctx.request_repaint();
-        Ok(Outcome::Value(value))
+            // Only the language actions come here.
+            _ => Value::Null,
+        })
     }
 
     /// Shows the window in the player's language: their choice, else the system's.
@@ -324,6 +350,16 @@ impl App {
             self.settings.saved.language.as_deref(),
             &self.settings.system_languages,
         ));
+    }
+}
+
+impl SettingsAction {
+    /// Settings › Privacy's actions ([`App::act_privacy`]).
+    fn is_privacy(&self) -> bool {
+        matches!(
+            self,
+            SettingsAction::SetDiscordPresence { .. } | SettingsAction::SetGameplayTelemetry { .. }
+        )
     }
 }
 
