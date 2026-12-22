@@ -559,13 +559,13 @@ pub(crate) struct JoinTicket {
 }
 
 /// `POST /launcher/join`'s body: the server's id only when it is one the portal lists (portals
-/// before profile sharing ignore it).
+/// before profile sharing ignore it), and the anti-cheat's session when there is one.
 fn join_body(audience: &str, server: &str) -> serde_json::Value {
     let mut body = serde_json::json!({ "audience": audience });
     if let Some(id) = super::servers::server_id(server) {
         body["server"] = id.into();
     }
-    body
+    super::guard::named(body)
 }
 
 /// A profile request the player is being asked about (`GET /api/v1/launcher/profile-requests/{id}`,

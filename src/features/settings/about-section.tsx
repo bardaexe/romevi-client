@@ -6,12 +6,14 @@ import { ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { useStore } from "@/state/store"
+import { useAntiCheat } from "@/features/shared/anti-cheat"
 import { useT } from "@/i18n"
 
 /** Settings › About: support, who makes it, the licences and the legal notice. */
 export function AboutSection() {
   const t = useT()
   const brand = useStore((x) => x.snap!.brand)
+  const antiCheat = useAntiCheat()
   return (
     <Group>
       {brand.support && (
@@ -23,6 +25,7 @@ export function AboutSection() {
         <Button size="sm" variant="ghost" onClick={() => openLink(brand.site)}><ExternalLink /> {brand.site_label}</Button>
       </Row>
       <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
+      <Row label={t("servers.antiCheat.title")} hint={antiCheat.text} />
       <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
         <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "licenses" })}>{t("common.read")}</Button>
       </Row>

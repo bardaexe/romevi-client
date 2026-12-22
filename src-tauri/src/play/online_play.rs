@@ -6,6 +6,7 @@
 
 use crate::online::join::LinkControl;
 use crate::play::OnlineServer;
+use std::path::{Path, PathBuf};
 
 /// The variable that lets the game switch servers in place (the developer setting "Switch
 /// servers in place"); without it every switch goes by restart.
@@ -43,6 +44,17 @@ impl OnlinePlaying {
         self.switch_error = Some((number, why));
         self.switching_to = None;
     }
+}
+
+/// The game's home in a channel package (where launch.ps1 points `ROMEVI_HOME`): its streamed
+/// assets' cache is there.
+const PACKAGE_HOME: [&str; 2] = ["framework", "home"];
+
+/// The game's home in `package` ([`PACKAGE_HOME`]).
+pub(crate) fn package_home(package: &Path) -> PathBuf {
+    PACKAGE_HOME
+        .iter()
+        .fold(package.to_path_buf(), |path, part| path.join(part))
 }
 
 /// Whether two servers are the same one: the same portal id, or the same address.

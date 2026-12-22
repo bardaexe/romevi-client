@@ -37,6 +37,7 @@
 //! - [`shader_cache`]: the shader cache a project keeps.
 //! - [`second_start`]: no second game while one runs.
 //! - [`release_check`]: whether the channel build about to start is an official one.
+//! - [`guard`]: the anti-cheat's program beside the game.
 //! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
 pub(crate) mod channel;
@@ -45,6 +46,7 @@ pub(crate) mod env;
 pub(crate) mod env_preset;
 pub(crate) mod follow;
 pub(crate) mod fullscreen;
+pub(crate) mod guard;
 pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;
 pub(crate) mod online_play;

@@ -79,7 +79,7 @@ fn agent() -> ureq::Agent {
 
 /// A GET to the portal's API, with the account's token when signed in. A token the portal no
 /// longer takes is dropped for this request, so the public channels still read.
-fn portal_get(path: &str) -> Result<ureq::Response, String> {
+pub(super) fn portal_get(path: &str) -> Result<ureq::Response, String> {
     let url = format!("{}{path}", crate::core::brand::portal_url());
     let token = super::account::token();
     let mut request = agent().get(&url);
@@ -107,7 +107,7 @@ fn answer_error(error: ureq::Error) -> String {
     }
 }
 
-fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
+pub(super) fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
     read_up_to(response, MAX_ANSWER)
 }
 
@@ -153,7 +153,7 @@ fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
 }
 
 /// A version as the release CI writes it (`0.1.18`): it names folders and shows in the window.
-fn valid_version(version: &str) -> bool {
+pub(super) fn valid_version(version: &str) -> bool {
     !version.is_empty()
         && version.len() <= VERSION_MAX_LEN
         && version
@@ -168,17 +168,40 @@ pub(crate) fn download(build: &Build, to: &Path, say: &dyn Fn(String)) -> Result
     let link = serde_json::from_slice::<Link>(&link)
         .map_err(|_| msg_str!("The portal’s download link could not be read."))?
         .url;
+    let package = Package {
+        name: FILE,
+        size: build.size,
+        sha256: &build.sha256,
+    };
+    fetch(&link, &package, to, say)
+}
+
+/// A file the portal links to, and what it must be.
+pub(super) struct Package<'a> {
+    pub name: &'a str,
+    pub size: u64,
+    /// 64 lower-case hex digits.
+    pub sha256: &'a str,
+}
+
+/// Downloads `package` from the portal's `link` to `to`, checked as [`download`] says.
+pub(super) fn fetch(
+    link: &str,
+    package: &Package,
+    to: &Path,
+    say: &dyn Fn(String),
+) -> Result<(), String> {
     // A short-lived link to storage, or (a development portal) a path on the portal itself,
     // which reads with the account's token like the list did.
     let response = if link.starts_with('/') {
-        portal_get(&link)?
+        portal_get(link)?
     } else if link.starts_with("https://") {
-        agent().get(&link).call().map_err(answer_error)?
+        agent().get(link).call().map_err(answer_error)?
     } else {
         return Err(msg_str!("The portal gave a download link the launcher does not open.").into());
     };
     let temporary = to.with_extension("part");
-    let result = save(response, &temporary, build, say);
+    let result = save(response, &temporary, package, say);
     if result.is_err() {
         let _ = std::fs::remove_file(&temporary);
         return result;
@@ -212,15 +235,15 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
 fn save(
     response: ureq::Response,
     file: &Path,
-    build: &Build,
+    package: &Package,
     say: &dyn Fn(String),
 ) -> Result<(), String> {
-    let mut reader = response.into_reader().take(build.size + 1);
+    let mut reader = response.into_reader().take(package.size + 1);
     let mut out = std::fs::File::create(file).map_err(|error| error.to_string())?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     let mut chunk = vec![0u8; READ_CHUNK];
     let (mut got, mut told) = (0u64, 0u64);
-    let step = (build.size / PROGRESS_STEPS).max(1);
+    let step = (package.size / PROGRESS_STEPS).max(1);
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(0) => break,
@@ -234,10 +257,10 @@ fn save(
         got += read as u64;
         if got - told >= step {
             told = got;
-            let percent = got.saturating_mul(PERCENT) / build.size;
+            let percent = got.saturating_mul(PERCENT) / package.size;
             say(format!(
                 "Downloaded {percent}% of {}",
-                mebibytes(build.size)
+                mebibytes(package.size)
             ));
         }
     }
@@ -248,12 +271,15 @@ fn save(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if got != build.size || hex != build.sha256 {
+    if got != package.size || hex != package.sha256 {
         return Err(
             msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
         );
     }
-    say(format!("Checked {} against the portal's SHA-256.", FILE));
+    say(format!(
+        "Checked {} against the portal's SHA-256.",
+        package.name
+    ));
     Ok(())
 }
 

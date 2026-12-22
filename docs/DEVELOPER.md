@@ -129,6 +129,14 @@ the list is empty nothing is confirmed or refused by signature. A new key is add
 launcher published, before the portal starts to sign with it. The private key is the portal's
 alone: it never comes near this repository or its CI.
 
+### The anti-cheat
+
+The anti-cheat is a separate program with a license of its own; its source is not public. The launcher
+downloads it, starts it beside an online game and carries its messages to the portal
+([ANTI-CHEAT.md](ANTI-CHEAT.md)). Developer mode and your own builds run without it, and so does a
+launcher you build yourself: the server list and Settings › About say so. Such a game can't join
+protected servers.
+
 ## The settings
 
 ### Logs and builds

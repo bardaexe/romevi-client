@@ -18,7 +18,8 @@ use crate::online::asset_download::Prepared;
 use crate::online::join::GameLink;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
-use crate::play::online_play::{OnlinePlaying, SWITCH_IN_PLACE_ENV};
+use crate::play::guard::Guard;
+use crate::play::online_play::{package_home, OnlinePlaying, SWITCH_IN_PLACE_ENV};
 use crate::play::plan::Launch;
 use crate::play::record::record_play_spawn;
 use crate::play::standalone::pages_strict_handles_value;
@@ -286,6 +287,7 @@ pub(crate) fn play_channel(
         )
         .into());
     }
+    let guard = start_guard(job, ctx, project, &package, launch);
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
@@ -302,6 +304,7 @@ pub(crate) fn play_channel(
     let follower = PlayLogFollower::start(job, ctx, play_log);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, project, pid);
+        guard.iter().for_each(|guard| guard.game_started(pid));
         watch = Some(Watch::of_game(
             record,
             &state,
@@ -324,6 +327,7 @@ pub(crate) fn play_channel(
                 .push(format!("Could not record the launch: {error}"));
         }
     });
+    drop(guard);
     follower.finish();
     let switching = after_run(job, &link);
     // The game closes itself when it is not on the server, and says why first: that is what
@@ -338,6 +342,21 @@ pub(crate) fn play_channel(
             .unwrap_or_else(|| msg!("Disconnected from the server: {reason}"))),
         None => result,
     }
+}
+
+/// The anti-cheat beside an online game, ready for the join when it can be; it never stops a start.
+fn start_guard(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    project: &Project,
+    package: &Path,
+    launch: &Launch,
+) -> Option<Guard> {
+    if !launch.single_player {
+        stage(job, ctx, msg_str!("Starting the anti-cheat"));
+    }
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
+    Guard::beside(project, package, launch, &say)
 }
 
 /// The game is about to start: the log says where, the job plays (and can be stopped), and an
@@ -423,19 +442,6 @@ fn write_start_options(
     features
 }
 
-/// The package's `bin\launch.ps1` for this start: online into `server`, or single player
-/// without one, with the link's environment, the shared shader cache and the build's options.
-/// The game's home in a channel package (where launch.ps1 points `ROMEVI_HOME`): its streamed
-/// assets' cache is there.
-const PACKAGE_HOME: [&str; 2] = ["framework", "home"];
-
-/// The game's home in `package` ([`PACKAGE_HOME`]).
-pub(crate) fn package_home(package: &Path) -> PathBuf {
-    PACKAGE_HOME
-        .iter()
-        .fold(package.to_path_buf(), |path, part| path.join(part))
-}
-
 /// The game's link to the launcher: on a server, only after the launcher's own join worked
 /// ([`crate::online::preflight`]: the portal's ticket, the protocol, the server's answer) and
 /// its streamed assets came down (what the game starts with besides); in single player, the
@@ -495,6 +501,8 @@ fn start_link(
     })
 }
 
+/// The package's `bin\launch.ps1` for this start: online into `server`, or single player
+/// without one, with the link's environment, the shared shader cache and the build's options.
 fn channel_command(
     package: &Path,
     server: Option<&OnlineServer>,

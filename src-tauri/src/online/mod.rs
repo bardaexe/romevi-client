@@ -9,6 +9,7 @@
 //! - [`client`]: each channel's game client build, from the portal's Downloads.
 //! - [`client_runtimes`]: the third-party runtimes a game client package lists, checked and
 //!   laid from their publishers with the build.
+//! - [`guard`]: the anti-cheat's download, its messages to the portal and its session.
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
 //! - [`friends`]: the player's friends on the portal, and where they play.
@@ -40,6 +41,7 @@ mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod friends;
+pub(crate) mod guard;
 pub(crate) mod join;
 mod keylog;
 pub(crate) mod lan;

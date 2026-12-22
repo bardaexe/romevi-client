@@ -86,6 +86,8 @@ pub(crate) struct OnlinePlay {
     /// The developer setting "Switch servers in place": the game may switch without a restart
     /// ([`crate::play::online_play::SWITCH_IN_PLACE_ENV`]).
     pub(crate) switch_in_place: bool,
+    /// Developer mode is on: the game starts without the anti-cheat ([`crate::play::guard`]).
+    pub(crate) developer: bool,
 }
 
 #[cfg(test)]
@@ -113,6 +115,7 @@ pub(crate) fn test_launch(dir: PathBuf) -> Launch {
             server_assets: crate::online::assets::Choice::Never,
             asset_cache_gb: crate::settings::saved::ASSET_CACHE_GB,
             switch_in_place: false,
+            developer: false,
         },
         vicemods_preset: None,
         args: Vec::new(),

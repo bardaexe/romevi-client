@@ -384,7 +384,7 @@ export default {
     recommendedHere: "Recommended for this PC.",
     reshade: {
       title: "ReShade",
-      description: "Effects drawn over the game's picture, made by crosire. Nothing is downloaded until you install it, and then only from reshade.me and the effect packages' own GitHub pages.",
+      description: "Effects drawn over the game's picture, made by crosire. Beside the anti-cheat it runs without depth access, so effects that need depth do nothing there. Nothing is downloaded until you install it, and then only from reshade.me and the effect packages' own GitHub pages.",
       install: "Install ReShade",
       installHint: "Downloads ReShade from reshade.me and puts it beside larp as dxgi.dll. Home opens its menu in the game.",
       installHintVersion: "Downloads ReShade {version} from reshade.me and puts it beside larp as dxgi.dll. Home opens its menu in the game.",

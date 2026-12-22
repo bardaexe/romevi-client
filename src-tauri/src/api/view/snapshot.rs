@@ -77,6 +77,8 @@ pub(crate) struct BrandView {
     platform: &'static str,
     /// The ROME VI portal's address (accounts, the server list, the benchmark).
     portal: String,
+    /// The anti-cheat: whether there is one, and how it is while the game plays.
+    anti_cheat: crate::online::guard::State,
 }
 
 #[derive(Serialize)]
@@ -87,8 +89,8 @@ pub(crate) struct ListView {
     items: Vec<ProjectView>,
 }
 
-/// The launcher's name, links and the system it runs on.
-pub(crate) fn brand_view() -> BrandView {
+/// The launcher's name, links, the system it runs on and its anti-cheat (none in Developer mode).
+pub(crate) fn brand_view(developer: bool) -> BrandView {
     BrandView {
         name: brand::NAME,
         team: localize(brand::TEAM),
@@ -99,6 +101,10 @@ pub(crate) fn brand_view() -> BrandView {
         source: brand::SOURCE_URL,
         platform: std::env::consts::OS,
         portal: brand::portal_url(),
+        anti_cheat: match developer {
+            true => crate::online::guard::State::Off,
+            false => crate::online::guard::state(&crate::play::guard::folder()),
+        },
     }
 }
 
@@ -150,7 +156,7 @@ impl App {
             locale_rtl: crate::core::i18n::current().is_some_and(|pack| pack.rtl),
             languages: crate::core::i18n::pack::list(),
             notice_accepted: self.settings.saved.notice_accepted >= NOTICE_VERSION,
-            brand: brand_view(),
+            brand: brand_view(self.settings.saved.developer()),
             list: ListView {
                 status,
                 error: localize_opt(error.as_deref()),

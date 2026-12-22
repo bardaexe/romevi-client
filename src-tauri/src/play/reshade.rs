@@ -30,6 +30,18 @@ pub(crate) fn reshade_store(repo: &str) -> PathBuf {
     target_dir(repo).join("reshade")
 }
 
+/// Before a channel build starts: its ReShade without depth access beside the anti-cheat, and as the
+/// player had it otherwise (reshade_depth.rs).
+pub(crate) fn depth_for_start(project: &Project, beside_anti_cheat: bool, say: &dyn Fn(String)) {
+    let Some(dir) = reshade_dir(project) else {
+        return;
+    };
+    let store = reshade_store(&project.repo);
+    if let Some(line) = crate::mods::reshade_depth::before_start(&dir, &store, beside_anti_cheat) {
+        say(line);
+    }
+}
+
 /// After a job that may have replaced the program folder (an update, a reinstall, a restore),
 /// and before Play: ReShade's files go back from the launcher's copy (reshade.rs, `follow`).
 pub(crate) fn follow_reshade(job: &Arc<Mutex<Job>>, project: &Project) {

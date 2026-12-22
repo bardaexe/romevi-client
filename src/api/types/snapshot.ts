@@ -35,7 +35,7 @@ export interface Snapshot {
   /** The installed language packs (src-tauri/src/language_pack.rs); English is built in and not listed. */
   languages: LanguageInfo[]
   notice_accepted: boolean
-  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string }
+  brand: { name: string; team: string; site: string; site_label: string; /** Where players can support the launcher's maker (src-tauri/src/brand.rs `SUPPORT`). */ support: string; support_label: string; source: string; platform: "windows" | "macos" | string; /** The ROME VI portal's address (src-tauri/src/brand.rs `portal_url`). */ portal: string; /** The anti-cheat: whether there is one, and how it is while the game plays (src-tauri/src/online/guard.rs). */ anti_cheat?: AntiCheatState }
   list: { status: "loading" | "error" | "ready"; error: string | null; items: Project[] }
   custom: Project[]
   selected: string | null
@@ -207,6 +207,9 @@ export type PlayState = {
   /** Why the last switch was refused; `id` changes with each, so it is said once. The game stayed where it is. */
   switch_error: { id: number; text: string } | null
 }
+
+/** `none`: there is none for this launcher. `off`: Developer mode runs without it. */
+export type AntiCheatState = "none" | "off" | "installed" | "opening" | "ready" | "watching" | "offline" | "refused" | "outdated" | "stopped"
 
 /** How far a job's stage is, read from its tools' output (src-tauri/src/progress.rs). `total` null: unknown. */
 export interface JobProgress {
