@@ -55,7 +55,7 @@ pub(super) const HEX_DIGITS_PER_BYTE: usize = 2;
 /// How often the lease thread wakes to look for a stop.
 pub(super) const LEASE_TICK: Duration = Duration::from_millis(100);
 
-pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], String> {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; N];
     ring::rand::SystemRandom::new()
@@ -64,7 +64,7 @@ pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(bytes)
 }
 
-pub(super) fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
