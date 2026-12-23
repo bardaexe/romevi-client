@@ -1,0 +1,269 @@
+== romevi build, into a server
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -Multiplayer
+env ROMEVI_GAME_MODE=free-roam
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+env ROMEVI_PAGES_STRICT_HANDLES=1
+env ROMEVI_PROXIMITY_VOICE=<0 or 1>
+env ROMEVI_SERVER=203.0.113.4:46060
+env ROMEVI_SERVER_WORLD=abababababababababababababababab
+env ROMEVI_SWITCH_IN_PLACE=1
+env ROMEVI_TELEMETRY=<0 or 1>
+
+== romevi build, into a server, with the channel's cache
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -Multiplayer
+env ROMEVI_CACHE_DIR=<root>/cache
+env ROMEVI_GAME_MODE=free-roam
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+env ROMEVI_PAGES_STRICT_HANDLES=1
+env ROMEVI_PROXIMITY_VOICE=<0 or 1>
+env ROMEVI_SERVER=203.0.113.4:46060
+env ROMEVI_SERVER_WORLD=abababababababababababababababab
+env ROMEVI_SWITCH_IN_PLACE=1
+env ROMEVI_TELEMETRY=<0 or 1>
+
+== romevi build, into a server, Series S, with the intro
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -Multiplayer
+arg -SeriesS
+arg -Intro
+env ROMEVI_GAME_MODE=free-roam
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+env ROMEVI_PAGES_STRICT_HANDLES=1
+env ROMEVI_PROXIMITY_VOICE=<0 or 1>
+env ROMEVI_SERVER=203.0.113.4:46060
+env ROMEVI_SERVER_WORLD=abababababababababababababababab
+env ROMEVI_SWITCH_IN_PLACE=1
+env ROMEVI_TELEMETRY=<0 or 1>
+
+== romevi build, into a server, no strict handle checks
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -Multiplayer
+env ROMEVI_GAME_MODE=free-roam
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+env ROMEVI_PAGES_STRICT_HANDLES=0
+env ROMEVI_PROXIMITY_VOICE=<0 or 1>
+env ROMEVI_SERVER=203.0.113.4:46060
+env ROMEVI_SERVER_WORLD=abababababababababababababababab
+env ROMEVI_SWITCH_IN_PLACE=1
+env ROMEVI_TELEMETRY=<0 or 1>
+
+== romevi build, single player
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -SinglePlayer
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+
+== romevi build, single player, Series S, with the intro and the cache
+program powershell.exe
+folder <root>/package
+arg -NoProfile
+arg -NonInteractive
+arg -ExecutionPolicy
+arg Bypass
+arg -File
+arg <root>/package/bin/launch.ps1
+arg -SinglePlayer
+arg -SeriesS
+arg -Intro
+env ROMEVI_CACHE_DIR=<root>/cache
+env ROMEVI_LAUNCHER_PIPE=<pipe>
+env ROMEVI_LAUNCHER_SECRET=<secret>
+
+== project, larp
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_FRAME_RATE=60
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+
+== project, larp, nothing beside it
+program <root>/bare/larp.exe
+folder <root>/bare
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_DATA_DIR=<root>/data
+env LARP_FRAME_RATE=60
+env VICEMODS_PLAY_MODE=clean
+
+== project, a renamed fork
+program <root>/bin/vodka.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-s
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_FRAME_RATE=60
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+
+== project, every option
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --stream-budget
+arg 2500
+env LARP_CACHE_DIR=<root>/cache
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_DLSS_PRESET=K
+env LARP_FRAME_RATE=30
+env LARP_FSR_AUTO_EXPOSURE=0
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_PIPELINE_WAIT_MS=8
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+
+== project, keyboard
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_CONTROLS=mnk
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_FRAME_RATE=60
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_KEYBOARD_DRIVING=1
+env LARP_MOUSE_CAMERA=direct
+env LARP_PROMPTS=keys
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env LARP_VEHICLE_AUTO_CENTER=0
+env VICEMODS_PLAY_MODE=clean
+
+== project, an Xbox controller
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_CONTROLS=pad
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_FRAME_RATE=60
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_PROMPTS=xbox
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+
+== project, a PlayStation controller
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --
+arg -skipToIIS
+env LARP_CACHE_DIR=<root>/cache
+env LARP_CONTROLS=pad
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_DS_TRIGGERS=1
+env LARP_FRAME_RATE=60
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_PROMPTS=playstation
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+
+== project, the player's switches and arguments
+program <root>/bin/larp.exe
+folder <root>/bin
+arg run
+arg <root>/game/game.exe
+arg --execute
+arg --console
+arg series-x
+arg --strict
+arg --
+arg -skipToIIS
+arg -windowed
+env LARP_CACHE_DIR=<root>/cache
+env LARP_DATA_DIR=<root>/data
+env LARP_DLSS_PATH=<root>/bin/dlss
+env LARP_FRAME_RATE=50
+env LARP_FSR_PATH=<root>/bin/fsr
+env LARP_HDR=1
+env LARP_SHADER_REPLACE=<root>/bin/shader-replace
+env VICEMODS_PLAY_MODE=clean
+

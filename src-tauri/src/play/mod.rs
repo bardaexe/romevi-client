@@ -72,6 +72,8 @@ pub(crate) mod server;
 pub(crate) mod session;
 pub(crate) mod shader_cache;
 pub(crate) mod standalone;
+#[cfg(test)]
+mod start_line_tests;
 pub(crate) mod start_record;
 pub(crate) mod streamline;
 pub(crate) mod switch_guide;

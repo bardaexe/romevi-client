@@ -44,7 +44,7 @@ fn blessing() -> bool {
 }
 
 /// Compares `text` with the golden file `name`, or writes it there when blessing.
-fn same_as_golden(name: &str, text: &str) {
+pub(crate) fn same_as_golden(name: &str, text: &str) {
     if blessing() {
         std::fs::write(golden_path(name), text).unwrap();
         return;
