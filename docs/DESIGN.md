@@ -532,9 +532,10 @@ with its answers, the reply box and *Close ticket*.
 game's own program and answered by the launcher (`src-tauri/src/window/social/`). It is the same
 app: the friends list, Servers, Support, the settings and the build's pages are the window's own
 components, in another frame. What it may ask of the launcher is the table in
-`src-tauri/src/api/social.rs`: nothing about installing, changing or removing builds, no folders.
+`src-tauri/src/api/social.rs`: nothing about installing, changing or removing builds, no folders. To
+players it is ROME VI: no text, commit note or picture calls it by our old working title, another company's mark.
 
-- Home opens it (Settings › Shaders and launch › Overlay key; both of a controller's sticks held
+- Home opens it (Settings › Shaders and launch › Key for ROME VI in the game; both of a controller's sticks held
   pressed too). The game slides it down and up; the page itself does not move.
 - A bar like the window's (`h-16 bg-page`): the mark, the tabs FRIENDS · SERVERS · GAME · SETTINGS ·
   SUPPORT in the top nav's type with an accent dot on Friends while something waits, the account's
@@ -548,8 +549,8 @@ components, in another frame. What it may ask of the launcher is the table in
   the game but signing in; a web link is copied, and a notice says so.
 - Escape goes back one step (a dialog, a profile, a conversation, a ticket, a server's page), then
   closes it. Closed, only notices show: a new message, an answer from support (top right).
-- Signed out, the friends list asks for the sign-in and says that the overlay never asks for a
-  password, a code or a payment.
+- Signed out, the friends list asks for the sign-in and says that ROME VI never asks for a password,
+  a code or a payment in the game.
 - Its engine is not a browser: no `:has()`, container units, subgrid, `mask-image` or
   `Element.animate` in what is only its own; `overlay.css` and `icon-colour.ts` hold what it needs
   otherwise. Check a change to it in the engine too, not in a browser alone.

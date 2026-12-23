@@ -1,10 +1,11 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-// The overlay in the game, the overlay (src/social/), and its row in the launcher's Settings.
+// The overlay in the game (src/social/), and its row in the launcher's Settings. Players know it as
+// ROME VI. Its old working title is another company's mark (src/i18n/marks.test.ts).
 export default {
   tabs: {
-    label: "Overlay",
+    label: "ROME VI",
     friends: "Friends",
     servers: "Servers",
     game: "Game",
@@ -16,7 +17,7 @@ export default {
   close: "Close and go back to the game",
   account: "Your account",
   /** Under the sign-in: a page of a server could imitate the overlay, this one never asks. */
-  neverAsks: "The overlay never asks for a password, a code or a payment. You sign in on the portal, in your browser.",
+  neverAsks: "ROME VI never asks for a password, a code or a payment in the game. You sign in on the portal, in your browser.",
   gone: "The launcher does not answer. Close the game and start it from the launcher again.",
   /** A web link in the game: nothing opens a browser over it. */
   linkCopied: "Link copied. Open it in your browser when you leave the game.",
@@ -38,20 +39,20 @@ export default {
   },
   settings: {
     general: "General",
-    generalHint: "Language, what opens the overlay, and privacy.",
+    generalHint: "Language, the key that opens ROME VI in the game, and privacy.",
     game: "Graphics and controls",
     gameHint: "The game's own settings. Most of them change at once.",
     voice: "Voice",
     account: "Account",
   },
   key: {
-    label: "Overlay key",
+    label: "Key for ROME VI in the game",
     hint: "Opens your friends, messages, servers and settings over the game. It is only ever yours: no server can use it.",
     defaultHint: "Normally {key}.",
     press: "Press a key…",
     change: "Change",
     reset: "Reset",
-    refused: "That key cannot open the overlay.",
+    refused: "That key cannot open ROME VI in the game.",
   },
   pad: {
     label: "Open it with a controller",

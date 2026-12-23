@@ -62,7 +62,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      social.html, src/social/ and src-tauri/src/window/social/ (every file)
      src-tauri/src/api/social.rs, src-tauri/src/settings/overlay.rs, src/lib/shell.ts,
        src/api/social-link.ts, src/api/social-link.test.ts,
-       src/features/settings/overlay-key.tsx, src/i18n/messages/en/club.ts
+       src/features/settings/overlay-key.tsx, src/i18n/messages/en/club.ts, src/i18n/marks.test.ts
      src/features/social/ (friends.tsx, host.tsx, open-profile.ts, open-ticket.ts, signed-out.tsx, social.test.tsx,
        styles.test.mjs, support-view.tsx)
      src/app/shell/backdrop.tsx, src/components/ui/picture.tsx

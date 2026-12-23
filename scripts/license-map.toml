@@ -85,6 +85,7 @@ match = [
     "src/api/social-link.ts",
     "src/api/social-link.test.ts",
     "src/i18n/messages/en/club.ts",
+    "src/i18n/marks.test.ts",
     "src/features/settings/overlay-key.tsx",
     "src/api/social.ts",
     "src/api/live-chat.ts",
