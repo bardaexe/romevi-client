@@ -46,10 +46,10 @@
 //! launcher's own prompt ([`super::profiles`]). An older game asks neither; an older launcher
 //! refuses both as requests it does not understand, and the game stops asking.
 //!
-//! Gameplay telemetry needs both the server's owner (`telemetry` in server.cfg, which the server
-//! tells the game) and the player (Settings › Privacy, [`set_gameplay_telemetry`]). The player's
-//! choice reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it starts, and live
-//! through `telemetry-consent` (`{"telemetry": bool}`), which the game asks every few seconds and
+//! Gameplay telemetry needs the player's yes (Settings › Privacy, [`set_gameplay_telemetry`]); a
+//! server's owner has no say in it. The player's choice reaches the game twice: as
+//! `ROMEVI_TELEMETRY` (`1` or `0`) when it starts, and live through `telemetry-consent`
+//! (`{"telemetry": bool}`), which the game asks every few seconds and
 //! before each batch, so a change while playing applies at once. While it is off the launcher
 //! also refuses every `telemetry` request with `telemetry_disabled`, without asking the portal:
 //! a game that ignored the choice gets no token, and nothing it recorded can be sent.
