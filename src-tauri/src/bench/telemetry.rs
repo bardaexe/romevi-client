@@ -18,7 +18,8 @@
 //! game writes to a console (`\x1b[2m<target>\x1b[0m\x1b[2m:\x1b[0m`, field names in
 //! `\x1b[3m...\x1b[0m`).
 //!
-//! - Frame rate, `victory_gpu::host` (host.rs, `Stats::frame`):
+//! - Frame rate, `victory_gpu::host` (host.rs, `Stats::frame`); ROME VI's runtime prints the same
+//!   as `larp_gpu::host`, and none of the lines below, so its counts stay unknown:
 //!   `12.4 fps, 80.5 ms/frame (42.2 preparing: copies …), 1 draws/frame, …`. Printed at the
 //!   first present at least **5 s** after the last one (`logged.elapsed() >= 5 s`), so the
 //!   interval is 5 s while frames come and longer when a frame stalls. Issue #101 measured 98
@@ -223,7 +224,6 @@ impl Observer {
         self.known_problems(line);
         // The readings themselves are play_stats.rs's (fps and dips); only the first one's time.
         if renderer_fps(line).is_some() {
-            self.renderer = true;
             self.first_reading.get_or_insert(seconds);
             return;
         }
@@ -646,6 +646,15 @@ mod tests {
         for leak in ["Users", "D3D12Core", "37e19ccb", "\\"] {
             assert!(!json.contains(leak), "{json}");
         }
+    }
+
+    #[test]
+    fn a_renderer_whose_counters_are_not_known_counts_nothing() {
+        let mut observer = Observer::new(context());
+        observer.line("INFO larp_gpu::host: 57.1 fps, 17.5 ms/frame", 9.0);
+        let (tel, _) = observer.finish();
+        assert_eq!(tel.ttff, Some(9.0));
+        assert_eq!((tel.devrm, tel.prej, tel.mguard), (None, None, None));
     }
 
     #[test]

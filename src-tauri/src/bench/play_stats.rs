@@ -544,9 +544,13 @@ impl Drop for Session {
 }
 
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
+/// The renderers whose own lines give the frame rate, as their logs name them: VIctory's, and
+/// the ROME VI runtime's.
+const RENDERERS: [&str; 2] = ["victory_gpu::host", "larp_gpu::host"];
+
 pub(crate) fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
-    if !prefix.contains("victory_gpu::host") {
+    if !RENDERERS.iter().any(|host| prefix.contains(host)) {
         return None;
     }
     let (ms, _) = rest.split_once(" ms/frame")?;
@@ -800,6 +804,13 @@ mod tests {
     fn only_finite_renderer_measurements_count() {
         assert_eq!(renderer_fps("target 60 fps, 16.7 ms/frame"), None);
         assert_eq!(renderer_fps("victory_gpu::host: NaN fps, 0 ms/frame"), None);
+        // The ROME VI runtime's line, as its play.log has it.
+        let channel = "\x1b[2m2026-12-23T16:42:49.609934Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mlarp_gpu::host\x1b[0m\x1b[2m:\x1b[0m 57.1 fps, 17.5 ms/frame (0.3 ms preparing: copies 0.0 ms 0.0 MB), 1 draws/frame";
+        assert_eq!(renderer_fps(channel), Some(57.1));
+        assert_eq!(
+            renderer_fps("larp_gpu::frame: 57.1 fps, 17.5 ms/frame"),
+            None
+        );
         assert_eq!(
             renderer_fps("victory_gpu::host: 20 fps, unknown ms/frame"),
             None
